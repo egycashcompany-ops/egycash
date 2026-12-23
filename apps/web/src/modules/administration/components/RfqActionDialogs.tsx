@@ -5,6 +5,10 @@
 // has; a refusal stays in the dialog, in the reader's words; and a dialog whose act is gone closes,
 // saying so (`act-dialogs.ts`).
 //
+// A REFUSAL IS WORDED FROM THE RECORD IT WAS MADE ON, which the dialog keeps beside it. It names a
+// line, a source or a supplier by its index in what the server judged, and the live record may have
+// moved under the open dialog since: its index would then name another item, one with nothing wrong.
+//
 // THE ISSUE CHECKS NOTHING HERE: the server names everything the draft still lacks at once, and the
 // dialog says it. It may refuse twice — first what is missing, then, once that is mended, an item or
 // a supplier retired since — so the dialog stays open each time. A line is named by its item, and a
@@ -39,16 +43,26 @@ interface RfqActDialogProps {
   onClose: () => void;
   /** The record as it is now — re-read after a stale press, so the next one carries its version. */
   rfq: AdministrationRfqDetailDto;
+  /** The record's last read failed: a moved version is not said to be on the page. */
+  unread: boolean;
 }
 
-/** The alert's sentence for a refused press, or nothing: what it names is read from the record. */
+/** A refused press: what refused it, and the record it was made on. */
+interface RefusedPress {
+  error: unknown;
+  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines'>;
+}
+
+/** The alert's sentence for a refused press, or nothing before one. */
 export const rfqAlert = (
-  failure: unknown,
-  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines'>,
+  failure: RefusedPress | null,
+  unread: boolean,
   locale: Locale,
   t: Translate,
-): string | null =>
-  alertOf(failure, t(`${P}.refusals.stale`), (error) =>
+): string | null => {
+  if (failure === null) return null;
+  const { error: refused, rfq } = failure;
+  return alertOf(refused, t(`${P}.refusals.${unread ? 'staleUnread' : 'stale'}`), (error) =>
     rfqRefusalAlert(error, locale, t, {
       supplierName: (index) => {
         const supplier = rfq.invitedSuppliers[index];
@@ -64,6 +78,7 @@ export const rfqAlert = (
       },
     }),
   );
+};
 
 /** Says an act's outcome — and, on a 204 (`answered` undefined), that the RFQ is out of reach now. */
 export const sayRfqOutcome = (t: Translate, outcome: string, answered: unknown): void => {
@@ -73,11 +88,11 @@ export const sayRfqOutcome = (t: Translate, outcome: string, answered: unknown):
 
 // ── The issue (P3 plan §4.2, §9.4) ──────────────────────────────────────────
 
-export const IssueRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.Element => {
+export const IssueRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const issue = useIssueRfq();
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (open) setFailure(null);
   }, [open]);
@@ -91,7 +106,7 @@ export const IssueRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.E
       sayRfqOutcome(t, t(`${P}.outcomes.issued`), answered);
       onClose();
     } catch (error) {
-      setFailure(error);
+      setFailure({ error, rfq });
     }
   };
 
@@ -103,7 +118,7 @@ export const IssueRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.E
       required={required}
       onSave={save}
       busy={issue.isPending}
-      error={rfqAlert(failure, rfq, locale, t)}
+      error={rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.dialogs.issue.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -117,11 +132,16 @@ export const IssueRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.E
 
 // ── The bidding's close (P3 plan §4.2, §9.4) ────────────────────────────────
 
-export const CloseRfqBiddingDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.Element => {
+export const CloseRfqBiddingDialog = ({
+  open,
+  onClose,
+  rfq,
+  unread,
+}: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const closeBidding = useCloseRfqBidding();
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (open) setFailure(null);
   }, [open]);
@@ -138,7 +158,7 @@ export const CloseRfqBiddingDialog = ({ open, onClose, rfq }: RfqActDialogProps)
       sayRfqOutcome(t, t(`${P}.outcomes.biddingClosed`), answered);
       onClose();
     } catch (error) {
-      setFailure(error);
+      setFailure({ error, rfq });
     }
   };
 
@@ -151,7 +171,7 @@ export const CloseRfqBiddingDialog = ({ open, onClose, rfq }: RfqActDialogProps)
       required={required}
       onSave={save}
       busy={closeBidding.isPending}
-      error={rfqAlert(failure, rfq, locale, t)}
+      error={rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.acts.closeBidding`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -163,12 +183,12 @@ export const CloseRfqBiddingDialog = ({ open, onClose, rfq }: RfqActDialogProps)
 
 // ── The cancel (P3 plan §4.2, §7.1) ─────────────────────────────────────────
 
-export const CancelRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.Element => {
+export const CancelRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelRfq();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (!open) return;
     setReason('');
@@ -195,7 +215,7 @@ export const CancelRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.
       sayRfqOutcome(t, t(`${P}.outcomes.cancelled`), answered);
       onClose();
     } catch (error) {
-      setFailure(error);
+      setFailure({ error, rfq });
     }
   };
 
@@ -208,7 +228,7 @@ export const CancelRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.
       required={required}
       onSave={save}
       busy={cancel.isPending}
-      error={rfqAlert(failure, rfq, locale, t)}
+      error={rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.acts.cancel`)}
       saveVariant="danger"
       dismissLabel={t('common.close')}

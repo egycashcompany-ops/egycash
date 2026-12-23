@@ -156,6 +156,16 @@ export const rfqFormFrom = (rfq: AdministrationRfqDetailDto): RfqForm => ({
 export const sourceCount = (lines: readonly RfqLineForm[]): number =>
   lines.reduce((sum, line) => sum + line.sources.length, 0);
 
+/**
+ * How many sources and how many suppliers the form holds past the most an RFQ takes; 0 for a list
+ * within it. No press goes past either, but a stale save's merge can, holding what each side added.
+ * The contract refuses such a save whole, with no word to say why, so the editor sends none.
+ */
+export const overMost = (form: RfqForm): { sources: number; suppliers: number } => ({
+  sources: Math.max(0, sourceCount(form.lines) - MAX_SOURCES),
+  suppliers: Math.max(0, form.suppliers.length - MAX_SUPPLIERS),
+});
+
 /** A line's quantity, the sum of its sources'; null while one of them is not a whole number. */
 export const lineTotal = (line: RfqLineForm): number | null =>
   line.sources.every((source) => qtyOk(source.qty))

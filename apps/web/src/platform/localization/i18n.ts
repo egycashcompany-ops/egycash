@@ -19645,6 +19645,8 @@ const en: Record<string, string> = {
   'administration.rfqs.lines.qty': 'Quantity',
   'administration.rfqs.lines.notes': 'Notes',
   'administration.rfqs.lines.sources': 'From purchase requests',
+  'administration.rfqs.unread':
+    'This request for quotation could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.rfqs.noLines': 'This request for quotation has no lines yet.',
   'administration.rfqs.noSuppliers': 'No supplier is invited yet.',
   'administration.rfqs.acts.edit': 'Edit request for quotation',
@@ -19687,6 +19689,10 @@ const en: Record<string, string> = {
     'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
   'administration.rfqs.editor.staleUnread':
     'This request for quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.rfqs.editor.sourcesOver':
+    'A request for quotation takes at most 100 purchase request lines. Purchase request lines to take off before saving: {{over}}.',
+  'administration.rfqs.editor.suppliersOver':
+    'At most 20 suppliers are invited. Suppliers to take off before saving: {{over}}.',
   'administration.rfqs.picking.confirm': 'Add the selected lines',
   'administration.rfqs.picking.selected': 'Lines selected: {{count}}',
   'administration.rfqs.picking.alreadyHere': 'Already on this request for quotation',
@@ -19728,6 +19734,8 @@ const en: Record<string, string> = {
     'This supplier is no longer invited to this request for quotation.',
   'administration.rfqs.refusals.stale':
     'This request for quotation changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.rfqs.refusals.staleUnread':
+    'This request for quotation changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.rfqs.refusals.moved':
     'This request for quotation changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.paper.banner': 'Administrative Affairs',
@@ -39333,6 +39341,8 @@ const ar: Record<string, string> = {
   'administration.rfqs.lines.qty': 'الكمية',
   'administration.rfqs.lines.notes': 'ملاحظات',
   'administration.rfqs.lines.sources': 'من طلبات الشراء',
+  'administration.rfqs.unread':
+    'تعذّرت قراءة طلب العروض من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.rfqs.noLines': 'لا توجد بنود في طلب العروض بعد.',
   'administration.rfqs.noSuppliers': 'لم يُدعَ أي مورد بعد.',
   'administration.rfqs.acts.edit': 'تعديل طلب العروض',
@@ -39373,6 +39383,10 @@ const ar: Record<string, string> = {
     'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
   'administration.rfqs.editor.staleUnread':
     'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.rfqs.editor.sourcesOver':
+    'يتسع طلب عروض الأسعار لمئة بند من بنود طلبات الشراء على الأكثر. عدد بنود طلبات الشراء التي يلزم حذفها قبل الحفظ: {{over}}.',
+  'administration.rfqs.editor.suppliersOver':
+    'يُدعى عشرون موردًا على الأكثر. عدد الموردين الذين يلزم حذفهم قبل الحفظ: {{over}}.',
   'administration.rfqs.picking.confirm': 'إضافة البنود المحددة',
   'administration.rfqs.picking.selected': 'عدد البنود المحددة: {{count}}',
   'administration.rfqs.picking.alreadyHere': 'مدرج في طلب العروض هذا',
@@ -39411,6 +39425,8 @@ const ar: Record<string, string> = {
     'لم يعد هذا المورد ضمن الموردين المدعوين إلى طلب العروض.',
   'administration.rfqs.refusals.stale':
     'تغيّر طلب العروض بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.rfqs.refusals.staleUnread':
+    'تغيّر طلب العروض بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.rfqs.refusals.moved':
     'تغيّر طلب العروض بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.paper.banner': 'الشئون الإدارية',

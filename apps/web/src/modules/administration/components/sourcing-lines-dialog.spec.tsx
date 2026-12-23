@@ -5,19 +5,24 @@
 // and cleared in one press; each page opened at its top; a hundred lines at most; and nothing ticked
 // named, never a dead confirm.
 //
-// The suite runs in node with no DOM, so nothing can be ticked: for the ticked states React's
-// `useState` is replaced by one that starts the picks' empty list as `state.picks`.
+// The suite runs in node with no DOM, so nothing is ticked in a page. React's `useState` is replaced
+// by one that keeps the picks in `state.picks`, and the ticks, the buttons and the frame are watched:
+// a case runs what a press would run, and draws the dialog again over what it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as FormModule from '../../../shared/ui/form';
+import type * as FrameModule from './AdministrationDialogFrame';
 import { type AdministrationPurchaseRequestAwaitingSourcingDto } from '@ecms/contracts';
 import { awaitingSourcingKey } from '../api/administration-keys';
 import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
 import { addQueueLines, rfqFormFrom, type QueuePick, type RfqLineForm } from '../lib/rfq-form';
 import { queueLine, queueRequest, rfqDraft } from '../rfq-fixtures';
 import { ar, pageOf, renderScreen, text } from '../screen-fixtures';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { SourcingLinesDialog, togglePick } from './SourcingLinesDialog';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -25,16 +30,51 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
-const state = vi.hoisted(() => ({ picks: null as unknown[] | null }));
+const state = vi.hoisted(() => ({
+  picks: null as unknown[] | null,
+  /** The ticks and the buttons, as the last drawing drew them. */
+  ticks: [] as Record<string, unknown>[],
+  buttons: [] as Record<string, unknown>[],
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
     useState: (initial: unknown) =>
-      actual.useState(
-        Array.isArray(initial) && initial.length === 0 ? (state.picks ?? initial) : initial,
-      ),
+      Array.isArray(initial) && initial.length === 0
+        ? [
+            state.picks ?? initial,
+            (change: unknown[] | ((held: unknown[]) => unknown[])) => {
+              state.picks = typeof change === 'function' ? change(state.picks ?? []) : change;
+            },
+          ]
+        : actual.useState(initial),
   };
+});
+vi.mock('../../../shared/ui/form', async (importOriginal) => {
+  const actual = await importOriginal<typeof FormModule>();
+  const { createElement } = await vi.importActual<typeof ReactModule>('react');
+  return {
+    ...actual,
+    Checkbox: (props: Parameters<typeof actual.Checkbox>[0]) => {
+      state.ticks.push({ ...props });
+      return createElement(actual.Checkbox, props);
+    },
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      state.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
+  const actual = await importOriginal<typeof FrameModule>();
+  return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
 });
 // The read, watched: a server render runs no query, so what is ASKED is read off the arguments.
 vi.mock('../api/purchase-requests-queries', async () => {
@@ -85,21 +125,27 @@ const render = ({
   lines = LINES,
   requests = [REQUEST],
   totalItems,
+  onAdd = () => undefined,
+  onClose = () => undefined,
 }: {
   open?: boolean;
   keys?: string[];
   lines?: readonly RfqLineForm[];
   requests?: AdministrationPurchaseRequestAwaitingSourcingDto[] | null;
   totalItems?: number;
-} = {}): string =>
-  renderScreen({
+  onAdd?: (picks: readonly QueuePick[]) => void;
+  onClose?: () => void;
+} = {}): string => {
+  state.ticks = [];
+  state.buttons = [];
+  return renderScreen({
     element: (
       <SourcingLinesDialog
         open={open}
-        onClose={() => undefined}
+        onClose={onClose}
         rfqId="rfq-1"
         lines={lines}
-        onAdd={() => undefined}
+        onAdd={onAdd}
       />
     ),
     route: '/',
@@ -111,6 +157,7 @@ const render = ({
         : [[awaitingSourcingKey(FIRST_PAGE), pageOf(requests, totalItems ?? requests.length)]],
     failing: requests === null ? [awaitingSourcingKey(FIRST_PAGE)] : [],
   });
+};
 
 /** One line's markup in the list. */
 const lineOf = (html: string, lineId: string): string => {
@@ -182,6 +229,9 @@ describe('the lines to pick from', () => {
       ar('administration.purchaseRequests.sourcing.empty'),
     );
     expect(render({ requests: null })).toContain(ar('common.retry'));
+    expect(SOURCE).toContain(
+      '<ErrorState error={queue.error} onRetry={() => void queue.refetch()} />',
+    );
   });
 });
 
@@ -208,7 +258,8 @@ describe('the ticks', () => {
     // The page is turned without a word to the picks, which are cleared on opening alone.
     expect(SOURCE).toContain('onPageChange={setPage}');
     expect(SOURCE).toMatch(/if \(!open\) return;\s+setPage\(1\);\s+setPicks\(\[\]\);/u);
-    state.picks = null;
+    (state.buttons.find((props) => props.children === ar('common.clear'))?.onClick as () => void)();
+    expect(state.picks).toEqual([]);
     expect(render()).not.toContain(`>${ar('common.clear')}<`);
   });
 
@@ -247,8 +298,31 @@ describe('the ticks', () => {
     );
   });
 
-  it('reach the editor’s one function in the order ticked', () => {
-    expect(SOURCE).toMatch(/onSave=\{\(\) => \{\s+onAdd\(picks\);\s+onClose\(\);/u);
+  it('go in and out by a press on their own box, and stay on it', () => {
+    const press = (): void => {
+      render();
+      const tick = state.ticks.find((props) =>
+        String(props['aria-label']).startsWith('مجلد أوراق — '),
+      );
+      (tick?.onChange as () => void)();
+    };
+    press();
+    expect(state.picks).toEqual([pick]);
+    expect(tickOf(render(), FREE)).toContain('checked=""');
+    press();
+    expect(state.picks).toEqual([]);
+  });
+
+  it('reach the editor’s one function in the order ticked, and the dialog closes', () => {
+    state.picks = [...picksOf(2), pick];
+    const onAdd = vi.fn();
+    const onClose = vi.fn();
+    render({ onAdd, onClose });
+    const frame = vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0];
+    expect(frame?.onClose).toBe(onClose);
+    void frame?.onSave();
+    expect(onAdd).toHaveBeenCalledWith([...picksOf(2), pick]);
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(addQueueLines(LINES, [pick], () => 'new-1').at(-1)?.sources[0]?.prLineId).toBe(FREE);
   });
 });

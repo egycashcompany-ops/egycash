@@ -4,15 +4,19 @@
 // stamp only once set, a person named from the directory; the response time on Cairo's clock; each
 // line with the requests it came from; each invited supplier with a print of its own while the RFQ
 // has a paper; a print that was blocked or refused said, never silent; and a record, with the dialog
-// open on it, that outlives a re-read which failed but not one that was refused.
+// open on it, that outlives a re-read which failed, says so with a retry, and goes once one is
+// refused.
 //
-// The suite runs in node with no DOM, so nothing can be pressed: for an open dialog React's
-// `useState` is replaced by one that starts the page's own as `state.open`.
+// The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
+// by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are
+// watched: a case runs what a press would run, and draws the page again over what it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DialogsModule from '../components/RfqActionDialogs';
 import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
@@ -21,10 +25,16 @@ import {
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
-import { formatBusinessDateTime } from '../../../shared/lib/format';
+import { formatBusinessDateTime, formatDateTime } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { rfqKey } from '../api/administration-keys';
+import * as rfqsApi from '../api/rfqs-api';
+import {
+  CancelRfqDialog,
+  CloseRfqBiddingDialog,
+  IssueRfqDialog,
+} from '../components/RfqActionDialogs';
 import { act } from '../purchase-request-fixtures';
 import { rfqDetail, rfqDraft, rfqLine, rfqPaper, rfqSource } from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
@@ -35,20 +45,59 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
-const state = vi.hoisted(() => ({ open: null as string | null }));
+const state = vi.hoisted(() => ({
+  /** Which act's dialog the page holds open. */
+  open: null as string | null,
+  /** The page's own `useState(null)` is the first of a drawing. */
+  asked: false,
+  /** What a state that starts `false` was set to, in order: a print under way is the only one set. */
+  flags: [] as unknown[],
+}));
+const page = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  /** The buttons as the last drawing drew them. */
+  buttons: [] as Record<string, unknown>[],
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
     useState: (initial: unknown) => {
-      // The page's own state is the first that starts at null.
-      const { open } = state;
-      if (initial !== null || open === null) return actual.useState(initial);
-      state.open = null;
-      return actual.useState(open);
+      if (initial === false) return [false, (next: unknown) => state.flags.push(next)];
+      if (initial !== null || state.asked) return actual.useState(initial);
+      state.asked = true;
+      return [state.open, (open: string | null) => (state.open = open)];
     },
   };
 });
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
+}));
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../components/RfqActionDialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogsModule>();
+  return {
+    ...actual,
+    IssueRfqDialog: vi.fn(actual.IssueRfqDialog),
+    CloseRfqBiddingDialog: vi.fn(actual.CloseRfqBiddingDialog),
+    CancelRfqDialog: vi.fn(actual.CancelRfqDialog),
+  };
+});
+vi.mock('../api/rfqs-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof rfqsApi>()),
+  getRfq: vi.fn(),
+  printRfq: vi.fn(),
+}));
 vi.mock('../../../shared/lib/print-window', () => ({
   openPrintWindow: vi.fn(),
   writePrintWindow: vi.fn(),
@@ -70,8 +119,10 @@ const render = (
   more: readonly (readonly [readonly unknown[], unknown])[] = [],
   /** What the last read of the RFQ met, over the one held: a re-read that came to nothing. */
   failure?: Error,
-): string =>
-  renderScreen({
+): string => {
+  state.asked = false;
+  page.buttons = [];
+  return renderScreen({
     element: <RfqDetailPage />,
     route: '/administration/rfqs/:id',
     path: '/administration/rfqs/rfq-1',
@@ -80,6 +131,21 @@ const render = (
     failing: rfq === null || failure !== undefined ? [rfqKey('rfq-1')] : [],
     ...(failure === undefined ? {} : { failure }),
   });
+};
+
+/** Presses the button drawn with this value under `by`. */
+const press = (by: 'data-rfq-act' | 'aria-label' | 'children', value: string): void => {
+  const button = page.buttons.find((props) => props[by] === value);
+  if (button === undefined) throw new Error(`no button «${value}»`);
+  (button.onClick as () => void)();
+};
+
+const DIALOGS = {
+  issue: vi.mocked(IssueRfqDialog),
+  closeBidding: vi.mocked(CloseRfqBiddingDialog),
+  cancel: vi.mocked(CancelRfqDialog),
+} as const;
+const DIALOG_KEYS = ['issue', 'closeBidding', 'cancel'] as const;
 
 /** A person as the platform's directory answers for them. */
 const profileOf = (userId: string, name: { ar: string; en: string } | null) =>
@@ -147,6 +213,18 @@ describe('the RFQ’s record', () => {
     const html = render(null);
     expect(html).toContain(ar('common.retry'));
     expect(html).not.toContain('<h1');
+    expect(SOURCE).toContain('<ErrorState error={error} onRetry={() => void refetch()} />');
+  });
+
+  it('waits for its first read, and says nothing of a failure', () => {
+    const html = renderScreen({
+      element: <RfqDetailPage />,
+      route: '/administration/rfqs/:id',
+      path: '/administration/rfqs/rfq-1',
+      keys: [VIEW],
+    });
+    expect(html).not.toContain(ar('common.error.title'));
+    expect(html).not.toContain('<h1');
   });
 
   it('stays through a re-read that failed, and so does the dialog open on it', () => {
@@ -160,8 +238,30 @@ describe('the RFQ’s record', () => {
       expect(html).toMatch(/<h1[^>]*>RFQ-2026-000007<\/h1>/u);
       expect(html).toContain(ar(`${P}.dialogs.cancel.title`));
       expect(html).toContain('<textarea');
-      expect(html).not.toContain(ar('common.retry'));
+      // Not the shared error panel, which would take the record's place.
+      expect(html).not.toContain(ar('common.error.title'));
     }
+  });
+
+  it('says above itself that it could not be read again, with a retry that reads it', async () => {
+    const reread = vi.mocked(rfqsApi.getRfq).mockReset().mockResolvedValue(rfqDetail());
+    const line = `<p class="min-w-0 sm:flex-1">${ar(`${P}.unread`)}</p>`;
+    const failed = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    const html = render(rfqDraft(), [VIEW], [], failed);
+    expect(html).toMatch(/<div role="alert" data-rfq-unread=""/u);
+    expect(html).toContain(line);
+    expect(html.indexOf(line)).toBeLessThan(html.indexOf(ar(`${P}.sections.request`)));
+    // An act's dialog is told, so a moved version is not said to be on the page.
+    for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(true);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
+    expect(SOURCE).toContain('loading={isFetching} onClick={() => void refetch()}');
+
+    // One read, and nothing said.
+    const read = render(rfqDraft());
+    expect(read).not.toContain('data-rfq-unread');
+    expect(read).not.toContain(ar('common.retry'));
+    for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(false);
   });
 
   it('goes once a re-read is refused: it is out of the reader’s reach', () => {
@@ -186,7 +286,35 @@ describe('its acts', () => {
       [VIEW, EDIT, CREATE],
     );
     expect(actsDrawn(html)).toEqual(['edit:on', 'issue:on', 'cancel:on']);
-    expect(SOURCE).toContain('navigate(`/administration/rfqs/${rfq.id}/edit`)');
+  });
+
+  it('opens the editor for the edit, and for every other act its own dialog, which closes', () => {
+    const rfq = rfqDetail({
+      availableActions: [
+        act('edit', EDIT),
+        act('issue', CREATE),
+        act('closeBidding', EDIT),
+        act('cancel', EDIT),
+      ],
+    });
+    const openNow = (): string[] =>
+      DIALOG_KEYS.filter((key) => DIALOGS[key].mock.lastCall?.[0].open === true);
+    render(rfq);
+    expect(openNow()).toEqual([]);
+    press('data-rfq-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledWith('/administration/rfqs/rfq-1/edit');
+    expect(state.open).toBeNull();
+    for (const key of DIALOG_KEYS) {
+      render(rfq);
+      press('data-rfq-act', key);
+      const html = render(rfq);
+      expect(openNow(), key).toEqual([key]);
+      expect(html).toContain(ar(`${P}.dialogs.${key}.title`));
+      // The live record, so a press after a re-read carries the version the RFQ now has.
+      expect(DIALOGS[key].mock.lastCall?.[0].rfq).toEqual(rfq);
+      DIALOGS[key].mock.lastCall?.[0].onClose();
+      expect(state.open).toBeNull();
+    }
   });
 
   it('draws one held back disabled, saying why in both languages', () => {
@@ -269,6 +397,25 @@ describe('its facts', () => {
     );
     for (const [field, , name] of people) {
       expect(text(fact(html, ar(`${P}.fields.${field}`))), field).toBe(name);
+    }
+  });
+
+  it('shows the subject, the branch, and when each act was done, each under its own name', () => {
+    const rfq = rfqDetail({
+      status: 'cancelled',
+      subject: 'توريد أحبار الطابعات',
+      createdAt: '2026-12-01T09:00:00.000Z',
+      issuedAt: '2026-12-02T09:00:00.000Z',
+      biddingClosedAt: '2026-12-20T10:30:00.000Z',
+      cancelledAt: '2026-12-21T09:00:00.000Z',
+    });
+    const html = render(rfq);
+    expect(text(fact(html, ar(`${P}.fields.subject`)))).toBe('توريد أحبار الطابعات');
+    expect(text(fact(html, ar(`${P}.fields.branch`)))).toBe(rfq.branchName.ar);
+    for (const field of ['createdAt', 'issuedAt', 'biddingClosedAt', 'cancelledAt'] as const) {
+      expect(text(fact(html, ar(`${P}.fields.${field}`))), field).toBe(
+        formatDateTime(rfq[field], 'ar'),
+      );
     }
   });
 
@@ -371,7 +518,30 @@ describe('the invited suppliers and their paper', () => {
     expect(buttons[1]).toContain(`aria-label="${ar('common.print')} — المورد الثاني"`);
     // One at a time: while it runs, every one of them waits.
     expect(SOURCE).toContain('disabled={printing}');
-    expect(SOURCE).toContain("printRfq(rfq.id, { kind: 'request', supplierId })");
+  });
+
+  it('prints the copy of the supplier whose button was pressed, and reads the record again if refused', async () => {
+    const reread = vi.mocked(rfqsApi.getRfq).mockReset().mockResolvedValue(rfqDetail());
+    const print = vi.mocked(rfqsApi.printRfq).mockReset().mockResolvedValue(rfqPaper());
+    vi.mocked(openPrintWindow).mockReturnValue({ close: vi.fn() } as unknown as Window);
+    vi.mocked(writePrintWindow).mockClear();
+    const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    failed.mockClear();
+    state.flags = [];
+    render();
+    press('aria-label', `${ar('common.print')} — المورد الثاني`);
+    await vi.waitFor(() => expect(writePrintWindow).toHaveBeenCalled());
+    expect(print).toHaveBeenCalledWith('rfq-1', {
+      kind: 'request',
+      supplierId: '6500000000000000000000e2',
+    });
+    expect(reread).not.toHaveBeenCalled();
+    // No second print while one is being made, and the buttons back after it.
+    expect(state.flags).toEqual([true, false]);
+    print.mockRejectedValue(new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422));
+    press('aria-label', `${ar('common.print')} — المورد الأول`);
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
+    expect(failed).toHaveBeenCalledTimes(1);
   });
 
   it('offers none while the server says the RFQ has no paper', () => {
@@ -405,8 +575,6 @@ describe('a print that comes to nothing', () => {
     ]);
     expect(await printAndSay(() => Promise.reject(refused), 'ar', t)).toEqual({ refused: true });
     expect(said).toHaveBeenCalledWith(ar(`${P}.paper.failed`), ar(`${P}.refusals.notInvited`));
-    expect(SOURCE).toContain('if (refused) onRefused();');
-    expect(SOURCE).toContain('onRefused={() => void refetch()}');
   });
 
   it('says nothing over a paper that printed', async () => {

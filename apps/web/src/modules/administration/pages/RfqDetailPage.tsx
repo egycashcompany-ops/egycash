@@ -11,6 +11,10 @@
 // and not one of the module's writes; one that is refused re-reads the record, since what the page
 // showed is no longer so.
 //
+// A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry: an act may have
+// moved the RFQ already, and nothing asks again by itself before a signal or a reconnect. An act's
+// dialog refused for a moved version then never says that the page shows the RFQ as it now is.
+//
 // The stamps hold account ids only: the names are read from the platform's directory, and an
 // account gone or not yet read is a dash, never its id. The response time is Cairo's for every
 // reader, whatever clock the browser keeps; so is the paper's.
@@ -255,7 +259,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { data: rfq, isPending, error, refetch } = useRfq(id);
+  const { data: rfq, isPending, isFetching, error, refetch } = useRfq(id);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
@@ -280,6 +284,8 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
     );
   }
 
+  /** The last read of the record held came to nothing: what stands here may be out of date. */
+  const unread = error !== null;
   const title = rfq.number ?? t(rfqUnnumberedKey(rfq.status));
   const acts = rfqActs(rfq);
   const actButton = (act: RfqAct): JSX.Element => {
@@ -377,6 +383,20 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         {...(acts.length === 0 ? {} : { actions: <>{acts.map(actButton)}</> })}
       />
 
+      {/* As the editor's alert, whose retry reads the RFQ again too. */}
+      {unread && (
+        <div
+          role="alert"
+          data-rfq-unread=""
+          className="mb-4 flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <p className="min-w-0 sm:flex-1">{t(`${P}.unread`)}</p>
+          <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
+      )}
+
       {/* One column of zero minimum below `lg`, so no card widens past a phone's screen. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -455,13 +475,24 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         </Card>
       </div>
 
-      <IssueRfqDialog open={open === 'issue'} onClose={() => setOpen(null)} rfq={rfq} />
+      <IssueRfqDialog
+        open={open === 'issue'}
+        onClose={() => setOpen(null)}
+        rfq={rfq}
+        unread={unread}
+      />
       <CloseRfqBiddingDialog
         open={open === 'closeBidding'}
         onClose={() => setOpen(null)}
         rfq={rfq}
+        unread={unread}
       />
-      <CancelRfqDialog open={open === 'cancel'} onClose={() => setOpen(null)} rfq={rfq} />
+      <CancelRfqDialog
+        open={open === 'cancel'}
+        onClose={() => setOpen(null)}
+        rfq={rfq}
+        unread={unread}
+      />
     </PageContainer>
   );
 };

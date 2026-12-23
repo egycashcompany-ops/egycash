@@ -4,15 +4,49 @@
 // and its response time on Cairo's clock; a search and several statuses sent to the server, kept
 // across visits, and no sort; a row opening its record; and an empty register that points a creator
 // to where a draft starts.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
+// case runs what a press on one would run and reads where it takes the address.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as FilterBarModule from '../../../shared/ui/FilterBar';
+import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as SearchInputModule from '../../../shared/ui/SearchInput';
 import { formatBusinessDateTime } from '../../../shared/lib/format';
+import { FilterBar } from '../../../shared/ui/FilterBar';
+import { MultiSelect } from '../../../shared/ui/MultiSelect';
+import { Pagination } from '../../../shared/ui/Pagination';
+import { SearchInput } from '../../../shared/ui/SearchInput';
 import { rfqListKey } from '../api/administration-keys';
 import { rfqRow } from '../rfq-fixtures';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { RfqsPage } from './RfqsPage';
+
+const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilterBarModule>();
+  return { ...actual, FilterBar: vi.fn(actual.FilterBar) };
+});
+vi.mock('../../../shared/ui/SearchInput', async (importOriginal) => {
+  const actual = await importOriginal<typeof SearchInputModule>();
+  return { ...actual, SearchInput: vi.fn(actual.SearchInput) };
+});
+vi.mock('../../../shared/ui/MultiSelect', async (importOriginal) => {
+  const actual = await importOriginal<typeof MultiSelectModule>();
+  return { ...actual, MultiSelect: vi.fn(actual.MultiSelect) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'RfqsPage.tsx'), 'utf8');
@@ -144,7 +178,33 @@ describe('its filters', () => {
   it('are kept across visits by one constant, the page never', () => {
     expect(SOURCE).toContain("const REMEMBERED_FILTERS = ['q', 'status', 'size'] as const;");
     expect(SOURCE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
-    expect(SOURCE).toContain("if (resetPage && !('page' in updates)) next.delete('page');");
+  });
+
+  it('each change the address, from its first page again, and a page or its size alone', () => {
+    goTo.mockClear();
+    render([VIEW], '/administration/rfqs?q=RFQ&status=issued&page=2&size=50', [
+      [
+        rfqListKey({ page: 2, pageSize: 50, search: 'RFQ', status: 'issued' }),
+        pageOf([ISSUED], 120),
+      ],
+    ]);
+    const states = vi.mocked(MultiSelect).mock.lastCall?.[0];
+    expect(states?.value).toEqual(['issued']);
+    const search = vi.mocked(SearchInput).mock.lastCall?.[0];
+    const pages = vi.mocked(Pagination).mock.lastCall?.[0];
+    for (const [change, address] of [
+      [() => search?.onChange('ورق'), 'q=ورق&status=issued&size=50'],
+      [() => search?.onChange(''), 'status=issued&size=50'],
+      [() => states?.onChange(['issued', 'draft']), 'q=RFQ&status=issued,draft&size=50'],
+      [() => states?.onChange([]), 'q=RFQ&size=50'],
+      [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
+      [() => pages?.onPageChange(3), 'q=RFQ&status=issued&page=3&size=50'],
+      [() => pages?.onPageSizeChange?.(100), 'q=RFQ&status=issued&size=100'],
+    ] as const) {
+      change();
+      expect(decodeURIComponent(String(goTo.mock.lastCall?.[0]))).toBe(address);
+    }
+    expect(goTo).toHaveBeenCalledTimes(7);
   });
 
   it('offer no sort: the list answers in one order, the newest first', () => {
@@ -176,5 +236,8 @@ describe('a row, an empty register and a failed read', () => {
 
   it('says a failed read in the table, with a retry', () => {
     expect(render([VIEW], undefined, [], [rfqListKey(FIRST_PAGE)])).toContain(ar('common.retry'));
+    expect(SOURCE).toContain('onRetry={() => void refetch()}');
+    // While the first read is out, the register is not said to be empty.
+    expect(text(render([VIEW], undefined, []))).not.toContain(ar(`${P}.empty.none`));
   });
 });

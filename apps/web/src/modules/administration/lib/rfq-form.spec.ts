@@ -2,8 +2,9 @@
 // from the queue join a line of the same item and notes or open one; a create sends the lines alone
 // and an edit what changed, never a line's id; the response time is Cairo's whatever clock the
 // browser keeps; a stale save keeps the reader's own changes over the other save's, and where both
-// changed one list neither undoes the other; a press changes the one line, source or supplier it is
-// on; and a refusal's place is looked for in what was sent.
+// changed one list neither undoes the other, with how many to take off where the two pass the most an
+// RFQ takes; a press changes the one line, source or supplier it is on; and a refusal's place is
+// looked for in what was sent.
 import { describe, expect, it } from 'vitest';
 import {
   CreateAdministrationRfqSchema,
@@ -28,6 +29,7 @@ import {
   dueHalfTyped,
   isPast,
   lineTotal,
+  overMost,
   overStillToBuy,
   rebaseRfqAfterStale,
   responseDueOk,
@@ -591,6 +593,65 @@ describe('a stale save where both sides changed one list', () => {
     const others = saved({ sources: [rfqSource({ qty: 3 })] }, { ...pens, notes: 'أزرق' }, added);
     const { form } = rebaseRfqAfterStale(base, { ...opened, lines: mine }, others);
     expect(rfqChanges(form, others)).toEqual({});
+  });
+});
+
+describe('a stale save whose two sides pass the most an RFQ takes', () => {
+  const suppliers = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, i) =>
+      rfqSupplier({ supplierId: `s${String(from + i)}` }),
+    );
+  const lines = (from: number, to: number) => [
+    rfqLine({
+      lineId: `l${String(from)}-${String(to)}`,
+      itemId: `i${String(from)}`,
+      sources: Array.from({ length: to - from }, (_, i) =>
+        rfqSource({ prLineId: `p${String(from + i)}` }),
+      ),
+    }),
+  ];
+  /** The form once a stale save over `opened` has merged this reader's changes with the other's. */
+  const merged = (
+    opened: Partial<AdministrationRfqDetailDto>,
+    mine: Partial<AdministrationRfqDetailDto>,
+    theirs: Partial<AdministrationRfqDetailDto>,
+  ): RfqForm =>
+    rebaseRfqAfterStale(
+      rfqDraft(opened),
+      rfqFormFrom(rfqDraft(mine)),
+      rfqDraft({ version: 4, ...theirs }),
+    ).form;
+
+  it('holds what each invited, and says how many suppliers to take off', () => {
+    const third = { invitedSuppliers: [...suppliers(0, 18), ...suppliers(20, 21)] };
+    const over = merged({ invitedSuppliers: suppliers(0, 18) }, third, {
+      invitedSuppliers: suppliers(0, 20),
+    });
+    expect(over.suppliers).toHaveLength(21);
+    expect(overMost(over)).toEqual({ sources: 0, suppliers: 1 });
+    // Twenty between them is within it.
+    const full = merged({ invitedSuppliers: suppliers(0, 18) }, third, {
+      invitedSuppliers: suppliers(0, 19),
+    });
+    expect(full.suppliers).toHaveLength(20);
+    expect(overMost(full)).toEqual({ sources: 0, suppliers: 0 });
+  });
+
+  it('holds the lines each added, and says how many purchase request lines to take off', () => {
+    const over = merged(
+      { lines: lines(0, 60) },
+      { lines: [...lines(0, 60), ...lines(60, 90)] },
+      { lines: [...lines(0, 60), ...lines(90, 120)] },
+    );
+    expect(sourceCount(over.lines)).toBe(120);
+    expect(overMost(over)).toEqual({ sources: 20, suppliers: 0 });
+    const full = merged(
+      { lines: lines(0, 60) },
+      { lines: [...lines(0, 60), ...lines(60, 80)] },
+      { lines: [...lines(0, 60), ...lines(80, 100)] },
+    );
+    expect(sourceCount(full.lines)).toBe(100);
+    expect(overMost(full)).toEqual({ sources: 0, suppliers: 0 });
   });
 });
 

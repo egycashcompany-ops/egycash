@@ -329,11 +329,13 @@ its entry here in the same PR.
     register: by status, and by number or subject.
   - The record shows the lines with the requests they came from, the invited suppliers, the response
     time, who did what and when, and one button per act the reader may take: edit, issue, close the
-    bidding, cancel. A page left open offers the close by itself once the response time has come.
+    bidding, cancel. A page left open offers the close by itself once the response time has come,
+    and says so, with a retry, when it could not be read again.
   - The editor takes the subject, the response time on Cairo's clock, notes, more lines from the
     purchase requests with a quantity for each, and up to twenty suppliers, found by code or name
     and by what they supply. Two people may edit one draft: the second to save keeps what the first
-    changed in the lines and the suppliers, and is asked to check it before saving again.
+    changed in the lines and the suppliers, and is asked to check it before saving again, and to
+    take some off where the two together pass the most a request takes.
   - Each invited supplier has a printed request of its own, on the department's letterhead: no
     price, «مسودة» on a draft, «ملغى» with its date on a cancelled one, and Latin digits.
   - A purchase request's cancel that is refused because a request for quotation holds it now shows

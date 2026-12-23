@@ -6,17 +6,20 @@
 //
 // The suite runs in node with no DOM, so nothing can be typed: React's `useState` is replaced by one
 // that starts an empty string as `state.typed`, as the item picker's own spec does. The category is
-// an empty string too, so a typed search is seeded under the category the same word names.
+// an empty string too, so a typed search is seeded under the category the same word names. The shared
+// picker is watched, and a pick is handed over as it would hand one.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as PickerModule from './ReferencePicker';
 import { type AdministrationSupplierDto, type Paginated } from '@ecms/contracts';
 import { supplierListKey } from '../api/administration-keys';
 import { ar, pageOf, renderScreen } from '../screen-fixtures';
 import { supplier } from '../supplier-fixtures';
-import { SUPPLIER_PICKER_GRANT, SupplierPicker } from './SupplierPicker';
+import { ReferencePicker } from './ReferencePicker';
+import { SUPPLIER_PICKER_GRANT, SupplierPicker, type PickedSupplier } from './SupplierPicker';
 
 const state = vi.hoisted(() => ({ typed: '' }));
 vi.mock('react', async (importOriginal) => {
@@ -25,6 +28,11 @@ vi.mock('react', async (importOriginal) => {
     ...actual,
     useState: (initial: unknown) => actual.useState(initial === '' ? state.typed : initial),
   };
+});
+
+vi.mock('./ReferencePicker', async (importOriginal) => {
+  const actual = await importOriginal<typeof PickerModule>();
+  return { ...actual, ReferencePicker: vi.fn(actual.ReferencePicker) };
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -45,9 +53,10 @@ const drawn = (
   keys: readonly string[] = [VIEW],
   found: readonly (readonly [string, Paginated<AdministrationSupplierDto>])[] = [],
   invited: readonly string[] = [],
+  onPick: (supplier: PickedSupplier) => void = () => undefined,
 ): string =>
   renderScreen({
-    element: <SupplierPicker invited={invited} onPick={() => undefined} />,
+    element: <SupplierPicker invited={invited} onPick={onPick} />,
     route: '/',
     path: '/',
     keys,
@@ -78,6 +87,7 @@ describe('the supplier box', () => {
     expect(buyer).toContain(ar('administration.suppliers.allCategories'));
     // The supplier read alone does not open the categories: the search stands without it.
     expect(drawn([VIEW])).not.toContain('<select');
+    expect(SOURCE).toMatch(/value=\{categoryId\}\s+onChange=\{setCategoryId\}/u);
   });
 
   it('asks the server for the active suppliers only, once something is typed', () => {
@@ -108,7 +118,16 @@ describe('the supplier box', () => {
   });
 
   it('hands the caller the id, the code and the name, and keeps no pick of its own', () => {
-    expect(SOURCE).toContain('onPick({ supplierId, code: supplier.code, name: supplier.name });');
+    const onPick = vi.fn();
+    drawn(undefined, undefined, undefined, onPick);
+    const picker = vi.mocked(ReferencePicker).mock.lastCall?.[0];
+    picker?.onChange('s-pens', 'مورد الأقلام', PENS as never);
+    expect(onPick.mock.calls).toEqual([
+      [{ supplierId: 's-pens', code: 'SUP-00031', name: PENS.name }],
+    ]);
+    // A pick taken back hands nothing over.
+    picker?.onChange('', '', undefined);
+    expect(onPick).toHaveBeenCalledTimes(1);
     expect(SOURCE).toMatch(/value=""\s+valueLabel=""/u);
   });
 

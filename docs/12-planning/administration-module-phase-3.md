@@ -962,8 +962,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   or a page for, so one the server lists first, as P3.4's `recordQuotation`, has no button until its slice. Nothing is
   written when the response time comes, so an open record whose close waits for it alone reads itself again then, or
   when the reader comes back to a tab that was hidden (P3.W1, 2026-12-22). A re-read that failed leaves the record, and
-  the dialog open on it, as they were; one the server refuses, 403 or 404, takes them away (added in review,
-  2026-12-22).
+  the dialog open on it, as they were, and a line above the record says so with a retry; an act refused for a moved
+  version then never says that the page is up to date. One the server refuses, 403 or 404, takes them away (added in
+  review, 2026-12-22 and 2026-12-23).
 - **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
   alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
   register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
@@ -975,9 +976,12 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   editor merges them before the next save, and neither buyer's work is undone unseen. The other save's suppliers and
   sources stand, less those this reader took off, with those this reader added; a quantity or a note this reader changed
   stays as typed. What the other save took off stays off, even where this reader had typed on it. The words ask for a
-  check before saving again.
+  check before saving again. What is typed while that save, or the re-read after it, is out is merged too. Two buyers
+  who each stay within twenty suppliers, or a hundred purchase-request lines, may pass it together: the list then says
+  how many to take off, and nothing is sent until they are (added in review, 2026-12-23).
 - **Issue dialog.** The number of suppliers invited. A refusal names a line by its item, and a refused source by its
-  purchase request's number too, since the record numbers no line (added in review, 2026-12-22). **Close-bidding
+  purchase request's number too, since the record numbers no line (added in review, 2026-12-22); it names them as the
+  record stood at the press, whatever a re-read has changed since (added in review, 2026-12-23). **Close-bidding
   dialog.** That no quotation can be added after it. From P3.W2 both show the smallest minimum in the policy's bands,
   and the second sets the number of valid quotations beside it, with the number recorded when that differs, all read
   with the comparison. It is information: neither act is refused for it (C18).
@@ -1076,7 +1080,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
 | `rfqs-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `rfq-editor-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx`; `rfq-action-dialogs.spec.tsx`, `rfq-citations.spec.tsx`, `sourcing-lines-dialog.spec.tsx`, `supplier-picker.spec.tsx` (web) | new | P3.W1 | Each page and component, by key, status and answer (added while building, 2026-12-22) |
 | `refusals.spec.ts`, `home-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `purchase-request-detail-screen.spec.tsx`, `purchase-request-view.spec.ts` (web) | changed | P3.W1 | Each detail of an RFQ's refusals and its place; the tile; the register's link to the queue; the cancel's RFQ numbers whole, and links for whoever may open one (added while building, 2026-12-22) |
-| `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The response time on Cairo's clock; what a save sends; what each press changes; a stale save's merge, whichever side added, changed or took off; a refusal's place. The signed adjustment from each direction; the difference shown and never filled in |
+| `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The response time on Cairo's clock; what a save sends; what each press changes; a stale save's merge, whichever side added, changed or took off, and by how many it passes the most an RFQ takes; a refusal's place. The signed adjustment from each direction; the difference shown and never filled in |
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
 | `shared/utils/csv.spec.ts`; `platform/files/file.states.spec.ts` | new | P3.0 | The formula guard and the escaping in their new home, the exports' own specs unchanged; `statesOf`'s fields, the four link facts among them, and a missing or deleted id left out |
 | `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |

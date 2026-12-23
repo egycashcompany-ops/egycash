@@ -5,17 +5,17 @@
 // server offers no edit; Save enabled, a refusal beside what it names, a stale save rebased, a
 // half-typed time never saved as none, and what a save says once it lands.
 //
-// The suite runs in node with no DOM, so nothing can be pressed: for the refused states React's
-// `useState` is replaced by one that starts the first state seeded for a given starting value at
-// that value, as the purchase-request editor's spec does. The form, the supplier box and the lines'
-// dialog are watched, so that what each is handed can be run as the press would run it; what the
-// other boxes and buttons call is pinned on the source, over the pure functions rfq-form.spec.ts
-// proves.
+// The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
+// by one that keeps the page's own states in the case (`PageState`), and the form, its boxes and
+// buttons, the supplier box and the lines' dialog are watched. So a case runs what a press would run,
+// and draws the page again over what it left. Only what needs a real element is pinned on the source:
+// the focus, a half-typed box, and the plain button on a supplier's chip.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as FormModule from '../../../shared/ui/form';
 import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -48,31 +48,54 @@ const seeds = vi.hoisted(() => ({
   list: [] as {
     when: (initial: unknown) => boolean;
     value: unknown;
-    /** What a press hands the state, for a state a case watches: nothing is drawn again here. */
-    set?: (change: unknown) => void;
+    /** Where a press's change goes: nothing is drawn again here by itself. */
+    set: (change: unknown) => void;
   }[],
 }));
-const page = vi.hoisted(() => ({ submit: null as (() => void) | null, navigate: vi.fn() }));
+/** What a box or a button of the page was drawn with. */
+type Drawn = Record<string, unknown>;
+const page = vi.hoisted(() => ({
+  submit: null as (() => void) | null,
+  navigate: vi.fn(),
+  boxes: [] as Drawn[],
+  buttons: [] as Drawn[],
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
     useState: (initial: unknown) => {
       const at = seeds.list.findIndex((seed) => seed.when(initial));
-      if (at === -1) return actual.useState(initial);
-      const [seed] = seeds.list.splice(at, 1);
-      const [value, set] = actual.useState(seed?.value);
-      return [value, seed?.set ?? set];
+      const [seed] = at === -1 ? [] : seeds.list.splice(at, 1);
+      return seed === undefined ? actual.useState(initial) : [seed.value, seed.set];
     },
   };
 });
 vi.mock('../../../shared/ui/form', async (importOriginal) => {
   const actual = await importOriginal<typeof FormModule>();
+  const { createElement, forwardRef } = await vi.importActual<typeof ReactModule>('react');
+  const watched = (Which: unknown) =>
+    forwardRef<unknown, Drawn>((props, ref) => {
+      page.boxes.push(props);
+      return createElement(Which as 'input', { ...props, ref } as never);
+    });
   return {
     ...actual,
+    Input: watched(actual.Input),
+    Textarea: watched(actual.Textarea),
     Form: (props: Parameters<typeof actual.Form>[0]) => {
       page.submit = props.onSubmit;
       return actual.Form(props);
+    },
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
     },
   };
 });
@@ -91,6 +114,7 @@ vi.mock('../components/SupplierPicker', async (importOriginal) => {
 vi.mock('../api/rfqs-api', async (importOriginal) => ({
   ...(await importOriginal<typeof rfqsApi>()),
   updateRfq: vi.fn(),
+  getRfq: vi.fn(),
 }));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -116,44 +140,91 @@ const editing = (rfq: AdministrationRfqDetailDto | null = DRAFT, keys: string[] 
     failing: rfq === null ? [rfqKey('rfq-1')] : [],
   });
 
-const isSent = (initial: unknown): boolean =>
-  typeof initial === 'function' && String(initial).includes('suppliers: []');
+/** The page's own states, as the presses so far have left them. */
+interface PageState {
+  /** The RFQ the next Save is judged against. */
+  base: AdministrationRfqDetailDto;
+  form: RfqForm;
+  failure: unknown;
+  rereadFailed: boolean;
+  rereading: boolean;
+  sent: SentRfq;
+  halfTyped: boolean;
+  picking: boolean;
+}
+/** The page as it opens on the draft, but for what a case starts it from. */
+const pageState = (over: Partial<PageState> = {}): PageState => ({
+  base: DRAFT,
+  form: rfqFormFrom(over.base ?? DRAFT),
+  failure: null,
+  rereadFailed: false,
+  rereading: false,
+  sent: { lines: [], suppliers: [] },
+  halfTyped: false,
+  picking: false,
+  ...over,
+});
 
-const isForm = (initial: unknown): boolean =>
-  typeof initial === 'function' && /rfqFormFrom\)?\(opened\)/u.test(String(initial));
-
-/** What a press on the page makes of the form: each change it hands the form's state, applied. */
-const formAfter = (press: () => void, opened: RfqForm = rfqFormFrom(DRAFT)): RfqForm => {
-  let form = opened;
-  seeds.list = [
-    {
-      when: isForm,
-      value: opened,
-      set: (change) => {
-        form = typeof change === 'function' ? (change as (prev: RfqForm) => RfqForm)(form) : form;
-      },
+/** The page drawn over `state`, which every press on this drawing then changes. */
+const drawn = (state: PageState): string => {
+  const held = (key: keyof PageState, when: (initial: unknown) => boolean) => ({
+    when,
+    value: state[key],
+    set: (change: unknown): void => {
+      Object.assign(state, {
+        [key]:
+          typeof change === 'function' ? (change as (was: unknown) => unknown)(state[key]) : change,
+      });
     },
+  });
+  const calls = (words: RegExp) => (initial: unknown) =>
+    typeof initial === 'function' && words.test(String(initial));
+  const off = (initial: unknown): boolean => initial === false;
+  // In the order the page asks for them: several start alike.
+  seeds.list = [
+    held('base', (initial) => initial === DRAFT),
+    held('form', calls(/rfqFormFrom\)?\(opened\)/u)),
+    held('failure', (initial) => initial === null),
+    held('rereadFailed', off),
+    held('rereading', off),
+    held('sent', calls(/suppliers: \[\]/u)),
+    held('halfTyped', off),
+    held('picking', off),
   ];
-  editing();
-  press();
-  return form;
+  page.boxes = [];
+  page.buttons = [];
+  const html = editing();
+  expect(seeds.list, 'a state of the page’s that no hook asked for').toEqual([]);
+  return html;
+};
+
+const named = (props: Drawn, name: string): boolean =>
+  [props.id, props['aria-label'], props.children].includes(name);
+/** Types `value` in the box of this id or name, as the last drawing drew it. */
+const type = (name: string, value: string): void => {
+  const box = page.boxes.find((props) => named(props, name));
+  if (box === undefined) throw new Error(`no box «${name}»`);
+  (box.onChange as (event: unknown) => void)({ target: { value } });
+};
+/** Presses the button of this name, as the last drawing drew it. */
+const press = (name: string): void => {
+  const button = page.buttons.find((props) => named(props, name));
+  if (button === undefined) throw new Error(`no button «${name}»`);
+  (button.onClick as () => void)();
+};
+
+/** What a press on the page makes of the form. */
+const formAfter = (run: () => void, state: PageState = pageState()): RfqForm => {
+  drawn(state);
+  run();
+  return state.form;
 };
 
 /** The page after a refused save of `sent`, or of the form as it opened. */
 const refusedWith = (
   failure: ApiError,
-  {
-    sent = sentRfq(rfqFormFrom(DRAFT)),
-    rereadFailed = false,
-  }: { sent?: SentRfq; rereadFailed?: boolean } = {},
-): string => {
-  seeds.list = [
-    { when: (initial) => initial === null, value: failure },
-    { when: (initial) => initial === false, value: rereadFailed },
-    { when: isSent, value: sent },
-  ];
-  return editing();
-};
+  { sent = sentRfq(rfqFormFrom(DRAFT)), ...over }: Partial<PageState> = {},
+): string => drawn(pageState({ failure, sent, ...over }));
 const blocked = (
   details: { field: string; code: string }[],
   code: string = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
@@ -211,6 +282,15 @@ describe('the page around the form', () => {
     const route = SOURCE.slice(SOURCE.indexOf('const EditRoute'));
     expect(route).toContain('if (rfq === undefined) {');
     expect(route).not.toContain('isError');
+    expect(route).toContain('<ErrorState error={error} onRetry={() => void refetch()} />');
+    // A first read still out is waited for, not said to have failed.
+    const waiting = renderScreen({
+      element: <RfqEditorPage />,
+      route: '/administration/rfqs/:id/edit',
+      path: '/administration/rfqs/rfq-1/edit',
+      keys: BUYER,
+    });
+    expect(waiting).not.toContain(ar('common.retry'));
     expect(SOURCE).toContain('return <EditRoute key={id} id={id} />;');
   });
 
@@ -275,10 +355,7 @@ describe('the request’s own fields', () => {
     expect(save).toMatch(
       /if \(dueRef\.current !== null && dueHalfTyped\(dueRef\.current\)\) \{\s+setHalfTyped\(true\);\s+dueRef\.current\.focus\(\);\s+return;\s+\}\s+setHalfTyped\(false\);/u,
     );
-    // `rereadFailed` and `rereading` start false before it.
-    const none = { when: (initial: unknown) => initial === false, value: false };
-    seeds.list = [none, none, { when: (initial) => initial === false, value: true }];
-    expect(editing()).toContain(ar(`${P}.editor.halfTyped`));
+    expect(drawn(pageState({ halfTyped: true }))).toContain(ar(`${P}.editor.halfTyped`));
   });
 
   it('take a half-typed time’s words off once the box is whole or empty, with no change to hear of', () => {
@@ -288,9 +365,21 @@ describe('the request’s own fields', () => {
     );
     expect(SOURCE).toContain('onKeyUp={(e) => clearHalfTyped(e.currentTarget)}');
     expect(SOURCE).toContain('onBlur={(e) => clearHalfTyped(e.currentTarget)}');
-    expect(SOURCE).toMatch(
-      /onChange=\{\(e\) => \{\s+setHalfTyped\(false\);\s+set\('responseDueAt', e\.target\.value\);/u,
-    );
+    const state = pageState({ halfTyped: true });
+    drawn(state);
+    type('rfq-response-due', '2090-01-05T10:00');
+    expect(state.halfTyped).toBe(false);
+    expect(state.form.responseDueAt).toBe('2090-01-05T10:00');
+  });
+
+  it('take what is typed in each', () => {
+    const state = pageState();
+    drawn(state);
+    type('rfq-subject', 'ورق وأقلام');
+    type('rfq-notes', 'التسليم بالمقر');
+    const html = drawn(state);
+    expect(inputWith(html, 'id="rfq-subject"')).toContain('value="ورق وأقلام"');
+    expect(html).toMatch(/<textarea[^>]*id="rfq-notes"[^>]*>التسليم بالمقر<\/textarea>/u);
   });
 });
 
@@ -348,17 +437,37 @@ describe('the lines and their sources', () => {
   });
 
   it('are changed where they stand: a quantity, a note, a source and a line removed', () => {
-    expect(SOURCE).toMatch(
-      /const qty = e\.target\.value;\s+setLines\(\(lines\) => withQty\(lines, line\.key, source\.prLineId, qty\)\);/u,
-    );
-    expect(SOURCE).toMatch(
-      /const notes = e\.target\.value;\s+setLines\(\(lines\) => withNotes\(lines, line\.key, notes\)\);/u,
-    );
-    expect(SOURCE).toContain(
-      'onClick={() => setLines((lines) => withoutSource(lines, line.key, source.prLineId))}',
-    );
-    expect(SOURCE).toContain('onClick={() => setLines((lines) => withoutLine(lines, line.key))}');
-    expect(SOURCE).toContain('setForm((prev) => ({ ...prev, lines: change(prev.lines) }));');
+    const state = pageState({ base: STORED });
+    const from = (number: string) => ({ n: '1', number: isolatedLabel(number) });
+    drawn(state);
+    type(ar(`${P}.editor.sourceQty`, from('PR-2026-000021')), '7');
+    type(ar(`${PR}.editor.lineNotes`, { n: '1' }), 'مقاس A3');
+    const [typed] = state.form.lines;
+    expect(typed?.sources.map((source) => source.qty)).toEqual(['1200', '7']);
+    expect(typed?.notes).toBe('مقاس A3');
+    // Drawn from the form, not from what was stored.
+    const notes = `aria-label="${ar(`${PR}.editor.lineNotes`, { n: '1' })}"`;
+    expect(inputWith(drawn(state), notes)).toContain('value="مقاس A3"');
+    press(ar(`${P}.editor.removeSource`, from('PR-2026-000014')));
+    expect(state.form.lines[0]?.sources.map((source) => source.qty)).toEqual(['7']);
+    drawn(state);
+    press(ar(`${PR}.editor.removeLine`, { n: '1' }));
+    expect(state.form.lines).toEqual([]);
+  });
+
+  it('come from the dialog the button opens, which closes on its own word', () => {
+    const state = pageState();
+    const shown = () => vi.mocked(SourcingLinesDialog).mock.lastCall?.[0];
+    drawn(state);
+    expect(shown()?.open).toBe(false);
+    press(ar(`${P}.editor.addLines`));
+    drawn(state);
+    expect(shown()?.open).toBe(true);
+    // It is told what the form holds now, and which RFQ to leave out beside a line.
+    expect(shown()?.lines).toBe(state.form.lines);
+    expect(shown()?.rfqId).toBe('rfq-1');
+    shown()?.onClose();
+    expect(state.picking).toBe(false);
   });
 
   it('take what was picked in the queue, each opened line under a key of its own', () => {
@@ -383,10 +492,8 @@ describe('the lines and their sources', () => {
     if (line === undefined) throw new Error('the draft has two lines');
     const typed = (qty: string): string => {
       const sources = line.sources.map((source) => ({ ...source, qty, stillToBuy: 40 }));
-      seeds.list = [
-        { when: isForm, value: { ...rfqFormFrom(DRAFT), lines: [{ ...line, sources }, ...rest] } },
-      ];
-      return cardOf(editing(), line.key);
+      const form = { ...rfqFormFrom(DRAFT), lines: [{ ...line, sources }, ...rest] };
+      return cardOf(drawn(pageState({ form })), line.key);
     };
     expect(typed('40')).toContain(ar(`${P}.editor.stillToBuy`, { qty: '40', unit: 'رزمة' }));
     expect(typed('40')).not.toContain(ar(`${P}.refusals.qtyTooLarge`));
@@ -453,15 +560,24 @@ describe('the invited suppliers', () => {
 
   it('take the one picked in the box, and lose the one whose remove was pressed', () => {
     const third = { supplierId: 'e-3', code: 'SUP-00003', name: { ar: 'الثالث', en: 'Third' } };
-    const picked = formAfter(() => vi.mocked(SupplierPicker).mock.lastCall?.[0].onPick(third));
+    const state = pageState();
+    const picked = formAfter(
+      () => vi.mocked(SupplierPicker).mock.lastCall?.[0].onPick(third),
+      state,
+    );
     expect(picked.suppliers).toEqual([...rfqFormFrom(DRAFT).suppliers, third]);
+    // The box is told whom the form invites now, not whom the record does.
+    drawn(state);
+    expect(vi.mocked(SupplierPicker).mock.lastCall?.[0].invited).toEqual(
+      picked.suppliers.map((supplier) => supplier.supplierId),
+    );
     const again = rfqFormFrom(DRAFT).suppliers[0];
     if (again === undefined) throw new Error('the draft invites two');
     expect(
       formAfter(() => vi.mocked(SupplierPicker).mock.lastCall?.[0].onPick(again)).suppliers,
     ).toEqual(rfqFormFrom(DRAFT).suppliers);
-    expect(SOURCE).toContain(
-      "set('suppliers', withoutSupplier(form.suppliers, supplier.supplierId))",
+    expect(SOURCE).toMatch(
+      /onClick=\{\(\) =>\s+set\('suppliers', withoutSupplier\(form\.suppliers, supplier\.supplierId\)\)\s+\}/u,
     );
   });
 });
@@ -529,23 +645,13 @@ describe('a refused save', () => {
       ar(`${P}.refusals.supplierInactive`, { name: isolatedLabel('المورد الثاني') }),
     );
   });
-
-  it('says a stale save rebased the form only once it did, and offers a failed re-read again', () => {
-    const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409);
-    const rebased = refusedWith(stale);
-    expect(alertOf(rebased)).toBe(ar(`${P}.editor.stale`));
-    expect(rebased).not.toContain(`>${ar('common.retry')}</button>`);
-    const unread = refusedWith(stale, { rereadFailed: true });
-    expect(alertOf(unread)).toBe(ar(`${P}.editor.staleUnread`));
-    expect(unread).toContain(`>${ar('common.retry')}</button>`);
-    expect(SOURCE).toContain('if (isStaleRefusal(error)) await rebase(base, form);');
-    expect(SOURCE).toContain('onClick={() => void rebase(base, form)}');
-  });
 });
 
+const update = vi.mocked(rfqsApi.updateRfq);
+const reread = vi.mocked(rfqsApi.getRfq);
+const said = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+
 describe('a save', () => {
-  const update = vi.mocked(rfqsApi.updateRfq);
-  const said = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
   /** The page drawn over `form`, saved, and answered with `answer`. */
   const saved = async (
     form: RfqForm,
@@ -554,8 +660,7 @@ describe('a save', () => {
     update.mockReset().mockResolvedValue(answer);
     said.mockClear();
     page.navigate.mockClear();
-    seeds.list = [{ when: isForm, value: form }];
-    editing();
+    drawn(pageState({ form }));
     page.submit?.();
     await vi.waitFor(() => expect(page.navigate).toHaveBeenCalledTimes(1));
   };
@@ -566,10 +671,37 @@ describe('a save', () => {
     expect(update).toHaveBeenCalledWith('rfq-1', { subject: 'ورق وأقلام', version: 3 });
     expect(said.mock.calls).toEqual([[ar(`${P}.updated`)]]);
     expect(page.navigate).toHaveBeenCalledWith('/administration/rfqs/rfq-1');
-    // A stale save rebased on another version sends that one.
-    expect(SOURCE).toContain('body: { ...rfqChanges(form, base), version: base.version },');
-    // What the press sent is kept: its refusal names a line, a source or a supplier by index.
-    expect(SOURCE).toMatch(/setSent\(sentRfq\(form\)\);\s+try \{/u);
+  });
+
+  it('keeps what it sent beside its refusal, and drops both words on the next press', async () => {
+    const state = pageState({ form: typed });
+    const failure = blocked([{ field: 'lines.1.sources.0', code: 'notSourceable' }]);
+    update.mockReset().mockRejectedValue(failure);
+    reread.mockReset().mockResolvedValue(DRAFT);
+    drawn(state);
+    page.submit?.();
+    await vi.waitFor(() => expect(state.failure).toBe(failure));
+    // Only a moved version asks for the RFQ again.
+    expect(reread).not.toHaveBeenCalled();
+    // The press is at the form's foot, the alert at its head: each new refusal is brought into view.
+    expect(SOURCE).toMatch(
+      /if \(failure !== null\) alertRef\.current\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\);\s+\}, \[failure\]\);/u,
+    );
+    expect(SOURCE).toContain('ref={alertRef}');
+    expect(state.sent).toEqual(sentRfq(typed));
+    expect(cardOf(drawn(state), DRAFT.lines[1]?.lineId ?? '')).toContain(
+      ar(`${P}.refusals.notSourceable`),
+    );
+    update.mockReturnValue(new Promise(() => undefined));
+    page.submit?.();
+    expect(state.failure).toBeNull();
+  });
+
+  it('is left for the record by «إلغاء»', () => {
+    page.navigate.mockClear();
+    drawn(pageState());
+    press(ar('common.cancel'));
+    expect(page.navigate).toHaveBeenCalledWith('/administration/rfqs/rfq-1');
   });
 
   it('sends nothing while a quantity is empty or no whole number, though Save is enabled', async () => {
@@ -578,18 +710,217 @@ describe('a save', () => {
       const lines = typed.lines.map((line, at) =>
         at === 1 ? { ...line, sources: line.sources.map((source) => ({ ...source, qty })) } : line,
       );
-      seeds.list = [{ when: isForm, value: { ...typed, lines } }];
-      editing();
+      drawn(pageState({ form: { ...typed, lines } }));
       page.submit?.();
       // A save that did leave would reach the API a turn later.
       await new Promise((settled) => setTimeout(settled, 0));
       expect(update, `«${qty}»`).not.toHaveBeenCalled();
     }
+    // Each is marked where it stands, by the one key its box and the list of what is missing share.
+    expect(SOURCE).toContain('missing={required.isMissing(`qty-${source.prLineId}`)}');
   });
 
   it('says, answered with no body, that the RFQ is out of reach now, and does not open it', async () => {
     await saved(typed, undefined);
     expect(said.mock.calls).toEqual([[ar(`${P}.updated`), ar(`${P}.outcomes.gone`)]]);
     expect(page.navigate).toHaveBeenCalledWith('/administration');
+  });
+});
+
+describe('a stale save', () => {
+  const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409);
+  /** The draft as another buyer left it: a line, a supplier and the notes of their own. */
+  const THEIRS = rfqDraft({
+    ...DRAFT,
+    version: 4,
+    notes: 'ملاحظة غيري',
+    lines: [
+      ...DRAFT.lines,
+      rfqLine({ lineId: 'd-3', itemId: 'b-3', sources: [rfqSource({ prLineId: 'a-3', qty: 7 })] }),
+    ],
+    invitedSuppliers: [...DRAFT.invitedSuppliers, rfqSupplier({ supplierId: 'e-3' })],
+  });
+  const [A1, A2] = DRAFT.lines.map((line) => line.sources[0]?.prLineId);
+  const [E1, E2] = DRAFT.invitedSuppliers.map((supplier) => supplier.supplierId);
+  const sourcesOf = (form: RfqForm): string[] =>
+    form.lines.flatMap((line) => line.sources.map((source) => source.prLineId));
+  const suppliersOf = (form: RfqForm): string[] => form.suppliers.map((one) => one.supplierId);
+  /** An answer the case gives when it wants to. */
+  const waiting = <T,>() => {
+    const at = {} as { resolve: (value: T) => void; reject: (reason: unknown) => void };
+    const promise = new Promise<T>((resolve, reject) => Object.assign(at, { resolve, reject }));
+    return { promise, ...at };
+  };
+  /** The page once this reader has changed the subject, invited a supplier and added a line. */
+  const changedHere = (): PageState => {
+    const state = pageState();
+    drawn(state);
+    type('rfq-subject', 'ورق وأقلام');
+    vi.mocked(SupplierPicker).mock.lastCall?.[0].onPick({
+      supplierId: 'e-4',
+      code: 'SUP-00004',
+      name: { ar: 'الرابع', en: 'Fourth' },
+    });
+    vi.mocked(SourcingLinesDialog).mock.lastCall?.[0].onAdd([
+      { request: queueRequest(), line: queueLine({ lineId: 'a-4', itemId: 'b-4' }) },
+    ]);
+    drawn(state);
+    return state;
+  };
+  beforeEach(() => {
+    update.mockReset().mockRejectedValue(stale);
+    reread.mockReset().mockResolvedValue(THEIRS);
+    page.navigate.mockClear();
+  });
+
+  it('puts both sides’ changes on the page, and the next Save carries them at the new version', async () => {
+    const state = changedHere();
+    page.submit?.();
+    await vi.waitFor(() => expect(state.failure).toBe(stale));
+    expect(update).toHaveBeenLastCalledWith('rfq-1', expect.objectContaining({ version: 3 }));
+    expect(state.form.subject).toBe('ورق وأقلام');
+    expect(state.form.notes).toBe('ملاحظة غيري');
+    expect(sourcesOf(state.form)).toEqual([A1, A2, 'a-3', 'a-4']);
+    expect(suppliersOf(state.form)).toEqual([E1, E2, 'e-3', 'e-4']);
+    const html = drawn(state);
+    expect(alertOf(html)).toBe(ar(`${P}.editor.stale`));
+    expect(html).not.toContain(`>${ar('common.retry')}</button>`);
+
+    update.mockResolvedValue(THEIRS);
+    page.submit?.();
+    await vi.waitFor(() => expect(page.navigate).toHaveBeenCalledTimes(1));
+    const [, body] = update.mock.lastCall ?? [];
+    expect(body).toMatchObject({
+      version: 4,
+      subject: 'ورق وأقلام',
+      supplierIds: [E1, E2, 'e-3', 'e-4'],
+    });
+    expect(body?.lines?.flatMap((line) => line.sources.map((one) => one.prLineId))).toEqual([
+      A1,
+      A2,
+      'a-3',
+      'a-4',
+    ]);
+    // The other buyer's notes were never this reader's change.
+    expect(body).not.toHaveProperty('notes');
+  });
+
+  it('keeps what was typed while the save, then the re-read, was out', async () => {
+    const saving = waiting<AdministrationRfqDetailDto>();
+    const reading = waiting<AdministrationRfqDetailDto>();
+    update.mockReturnValue(saving.promise);
+    reread.mockReturnValue(reading.promise);
+    const state = changedHere();
+    page.submit?.();
+    type('rfq-notes', 'التسليم بالمقر');
+    saving.reject(stale);
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
+    // Nothing is said, and Save waits, until the re-read answers.
+    expect(state).toMatchObject({ failure: null, rereading: true });
+    type('rfq-subject', 'ورق');
+    reading.resolve(THEIRS);
+    await vi.waitFor(() => expect(state.failure).toBe(stale));
+    expect(state.rereading).toBe(false);
+    expect(state.form).toMatchObject({ subject: 'ورق', notes: 'التسليم بالمقر' });
+    expect(sourcesOf(state.form)).toEqual([A1, A2, 'a-3', 'a-4']);
+  });
+
+  it('changes nothing when the re-read fails, says so, and merges on its retry', async () => {
+    reread.mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 503));
+    const state = changedHere();
+    const mine = state.form;
+    page.submit?.();
+    await vi.waitFor(() => expect(state.failure).toBe(stale));
+    expect(state.form).toBe(mine);
+    expect(state.base).toBe(DRAFT);
+    expect(alertOf(drawn(state))).toBe(ar(`${P}.editor.staleUnread`));
+
+    // What is typed while the retry's read is out is kept too.
+    const reading = waiting<AdministrationRfqDetailDto>();
+    reread.mockReset().mockReturnValue(reading.promise);
+    press(ar('common.retry'));
+    type('rfq-notes', 'التسليم بالمقر');
+    reading.resolve(THEIRS);
+    await vi.waitFor(() => expect(state.base.version).toBe(4));
+    expect(state.form.notes).toBe('التسليم بالمقر');
+    expect(suppliersOf(state.form)).toEqual([E1, E2, 'e-3', 'e-4']);
+    expect(alertOf(drawn(state))).toBe(ar(`${P}.editor.stale`));
+  });
+
+  it('takes its retry back once a later save is refused for another reason', async () => {
+    const refused = blocked([{ field: 'lines.0.itemId', code: 'inactive' }]);
+    const state = pageState({ failure: stale, rereadFailed: true });
+    expect(drawn(state)).toContain(`>${ar('common.retry')}</button>`);
+    // One read at a time: it waits while its own is out.
+    const waits = () => page.buttons.find((props) => named(props, ar('common.retry')))?.loading;
+    expect(waits()).toBe(false);
+    drawn({ ...state, rereading: true });
+    expect(waits()).toBe(true);
+    // And so does Save, which would be judged against the version just refused.
+    expect(page.buttons.find((props) => props.type === 'submit')?.loading).toBe(true);
+    expect(SOURCE).toContain('loading={update.isPending || rereading}');
+    drawn(state);
+    update.mockRejectedValue(refused);
+    page.submit?.();
+    await vi.waitFor(() => expect(state.failure).toBe(refused));
+    expect(drawn(state)).not.toContain(`>${ar('common.retry')}</button>`);
+  });
+
+  it('is not sent again past twenty suppliers: it says how many to take off, then saves', async () => {
+    const invited = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, i) =>
+        rfqSupplier({ supplierId: `s-${String(from + i)}`, code: `SUP-${String(from + i)}` }),
+      );
+    // Eighteen when this reader opened it; the other buyer invited two more, and this one a third.
+    const eighteen = rfqDraft({ ...DRAFT, invitedSuppliers: invited(0, 18) });
+    const [mine] = invited(20, 21);
+    if (mine === undefined) throw new Error('one is invited here');
+    const state = pageState({ base: eighteen });
+    state.form = { ...state.form, suppliers: [...state.form.suppliers, mine] };
+    reread.mockResolvedValue(
+      rfqDraft({ ...eighteen, version: 4, invitedSuppliers: invited(0, 20) }),
+    );
+    drawn(state);
+    page.submit?.();
+    await vi.waitFor(() => expect(state.failure).toBe(stale));
+    expect(state.form.suppliers).toHaveLength(21);
+    const over = ar(`${P}.editor.suppliersOver`, { over: '1' });
+    const html = drawn(state);
+    expect(html).toMatch(new RegExp(`<p tabindex="-1"[^>]*>${over}</p>`, 'u'));
+    // In place of the sentence that says the list is full, and of the box that adds to it.
+    expect(html).not.toContain(`>${ar(`${P}.suppliers.full`)}</p>`);
+    expect(html).not.toContain(`placeholder="${ar(`${P}.suppliers.placeholder`)}"`);
+
+    update.mockReset().mockResolvedValue(THEIRS);
+    page.submit?.();
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(update).not.toHaveBeenCalled();
+    state.form = { ...state.form, suppliers: state.form.suppliers.slice(1) };
+    expect(drawn(state)).not.toContain(over);
+    page.submit?.();
+    await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  });
+
+  it('is not sent past a hundred purchase request lines either', async () => {
+    const sources = Array.from({ length: 120 }, (_, i) =>
+      rfqSource({ prLineId: `p-${String(i)}` }),
+    );
+    const state = pageState({ base: rfqDraft({ ...DRAFT, lines: [rfqLine({ sources })] }) });
+    const html = drawn(state);
+    expect(html).toMatch(
+      new RegExp(`<p tabindex="-1"[^>]*>${ar(`${P}.editor.sourcesOver`, { over: '20' })}</p>`, 'u'),
+    );
+    expect(html).not.toContain(`>${ar(`${P}.sourcesFull`)}</p>`);
+    page.submit?.();
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(update).not.toHaveBeenCalled();
+    // The press is at the form's foot: it sends the focus to what stopped it, the first of the two.
+    expect(SOURCE).toContain(
+      '(over.sources > 0 ? sourcesOverRef : suppliersOverRef).current?.focus();',
+    );
+    expect(SOURCE).toMatch(/ref=\{sourcesOverRef\}[^>]*>\s+\{t\(`\$\{P\}\.editor\.sourcesOver`/u);
+    expect(SOURCE).toMatch(
+      /ref=\{suppliersOverRef\}[^>]*>\s+\{t\(`\$\{P\}\.editor\.suppliersOver`/u,
+    );
   });
 });

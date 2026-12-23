@@ -22,6 +22,10 @@
 //
 // WHO MAY EDIT: the record's `availableActions` says. Where `edit` is not listed enabled — issued
 // meanwhile, or out of the reader's reach — no form is drawn, and the page says why.
+//
+// THE MOST AN RFQ TAKES, a hundred sources and twenty suppliers, is held at each pick. A stale
+// save's merge may still pass it, since each side added within it: the list then says by how many,
+// and Save sends nothing until they are taken off.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { type AdministrationRfqDetailDto, type Locale } from '@ecms/contracts';
@@ -55,6 +59,7 @@ import {
   dueHalfTyped,
   isPast,
   lineTotal,
+  overMost,
   overStillToBuy,
   rebaseRfqAfterStale,
   rfqChanges,
@@ -88,6 +93,8 @@ const REQUEST = 'administration.purchaseRequests';
 const REGISTER = '/administration/rfqs';
 
 const REFUSED = 'text-xs text-red-600 dark:text-red-400';
+/** A list past the most an RFQ takes: the full list's sentence, in the refusals' red. */
+const OVER = 'text-sm text-red-600 focus:outline-none dark:text-red-400';
 
 /** The form, over the draft it edits. */
 const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Element => {
@@ -111,6 +118,9 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
   const alertRef = useRef<HTMLDivElement | null>(null);
   const dueRef = useRef<HTMLInputElement | null>(null);
   const fullRef = useRef<HTMLParagraphElement | null>(null);
+  /** What says a list is past the most an RFQ takes: a Save stopped for it sends the focus there. */
+  const sourcesOverRef = useRef<HTMLParagraphElement | null>(null);
+  const suppliersOverRef = useRef<HTMLParagraphElement | null>(null);
   /** The last pick filled the list of the invited, which takes the picker's box away. */
   const filled = useRef(false);
   const update = useUpdateRfq();
@@ -206,19 +216,21 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
           });
 
   // Someone saved the RFQ since it was opened: lay the reader's own changes over it as it now is, so
-  // the next Save carries its version and never undoes the other save. A re-read that fails leaves
-  // the form as it stands, and the alert offers it again.
-  const rebase = async (judged: AdministrationRfqDetailDto, typed: RfqForm): Promise<void> => {
+  // the next Save carries its version and never undoes the other save. The boxes stay open while the
+  // save and the re-read are out, so the form merged is the one held when the answer comes, not the
+  // one the press sent. A re-read that fails leaves the form as it stands, and the alert offers it
+  // again.
+  const rebase = async (judged: AdministrationRfqDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judged.id).catch(() => null);
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
-    const rebased = rebaseRfqAfterStale(judged, typed, fresh);
-    setBase(rebased.base);
-    setForm(rebased.form);
+    setBase(fresh);
+    setForm((current) => rebaseRfqAfterStale(judged, current, fresh).form);
   };
 
+  const over = overMost(form);
   const save = async (): Promise<void> => {
     // The box reads '' while any part of it is blank, with no change to hear of: it is asked itself.
     if (dueRef.current !== null && dueHalfTyped(dueRef.current)) {
@@ -227,6 +239,10 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
       return;
     }
     setHalfTyped(false);
+    if (over.sources > 0 || over.suppliers > 0) {
+      (over.sources > 0 ? sourcesOverRef : suppliersOverRef).current?.focus();
+      return;
+    }
     setFailure(null);
     setRereadFailed(false);
     setSent(sentRfq(form));
@@ -239,7 +255,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
       navigate(answered === undefined ? '/administration' : recordPath);
     } catch (error) {
       // The stale sentence is said once the re-read has answered, rebased or not.
-      if (isStaleRefusal(error)) await rebase(base, form);
+      if (isStaleRefusal(error)) await rebase(base);
       setFailure(error);
     }
   };
@@ -406,7 +422,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                 size="sm"
                 variant="secondary"
                 loading={rereading}
-                onClick={() => void rebase(base, form)}
+                onClick={() => void rebase(base)}
               >
                 {t('common.retry')}
               </Button>
@@ -476,6 +492,11 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
             ) : (
               <ol className="space-y-3">{form.lines.map(lineCard)}</ol>
             )}
+            {over.sources > 0 && (
+              <p ref={sourcesOverRef} tabIndex={-1} className={OVER}>
+                {t(`${P}.editor.sourcesOver`, { over: formatNumber(over.sources, locale) })}
+              </p>
+            )}
             {can('administrationPurchaseRequest.view') ? (
               <div className="flex flex-wrap items-center gap-3">
                 <Button
@@ -487,7 +508,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                 >
                   {t(`${P}.editor.addLines`)}
                 </Button>
-                {full && (
+                {full && over.sources === 0 && (
                   <p className="text-sm text-slate-500 dark:text-slate-400">
                     {t(`${P}.sourcesFull`)}
                   </p>
@@ -546,7 +567,11 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                 {word}
               </p>
             ))}
-            {suppliersFull ? (
+            {over.suppliers > 0 ? (
+              <p ref={suppliersOverRef} tabIndex={-1} className={OVER}>
+                {t(`${P}.editor.suppliersOver`, { over: formatNumber(over.suppliers, locale) })}
+              </p>
+            ) : suppliersFull ? (
               <p
                 ref={fullRef}
                 tabIndex={-1}

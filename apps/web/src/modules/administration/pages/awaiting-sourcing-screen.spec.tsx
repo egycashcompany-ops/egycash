@@ -5,13 +5,18 @@
 // before anything is ticked, or too many lines; and what a create says once it lands, is refused,
 // meets no answer, or answers a reader who may not read it.
 //
-// The suite runs in node with no DOM, so nothing can be ticked: for the ticked states React's
-// `useState` is replaced by one that starts the selection's empty set as `state.ticked`.
+// The suite runs in node with no DOM, so nothing is ticked in a page. React's `useState` is replaced
+// by one that keeps the selection in `state.ticked`, and the create button is watched, so that a case
+// runs what its press would run and reads the ticks it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as RouterModule from 'react-router-dom';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as rfqsApi from '../api/rfqs-api';
 import {
   ErrorCodes,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
@@ -20,6 +25,7 @@ import {
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError, setActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
+import { Pagination } from '../../../shared/ui/Pagination';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { awaitingSourcingKey } from '../api/administration-keys';
@@ -30,17 +36,57 @@ import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtu
 import { AwaitingSourcingPage, sayCreateRefused, sayCreated } from './AwaitingSourcingPage';
 
 const state = vi.hoisted(() => ({ ticked: [] as string[] }));
+const page = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  /** Where a change of page or of its size takes the address. */
+  goTo: vi.fn<(sp: URLSearchParams) => void>(),
+  /** The presses of the create and of what clears the ticks, as the last drawing drew them. */
+  create: null as (() => void) | null,
+  clear: null as (() => void) | null,
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
     useState: (initial: unknown) =>
-      actual.useState(
-        typeof initial === 'function' && String(initial).includes('new Set()')
-          ? new Set(state.ticked)
-          : initial,
-      ),
+      typeof initial === 'function' && String(initial).includes('new Set()')
+        ? [
+            new Set(state.ticked),
+            (change: Set<string> | ((held: Set<string>) => Set<string>)) => {
+              state.ticked = [
+                ...(typeof change === 'function' ? change(new Set(state.ticked)) : change),
+              ];
+            },
+          ]
+        : actual.useState(initial),
   };
+});
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return {
+    ...actual,
+    useNavigate: () => page.navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], page.goTo],
+  };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      if ('data-rfq-create' in props) page.create = props.onClick as () => void;
+      if (props.children === ar('bulk.clear')) page.clear = props.onClick as () => void;
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../api/rfqs-api', async (importOriginal) => {
+  const actual = await importOriginal<typeof rfqsApi>();
+  return { ...actual, createRfq: vi.fn(actual.createRfq) };
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -180,6 +226,11 @@ describe('what is still to be bought', () => {
       seed: [[awaitingSourcingKey({ page: 2, pageSize: 100 }), pageOf([NEWER], 130)]],
     });
     expect(second).toContain('PR-2026-000014');
+    // Another page keeps its size, and another size starts from the first page.
+    const pages = vi.mocked(Pagination).mock.lastCall?.[0];
+    pages?.onPageChange(1);
+    pages?.onPageSizeChange?.(50);
+    expect(page.goTo.mock.calls.map(([sp]) => String(sp))).toEqual(['page=1&size=100', 'size=50']);
   });
 
   it('opens nothing from a row, which is a line and not a record', () => {
@@ -190,6 +241,9 @@ describe('what is still to be bought', () => {
     expect(text(render([VIEW], { requests: [] }))).toContain(ar(`${P}.sourcing.empty`));
     const failed = render([VIEW], { seed: [], failing: [awaitingSourcingKey(FIRST_PAGE)] });
     expect(failed).toContain(ar('common.retry'));
+    expect(SOURCE).toContain('onRetry={() => void refetch()}');
+    // While the first read is out, the queue is not said to be empty.
+    expect(text(render([VIEW], { seed: [] }))).not.toContain(ar(`${P}.sourcing.empty`));
   });
 });
 
@@ -208,9 +262,10 @@ describe('making a draft of the ticked lines', () => {
     expect(html).toContain(ar(`${Q}.create`));
     expect(createButton(html)).not.toContain('disabled=""');
     expect(html).not.toContain('role="note"');
-    // The ticked rows in the order shown, through the function the editor uses too.
-    expect(SOURCE).toContain('rows.filter((row) => selection.selectedIds.has(row.line.lineId)),');
-    expect(SOURCE).toContain('await create.mutateAsync(rfqCreateBody(lines));');
+    // One create at a time, and the ticks go on the reader's word.
+    expect(SOURCE).toContain('loading={create.isPending}');
+    page.clear?.();
+    expect(state.ticked).toEqual([]);
   });
 
   it('holds it back at more than a hundred lines, and says so', () => {
@@ -276,13 +331,11 @@ describe('what a create says', () => {
     expect(sayCreated(rfqDraft(), true, t('ar'))).toBe('/administration/rfqs/rfq-1/edit');
     expect(sayCreated(rfqDraft(), false, t('ar'))).toBe('/administration/rfqs/rfq-1');
     expect(success).toHaveBeenLastCalledWith(ar(`${Q}.created`));
-    expect(SOURCE).toContain("sayCreated(made, can('administrationRfq.edit'), t)");
   });
 
   it('says it was saved and why nothing opens, to a reader who may not read it', () => {
     expect(sayCreated(undefined, true, t('ar'))).toBeNull();
     expect(success).toHaveBeenCalledWith(ar(`${Q}.created`), ar(`${Q}.createdUnread`));
-    expect(SOURCE).toContain('if (path !== null) navigate(path);');
   });
 
   it('never calls a create whose answer was lost «not created»: it may have been', async () => {
@@ -312,7 +365,7 @@ describe('what a create says', () => {
     expect(warning).toHaveBeenCalledTimes(2);
   });
 
-  it('names a refused line by its item, whose number the reader never saw, and keeps the ticks', () => {
+  it('names a refused line by its item, whose number the reader never saw', () => {
     const sent = addQueueLines(
       [],
       [
@@ -337,8 +390,72 @@ describe('what a create says', () => {
         }),
       );
     }
-    // Cleared once the create lands, and never on a refusal.
-    expect(SOURCE.match(/selection\.clear\(\);/gu)).toHaveLength(1);
-    expect(SOURCE.indexOf('selection.clear();')).toBeLessThan(SOURCE.indexOf('} catch (failure)'));
+  });
+});
+
+describe('a press on the create', () => {
+  const create = vi.mocked(createRfq);
+  const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+  const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  beforeEach(() => {
+    create.mockReset();
+    page.navigate.mockClear();
+    success.mockClear();
+    error.mockClear();
+    // Ticked in another order than the page's.
+    state.ticked = [PENS, INK];
+  });
+
+  it('sends the ticked lines in the order shown, then opens the draft with the ticks gone', async () => {
+    for (const [keys, path] of [
+      [[VIEW, CREATE, 'administrationRfq.edit'], '/administration/rfqs/rfq-1/edit'],
+      [[VIEW, CREATE], '/administration/rfqs/rfq-1'],
+    ] as const) {
+      create.mockResolvedValue(rfqDraft());
+      page.navigate.mockClear();
+      state.ticked = [PENS, INK];
+      render([...keys]);
+      page.create?.();
+      await vi.waitFor(() => expect(page.navigate).toHaveBeenCalledWith(path));
+      expect(create).toHaveBeenLastCalledWith({
+        lines: [
+          {
+            sources: [{ purchaseRequestId: OLDEST.id, prLineId: INK, qty: 1250 }],
+            notes: 'أسود',
+          },
+          { sources: [{ purchaseRequestId: NEWER.id, prLineId: PENS, qty: 10 }] },
+        ],
+      });
+      expect(state.ticked).toEqual([]);
+    }
+  });
+
+  it('opens nothing for a reader who may not read the draft it made', async () => {
+    create.mockResolvedValue(undefined);
+    render([VIEW, CREATE]);
+    page.create?.();
+    await vi.waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+    expect(state.ticked).toEqual([]);
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('says why one was refused, by the item it sent, and keeps the ticks', async () => {
+    create.mockRejectedValue(
+      new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+        { field: 'lines.0.sources.0', code: 'notSourceable', message: 'x' },
+      ]),
+    );
+    render([VIEW, CREATE]);
+    page.create?.();
+    await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+    expect(error).toHaveBeenCalledWith(
+      ar(`${Q}.createFailed`),
+      ar(`${Q}.refusals.onItem`, {
+        item: isolatedLabel('حبر طابعة'),
+        words: ar(`${Q}.refusals.notSourceable`),
+      }),
+    );
+    expect(state.ticked).toEqual([PENS, INK]);
+    expect(page.navigate).not.toHaveBeenCalled();
   });
 });

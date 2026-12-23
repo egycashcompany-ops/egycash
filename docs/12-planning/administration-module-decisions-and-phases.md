@@ -5616,14 +5616,14 @@ Repository-wide findings outside this module are listed for the owner in
   - *After the last look* (2026-12-23), by three readers who had not built it, one of them in Chromium over the real API
     and an empty database: every fault above is gone there, and the figures of the screen, the sheet, the file and the
     database agree. Two small faults were left, both of words. A line whose offers were all withdrawn, and an RFQ whose
-    quotations were, read «لم يُقدَّم عرض لهذا البند.» and «لم يُسجَّل أي عرض.», on the sheet three people sign too, and
-    beside the withdrawn quotation on the page. They say now that no offer stands: «لا يوجد عرض قائم لهذا البند.», «لا
-    توجد عروض قائمة.», «بنود بلا عروض قائمة» and «لا توجد عروض قائمة للمقارنة.». And a recording answered by the
-    server's own error said only that the server had failed, over its own quotation, by then read again into the list
-    and in the way of the next Save; it says that the quotation may have been recorded, with the way to the RFQ's
-    quotations, as after a lost answer. Its sentence begins «لم يؤكد الخادم الحفظ» for both. Seven sentences of this
-    entry, of the re-detail and of the CHANGELOG said more than the screens do, or pointed beside their line, and are
-    corrected in place.
+    quotations were, were said to have been offered nothing: «لم يُقدَّم عرض لهذا البند.» and «لم يُقدَّم أي عرض.» on
+    the sheet three people sign, and «لم يُسجَّل أي عرض.» on the page, under the withdrawn quotation itself. They say
+    now that no offer stands: «لا يوجد عرض قائم لهذا البند.», «لا توجد عروض قائمة.», «بنود بلا عروض قائمة» and «لا توجد
+    عروض قائمة للمقارنة.». And a recording answered by the server's own error said only that the server had failed, over
+    its own quotation, by then read again into the list and in the way of the next Save; it says that the quotation may
+    have been recorded, with the way to the RFQ's quotations, as after a lost answer. Its sentence begins «لم يؤكد
+    الخادم الحفظ» for both. Seven sentences of this entry, of the re-detail and of the CHANGELOG said more than the
+    screens do, or pointed beside their line, and are corrected in place.
   - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
     eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
     `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
@@ -5638,10 +5638,12 @@ Repository-wide findings outside this module are listed for the owner in
     queue, read again behind it, may show its draft; no editor of the app warns before it is left; a disabled button's
     reason is a tooltip, which a phone and a keyboard do not show (the quotation's editor says its Save's in the open
     since the review); the focus is lost when a button is disabled while it waits, and after an award recorded by
-    keyboard; an act that was stored and whose answer was lost is told in red as no longer available by every dialog of
-    `useClosedWhenActGone` but the award's; the lead time's bound is always in Latin digits; the supplier's note on a
-    line is not in the exported file; and the foot, or the signatures, can still stand alone on the last page of the
-    RFQ's request and of the papers other modules print on the same frame.
+    keyboard; an act that was stored and whose answer was lost, and that the record then no longer offers, is told in
+    red as no longer available, by each dialog of `useClosedWhenActGone` but the award's; the counts of recorded
+    quotations leave out the withdrawn ones, so a card may read «العروض المسجلة: 0 · العروض المسحوبة: 1»; the lead
+    time's bound is always in Latin digits; the supplier's note on a line is not in the exported file; and the foot, or
+    the signatures, can still stand alone on the last page of the RFQ's request and of the papers other modules print on
+    the same frame.
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.

@@ -1014,6 +1014,58 @@ describe('the file a quotation stands on (P3 plan §4.3)', () => {
     const awarder = await world.person('files-award', [VIEW, AWARD, ...FILE_KEYS], 'organization');
     for (const who of [holder, awarder]) await untouchedByPlatform(who, rfq);
   });
+
+  it('accepted, and pinned as such: a file filed in another category and moved into the quotations’ through the platform backs a quotation, whatever its type, and Files audits the move (§1.4 item 15)', async () => {
+    const holder = await world.person(
+      'files-moved',
+      [VIEW, EDIT, 'file.create', 'file.edit'],
+      'organization',
+    );
+    const rfq = await issued();
+    const [quotations, notes] = await Promise.all([
+      FileCategoryModel.findOne({ key: CATEGORY }).lean().exec(),
+      FileCategoryModel.create({
+        key: 'spec-notes',
+        name: { ar: 'ملاحظات', en: 'Notes' },
+        allowedMimeTypes: ['text/plain'],
+        maxSizeMb: 1,
+      }),
+    ]);
+    const note = { filename: 'note.txt', contentType: 'text/plain' };
+    const filed = (categoryId: unknown) =>
+      request(world.app)
+        .post('/api/v1/platform/files')
+        .set('Authorization', `Bearer ${holder.token}`)
+        .field({
+          moduleId: 'administration',
+          entityType: 'rfq',
+          entityId: rfq.id,
+          categoryId: String(categoryId),
+        })
+        .attach('file', Buffer.from('a note'), note);
+    // The category's own rule stops the type at the door.
+    refused(await filed(quotations?._id), 422, 'FILE_TYPE_NOT_ALLOWED');
+    const { id } = answered<{ id: string }>(await filed(notes._id), 201);
+    refused(await record(officer, rfq, offer(rfq, id)), 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [
+      'fileId:wrongFile',
+    ]);
+    // Files' own edit asks for the keys and the RFQ's answer, and for neither the type nor the size.
+    const stored = await FileModel.findById(id).lean().exec();
+    answered(
+      await request(world.app)
+        .patch(`/api/v1/platform/files/${id}`)
+        .set('Authorization', `Bearer ${holder.token}`)
+        .send({ version: stored?.__v, categoryId: String(quotations?._id) }),
+      200,
+    );
+    const quotation = await recorded(rfq, 0, { fileId: id });
+    expect(quotation.quotationFile).toMatchObject({ fileId: id, mime: 'text/plain' });
+    const rows = await AuditLogModel.find({ 'entityRef.entityId': id }).lean().exec();
+    expect(rows.map((row) => [row.action, String(row.actor.userId)])).toEqual([
+      ['create', holder.id],
+      ['update', holder.id],
+    ]);
+  });
 });
 
 describe('one quotation that stands per supplier, and one per file (P3 plan §6.4)', () => {

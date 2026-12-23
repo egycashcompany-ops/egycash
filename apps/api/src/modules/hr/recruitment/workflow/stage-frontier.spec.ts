@@ -13,6 +13,7 @@ import {
   passedRecordIds,
   stageIdentityOf,
   stageRank,
+  standingAt,
   type LiveStageRow,
 } from './stage-frontier';
 
@@ -49,6 +50,47 @@ describe('stageRank — the pipeline as positions', () => {
     // still waiting, because «الفحص الطبي» (order 2) was open beside it.
     expect(stageRank('evaluation', 1)).toBe(stageRank('evaluation', 2));
     expect(stageRank('evaluation', 3)).toBe(stageRank('evaluation', null));
+  });
+});
+
+describe('standingAt — where a reader is told they are', () => {
+  const check = (key: string, status: string): LiveStageRow =>
+    row({
+      object: 'evaluation',
+      recordId: key,
+      key: `evaluation:${key}`,
+      name: { ar: key, en: key },
+      status,
+      open: status === 'waiting',
+    });
+  const offer = (status: string): LiveStageRow =>
+    row({ object: 'offer', recordId: 'offer', status, open: ['waiting', 'sent'].includes(status) });
+  const at = (rows: LiveStageRow[], status: 'new' | 'withdrawn' = 'new'): string | null => {
+    const stage = standingAt(rows, status);
+    return stage === null ? null : (stage.name?.ar ?? stage.kind);
+  };
+
+  it('is one check at a time: the first still open, never one that was passed', () => {
+    expect(at([check('security', 'waiting'), check('medical', 'waiting')])).toBe('security');
+    expect(at([check('security', 'approved'), check('medical', 'waiting')])).toBe('medical');
+    expect(at([check('security', 'waiting'), check('medical', 'approved')])).toBe('security');
+  });
+
+  it('is the offer once it is started, and ready to hire once it is accepted', () => {
+    expect(at([check('security', 'waiting'), offer('sent')])).toBe('jobOffer');
+    expect(at([check('security', 'approved'), offer('accepted')])).toBe('employeesReady');
+    expect(at([check('security', 'waiting'), offer('accepted')])).toBe('security');
+  });
+
+  it('is what was closed under somebody who withdrew', () => {
+    const rows = [check('security', 'approved'), check('medical', 'cancelled')];
+    expect(at(rows, 'withdrawn')).toBe('medical');
+  });
+
+  it('is the furthest record when nothing is open, and nowhere without one', () => {
+    const screened = row({ object: 'screening', recordId: 's', status: 'accepted', open: false });
+    expect(at([screened])).toBe('screening');
+    expect(at([])).toBeNull();
   });
 });
 

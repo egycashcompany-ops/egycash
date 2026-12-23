@@ -228,6 +228,10 @@ its entry here in the same PR.
   once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
   once: a page still open from before draws a building for both.
 
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
   gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.

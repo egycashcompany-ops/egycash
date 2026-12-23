@@ -60,7 +60,6 @@ import {
   cairoInstant,
   deriveDay,
   punchTally,
-  punchWindowFor,
   scanRoles,
   type DerivedDay,
   type EnginePunch,
@@ -73,7 +72,7 @@ import {
   workingTimesEnabled,
   type DayExpectation,
 } from './expectations';
-import { punchesByScan, scanWindowFor } from './scan-pairing';
+import { loadWindowFor, punchesOfDate } from './scan-pairing';
 import { periodFigures } from './period-figures';
 import { sortSheetRows } from './sheet-order';
 import { resolveDayStatus } from './resolve-display-status';
@@ -1034,10 +1033,9 @@ class DayRecordService {
     // THE PUNCHES ARE LOADED WHETHER OR NOT THERE IS AN EXPECTATION. This used to sit inside
     // `if (shift !== null)`, so an employee with no shift assignment had an empty punch list by
     // construction and their scans could not be reported although they were in the database.
-    // `punchWindowFor` owns which window; with no expectation the scans themselves say which day
-    // each belongs to (`punchesByScan`).
-    const punchWindow =
-      expectation === null ? scanWindowFor(workDate) : punchWindowFor(workDate, expectation);
+    // `loadWindowFor` owns what is loaded and `punchesOfDate` which of it is this date's; with no
+    // expectation the scans themselves say which day each belongs to.
+    const punchWindow = loadWindowFor(workDate, expectation);
     const punchRows = await punchRepository.listForWindow(
       employee._id as Types.ObjectId,
       punchWindow.from,
@@ -1056,10 +1054,10 @@ class DayRecordService {
       HrAttendanceSettingKeys.MinPunchGapMinutes,
       ORG_SUBJECT,
     );
-    const punches =
-      expectation === null
-        ? punchesByScan(workDate, loaded, { departmentHours: hours ?? null, minPunchGapMinutes })
-        : loaded;
+    const punches = punchesOfDate(workDate, expectation, loaded, {
+      departmentHours: hours ?? null,
+      minPunchGapMinutes,
+    });
 
     // ONE READING OF THE CLOCK for the whole computation, passed in rather than taken inside the
     // engine: it decides `pending` versus `absent` for an expected day with no punches, and it

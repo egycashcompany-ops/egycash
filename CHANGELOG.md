@@ -772,6 +772,22 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **HR: approving an attendance correction no longer deletes the nights beside it** (the owner,
+  2026-12-23: «صلّح طلبات التصحيح»). An approval cancelled every scan within twelve hours of the
+  corrected times, so correcting one night of somebody on 20:00–08:00 took the check-out of the night
+  before and the check-in of the night after. It now replaces the corrected day's own scans only, for
+  an employee's request and for HR's direct edit
+  ([attendance design §7](docs/12-planning/attendance-module-design.md)).
+  - A night left on «حضور» in the morning is put right on both dates: the press that showed as a
+    check-in on the next one goes with the night.
+  - A corrected day shows the two times that were approved, whatever scans the branch sends after.
+  - The correction is applied to the day its times are for. A request opened on one day and typed for
+    another changed the wrong one. A night begun just before or after midnight is not written over
+    another complete night: it goes to the date beside it, or is refused if that one has its own. A
+    check-out two dates after the check-in is refused.
+  - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
+    correction.
+
 - **The server no longer refuses Huawei Browser's fingerprint** (the owner, 2026-12-23: «فشل بسبب
   إن مفيش خدمات جوجل عليها»). On those phones, with or without Google services, the fingerprint was
   made and the registration sent, and every one was refused for a member the browser sends empty

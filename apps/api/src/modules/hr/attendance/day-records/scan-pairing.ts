@@ -18,10 +18,22 @@
 // written for (D13). Every scan is one day's and one day's only. A reader that sends no direction
 // says nothing here: its scans stay on the date they were made.
 //
+// AN APPROVED CORRECTION IS ITS OWN DATE'S TOO, and it says for certain when that day was left. So
+// the scans of the leaving go with it, whatever button they carry (`scansOfDeclaredLeaving`), and it
+// says nothing of the evening before: approving it leaves that one's arrival and check-out alone.
+//
 // PURE — no I/O — and used by every path that draws a day's punches: the screens, the stored row
 // and the phone card, so the three cannot disagree about a night.
 import { cairoCalendarDate } from '../../shared/business-date';
-import { cairoInstant, type EnginePunch } from './derive-day';
+import {
+  attributePunches,
+  cairoInstant,
+  isCorrection,
+  namesItsDate,
+  punchWindowFor,
+  type EnginePunch,
+  type EngineShift,
+} from './derive-day';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -86,8 +98,8 @@ export const beforeArrivals = (at: Date, date: Date): boolean =>
  * night's already taken out of them (`punchesByScan`).
  */
 export const arrivalOn = (today: Date, punches: readonly EnginePunch[]): Date | null =>
-  punches.find((p) => p.direction === 'in' && (isPinned(p) || !beforeArrivals(p.at, today)))?.at ??
-  null;
+  punches.find((p) => p.direction === 'in' && (namesItsDate(p) || !beforeArrivals(p.at, today)))
+    ?.at ?? null;
 
 /**
  * Does the phone card still offer the check-out of a check-in made the day before `today`?
@@ -132,6 +144,20 @@ export const scanWindowFor = (workDate: Date): { from: Date; to: Date } => ({
   to: new Date(cairoMidnight(workDate, 2).getTime() - 1),
 });
 
+/**
+ * What to load to read a date: all that its scans are told by, and with a shift the shift's own
+ * window too. The wider of the two, because a correction may be far from the shift it replaces.
+ */
+export const loadWindowFor = (
+  workDate: Date,
+  shift: EngineShift | null,
+): { from: Date; to: Date } => {
+  const scans = scanWindowFor(workDate);
+  if (shift === null) return scans;
+  const { from, to } = punchWindowFor(workDate, shift);
+  return { from: from < scans.from ? from : scans.from, to: to > scans.to ? to : scans.to };
+};
+
 /** When a punch written for `workDate` can still be counted on it: that date and the one after. */
 export const scanDayWindow = (workDate: Date): { from: Date; to: Date } => ({
   from: cairoMidnight(workDate, 0),
@@ -139,8 +165,6 @@ export const scanDayWindow = (workDate: Date): { from: Date; to: Date } => ({
 });
 
 const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
-
-const isPinned = (p: EnginePunch): boolean => p.source === 'mobile' && p.workDate != null;
 
 /**
  * How a date's scans end, re-taps folded: on a check-in nobody closed (`openSince`, the first one
@@ -182,9 +206,9 @@ const endOf = (
   return { openSince, closedAt: openSince === null ? closedAt : null };
 };
 
-/** The reader's first check-out of a date, if any: a phone's says itself which date it is for. */
+/** The reader's first check-out of a date, if any: the others say themselves which date they are for. */
 const firstReaderOut = (scans: readonly EnginePunch[]): number | null =>
-  scans.find((p) => p.direction === 'out' && !isPinned(p))?.at.getTime() ?? null;
+  scans.find((p) => p.direction === 'out' && !namesItsDate(p))?.at.getTime() ?? null;
 
 /**
  * `next`'s scans that belong to the day before being left at `closedAt`. None when somebody had
@@ -205,16 +229,18 @@ const scansOfLeaving = <P extends EnginePunch>(
   // nobody was, so it was the leaving. With nothing after it, it is the leaving only if it came
   // first, at the end of an ordinary night: a check-in after a check-out may be a morning worked.
   // Up to midnight: a phone check-out made after it is beyond the scans `closedAt`'s date is read from.
+  // Nor does a correction's check-out count: it closes the check-in the same correction states.
   const over = cairoMidnight(nextDate, 1).getTime();
   const later = next.filter(
-    ({ at, direction }) =>
-      at.getTime() < over &&
-      at.getTime() - closedAt >= (direction === 'out' ? CHECK_OUT_REPEAT_MS : gap),
+    (p) =>
+      !(isCorrection(p) && p.direction === 'out') &&
+      p.at.getTime() < over &&
+      p.at.getTime() - closedAt >= (p.direction === 'out' ? CHECK_OUT_REPEAT_MS : gap),
   );
   const nextPress = later.find((p) => p.direction !== 'unknown')?.direction ?? null;
   const ordinaryNight = openSince === null || closedAt - openSince <= PHONE_OPEN_CHECK_IN_MS;
   const sameLeaving = (p: P): boolean => {
-    if (guard || isPinned(p) || Math.abs(p.at.getTime() - closedAt) >= gap) return false;
+    if (guard || namesItsDate(p) || Math.abs(p.at.getTime() - closedAt) >= gap) return false;
     if (p.at.getTime() >= closedAt) {
       return nextPress === 'in' || (later.length === 0 && beforeArrivals(p.at, nextDate));
     }
@@ -222,18 +248,21 @@ const scansOfLeaving = <P extends EnginePunch>(
   };
   // A 24-hour guard who pressed for the new duty first, then checked out of the old one.
   const nextDuty = (p: P): boolean =>
-    guard && p.direction === 'in' && !isPinned(p) && Math.abs(p.at.getTime() - closedAt) < gap;
+    guard && p.direction === 'in' && !namesItsDate(p) && Math.abs(p.at.getTime() - closedAt) < gap;
 
-  const checkIns = next.filter((p) => p.direction === 'in' && !sameLeaving(p));
+  // A correction of `next` says when that day began, not when the one before it ended.
+  const checkIns = next.filter((p) => p.direction === 'in' && !isCorrection(p) && !sameLeaving(p));
   const arrived = checkIns.some(
     (p) =>
-      p.at.getTime() < closedAt && !nextDuty(p) && (isPinned(p) || !beforeArrivals(p.at, nextDate)),
+      p.at.getTime() < closedAt &&
+      !nextDuty(p) &&
+      (namesItsDate(p) || !beforeArrivals(p.at, nextDate)),
   );
   if (arrived) return [];
   const nextIn = checkIns.find((p) => p.at.getTime() >= closedAt)?.at.getTime() ?? Infinity;
   return next.filter(
     (p) =>
-      !isPinned(p) &&
+      !namesItsDate(p) &&
       !nextDuty(p) &&
       (p.at.getTime() <= closedAt ||
         sameLeaving(p) ||
@@ -244,10 +273,54 @@ const scansOfLeaving = <P extends EnginePunch>(
 };
 
 /**
+ * `next`'s scans that belong to the day before when an approved correction says it was left at
+ * `closedAt`: all of them until two hours after it. That the person was still at work, and then
+ * left, is settled, so neither the wrong button nor a reader that sends none makes an arrival of
+ * them. A check-in is one only when the next press that date is a check-out after those two hours:
+ * somebody stayed on, or came back — so while they are still at work it is read as the leaving, and
+ * as the arrival once they check out. A 24-hour guard's next duty begins as this one ends, so from
+ * two hours before it what is not a check-out is the new duty's.
+ */
+const scansOfDeclaredLeaving = <P extends EnginePunch>(
+  closedAt: number,
+  next: readonly P[],
+  nextDate: Date,
+  { departmentHours, minPunchGapMinutes }: ScanPairing,
+): P[] => {
+  const over = cairoMidnight(nextDate, 1).getTime();
+  const left = closedAt + CHECK_OUT_REPEAT_MS;
+  const guard = isRoundTheClock(departmentHours);
+  const gap = Math.max(1, minPunchGapMinutes * 60_000);
+  const arrives = (p: P): boolean => {
+    if (p.direction !== 'in' || isCorrection(p)) return false;
+    const since = (other: P): number => other.at.getTime() - p.at.getTime();
+    const after = next.find(
+      (other) => other.direction !== 'unknown' && other.at.getTime() < over && since(other) >= gap,
+    );
+    return after?.direction === 'out' && after.at.getTime() >= left;
+  };
+  const arrivedAt = next.find(arrives)?.at.getTime() ?? Infinity;
+  return next.filter((p) => {
+    const at = p.at.getTime();
+    if (namesItsDate(p) || at >= left) return false;
+    if (guard) return p.direction === 'out' || at < closedAt - CHECK_OUT_REPEAT_MS;
+    return at < arrivedAt;
+  });
+};
+
+/** The leaving an approved correction gives a date, if it has one. */
+const declaredLeaving = (day: readonly EnginePunch[]): number | null =>
+  day
+    .filter((p) => isCorrection(p) && p.direction === 'out')
+    .at(-1)
+    ?.at.getTime() ?? null;
+
+/**
  * `next`'s scans that belong to `day`, the date before it, both sorted. `day` is left by the
  * reader's first check-out of `next` over a check-in still open — or by a check-out it already
  * holds, made on the phone after midnight or up to two hours before midnight, whose second press at
- * the door is the same leaving and not a «checked out only» of the new date.
+ * the door is the same leaving and not a «checked out only» of the new date. An approved correction
+ * of `day` settles it before either.
  */
 const scansOfDayBefore = <P extends EnginePunch>(
   day: readonly P[],
@@ -255,6 +328,8 @@ const scansOfDayBefore = <P extends EnginePunch>(
   nextDate: Date,
   pairing: ScanPairing,
 ): P[] => {
+  const declared = declaredLeaving(day);
+  if (declared !== null) return scansOfDeclaredLeaving(declared, next, nextDate, pairing);
   const { openSince, closedAt } = endOf(day, pairing);
   if (openSince === null) {
     const midnight = cairoMidnight(nextDate, 0).getTime();
@@ -277,7 +352,7 @@ const scansOfDayBefore = <P extends EnginePunch>(
  */
 const isEveningsCheckIn = (p: EnginePunch, previous: EnginePunch | null, date: Date): boolean =>
   p.direction === 'in' &&
-  !isPinned(p) &&
+  !namesItsDate(p) &&
   beforeArrivals(p.at, date) &&
   previous?.direction === 'in' &&
   previous.at.getTime() < cairoMidnight(date, 0).getTime() &&
@@ -299,7 +374,7 @@ export const punchesByScan = <P extends EnginePunch>(
   for (const p of sorted) {
     const scannedOn = cairoCalendarDate(p.at);
     const evenings = isEveningsCheckIn(p, previous, scannedOn);
-    const date = isPinned(p)
+    const date = namesItsDate(p)
       ? (p.workDate as Date)
       : new Date(scannedOn.getTime() - (evenings ? DAY_MS : 0));
     const key = dateOnlyText(date);
@@ -311,23 +386,48 @@ export const punchesByScan = <P extends EnginePunch>(
     own.filter((p) => !taken.includes(p));
 
   // Each date is read without what belongs to the one before it. Of the date before the first, only
-  // a phone check-out made after midnight is here; without one, a reader's check-out the first date
-  // opens with is taken for the end of a night, as it nearly always is — if a night can end so late.
+  // a phone or a corrected check-out made after midnight is here; without one, a reader's check-out
+  // the first date opens with is taken for the end of a night, as it nearly always is — if a night
+  // can end so late.
   const first = onDay(-CHAIN_DAYS);
+  const firstDate = dateAt(-CHAIN_DAYS);
   const start = cairoMidnight(workDate, -CHAIN_DAYS).getTime();
-  const phoneOut = onDay(-CHAIN_DAYS - 1).find(
+  const outsBefore = onDay(-CHAIN_DAYS - 1).filter(
     (p) => p.direction === 'out' && p.at.getTime() >= start,
   );
-  const firstLeft = phoneOut?.at.getTime() ?? firstReaderOut(first);
+  const declared = declaredLeaving(outsBefore);
+  const firstLeft = outsBefore[0]?.at.getTime() ?? firstReaderOut(first);
   let kept =
-    firstLeft === null || firstLeft - start > openCheckInMs(pairing.departmentHours)
-      ? first
-      : without(first, scansOfLeaving(firstLeft, null, first, dateAt(-CHAIN_DAYS), pairing));
+    declared !== null
+      ? without(first, scansOfDeclaredLeaving(declared, first, firstDate, pairing))
+      : firstLeft === null || firstLeft - start > openCheckInMs(pairing.departmentHours)
+        ? first
+        : without(first, scansOfLeaving(firstLeft, null, first, firstDate, pairing));
   for (let offset = 1 - CHAIN_DAYS; offset <= 0; offset += 1) {
     const own = onDay(offset);
     kept = without(own, scansOfDayBefore(kept, own, dateAt(offset), pairing));
   }
   return [...kept, ...scansOfDayBefore(kept, onDay(1), dateAt(1), pairing)].sort(
     (a, b) => a.at.getTime() - b.at.getTime(),
+  );
+};
+
+/**
+ * THE PUNCHES OF A DATE, from those `loadWindowFor` loads: with a shift, what its window holds and
+ * `attributePunches` gives it; with none, what the scans say. An approved correction counts however
+ * far from the shift it is, because HR said when the person worked.
+ */
+export const punchesOfDate = <P extends EnginePunch>(
+  workDate: Date,
+  shift: EngineShift | null,
+  punches: readonly P[],
+  pairing: ScanPairing,
+): P[] => {
+  if (shift === null) return punchesByScan(workDate, punches, pairing);
+  const { from, to } = punchWindowFor(workDate, shift);
+  return attributePunches(
+    workDate,
+    shift,
+    punches.filter((p) => isCorrection(p) || (p.at >= from && p.at <= to)),
   );
 };

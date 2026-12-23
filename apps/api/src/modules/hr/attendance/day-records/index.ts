@@ -8,6 +8,7 @@ export { AttendanceDayModel, type AttendanceDayDoc } from './day-record.model';
 export {
   attributePunches,
   cairoInstant,
+  isCorrection,
   countedPair,
   deriveDay,
   punchWindowFor,
@@ -34,10 +35,14 @@ export {
 } from './expectations';
 export {
   arrivalOn,
+  beforeArrivals,
   isRoundTheClock,
+  loadWindowFor,
   phoneCheckInOpen,
   punchesByScan,
+  punchesOfDate,
   scanDayWindow,
   scanWindowFor,
 } from './scan-pairing';
+export { scanReaderFor, type ScanReader } from './scan-reader';
 export { patternFrom, type DefaultPatternSettings } from './default-pattern';

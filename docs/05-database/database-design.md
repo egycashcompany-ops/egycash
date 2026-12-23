@@ -581,10 +581,11 @@ are null and the `keyId`, `ip` and `userAgent` it sent are the evidence. Indexes
 `ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
 
 ### hr_attendance_punches — the phone's evidence
-A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
+A phone punch (`source: 'mobile'`) adds four optional fields:
 `workDate` (the D3 work date it was written for; the engine counts the punch on that date and no
 other, `attributePunches`), `areaId`, `mobileDeviceId`, and
-`geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
+`geo { lat, lng, accuracyMeters, fixedAt }`. An approved correction's two punches
+(`source: 'regularization'`) carry `workDate` too, since 23 December 2026, read the same way. Indexes: `ux_mobile_employee_workDate_direction`
 `{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
 (one phone check-in and one check-out a work date, counted or not — a repeat is answered
 `alreadyRecorded`; a punch the engine would fold into the last scan it keeps, or one from a card

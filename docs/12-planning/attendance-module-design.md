@@ -351,10 +351,52 @@ subject's current manager), the HR step by `attendance.decideRegularization` —
 Leave's R9 established. HR direct edits (with a mandatory reason) remain available and are
 audited as such.
 
-Final approval applies the change and triggers a recompute of that one day; rejection at either
+Final approval applies the change and triggers a recompute of the day; rejection at either
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
 accepted but marked `postFreeze` so Payroll treats it as an adjustment to the next period — never
 a restatement of a paid one, because frozen rows are never rewritten (§4).
+
+**What an approval replaces (2026-12-23, «صلّح طلبات التصحيح»).** The day's own scans, and no other
+day's. It replaced every scan from twelve hours before the proposed check-in to twelve hours after the
+proposed check-out, and for somebody on 20:00–08:00 those are the check-out of the night before and
+the check-in of the night after: correcting one night cut both its neighbours in half.
+
+- What the day counted until then, as the day engine reads it (`scanReaderFor`), is superseded
+  (`correction-scans.ts`). A scan a neighbouring day reads too is left, and so is a check-in more
+  than two hours after the leaving typed, which opens another duty.
+- The two punches a correction writes carry its `workDate`, and the day is derived from them alone
+  (`evidenceOf`). A scan the branch sends later, or one that was left, is kept in the log and does not
+  move the day. Corrections approved before 23 December 2026 carry no `workDate` and are read as scans.
+- An approved check-out says for certain when the day was left. So what was pressed the next morning
+  up to two hours after it is read with that day: a check-in on the wrong button, a reader that sends
+  no direction. A check-in whose next press that date is a check-out after those two hours is an
+  arrival and stays. A 24-hour guard's check-in beside it stays: the next duty starts then.
+- Two limits, both from what a scan cannot say. Last night approved while the person is already at
+  work on the next date: that date shows no arrival until they check out at the reader, and the phone
+  card offers them a check-in and no check-out. And an evening never checked out of, before a
+  corrected day: a check-out the branch sends after the approval can be read as that evening's.
+- A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
+- **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
+  box for it and a request opened on one day and typed for another named the wrong one. In order:
+  - a duty already corrected is corrected again where it stands (the two share more than half of the
+    longer);
+  - with hours expected, the date whose hours the check-in opens, up to two hours early, or whose
+    hours hold more than half of the time typed;
+  - the check-in's own date, or the night of it when the check-in is before 03:00 and that is the
+    `workDate` sent. In the two hours before midnight and before 03:00 the scans decide between two
+    dates. The one that shows an arrival within two hours of the check-in typed has the duty. With
+    none, if that date already shows another whole duty more than two hours away, it is the date
+    beside it; and if that one shows anything more than two hours from the times typed, no date can
+    take the correction without losing a duty, and it is refused with 422. Somebody who starts around
+    midnight meets this when the night before and the night after are both recorded: a date holds one
+    arrival and one departure.
+
+  Times one day cannot hold (a check-out two dates later) are refused too. All of it is settled when
+  a request is filed, and again at the last approval, because the scans that came since can change
+  the answer. A second request for a duty is refused while the first is pending, on either date.
+- With working times in force a correction counts however far it is from the shift expected.
+
+Scans that earlier approvals superseded stay superseded.
 
 **The client request id (offline mode, slice S4).** A self-service filing may carry a
 `clientRequestId`, a UUID the form makes when it opens and keeps across retries, so that a send
@@ -856,14 +898,15 @@ no department hours, a branch whose default pattern is off) has their scans pair
 neither date: the closed row does not move, and the scan is still in its log. A night left with
 Check-in in the morning, and no check-out, reads as a check-in on each date, since nothing tells it
 from a forgotten check-out and an arrival. And a 24-hour guard who presses the wrong button on the
-way out cannot be told from one starting the next duty. Those days are left to a correction.
+way out cannot be told from one starting the next duty. Those days are left to a correction, which
+settles the evening and clears that check-in from the morning after it (§7); the guard's stays.
 
 **The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
 overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
 while the switch is on, or where a day still carries such a figure. The exported file follows the same
 rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when
 the switch is on or a day in its range is closed. The correction and decision dialogs open with no
-times, where they proposed 09:00–17:00, and a correction is filed for the day of the check-in typed. «الورديات», «إسناد الورديات» and «ساعات
+times, where they proposed 09:00–17:00, and a correction is filed for the day its times are for (§7). «الورديات», «إسناد الورديات» and «ساعات
 العمل» stay editable and say that what is set there is not in force.
 
 ---

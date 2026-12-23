@@ -120,6 +120,10 @@ const ensure = {
   records: collectionReady(ItFpRecordsModel),
 };
 
+/** The write a unique index refused: the same thing is already there. */
+const isDuplicateKey = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+
 const transferRef = (id: string) => ({ moduleId: 'it', entityType: 'fingerprintTransfer', entityId: id });
 const payloadContext = (transferId: string) => `it_fp_transfers:${transferId}:payload`;
 
@@ -1147,12 +1151,8 @@ class ItFingerprintFleetService {
       ...(finger === undefined ? {} : { 'params.finger': finger }),
       status: { $in: OPEN_STATUSES },
     };
-    const firstOpen = () => ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec();
-    const same = folds ? await firstOpen() : null;
     const names = await branchNames();
-    if (same !== null) return { command: toCommandDto(same, names), existing: true };
-    if (input.kind === 'sync' || input.kind === 'set_time') await this.coolDown(m, input.kind, new Date());
-    const created = await ItFpCommandModel.create({
+    const draft = {
       kind: input.kind,
       machineKey: m.key,
       serverId: m.serverId,
@@ -1165,15 +1165,21 @@ class ItFingerprintFleetService {
       requestedByName: actorName(ctx),
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
-    });
-    // Two presses at the same moment both found nothing open, and both wrote one. The first written
-    // stays; the later one is taken back before its branch server picks it up, and its press is
-    // answered with the first — so the machine is asked once.
-    if (folds) {
-      const first = await firstOpen();
-      if (first !== null && String(first._id) !== String(created._id)) {
-        const undone = await ItFpCommandModel.deleteOne({ _id: created._id, status: 'waiting' }).exec();
-        if (undone.deletedCount === 1) return { command: toCommandDto(first, names), existing: true };
+      // The request `sameOpen` looks for, as the one string `ux_open_command` allows open once.
+      ...(folds ? { openKey: JSON.stringify([input.kind, m.key, userId, ...(finger === undefined ? [] : [finger])]) } : {}),
+    };
+    // Two presses at the same moment both find nothing open here. The database takes the first one
+    // written and refuses the other, which comes round again and is answered with it — so the machine
+    // is asked once. Once more after that only if the first one ended in between.
+    let created: ItFpCommandDoc | null = null;
+    for (let tries = 1; created === null; tries += 1) {
+      const same = folds ? await ItFpCommandModel.findOne(sameOpen).sort({ createdAt: 1, _id: 1 }).lean<ItFpCommandDoc>().exec() : null;
+      if (same !== null) return { command: toCommandDto(same, names), existing: true };
+      if (input.kind === 'sync' || input.kind === 'set_time') await this.coolDown(m, input.kind, new Date());
+      try {
+        created = (await ItFpCommandModel.create(draft)).toObject() as ItFpCommandDoc;
+      } catch (error) {
+        if (!isDuplicateKey(error) || tries >= 3) throw error;
       }
     }
     await auditService.record({
@@ -1187,7 +1193,7 @@ class ItFingerprintFleetService {
         ...(params === null ? [] : [{ field: 'params', old: null, new: JSON.stringify(params) }]),
       ],
     });
-    return { command: toCommandDto(created.toObject() as ItFpCommandDoc, names), existing: false };
+    return { command: toCommandDto(created, names), existing: false };
   }
 
   /**

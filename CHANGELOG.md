@@ -889,6 +889,13 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
+  twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
+  about one such meeting in three hundred left two commands, and the branch server reads the whole
+  machine for each. The database now refuses the second one (`ux_open_command` on `it_fp_commands`),
+  and that press is answered with the first. The same holds for «Set clock» and for the actions on a
+  person.
+
 - **A download given up halfway no longer leaves its file open on the server.** A signed download
   whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
   until the api restarted, and a process may hold only so many. The recruitment pictures were fixed

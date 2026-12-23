@@ -5711,23 +5711,26 @@ Repository-wide findings outside this module are listed for the owner in
 - **P4 re-detailed** (2026-12-23). Phase 4, purchase orders, is re-detailed in
   [administration-module-phase-4.md](administration-module-phase-4.md), as §18 and §21 ask, under the owner's adoption
   of every recommended default (§16.12) and their answer to P3's closing report, «اعمل مقترحاتك وكمل». Its drift check
-  read `main` at `27e2cc50`. It plans thirteen code pull requests, P4.0 to P4.8 and P4.W1 to P4.W4. It raised nine
-  business questions, P4Q-1 to P4Q-9; each is built as a working default, its own recommendation, and put to the owner
-  at the close, the first of them being that a real order cannot be received in ECMS before P5. The details the adopted
-  defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the cost of changing it
-  later; one departs from the adopted words, since an order records no channel (OD-31 A), as P3's request does not.
+  read `main` at `27e2cc50`. It plans fourteen code pull requests, P4.0 to P4.8, with P4.5 in two parts, and P4.W1 to
+  P4.W4. It raised nine business questions, P4Q-1 to P4Q-9; each is built as a working default, its own recommendation,
+  and put to the owner at the close, the first of them being that a real order cannot be received in ECMS before P5. The
+  details the adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the
+  cost of changing it later; two depart from the adopted words: an order records no channel (OD-31 A), as P3's request
+  does not, and it carries two company signatures and the supplier's, which OD-59 (i) keeps to other papers.
   - *The design review*, @@REVIEW@@
-  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.4: nothing closes in
-    P4, since every close needs a receipt, so the route, both `.closed` events and their writers move to P5; a policy's
-    band stores the number that names its approval type, so that a band added in the middle moves no chain; what a
-    purchase request's chain and an RFQ's signed copy do is lifted to shared code first, in a pull request that changes
-    no behavior; an approver of an order reads the RFQ behind it through a registry that `rfqs` owns; one award may feed
-    several orders, and each submission writes its RFQ's version first, so that two of them cannot both pass on what was
-    offered; each purchase request is written once per order, not once per source; a request's remainder cancel is one
-    conditional write, not a transaction; a line may be split by store; `ix_delivery_receipt` waits for the phase that
-    reads it; the register's export has its own route and streams; the print counter moves without the version; the
-    order's topic also refreshes the RFQs and senior management's page, on which orders are listed, with their amount
-    only for whoever may open them.
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.4 or §8.3: nothing
+    closes in P4, since every close needs a receipt, so the route, both `.closed` events and their writers move to P5; a
+    policy's band stores the number that names its approval type, so that a band added in the middle moves no chain, and
+    a new band takes a number that has none; what a purchase request's chain and an RFQ's signed copy do is lifted to
+    shared code first, in a pull request that changes no behavior; an approver of an order reads the RFQ behind it under
+    the RFQ's own key, which is given with the order's `.approve`, and §11.3's reading through the order waits for the
+    first chain with a rung below the company's level; one award may feed several orders, and each submission writes its
+    RFQ's version before it sums them, so that two of them cannot both pass on what was offered; each purchase request
+    is claimed in one write per order, not in one per source; a request's remainder cancel is one conditional write, not
+    a transaction; a line may be split by store; `ix_delivery_receipt` waits for the phase that reads it; the register's
+    export has its own route and streams; a print that meets a cancelled order prints its «ملغى», where §11.6.6 answers
+    409; the order's topic also refreshes the RFQs and senior management's page, on which orders are listed, with their
+    amount only for whoever may open them.
   - *Corrections to the frozen text.* P4 reads these as shown, and the re-detail cites them as C1 to C21; the design
     files are not edited:
     - C1: §18.2's and §18.3's rows, and the P3 re-detail's §1.3, give P4 the close, the short-close and both `.closed`
@@ -5744,8 +5747,9 @@ Repository-wide findings outside this module are listed for the owner in
     - C8: §5.6 row 6 records a channel, as OD-31 A does; P4 records none.
     - C9: §2.5 and §4.2 allow an order with no RFQ and cite OD-23 and OD-27, neither of which names it; P4 has none.
     - C10: §4.2.3's live set holds an awarded RFQ "without a PO yet"; the code's holds every awarded one, and stays, and
-      the queue's hint says which is ordered.
-    - C11: after a rejected order, §5.5 names a new RFQ or a direct order; the same award may be ordered again.
+      the queue's hint says which is ordered, and which only a draft names.
+    - C11: after a rejected or cancelled order, §5.5 names a new RFQ or a direct order; the same award may be ordered
+      again (P4Q-8), and the next approver sees the earlier order.
     - C12: §5.6 row 12's "supplier notice" is the paper of a cancelled order, printed «ملغى».
     - C13: §6.4's `band<N>` is the number stored on the band, not its place.
     - C14: OD-18's split-purchase report is in no phase; it goes with P9's reports.

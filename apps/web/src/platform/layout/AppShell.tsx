@@ -50,7 +50,9 @@ const Shell = (): JSX.Element => {
   }, []);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" data-surface="canvas">
+    // `h-screen` is a phone browser's height with its bars hidden: with them shown, the foot of the page
+    // stands under them. The ATM crew cards pin «حفظ» there, so they ask for the height in sight.
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 has-[[data-atm-crew-touch]]:h-dvh dark:bg-slate-950" data-surface="canvas">
       <RecentTracker />
       <Topbar onOpenSearch={() => setPaletteOpen(true)} />
       {/* Not online: said once here rather than in a toast per screen (offline-mode §3.8). */}

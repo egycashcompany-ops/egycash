@@ -496,3 +496,13 @@ describe('CarCard — the workshop lock, the badges, the ⋮ words', () => {
     expect(source('RosterCarCard.tsx')).toContain('workshopLock = true,');
   });
 });
+
+// docs/12-planning/atm-crew-board.md §23 — the ATM crew boards ask for a window in the middle of a
+// tablet; every other sheet stays at the foot of the screen, as it was.
+describe('BottomSheet — `centred`', () => {
+  it('is asked for: left out, the sheet keeps its shape and its width', () => {
+    const file = source('RosterBottomSheet.tsx');
+    expect(file).toContain('centred = false,');
+    expect(file).toMatch(/centred \? '[^']+' : 'md:max-w-2xl'/u);
+  });
+});

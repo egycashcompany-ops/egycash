@@ -260,6 +260,11 @@ wraps under it. The owner's codes are three digits. With the menu pinned open th
 (22–156px), as revision 4 recorded and as the CIT board does. Every other page keeps the menu strip's
 bar: its fit is these two pages' opt-in.
 
+**On a phone and a tablet, 2026-12-23 (S15, §23).** Below 1280px the board and the standing crew are cards
+for a finger, a design the owner approved on a sample; from 1280px they are the table this document
+describes. What it says of the table under that width no longer applies. The menu strip's fit above is
+asked for by the cards too.
+
 **The lists and the branch, 2026-12-22.** The owner asked for sectors with lines inside them per branch,
 types of ATM's own, and October on a board of its own. That design and what it changes here are in
 [atm-crew-lists.md](atm-crew-lists.md); the sections it touches carry a dated note (§5.5, §6, §8.3,
@@ -330,6 +335,7 @@ tests.
 20. The crew roles set by hand (S12)
 21. The ATM crew by job title, and the reserve (S13)
 22. The ATM standing crew («الطاقم الثابت»), shown by itself on every unsaved day (S14) — built (as built: §22.17)
+23. The board and the standing crew on a phone and a tablet (S15) — built
 - Appendix A. i18n keys (ar + en)
 - Appendix B. Code bodies
 - Appendix C. Existing specs each slice edits
@@ -6723,31 +6729,31 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:548`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:581`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:756`),
-    and «حفظ» sends nothing while it is null (`:1497`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:794`),
+    and «حفظ» sends nothing while it is null (`:1635`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
-    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:338`).
+    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:346`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:766`).
-  - **The body's own `saving` state replaces `saveCrew.isPending` (`:633`).** It is set before `save`
+    (`AtmCrewPlanBody.tsx:804`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:671`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:491`, `:701`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:522`, `:739`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
-    (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
+    (`AtmCrewBoardPage.tsx:229`). This never happens: the body's guard above stops «حفظ» first. The
     throw is only there so the code can read `board.data.version`.
   - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
-    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:283-285`). The record mark and «العودة إلى اليوم» keep
-    their classes.
+    `NARROW_WORD_ICON`. The record mark and «العودة إلى اليوم» kept their classes. All three went with
+    §23: they were for widths the table is no longer drawn at.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `:1804`), the floating van list, the release «إزالة السيارة» (`:1676`), and
-    the `unidentified` notice (SC-28, `:2411`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `:1944`), the floating van list, the release «إزالة السيارة» (`:1689`), and
+    the `unidentified` notice (SC-28, `:2220`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7134,13 +7140,13 @@ sentence marked «as built»):
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:401-438` (`judgeFreeDirection`, `:225-251`; `projectionOf`, `:270-334`); the branch's own day head alone, since 2026-12-22 |
 | Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:568, 608-609`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:501-598`; the bin, `:1291-1313`; `canSave`, `:697`; «حفظ», `:1497-1535`; `keepHint`, `:2243`; «في الصيانة اليوم», `:1747-1766` (revision 6: the wrench alone; the strip's key, `:2137-2154`); the unidentified notice, `:2410-2416` |
-| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
-| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:534-633`; the bin, `:1371-1417`; `canSave`, `:735`; «حفظ», `:1635-1673`; `keepHint`, `:2610`; «في الصيانة اليوم», `:1887-1906` (revision 6: the wrench alone; the strip's key, `:2512-2529`); the unidentified notice, `:2219-2225` |
+| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:98-136`; the mark's words, `:185-205`; `dayMarks`, `:291-321`; the body's props, `:323-364` |
+| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-163` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:61-75`; `atm-crew-export.ts:34-40` |
 | The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:81-88`; `crew-queries.ts:57, 70, 170, 186-217`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:28, 241, 246, 250-253, 336` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17894-17922` (en), `:36446-36474` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17894-17922` (en), `:36471-36499` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 
@@ -7189,6 +7195,65 @@ boot) for `ux_vehicle_slot` and `ux_branch`; every open board tab reloaded befor
 save; the staging timing of K-13; no new grant (`atmCrew.view` opens the page, `atmCrew.plan` saves
 it); then the standing crew filled per branch, after §21's titles and roles; and §22.13's words said to
 the owner.
+
+---
+
+## 23. The board and the standing crew on a phone and a tablet (S15)
+
+**The owner, 2026-12-23:** «الديزاين بتاع التشغيلة والطاقم الثابت الاتنين على الموبايل، مع اللي
+هيستخدمهم مش هيعرف يستخدمهم بنسبة كبيرة، فأنا عايز ديزاين أحسن من ده», and «اعملي ديزاين كويس يبقى ينفع
+للموبايل والتابلت». He was shown a working sample and answered «نفّذ التصميم».
+
+**What was wrong.** Below 1360px the two pools, 20rem each, stood over the table, and the table — eight
+columns of small boxes — scrolled sideways under them. A line's name was cut, and what a mark means was
+in a tip that a finger cannot open.
+
+**What is drawn now.** Below **1280px** (`ATM_CREW_TABLE_FROM`, the width Fleet's boards change at) both
+pages draw the same draft as cards; from 1280px the table is as it was, and so are the cash-transfer
+boards at every width.
+
+| Place | What it holds |
+| --- | --- |
+| Top, pinned | «التشغيلة» and «الطاقم الثابت» as two tabs, each opening on the branch shown; «الفرع»; on the board, the day with an arrow either side of it. On a phone the tabs scroll away and the branch and day stay. On a screen under 500px tall nothing is pinned. |
+| Over the cards | What the page says of the day (a record, the standing crew shown and what was not carried, the vans in the workshop), the notices of §10.8, one search box, Excel, and the types as chips. |
+| A card | One row: the van and its shift; what the row is short of; «القطاع» small over its line's whole name; the time and the type; the three seats one under the other. An evening row is a card of its own after its van's. |
+| Foot, pinned | «تراجع», «متاح N», «حفظ (N)». |
+
+- **One column, or two** from 38rem of the board's own width; from 56rem the people stand beside the
+  cards and «متاح» goes. The widths are the box's (container queries), because the menu beside it takes
+  from a tablet's.
+- **Every part of a card opens its own list** — from the bottom of a phone, in the middle of a tablet
+  (`BottomSheet`'s opt-in `centred`) — of lines at least 54px tall. One tap picks and closes.
+- **A seat.** An empty one lists who may take it, as `atmSlotPickList` does. A full one offers first to
+  take its person off, then the same list: a pick takes his place in one operation. The table's drop
+  still refuses a full slot (DA-5).
+- **«القطاع والخط» is one pick:** the lines under their sectors, and a line sets its sector. «القطاع
+  فقط» sets a sector without a line. A row whose sector has no line takes an area, or a direction typed
+  by hand (CL-6).
+- **From the people:** a tap takes somebody in hand; every seat they fit says «ضع … هنا» — a full one
+  under its person's name — and a tap there seats them, in that person's place.
+- **⋮** holds the row's own acts: the swap, the evening row, the shift, the colour, the bin. The swap
+  exchanges everything of two rows of one shift, or their crews alone, in two taps, and names what a
+  rule kept in its place; «اختيار ما يُبدَّل» opens the table's window for the rest.
+- **Marks are words:** the shift, what is missing, the workshop, a van that is no longer ATM's, a person
+  away or no longer of the crew, a refused save.
+
+**What a card marks as missing** is the table's ⚠ (DA-16), and also a row's line, once somebody is on it,
+where its sector has lines (or it has no sector yet). A row nobody is on is marked for nothing, and a
+past day never for a line.
+
+**Where it lives.** `AtmCrewPlanBody` keeps the draft, its checks and its save, and hands the cards one
+model (`atm-crew-touch-model.ts`), so turning a tablet past the table's width keeps the draft and its
+undo steps. The cards are `AtmCrewTouch.tsx`, `AtmCrewTouchCard.tsx`, `AtmCrewTouchSheets.tsx` and
+`AtmCrewTouchDay.tsx` (`apps/web/src/modules/atm/components/crew/`); their rules are
+`apps/web/src/modules/atm/lib/atm-crew-touch.ts`.
+
+**The shared pieces**, each asked for and otherwise as they were: `BottomSheet`'s `centred`,
+`CrewSwapDialog`'s `touch` (targets of 44px), and the shell's height (`AppShell.tsx`), which on these two
+pages is the part of a phone's screen in sight, so its browser's bar does not cover «حفظ».
+
+**Not on the cards:** the table's filters by van and direction (the one search box finds both), and
+dragging. Nothing else of the table is out of reach.
 
 ---
 
@@ -7709,6 +7774,20 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Review of §23 — 2026-12-23
+
+Three lenses over the built cards (the body's acts against the table's, the screen under a finger in
+Chromium, the fit with the codebase and its specs), each finding tried again by a second reader: 39
+findings, all true, several of them the same one twice. The worst: the words for a screen reader were
+laid out against the page and made it as long as every card, so a phone could be swiped into a blank
+screen without «حفظ». Fixed, among the rest: the fade of the table's totals was lost when a screen
+opened narrow was widened, and the swap window started again when it was turned; the people were said to be
+missing before they were read; a past day's line was marked stopped and a day never saved did not say
+«للعرض فقط»; a card did not say to a screen reader what it holds; the end of a tablet's list of people
+stood under the bar. The specs of §23 pin what a static render can.
+
+**Not checked on a real phone:** the height of the screen in sight (`h-dvh`) was seen in Chromium only.
 
 ### Review of revision 6 — 2026-12-14
 

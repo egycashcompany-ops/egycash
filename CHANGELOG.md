@@ -11,6 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
+- **The ATM crew board and its standing crew, drawn for a phone and a tablet** (the owner, 2026-12-23:
+  «عايز ديزاين أحسن من ده … ينفع للموبايل والتابلت», then, on the sample he was shown, «نفّذ التصميم»;
+  [atm-crew-board.md §23](docs/12-planning/atm-crew-board.md)). Below 1280px, `/atm/crew-board` and
+  `/atm/standing-crew` are cards in place of a table that scrolled sideways under two lists of people:
+  - A card is one row: the van and its shift, the line's whole name, the time, the type and the three
+    seats. Each part opens a list of large lines from the bottom of a phone, or in the middle of a
+    tablet, and one tap picks.
+  - A full seat offers to take its person off, or somebody else in the same place at once. A line sets
+    its sector with it. What the table marks by an icon is said in words.
+  - One search box finds a van, a person or a line. «تراجع», «متاح» and «حفظ» stay at the foot, the
+    branch and the day at the top, and the two pages are two tabs. A tablet has two cards side by side,
+    and the people beside them where there is room.
+  - ⋮ holds the rest: the swap of two rows in two taps, the evening row, the shift, the colour, the bin.
+  - From 1280px both pages are as they were, and so are the cash-transfer boards at every width.
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past

@@ -54,7 +54,6 @@ import { useSearchParams } from 'react-router-dom';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
-import { cn } from '../../../shared/lib/cn';
 import { formatNumber } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -73,13 +72,9 @@ import { vanName } from '../../operations/lib/crew-vehicles';
 import { useAtmCrewBoard, useAtmCrewContext, useSaveAtmCrewPlan } from '../api/crew-queries';
 import { toAtmPlan, toAtmRows, type AtmPlanRow } from '../lib/atm-crew-plan';
 import { standingLeftOffLines } from '../lib/atm-standing-words';
-import {
-  AtmCrewPlanBody,
-  NARROW_WORD_ACT,
-  NARROW_WORD_ICON,
-  WORD_ACT,
-  type AtmCrewPlanBodyApi,
-} from '../components/crew/AtmCrewPlanBody';
+import { AtmCrewPlanBody, type AtmCrewPlanBodyApi } from '../components/crew/AtmCrewPlanBody';
+import { TouchNote } from '../components/crew/AtmCrewTouch';
+import { TouchDay, TouchRecordNote, TouchStandingNote } from '../components/crew/AtmCrewTouchDay';
 
 /**
  * Remembered across visits: «الفرع» (docs/12-planning/atm-crew-board.md §10.1 step 3). Never the day
@@ -122,13 +117,9 @@ const StandingMark = ({
         tabIndex={0}
         aria-describedby={wordsId}
         title={words.join('\n')}
-        className={cn(
-          'inline-flex shrink-0 cursor-help items-center gap-1 whitespace-nowrap rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-[11px] font-black text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200',
-          WORD_ACT,
-          NARROW_WORD_ACT,
-        )}
+        className="inline-flex shrink-0 cursor-help items-center gap-1 whitespace-nowrap rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-[11px] font-black text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200"
       >
-        <BoardIcon d={PLAN_ICON.pin} className={cn('h-3.5 w-3.5', NARROW_WORD_ICON)} />
+        <BoardIcon d={PLAN_ICON.pin} className="h-3.5 w-3.5" />
         {t('atm.crew.standing.mark')}
         {leftOff.length > 0 && (
           <span>
@@ -263,16 +254,42 @@ const AtmCrewBoard = (): JSX.Element => {
   /** The bar's slot, after «الفرع»: the day. */
   const dayBar = (api: AtmCrewPlanBodyApi): ReactNode => {
     const setDay = daySetter(api);
+    if (api.touch) return <TouchDay day={day} locale={locale} onChange={setDay} />;
     return (
       <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} hideLabel />
     );
   };
+  /** The same on the cards (§23), in words: a finger opens no tip. */
+  const touchNotes = (api: AtmCrewPlanBodyApi): ReactNode => (
+    <>
+      {standingHint !== null ? (
+        <>
+          <TouchStandingNote hint={standingHint} leftOff={leftOffLines} locale={locale} />
+          {isRecord && <TouchNote>{t('operations.crewPlan.viewOnlyMark')}</TouchNote>}
+        </>
+      ) : (
+        isRecord && <TouchRecordNote day={day} lost={lostOnRecord} locale={locale} />
+      )}
+      {isRecord && (
+        <button
+          type="button"
+          data-crew-record-today="true"
+          onClick={() => daySetter(api)(liveToday)}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-brand-300 bg-white text-[15px] font-bold text-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-brand-500/50 dark:bg-slate-900 dark:text-brand-200"
+        >
+          <BoardIcon d={[...SHIPMENT_PATH.calendar]} className="h-5 w-5" />
+          {t('operations.crewPlan.record.today')}
+        </button>
+      )}
+    </>
+  );
   /**
    * The acts' slot, first: a past day's record mark and «العودة إلى اليوم»; the standing mark on a
    * day that shows the standing crew (§22.9.2). A past one is no record — its words say so — so the
    * standing mark stands where the record mark would, with «للعرض فقط» beside it (SC-10).
    */
   const dayMarks = (api: AtmCrewPlanBodyApi): ReactNode => {
+    if (api.touch) return touchNotes(api);
     const standing =
       standingHint === null ? null : <StandingMark hint={standingHint} leftOff={leftOffLines} />;
     if (!isRecord) return standing;
@@ -280,17 +297,11 @@ const AtmCrewBoard = (): JSX.Element => {
     return (
       <>
         {standing === null ? (
-          <RecordMark
-            day={day}
-            dayLabel={dayText(`${day}T00:00:00.000Z`)}
-            lost={lostOnRecord}
-            className={cn(WORD_ACT, NARROW_WORD_ACT)}
-            iconClassName={NARROW_WORD_ICON}
-          />
+          <RecordMark day={day} dayLabel={dayText(`${day}T00:00:00.000Z`)} lost={lostOnRecord} />
         ) : (
           <>
             {standing}
-            <ViewOnlyMark className={WORD_ACT} />
+            <ViewOnlyMark />
           </>
         )}
         <button
@@ -300,12 +311,9 @@ const AtmCrewBoard = (): JSX.Element => {
           title={t('operations.crewPlan.record.todayHint', {
             day: dayText(`${liveToday}T00:00:00.000Z`),
           })}
-          className={cn(BRAND_BUTTON, WORD_ACT, NARROW_WORD_ACT)}
+          className={BRAND_BUTTON}
         >
-          <BoardIcon
-            d={[...SHIPMENT_PATH.calendar]}
-            className={cn('h-3.5 w-3.5', NARROW_WORD_ICON)}
-          />
+          <BoardIcon d={[...SHIPMENT_PATH.calendar]} className="h-3.5 w-3.5" />
           {t('operations.crewPlan.record.today')}
         </button>
       </>
@@ -348,6 +356,7 @@ const AtmCrewBoard = (): JSX.Element => {
       unidentifiedVehicles={board.data?.unidentifiedVehicles ?? 0}
       vanless={{ freeVans: board.data?.freeVans ?? NONE }}
       workshopChip
+      touchPage={{ tab: 'board', title: t('atm.crew.title') }}
       save={save}
       savedKey="atm.crew.saved"
       excel={{ stem: t('atm.crew.fileStem'), day: day || 'board', trailer: standingHint }}

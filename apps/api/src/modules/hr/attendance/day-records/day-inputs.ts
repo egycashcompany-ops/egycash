@@ -34,7 +34,8 @@ import {
 } from './derive-day';
 import { HrAttendanceSettingKeys } from '@ecms/contracts';
 import { settingsService } from '../../../../platform/settings';
-import { defaultPatternFor, departmentHoursMap } from './expectations';
+import { defaultPatternFor, departmentHoursMap, workingTimesEnabled } from './expectations';
+import { openCheckInMs, punchesByScan, scanWindowFor } from './scan-pairing';
 
 /**
  * The leave statuses that COVER a date, so the derivation reports «إجازة» for it. Exported because
@@ -80,6 +81,8 @@ export interface AssembledDay {
 
 /** The loaded batch — ask it for any (employee, date) it covers. */
 export interface DayInputs {
+  /** Were working times in force when it was loaded? Off, no day it assembles has an expectation. */
+  workingTimes: boolean;
   /** Null when the employee was not employed on that date. */
   assemble: (employee: EmployeeDoc, workDate: Date, now: Date) => AssembledDay | null;
 }
@@ -115,6 +118,7 @@ export const loadDayInputs = async (
   const fromDate = toDateOnly(from);
   const toDate = toDateOnly(to);
   const pw = punchQueryWindow(fromDate, toDate);
+  const workingTimes = await workingTimesEnabled();
 
   const [leaveRows, holidayRows, weekendDays, assignmentRows, decisionRows, punchRows] =
     await Promise.all([
@@ -250,6 +254,7 @@ export const loadDayInputs = async (
   }
 
   const expectationFor = (employee: EmployeeDoc, workDate: Date): ResolvedExpectation | null => {
+    if (!workingTimes) return null;
     const picked = pickAssignmentForDate(assignmentsByEmployee.get(String(employee._id)) ?? [], workDate);
     // A winning assignment whose shift document has gone missing falls through to the pattern
     // rather than to an exception, exactly as `computeDay` and `expectationsForDate` resolve it:
@@ -273,7 +278,7 @@ export const loadDayInputs = async (
 
   const punchesFor = (employee: EmployeeDoc, workDate: Date, expectation: ResolvedExpectation | null): EnginePunch[] => {
     const shift = expectation === null ? null : expectation.shift;
-    const window = punchWindowFor(workDate, shift);
+    const window = shift === null ? scanWindowFor(workDate) : punchWindowFor(workDate, shift);
     const inWindow = (punchesByEmployee.get(String(employee._id)) ?? [])
       .filter((p) => p.at.getTime() >= window.from.getTime() && p.at.getTime() <= window.to.getTime())
       .map((p) => ({
@@ -285,10 +290,16 @@ export const loadDayInputs = async (
         // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
         workDate: p.workDate ?? null,
       }));
+    if (shift === null) {
+      const { departmentId } = employee.employment;
+      const hours = departmentId == null ? undefined : hoursMap[String(departmentId)]?.hours;
+      return punchesByScan(workDate, inWindow, openCheckInMs(hours ?? null));
+    }
     return attributePunches(workDate, shift, inWindow);
   };
 
   return {
+    workingTimes,
     assemble: (employee, workDateInput, now) => {
       const workDate = toDateOnly(workDateInput);
       if (!employedOn(employee, workDate)) return null;
@@ -309,6 +320,7 @@ export const loadDayInputs = async (
           decision: decisionByDay.get(leaveKey(String(employee._id), workDate)) ?? null,
           minPunchGapMinutes,
           countAbsence,
+          workingTimes,
           now,
         },
       };

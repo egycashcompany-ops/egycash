@@ -1,0 +1,409 @@
+// Attendance as it ships since 23 December: a check-in and a check-out, and nothing else.
+//
+// «مش عايز مواعيد حضور وانصراف تبقى فعالة .. المهم إن الشخص يبصم حضور وانصراف فقط .. مش عايزها
+// مرتبطة بالدوريات والشيفتات» — `hr.attendance.workingTimesEnabled` is off, and this suite changes
+// nothing about it until its last block. Every employee here HAS hours to be measured against (a
+// shift, or the company's nine-to-five), because the point is that nobody is.
+//
+// What needs a database and could not be pinned by the unit specs: rows written while working times
+// were in force, the import re-deriving the evening a morning check-out closes, and one answer
+// across the sheet, the month and the record.
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Express } from 'express';
+import { Types } from 'mongoose';
+import {
+  HrAttendanceSettingKeys,
+  HrLeaveSettingKeys,
+  platformPermissions,
+  SettingKeys,
+  type AttendanceDayDto,
+  type AttendanceEmployeeSummaryDto,
+  type AttendanceSheetRowDto,
+  type AttendanceSheetSummaryDto,
+  type EmployeeDto,
+  type ShiftDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { buildApp } from '../../src/app';
+import { moduleManifests } from '../../src/modules';
+import { hrPermissions } from '../../src/modules/hr/hr.module';
+import { rbacService } from '../../src/platform/rbac';
+import { userService } from '../../src/platform/users';
+import { settingsService } from '../../src/platform/settings';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { getCache } from '../../src/infrastructure/redis/cache';
+import { addDays, cairoToday, dateOnlyIso } from '../../src/modules/hr/shared/business-date';
+import { HolidayModel } from '../../src/modules/hr/work-calendar/holiday.model';
+import { AttendanceDayModel, cairoInstant } from '../../src/modules/hr/attendance';
+import { type AuthContext } from '../../src/shared/types';
+
+const PASSWORD = 'Str0ng#Pass!';
+const DEVICE = 'scans-only-gate';
+let replSet: MongoMemoryReplSet | null = null;
+let app: Express;
+let adminToken: string;
+let plainToken: string;
+let settingCtx: AuthContext;
+let BRANCH_ID = '';
+let DEPARTMENT_ID = '';
+let JOB_TITLE_ID = '';
+let GENERAL: ShiftDto;
+let phoneCounter = 63_000_000;
+let nidCounter = 0;
+
+/** Two whole days ago: over whatever the clock says, and inside the import's recompute window. */
+const DAY = addDays(cairoToday(), -2);
+const NEXT = addDays(DAY, 1);
+
+const resolveMongoUri = async (): Promise<string> => {
+  const external = process.env.MONGO_TEST_URI;
+  const dbName = `ecms-hr-scans-only-test-${Date.now()}`;
+  if (external !== undefined && external !== '') {
+    const url = new URL(external);
+    url.pathname = `/${dbName}`;
+    return url.toString();
+  }
+  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  return replSet.getUri(dbName);
+};
+
+const mkUser = async (email: string): Promise<string> => {
+  const { user } = await userService.create(
+    {
+      email,
+      firstName: { ar: 'م', en: 'T' },
+      lastName: { ar: 'م', en: 'T' },
+      locale: 'en',
+      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+    },
+    null,
+  );
+  await userService.setPassword(String(user._id), PASSWORD, 'passwordReset');
+  await userService.forceActivate(String(user._id));
+  return String(user._id);
+};
+
+const login = async (identifier: string): Promise<string> => {
+  await getCache().delByPrefix('rl:');
+  const res = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ identifier, password: PASSWORD });
+  expect(res.status).toBe(200);
+  return (res.body as { data: { accessToken: string } }).data.accessToken;
+};
+
+const get = async <T>(path: string): Promise<T> => {
+  const res = await request(app).get(`/api/v1${path}`).set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return (res.body as { data: T }).data;
+};
+const post = async <T>(path: string, body: Record<string, unknown>, status = 201): Promise<T> => {
+  const res = await request(app)
+    .post(`/api/v1${path}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(body);
+  expect(res.status, JSON.stringify(res.body)).toBe(status);
+  return (res.body as { data: T }).data;
+};
+
+const workingTimes = async (enabled: boolean): Promise<void> => {
+  await settingsService.set(settingCtx, {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: enabled,
+  });
+};
+
+/** An employee on the 09:00–17:00 shift, or — `shift: false` — on the company's nine-to-five. */
+const employee = async (options: { shift: boolean } = { shift: true }): Promise<EmployeeDto> => {
+  const made = await post<EmployeeDto>('/hr/employees/direct', {
+    personal: {
+      identity: {
+        fullNameAr: 'موظف البصمة',
+        nationalId: `290010101${String(100 + nidCounter++)}10`,
+        nationality: 'Egyptian',
+      },
+      contact: { primaryPhone: `011${String(phoneCounter++).padStart(8, '0')}` },
+      experience: [],
+      drivingLicenses: [],
+      certifications: [],
+      references: [],
+    },
+    employment: {
+      jobTitleId: JOB_TITLE_ID,
+      departmentId: DEPARTMENT_ID,
+      branchId: BRANCH_ID,
+      employmentType: 'fullTime',
+      probationMonths: 0,
+      startDate: '2024-01-01T00:00:00.000Z',
+    },
+    hiringDate: '2024-01-01T00:00:00.000Z',
+  });
+  if (options.shift) {
+    await post('/hr/attendance/assignments', {
+      employeeId: made.id,
+      shiftId: GENERAL.id,
+      fromDate: '2024-01-02',
+    });
+  }
+  return made;
+};
+
+/** A reader's scans, through the relay's own endpoint — which re-derives the days they touch. */
+const scan = (
+  who: EmployeeDto,
+  ...scans: { on: Date; time: string; direction: 'in' | 'out' }[]
+): Promise<unknown> =>
+  post(
+    '/hr/attendance/punches/import',
+    {
+      rows: scans.map((s) => ({
+        employeeNumber: who.employeeNumber,
+        at: cairoInstant(s.on, s.time).toISOString(),
+        direction: s.direction,
+        deviceId: DEVICE,
+      })),
+    },
+    200,
+  );
+const recompute = (who: EmployeeDto, from: Date, to = from): Promise<unknown> =>
+  post(
+    '/hr/attendance/days/recompute',
+    { employeeId: who.id, from: dateOnlyIso(from), to: dateOnlyIso(to) },
+    200,
+  );
+
+const sheetRow = async (who: EmployeeDto, date: Date): Promise<AttendanceSheetRowDto> => {
+  const rows = await get<AttendanceSheetRowDto[]>(
+    `/hr/attendance/days/sheet?date=${dateOnlyIso(date)}&branchId=${BRANCH_ID}&search=${who.code}`,
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0] as AttendanceSheetRowDto;
+};
+const storedDay = async (who: EmployeeDto, date: Date): Promise<AttendanceDayDto | null> => {
+  const iso = dateOnlyIso(date);
+  const rows = await get<AttendanceDayDto[]>(
+    `/hr/attendance/days?from=${iso}&to=${iso}&employeeId=${who.id}`,
+  );
+  return rows[0] ?? null;
+};
+const summaryOf = (who: EmployeeDto, date: Date): Promise<AttendanceEmployeeSummaryDto> =>
+  get(
+    `/hr/attendance/days/employee-summary?employeeId=${who.id}&from=${dateOnlyIso(date)}&to=${dateOnlyIso(date)}`,
+  );
+
+beforeAll(async () => {
+  await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  app = buildApp();
+  const superAdmin = await rbacService.ensureSystemRole(
+    'super-admin',
+    { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
+    [...platformPermissions, ...hrPermissions].map((p) => p.key),
+  );
+  const adminId = await mkUser('admin@ecms.local');
+  await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
+  settingCtx = {
+    userId: adminId,
+    sessionId: 'seed',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'en',
+    permissions: { 'setting.edit': 'organization' },
+    permissionVersion: 1,
+    isPrivileged: true,
+  };
+  await settingsService.set(settingCtx, {
+    key: SettingKeys.TotpEnforcedForPrivileged,
+    scope: 'organization',
+    value: false,
+  });
+  // Every date a working day, whatever the calendar says on the day the suite runs.
+  await settingsService.set(settingCtx, {
+    key: HrLeaveSettingKeys.WeekendDays,
+    scope: 'organization',
+    value: [],
+  });
+  await HolidayModel.deleteMany({});
+  adminToken = await login('admin@ecms.local');
+  await mkUser('plain@ecms.local');
+  plainToken = await login('plain@ecms.local');
+
+  BRANCH_ID = (
+    await post<{ id: string }>('/platform/branches', {
+      code: '071',
+      name: { ar: 'فرع البصمة', en: 'Scans' },
+    })
+  ).id;
+  DEPARTMENT_ID = (
+    await post<{ id: string }>('/platform/departments', {
+      code: 'DEP-SCAN-1',
+      name: { ar: 'إدارة البصمة', en: 'Scans' },
+      branchId: BRANCH_ID,
+    })
+  ).id;
+  JOB_TITLE_ID = (
+    await post<{ id: string }>('/platform/job-titles', {
+      code: 'JT-SCAN-1',
+      name: { ar: 'أخصائي', en: 'Specialist' },
+      jobGrade: 'G5',
+    })
+  ).id;
+  await post('/hr/attendance/devices', { code: DEVICE, name: 'Gate', branchId: BRANCH_ID });
+  const shifts = await get<ShiftDto[]>('/hr/attendance/shifts');
+  GENERAL = shifts.find((s) => s.code === 'GENERAL') as ShiftDto;
+  expect(GENERAL).toBeDefined();
+}, 180_000);
+
+afterAll(async () => {
+  await disconnectMongo();
+  if (replSet !== null) await replSet.stop();
+});
+
+describe('a day is its check-in and its check-out', () => {
+  it('says so to anybody signed in, without a permission', async () => {
+    const res = await request(app)
+      .get('/api/v1/hr/attendance/working-times')
+      .set('Authorization', `Bearer ${plainToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ enabled: false });
+    expect((await request(app).get('/api/v1/hr/attendance/working-times')).status).toBe(401);
+  });
+
+  it('in at 11:00 and out at 15:00 is present — no lateness, no shortfall, no expected hours', async () => {
+    for (const shift of [true, false]) {
+      const emp = await employee({ shift });
+      await scan(
+        emp,
+        { on: DAY, time: '11:00', direction: 'in' },
+        { on: DAY, time: '15:00', direction: 'out' },
+      );
+      const row = await sheetRow(emp, DAY);
+      expect(row, `shift: ${String(shift)}`).toMatchObject({
+        status: 'present',
+        expectedStartAt: null,
+        expectedEndAt: null,
+      });
+      expect(row.day).toMatchObject({
+        shiftId: null,
+        workedMinutes: 240,
+        lateMinutes: 0,
+        earlyLeaveMinutes: 0,
+        shortfallMinutes: 0,
+        overtimeMinutes: 0,
+        requiredMinutes: null,
+      });
+      expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 240 });
+      expect(await summaryOf(emp, DAY)).toMatchObject({
+        daysPresent: 1,
+        lateDays: 0,
+        shortfallMinutesTotal: 0,
+      });
+    }
+  });
+
+  it('twelve hours is twelve hours worked, and no overtime', async () => {
+    const emp = await employee();
+    await scan(
+      emp,
+      { on: DAY, time: '08:00', direction: 'in' },
+      { on: DAY, time: '20:00', direction: 'out' },
+    );
+    expect(await storedDay(emp, DAY)).toMatchObject({ workedMinutes: 720, overtimeMinutes: 0 });
+  });
+
+  it('nobody scanned: «لا يوجد تسجيل», never «لا يوجد جدول»', async () => {
+    for (const shift of [true, false]) {
+      const emp = await employee({ shift });
+      await recompute(emp, DAY);
+      expect((await sheetRow(emp, DAY)).status).toBe('noRecord');
+      expect((await storedDay(emp, DAY))?.status).toBe('noRecord');
+    }
+  });
+});
+
+describe('a night, with nobody having said it is one', () => {
+  it('the morning check-out closes the evening — on the record too, the moment it is imported', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
+    expect((await storedDay(emp, DAY))?.status).toBe('checkedIn');
+
+    await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+    const evening = await storedDay(emp, DAY);
+    expect(evening).toMatchObject({ status: 'present', workedMinutes: 720 });
+    expect(evening?.lastOutAt).toBe(cairoInstant(NEXT, '08:00').toISOString());
+    expect((await sheetRow(emp, DAY)).status).toBe('present');
+    // …and is not the next day's scan as well.
+    expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
+  });
+});
+
+describe('rows written while working times were in force', () => {
+  /** In at 11:00 with the shift enforced: a stored «متأخر» two hours long. */
+  const lateBefore = async (): Promise<EmployeeDto> => {
+    const emp = await employee();
+    await workingTimes(true);
+    try {
+      await scan(
+        emp,
+        { on: DAY, time: '11:00', direction: 'in' },
+        { on: DAY, time: '17:00', direction: 'out' },
+      );
+      expect(await sheetRow(emp, DAY)).toMatchObject({ status: 'late' });
+      expect((await storedDay(emp, DAY))?.lateMinutes).toBeGreaterThan(0);
+    } finally {
+      await workingTimes(false);
+    }
+    return emp;
+  };
+
+  it('stop showing lateness at once, before anything recomputes them', async () => {
+    const emp = await lateBefore();
+    const row = await sheetRow(emp, DAY);
+    expect(row.status).toBe('present');
+    expect(row.day).toMatchObject({ status: 'present', lateMinutes: 0, requiredMinutes: null });
+    expect(row.figures.workedMinutes).toBe(360);
+    expect(await summaryOf(emp, DAY)).toMatchObject({
+      daysPresent: 1,
+      lateDays: 0,
+      shortfallMinutesTotal: 0,
+    });
+    const summary = await get<AttendanceSheetSummaryDto>(
+      `/hr/attendance/days/sheet/summary?date=${dateOnlyIso(DAY)}&branchId=${BRANCH_ID}&search=${emp.code}`,
+    );
+    expect(summary.byStatus.late ?? 0).toBe(0);
+  });
+
+  it('a day payroll froze is shown as it was paid', async () => {
+    const emp = await lateBefore();
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: DAY },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    expect(await sheetRow(emp, DAY)).toMatchObject({ status: 'late' });
+  });
+});
+
+describe('the switch', () => {
+  it('brings the hours back as they were left, and takes them away again', async () => {
+    const emp = await employee();
+    await scan(
+      emp,
+      { on: DAY, time: '11:00', direction: 'in' },
+      { on: DAY, time: '17:00', direction: 'out' },
+    );
+    await workingTimes(true);
+    try {
+      await recompute(emp, DAY);
+      const on = await sheetRow(emp, DAY);
+      expect(on.status).toBe('late');
+      expect(on.expectedStartAt).toBe(cairoInstant(DAY, GENERAL.startTime).toISOString());
+    } finally {
+      await workingTimes(false);
+    }
+    await recompute(emp, DAY);
+    expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', lateMinutes: 0 });
+  });
+});

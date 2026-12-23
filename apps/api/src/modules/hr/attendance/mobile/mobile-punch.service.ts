@@ -88,7 +88,12 @@ import {
   countedPair,
   dayRecordService,
   defaultPatternFor,
+  departmentHoursMap,
+  openCheckInMs,
+  punchesByScan,
   punchWindowFor,
+  scanWindowFor,
+  workingTimesEnabled,
   type EnginePunch,
   type EngineShift,
 } from '../day-records';
@@ -257,13 +262,19 @@ class MobilePunchService {
     return employee;
   }
 
+  /** The shift assigned for the date — nobody's while working times are switched off. */
   private async shiftOn(employeeId: string, date: Date): Promise<ShiftDoc | null> {
+    if (!(await workingTimesEnabled())) return null;
     const shiftId = await shiftAssignmentService.resolveShiftIdForDate(employeeId, date);
     return shiftId === null ? null : shiftRepository.findById(shiftId);
   }
 
-  /** The department's working hours, else the branch's default pattern — dated nothing. */
-  private patternOf(employee: EmployeeDoc): Promise<EngineShift | null> {
+  /**
+   * The department's working hours, else the branch's default pattern — dated nothing, and nobody's
+   * while working times are switched off.
+   */
+  private async patternOf(employee: EmployeeDoc): Promise<EngineShift | null> {
+    if (!(await workingTimesEnabled())) return null;
     return defaultPatternFor(
       String(employee.employment.branchId),
       employee.employment.departmentId == null ? null : String(employee.employment.departmentId),
@@ -314,16 +325,27 @@ class MobilePunchService {
   /**
    * Every punch the day row counts on the work date — read from the engine's window for the date
    * (`punchWindowFor`) and attributed by the engine's rule (`attributePunches`: by direction, and a
-   * phone punch only on the work date it was written for).
+   * phone punch only on the work date it was written for). With no expectation, by the scans
+   * themselves (`punchesByScan`), as the day row does.
    */
   private async punchesFor(
     employee: EmployeeDoc,
     workDate: Date,
     shift: EngineShift | null,
   ): Promise<CountedRow[]> {
-    const { from, to } = punchWindowFor(workDate, shift);
+    const { from, to } = shift === null ? scanWindowFor(workDate) : punchWindowFor(workDate, shift);
     const rows = await punchRepository.listForWindow(employee._id, from, to);
-    return attributePunches(workDate, shift, rows.map(toCountedRow));
+    const punches = rows.map(toCountedRow);
+    return shift === null
+      ? punchesByScan(workDate, punches, await this.openCheckInMs(employee))
+      : attributePunches(workDate, shift, punches);
+  }
+
+  /** How long the person's check-in stays open with no expectation to say when the day ended. */
+  private async openCheckInMs(employee: EmployeeDoc): Promise<number> {
+    const { departmentId } = employee.employment;
+    if (departmentId == null) return openCheckInMs(null);
+    return openCheckInMs((await departmentHoursMap())[String(departmentId)]?.hours ?? null);
   }
 
   /**
@@ -353,6 +375,7 @@ class MobilePunchService {
               ...countedPair(yesterdayPunches, minPunchGapMinutes),
               phoneRecorded: phoneRecordedOf(yesterdayPunches),
             },
+      openCheckInMs: await this.openCheckInMs(employee),
     });
     if (workDate.getTime() === yesterday.getTime()) {
       return {

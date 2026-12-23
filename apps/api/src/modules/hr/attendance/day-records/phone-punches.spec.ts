@@ -73,6 +73,7 @@ const input = (punches: EnginePunch[], over: Partial<DeriveDayInput> = {}): Deri
   decision: null,
   minPunchGapMinutes: 10,
   countAbsence: false,
+  workingTimes: true,
   now: new Date(Date.UTC(2026, 10, 25)),
   ...over,
 });

@@ -228,6 +228,8 @@ class PunchService {
     };
     /** `employeeId|YYYY-MM-DD` of every punch actually stored, for the frozen-day count below. */
     const storedDays: string[] = [];
+    /** The date before each stored check-out — the evening a morning scan may have closed. */
+    const dayBeforeCheckOuts: string[] = [];
 
     // Employee lookup once per distinct number — device exports repeat the same person all day.
     const byNumber = new Map<string, { id: Types.ObjectId; branchId: Types.ObjectId } | null>();
@@ -363,7 +365,11 @@ class PunchService {
           { by: ctx.userId },
         );
         imported += 1;
-        storedDays.push(`${String(employee.id)}|${dateOnlyIso(cairoCalendarDate(row.at))}`);
+        const scannedOn = cairoCalendarDate(row.at);
+        storedDays.push(`${String(employee.id)}|${dateOnlyIso(scannedOn)}`);
+        if (row.direction === 'out') {
+          dayBeforeCheckOuts.push(`${String(employee.id)}|${dateOnlyIso(addDays(scannedOn, -1))}`);
+        }
       } catch (error) {
         // ConflictError from the unique {deviceId, at, employeeId} key = an idempotent re-import.
         if (error instanceof ConflictError) duplicates += 1;
@@ -391,7 +397,10 @@ class PunchService {
     // today are the ones that must be right within the second, and the rest is exactly what the
     // backfill exists for. So recent days are derived here and older ones are left to it — and the
     // batch reports how many it left, so «imported 12,000» can never again read as «done».
-    const recomputed = await this.recomputeRecentDays(storedDays);
+    const recomputed = await this.recomputeRecentDays([
+      ...storedDays,
+      ...(await this.openDays(dayBeforeCheckOuts)),
+    ]);
 
     await auditService.record({
       entityRef: { moduleId: 'hr', entityType: 'attendancePunchBatch', entityId: batchId },
@@ -470,6 +479,35 @@ class PunchService {
       }
     }
     return { recomputed, leftToBackfill };
+  }
+
+  /**
+   * Of the days before these check-outs, the ones whose row still waits for a check-out. A night
+   * worker's 08:00 scan closes the evening before, whose row was concluded from the check-in alone
+   * and would otherwise go on saying «حضر فقط» until something else recomputed it. Only recent
+   * days, as `recomputeRecentDays` takes them.
+   */
+  private async openDays(days: readonly string[]): Promise<string[]> {
+    if (days.length === 0) return [];
+    const floor = addDays(cairoToday(), -RECOMPUTE_WINDOW_DAYS);
+    const wanted = new Set(days);
+    const pairs = [...wanted].map((key) => key.split('|') as [string, string]);
+    const open = await AttendanceDayModel.find({
+      employeeId: { $in: [...new Set(pairs.map(([id]) => id))].map((id) => new Types.ObjectId(id)) },
+      workDate: {
+        $in: [...new Set(pairs.map(([, date]) => date))].map((d) => new Date(`${d}T00:00:00.000Z`)),
+        $gte: floor,
+      },
+      status: 'checkedIn',
+      frozenAt: null,
+      isDeleted: false,
+    })
+      .select({ employeeId: 1, workDate: 1 })
+      .lean<{ employeeId: Types.ObjectId; workDate: Date }[]>()
+      .exec();
+    return open
+      .map((row) => `${String(row.employeeId)}|${dateOnlyIso(row.workDate)}`)
+      .filter((key) => wanted.has(key));
   }
 
   /**

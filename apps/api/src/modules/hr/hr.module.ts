@@ -103,6 +103,7 @@ import {
   buildAttendanceRegularizationsRouter,
   buildAttendanceShiftsRouter,
   buildAttendanceWorkingHoursRouter,
+  buildAttendanceWorkingTimesRouter,
   attendanceSweepService,
   dayRecordService,
   registerHrAttendanceSettings,
@@ -2065,6 +2066,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
+    { prefix: '/hr/attendance/working-times', router: buildAttendanceWorkingTimesRouter() },
     { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
     // The officer's own reads and write, on the same prefix and after the groups router: that one
     // guards each of its routes rather than the whole router, so the officer's paths fall through.

@@ -34,6 +34,7 @@ import {
   deriveDay,
   expectationsForDate,
   resolveDayStatus,
+  workingTimesEnabled,
 } from '../day-records';
 import { employedOn, loadDayInputs, type ResolvedExpectation } from '../day-records/day-inputs';
 
@@ -230,7 +231,8 @@ export const unsettledDays = async (
   const to = rangeTo.getTime() > today.getTime() ? today : rangeTo;
 
   const noWorkingHours = new Set<string>();
-  if (options.noWorkingHoursOn !== undefined) {
+  // Nobody is LACKING hours while working times are switched off, so the gap is nobody's.
+  if (options.noWorkingHoursOn !== undefined && (await workingTimesEnabled())) {
     // Not a count of `noSchedule` days: `deriveDay` answers a weekend, a holiday or a leave before
     // it gets there, and a punch status even with no shift. The question is whether anybody said
     // when this person is due.
@@ -328,6 +330,8 @@ export const unsettledDays = async (
       const status = resolveDayStatus({
         stored: candidate.stored,
         derived: derived === null ? null : derived.status,
+        // As the sheet reads it: no candidate is frozen (`storedRowSettles`).
+        live: !inputs.workingTimes,
       });
       if (!isUnsettledStatus(status)) continue;
       days.push({

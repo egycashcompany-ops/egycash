@@ -71,6 +71,7 @@ const base = (over: Partial<DeriveDayInput> = {}): DeriveDayInput => ({
   // whether the company wants that statement published is the owner's setting, which ships false
   // and has its own block below. `attendance.settings.spec.ts` pins the shipped default.
   countAbsence: true,
+  workingTimes: true,
   now: AFTER_THE_FACT,
   ...over,
 });

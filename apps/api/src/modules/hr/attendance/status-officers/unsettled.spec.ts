@@ -14,6 +14,7 @@ const stubbed = vi.hoisted(() => ({
   decisionRows: [] as unknown[],
   leaveRows: [] as unknown[],
   queries: { days: [] as unknown[], decisions: [] as unknown[], leaves: [] as unknown[] },
+  workingTimes: true,
 }));
 
 /** A `find()` chain that answers `rows` whatever is asked of it. */
@@ -36,6 +37,7 @@ vi.mock('../day-records', async (importOriginal) => ({
   },
   deriveDay: vi.fn(),
   expectationsForDate: vi.fn(),
+  workingTimesEnabled: () => Promise.resolve(stubbed.workingTimes),
 }));
 vi.mock('../day-records/day-inputs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -241,6 +243,7 @@ describe('unsettledDays — the order of the work', () => {
     ]);
     vi.mocked(loadDayInputs).mockReset();
     vi.mocked(loadDayInputs).mockImplementation(async () => ({
+      workingTimes: stubbed.workingTimes,
       assemble: (who, workDate) =>
         ({
           input: { key: key(who, ymd(workDate)) },

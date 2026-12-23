@@ -187,6 +187,18 @@ describe('a toast’s title is read whole on a phone', () => {
   });
 });
 
+describe('a sentence that sends the reader to the top bar’s branches', () => {
+  it('names the choice of all of them by the words the list has for it (P3.W1)', () => {
+    for (const locale of LOCALES) {
+      const words = translate(locale, 'administration.rfqs.refusals.branchOutOfReach');
+      // One for who sees the whole company, the other for who holds several branches.
+      for (const choice of ['all', 'mine']) {
+        expect(words, locale).toContain(translate(locale, `nav.branchSwitcher.${choice}`));
+      }
+    }
+  });
+});
+
 describe('every literal key the module’s screens use exists in both locales', () => {
   const keys = usedKeys();
 

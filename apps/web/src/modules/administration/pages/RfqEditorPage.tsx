@@ -62,9 +62,9 @@ import {
   overMost,
   overStillToBuy,
   rebaseRfqAfterStale,
+  refusalStands,
   rfqChanges,
   rfqFormFrom,
-  rfqPlaceOnForm,
   sentRfq,
   sourceCount,
   withNotes,
@@ -178,7 +178,12 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
     ),
   );
 
-  const words = rfqRefusalWords(failure);
+  // What the reader has answered since the save is said no more, and once all of it is, neither is the
+  // alert: only the next save can say whether that was enough.
+  const stands = refusalStands(sent, form);
+  const refused = rfqRefusalWords(failure);
+  const words = refused.filter(({ place }) => place === null || stands(place));
+  const answered = refused.length > 0 && words.length === 0;
   const wordAt = (place: RfqRefusalPlace): string | undefined => {
     const key = rfqRefusalAt(words, place);
     return key === undefined ? undefined : t(key);
@@ -188,7 +193,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
     const line = sent.lines.findIndex((one) => one.key === key);
     if (line === -1) return undefined;
     if (prLineId === undefined) return wordAt({ line });
-    const source = sent.lines[line]?.sources.indexOf(prLineId) ?? -1;
+    const source = sent.lines[line]?.sources.findIndex((one) => one.prLineId === prLineId) ?? -1;
     return source === -1 ? undefined : wordAt({ line, source, ...where });
   };
   const supplierWord = (supplierId: string): string | undefined => {
@@ -201,19 +206,11 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
   };
   // A stale save says the form was rebased only once it was; a re-read that failed says that.
   const alert =
-    failure === null
+    failure === null || answered
       ? null
       : isStaleRefusal(failure)
         ? t(rereadFailed ? `${P}.editor.staleUnread` : `${P}.editor.stale`)
-        : rfqRefusalAlert(failure, locale, t, {
-            shown: rfqPlaceOnForm(sent, form),
-            supplierName: (index) => {
-              const supplier = sent.suppliers[index];
-              return supplier === undefined
-                ? undefined
-                : isolatedLabel(localized(supplier.name, locale));
-            },
-          });
+        : rfqRefusalAlert(failure, locale, t, { shown: () => true });
 
   // Someone saved the RFQ since it was opened: lay the reader's own changes over it as it now is, so
   // the next Save carries its version and never undoes the other save. The boxes stay open while the
@@ -286,11 +283,9 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
         data-rfq-source={source.prLineId}
         className="flex flex-wrap items-start gap-x-3 gap-y-1.5"
       >
-        <span
-          dir="ltr"
-          className="basis-full whitespace-nowrap text-start font-mono text-xs text-slate-600 lg:w-40 lg:basis-auto lg:pt-2.5 dark:text-slate-300"
-        >
-          {sourceNumber(source)}
+        {/* Left to right inside a holder that keeps the page's side, above the box it is of. */}
+        <span className="basis-full whitespace-nowrap font-mono text-xs text-slate-600 lg:w-40 lg:basis-auto lg:pt-2.5 dark:text-slate-300">
+          <span dir="ltr">{sourceNumber(source)}</span>
         </span>
         <Field
           className="min-w-0 flex-1 sm:max-w-xs"

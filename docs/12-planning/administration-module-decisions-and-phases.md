@@ -4956,12 +4956,12 @@ Repository-wide findings outside this module are listed for the owner in
   - *The editor.* A line exists through its sources: its quantity is their sum, and removing the last removes it. A
     half-typed date and time is stopped before the save, since the browser reports it as empty and the save would clear
     the stored one in silence. A time already past is advice, as only the issue refuses it. A refusal stands beside
-    the line, the quantity or the supplier it names, found by what was sent, so one moved since is still found and one
-    removed is said in the alert. A draft is its branch's, so two buyers may hold one: a stale save merges the lines
-    source by source and the invited supplier by supplier, and each side's additions, changes and removals stay. A
-    source or a supplier the other save took off stays off, even where this reader had typed on it. What is typed while
-    the save or its re-read is out is merged with the rest. Where the two sides together pass twenty suppliers or a
-    hundred sources, the list says how many to take off, and the save stops there before it is sent.
+    the line, the quantity or the supplier it names, found by what was sent, so one moved since is still found, and one
+    removed, or a quantity typed anew, is said no more. A draft is its branch's, so two buyers may hold one: a stale
+    save merges the lines source by source and the invited supplier by supplier, and each side's additions, changes and
+    removals stay. A source or a supplier the other save took off stays off, even where this reader had typed on it.
+    What is typed while the save or its re-read is out is merged with the rest. Where the two sides together pass twenty
+    suppliers or a hundred sources, the list says how many to take off, and the save stops there before it is sent.
   - *An answer that never came.* A create that met none may have saved its draft, so it is never titled "not created":
     the page warns that the outcome is unknown and reads the queue again.
   - *A read that fails over an open record* leaves the record, and the dialog on it with what was typed. A line above
@@ -5033,6 +5033,20 @@ Repository-wide findings outside this module are listed for the owner in
     before it is sent; a refusal's names stand still under a re-read; and what is typed while a stale save is out is
     kept. The purchase request's editor loses the last as this one did; it is outside this slice. The four were looked
     at in Chromium, at 1280 by 720 and 390 by 844, in Arabic and in English, but the names, which the specs alone show.
+  - *After the last look* (2026-12-23). Nine points, each fixed, and each fix undone in turn to see a spec fail. In the
+    editor: a line both buyers hold keeps its key through a stale save's merge, or its card was drawn anew and the box
+    being typed in lost the focus; and a refusal the reader has answered, by taking off what it names or typing another
+    quantity, is said nowhere, since the alert put its old number on the line that had taken it. In the act dialogs: a
+    press refused for a moved version said that the page shows the RFQ as it is now before the re-read had answered;
+    the dialog now waits for it, saying nothing, and its confirm waits too; and a cancel's reason stays when those
+    words send the reader to the page and back. In words: the reason a create is held back sent the reader to «كل
+    الفروع», which the top bar's list never shows, and names «الشركة كلها» and «كل فروعي» as it does. In layout: a
+    source's number, a line's note and a supplier's name each start on the page's side whatever script they open with.
+    And the record writes its four stamps as days, as the purchase request's does; the response time keeps its minute.
+    Looked at in Chromium, on invented data behind a mocked API: the layout and the stamps at 1280 by 900 and 390 by
+    844, in Arabic and in English, and the editor and the dialogs in use at 1280, in Arabic. The purchase request's
+    screens have four of these too, left for their own change: a removed line's number, the words before the re-read has
+    answered, the reason lost, and «كل الفروع».
   - *Pins that moved* (RK-17): §12.3's P3.W1 rows. The navigation goes from 173 to 174, since main had brought a row of
     HR's, and the module's rows from six to seven; the module's routes from eleven paths to fifteen, with a third
     editor guard; the client's routers from seven to eight; the home's untiled screens gain three; the lists of printed

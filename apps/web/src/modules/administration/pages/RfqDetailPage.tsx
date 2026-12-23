@@ -16,8 +16,9 @@
 // dialog refused for a moved version then never says that the page shows the RFQ as it now is.
 //
 // The stamps hold account ids only: the names are read from the platform's directory, and an
-// account gone or not yet read is a dash, never its id. The response time is Cairo's for every
-// reader, whatever clock the browser keeps; so is the paper's.
+// account gone or not yet read is a dash, never its id. A stamp is written as its day, as the purchase
+// request's record writes them. The response time is Cairo's for every reader, to the minute, whatever
+// clock the browser keeps; so is the paper's.
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -44,7 +45,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { ApiError } from '../../../shared/lib/api-client';
 import {
   formatBusinessDateTime,
-  formatDateTime,
+  formatDate,
   formatNumber,
   localized,
 } from '../../../shared/lib/format';
@@ -214,12 +215,11 @@ const InvitedSuppliers = ({
                   data-rfq-supplier={supplier.supplierId}
                 >
                   <div className="min-w-0 flex-1">
-                    <p
-                      className="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
-                      dir="auto"
-                      title={name}
-                    >
-                      {name}
+                    {/* In its own direction, on a line that keeps the page's side. */}
+                    <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto" className="min-w-0 truncate" title={name}>
+                        {name}
+                      </span>
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       <span dir="ltr" className="whitespace-nowrap font-mono">
@@ -413,17 +413,14 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
                     : formatBusinessDateTime(rfq.responseDueAt, locale)
                 }
               />
-              <Fact
-                label={t(`${P}.fields.createdAt`)}
-                value={formatDateTime(rfq.createdAt, locale)}
-              />
+              <Fact label={t(`${P}.fields.createdAt`)} value={formatDate(rfq.createdAt, locale)} />
               <Fact label={t(`${P}.fields.createdBy`)} value={createdBy} auto />
               <Fact label={t(`${P}.fields.notes`)} value={rfq.notes} auto wide />
               {rfq.issuedAt !== null && (
                 <>
                   <Fact
                     label={t(`${P}.fields.issuedAt`)}
-                    value={formatDateTime(rfq.issuedAt, locale)}
+                    value={formatDate(rfq.issuedAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.issuedBy`)} value={issuedBy} auto />
                 </>
@@ -432,7 +429,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
                 <>
                   <Fact
                     label={t(`${P}.fields.biddingClosedAt`)}
-                    value={formatDateTime(rfq.biddingClosedAt, locale)}
+                    value={formatDate(rfq.biddingClosedAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.biddingClosedBy`)} value={biddingClosedBy} auto />
                 </>
@@ -441,7 +438,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
                 <>
                   <Fact
                     label={t(`${P}.fields.cancelledAt`)}
-                    value={formatDateTime(rfq.cancelledAt, locale)}
+                    value={formatDate(rfq.cancelledAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
                   {/* A draft ends with no reason (P3 plan §7.1). */}
@@ -480,18 +477,21 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         onClose={() => setOpen(null)}
         rfq={rfq}
         unread={unread}
+        rereading={isFetching}
       />
       <CloseRfqBiddingDialog
         open={open === 'closeBidding'}
         onClose={() => setOpen(null)}
         rfq={rfq}
         unread={unread}
+        rereading={isFetching}
       />
       <CancelRfqDialog
         open={open === 'cancel'}
         onClose={() => setOpen(null)}
         rfq={rfq}
         unread={unread}
+        rereading={isFetching}
       />
     </PageContainer>
   );

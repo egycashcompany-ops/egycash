@@ -984,8 +984,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   written when the response time comes, so an open record whose close waits for it alone reads itself again then, or
   when the reader comes back to a tab that was hidden (P3.W1, 2026-12-22). A re-read that failed leaves the record, and
   the dialog open on it, as they were, and a line above the record says so with a retry; an act refused for a moved
-  version then never says that the page is up to date. One the server refuses, 403 or 404, takes them away (added in
-  review, 2026-12-22 and 2026-12-23).
+  version then never says that the page is up to date. Until the re-read has answered, that act says nothing and cannot
+  be pressed again, and a cancel's reason is still there when the dialog is opened again after it. A re-read the server
+  refuses, 403 or 404, takes them away (added in review, 2026-12-22 and 2026-12-23).
 - **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
   alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
   register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
@@ -1000,6 +1001,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   check before saving again. What is typed while that save, or the re-read after it, is out is merged too. Two buyers
   who each stay within twenty suppliers, or a hundred purchase-request lines, may pass it together: the list then says
   how many to take off, and nothing is sent until they are (added in review, 2026-12-23).
+  *A refused save* (added in review, 2026-12-23) says each refusal beside the line, the quantity or the supplier it
+  names, until the reader takes that off or types another quantity. It is then said nowhere, for the lines are numbered
+  anew and its number would blame another; once none is left the alert goes too.
 - **Issue dialog.** The number of suppliers invited. A refusal names a line by its item, and a refused source by its
   purchase request's number too, since the record numbers no line (added in review, 2026-12-22); it names them as the
   record stood at the press, whatever a re-read has changed since (added in review, 2026-12-23). **Close-bidding

@@ -19707,7 +19707,7 @@ const en: Record<string, string> = {
   'administration.rfqs.refusals.requester.exited':
     'HR records you as having left the company, so you cannot create a request for quotation — ask HR.',
   'administration.rfqs.refusals.branchOutOfReach':
-    'Your branch is outside the branch chosen in the top bar — choose it there, or all branches, to create a request for quotation.',
+    'Your branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), to create a request for quotation.',
   'administration.rfqs.refusals.notSourceable':
     'The purchase request line can no longer be bought, or is out of your reach.',
   'administration.rfqs.refusals.qtyTooLarge':
@@ -39401,7 +39401,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.refusals.requester.exited':
     'تُسجّلك الموارد البشرية ضمن من تركوا العمل، فلا يمكنك إنشاء طلب عروض أسعار — راجع الموارد البشرية.',
   'administration.rfqs.refusals.branchOutOfReach':
-    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك أو اختر كل الفروع لإنشاء طلب عروض أسعار.',
+    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء طلب عروض أسعار.',
   'administration.rfqs.refusals.notSourceable':
     'بند طلب الشراء لم يعد متاحًا للشراء، أو هو خارج نطاق صلاحيتك.',
   'administration.rfqs.refusals.qtyTooLarge': 'الكمية أكبر من المتبقي للشراء في بند طلب الشراء.',

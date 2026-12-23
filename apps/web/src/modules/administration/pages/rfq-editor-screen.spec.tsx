@@ -2,8 +2,8 @@
 // under the module and the register; the subject, the response time on Cairo's clock and the notes;
 // each line with its item as text, its total and one box a source; the invited suppliers as chips
 // and the box that adds one; a hundred sources and twenty suppliers at most, said; no form where the
-// server offers no edit; Save enabled, a refusal beside what it names, a stale save rebased, a
-// half-typed time never saved as none, and what a save says once it lands.
+// server offers no edit; Save enabled, a refusal beside what it names until the reader has answered it,
+// a stale save rebased, a half-typed time never saved as none, and what a save says once it lands.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the page's own states in the case (`PageState`), and the form, its boxes and
@@ -430,6 +430,10 @@ describe('the lines and their sources', () => {
       ).toContain(`value="${qty}"`);
       expect(card).toContain(`aria-label="${ar(`${P}.editor.removeSource`, named)}"`);
     }
+    // Left to right, in a holder that keeps the page's side: it starts where its box does.
+    expect(card).toMatch(
+      /<span class="basis-full [^"]*"><span dir="ltr">PR-2026-000014<\/span><\/span>/u,
+    );
     // Leaving the editor would drop what was typed: no link in it, but the crumbs.
     expect(card).not.toContain('<a ');
     // A stored source shows its unit: nothing the record holds says what is left of it.
@@ -613,7 +617,7 @@ describe('a refused save', () => {
     expect(chip(first.supplierId)).toContain('border-brand-200');
   });
 
-  it('finds a line by what was sent, wherever it stands now, and says one removed since in the alert', () => {
+  it('finds a line by what was sent, wherever it stands now', () => {
     const [first, second] = sentRfq(rfqFormFrom(DRAFT)).lines;
     if (first === undefined || second === undefined) throw new Error('the draft has two lines');
     const suppliers = rfqFormFrom(DRAFT).suppliers;
@@ -622,12 +626,65 @@ describe('a refused save', () => {
     const swapped = refusedWith(mixed, { sent: { lines: [second, first], suppliers } });
     expect(cardOf(swapped, second.key)).toContain(ar(`${P}.refusals.mixedItems`));
     expect(cardOf(swapped, first.key)).not.toContain(ar(`${P}.refusals.mixedItems`));
-    const gone = refusedWith(mixed, {
-      sent: { lines: [{ key: 'gone', sources: ['x'] }, first, second], suppliers },
-    });
-    expect(alertOf(gone)).toBe(
-      ar(`${PR}.refusals.onLine`, { n: '1', words: ar(`${P}.refusals.mixedItems`) }),
+  });
+
+  it('says nothing more of a line removed since: its number is the next line’s now', () => {
+    const inactive = ar(`${P}.refusals.itemInactive`);
+    const refused = (...lines: number[]): PageState =>
+      pageState({
+        failure: blocked(
+          lines.map((line) => ({ field: `lines.${String(line)}.itemId`, code: 'inactive' })),
+          ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        ),
+        sent: sentRfq(rfqFormFrom(DRAFT)),
+      });
+    const removeFirst = (state: PageState): string => {
+      expect(alertOf(drawn(state))).toBe(errorMessage(state.failure, 'ar'));
+      press(ar(`${PR}.editor.removeLine`, { n: '1' }));
+      return drawn(state);
+    };
+    // The one refused is gone: nothing is left to say, and no other line is blamed.
+    const answered = removeFirst(refused(0));
+    expect(alertOf(answered)).toBeNull();
+    expect(answered).not.toContain(inactive);
+    // Another one is refused too: it says so itself, under the number it has now.
+    const both = removeFirst(refused(0, 1));
+    expect(alertOf(both)).toBe(
+      errorMessage(blocked([], ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE), 'ar'),
     );
+    expect(both.split(inactive)).toHaveLength(2);
+    expect(cardOf(both, DRAFT.lines[1]?.lineId ?? '')).toContain(inactive);
+  });
+
+  it('says nothing more of a supplier taken off since, nor asks for them to be', () => {
+    const state = pageState({
+      failure: blocked(
+        [{ field: 'supplierIds.0', code: 'inactive' }],
+        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+      ),
+      sent: sentRfq(rfqFormFrom(DRAFT)),
+    });
+    expect(alertOf(drawn(state))).not.toBeNull();
+    state.form = { ...state.form, suppliers: state.form.suppliers.slice(1) };
+    expect(alertOf(drawn(state))).toBeNull();
+  });
+
+  it('says a quantity is too large only while the box holds the one that was refused', () => {
+    const tooLarge = ar(`${P}.refusals.qtyTooLarge`);
+    const state = pageState({
+      failure: blocked([{ field: 'lines.0.sources.0.qty', code: 'qtyTooLarge' }]),
+      sent: sentRfq(rfqFormFrom(DRAFT)),
+    });
+    const box = ar(`${P}.editor.sourceQty`, { n: '1', number: isolatedLabel('PR-2026-000014') });
+    const card = (qty: string): string => {
+      drawn(state);
+      type(box, qty);
+      return cardOf(drawn(state), DRAFT.lines[0]?.lineId ?? '');
+    };
+    expect(cardOf(drawn(state), DRAFT.lines[0]?.lineId ?? '')).toContain(tooLarge);
+    expect(card('7')).not.toContain(tooLarge);
+    expect(alertOf(drawn(state))).toBeNull();
+    expect(card('10')).toContain(tooLarge);
   });
 
   it('turns a retired supplier’s chip red and names it under the chips', () => {

@@ -25,7 +25,7 @@ import {
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
-import { formatBusinessDateTime, formatDateTime } from '../../../shared/lib/format';
+import { formatBusinessDateTime, formatDate } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { rfqKey } from '../api/administration-keys';
@@ -262,6 +262,8 @@ describe('the RFQ’s record', () => {
     expect(read).not.toContain('data-rfq-unread');
     expect(read).not.toContain(ar('common.retry'));
     for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(false);
+    // Nor before a read still out has answered, which no drawing here holds.
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(3);
   });
 
   it('goes once a re-read is refused: it is out of the reader’s reach', () => {
@@ -400,7 +402,7 @@ describe('its facts', () => {
     }
   });
 
-  it('shows the subject, the branch, and when each act was done, each under its own name', () => {
+  it('shows the subject, the branch, and the day of each act, each under its own name', () => {
     const rfq = rfqDetail({
       status: 'cancelled',
       subject: 'توريد أحبار الطابعات',
@@ -414,7 +416,7 @@ describe('its facts', () => {
     expect(text(fact(html, ar(`${P}.fields.branch`)))).toBe(rfq.branchName.ar);
     for (const field of ['createdAt', 'issuedAt', 'biddingClosedAt', 'cancelledAt'] as const) {
       expect(text(fact(html, ar(`${P}.fields.${field}`))), field).toBe(
-        formatDateTime(rfq[field], 'ar'),
+        formatDate(rfq[field] ?? '', 'ar'),
       );
     }
   });
@@ -542,6 +544,12 @@ describe('the invited suppliers and their paper', () => {
     press('aria-label', `${ar('common.print')} — المورد الأول`);
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
     expect(failed).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes each name in its own direction, on a line that keeps the page’s side', () => {
+    expect(render()).toMatch(
+      /<p class="flex [^"]*"><span dir="auto" class="min-w-0 truncate" title="المورد الأول">المورد الأول<\/span><\/p>/u,
+    );
   });
 
   it('offers none while the server says the RFQ has no paper', () => {

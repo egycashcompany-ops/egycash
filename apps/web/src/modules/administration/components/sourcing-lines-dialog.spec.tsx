@@ -199,7 +199,8 @@ describe('the lines to pick from', () => {
     expect(text(line)).toContain('مجلد أوراق');
     expect(line).toContain('ITM-00005');
     expect(line).toContain(ar(`${P}.editor.stillToBuy`, { qty: '40', unit: 'رزمة' }));
-    expect(line).toContain('أزرق');
+    // In its own direction, beside its row whichever side the page reads from.
+    expect(line).toContain('<p><span dir="auto">أزرق</span></p>');
     // Two requests may ask for one item: the request's number tells the ticks apart.
     expect(tickOf(html, FREE)).toContain('aria-label="مجلد أوراق — PR-2026-000014"');
   });

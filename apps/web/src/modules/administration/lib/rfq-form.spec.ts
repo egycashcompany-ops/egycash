@@ -3,8 +3,9 @@
 // and an edit what changed, never a line's id; the response time is Cairo's whatever clock the
 // browser keeps; a stale save keeps the reader's own changes over the other save's, and where both
 // changed one list neither undoes the other, with how many to take off where the two pass the most an
-// RFQ takes; a press changes the one line, source or supplier it is on; and a refusal's place is
-// looked for in what was sent.
+// RFQ takes; a line both sides hold keeps its key through it; a press changes the one line, source or
+// supplier it is on; and a refusal's place is looked for in what was sent, and stands until the reader
+// has answered it.
 import { describe, expect, it } from 'vitest';
 import {
   CreateAdministrationRfqSchema,
@@ -32,11 +33,11 @@ import {
   overMost,
   overStillToBuy,
   rebaseRfqAfterStale,
+  refusalStands,
   responseDueOk,
   rfqChanges,
   rfqCreateBody,
   rfqFormFrom,
-  rfqPlaceOnForm,
   sentRfq,
   sourceCount,
   withNotes,
@@ -444,8 +445,9 @@ describe('a stale save', () => {
       stockTracked: null,
       sources: line.sources.map((source) => ({ ...source, stillToBuy: 9 })),
     }));
+    // The keys are the reader's own, which nothing sends.
     expect(rebaseRfqAfterStale(base, { ...opened, lines: again }, others).form.lines).toEqual(
-      rfqFormFrom(others).lines,
+      rfqFormFrom(others).lines.map((line) => ({ ...line, key: 'new-1' })),
     );
   });
 });
@@ -580,6 +582,35 @@ describe('a stale save where both sides changed one list', () => {
     ]);
   });
 
+  it('keeps the key of a line the reader’s form holds, so the box being typed in stays', () => {
+    const [first, second] = opened.lines.map((line) => line.key);
+    // The other save changed a note and added a line; the reader is typing a quantity.
+    const typing = withQty(opened.lines, second ?? '', A2, '2');
+    const others = saved({ ...paper, notes: 'مقاس A3' }, pens, added);
+    expect(rebased(typing, others).lines.map((line) => line.key)).toEqual([first, second, 'n3']);
+    // And a line picked here, which the other save picked too, under the key it was given here.
+    const picked = addQueueLines(typing, [pick({ lineId: LINE_3, itemId: 'b9' })], keys());
+    const key = picked[2]?.key;
+    expect(rebased(picked, others).lines.map((line) => line.key)).toEqual([first, second, key]);
+  });
+
+  it('never gives two lines one key where the merge parts a line the reader joined', () => {
+    const noted = { notes: 'مقاس A4', sources: [rfqSource()] };
+    const before = rfqDraft({ lines: [rfqLine(noted), rfqLine({ ...pens, lineId: 'd-2' })] });
+    const [first] = rfqFormFrom(before).lines;
+    if (first === undefined) throw new Error('the draft has two lines');
+    // The reader took the second line off and picked its request line again, onto the first.
+    const joined = { ...first, sources: rfqFormFrom(before).lines.flatMap((line) => line.sources) };
+    const others = saved({ ...noted, sources: [rfqSource({ qty: 8 })] }, pens);
+    const { form } = rebaseRfqAfterStale(
+      before,
+      { ...rfqFormFrom(before), lines: [joined] },
+      others,
+    );
+    expect(drawn(form.lines)).toEqual([`مقاس A4|${A1}=8`, `مقاس A4|${A2}=5`]);
+    expect(form.lines.map((line) => line.key)).toEqual(['n1', first.key]);
+  });
+
   it('leaves nothing to save when the save that moved it was the reader’s own, its answer lost', () => {
     const mine = addQueueLines(
       withNotes(
@@ -660,15 +691,15 @@ describe('where a refused save’s words belong', () => {
   const sent = sentRfq(form);
 
   it('is beside what the form still draws, found by what was sent and not by its place now', () => {
-    const shown = rfqPlaceOnForm(sent, { ...form, lines: [...form.lines].reverse() });
+    const shown = refusalStands(sent, { ...form, lines: [...form.lines].reverse() });
     expect(shown({ line: 0 })).toBe(true);
     expect(shown({ line: 1, source: 0 })).toBe(true);
     expect(shown({ line: 1, source: 0, qty: true })).toBe(true);
     expect(shown({ supplier: 1 })).toBe(true);
   });
 
-  it('is the alert’s for a line, a source or a supplier removed since', () => {
-    const shown = rfqPlaceOnForm(sent, {
+  it('is nowhere for a line, a source or a supplier removed since: that has answered it', () => {
+    const shown = refusalStands(sent, {
       ...form,
       lines: form.lines.slice(1),
       suppliers: form.suppliers.slice(1),
@@ -679,7 +710,7 @@ describe('where a refused save’s words belong', () => {
     expect(shown({ supplier: 1 })).toBe(true);
     const [line] = form.lines;
     if (line === undefined) throw new Error('the draft has a line');
-    const swapped = rfqPlaceOnForm(sent, {
+    const swapped = refusalStands(sent, {
       ...form,
       lines: [{ ...line, sources: line.sources.map((one) => ({ ...one, prLineId: LINE_3 })) }],
     });
@@ -687,8 +718,22 @@ describe('where a refused save’s words belong', () => {
     expect(swapped({ line: 0, source: 0 })).toBe(false);
   });
 
+  it('is under a quantity only while the box holds the one that was refused', () => {
+    const [line] = form.lines;
+    const [source] = line?.sources ?? [];
+    if (line === undefined || source === undefined) throw new Error('the draft has a line');
+    const typed = (qty: string) =>
+      refusalStands(sent, { ...form, lines: withQty(form.lines, line.key, source.prLineId, qty) });
+    const under = { line: 0, source: 0, qty: true } as const;
+    expect(typed('9')(under)).toBe(false);
+    expect(typed('')(under)).toBe(false);
+    expect(typed(` ${source.qty} `)(under)).toBe(true);
+    // What was refused of the source itself is not its quantity's to answer.
+    expect(typed('9')({ line: 0, source: 0 })).toBe(true);
+  });
+
   it('is nowhere for an index that was never sent', () => {
-    expect(rfqPlaceOnForm(sent, form)({ line: 9 })).toBe(false);
-    expect(rfqPlaceOnForm(sent, form)({ supplier: 9 })).toBe(false);
+    expect(refusalStands(sent, form)({ line: 9 })).toBe(false);
+    expect(refusalStands(sent, form)({ supplier: 9 })).toBe(false);
   });
 });

@@ -2,12 +2,13 @@
 // it goes, the bidding's close, and the cancel, whose reason is asked by the status; each confirm in
 // the act's own words; each press sent with the version of the record on the page; a refusal said
 // whole in the dialog, a retired supplier by name, a line by its item and a bad source by its request
-// too, each read from the record the press was made on; a record that could not be read again never
-// called up to date; and a 204 said as the outcome with what it means under it.
+// too, each read from the record the press was made on; a record not read again yet, or that could not
+// be, never called up to date; and a 204 said as the outcome with what it means under it.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the dialog's failure and reason in `state`, and the frame and the reason's box are
 // watched: a case runs the save as the confirm would, and draws the dialog again over what it left.
+// `useEffect` keeps what each drawing would run, for the case that opens a dialog again.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,11 +46,14 @@ const state = vi.hoisted(() => ({
   reason: '',
   /** The reason's box, as the last drawing drew it. */
   box: null as { onChange?: ((event: never) => void) | undefined } | null,
+  /** The effects of the last drawing, the dialog's own first. */
+  effects: [] as (() => unknown)[],
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
+    useEffect: (effect: () => unknown) => void state.effects.push(effect),
     useState: (initial: unknown) => {
       if (initial === '') return [state.reason, (typed: string) => (state.reason = typed)];
       if (initial !== null || state.asked) return actual.useState(initial);
@@ -92,16 +96,22 @@ type Dialog = (props: {
   onClose: () => void;
   rfq: AdministrationRfqDetailDto;
   unread: boolean;
+  rereading: boolean;
 }) => JSX.Element;
 
 const drawn = (
   Which: Dialog,
   rfq: AdministrationRfqDetailDto,
-  { unread = false, onClose = () => undefined }: { unread?: boolean; onClose?: () => void } = {},
+  {
+    unread = false,
+    rereading = false,
+    onClose = () => undefined,
+  }: { unread?: boolean; rereading?: boolean; onClose?: () => void } = {},
 ): string => {
   state.asked = false;
+  state.effects = [];
   return renderScreen({
-    element: <Which open onClose={onClose} rfq={rfq} unread={unread} />,
+    element: <Which open onClose={onClose} rfq={rfq} unread={unread} rereading={rereading} />,
     route: '/',
     path: '/',
     keys: ['administrationRfq.view'],
@@ -282,13 +292,58 @@ describe('a refused press', () => {
       void frame.mock.lastCall?.[0].onSave();
       expect(state.failure, call).toBeNull();
     }
-    // An effect never runs here, and neither does a mutation under way: a dialog opened again starts
-    // without the last refusal, or the reason typed for it, and its confirm waits for the answer.
-    expect(SOURCE.match(/if \(open\) setFailure\(null\);/gu)).toHaveLength(2);
-    expect(SOURCE).toMatch(/if \(!open\) return;\s+setReason\(''\);\s+setFailure\(null\);/u);
+    // No mutation is under way here: the confirm waits for the answer.
     for (const act of ['issue', 'closeBidding', 'cancel']) {
-      expect(SOURCE).toContain(`busy={${act}.isPending}`);
+      expect(SOURCE).toContain(`busy={${act}.isPending || waits}`);
     }
+  });
+
+  it('is gone from a dialog opened again, and so is the reason, but after a moved version', () => {
+    const opened = (Which: Dialog, rfq: AdministrationRfqDetailDto, error: ApiError): void => {
+      state.failure = { error, rfq };
+      state.reason = 'أُلغي الاحتياج';
+      drawn(Which, rfq);
+      state.effects[0]?.();
+      expect(state.failure).toBeNull();
+    };
+    const moved = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
+    for (const [Which, rfq] of DIALOGS) opened(Which, rfq, moved);
+    // Its words send the reader to the page and back: the reason they typed is still there.
+    expect(state.reason).toBe('أُلغي الاحتياج');
+    opened(CancelRfqDialog, rfqDetail(), new ApiError(ErrorCodes.FORBIDDEN, 'x', 403));
+    expect(state.reason).toBe('');
+  });
+
+  it('says nothing of a moved version, and waits, until the RFQ has been read again', async () => {
+    const waits = (): boolean | undefined => frame.mock.lastCall?.[0].busy;
+    for (const dialog of DIALOGS) {
+      const [Which, rfq] = dialog;
+      state.failure = null;
+      await refusedOn(dialog, new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409));
+      // The read before it may have failed: this one is still out.
+      for (const unread of [false, true]) {
+        expect(alertBox(drawn(Which, rfq, { rereading: true, unread }))).toBeNull();
+        expect(waits()).toBe(true);
+      }
+      expect(alertBox(drawn(Which, rfq, { unread: true }))).toBe(ar(`${P}.refusals.staleUnread`));
+      expect(waits()).toBe(false);
+      // It answered: a later read, for a signal, leaves the words where they are.
+      const now = { ...rfq, version: rfq.version + 1 };
+      for (const rereading of [false, true]) {
+        expect(alertBox(drawn(Which, now, { rereading }))).toBe(ar(`${P}.refusals.stale`));
+        expect(waits()).toBe(false);
+      }
+    }
+    // Any other refusal says nothing of the page, so it waits for no read.
+    state.failure = null;
+    await refusedOn(
+      DIALOGS[0],
+      refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [{ field: 'lines', code: 'noLines' }]),
+    );
+    expect(alertBox(drawn(IssueRfqDialog, rfqDraft(), { rereading: true }))).toBe(
+      ar(`${P}.refusals.noLines`),
+    );
+    expect(waits()).toBe(false);
   });
 
   it('never says the page shows the RFQ as it is now while it could not be read again', async () => {

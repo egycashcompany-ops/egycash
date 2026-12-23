@@ -29,7 +29,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { useCancelRfq, useCloseRfqBidding, useIssueRfq } from '../api/rfqs-queries';
 import { REASON_MAX } from '../lib/purchase-request-form';
 import { rfqNeedsReason } from '../lib/rfq-view';
-import { rfqRefusalAlert } from '../lib/refusals';
+import { isStaleRefusal, rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { alertOf, useClosedWhenActGone } from './act-dialogs';
@@ -45,13 +45,30 @@ interface RfqActDialogProps {
   rfq: AdministrationRfqDetailDto;
   /** The record's last read failed: a moved version is not said to be on the page. */
   unread: boolean;
+  /** The record is being read: what the page shows of a moved version is not known yet. */
+  rereading: boolean;
 }
 
 /** A refused press: what refused it, and the record it was made on. */
 interface RefusedPress {
   error: unknown;
-  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines'>;
+  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines' | 'version'>;
 }
+
+/**
+ * Whether a press refused for a moved version still waits for the RFQ to be read again. Until that
+ * answers nothing true can be said of the page, and the confirm would send the refused version once
+ * more: the dialog says nothing, and its confirm waits.
+ */
+const awaitsReread = (
+  failure: RefusedPress | null,
+  rfq: Pick<AdministrationRfqDetailDto, 'version'>,
+  rereading: boolean,
+): boolean =>
+  rereading &&
+  failure !== null &&
+  isStaleRefusal(failure.error) &&
+  failure.rfq.version === rfq.version;
 
 /** The alert's sentence for a refused press, or nothing before one. */
 export const rfqAlert = (
@@ -88,7 +105,13 @@ export const sayRfqOutcome = (t: Translate, outcome: string, answered: unknown):
 
 // ── The issue (P3 plan §4.2, §9.4) ──────────────────────────────────────────
 
-export const IssueRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps): JSX.Element => {
+export const IssueRfqDialog = ({
+  open,
+  onClose,
+  rfq,
+  unread,
+  rereading,
+}: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const issue = useIssueRfq();
@@ -98,6 +121,7 @@ export const IssueRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'issue', t(`${P}.refusals.moved`), onClose);
+  const waits = awaitsReread(failure, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -117,8 +141,8 @@ export const IssueRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps
       title={t(`${P}.dialogs.issue.title`)}
       required={required}
       onSave={save}
-      busy={issue.isPending}
-      error={rfqAlert(failure, unread, locale, t)}
+      busy={issue.isPending || waits}
+      error={waits ? null : rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.dialogs.issue.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -137,6 +161,7 @@ export const CloseRfqBiddingDialog = ({
   onClose,
   rfq,
   unread,
+  rereading,
 }: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -147,6 +172,7 @@ export const CloseRfqBiddingDialog = ({
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'closeBidding', t(`${P}.refusals.moved`), onClose);
+  const waits = awaitsReread(failure, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -170,8 +196,8 @@ export const CloseRfqBiddingDialog = ({
       title={t(`${P}.dialogs.closeBidding.title`)}
       required={required}
       onSave={save}
-      busy={closeBidding.isPending}
-      error={rfqAlert(failure, unread, locale, t)}
+      busy={closeBidding.isPending || waits}
+      error={waits ? null : rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.acts.closeBidding`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -183,7 +209,13 @@ export const CloseRfqBiddingDialog = ({
 
 // ── The cancel (P3 plan §4.2, §7.1) ─────────────────────────────────────────
 
-export const CancelRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProps): JSX.Element => {
+export const CancelRfqDialog = ({
+  open,
+  onClose,
+  rfq,
+  unread,
+  rereading,
+}: RfqActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelRfq();
@@ -191,7 +223,8 @@ export const CancelRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProp
   const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (!open) return;
-    setReason('');
+    // A moved version sends the reader to the page and back here: what they typed waits for them.
+    if (!isStaleRefusal(failure?.error)) setReason('');
     setFailure(null);
   }, [open]);
   // By the live record's status: a draft issued by somebody else while this is open asks a reason
@@ -204,6 +237,7 @@ export const CancelRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProp
     open,
   );
   useClosedWhenActGone(open, failure, rfq, 'cancel', t(`${P}.refusals.moved`), onClose);
+  const waits = awaitsReread(failure, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -227,8 +261,8 @@ export const CancelRfqDialog = ({ open, onClose, rfq, unread }: RfqActDialogProp
       title={t(`${P}.dialogs.cancel.title`)}
       required={required}
       onSave={save}
-      busy={cancel.isPending}
-      error={rfqAlert(failure, unread, locale, t)}
+      busy={cancel.isPending || waits}
+      error={waits ? null : rfqAlert(failure, unread, locale, t)}
       saveLabel={t(`${P}.acts.cancel`)}
       saveVariant="danger"
       dismissLabel={t('common.close')}

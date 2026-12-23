@@ -86,8 +86,8 @@ export const SourcingRequestCard = ({
           </span>
         </p>
         {line.notes !== null && (
-          <p dir="auto" className="text-start">
-            {line.notes}
+          <p>
+            <span dir="auto">{line.notes}</span>
           </p>
         )}
         {elsewhere.length > 0 && <RfqCitations rfqs={elsewhere} />}

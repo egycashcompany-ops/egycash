@@ -52,7 +52,10 @@ export interface RfqSourceForm {
 
 /** One line as the editor holds it, named by its item's snapshot or by the queue's row. */
 export interface RfqLineForm {
-  /** React's key: the line's id when it is stored, a local one when it was picked here. */
+  /**
+   * React's key, never sent: the line's id when it is stored, a local one when it was picked here. A
+   * stale save's merge keeps it, whatever id the other save gave the line.
+   */
   key: string;
   itemId: string;
   itemCode: string;
@@ -369,7 +372,17 @@ const mergedLines = (
       (one) => one.itemId === line.itemId && one.notes.trim() === line.notes.trim(),
     );
   }
-  return merged;
+  // The other save gave each line a new id. A line the reader's form still holds keeps its key there,
+  // or its card is drawn anew, and the box being typed in goes with what is still typed.
+  const taken = new Set(merged.map((line) => line.key));
+  return merged.map((line) => {
+    const key = line.sources
+      .map((source) => mine.get(sourceIdOf(source))?.line.key)
+      .find((held) => held !== undefined);
+    if (key === undefined || taken.has(key)) return line;
+    taken.add(key);
+    return { ...line, key };
+  });
 };
 
 /** The invited after a stale save: the other save's, less those the reader took off, then theirs. */
@@ -414,7 +427,7 @@ export const rebaseRfqAfterStale = (
 
 /** What a save sent, by identity: a refusal names a line, its source or a supplier by its index. */
 export interface SentRfq {
-  lines: readonly { key: string; sources: readonly string[] }[];
+  lines: readonly { key: string; sources: readonly Pick<RfqSourceForm, 'prLineId' | 'qty'>[] }[];
   suppliers: readonly RfqSupplierForm[];
 }
 
@@ -422,16 +435,17 @@ export interface SentRfq {
 export const sentRfq = (form: RfqForm): SentRfq => ({
   lines: form.lines.map((line) => ({
     key: line.key,
-    sources: line.sources.map((source) => source.prLineId),
+    sources: line.sources.map(({ prLineId, qty }) => ({ prLineId, qty })),
   })),
   suppliers: form.suppliers,
 });
 
 /**
- * Whether the form still draws a refusal's place, so its words stand beside it: a line, a source or a
- * supplier removed since the save has no box left, and the alert says it instead.
+ * Whether the form still holds what a refusal's detail is about: its line, source or supplier is
+ * still there, and a refused quantity is still the one in its box. Taken off or typed anew, it is
+ * answered and said nowhere: the lines number themselves again, so its number would name another.
  */
-export const rfqPlaceOnForm =
+export const refusalStands =
   (sent: SentRfq, form: RfqForm) =>
   (place: RfqRefusalPlace): boolean => {
     if (place.supplier !== undefined) {
@@ -443,7 +457,10 @@ export const rfqPlaceOnForm =
     if (line === undefined || held === undefined) return false;
     if (place.source === undefined) return true;
     const refused = line.sources[place.source];
-    return held.sources.some((source) => source.prLineId === refused);
+    const source = held.sources.find((one) => one.prLineId === refused?.prLineId);
+    return (
+      source !== undefined && (place.qty === undefined || source.qty.trim() === refused?.qty.trim())
+    );
   };
 
 // ── What a press changes ────────────────────────────────────────────────────

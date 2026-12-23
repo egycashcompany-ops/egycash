@@ -577,6 +577,11 @@ class UserService {
     return userRepository.readersAmong(userIds);
   }
 
+  /** Every employee who can sign in today, as employee id → login id. */
+  async activeEmployeeLogins(): Promise<Map<string, string>> {
+    return userRepository.activeEmployeeLogins();
+  }
+
   async findByEmail(email: string): Promise<UserDoc | null> {
     return userRepository.findByEmail(email);
   }

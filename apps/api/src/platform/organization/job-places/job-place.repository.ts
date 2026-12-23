@@ -65,6 +65,49 @@ export const jobPlaceRepository = {
     ).exec();
   },
 
+  /**
+   * «نقل» inside one department: the same row under another section (P-ORG-4 §4.1). It keeps its id,
+   * so its line and every line that names it stay; its order in the new column starts again.
+   */
+  async moveToSection(
+    id: string,
+    sectionCatalogId: string | null,
+    by: string | null,
+    session?: ClientSession,
+  ): Promise<void> {
+    await JobPlaceModel.updateOne(
+      { _id: oid(id), isDeleted: false },
+      {
+        $set: {
+          sectionCatalogId: sectionCatalogId === null ? null : oid(sectionCatalogId),
+          position: null,
+          updatedBy: by === null ? null : oid(by),
+        },
+      },
+      session === undefined ? {} : { session },
+    ).exec();
+  },
+
+  /**
+   * How many other jobs' places answer to any of these — for everybody or in one branch. Lines
+   * between the places named here do not count: they go together.
+   */
+  async countAnsweringTo(ids: readonly string[], session?: ClientSession): Promise<number> {
+    if (ids.length === 0) return 0;
+    const targets = ids.map(oid);
+    const jobs = await JobPlaceModel.distinct('jobTitleId', {
+      _id: { $nin: targets },
+      isDeleted: false,
+      $or: [
+        { 'reporting.toPlaceId': { $in: targets } },
+        { 'reporting.exceptions.toPlaceId': { $in: targets } },
+      ],
+    })
+      .session(session ?? null)
+      .exec();
+    return jobs.length;
+  },
+
   /** Does any live place cite this department or section entry? The catalogs' delete guard. */
   async citesEntry(entryId: string): Promise<boolean> {
     const id = oid(entryId);

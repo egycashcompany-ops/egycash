@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **Reporting lines by job, on the org chart: what the screens will stand on** (owner, 2026-12-23: «أنا
+  عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
+  [design](docs/12-planning/reporting-lines-design.md),
+  [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
+  server only, with no button on the chart yet.
+  - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
+    is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
+    would make whoever saves it somebody's manager.
+  - Whoever holds the place above is the manager. An employee's profile now carries their direct manager
+    worked out this way, or the reason there is none.
+  - A job moved to another section of its department keeps its line. One that other jobs answer to cannot
+    be removed until their lines change.
+  - A preview says, by branch, who a job's people would answer to and who would receive their requests.
+  - A new permission, «تحديد تبعية المسميات الوظيفية», is given once to every role that manages «مسؤولو
+    المواقف», and opens «شجرة الهيكل التنظيمي» by itself.
+  - **Nobody's requests change.** Leave, punch corrections and absences go where they went before; the
+    lines route them only once the later parts are in and somebody turns that on.
 - **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
   العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
   [leave design L11–L13](docs/12-planning/leave-management-design.md)).

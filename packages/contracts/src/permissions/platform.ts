@@ -154,7 +154,20 @@ export const jobTitlePermissions = declarePermissions(
   'jobTitle',
   { en: 'job titles', ar: 'المسميات الوظيفية' },
   ['view', 'create', 'edit', 'delete'],
-  [],
+  [
+    /**
+     * «يتبع» on the org chart (P-ORG-4, ADR-047): which job each job answers to, which decides who
+     * approves other people's leave. Apart from `edit`, which was given to arrange a chart. Used at
+     * organization scope only, and it opens the chart page by itself.
+     */
+    {
+      action: 'manageReporting',
+      name: {
+        en: 'Set which job each job reports to',
+        ar: 'تحديد تبعية المسميات الوظيفية',
+      },
+    },
+  ],
   'platform.job-titles',
 );
 

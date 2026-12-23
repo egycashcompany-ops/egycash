@@ -188,6 +188,7 @@ import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
+import { buildReportingLinesRouter } from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
@@ -2052,6 +2053,8 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/employees', router: buildSettlementRouter() },
     { prefix: '/hr/employees', router: buildLeaveBalancesRouter() },
     { prefix: '/hr/employees', router: buildEmployeesRouter() },
+    // Who each job on the org chart answers to (P-ORG-4) — the lines' write, preview and state.
+    { prefix: '/hr/reporting-lines', router: buildReportingLinesRouter() },
     // «إعدادات الكارنيه» — the ID card's signer and its private signature, behind the print grant.
     { prefix: '/hr/id-card', router: buildIdCardSettingsRouter() },
     // P-HR-APP §5 — two prefixes, two audiences. The candidate's router is mounted under the ONE

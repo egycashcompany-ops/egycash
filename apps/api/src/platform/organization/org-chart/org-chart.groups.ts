@@ -13,10 +13,13 @@
 import {
   orgUnitGroupKeys,
   type LocalizedString,
+  type OrgChartBoxDto,
   type OrgChartDepartmentDto,
   type OrgChartDto,
   type OrgChartJobDto,
   type OrgChartSectionDto,
+  type ReportingLine,
+  type ReportingLineDto,
 } from '@ecms/contracts';
 
 export interface ChartRow {
@@ -65,6 +68,8 @@ export interface ChartPlace {
   sectionCatalogId: string | null;
   /** Where the job stands in its column; null until the column is ordered (design §5.7). */
   position: number | null;
+  /** The place this one answers to (P-ORG-4); null until somebody sets it. */
+  reporting: (ReportingLine & { version: number }) | null;
 }
 
 export interface ChartInput {
@@ -73,7 +78,10 @@ export interface ChartInput {
   departmentEntries: readonly ChartEntry[];
   sectionEntries: readonly ChartSectionEntry[];
   branches: readonly ChartBranch[];
-  /** The ACTIVE jobs — the only ones the chart lists. */
+  /**
+   * Every job, stopped ones included — a line may still name one (P-ORG-4). The chart lists only the
+   * ACTIVE ones, and each reader here filters on `status`.
+   */
   jobs: readonly ChartJob[];
   /** Every live place, of any job. */
   places: readonly ChartPlace[];
@@ -130,7 +138,8 @@ const fold = <R extends ChartRow>(rows: readonly R[]): Map<string, R[]> => {
   return groups;
 };
 
-const entryIdOf = (key: string): string | null => (key.startsWith('catalog:') ? key.slice(8) : null);
+const entryIdOf = (key: string): string | null =>
+  key.startsWith('catalog:') ? key.slice(8) : null;
 
 const describe = <R extends ChartRow, E extends ChartEntry>(
   key: string,
@@ -182,7 +191,10 @@ export const indexOrgChart = (input: ChartInput): ChartIndex => {
   departments.sort(byName);
 
   const departmentByEntry = new Map<string, ChartDepartmentGroup>();
-  const sectionByEntry = new Map<string, { department: ChartDepartmentGroup; section: ChartSectionGroup }>();
+  const sectionByEntry = new Map<
+    string,
+    { department: ChartDepartmentGroup; section: ChartSectionGroup }
+  >();
   for (const department of departments) {
     if (department.entry !== null) departmentByEntry.set(department.entry.id, department);
     for (const section of department.sections) {
@@ -205,8 +217,83 @@ export const indexOrgChart = (input: ChartInput): ChartIndex => {
   return { departments, departmentByEntry, sectionByEntry, placeShown };
 };
 
+/** The catalog entries somebody's own department and section rows stand for on the chart. */
+export interface PlacementEntries {
+  departmentCatalogId: string;
+  /**
+   * null: directly under the department — no section, a section row nothing links, or one whose entry
+   * belongs to another department. The rule the one-time fill placed the jobs by, so a person and
+   * the place made from them agree.
+   */
+  sectionCatalogId: string | null;
+}
+
+/**
+ * From a person's own rows to the chart's entries: null for a department the company list does not
+ * have. One lookup for the fill and for HR's reporting lines.
+ */
+export const placementEntries = (
+  index: ChartIndex,
+): ((departmentId: string, sectionId: string | null) => PlacementEntries | null) => {
+  const departmentOfRow = new Map<string, ChartDepartmentGroup>();
+  const sectionOfRow = new Map<
+    string,
+    { department: ChartDepartmentGroup; section: ChartSectionGroup }
+  >();
+  for (const department of index.departments) {
+    for (const row of department.rows) departmentOfRow.set(row.id, department);
+    for (const section of department.sections) {
+      for (const row of section.rows) sectionOfRow.set(row.id, { department, section });
+    }
+  }
+  return (departmentId, sectionId) => {
+    const department = departmentOfRow.get(departmentId.toLowerCase());
+    const entryId = department?.entry?.id ?? null;
+    if (department === undefined || entryId === null) return null;
+    const inSection = sectionId === null ? undefined : sectionOfRow.get(sectionId.toLowerCase());
+    const sectionEntry = inSection?.department === department ? inSection.section.entry : null;
+    return {
+      departmentCatalogId: entryId,
+      sectionCatalogId: sectionEntry?.departmentCatalogId === entryId ? sectionEntry.id : null,
+    };
+  };
+};
+
+/** Each place as a named box, by its id (P-ORG-4 §4.4) — a stopped job's included. */
+export const boxesOf = (
+  input: ChartInput,
+  index: ChartIndex,
+): ReadonlyMap<string, OrgChartBoxDto> => {
+  const nameless = { ar: '', en: '' };
+  const jobs = new Map(input.jobs.map((job) => [job.id, job]));
+  const departments = new Map(input.departmentEntries.map((entry) => [entry.id, entry.name]));
+  const sections = new Map(input.sectionEntries.map((entry) => [entry.id, entry.name]));
+  return new Map(
+    input.places.map((place) => {
+      const job = jobs.get(place.jobTitleId);
+      return [
+        place.id,
+        {
+          placeId: place.id,
+          jobTitleId: place.jobTitleId,
+          job: job?.name ?? nameless,
+          department: departments.get(place.departmentCatalogId) ?? nameless,
+          section:
+            place.sectionCatalogId === null
+              ? null
+              : (sections.get(place.sectionCatalogId) ?? nameless),
+          shown: job?.status === 'active' && index.placeShown(place),
+        },
+      ];
+    }),
+  );
+};
+
 /** The DTO `GET /platform/org-chart` answers with (§4.4). */
-export const toOrgChartDto = (input: ChartInput, index: ChartIndex = indexOrgChart(input)): OrgChartDto => {
+export const toOrgChartDto = (
+  input: ChartInput,
+  index: ChartIndex = indexOrgChart(input),
+): OrgChartDto => {
   const branchNames = new Map(input.branches.map((b) => [b.id, b.name]));
   const branchesOf = (rows: readonly ChartRow[]) =>
     [...new Set(rows.filter((row) => row.status === 'active').map((row) => row.branchId))]
@@ -253,18 +340,36 @@ export const toOrgChartDto = (input: ChartInput, index: ChartIndex = indexOrgCha
     list.push(place);
     placesByJob.set(place.jobTitleId, list);
   }
-  const jobs: OrgChartJobDto[] = input.jobs.filter((job) => job.status === 'active').map((job) => ({
-    id: job.id,
-    code: job.code,
-    name: job.name,
-    version: job.version,
-    places: (placesByJob.get(job.id) ?? []).map((place) => ({
-      departmentCatalogId: place.departmentCatalogId,
-      sectionCatalogId: place.sectionCatalogId,
-      shown: index.placeShown(place),
-      position: place.position,
-    })),
-  }));
+  const boxes = boxesOf(input, index);
+  const lineOf = (line: ChartPlace['reporting']): ReportingLineDto | null =>
+    line === null
+      ? null
+      : {
+          isTop: line.isTop,
+          to: line.toPlaceId === null ? null : (boxes.get(line.toPlaceId) ?? null),
+          exceptions: line.exceptions.map((exception) => ({
+            branchId: exception.branchId,
+            branch: branchNames.get(exception.branchId) ?? { ar: '', en: '' },
+            to: boxes.get(exception.toPlaceId) ?? null,
+          })),
+          version: line.version,
+        };
+  const jobs: OrgChartJobDto[] = input.jobs
+    .filter((job) => job.status === 'active')
+    .map((job) => ({
+      id: job.id,
+      code: job.code,
+      name: job.name,
+      version: job.version,
+      places: (placesByJob.get(job.id) ?? []).map((place) => ({
+        id: place.id,
+        departmentCatalogId: place.departmentCatalogId,
+        sectionCatalogId: place.sectionCatalogId,
+        shown: index.placeShown(place),
+        position: place.position,
+        reporting: lineOf(place.reporting),
+      })),
+    }));
 
   return { departments, jobs };
 };

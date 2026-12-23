@@ -32,6 +32,7 @@ import { PURCHASE_REQUEST_APPROVAL_TYPE } from '../../src/modules/administration
 import { executivePermissions } from '../../src/modules/executive/executive.module';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { ItTicketModel } from '../../src/modules/it/tickets/ticket.model';
+import { OperationsCurrencyModel } from '../../src/modules/operations/currencies/currency.model';
 import { OperationsShipmentModel } from '../../src/modules/operations/shipments/shipment.model';
 import { OperationsShipmentAssignmentModel } from '../../src/modules/operations/shipments/shipment-assignment.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
@@ -299,6 +300,27 @@ beforeAll(async () => {
   await mkShipment(TODAY, 'draft', null);
   await mkShipment(addDaysYmd(TODAY, -1), 'completed', cairoCar);
 
+  // Two secured shipments the vault still holds, collected before every window above.
+  const currency = (code: string, name: string): Promise<string> =>
+    insert(OperationsCurrencyModel as unknown as Model<never>, { code, name });
+  const pounds = await currency('EGP', 'جنيه مصري');
+  const dollars = await currency('USD', 'دولار');
+  const inVault = (lines: { currencyId: Types.ObjectId; amountMinor: number }[]): Promise<string> =>
+    insert(OperationsShipmentModel as unknown as Model<never>, {
+      shipmentType: 'secured',
+      status: 'inVault',
+      mainBankId: id(),
+      originBranchId: id(),
+      destinationBranchId: id(),
+      lines,
+      collectionDate: ymdToUtcDate(addDaysYmd(TODAY, -20)),
+    });
+  await inVault([
+    { currencyId: oid(dollars), amountMinor: 4_000_00 },
+    { currencyId: oid(pounds), amountMinor: 1_250_000_50 },
+  ]);
+  await inVault([{ currencyId: oid(pounds), amountMinor: 750_000_00 }]);
+
   const ticket = (branchId: string, status: string): Promise<string> => {
     seq += 1;
     return insert(ItTicketModel as unknown as Model<never>, {
@@ -385,6 +407,15 @@ describe('the figures', () => {
         ).toEqual([]);
       }
     }
+  });
+
+  it('adds up what the vault holds, each currency apart and the largest first', async () => {
+    const dto = await figuresOf(manager, '?department=operations');
+    expect(figure(dto, 'vaultShipments').total.value).toBe(2);
+    expect(figure(dto, 'vaultHeld').money).toEqual([
+      { currency: 'جنيه مصري', amount: 2_000_000.5 },
+      { currency: 'دولار', amount: 4_000 },
+    ]);
   });
 
   it('gives the two weeks of delivered shipments, every day of them', async () => {

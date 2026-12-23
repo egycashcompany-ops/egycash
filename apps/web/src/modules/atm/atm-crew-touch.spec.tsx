@@ -602,8 +602,8 @@ describe('what a pick does', () => {
           : one,
       ),
     });
-    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => undefined);
-    vi.spyOn(toast, 'success').mockImplementation(() => undefined);
+    const warning = vi.spyOn(toast, 'warning').mockReturnValue('');
+    vi.spyOn(toast, 'success').mockReturnValue('');
     model?.swap(KEY, `van:${V2}`, 'crew');
     expect(warning).toHaveBeenCalledWith(
       t('operations.crewPlan.swap.kept'),

@@ -19,14 +19,18 @@
 // account gone or not yet read is a dash, never its id. A stamp is written as its day, as the purchase
 // request's record writes them. The response time is Cairo's for every reader, to the minute, whatever
 // clock the browser keeps; so is the paper's.
-import { useState } from 'react';
+//
+// ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), read apart from the record: the page holds that read,
+// so its one alert speaks for both, and hands it to the card that draws them. A draft has none and
+// asks for none. The record's own dialogs are told of the record's read alone: a list that could not
+// be read again says nothing of whether the RFQ moved.
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   type AdministrationRfqDetailDto,
   type AdministrationRfqLineDto,
   type AdministrationRfqRequestPaperDto,
   type AdministrationRfqSourceDto,
-  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -40,7 +44,7 @@ import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
-import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
+import { EditIcon, PlusIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   formatBusinessDateTime,
@@ -49,13 +53,15 @@ import {
   localized,
 } from '../../../shared/lib/format';
 import { printRfq } from '../api/rfqs-api';
-import { useRfq } from '../api/rfqs-queries';
+import { useRfq, useRfqQuotations } from '../api/rfqs-queries';
+import { QuotationsCard } from '../components/QuotationsCard';
 import {
   CancelRfqDialog,
   CloseRfqBiddingDialog,
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
 import { RfqStatusBadge } from '../components/RfqStatusBadge';
+import { nameOf } from '../lib/purchase-request-view';
 import { rfqActs, rfqUnnumberedKey, type RfqAct } from '../lib/rfq-view';
 import { printRfqRequest } from '../lib/rfq-print';
 import { readRefused, rfqRefusalAlert } from '../lib/refusals';
@@ -93,12 +99,6 @@ const Fact = ({
   );
 };
 
-/** A person's name as the directory reads it now; null — the fact's dash — for one gone or unread. */
-const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
-  profile === null || profile === undefined
-    ? null
-    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
-
 /**
  * Prints one supplier's copy, and says why when nothing was printed: the browser blocked the tab,
  * or the server refused the paper. Answers whether it was refused, so the record is read again. The
@@ -123,8 +123,8 @@ export const printAndSay = async (
   }
 };
 
-/** Which act's dialog is open; `edit` is a page, never a dialog. */
-type OpenAct = Exclude<RfqAct['key'], 'edit'> | null;
+/** Which act's dialog is open; `edit` and `recordQuotation` are pages, never a dialog. */
+type OpenAct = Exclude<RfqAct['key'], 'edit' | 'recordQuotation'> | null;
 
 /** One line's sources: the request it is of, opened by whoever may read one, and how much. */
 const Sources = ({ sources }: { sources: readonly AdministrationRfqSourceDto[] }): JSX.Element => {
@@ -255,6 +255,12 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: rfq, isPending, isFetching, error, refetch } = useRfq(id);
+  const issued = rfq !== undefined && rfq.issuedAt !== null;
+  const quotations = useRfqQuotations(id, issued);
+  // A list refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
+  useEffect(() => {
+    if (readRefused(quotations.error)) void refetch();
+  }, [quotations.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
@@ -281,6 +287,17 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
 
   /** The last read of the record held came to nothing: what stands here may be out of date. */
   const unread = error !== null;
+  /**
+   * The reads whose last answer never came, each leaving what it held on the page: the alert stands
+   * for them all, and its retry asks for them and for nothing else. A list never read, or refused,
+   * says so in its own card.
+   */
+  const behind = [
+    ...(unread ? [{ refetch, isFetching }] : []),
+    ...(quotations.data !== undefined && quotations.error !== null && !readRefused(quotations.error)
+      ? [quotations]
+      : []),
+  ];
   const title = rfq.number ?? t(rfqUnnumberedKey(rfq.status));
   const acts = rfqActs(rfq);
   const actButton = (act: RfqAct): JSX.Element => {
@@ -301,6 +318,19 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => navigate(`/administration/rfqs/${rfq.id}/edit`)}
         >
           {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    if (act.key === 'recordQuotation') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          variant="primary"
+          leftIcon={<PlusIcon className="h-4 w-4" />}
+          onClick={() => navigate(`/administration/rfqs/${rfq.id}/quotations/new`)}
+        >
+          {t(`${P}.acts.recordQuotation`)}
         </Button>
       );
     }
@@ -379,14 +409,19 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
       />
 
       {/* As the editor's alert, whose retry reads the RFQ again too. */}
-      {unread && (
+      {behind.length > 0 && (
         <div
           role="alert"
           data-rfq-unread=""
           className="mb-4 flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300"
         >
           <p className="min-w-0 sm:flex-1">{t(`${P}.unread`)}</p>
-          <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={behind.some((read) => read.isFetching)}
+            onClick={() => behind.forEach((read) => void read.refetch())}
+          >
             {t('common.retry')}
           </Button>
         </div>
@@ -465,6 +500,8 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
             />
           </CardBody>
         </Card>
+
+        {issued && <QuotationsCard rfq={rfq} read={quotations} className="lg:col-span-3" />}
       </div>
 
       <IssueRfqDialog

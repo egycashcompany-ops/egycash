@@ -25,7 +25,6 @@ import {
   type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
-  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -55,6 +54,7 @@ import { readRefused } from '../lib/refusals';
 import {
   ROUND_OUTCOME_TONE,
   formatYmd,
+  nameOf,
   remainingQty,
   requestActs,
   roundStepCaption,
@@ -96,15 +96,6 @@ const Fact = ({
     </div>
   );
 };
-
-/**
- * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
- * decider; null — the fact's dash — for an account gone or a name not yet read.
- */
-const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
-  profile === null || profile === undefined
-    ? null
-    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
 type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;

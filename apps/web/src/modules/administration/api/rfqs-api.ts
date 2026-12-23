@@ -1,25 +1,42 @@
 // The requests for quotation's calls (ADR-013; P3 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/rfqs/rfq.routes.ts` serves for the register,
-// the record, a draft and its acts, and the printed request. No RFQ is deleted: it ends in a
-// terminal status.
+// the record, a draft and its acts, the printed papers, the quotations (P3.W2), their comparison,
+// the award and its signed copy. No RFQ and no quotation is deleted: each ends in a terminal status.
 //
-// Every write answers the record, with this reader's acts, so a screen that wrote it holds the
-// RFQ's new version and what it may do next — except to a caller who may write and not read, the
-// create's included: the API answers 204 with no body, which these calls hand back as
-// `undefined`. The print is a POST that writes nothing, so it always answers its paper.
+// Every write answers the document it wrote, with this reader's acts, so a screen that wrote it
+// holds its new version and what it may do next — except to a caller who may write and not read,
+// the create's and the recording's included: the API answers 204 with no body, which these calls
+// hand back as `undefined`. The print is a POST that writes nothing, so it always answers its
+// paper; and an upload files a document no record shows yet, so it always answers the file.
 import {
+  type AdministrationQuotationDto,
+  type AdministrationQuotationUploadDto,
+  type AdministrationRfqComparisonDto,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
-  type AdministrationRfqRequestPaperDto,
+  type AdministrationRfqPaperDto,
+  type AwardAdministrationRfq,
   type CancelAdministrationRfq,
   type CloseAdministrationRfqBidding,
+  type CreateAdministrationQuotation,
   type CreateAdministrationRfq,
   type IssueAdministrationRfq,
   type Paginated,
   type PrintAdministrationRfq,
+  type UpdateAdministrationQuotation,
   type UpdateAdministrationRfq,
+  type WithdrawAdministrationQuotation,
 } from '@ecms/contracts';
-import { buildQuery, get, getPage, patch, post } from '../../../shared/lib/api-client';
+import {
+  buildQuery,
+  del,
+  fetchBlob,
+  get,
+  getPage,
+  patch,
+  post,
+  upload,
+} from '../../../shared/lib/api-client';
 import { type AdministrationListParams } from './catalog-api';
 
 /** One page of the register — page, page size, status and search only, newest first. */
@@ -67,11 +84,144 @@ export const cancelRfq = (
   post<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}/cancel`, body);
 
 /**
- * One invited supplier's copy of the request, under the record's own read (P3 plan §8.2): its fields
- * only, and nothing is written.
+ * A paper by its kind, under the record's own read (P3 plan §8.2): one invited supplier's copy of
+ * the request, or the award sheet. Its fields only, and nothing is written.
  */
-export const printRfq = (
+export const printRfq = <TBody extends PrintAdministrationRfq>(
   id: string,
-  body: Extract<PrintAdministrationRfq, { kind: 'request' }>,
-): Promise<AdministrationRfqRequestPaperDto> =>
-  post<AdministrationRfqRequestPaperDto>(`/administration/rfqs/${id}/print`, body);
+  body: TBody,
+): Promise<Extract<AdministrationRfqPaperDto, { kind: TBody['kind'] }>> =>
+  post<Extract<AdministrationRfqPaperDto, { kind: TBody['kind'] }>>(
+    `/administration/rfqs/${id}/print`,
+    body,
+  );
+
+// ── The quotations — «عروض الأسعار» (P3.W2; P3 plan §4.1, §4.3) ──────────────
+
+/** Every quotation of an RFQ, the withdrawn ones too, oldest first; not paged. */
+export const listQuotations = (rfqId: string): Promise<AdministrationQuotationDto[]> =>
+  get<AdministrationQuotationDto[]>(`/administration/rfqs/${rfqId}/quotations`);
+
+/** One supplier's quotation, naming a file uploaded before it; `undefined` on the create's 204. */
+export const recordQuotation = (
+  rfqId: string,
+  body: CreateAdministrationQuotation,
+): Promise<AdministrationQuotationDto | undefined> =>
+  post<AdministrationQuotationDto | undefined>(`/administration/rfqs/${rfqId}/quotations`, body);
+
+/**
+ * A quotation's file, before its quotation is recorded. The file part alone: the route's fields are
+ * strict and none, so a second field is refused.
+ */
+export const uploadQuotationFile = (
+  rfqId: string,
+  file: File,
+): Promise<AdministrationQuotationUploadDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  return upload<AdministrationQuotationUploadDto>(
+    `/administration/rfqs/${rfqId}/quotations/file`,
+    form,
+  );
+};
+
+/** A quotation's edit, while bidding is open; `undefined` on the same 204. */
+export const updateQuotation = (
+  rfqId: string,
+  quotationId: string,
+  body: UpdateAdministrationQuotation,
+): Promise<AdministrationQuotationDto | undefined> =>
+  patch<AdministrationQuotationDto | undefined>(
+    `/administration/rfqs/${rfqId}/quotations/${quotationId}`,
+    body,
+  );
+
+export interface ReplaceQuotationFileInput {
+  rfqId: string;
+  quotationId: string;
+  file: File;
+  version: number;
+}
+
+/** Another file in the quotation's place, with the quotation's version; `undefined` on the 204. */
+export const replaceQuotationFile = ({
+  rfqId,
+  quotationId,
+  file,
+  version,
+}: ReplaceQuotationFileInput): Promise<AdministrationQuotationDto | undefined> => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('version', String(version));
+  return upload<AdministrationQuotationDto | undefined>(
+    `/administration/rfqs/${rfqId}/quotations/${quotationId}/file`,
+    form,
+  );
+};
+
+/** A quotation's file, under the record's own read; opening it writes nothing (P3Q-6). */
+export const fetchQuotationFile = (rfqId: string, quotationId: string): Promise<Blob> =>
+  fetchBlob(`/administration/rfqs/${rfqId}/quotations/${quotationId}/file`);
+
+/** A withdrawal with its reason: final, and the quotation stays listed; `undefined` on the 204. */
+export const withdrawQuotation = ({
+  rfqId,
+  quotationId,
+  body,
+}: {
+  rfqId: string;
+  quotationId: string;
+  body: WithdrawAdministrationQuotation;
+}): Promise<AdministrationQuotationDto | undefined> =>
+  post<AdministrationQuotationDto | undefined>(
+    `/administration/rfqs/${rfqId}/quotations/${quotationId}/withdraw`,
+    body,
+  );
+
+// ── The comparison, the award and the signed copy (P3.W2; P3 plan §7.5, §7.6, §8) ──
+
+/** The offers side by side, worked out at each read; answered in every status. */
+export const getRfqComparison = (rfqId: string): Promise<AdministrationRfqComparisonDto> =>
+  get<AdministrationRfqComparisonDto>(`/administration/rfqs/${rfqId}/comparison`);
+
+/** The award, with the version the COMPARISON answered; `undefined` on the record's 204. */
+export const awardRfq = (
+  id: string,
+  body: AwardAdministrationRfq,
+): Promise<AdministrationRfqDetailDto | undefined> =>
+  post<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}/award`, body);
+
+/** The signed award sheet's bytes, under the record's own read. */
+export const fetchRfqSignedCopy = (id: string): Promise<Blob> =>
+  fetchBlob(`/administration/rfqs/${id}/award-signed-copy`);
+
+/** The signed award sheet filed, or put in the place of the one there; `undefined` on the 204. */
+export const fileRfqSignedCopy = ({
+  id,
+  file,
+  version,
+}: {
+  id: string;
+  file: File;
+  version: number;
+}): Promise<AdministrationRfqDetailDto | undefined> => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('version', String(version));
+  return upload<AdministrationRfqDetailDto | undefined>(
+    `/administration/rfqs/${id}/award-signed-copy`,
+    form,
+  );
+};
+
+/** The signed copy's link taken off — `?version=`, since a DELETE carries no body. */
+export const removeRfqSignedCopy = ({
+  id,
+  version,
+}: {
+  id: string;
+  version: number;
+}): Promise<AdministrationRfqDetailDto | undefined> =>
+  del<AdministrationRfqDetailDto | undefined>(
+    `/administration/rfqs/${id}/award-signed-copy${buildQuery({ version })}`,
+  );

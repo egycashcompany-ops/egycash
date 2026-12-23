@@ -363,6 +363,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
+  [
+    'modules/administration/pages/QuotationEditorPage.tsx',
+    'an editor: its two selects are a quotation\u2019s supplier and the way its adjustment goes, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],

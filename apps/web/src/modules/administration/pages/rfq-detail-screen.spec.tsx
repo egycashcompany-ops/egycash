@@ -5,7 +5,7 @@
 // line with the requests it came from; each invited supplier with a print of its own while the RFQ
 // has a paper; a print that was blocked or refused said, never silent; and a record, with the dialog
 // open on it, that outlives a re-read which failed, says so with a retry, and goes once one is
-// refused.
+// refused; and from the issue on its quotations, read apart from it (P3.W2).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are
@@ -24,7 +24,7 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { formatBusinessDateTime, formatDate } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { rfqKey } from '../api/administration-keys';
+import { rfqKey, rfqQuotationsKey } from '../api/administration-keys';
 import * as rfqsApi from '../api/rfqs-api';
 import {
   CancelRfqDialog,
@@ -32,7 +32,7 @@ import {
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
 import { act } from '../purchase-request-fixtures';
-import { rfqDetail, rfqDraft, rfqLine, rfqPaper, rfqSource } from '../rfq-fixtures';
+import { quotation, rfqDetail, rfqDraft, rfqLine, rfqPaper, rfqSource } from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
 import { RfqDetailPage, printAndSay } from './RfqDetailPage';
 
@@ -92,6 +92,7 @@ vi.mock('../components/RfqActionDialogs', async (importOriginal) => {
 vi.mock('../api/rfqs-api', async (importOriginal) => ({
   ...(await importOriginal<typeof rfqsApi>()),
   getRfq: vi.fn(),
+  listQuotations: vi.fn(),
   printRfq: vi.fn(),
 }));
 vi.mock('../../../shared/lib/print-window', () => ({
@@ -115,6 +116,8 @@ const render = (
   more: readonly (readonly [readonly unknown[], unknown])[] = [],
   /** What the last read of the RFQ met, over the one held: a re-read that came to nothing. */
   failure?: Error,
+  /** The same, of its quotations. */
+  quotationsFailure?: Error,
 ): string => {
   state.asked = false;
   page.buttons = [];
@@ -124,8 +127,13 @@ const render = (
     path: '/administration/rfqs/rfq-1',
     keys,
     seed: rfq === null ? [...more] : [[rfqKey('rfq-1'), rfq], ...more],
-    failing: rfq === null || failure !== undefined ? [rfqKey('rfq-1')] : [],
-    ...(failure === undefined ? {} : { failure }),
+    failing: [
+      ...(rfq === null || failure !== undefined ? [rfqKey('rfq-1')] : []),
+      ...(quotationsFailure === undefined ? [] : [rfqQuotationsKey('rfq-1')]),
+    ],
+    ...(failure === undefined && quotationsFailure === undefined
+      ? {}
+      : { failure: failure ?? quotationsFailure ?? new Error('boom') }),
   });
 };
 
@@ -251,7 +259,8 @@ describe('the RFQ’s record', () => {
     for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(true);
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
-    expect(SOURCE).toContain('loading={isFetching} onClick={() => void refetch()}');
+    // It waits on the reads it asked for again, and on no other (P3.W2).
+    expect(SOURCE).toContain('loading={behind.some((read) => read.isFetching)}');
 
     // One read, and nothing said.
     const read = render(rfqDraft());
@@ -331,11 +340,91 @@ describe('its acts', () => {
     }
   });
 
+  it('opens the quotation’s editor for the recording, and no dialog (P3.W2)', () => {
+    const html = render(
+      rfqDetail({ availableActions: [act('closeBidding', EDIT), act('recordQuotation', EDIT)] }),
+    );
+    expect(actsDrawn(html)).toEqual(['recordQuotation:on', 'closeBidding:on']);
+    expect(html).toContain(ar(`${P}.acts.recordQuotation`));
+    press('data-rfq-act', 'recordQuotation');
+    expect(page.navigate).toHaveBeenLastCalledWith('/administration/rfqs/rfq-1/quotations/new');
+    expect(state.open).toBeNull();
+    const held = render(
+      rfqDetail({ availableActions: [act('recordQuotation', EDIT, 'outOfReach')] }),
+    );
+    expect(actsDrawn(held)).toEqual(['recordQuotation:off']);
+    expect(held).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+  });
+
   it('draws none for a reader of the record alone, nor one these screens cannot run', () => {
     expect(actsDrawn(render())).toEqual([]);
-    for (const key of ['recordQuotation', 'award', 'signedCopy'] as const) {
+    for (const key of ['award', 'signedCopy'] as const) {
       expect(actsDrawn(render(rfqDetail({ availableActions: [act(key, EDIT)] }))), key).toEqual([]);
     }
+  });
+});
+
+describe('its quotations (P3.W2)', () => {
+  const card = `>${ar(`${P}.quotations.title`)}<`;
+  const failed = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const held = [[rfqQuotationsKey('rfq-1'), [quotation()]]] as const;
+
+  it('are drawn from the issue on, whatever became of the RFQ since', () => {
+    for (const status of ['issued', 'evaluating', 'awarded', 'cancelled'] as const) {
+      const html = render(rfqDetail({ status }), [VIEW], held);
+      expect(html, status).toContain(card);
+      expect(html, status).toContain(`data-quotation="${quotation().id}"`);
+    }
+  });
+
+  it('are neither drawn nor asked for on a draft, one cancelled included', () => {
+    const list = vi.mocked(rfqsApi.listQuotations).mockReset();
+    for (const rfq of [
+      rfqDraft(),
+      rfqDraft({ status: 'cancelled', cancelledAt: '2026-12-03T09:00:00.000Z' }),
+    ]) {
+      expect(render(rfq, [VIEW], held)).not.toContain(card);
+    }
+    // Drawn once, a screen here asks for nothing: the read's own switch is what holds it back.
+    expect(list).not.toHaveBeenCalled();
+    expect(SOURCE).toContain('useRfqQuotations(id, issued)');
+    expect(SOURCE).toContain('const issued = rfq !== undefined && rfq.issuedAt !== null;');
+  });
+
+  it('kept from a re-read that failed are said to be behind, and the retry asks for them alone', async () => {
+    const reread = vi.mocked(rfqsApi.getRfq).mockReset().mockResolvedValue(rfqDetail());
+    const list = vi.mocked(rfqsApi.listQuotations).mockReset().mockResolvedValue([quotation()]);
+    const html = render(rfqDetail(), [VIEW], held, undefined, failed);
+    expect(html).toMatch(/<div role="alert" data-rfq-unread=""/u);
+    expect(html).toContain(`data-quotation="${quotation().id}"`);
+    // The RFQ itself was read: its own dialogs are not told otherwise.
+    for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(false);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(list).toHaveBeenCalledWith('rfq-1'));
+    expect(reread).not.toHaveBeenCalled();
+    // Both behind, both are asked for.
+    list.mockClear();
+    render(rfqDetail(), [VIEW], held, failed, failed);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(list).toHaveBeenCalledWith('rfq-1'));
+    expect(reread).toHaveBeenCalledWith('rfq-1');
+  });
+
+  it('never read say so in their own card, with the retry there and no other', () => {
+    const html = render(rfqDetail(), [VIEW], [], undefined, failed);
+    expect(html).not.toContain('data-rfq-unread');
+    expect(html).toContain(card);
+    expect(html.split(ar('common.retry'))).toHaveLength(2);
+  });
+
+  it('refused ask for the RFQ again: its reach was lost, or it is gone', () => {
+    // An effect, which no drawing here runs.
+    expect(SOURCE).toMatch(
+      /useEffect\(\(\) => \{\s+if \(readRefused\(quotations\.error\)\) void refetch\(\);\s+\}, \[quotations\.error\]\);/u,
+    );
+    const html = render(rfqDetail(), [VIEW], held, undefined, new ApiError('GONE', 'x', 404));
+    expect(html).not.toContain(`data-quotation="${quotation().id}"`);
+    expect(html).not.toContain('data-rfq-unread');
   });
 });
 

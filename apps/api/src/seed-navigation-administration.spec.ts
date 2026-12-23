@@ -92,6 +92,16 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/RfqDetailPage.tsx',
     link: /navigate\(`\/administration\/rfqs\/\$\{rfq\.id\}\/edit`\)/u,
   },
+  // A new quotation's editor, opened from its RFQ's record (P3.W2).
+  '/administration/rfqs/:id/quotations/new': {
+    page: 'pages/RfqDetailPage.tsx',
+    link: /navigate\(`\/administration\/rfqs\/\$\{rfq\.id\}\/quotations\/new`\)/u,
+  },
+  // A stored one's, opened from its row on that record (P3.W2).
+  '/administration/rfqs/:id/quotations/:quotationId/edit': {
+    page: 'components/QuotationsCard.tsx',
+    link: /navigate\(`\/administration\/rfqs\/\$\{rfqId\}\/quotations\/\$\{quotation\.id\}\/edit`\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {

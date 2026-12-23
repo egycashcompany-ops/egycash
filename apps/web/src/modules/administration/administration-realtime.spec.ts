@@ -15,8 +15,10 @@ import {
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  rfqComparisonKey,
   rfqKey,
   rfqListKey,
+  rfqQuotationsKey,
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
@@ -62,12 +64,16 @@ describe('the supplier screens’ realtime rows', () => {
   });
 });
 
-// P3.5: the policy's topic moves its own page alone (P3 plan §10), which joins with P3.W3.
+// P3.5: the policy's topic moves its own page (P3 plan §10), which joins with P3.W3; and from P3.W2 the
+// RFQs, whose comparison shows how many quotations the policy's bands ask for.
 describe('the procurement policy’s realtime row', () => {
   const policy = [...administrationKeys.procurementPolicy];
 
-  it('refetches the policy on its own signal, and on no other of the module’s', () => {
-    expect(keysForTopic('administration.procurementPolicy')).toEqual([policy]);
+  it('refetches the policy and the RFQs on its own signal, and the policy on no other of the module’s', () => {
+    expect(keysForTopic('administration.procurementPolicy')).toEqual([
+      policy,
+      [...administrationKeys.rfqs],
+    ]);
     const others = Object.keys(INVALIDATION_REGISTRY).filter(
       (topic) =>
         topic.startsWith('administration.') && topic !== 'administration.procurementPolicy',
@@ -94,8 +100,9 @@ describe('the RFQ’s realtime row', () => {
     expect(keysForTopic('administration.quotation')).toEqual(keysForTopic('administration.rfq'));
   });
 
-  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no topic but these', () => {
+  it('is reached by a supplier’s signal, since an RFQ names whom it invites, by the policy’s, and by no topic but these', () => {
     expect(keysForTopic('administration.supplier')).toContainEqual(rfqs);
+    expect(keysForTopic('administration.procurementPolicy')).toContainEqual(rfqs);
     for (const topic of [
       'administration.item',
       'administration.catalogItem',
@@ -106,9 +113,12 @@ describe('the RFQ’s realtime row', () => {
     }
   });
 
-  it('reaches the register, every record and the queue (P3.W1)', () => {
+  it('reaches the register, every record with its quotations, and the queue (P3.W1, P3.W2)', () => {
     expect(rfqListKey({ page: 1 }).slice(0, 2)).toEqual(rfqs);
     expect(rfqKey('rfq-1').slice(0, 2)).toEqual(rfqs);
+    // Its quotations and their comparison (P3.W2): any act on it can move them.
+    expect(rfqQuotationsKey('rfq-1').slice(0, 2)).toEqual(rfqs);
+    expect(rfqComparisonKey('rfq-1').slice(0, 2)).toEqual(rfqs);
     expect(awaitingSourcingKey({ page: 1 }).slice(0, 2)).toEqual([
       ...administrationKeys.purchaseRequests,
     ]);
@@ -124,6 +134,15 @@ describe('the RFQ’s realtime row', () => {
       'useIssueRfq',
       'useCloseRfqBidding',
       'useCancelRfq',
+      // The quotations, the award and its signed copy (P3.W2).
+      'useUploadQuotationFile',
+      'useRecordQuotation',
+      'useUpdateQuotation',
+      'useReplaceQuotationFile',
+      'useWithdrawQuotation',
+      'useAwardRfq',
+      'useFileRfqSignedCopy',
+      'useRemoveRfqSignedCopy',
     ]);
     const bodyOf = (hook: string): string => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
@@ -135,18 +154,53 @@ describe('the RFQ’s realtime row', () => {
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );
-    for (const hook of hooks.slice(1)) expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
+    // The recording's and the award's have callbacks of their own too, run in the same spec. An upload
+    // writes nothing a screen shows: only its refusal by an RFQ that moved on re-reads anything.
+    const wholeOf = (hook: string): string => {
+      const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
+      return RFQ_QUERIES.slice(at, RFQ_QUERIES.indexOf('\n};\n', at));
+    };
+    for (const [hook, callbacks] of [
+      ['useRecordQuotation', 'recordQuotationCallbacks'],
+      ['useAwardRfq', 'awardRfqCallbacks'],
+    ] as const) {
+      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc),`);
+    }
+    expect(wholeOf('useUploadQuotationFile')).not.toContain('onSuccess');
+    expect(wholeOf('useUploadQuotationFile')).toMatch(
+      /onError: writeCallbacks\(qc, RFQ_SUBTREES, \[ErrorCodes\.ADMINISTRATION_INVALID_TRANSITION\]\)\s*\.onError/u,
+    );
+    const own = ['useCreateRfq', 'useUploadQuotationFile', 'useRecordQuotation', 'useAwardRfq'];
+    for (const hook of hooks.filter((one) => !own.includes(one))) {
+      expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
+    }
     expect(bodyOf('useUpdateRfq')).not.toContain('_REREADS');
-    for (const hook of ['useIssueRfq', 'useCloseRfqBidding', 'useCancelRfq']) {
-      expect(bodyOf(hook), hook).toContain('RFQ_ACT_REREADS');
+    for (const [rereads, acting] of [
+      [
+        'RFQ_ACT_REREADS',
+        [
+          'useIssueRfq',
+          'useCloseRfqBidding',
+          'useCancelRfq',
+          'useUpdateQuotation',
+          'useWithdrawQuotation',
+        ],
+      ],
+      ['RFQ_JUDGED_REREADS', ['useReplaceQuotationFile']],
+      ['RFQ_SIGNED_COPY_REREADS', ['useFileRfqSignedCopy', 'useRemoveRfqSignedCopy']],
+    ] as const) {
+      for (const hook of acting) expect(bodyOf(hook), hook).toContain(rereads);
     }
     expect(RFQ_QUERIES).toMatch(
       /const RFQ_SUBTREES = \[administrationKeys\.rfqs, administrationKeys\.purchaseRequests\] as const;/u,
     );
     // Nothing is written when the response time comes, so the open record asks by itself: then, or
-    // on the reader's return to a tab that was hidden, which asks for nothing meanwhile.
+    // on the reader's return to a tab that was hidden, which asks for nothing meanwhile. Nor is
+    // anything when the signed copy's scan answers (P3.W2), so it asks on the scan's own wait first.
     const record = RFQ_QUERIES.slice(RFQ_QUERIES.indexOf('export const useRfq = '));
-    expect(record).toMatch(/refetchInterval: \(query\) => dueRecheckDelay\(/u);
+    expect(record).toContain(
+      'return scanDelay(query, copy ? [copy] : [], now) || dueRecheckDelay(query.state.data, now);',
+    );
     expect(record).toContain('refetchIntervalInBackground: false');
     expect(record).toMatch(/refetchOnWindowFocus: \(query\) => dueCameUnread\(/u);
   });

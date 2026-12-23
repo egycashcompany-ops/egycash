@@ -11,6 +11,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **«تحميل الطاقم الثابت» on the ATM crew board** (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل
+  الطاقم الثابت تلققائى فى اليومى»; [atm-crew-board.md §24.2](docs/12-planning/atm-crew-board.md)). A day
+  nobody saved shows the standing crew by itself, as before; a day once saved could only be filled by
+  hand. The button puts it there, on the table and on the phone's cards.
+  - It fills only the vans with nothing on them; a van that already has something keeps it.
+  - What that day does not allow is left off and listed on the «الطاقم الثابت» mark: somebody away or
+    already on another row in the same shift, a van in the workshop, another branch's plan.
+  - One press of «تراجع» takes it back, and nothing is written until «حفظ».
+  - `GET /atm/crew-board/standing?date=&branchId=`, read with `atmCrew.view` within the caller's branches.
+
+- **A van's row on the ATM crew board takes any of the three shifts** (the owner, 2026-12-23: «لما اجدد
+  العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى»;
+  [atm-crew-board.md §24.1](docs/12-planning/atm-crew-board.md)). «صباحي», «مسائي» or «صباحي ومسائي», as on
+  a row without a van, on the board and on the standing crew.
+  - A van planned for the evening alone is one row. «+» adds the shift it does not have. Where an empty
+    morning row stood over a saved evening row, that empty row is gone.
+  - While a van has an evening row, its other row stays «صباحي» until the evening row is deleted. The bin
+    takes one of a van's two rows off and leaves the other.
+  - Two desks on one van: a crew the other desk saved in its other shift is shown beside yours, never
+    written over or dropped. Two rows of one van may exchange their shifts in one save.
+
 - **The ATM crew board and its standing crew, drawn for a phone and a tablet** (the owner, 2026-12-23:
   «عايز ديزاين أحسن من ده … ينفع للموبايل والتابلت», then, on the sample he was shown, «نفّذ التصميم»;
   [atm-crew-board.md §23](docs/12-planning/atm-crew-board.md)). Below 1280px, `/atm/crew-board` and

@@ -22,6 +22,7 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { BoardIcon, NUM, PATH } from '../../../fleet/components/FuelCardBoard';
+import { PLAN_ICON } from '../../../operations/components/crew-plan-icons';
 import { ShiftTypeDot, shiftTypeName } from '../../../operations/components/shift-type-look';
 import { NO_SHIFT_TYPE, type ShiftTypeFilter } from '../../../operations/lib/crew-plan';
 import { AtmCrewTouchCard } from './AtmCrewTouchCard';
@@ -244,7 +245,8 @@ export const AtmCrewTouch = ({
           prompt
         ) : (
           <>
-            <div className="flex gap-2">
+            {/* A phone gives «تحميل الطاقم الثابت» a line of its own; a tablet has room beside the search. */}
+            <div className="flex flex-wrap gap-2">
               <div className="min-w-0 flex-1 [@container(min-width:38rem)]:max-w-md">
                 <TouchSearch
                   mark="cards"
@@ -254,6 +256,27 @@ export const AtmCrewTouch = ({
                   onChange={m.onSearch}
                 />
               </div>
+              {m.loadStanding !== null && (
+                <button
+                  type="button"
+                  data-standing-load="true"
+                  disabled={m.saving || m.loadingStanding}
+                  aria-busy={m.loadingStanding}
+                  onClick={m.loadStanding}
+                  className={cn(
+                    'order-last flex min-h-12 basis-full items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-bold text-brand-700 disabled:opacity-60 [@container(min-width:38rem)]:order-none [@container(min-width:38rem)]:basis-auto dark:text-brand-200',
+                    SURFACE,
+                    FOCUS,
+                  )}
+                >
+                  {m.loadingStanding ? (
+                    <Spinner className="h-5 w-5" />
+                  ) : (
+                    <BoardIcon d={PLAN_ICON.layers} className="h-5 w-5" />
+                  )}
+                  {t('atm.crew.standing.load.act')}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Excel"

@@ -296,3 +296,38 @@ export const takenElsewhereDetails = (
   const taken = takenElsewhere(rows, others, vanCode);
   return { vans: taken.vans.map(asDetail), people: taken.people.map(asDetail) };
 };
+
+// ── The writes ─────────────────────────────────────────────────────────────────────────────────
+
+type VanShift = Pick<AtmSavedRow, 'vehicleId' | 'shift'>;
+
+/**
+ * Who holds each van slot while a save writes its rows one by one (2026-12-23). A van's row may
+ * change its shift, so a saved row may take a slot that ANOTHER saved row of the same save leaves —
+ * or the two exchange theirs — and the unique index refuses whichever is written first.
+ * `take` answers the row standing in the way: the service moves it aside, and writes it in its turn.
+ */
+export class AtmVanSlots {
+  private readonly holders = new Map<string, string>();
+
+  /** The saved rows the save keeps (its deletes have run). */
+  constructor(saved: Iterable<Pick<AtmSavedRow, 'id'> & VanShift>) {
+    for (const row of saved) {
+      const slot = AtmVanSlots.slotOf(row);
+      if (slot !== null) this.holders.set(slot, row.id);
+    }
+  }
+
+  private static slotOf(row: VanShift): string | null {
+    return row.vehicleId === null ? null : `${row.vehicleId}:${atmVanSlotOf(row.shift)}`;
+  }
+
+  /** Row `id` is about to be written as `next`: the other row still in that slot, or null. */
+  take(id: string, next: VanShift): string | null {
+    const slot = AtmVanSlots.slotOf(next);
+    const holder = slot === null ? undefined : this.holders.get(slot);
+    for (const [held, by] of this.holders) if (by === id) this.holders.delete(held);
+    if (slot !== null) this.holders.set(slot, id);
+    return holder === undefined || holder === id ? null : holder;
+  }
+}

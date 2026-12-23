@@ -300,6 +300,30 @@ its entry here in the same PR.
   - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
     22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
 
+- **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
+  `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
+  - **`@vitejs/plugin-react` 4.7.0 → 6.4.0, and `vite` 7.3.8 → 8.4.5 with it**: version 6 works with
+    Vite 8 only. Vite 8 builds with Rolldown and minifies the CSS with Lightning CSS; the web build
+    takes about a third of the time. The oldest browsers the build is made for move up: Chrome and
+    Edge 111 (were 107), Firefox 114 (was 104), Safari 16.4 (was 16.0).
+  - The new CSS minifier is stricter, and met two faults of ours. The applicant form's label rule
+    made Tailwind write selectors no browser can read, and the build stopped on them. A class quoted
+    in a spec's regular expression became a broken rule that **silently dropped the four rules after
+    it**, the right-to-left text alignment among them, with every gate green; Tailwind no longer
+    reads the specs. Chromium keeps every rule the app uses, as before.
+  - **`tsup` 8.5.1 → 9.0.0** and **`autoprefixer` 10.5.2 → 10.7.1**, which had waited for the secret
+    scan: `caniuse-lite`'s version reads as a phone number. Three allowlist entries, for its lines in
+    `package-lock.json` alone, cover it from now on; the scan's rules are as they were.
+  - **`mongodb-memory-server` 10.4.3 → 12.1.0.** Left to itself it would test on MongoDB 8.3, newer
+    than production, so the root `package.json` names the server (`config.mongodbMemoryServer`):
+    8.0.40, production's 8.0 series, where it was 7.0.24. It asks for driver 7 itself now, so the
+    override that gave it one is gone.
+  - **`semver` 6.3.1 is gone.** Two copies left with Babel, which nothing uses any more; the last is
+    6.3.2, which closes the advisory. The api's own copy was already the latest.
+  - **Pillow stays 13.0.0, the latest.** PyPI lists one advisory against it, GHSA-rr9w-vmjp-9cg9, with
+    no fixed release yet. It is in `ImageMath`, which neither the OCR service nor PaddleOCR calls.
+  - **For developers.** `npm ci`; it downloads the new test server once.
+
 - **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
   runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
   - **It closes the last three advisories in production**, all moderate and all through `bullmq`:

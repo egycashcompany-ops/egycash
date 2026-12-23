@@ -11,7 +11,10 @@ import plugin from 'tailwindcss/plugin';
 // frozen into the bundle at build time. Nothing about the generated utilities changes: the class
 // names, the shades and the colours they produce are all identical.
 export default {
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // Not the specs. They quote classes inside regular expressions, and Tailwind read one of those,
+  // `[@container\(max-width:5\.5rem\)]`, as a class of its own. The rule it wrote was harmless until
+  // the build's CSS minifier printed its bracket unescaped: every rule after it was then lost.
+  content: ['./index.html', './src/**/*.{ts,tsx}', '!./src/**/*.spec.{ts,tsx}'],
   darkMode: 'class',
   theme: {
     extend: {

@@ -161,7 +161,10 @@ used backup code only `$pull`s its hash: neither touches either copy of the secr
 ```jsonc
 { "userId": "…", "family": "uuid",                       // rotation family (ADR-006)
   "currentTokenHash": "…",                               // unique; hashed refresh token
-  "usedTokenHashes": ["…"],                              // bounded; a replay of one revokes the family
+  "usedTokenHashes": ["…"],                              // bounded; the last is the previous token, still
+                                                         // good; a replay of an older one revokes the family
+  "rotatedAt": "…",           // when the current token was issued; exchanged at most once a minute
+  "reuseReportedAt": "…",     // optional: a replay was reported after something else closed the session
   "device": { "userAgent": "…", "ip": "…" },
   "method": "password | passkey | portalChallenge",      // how it was opened (ADR-035)
   "createdAt": "…",

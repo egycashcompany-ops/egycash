@@ -818,6 +818,22 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
+  الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone
+  closed, reloaded or cut off before it kept the new one came back with the old, which read as
+  a stolen cookie: the session closed and a security alert was raised, more than 50 times a day once
+  the whole staff was signing in from phones.
+  - The token before the current one is now taken too, until the current one is itself exchanged,
+    and the current one is exchanged at most once a minute. An older cookie still closes the session,
+    and so does the previous one taken more than ten times in ten minutes.
+  - The cost: a stolen cookie is found out later. The second to come with it is let in too, and the
+    session closes when the first comes back; a copy used only once, before its owner renews, is no
+    longer found out. In full: [ADR-006, amended](docs/03-decisions/ADR-006-jwt-refresh-tokens.md).
+  - Tabs that renew at the same moment are all answered; some used to be signed out.
+  - A stolen cookie is reported once per session, not at every page load of a browser that kept it.
+    The log line says how old the cookie was (`tokensBehind`), and another counts the phones that
+    came back with the previous one (`refresh: the previous token was taken`).
+
 - **HR: approving an attendance correction no longer deletes the nights beside it** (the owner,
   2026-12-23: «صلّح طلبات التصحيح»). An approval cancelled every scan within twelve hours of the
   corrected times, so correcting one night of somebody on 20:00–08:00 took the check-out of the night

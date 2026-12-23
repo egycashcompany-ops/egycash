@@ -143,6 +143,10 @@ export const REFUSAL_FIELD_KEYS: readonly string[] = [
 export const isStaleRefusal = (error: unknown): boolean =>
   error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
 
+/** Whether the server refused a record's read, as against a read that failed. */
+export const readRefused = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);
+
 /**
  * The form a stale save rebases on: the record as it now is, with what the reader changed since the
  * form opened laid over it. A box the reader did not touch takes the other person's value, so the
@@ -183,8 +187,11 @@ export const fieldRefusal = (
 
 const REQUEST = 'administration.purchaseRequests.refusals';
 
-/** Where one detail of a request's refusal is said. */
-export type RequestRefusalPlace = { line: number } | { cut: number } | null;
+/** What of a line a detail names: its item, its quantity, or the line itself by the id it was sent. */
+type RequestLinePart = 'itemId' | 'lineId' | 'qty';
+
+/** Where one detail of a request's refusal is said, and what of a line it refuses. */
+export type RequestRefusalPlace = { line: number; part: RequestLinePart } | { cut: number } | null;
 
 export interface RequestRefusalWord {
   /** The catalog key that words it. */
@@ -235,6 +242,8 @@ const RFQ_DETAIL = /^rfqs\.([0-9a-f]{24})$/u;
 const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
   const field = detail.field ?? '';
   const line = LINE_DETAIL.exec(field);
+  const linePlace =
+    line === null ? null : { line: Number(line[1]), part: line[2] as RequestLinePart };
   const cut = CUT_DETAIL.exec(field);
   const rfqId = RFQ_DETAIL.exec(field)?.[1];
   switch (code) {
@@ -261,8 +270,8 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
           ? { key: CITED_DRAFT, place: null }
           : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message }, rfqId };
       }
-      if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
-        return { key: `${REQUEST}.${detail.code}`, place: { line: Number(line[1]) } };
+      if (linePlace !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.${detail.code}`, place: linePlace };
       }
       if (cut !== null && isOneOf(CUT_PROBLEMS, detail.code)) {
         return { key: `${REQUEST}.${detail.code}`, place: { cut: Number(cut[1]) } };
@@ -270,8 +279,8 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       return null;
     // A new line naming a retired item — said as the submission's `itemInactive` is.
     case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
-      return line !== null && line[2] === 'itemId'
-        ? { key: `${REQUEST}.itemInactive`, place: { line: Number(line[1]) } }
+      return linePlace?.part === 'itemId'
+        ? { key: `${REQUEST}.itemInactive`, place: linePlace }
         : null;
     case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
       return field === 'requester' ? { key: `${REQUEST}.requester.exited`, place: null } : null;
@@ -376,16 +385,6 @@ export const requestRefusalAlert = (
   requestRefusalSentences(error, locale, t, shown)
     .map((sentence) => sentence.text)
     .join(' ');
-
-/**
- * Which places the editor draws beside a box: a line's, while the line the refused save sent at
- * that index is still on the form. A line removed since has no box left to be worded beside, so
- * its words go to the alert with its number.
- */
-export const linesShownOnForm =
-  (sentKeys: readonly string[], lines: readonly { key: string }[]) =>
-  (place: { line: number } | { cut: number }): boolean =>
-    'line' in place && lines.some((line) => line.key === sentKeys[place.line]);
 
 /** Every catalog key `requestRefusalWords` can answer — what the module's i18n spec checks. */
 export const REQUEST_REFUSAL_KEYS: readonly string[] = [

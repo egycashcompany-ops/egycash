@@ -32,7 +32,7 @@ import { rfqNeedsReason } from '../lib/rfq-view';
 import { isStaleRefusal, rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
-import { alertOf, useClosedWhenActGone } from './act-dialogs';
+import { alertOf, awaitsReread, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.rfqs';
 
@@ -54,21 +54,6 @@ interface RefusedPress {
   error: unknown;
   rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines' | 'version'>;
 }
-
-/**
- * Whether a press refused for a moved version still waits for the RFQ to be read again. Until that
- * answers nothing true can be said of the page, and the confirm would send the refused version once
- * more: the dialog says nothing, and its confirm waits.
- */
-const awaitsReread = (
-  failure: RefusedPress | null,
-  rfq: Pick<AdministrationRfqDetailDto, 'version'>,
-  rereading: boolean,
-): boolean =>
-  rereading &&
-  failure !== null &&
-  isStaleRefusal(failure.error) &&
-  failure.rfq.version === rfq.version;
 
 /** The alert's sentence for a refused press, or nothing before one. */
 export const rfqAlert = (
@@ -121,7 +106,7 @@ export const IssueRfqDialog = ({
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'issue', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -172,7 +157,7 @@ export const CloseRfqBiddingDialog = ({
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'closeBidding', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -237,7 +222,7 @@ export const CancelRfqDialog = ({
     open,
   );
   useClosedWhenActGone(open, failure, rfq, 'cancel', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);

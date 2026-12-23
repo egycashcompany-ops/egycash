@@ -15,7 +15,8 @@
 // reader, the card says only what was attached, never "yet".
 //
 // A REFUSED WRITE is said in the record's own words, as its acts' are: a moved version, that the
-// page now shows the request as it is; a request that moved on, that it no longer allows this. Once
+// page now shows the request as it is; a request that moved on, that it no longer allows this;
+// either, once the record could not be read again, that the page still shows it as it was. Once
 // the re-read record no longer offers the write — the draft sent meanwhile, the file removed in
 // another tab — the dialog closes and says so, as an act's dialog does (P2 plan §9.5).
 //
@@ -55,6 +56,7 @@ import { actOf } from '../lib/purchase-request-view';
 import { isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull, type PaperChip } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
+import { awaitsReread } from './act-dialogs';
 
 const P = 'administration.purchaseRequests.attachments';
 const REFUSALS = 'administration.purchaseRequests.refusals';
@@ -99,19 +101,36 @@ export const fileWriteGoneAfterRefusal = (
 
 /**
  * A refused file write in the record's own words, as its act dialogs word them: a moved version
- * (the record already re-read, so a retry carries the new one), or a request that moved on; any
- * other refusal through the shared table.
+ * (the record already re-read, so a retry carries the new one), or a request that moved on — or,
+ * where that re-read failed (`unread`), that the page still shows the request as it was; any other
+ * refusal through the shared table.
  */
 export const fileRefusal = (
   failure: unknown,
+  unread: boolean,
   locale: Locale,
   t: (key: string) => string,
-): string =>
-  isStaleRefusal(failure)
-    ? t(`${REFUSALS}.stale`)
-    : failure instanceof ApiError && failure.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION
-      ? t(`${REFUSALS}.moved`)
-      : errorMessage(failure, locale);
+): string => {
+  const stale = isStaleRefusal(failure);
+  const moved =
+    failure instanceof ApiError && failure.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION;
+  if (!stale && !moved) return errorMessage(failure, locale);
+  return t(`${REFUSALS}.${unread ? 'staleUnread' : stale ? 'stale' : 'moved'}`);
+};
+
+/** A refused file write: what refused it, and the record it was made on. */
+interface RefusedWrite {
+  error: unknown;
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'version'>;
+}
+
+/** How the record on the page was last read, as the record tells its dialogs. */
+interface RecordRead {
+  /** Its last read failed: a moved version is not said to be on the page. */
+  unread: boolean;
+  /** It is being read: what the page shows of a moved version is not known yet. */
+  rereading: boolean;
+}
 
 /** The dialog closes once the re-read record no longer offers its write, saying why. */
 const useClosedWhenWriteGone = (gone: boolean, onClose: () => void): void => {
@@ -284,7 +303,9 @@ const AddFileDialog = ({
   open,
   onClose,
   request,
-}: {
+  unread,
+  rereading,
+}: RecordRead & {
   open: boolean;
   onClose: () => void;
   request: AdministrationPurchaseRequestDetailDto;
@@ -295,7 +316,7 @@ const AddFileDialog = ({
   const [label, setLabel] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<RefusedWrite | null>(null);
   // The picker keeps its own list: a fresh one per opening, so a closed dialog forgets its file —
   // and a fresh one after a refused file, so the picker never lists what will not be attached.
   const [opening, setOpening] = useState(0);
@@ -308,6 +329,7 @@ const AddFileDialog = ({
     setOpening((n) => n + 1);
   }, [open]);
   useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);
+  const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   const pick = (files: File[]): void => {
     const picked = files[0] ?? null;
     if (picked !== null && !requestFileAllowed(picked)) {
@@ -340,7 +362,7 @@ const AddFileDialog = ({
       toast.success(t(`${P}.added`));
       onClose();
     } catch (error) {
-      setFailure(error);
+      setFailure({ error, request });
     }
   };
   return (
@@ -351,8 +373,8 @@ const AddFileDialog = ({
       {...(request.number === null ? {} : { description: request.number })}
       required={required}
       onSave={save}
-      busy={add.isPending}
-      error={failure === null ? null : fileRefusal(failure, locale, t)}
+      busy={add.isPending || waits}
+      error={failure === null || waits ? null : fileRefusal(failure.error, unread, locale, t)}
     >
       <Field
         label={t(`${P}.label`)}
@@ -392,7 +414,9 @@ const RemoveFileDialog = ({
   file,
   onClose,
   addButton,
-}: {
+  unread,
+  rereading,
+}: RecordRead & {
   request: AdministrationPurchaseRequestDetailDto;
   file: AdministrationPurchaseRequestAttachmentDto | null;
   onClose: () => void;
@@ -401,7 +425,7 @@ const RemoveFileDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const remove = useRemovePurchaseRequestAttachment();
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<RefusedWrite | null>(null);
   useEffect(() => {
     if (file !== null) setFailure(null);
   }, [file]);
@@ -410,6 +434,7 @@ const RemoveFileDialog = ({
     fileWriteGoneAfterRefusal(file !== null, failure, request, file?.attachmentId),
     onClose,
   );
+  const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   const confirm = async (): Promise<void> => {
     if (file === null) return;
     setFailure(null);
@@ -423,7 +448,7 @@ const RemoveFileDialog = ({
       focus.openerLeaves();
       onClose();
     } catch (error) {
-      setFailure(error);
+      setFailure({ error, request });
     }
   };
   return (
@@ -438,19 +463,23 @@ const RemoveFileDialog = ({
           <Button variant="secondary" autoFocus onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="danger" loading={remove.isPending} onClick={() => void confirm()}>
+          <Button
+            variant="danger"
+            loading={remove.isPending || waits}
+            onClick={() => void confirm()}
+          >
             {t('common.remove')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        {failure !== null && (
+        {failure !== null && !waits && (
           <p
             role="alert"
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {fileRefusal(failure, locale, t)}
+            {fileRefusal(failure.error, unread, locale, t)}
           </p>
         )}
         <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.removeBody`)}</p>
@@ -461,9 +490,11 @@ const RemoveFileDialog = ({
 
 export const PurchaseRequestAttachments = ({
   request,
+  unread,
+  rereading,
   onScanPending,
   className,
-}: {
+}: RecordRead & {
   request: AdministrationPurchaseRequestDetailDto;
   /** A file's viewer met a scan not yet answered: read the record again. */
   onScanPending: () => void;
@@ -616,12 +647,20 @@ export const PurchaseRequestAttachments = ({
           moves mid-visit: a re-read that ends the draft (a lost race, the branch signal) does not
           take an open dialog away on its own; a refused press then closes it, saying why. Only the
           buttons that open them are gated. */}
-      <AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />
+      <AddFileDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        request={request}
+        unread={unread}
+        rereading={rereading}
+      />
       <RemoveFileDialog
         request={request}
         file={removing}
         onClose={() => setRemoving(null)}
         addButton={() => removalFocus(cardRef.current)}
+        unread={unread}
+        rereading={rereading}
       />
       <FileViewer
         requestId={request.id}

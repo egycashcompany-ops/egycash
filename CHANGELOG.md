@@ -502,6 +502,30 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Administrative Affairs («الشئون الإدارية»): the purchase request's screens said what was not so,
+  and lost what was typed** (found while reviewing the requests for quotation, 2026-12-23). The
+  same faults had been fixed there; these are their fixes on the screens those were written after.
+  - **The editor.** After a refused line was taken off, the message above the form still named it by
+    its number, which the next line had taken. A line refused is now said until the reader answers
+    it, by taking it off or changing what was refused; once nothing is left, the message goes. What
+    is typed while a save is out is kept when someone else had changed the request meanwhile.
+  - **The dialogs.** When someone else had changed the request, a dialog said at once that the page
+    shows it as it is now, before it had been read again and even when that failed. It now waits,
+    its button too, and says so when the request could not be read again. The reason or comment
+    typed is still there when the dialog is opened again; a decision and its quantities are chosen
+    anew. The dialogs that add and remove a file wait, and say so, in the same way.
+  - **The record.** A re-read that failed replaced the open request, and the dialog on it, by the
+    error panel. The record stays, with a line above it that says so and a retry. A request the
+    reader may no longer open still goes.
+  - **Words.** A save refused for the branch sent the reader to «كل الفروع», which the top bar never
+    offers; it names «الشركة كلها» and «كل فروعي», as the bar does. After a decision or a return by
+    someone who may not open the request, the English message was cut before its end; its second
+    sentence now stands under the first, in both languages.
+  - **Layout.** On a supplier's record a document's name in the other script started on the far side
+    of its card, and a code on the far side of its cell; so did a code, a return's reason and an
+    earlier round's comment on a purchase request. Each now starts on the page's side.
+  - No route, key, contract or stored field changes. Rollback: revert the change.
+
 - **The National-ID OCR service loads its models once** (owner, 2026-12-22). `python -m
   nidocr.service`, the container's command, ran `service.py` as `__main__`, and `pool.py` imported it
   again as `nidocr.service`: two copies, each with its own recognizer and its own build lock. The

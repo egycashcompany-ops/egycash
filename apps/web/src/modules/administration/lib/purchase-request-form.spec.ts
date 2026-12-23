@@ -29,6 +29,7 @@ import {
   newLine,
   qtyOk,
   rebaseAfterStale,
+  refusalStands,
   requestChanges,
   requestCreateBody,
   requestFormFrom,
@@ -252,6 +253,50 @@ describe('a stale save’s rebase', () => {
     const next = { ...requestChanges(rebased.form, rebased.base), version: rebased.base.version };
     expect(next).toEqual({ justification: 'نفاد المخزون قبل الجرد', version: DRAFT.version + 1 });
     expect(UpdateAdministrationPurchaseRequestSchema.safeParse(next).success).toBe(true);
+  });
+});
+
+describe('whether a refused line’s words still stand', () => {
+  const form = requestFormFrom(DRAFT);
+  const [paper, pens] = form.lines;
+  const asSent = refusalStands(form.lines, form);
+  /** The rule once line 0 — the paper — holds something else. */
+  const withPaper = (over: Partial<(typeof form.lines)[number]>) =>
+    refusalStands(form.lines, {
+      ...form,
+      lines: form.lines.map((line) => (line === paper ? { ...line, ...over } : line)),
+    });
+
+  it('finds the line by what was sent, wherever it stands now, and gives it up once it is taken off', () => {
+    const moved = refusalStands(form.lines, { ...form, lines: [...form.lines].reverse() });
+    for (const part of ['itemId', 'lineId', 'qty'] as const) {
+      expect(asSent({ line: 0, part }), part).toBe(true);
+      expect(moved({ line: 0, part }), part).toBe(true);
+      const removed = refusalStands(form.lines, { ...form, lines: form.lines.slice(1) });
+      expect(removed({ line: 0, part }), part).toBe(false);
+      expect(removed({ line: 1, part }), part).toBe(true);
+    }
+    expect(pens?.key).toBe(PENS.lineId);
+    // An index nothing was sent at.
+    expect(asSent({ line: 9, part: 'itemId' })).toBe(false);
+  });
+
+  it('is answered by a change to what was refused, and by no other', () => {
+    const item = withPaper({ itemId: 'b-9' });
+    expect(item({ line: 0, part: 'itemId' })).toBe(false);
+    expect(item({ line: 0, part: 'qty' })).toBe(true);
+    const qty = withPaper({ qty: '7' });
+    expect(qty({ line: 0, part: 'qty' })).toBe(false);
+    expect(qty({ line: 0, part: 'itemId' })).toBe(true);
+    // A line the request no longer has is answered by taking it off alone.
+    expect(withPaper({ itemId: 'b-9', qty: '7' })({ line: 0, part: 'lineId' })).toBe(true);
+    // Typed back, the refused value is refused again.
+    expect(withPaper({ qty: '10' })({ line: 0, part: 'qty' })).toBe(true);
+  });
+
+  it('is never answered on this form where it names none of its lines', () => {
+    expect(asSent(null)).toBe(true);
+    expect(asSent({ cut: 0 })).toBe(true);
   });
 });
 

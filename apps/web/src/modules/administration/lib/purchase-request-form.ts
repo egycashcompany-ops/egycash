@@ -27,7 +27,7 @@ import {
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
 } from '@ecms/contracts';
-import { carryEdits } from './refusals';
+import { carryEdits, type RequestRefusalPlace } from './refusals';
 import { cancelNeedsReason, remainingQty } from './purchase-request-view';
 
 /** The contracts' bounds, as the boxes write them. */
@@ -178,6 +178,21 @@ export const rebaseAfterStale = (
   base: fresh,
   form: carryEdits(requestFormFrom(base), form, requestFormFrom(fresh)),
 });
+
+/**
+ * Whether the form still holds what a refusal's detail is about: the line the refused save sent at
+ * that index is still there, with the item or the quantity it was refused for. Taken off or changed,
+ * it is answered and said nowhere: the lines number themselves again, so its number would name
+ * another.
+ */
+export const refusalStands =
+  (sent: readonly RequestLineForm[], form: RequestForm) =>
+  (place: RequestRefusalPlace): boolean => {
+    if (place === null || 'cut' in place) return true;
+    const refused = sent[place.line];
+    const held = form.lines.find((line) => line.key === refused?.key);
+    return held !== undefined && held[place.part] === refused?.[place.part];
+  };
 
 // ── A decision's cuts ───────────────────────────────────────────────────────
 

@@ -19390,6 +19390,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'Earlier rounds',
   'administration.purchaseRequests.round': 'Round {{n}} — returned on {{date}}',
   'administration.purchaseRequests.returnedNotice': 'Returned for amendment',
+  'administration.purchaseRequests.unread':
+    'This request could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseRequests.fields.requester': 'Requester',
   'administration.purchaseRequests.fields.employeeCode': 'Employee code',
   'administration.purchaseRequests.fields.jobTitle': 'Job title',
@@ -19521,10 +19523,12 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'Nobody but you can decide the approval step this request would wait on. Ask an administrator to give that step to a second person, or to remove it from your department’s chain; or ask another focal point of your department to raise the request.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or all branches, and save again.',
+    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
   'administration.purchaseRequests.refusals.onLine': 'Line {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
@@ -39094,6 +39098,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'الجولات السابقة',
   'administration.purchaseRequests.round': 'الجولة {{n}} — أُعيدت في {{date}}',
   'administration.purchaseRequests.returnedNotice': 'أُعيد الطلب للتعديل',
+  'administration.purchaseRequests.unread':
+    'تعذّرت قراءة هذا الطلب من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseRequests.fields.requester': 'مقدم الطلب',
   'administration.purchaseRequests.fields.employeeCode': 'كود الموظف',
   'administration.purchaseRequests.fields.jobTitle': 'المسمى الوظيفي',
@@ -39181,7 +39187,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
-  'administration.purchaseRequests.outcomes.gone': 'ولم يعد بإمكانك فتح هذا الطلب.',
+  'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
   'administration.purchaseRequests.refusals.requester.unplaced':
@@ -39222,10 +39228,12 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'لا يوجد غيرك من يستطيع البت في مستوى الاعتماد الذي سينتظره هذا الطلب. اطلب من مسؤول النظام إسناد هذا المستوى إلى شخص آخر، أو حذفه من سلسلة اعتماد إدارتك، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك أو اختر كل الفروع، ثم احفظ مرة أخرى.',
+    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',

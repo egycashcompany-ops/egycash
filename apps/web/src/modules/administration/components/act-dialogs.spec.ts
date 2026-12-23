@@ -1,11 +1,12 @@
 // What the dialogs of a document's acts share (P2.W1, one home since P3.W1): the alert's words, a
-// moved version in the document's own, and an act the re-read record no longer lists enabled, whose
-// dialog has nothing left to send — for a purchase request and for an RFQ, by one rule.
+// moved version in the document's own, the wait for the re-read that a moved version asks for, and an
+// act the re-read record no longer lists enabled, whose dialog has nothing left to send — for a
+// purchase request and for an RFQ, by one rule.
 import { describe, expect, it } from 'vitest';
 import { act, purchaseRequestDetail } from '../purchase-request-fixtures';
 import { rfqDetail } from '../rfq-fixtures';
 import { ApiError } from '../../../shared/lib/api-client';
-import { actGoneAfterRefusal, alertOf } from './act-dialogs';
+import { actGoneAfterRefusal, alertOf, awaitsReread } from './act-dialogs';
 
 const V = 'administrationPurchaseRequest.view';
 const A = 'administrationPurchaseRequest.approve';
@@ -50,5 +51,23 @@ describe('the alert of a refused press', () => {
     expect(alertOf(null, 'moved', say)).toBeNull();
     expect(alertOf(new ApiError('STALE_DOCUMENT', 'x', 409), 'moved', say)).toBe('moved');
     expect(alertOf(new ApiError('FORBIDDEN', 'x', 403), 'moved', say)).toBe(say());
+  });
+});
+
+describe('the wait for a re-read', () => {
+  const moved = new ApiError('STALE_DOCUMENT', 'x', 409);
+  const pressedOn = { version: 3 };
+
+  it('lasts while the record is being read and still shows the version that was refused', () => {
+    expect(awaitsReread(moved, pressedOn, { version: 3 }, true)).toBe(true);
+    // It answered, or came to nothing: the dialog says which, and its confirm may be pressed.
+    expect(awaitsReread(moved, pressedOn, { version: 4 }, true)).toBe(false);
+    expect(awaitsReread(moved, pressedOn, { version: 3 }, false)).toBe(false);
+  });
+
+  it('is for a moved version alone, and for no press that was not refused', () => {
+    const blocked = new ApiError('ADMINISTRATION_TRANSITION_BLOCKED', 'x', 422);
+    expect(awaitsReread(blocked, pressedOn, { version: 3 }, true)).toBe(false);
+    expect(awaitsReread(undefined, undefined, { version: 3 }, true)).toBe(false);
   });
 });

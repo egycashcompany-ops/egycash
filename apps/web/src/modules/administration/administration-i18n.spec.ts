@@ -177,7 +177,14 @@ describe('a toast’s title is read whole on a phone', () => {
       'outcomes.biddingClosed',
       'outcomes.cancelled',
       'paper.failed',
-    ].map((key) => ({ key: `administration.rfqs.${key}` })),
+    ]
+      .map((key) => `administration.rfqs.${key}`)
+      .concat(
+        ['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
+          (key) => `administration.purchaseRequests.outcomes.${key}`,
+        ),
+      )
+      .map((key) => ({ key })),
   )('$key', ({ key }) => {
     for (const locale of LOCALES) {
       const title = translate(locale, key);
@@ -188,9 +195,12 @@ describe('a toast’s title is read whole on a phone', () => {
 });
 
 describe('a sentence that sends the reader to the top bar’s branches', () => {
-  it('names the choice of all of them by the words the list has for it (P3.W1)', () => {
+  it.each([
+    { key: 'administration.rfqs.refusals.branchOutOfReach' },
+    { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+  ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {
-      const words = translate(locale, 'administration.rfqs.refusals.branchOutOfReach');
+      const words = translate(locale, key);
       // One for who sees the whole company, the other for who holds several branches.
       for (const choice of ['all', 'mine']) {
         expect(words, locale).toContain(translate(locale, `nav.branchSwitcher.${choice}`));

@@ -42,7 +42,6 @@ import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { ApiError } from '../../../shared/lib/api-client';
 import {
   formatBusinessDateTime,
   formatDate,
@@ -59,7 +58,7 @@ import {
 import { RfqStatusBadge } from '../components/RfqStatusBadge';
 import { rfqActs, rfqUnnumberedKey, type RfqAct } from '../lib/rfq-view';
 import { printRfqRequest } from '../lib/rfq-print';
-import { rfqRefusalAlert } from '../lib/refusals';
+import { readRefused, rfqRefusalAlert } from '../lib/refusals';
 
 const P = 'administration.rfqs';
 
@@ -249,10 +248,6 @@ const InvitedSuppliers = ({
     </Card>
   );
 };
-
-/** Whether the server refused the read, as against one that failed. */
-const readRefused = (error: unknown): boolean =>
-  error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 /** One RFQ's record, mounted for one id: neither its dialogs nor its print outlive it. */
 const RfqRecord = ({ id }: { id: string }): JSX.Element => {

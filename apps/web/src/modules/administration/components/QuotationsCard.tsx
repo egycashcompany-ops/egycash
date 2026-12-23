@@ -12,9 +12,13 @@
 // A QUOTATION IS NEVER DELETED: a withdrawn one keeps its figures and its place in the list, with who
 // withdrew it and why. It says nothing of its validity, since nothing asks any more.
 //
+// THE FOCUS STAYS IN THE ROW. A withdrawal takes away the button it was pressed from, and so may a file's
+// replacement, once the list is read again: a focus left nowhere then goes to the supplier's name, which is
+// always there, as the signed copy's goes to its own button (`RfqSignedCopy.tsx`).
+//
 // A file archived or deleted cannot be replaced (P3 plan §4.3). A disabled button's reason is a
 // tooltip, which neither a phone nor a keyboard shows, so the row says it, and what can be done.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ADMINISTRATION_QUOTATION_ACTIONS,
@@ -115,9 +119,12 @@ export const WithdrawQuotationDialog = ({
   issued,
   unread,
   rereading,
+  onWithdrawn,
 }: QuotationDialogProps & {
   /** Bidding is still open, so the supplier may be recorded again. */
   issued: boolean;
+  /** The withdrawal landed. */
+  onWithdrawn: () => void;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -146,6 +153,7 @@ export const WithdrawQuotationDialog = ({
         body: { version: quotation.version, reason: reason.trim() },
       });
       sayRfqOutcome(t, t(`${R}.outcomes.quotationWithdrawn`), answered);
+      onWithdrawn();
       onClose();
     } catch (error) {
       setFailure({ error, quotation });
@@ -229,6 +237,18 @@ const QuotationRow = ({
   const state = paperState(file.scanStatus);
   const withdrawn = quotation.status === 'withdrawn';
   const irreplaceable = actOf(quotation, 'replaceFile')?.reason === 'fileUnavailable';
+  const nameRef = useRef<HTMLSpanElement | null>(null);
+  /** The version this row's last write moved, until the list shows a later one; null when it does. */
+  const wrote = useRef<number | null>(null);
+  useEffect(() => {
+    if (wrote.current === null || acting !== null) return;
+    const { activeElement, body } = document;
+    if (activeElement === null || activeElement === body) nameRef.current?.focus();
+    if (quotation.version !== wrote.current) wrote.current = null;
+  }, [acting, quotation.version]);
+  const onWritten = (): void => {
+    wrote.current = quotation.version;
+  };
 
   const actButton = (key: AdministrationQuotationAction): JSX.Element | null => {
     const act = actOf(quotation, key);
@@ -265,7 +285,13 @@ const QuotationRow = ({
       <div className="min-w-0 flex-1 space-y-1.5 text-sm text-slate-800 dark:text-slate-100">
         {/* The name in its own direction, on a line that keeps the page's side. */}
         <div className="flex items-center gap-2">
-          <span dir="auto" className="min-w-0 truncate font-medium" title={supplier}>
+          <span
+            ref={nameRef}
+            tabIndex={-1}
+            dir="auto"
+            className="min-w-0 truncate font-medium"
+            title={supplier}
+          >
             {supplier}
           </span>
           <span className="shrink-0">
@@ -312,8 +338,9 @@ const QuotationRow = ({
         </p>
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
-          {/* The file's name cuts itself at its own end, so its beginning and its size show. */}
-          <span dir="ltr" className="min-w-0 truncate" title={file.fileName}>
+          {/* The file's name cuts itself at its own end, an Arabic one at its left, so its beginning and
+              its size show. */}
+          <span dir="auto" className="min-w-0 truncate" title={file.fileName}>
             {file.fileName}
           </span>
           <span className="shrink-0">
@@ -375,6 +402,7 @@ const QuotationRow = ({
         quotation={quotation}
         unread={unread}
         rereading={rereading}
+        onReplaced={onWritten}
       />
       <WithdrawQuotationDialog
         open={acting === 'withdraw'}
@@ -383,6 +411,7 @@ const QuotationRow = ({
         issued={issued}
         unread={unread}
         rereading={rereading}
+        onWithdrawn={onWritten}
       />
       <QuotationFileViewer
         open={viewing}

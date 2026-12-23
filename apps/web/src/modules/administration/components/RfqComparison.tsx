@@ -182,6 +182,20 @@ const LineLabel = ({ line }: { line: AdministrationRfqComparisonLineDto }): JSX.
 };
 
 /**
+ * A supplier's own words in a cell, or a dash. The notes run to 2,000 characters, and a column squeezed to
+ * what the figures leave it would make a row taller than the screen: so the cell is as wide as its words
+ * are, up to what a phone shows of a line.
+ */
+const said = (words: string | null): JSX.Element | string =>
+  words === null ? (
+    '—'
+  ) : (
+    <span dir="auto" className="block w-max max-w-80 break-words">
+      {words}
+    </span>
+  );
+
+/**
  * What the policy asks of an award by its value, and how many of the quotations are valid. The server
  * answers both from the issue to the award and neither after, so an RFQ that ended has no such part.
  */
@@ -334,7 +348,7 @@ const OffersByLine = memo(function OffersByLine({
         const note = notes.get(offer.quotationLineId);
         // Not read is not «none»: the cell stays empty, and the line under the table says it.
         if (note === undefined) return null;
-        return note === null ? '—' : <span dir="auto">{note}</span>;
+        return said(note);
       },
     },
   ];
@@ -387,9 +401,6 @@ const Totals = ({ comparison }: { comparison: AdministrationRfqComparisonDto }):
   const money = (amount: number, currency: string): JSX.Element => (
     <span className="whitespace-nowrap tabular-nums">{formatMoney(amount, currency, locale)}</span>
   );
-  const said = (value: string | null): JSX.Element | string =>
-    value === null ? '—' : <span dir="auto">{value}</span>;
-
   const columns: Column<AdministrationRfqComparisonQuotationDto>[] = [
     {
       key: 'supplier',

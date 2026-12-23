@@ -47,7 +47,8 @@ import { isolatedLabel } from './PurchaseRequestAttachments';
 import { QuotationsCard } from './QuotationsCard';
 import { ReplaceQuotationFileDialog } from './ReplaceQuotationFileDialog';
 
-(globalThis as Record<string, unknown>).document ??= { body: {} };
+const doc = vi.hoisted(() => ({ body: { is: 'body' }, activeElement: null as unknown }));
+(globalThis as Record<string, unknown>).document = doc;
 vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
@@ -71,15 +72,25 @@ vi.mock('react', async (importOriginal) => {
       (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
     )?.[1] ?? '';
   const KEPT = ['QuotationRow', 'WithdrawQuotationDialog', 'ReplaceQuotationFileDialog'];
+  /** The place this drawing's next ask of `key` has among what it holds. */
+  const slot = (key: string, initial: unknown): [unknown[], number] => {
+    const held = (page.held[key] ??= []);
+    const at = page.asked[key] ?? 0;
+    page.asked[key] = at + 1;
+    if (at === held.length) held.push(initial);
+    return [held, at];
+  };
   return {
     ...actual,
+    useRef: (initial: unknown) => {
+      if (callerOf('useRef') !== 'QuotationRow') return actual.useRef(initial);
+      const [held, at] = slot('QuotationRow:refs', { current: initial });
+      return held[at];
+    },
     useState: (initial: unknown) => {
       const caller = callerOf('useState');
       if (!KEPT.includes(caller)) return actual.useState(initial);
-      const held = (page.held[caller] ??= []);
-      const at = page.asked[caller] ?? 0;
-      page.asked[caller] = at + 1;
-      if (at === held.length) held.push(initial);
+      const [held, at] = slot(caller, initial);
       return [
         held[at],
         (next: unknown) =>
@@ -361,7 +372,8 @@ describe('a quotation’s row', () => {
     expect(html).toMatch(/<span dir="auto"[^>]*>Q-118<\/span>/u);
     expect(html).toContain('<span dir="auto">مسؤولة المشتريات</span>');
     expect(html).toContain('<span dir="auto">مدير المشتريات</span>');
-    expect(html).toMatch(/<span dir="ltr"[^>]*title="offer-first\.pdf">offer-first\.pdf<\/span>/u);
+    // Cut at its own end when it is long: an Arabic one's beginning is at its right.
+    expect(html).toMatch(/<span dir="auto"[^>]*title="offer-first\.pdf">offer-first\.pdf<\/span>/u);
     const open = ar(`${Q}.acts.openFile`);
     expect(page.buttons.find((props) => 'data-quotation-file' in props)).toMatchObject({
       'aria-label': `${open} — المورد الأول`,
@@ -373,7 +385,7 @@ describe('a quotation’s row', () => {
 
   it('says what its paper says: who, by what reference, when and by whom, how much and until when', () => {
     const html = drawn();
-    expect(html).toMatch(/<span dir="auto" class="[^"]*truncate[^"]*" title="المورد الأول">/u);
+    expect(html).toMatch(/<span[^>]* dir="auto" class="[^"]*truncate[^"]*" title="المورد الأول">/u);
     expect(html).toContain(ar(`${Q}.status.received`));
     expect(html).toContain('>Q-118</span>');
     expect(html).toContain(formatDate(FULL.receivedAt, 'ar'));
@@ -381,6 +393,8 @@ describe('a quotation’s row', () => {
     // Money in Latin digits, whoever reads it.
     expect(formatMoney(1596, 'EGP', 'ar')).toMatch(/1,596/u);
     expect(html).toContain(formatMoney(1596, 'EGP', 'ar'));
+    // No tax stands beside it, and the award's own total is before tax: the word tells the two apart.
+    expect(ar(`${P}.quotations.fields.total`)).toContain('شامل الضريبة');
     expect(html).toContain(formatYmd('2027-01-15', 'ar'));
     expect(html).not.toContain(ar(`${P}.comparison.marks.expired`));
     expect(drawn([quotation({ expired: true })])).toContain(ar(`${P}.comparison.marks.expired`));
@@ -646,12 +660,15 @@ describe('the file’s replacement', () => {
     pick();
     drawn();
     expect(sends()).toBe(false);
-    expect(REPLACE).toContain('if (wrong) setOpening((n) => n + 1);');
-    expect(REPLACE).toContain('key={opening}');
+    expect(REPLACE).toContain('if (wrong) setPicker((n) => n + 1);');
+    expect(REPLACE).toContain('key={picker}');
     // Nor is the last opening's wrong file said at the next.
     pick(file('offer.docx', 'application/msword'));
     drawn();
+    frame().onClose();
+    drawn();
     page.effects.ReplaceQuotationFileDialog?.[0]?.();
+    press('data-quotation-act', 'replaceFile');
     expect(drawn()).not.toContain(ar('administration.suppliers.papers.wrongType'));
   });
 
@@ -735,7 +752,73 @@ describe('the file’s replacement', () => {
       expect(alertOf(drawn())).toBeNull();
       expect(page.picker?.initialFiles).toHaveLength(kept);
     }
-    expect(REPLACE).toMatch(/setOpening\(\(n\) => n \+ 1\);\s+\}, \[open\]\);/u);
+    // And only a close lets it go. An opening that made the picker anew would take away the focus the
+    // dialog has just given it, so a file of a wrong type is all that does.
+    expect(REPLACE).toMatch(/setFile\(null\);\s+\}, \[open\]\);/u);
+    expect(REPLACE.match(/setPicker\(.*/gu)).toEqual(['setPicker((n) => n + 1);']);
+  });
+});
+
+describe('the focus after a write', () => {
+  const name = { focus: vi.fn() };
+  const elsewhere = { is: 'elsewhere' };
+  /** The list as it is read now, and the row's own effect, with the focus where the last write left it. */
+  const reread = (one: AdministrationQuotationDto, active: unknown): void => {
+    drawn([one]);
+    ((page.held['QuotationRow:refs'] ?? [])[0] as { current: unknown }).current = name;
+    doc.activeElement = active;
+    page.effects.QuotationRow?.[0]?.();
+  };
+  const gone = quotation({ status: 'withdrawn', version: FULL.version + 1 });
+
+  it('is the supplier’s name once the list takes the withdrawal’s own button away', async () => {
+    withdraw.mockResolvedValue(gone);
+    opened('withdraw');
+    typeReason('طلب المورد سحبه');
+    drawn();
+    await frame().onSave();
+    // The dialog has handed it back to the button, which the list still draws.
+    reread(FULL, { is: 'the button' });
+    expect(name.focus).not.toHaveBeenCalled();
+    reread(gone, doc.body);
+    expect(name.focus).toHaveBeenCalledOnce();
+    // It is asked once, for the reader's own write.
+    reread({ ...gone, version: gone.version + 1 }, doc.body);
+    expect(name.focus).toHaveBeenCalledOnce();
+    expect(drawn([gone])).toMatch(/<span tabindex="-1" dir="auto"[^>]*title="المورد الأول">/iu);
+    expect(SOURCE).toContain('ref={nameRef}');
+    expect(SOURCE).toContain('}, [acting, quotation.version]);');
+  });
+
+  it('is so after a file’s replacement too, and stays where the reader has put it since', async () => {
+    replace.mockResolvedValue(quotation());
+    opened('replaceFile');
+    pick(file());
+    drawn();
+    await frame().onSave();
+    const after = quotation({ version: FULL.version + 1 });
+    reread(after, elsewhere);
+    expect(name.focus).not.toHaveBeenCalled();
+    opened('replaceFile');
+    pick(file());
+    drawn();
+    await frame().onSave();
+    reread(after, null);
+    expect(name.focus).toHaveBeenCalledOnce();
+  });
+
+  it('is nobody’s to move while a dialog of the row is open, nor for another’s write', async () => {
+    reread(gone, doc.body);
+    expect(name.focus).not.toHaveBeenCalled();
+    withdraw.mockResolvedValue(gone);
+    opened('withdraw');
+    typeReason('سبب');
+    drawn();
+    await frame().onSave();
+    drawn();
+    press('data-quotation-act', 'replaceFile');
+    reread(quotation({ availableActions: LISTED, version: FULL.version + 1 }), doc.body);
+    expect(name.focus).not.toHaveBeenCalled();
   });
 });
 

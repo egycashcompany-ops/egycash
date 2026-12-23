@@ -30,7 +30,7 @@ import { directoryKey } from '../../../platform/directory';
 import { purchaseRequestKey } from '../api/administration-keys';
 import * as requestsApi from '../api/purchase-requests-api';
 import { requestRefusalAlert, requestRefusalSentences } from '../lib/refusals';
-import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import {
   act,
   pendingTrail,
@@ -693,6 +693,20 @@ describe('a re-read of the record that fails', () => {
       expect(html, String(status)).toContain(ar('common.retry'));
       expect(html, String(status)).not.toContain('<h1');
     }
+  });
+
+  it('not found while the top bar holds one branch says that it may be another branch’s, and how to look', () => {
+    const said = ar('administration.refusals.otherBranch');
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    const elsewhere = withBranchChosen(() => render(PENDING, [VIEW], true, [], missing));
+    // Beside the panel's own words, not in their place, and never that it is there.
+    expect(elsewhere).toContain(`${errorMessage(missing, 'ar')} ${said}`);
+    expect(elsewhere).toContain(ar('common.retry'));
+    expect(render(PENDING, [VIEW], true, [], missing)).not.toContain(said);
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    const refused = withBranchChosen(() => render(PENDING, [VIEW], true, [], forbidden));
+    expect(refused).toContain(errorMessage(forbidden, 'ar'));
+    expect(refused).not.toContain(said);
   });
 });
 

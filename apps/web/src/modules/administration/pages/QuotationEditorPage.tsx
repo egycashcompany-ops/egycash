@@ -20,7 +20,8 @@
 //
 // WHAT IS TYPED IS NEVER TAKEN AWAY while the reader is here. The form opens when the server offers the
 // act — `recordQuotation` on the RFQ, `edit` on the quotation — and then stays: once the act goes, bidding
-// closed or the quotation withdrawn, a red box says so and Save is disabled with the same sentence.
+// closed or the quotation withdrawn, a red box says so and the same sentence stands over the disabled Save,
+// for whoever is typing at the foot of a long form. Nothing scrolls: the page would move under the typing.
 //
 // No route reads one quotation: it is found in its RFQ's list. An answer with no body (204) says the RFQ
 // is now out of the reader's reach, so they go to the department's home.
@@ -49,7 +50,6 @@ import { EyeIcon, FileIcon, UploadIcon } from '../../../shared/ui/icons';
 import { MoneyInput } from '../../../shared/ui/MoneyInput';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import {
   useRecordQuotation,
@@ -67,6 +67,7 @@ import {
   type LineWords,
   type OfferBox,
 } from '../components/QuotationLineFields';
+import { RecordErrorState } from '../components/RecordErrorState';
 import {
   QUOTATION_FILE_ACCEPT,
   ReplaceQuotationFileDialog,
@@ -797,22 +798,30 @@ const EditorForm = ({
                 onChange={(typed) => set('total', typed)}
               />
             </Field>
-            <p
-              ref={differenceRef}
-              role="status"
-              tabIndex={-1}
-              data-quotation-difference=""
-              className={`text-sm focus:outline-none ${
-                figures.difference === 0
-                  ? 'text-slate-500 dark:text-slate-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
-            >
-              {difference}
-            </p>
+            {/* It says what the save waits for, so it goes once nothing can be saved. */}
+            {whyNot === null && (
+              <p
+                ref={differenceRef}
+                role="status"
+                tabIndex={-1}
+                data-quotation-difference=""
+                className={`text-sm focus:outline-none ${
+                  figures.difference === 0
+                    ? 'text-slate-500 dark:text-slate-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {difference}
+              </p>
+            )}
           </CardBody>
         </Card>
 
+        {whyNot !== null && (
+          <p className="text-end text-sm text-red-600 dark:text-red-400" data-quotation-held="">
+            {whyNot}
+          </p>
+        )}
         <FormActions>
           <Button variant="ghost" onClick={() => navigate(recordPath)}>
             {t('common.cancel')}
@@ -880,7 +889,7 @@ const EditorRoute = ({
         {failed[0] === undefined ? (
           <LoadingState />
         ) : (
-          <ErrorState
+          <RecordErrorState
             error={failed[0].error}
             onRetry={() => failed.forEach((read) => void read.refetch())}
           />

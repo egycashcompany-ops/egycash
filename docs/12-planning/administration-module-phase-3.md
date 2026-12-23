@@ -877,7 +877,7 @@ Ensured in the seed, each with its first endpoint (design §11.1; the plan's own
 | Title | «طلب عروض أسعار» | «محضر ترسية عروض الأسعار» (P3Q-3) |
 | One paper per | invited supplier | RFQ |
 | Prints from | the draft, as an unnumbered «مسودة»; then numbered | the close of bidding |
-| Shows | the supplier, the lines with quantity and unit, the response time, the notes; no price | the comparison with the lowest offers marked; once awarded, the award's date (`awardedAt`), the awards, their justifications and the shortfall reason, and the offers that did not count marked from `valid`, with why from their flags (§7.6) (the date and this mark added in P3.6's recheck, 2026-12-23; the flags since P3.7, which stores them, the same day) |
+| Shows | the supplier, the lines with quantity and unit, the response time, the notes; no price | the comparison with the lowest offers marked, and before an award or after a cancel the expired ones, which are never the lowest (left out here until P3.W2's review, 2026-12-23); once awarded, the award's date (`awardedAt`), the awards, their justifications and the shortfall reason, and the offers that did not count marked from `valid`, with why from their flags (§7.6) (the date and this mark added in P3.6's recheck, 2026-12-23; the flags since P3.7, which stores them, the same day) |
 | Signature blocks | the officer, the manager | those two and the Administrative Affairs manager |
 | Signed copy | none | `awardSignedCopy`, from `awarded` |
 | A cancelled RFQ | «ملغى» with the cancel's date, no reason: the notice a supplier is handed (C7) | «ملغى» with the cancel's date, on which its offers' expiry was judged (§7.6), if bidding had closed (the date added in P3.6's recheck, 2026-12-23) |
@@ -892,10 +892,14 @@ Ensured in the seed, each with its first endpoint (design §11.1; the plan's own
   around it and the page numbers, for the award sheet to stand on (P3.W2; stated in P3.W1, 2026-12-22).
 - **The award sheet's layout** (P3.W2, 2026-12-23). One table of offers under each line, the line's item repeated at the
   head of each page it runs over; the quotations' totals; the award or its absence; the justifications and the shortfall
-  reason; the signatures. Every price heading says that it is before tax, and a discount is said in words, since a minus
-  can change sides in an Arabic line. The signature blocks stay with the figures above them, so no page holds
-  signatures alone, and the foot never makes a page of its own. Both papers go through one flow, `printRfqPaper`: the
-  tab opens within the click, and a refusal closes it.
+  reason; the signatures. The headings of the unit price, a line's total, their sum and the adjustment say that they are
+  before tax; a quotation's own total stands after its tax. A discount is said in words, since a minus can change sides
+  in an Arabic line. An expired offer says «منتهي الصلاحية» on every sheet, for the lowest beside it was marked without
+  it: unsaid, the paper three people sign would mark «أقل سعر» on a dearer offer and not say why. What is wrong with a
+  file or a supplier is said once awarded alone, as it moves no lowest and is of the moment until then (corrected in
+  review, 2026-12-23: nothing was said before an award). The signature blocks stay with the figures above them, so no
+  page holds signatures alone, and the foot never makes a page of its own. Both papers go through one flow,
+  `printRfqPaper`: the tab opens within the click, and a refusal closes it.
 - **The wording** is formal Arabic, checked by `scripts/check-formal-arabic.mjs`; no file joins its exemptions.
 
 ### 8.3 The signatories
@@ -1088,18 +1092,21 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   the dialog open on it, as they were, and a line above the record says so with a retry; an act refused for a moved
   version then never says that the page is up to date. Until the re-read has answered, that act says nothing and cannot
   be pressed again, and a cancel's reason is still there when the dialog is opened again after it. A re-read the server
-  refuses, 403 or 404, takes them away (added in review, 2026-12-22 and 2026-12-23). P3.W2 adds what a record not found
-  under one branch's top bar should say, here and on the purchase request's record (§11, "An RFQ's notice opens under
-  the top bar's choice"; stated in P3.8's review, 2026-12-23).
+  refuses, 403 or 404, takes them away (added in review, 2026-12-22 and 2026-12-23). A record not found while the top
+  bar holds one branch says that it may be of another, and what to choose there; so does the purchase request's, and the
+  quotation's editor (§11, "An RFQ's notice opens under the top bar's choice"; built in P3.W2, 2026-12-23).
   *From P3.W2* (2026-12-23) the quotations and the comparison are read from the issue on, each into a card of its own,
-  and one that failed is named in the line above the record, whose retry reads again only what failed. A quotation's
-  row says its total, its last valid day, its file with the state of its scan, and its acts; a withdrawn one stays with
-  its reason. The comparison has the policy's minimums beside the number of valid quotations, the offers under each
-  line in the order they were recorded, the lines nobody offered for by name, and each quotation's totals; its header
-  prints the award sheet, and exports. Once awarded, a sentence says that its marks are those of the award. The award's
-  card says what it came to against the policy, and who won each line and why, with no price but the total; the signed
-  copy's stands beside it. No signal says that a file's scan has answered, so the record asks again while one is
-  pending.
+  and one that failed is named in the line above the record, whose retry reads again only what failed. A draft has
+  neither card, and nothing its issue dialog could not read is said there. A quotation's row says its total, headed as
+  including tax since no tax stands beside it, its last valid day, its file with the state of its scan, and its acts; a
+  withdrawn one stays with its reason. The comparison has the policy's minimums beside the number of valid quotations,
+  the offers under each line in the order they were recorded, the lines nobody offered for by name, and each quotation's
+  totals; its header prints the award sheet, and exports. Once awarded, a sentence says that its marks are those of the
+  award. The award's card says what it came to against the policy, and who won each line and why, with no price but the
+  total; the signed copy's stands beside it. No signal says that a file's scan has answered, so the record asks again
+  while one is pending. The suppliers' terms and notes, 2,000 characters at most, keep a readable width in the
+  comparison, which scrolls sideways for them. A withdrawal or a replacement that takes its own button away leaves the
+  focus on the supplier's name (added in review, 2026-12-23).
 - **Money on these screens** is written in Latin digits for every reader, by the owner's recorded decision
   (`apps/web/src/shared/lib/format.ts:334-384`); quantities, counts and dates follow the digits the reader chose
   (stated in P3.W2, 2026-12-23).
@@ -1140,7 +1147,8 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   bounds the offered one, far below the contract's own bound. A stale save merges field by field: what the reader
   changed stays and the rest is the other save's. A recording whose answer was lost may have been stored, and the words
   say so. When the act goes while the form is open, bidding closed or the quotation withdrawn, what is typed stays and
-  the save says why it cannot be made.
+  the save says why it cannot be made, in the open beside the button: the alert is at the head of a long form, and a
+  disabled button's tooltip shows on no phone (added in review, 2026-12-23).
 - **Award dialog.** Per line, every unexpired offer with the lowest marked, and beside each its quotation's adjustment
   and notes. An offer that is not valid is listed with its reason and cannot be chosen. The lowest is chosen by default
   when exactly one can be; when two tie, none is, and the user picks. The justification field opens for any choice but a
@@ -1154,6 +1162,12 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   and the words, says on the line that an offer moved, and lets go only a choice that can no longer be awarded. An
   award whose answer was lost reads the RFQ again. A refusal of the award or of a file's replacement can come without
   the RFQ's version having moved, a policy saved or a file blocked meanwhile, so both read the record again after one.
+  *Added in review* (2026-12-23). A line whose one valid offer is gone goes without an award and says so, for nothing is
+  left there to choose. The reason for a shortfall is asked by a refusal only over the choices and the figures it was
+  made on; after that the figures alone ask, so none is typed that is not true. A refusal answered by what was read
+  again still says that nothing was recorded. When the record then shows an award in the reader's own name, or anybody's
+  after a press the server never confirmed, the dialog closes and says whose it is, in the colour of information, never
+  as an act refused.
 - **The signed copy** (P3.W2, 2026-12-23) is one card on an awarded record: filed, filed again whatever its scan says,
   or taken off, which asks no reason and deletes the file, where a purchase request keeps its own.
 - **One viewer of a stored file** for the module, `components/ModuleFileViewer.tsx`: the purchase request's files and
@@ -1291,15 +1305,17 @@ for being the actor (the owner's rule of 2026-11-29, design §16.12 N2).
   they may act in every branch (§9.3). *Rejected:* counting them, which the platform's read cannot ask for without a
   change to its other callers.
 - **An RFQ's notice opens under the top bar's choice.** Whoever holds a key at organization scope, or over several
-  branches, may have one branch chosen there, and an RFQ of another branch is then a 404: the page says that it could
-  not be found and nothing of the top bar. A purchase request's notice has had the same gap since P2.W1. No access
-  changes: when the record is a 404 and a branch is chosen, both records should say that it may belong to another
-  branch, and to choose «الشركة كلها» (or «كل فروعي») / "The whole company" (or "All my sites"). The sentence names
-  both, as the module's `branchOutOfReach` sentences do: the top bar offers the first to an organization-wide account
-  alone, and the second to an account of several branches, as a requester's or an issuer's may be. P3.W2, the next
-  slice to change the RFQ's record, builds it (§9.4), and adds each new key to the list in
-  `administration-i18n.spec.ts` that holds those sentences to both names: the list is written by hand, so a sentence
-  left out of it is held to nothing.
+  branches, may have one branch chosen there, and an RFQ of another branch is then a 404: the page said that it could
+  not be found and nothing of the top bar. A purchase request's notice had the same gap since P2.W1. No access changes:
+  when the record is a 404 and a branch is chosen, both records say that it may belong to another branch, and to choose
+  «الشركة كلها» (or «كل فروعي») / "The whole company" (or "All my sites"). The sentence names both, as the module's
+  `branchOutOfReach` sentences do: the top bar offers the first to an organization-wide account alone, and the second to
+  an account of several branches, as a requester's or an issuer's may be. P3.W2 built it (2026-12-23) as one key,
+  `administration.refusals.otherBranch`, drawn by `components/RecordErrorState.tsx`, which its quotation editor uses
+  too. The key is in the list in `administration-i18n.spec.ts` that holds those sentences to both names: the list is
+  written by hand, so a sentence left out of it is held to nothing. The two editors of drafts, the purchase request's
+  and the RFQ's, keep the plain panel: no notice opens either. Choosing in the top bar loads the page anew, so the
+  record opens with no second press.
 
 ## 12. Tests
 
@@ -1327,12 +1343,12 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-export.spec.ts` | new | P3.7 | The columns in both languages, a row per offer and none for a line without one, the mark, the escaping, the formula guard, both again where a semicolon or a tab splits, a typed size left as text, in Latin and in Arabic digits, two-decimal amounts with a negative one still a number and the largest whole, a `HEAD` request, one audit row, whole, left part-way or broken |
 | `rfq-notices.spec.ts`, `rfq-sweeps.spec.ts` | new | P3.8 | Each notice's template, audience, one variable and record; the close's sent only with an offer left to award, on the Cairo day and with its file not deleted, to who may open the RFQ, and swallowed when anything of it fails; the sweep's not swallowed. The day an RFQ is due, to the millisecond, in winter and in summer; one key whatever day a run is; an RFQ that moved on before its send; the pages by `_id`; one failure passed over and the run failed; nothing written (added while building, 2026-12-23) |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
-| `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
+| `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request; an expired offer said before an award and after a cancel |
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
 | `rfqs-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `rfq-editor-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx`; `rfq-action-dialogs.spec.tsx`, `rfq-citations.spec.tsx`, `sourcing-lines-dialog.spec.tsx`, `supplier-picker.spec.tsx` (web) | new | P3.W1 | Each page and component, by key, status and answer (added while building, 2026-12-22) |
 | `refusals.spec.ts`, `home-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `purchase-request-detail-screen.spec.tsx`, `purchase-request-view.spec.ts` (web) | changed | P3.W1 | Each detail of an RFQ's refusals and its place; the tile; the register's link to the queue; the cancel's RFQ numbers whole, and links for whoever may open one (added while building, 2026-12-22). `home-screen.spec.tsx` again in P3.W3: the policy's tile, after the RFQs' |
 | `quotations-card.spec.tsx`, `module-file-viewer.spec.tsx`, `rfq-comparison.spec.tsx`, `award-dialog.spec.tsx`, `rfq-signed-copy.spec.tsx`; `quotation-editor-screen.spec.tsx`; `api/rfqs-queries.spec.ts` (web) | new | P3.W2 | Each card, dialog and page of the slice, drawn, pressed and drawn again: by key, status and answer, with a moved version, a lost answer, a failed re-read and what is typed meanwhile; and how long a read waits before it asks again about a file's scan (this list named none of them; added while building, 2026-12-23) |
-| `rfq-view.spec.ts`, `rfq-detail-screen.spec.tsx`, `rfq-action-dialogs.spec.tsx`, `refusals.spec.ts`, `administration-keys.spec.ts`, `administration-realtime.spec.ts`, `administration-i18n.spec.ts`; `purchase-request-detail-screen.spec.tsx`, `supplier-detail-screen.spec.tsx` (web) | changed | P3.W2 | The three acts drawn, the comparison's rules and the award's body; the record's new cards, its alert over three reads and its retry; what the policy asks, in the issue and close dialogs; each detail of the quotation's, the award's and the files' refusals and its place; the keys and what re-reads them; the words. The last two read the shared viewer's source where they read each file's own (added while building, 2026-12-23) |
+| `rfq-view.spec.ts`, `rfq-detail-screen.spec.tsx`, `rfq-action-dialogs.spec.tsx`, `refusals.spec.ts`, `administration-keys.spec.ts`, `administration-realtime.spec.ts`, `administration-i18n.spec.ts`; `purchase-request-detail-screen.spec.tsx`, `supplier-detail-screen.spec.tsx` (web) | changed | P3.W2 | The three acts drawn, the comparison's rules and the award's body; the record's new cards, its alert over three reads and its retry; what the policy asks, in the issue and close dialogs; each detail of the quotation's, the award's and the files' refusals and its place; the keys and what re-reads them; the words. The last two read the shared viewer's source where they read each file's own (added while building, 2026-12-23). A record not found, with a branch chosen in the top bar and with none (added in review, 2026-12-23) |
 | `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The response time on Cairo's clock; what a save sends; what each press changes; a stale save's merge, whichever side added, changed or took off, and by how many it passes the most an RFQ takes; a refusal's place. The signed adjustment from each direction; the difference shown and never filled in |
 | `procurement-policy-form.spec.ts`; `quotation-bands-card.spec.tsx`, `signatories-card.spec.tsx`; `procurement-policy-screen.spec.tsx` (web) | new | P3.W3 | Each wrong limit and minimum where the contract finds it; a newer policy taken or not over what is typed; only what changed of the signatories sent. Each card pressed as it is drawn: the marks, ten bands, a stale save before and after its re-read, a save cut short, one whose answer was lost, what is typed while either is out. One read for both cards, refused, failed, or failed under an open page (added while building, 2026-12-23) |
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
@@ -1526,6 +1542,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `components/ModuleFileViewer.tsx`; `PurchaseRequestAttachments.tsx`, `SupplierDocuments.tsx` | new; changed | P3.W2 | the module's one viewer of a stored file (§9.4), and the two that had their own (added while building, 2026-12-23) |
 | `lib/purchase-request-view.ts`, `pages/PurchaseRequestDetailPage.tsx` | changed | P3.W2 | a person's name as the directory reads it, moved so that the RFQ's record and its quotations' card share it (added while building, 2026-12-23) |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx` | changed | P3.W2 | the RFQ's cards and dialogs (§9.4); on both, the line that a record not found under one branch's top bar needs (§11; added in P3.8's review, 2026-12-23) |
+| `components/RecordErrorState.tsx`; `screen-fixtures.tsx` | new; changed | P3.W2 | that line, for both records and the quotation's editor · a branch chosen in the top bar (added in review, 2026-12-23) |
 | `pages/ProcurementPolicyPage.tsx`, `components/SignatoriesCard.tsx`, `api/procurement-policy-api.ts` | new | P3.W3 | the policy, and the signatories' card |
 | `components/QuotationBandsCard.tsx`, `lib/procurement-policy-form.ts`, `api/procurement-policy-queries.ts` | new | P3.W3; the RFQs' key in the last, P3.W2 | the bands' card, split from the page; the two forms' rules; the read and the two saves (added while building, 2026-12-23) |
 | `routes.tsx`, `pages/AdministrationHomePage.tsx`, `pages/PurchaseRequestsPage.tsx` | changed | P3.W1 to P3.W3 | routes, tiles, the link to the queue |

@@ -19281,6 +19281,8 @@ const en: Record<string, string> = {
     'The warehouse still holds stock, so it cannot be retired.',
   'administration.refusals.deactivation.openDocument':
     'A document not yet ended names this warehouse, so it cannot be retired.',
+  'administration.refusals.otherBranch':
+    'It may belong to a branch other than the one chosen in the top bar — choose “The whole company” (or “All my sites”) there.',
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
@@ -19825,7 +19827,7 @@ const en: Record<string, string> = {
   'administration.rfqs.quotations.fields.deliveryTerms': 'Delivery terms',
   'administration.rfqs.quotations.fields.notes': 'Quotation notes',
   'administration.rfqs.quotations.fields.notesHint': 'Say what the adjustment is.',
-  'administration.rfqs.quotations.fields.total': 'Total',
+  'administration.rfqs.quotations.fields.total': 'Total including tax',
   'administration.rfqs.quotations.fields.withdrawnAt': 'Withdrawn on',
   'administration.rfqs.quotations.fields.withdrawnBy': 'Withdrawn by',
   'administration.rfqs.quotations.fields.withdrawReason': 'Reason for withdrawal',
@@ -19868,7 +19870,7 @@ const en: Record<string, string> = {
   'administration.rfqs.quotations.lines.notOffered': 'Not offered',
   'administration.rfqs.quotations.lines.offeredCount': 'Lines offered: {{offered}} of {{asked}}',
   'administration.rfqs.quotations.lines.box': 'Line {{n}} — {{label}}',
-  'administration.rfqs.quotations.errors.qty': 'A whole number from 1 to {{max}}.',
+  'administration.rfqs.quotations.errors.qty': 'A whole number from {{min}} to {{max}}.',
   'administration.rfqs.quotations.errors.leadTime': 'A whole number of days from 0 to 365.',
   'administration.rfqs.quotations.errors.amount': 'This amount is above the largest one allowed.',
   'administration.rfqs.quotations.errors.noLine':
@@ -19992,6 +19994,14 @@ const en: Record<string, string> = {
     'This line’s offers changed after this window was opened — check your choice.',
   'administration.rfqs.dialogs.award.pickLost':
     'The offer you chose can no longer be awarded — choose another, or leave the line without an award.',
+  'administration.rfqs.dialogs.award.pickLostAlone':
+    'The offer you chose can no longer be awarded and no other offer is valid, so this line is not awarded.',
+  'administration.rfqs.dialogs.award.notRecorded':
+    'The award was not recorded: the offers changed after this window was opened. Check your choices, then try again.',
+  'administration.rfqs.dialogs.award.landed':
+    'This award is recorded in your name — check it on this page.',
+  'administration.rfqs.dialogs.award.overtaken':
+    'The server did not confirm your award. The one on this page was recorded by another user.',
   'administration.rfqs.dialogs.award.stale':
     'The offers changed after this window was opened — it now shows them as they are, with your choices kept. Check them, then try again.',
   'administration.rfqs.dialogs.award.staleUnread':
@@ -39329,6 +39339,8 @@ const ar: Record<string, string> = {
   'administration.refusals.deactivation.holdsStock': 'ما زال في المخزن رصيد، فلا يمكن إيقافه.',
   'administration.refusals.deactivation.openDocument':
     'يشير إلى هذا المخزن مستند لم يُغلق بعد، فلا يمكن إيقافه.',
+  'administration.refusals.otherBranch':
+    'قد يكون تابعًا لفرع غير المختار في الشريط العلوي — اختر هناك «الشركة كلها» (أو «كل فروعي»).',
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
@@ -39857,7 +39869,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.quotations.fields.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.quotations.fields.notes': 'ملاحظات العرض',
   'administration.rfqs.quotations.fields.notesHint': 'اذكر سبب الخصم أو الإضافة.',
-  'administration.rfqs.quotations.fields.total': 'الإجمالي',
+  'administration.rfqs.quotations.fields.total': 'الإجمالي شامل الضريبة',
   'administration.rfqs.quotations.fields.withdrawnAt': 'تاريخ السحب',
   'administration.rfqs.quotations.fields.withdrawnBy': 'سحبه',
   'administration.rfqs.quotations.fields.withdrawReason': 'سبب السحب',
@@ -39899,7 +39911,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.quotations.lines.notOffered': 'غير معروض',
   'administration.rfqs.quotations.lines.offeredCount': 'البنود المعروضة: {{offered}} من {{asked}}',
   'administration.rfqs.quotations.lines.box': 'البند {{n}} — {{label}}',
-  'administration.rfqs.quotations.errors.qty': 'عدد صحيح من 1 إلى {{max}}.',
+  'administration.rfqs.quotations.errors.qty': 'عدد صحيح من {{min}} إلى {{max}}.',
   'administration.rfqs.quotations.errors.leadTime': 'عدد صحيح من الأيام، من 0 إلى 365.',
   'administration.rfqs.quotations.errors.amount': 'هذا المبلغ أكبر من الحد الأقصى المسموح به.',
   'administration.rfqs.quotations.errors.noLine': 'أدخل الكمية والسعر لبند واحد على الأقل.',
@@ -40017,6 +40029,14 @@ const ar: Record<string, string> = {
     'تغيّرت عروض هذا البند بعد فتح النافذة — راجع اختيارك.',
   'administration.rfqs.dialogs.award.pickLost':
     'العرض الذي اخترته لم يعد متاحًا للترسية — اختر غيره، أو اترك البند دون ترسية.',
+  'administration.rfqs.dialogs.award.pickLostAlone':
+    'العرض الذي اخترته لم يعد متاحًا للترسية، ولا يوجد عرض صالح غيره، فيبقى هذا البند دون ترسية.',
+  'administration.rfqs.dialogs.award.notRecorded':
+    'لم تُسجَّل الترسية، فقد تغيّرت العروض بعد فتح النافذة — راجع اختياراتك ثم أعد المحاولة.',
+  'administration.rfqs.dialogs.award.landed':
+    'هذه الترسية مسجَّلة باسمك — راجعها في هذه الصفحة.',
+  'administration.rfqs.dialogs.award.overtaken':
+    'لم يؤكد الخادم ترسيتك، والترسية المعروضة في هذه الصفحة سجّلها مستخدم آخر.',
   'administration.rfqs.dialogs.award.stale':
     'تغيّرت العروض بعد فتح النافذة — تعرض النافذة الآن وضعها الحالي مع الإبقاء على اختياراتك. راجعها ثم أعد المحاولة.',
   'administration.rfqs.dialogs.award.staleUnread':

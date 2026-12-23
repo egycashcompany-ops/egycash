@@ -361,7 +361,9 @@ its entry here in the same PR.
     changed.
   - The award sheet prints from the close of bidding, on the department's letterhead, with three
     signature blocks. Its signed copy, «محضر الترسية الموقّع», is filed on the record, replaced or
-    taken off. Every price on the screens and the sheet is before tax and says so.
+    taken off. Until an award it says which offers have expired, beside the lowest it marks.
+  - Unit prices, line totals, their sum and a quotation's discount or addition are before tax and say
+    so. A quotation's own total includes its tax.
   - The comparison's file is taken by a button that only a holder of `administrationRfq.export` sees:
     among the ready-made roles, the internal auditor's alone.
   - Rollback (RK-30): revert the change. It adds no key, collection or migration. Quotations, awards and

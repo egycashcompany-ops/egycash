@@ -28,7 +28,7 @@ import {
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
+import { ApiError, getActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
 import { PLURAL_FORMS, pluralKey } from '../../../shared/lib/plural';
@@ -157,6 +157,13 @@ export const maybeStored = (error: unknown): boolean =>
 /** Whether the server refused a record's read, as against a read that failed. */
 export const readRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+/**
+ * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
+ * the server answers for a record outside it as for one that does not exist.
+ */
+export const mayBeOfAnotherBranch = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404 && getActiveBranch() !== null;
 
 /**
  * The form a stale save rebases on: the record as it now is, with what the reader changed since the

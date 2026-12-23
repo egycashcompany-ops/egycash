@@ -261,7 +261,7 @@ describe('the card', () => {
   it('says what is filed, and draws each act on it by the one the server lists', () => {
     record({ awardSignedCopy: signedCopy() });
     const html = drawn();
-    expect(html).toContain('<span dir="ltr" class="min-w-0 truncate" title="award-signed.pdf">');
+    expect(html).toContain('<span dir="auto" class="min-w-0 truncate" title="award-signed.pdf">');
     expect(html).toContain(ar(`${FILES}.size.kb`, { size: '500' }));
     expect(html).toContain(formatDate('2026-12-13T09:00:00.000Z', 'ar'));
     expect(html).not.toContain(ar(`${P}.none`));
@@ -387,10 +387,22 @@ describe('the filing', () => {
     expect(press(`${P}.add`)).not.toContain(ar('administration.suppliers.papers.wrongType'));
   });
 
-  it('gives a fresh picker to each opening and after a refused type, for it keeps a list of its own', () => {
-    expect(SOURCE).toMatch(/setFile\(null\);\s+setOpening\(\(n\) => n \+ 1\);\s+\}, \[open\]\);/u);
-    expect(SOURCE).toContain('if (wrong) setOpening((n) => n + 1);');
-    expect(SOURCE).toMatch(/<FileUpload\s+key=\{opening\}/u);
+  it('makes its picker anew after a refused type alone, never at an opening, which has given it the focus', () => {
+    expect(SOURCE).toMatch(/<FileUpload\s+key=\{picker\}/u);
+    expect(SOURCE.match(/setPicker\(.*/gu)).toEqual(['setPicker((n) => n + 1);']);
+    expect(SOURCE).toContain('if (wrong) setPicker((n) => n + 1);');
+    // The dialog draws a picker of its own at each opening, which starts from the file held: none is, by
+    // then, since the last one goes as the dialog closes.
+    drawn();
+    press(`${P}.add`);
+    pick(PAPER);
+    press('common.cancel');
+    const states = (): unknown[] => [...(page.held.FileSignedCopyDialog ?? [])];
+    const closed = states();
+    expect(closed).not.toContain(PAPER);
+    press(`${P}.add`);
+    expect(states()).toEqual(closed);
+    expect(page.picker?.initialFiles).toEqual([]);
   });
 
   it('says a refusal in its box, and no more once the file is another', async () => {

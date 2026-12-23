@@ -106,7 +106,10 @@ export const QuotationLineFields = ({
           missing={isMissing('qty')}
           error={
             offer.offeredQty.trim() !== '' && !offeredQtyOk(offer.offeredQty, line.qty)
-              ? t(`${P}.errors.qty`, { max: formatNumber(line.qty, locale) })
+              ? t(`${P}.errors.qty`, {
+                  min: formatNumber(1, locale),
+                  max: formatNumber(line.qty, locale),
+                })
               : words.qty
           }
         >

@@ -6,10 +6,12 @@
 // date.
 //
 // «محضر ترسية عروض الأسعار» is what the award is signed on (P3.W2), from the close of bidding: each
-// line's offers side by side, then the quotations they came on, with the lowest marked. Once awarded it
-// carries what was chosen, for what reason and on what figures, and it marks the quotations that did not
-// count, from `valid` and from nothing else, with their reasons when the award stored them. Its figures
-// stand bare, since every head of theirs says that it is pounds and whether tax is in it.
+// line's offers side by side, then the quotations they came on, with the lowest marked. An expired one is
+// never the lowest, so it says that it has expired whenever the sheet is printed, or a signer would read a
+// dearer offer marked over it. Once awarded it carries what was chosen, for what reason and on what
+// figures, and it marks the quotations that did not count, from `valid` and from nothing else, with their
+// reasons when the award stored them. Its figures stand bare, since every head of theirs says that it is
+// pounds and whether tax is in it.
 //
 // One cancelled after its issue says «ملغى» with the day it ended and no reason, on either paper: the
 // request is then the notice a supplier is handed.
@@ -236,16 +238,20 @@ const cols = (keys: readonly string[]): string =>
   `<colgroup>${keys.map((key) => `<col class="${key}" />`).join('')}</colgroup>`;
 
 /**
- * «غير صالح» with its reasons, of a quotation the award did not count; null of any other. `valid` alone
- * says it: before the award it is a judgement of the moment, and a cancelled RFQ's is null. An award made
- * before its reasons were stored has the mark alone.
+ * What stands against a quotation, or null. Once awarded, «غير صالح» with its reasons, of one the award did
+ * not count: `valid` alone says it, and an award made before its reasons were stored has the mark alone.
+ * Without an award nothing has been counted yet, and what Files and the register say is of the moment:
+ * all it says is that the quotation has expired, for the lowest beside it was marked without it.
  */
-const didNotCount = (
+const standsAgainst = (
   quotation: AdministrationRfqComparisonQuotationDto | undefined,
   { awardedAt, comparison }: Pick<AdministrationRfqAwardSheetPaperDto, 'awardedAt' | 'comparison'>,
 ): string | null => {
-  if (awardedAt === null || quotation?.valid !== false) return null;
-  const reasons = invalidReasons(quotation, comparison).map((mark) => word(`${C}.marks.${mark}`));
+  if (quotation === undefined) return null;
+  const marks = invalidReasons(quotation, comparison);
+  if (awardedAt === null) return marks.includes('expired') ? word(`${C}.marks.expired`) : null;
+  if (quotation.valid !== false) return null;
+  const reasons = marks.map((mark) => word(`${C}.marks.${mark}`));
   return [word(`${C}.notValid`), ...(reasons.length === 0 ? [] : [reasons.join('، ')])].join(': ');
 };
 
@@ -275,12 +281,12 @@ const offersTable = (
       ({ quotationId }) => quotationId === offer.quotationId,
     );
     const currency = quotation?.currency ?? 'EGP';
-    const uncounted = didNotCount(quotation, paper);
+    const against = standsAgainst(quotation, paper);
     const remarks = [
       ...offerMarks(offer)
         .filter((mark) => mark === 'awarded' || mark === 'lowest' || mark === 'partial')
         .map((mark) => word(`${C}.marks.${mark}`)),
-      ...(uncounted === null ? [] : [uncounted]),
+      ...(against === null ? [] : [against]),
     ];
     return `<tr><td>${cell(offer.supplier.name.ar)}<span class="code">${ltr(offer.supplier.code)}</span></td><td class="f">${formatNumber(offer.offeredQty, 'ar')}</td><td class="f">${figure(offer.unitPrice, currency)}</td><td class="f">${figure(offer.lineTotal, currency)}</td><td class="f">${offer.leadTimeDays === null ? '—' : formatNumber(offer.leadTimeDays, 'ar')}</td><td>${remarks.map((remark) => `<div>${esc(remark)}</div>`).join('')}</td></tr>`;
   });
@@ -310,7 +316,7 @@ const quotationRows = (
   paper: AdministrationRfqAwardSheetPaperDto,
 ): string => {
   const { currency } = quotation;
-  const uncounted = didNotCount(quotation, paper);
+  const against = standsAgainst(quotation, paper);
   const said = (
     [
       [`${A}.deliveryTerms`, quotation.deliveryTerms],
@@ -320,7 +326,7 @@ const quotationRows = (
   ).flatMap(([key, value]) =>
     value === null ? [] : [`<div><b>${esc(word(key))}:</b> ${cell(value)}</div>`],
   );
-  return `<tbody><tr><td>${cell(quotation.supplier.name.ar)}<span class="code">${ltr(quotation.supplier.code)}</span>${uncounted === null ? '' : `<div>${esc(uncounted)}</div>`}</td><td>${quotation.supplierQuoteRef === null ? '—' : ltr(quotation.supplierQuoteRef)}</td><td class="d">${esc(formatYmd(quotation.validUntil, 'ar'))}</td><td class="f">${figure(quotation.linesTotal, currency)}</td><td class="f">${adjustment(quotation)}</td><td class="f">${figure(quotation.tax, currency)}</td><td class="f">${figure(quotation.total, currency)}</td></tr>${said.length === 0 ? '' : `<tr><td class="said" colspan="7">${said.join('')}</td></tr>`}</tbody>`;
+  return `<tbody><tr><td>${cell(quotation.supplier.name.ar)}<span class="code">${ltr(quotation.supplier.code)}</span>${against === null ? '' : `<div>${esc(against)}</div>`}</td><td>${quotation.supplierQuoteRef === null ? '—' : ltr(quotation.supplierQuoteRef)}</td><td class="d">${esc(formatYmd(quotation.validUntil, 'ar'))}</td><td class="f">${figure(quotation.linesTotal, currency)}</td><td class="f">${adjustment(quotation)}</td><td class="f">${figure(quotation.tax, currency)}</td><td class="f">${figure(quotation.total, currency)}</td></tr>${said.length === 0 ? '' : `<tr><td class="said" colspan="7">${said.join('')}</td></tr>`}</tbody>`;
 };
 
 const quotationsTable = (paper: AdministrationRfqAwardSheetPaperDto): string => {

@@ -10,12 +10,17 @@
 //
 // A COMPARISON READ AGAIN KEEPS THE CHOICES AND THE WORDS, by line and by quotation (`rebaseChoices`): a
 // line whose offers moved says so, and an offer that can no longer be awarded is let go and asked for
-// again. What is sent is always judged on the comparison drawn: until the choices stand on it, the
-// confirm waits.
+// again, or its line goes without an award where no other is valid. What is sent is always judged on the
+// comparison drawn: until the choices stand on it, the confirm waits.
 //
 // A REFUSAL NAMES ITS CHOICES BY THE ORDER THEY WERE SENT IN, which the dialog keeps. Each is said beside
 // the choice it is about while that is still the choice, and no more once it is answered. A reason the
-// server asks for opens its own box, though the figures here did not ask for it: they are being read again.
+// server asks for opens its own box, though the figures here did not ask for it: they are being read again,
+// and once they are, or the choices are others, the figures say it alone. A refusal answered by what was
+// read again, not by the reader, still leaves the alert that nothing was recorded.
+//
+// AN AWARD WHOSE ANSWER WAS LOST may have been recorded. Once the record shows an award, the dialog closes
+// saying whose it is, never as an act that was refused.
 import { memo, useCallback, useEffect, useState } from 'react';
 import {
   ADMINISTRATION_QUOTATION_CURRENCY,
@@ -36,6 +41,7 @@ import { Field, Textarea } from '../../../shared/ui/form';
 import { useFieldMissing, useRequiredFields } from '../../../shared/ui/required-fields';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { useAwardRfq, useRfqComparison } from '../api/rfqs-queries';
 import { REASON_MAX } from '../lib/purchase-request-form';
 import {
@@ -43,6 +49,7 @@ import {
   awardRefusalWords,
   awardRefusalsAt,
   isStaleRefusal,
+  maybeStored,
   type AwardRefusalPlace,
   type AwardRefusalWord,
 } from '../lib/refusals';
@@ -213,11 +220,12 @@ export const AwardDialog = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** The record: its id, and the acts it still lists. What is awarded is the comparison's. */
-  rfq: Pick<AdministrationRfqDetailDto, 'id' | 'availableActions'>;
+  /** The record: the acts it still lists, and who awarded it. What is awarded is the comparison's. */
+  rfq: Pick<AdministrationRfqDetailDto, 'id' | 'availableActions' | 'status' | 'awardedByUserId'>;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const readerId = useAppSelector((state) => state.auth.me?.id);
   const award = useAwardRfq();
   const {
     data: comparison,
@@ -268,9 +276,18 @@ export const AwardDialog = ({
   const totalMinor = awardedTotalOf(lines, choices);
   const band = bands === null || totalMinor === null ? undefined : bandOf(bands, totalMinor);
   const refused = awardRefusalWords(failure?.error);
+  /** The server asked for the reason, of the choices as they still are. */
+  const shortfallRefused =
+    refused.some(({ place }) => place?.shortfall === true) &&
+    lines.every(
+      ({ lineId }) =>
+        (choices[lineId] ?? null) ===
+        (failure?.sent.find((sent) => sent.lineId === lineId)?.quotationId ?? null),
+    );
+  // Its word stands over the figures it was judged on. Read again, they say it themselves.
   const askedShortfall =
     (band !== undefined && valid !== null && needsShortfall(valid, band)) ||
-    refused.some(({ place }) => place?.shortfall === true);
+    (shortfallRefused && failure?.comparison === comparison);
   const itemOf = (line: AdministrationRfqComparisonLineDto): string =>
     localized(line.itemName, locale);
   const justified = lines.flatMap((line) => {
@@ -302,7 +319,23 @@ export const AwardDialog = ({
     ],
     open,
   );
-  useClosedWhenActGone(open, failure, rfq, 'award', t(`${R}.refusals.moved`), onClose);
+  /** A press the server never confirmed, and the RFQ is awarded: it landed, or somebody else's did. */
+  const mine = rfq.awardedByUserId === readerId;
+  const landed =
+    failure !== null && rfq.status === 'awarded' && (mine || maybeStored(failure.error));
+  useClosedWhenActGone(
+    open,
+    landed ? null : failure,
+    rfq,
+    'award',
+    t(`${R}.refusals.moved`),
+    onClose,
+  );
+  useEffect(() => {
+    if (!open || !landed) return;
+    toast.info(t(`${R}.outcomes.awarded`), t(`${P}.${mine ? 'landed' : 'overtaken'}`));
+    onClose();
+  }, [open, landed]);
 
   const waits =
     comparison !== undefined &&
@@ -312,7 +345,7 @@ export const AwardDialog = ({
 
   /** Whether what a refusal says of that place is still so: the reader may have answered it since. */
   const stands = ({ line: index, part, shortfall: reason }: AwardRefusalPlace): boolean => {
-    if (reason === true) return shortfall.trim() === '';
+    if (reason === true) return askedShortfall && shortfall.trim() === '';
     const chosen = index === undefined ? undefined : failure?.sent[index];
     if (chosen === undefined) return true;
     const now = choices[chosen.lineId] ?? null;
@@ -338,18 +371,27 @@ export const AwardDialog = ({
   };
   // Every detail has been answered since: the sentence over them would say what is no longer so.
   const answered = refused.length > 0 && standing.length === 0;
+  /** The comparison read again answered one, not the reader, who still has to be told of the press. */
+  const unseen =
+    (shortfallRefused && !askedShortfall) ||
+    refused.some(({ place }) => {
+      const lineId = place?.line === undefined ? undefined : failure?.sent[place.line]?.lineId;
+      return lineId !== undefined && moved[lineId] === 'lost';
+    });
   const alert =
-    failure === null || waits || answered
+    failure === null || waits || (answered && !unseen)
       ? null
-      : alertOf(failure.error, t(unreadSince ? `${P}.staleUnread` : `${P}.stale`), (error) =>
-          awardRefusalAlert(error, locale, t, {
-            shown: (place) => !stands(place) || drawn(place),
-            itemName: (index) => {
-              const line = lines.find((one) => one.lineId === failure.sent[index]?.lineId);
-              return line === undefined ? undefined : isolatedLabel(itemOf(line));
-            },
-          }),
-        );
+      : answered
+        ? t(`${P}.notRecorded`)
+        : alertOf(failure.error, t(unreadSince ? `${P}.staleUnread` : `${P}.stale`), (error) =>
+            awardRefusalAlert(error, locale, t, {
+              shown: (place) => !stands(place) || drawn(place),
+              itemName: (index) => {
+                const line = lines.find((one) => one.lineId === failure.sent[index]?.lineId);
+                return line === undefined ? undefined : isolatedLabel(itemOf(line));
+              },
+            }),
+          );
 
   const pickOn = useCallback((lineId: string, quotationId: string | null): void => {
     setChoices((before) => ({ ...before, [lineId]: quotationId }));
@@ -379,7 +421,9 @@ export const AwardDialog = ({
   ): readonly (readonly [key: string, asks: boolean])[] => {
     const { kind } = defaultPick(line, comparison?.quotations ?? []);
     const since = moved[line.lineId];
-    if (since === 'lost') return [[`${P}.pickLost`, true]];
+    if (since === 'lost') {
+      return [[kind === 'noValid' ? `${P}.pickLostAlone` : `${P}.pickLost`, true]];
+    }
     return [
       ...(since === 'changed' ? [[`${P}.lineChanged`, true] as const] : []),
       ...(kind === 'noValid' ? [[`${P}.noValid`, false] as const] : []),

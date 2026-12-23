@@ -45,7 +45,6 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
@@ -63,6 +62,7 @@ import { printRfq } from '../api/rfqs-api';
 import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries';
 import { AwardDialog } from '../components/AwardDialog';
 import { QuotationsCard } from '../components/QuotationsCard';
+import { RecordErrorState } from '../components/RecordErrorState';
 import {
   CancelRfqDialog,
   CloseRfqBiddingDialog,
@@ -391,9 +391,12 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const issued = rfq !== undefined && rfq.issuedAt !== null;
   const quotations = useRfqQuotations(id, issued);
   const comparison = useRfqComparison(id, issued);
+  // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
+  // place in the cache: that dialog says it, never this page.
+  const listed = issued ? [quotations, comparison] : [];
   // Either refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
   useEffect(() => {
-    if (readRefused(quotations.error) || readRefused(comparison.error)) void refetch();
+    if (listed.some((read) => readRefused(read.error))) void refetch();
   }, [quotations.error, comparison.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
@@ -415,7 +418,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   if (rfq === undefined || readRefused(error)) {
     return (
       <PageContainer>
-        <ErrorState error={error} onRetry={() => void refetch()} />
+        <RecordErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }
@@ -429,7 +432,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
    */
   const behind = [
     ...(unread ? [{ refetch, isFetching }] : []),
-    ...[quotations, comparison].filter(
+    ...listed.filter(
       (read) => read.data !== undefined && read.error !== null && !readRefused(read.error),
     ),
   ];

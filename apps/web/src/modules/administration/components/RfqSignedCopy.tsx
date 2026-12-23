@@ -85,16 +85,17 @@ const FileSignedCopyDialog = ({
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   const [failure, setFailure] = useState<(RefusedPress & { file: File }) | null>(null);
-  // The picker keeps its own list: a fresh one per opening, starting from the file held here.
-  const [opening, setOpening] = useState(0);
+  // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
+  // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
+  const [picker, setPicker] = useState(0);
   useEffect(() => {
-    if (!open) return;
+    if (open) {
+      setFailure(null);
+      return;
+    }
     setWrongType(false);
-    setFailure(null);
     // A moved version sends the reader to the page and back here: the file they chose waits.
-    if (isStaleRefusal(failure?.error)) return;
-    setFile(null);
-    setOpening((n) => n + 1);
+    if (!isStaleRefusal(failure?.error)) setFile(null);
   }, [open]);
   useClosedWhenActGone(open, failure, rfq, 'signedCopy', t(`${R}.refusals.moved`), onClose);
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
@@ -109,7 +110,7 @@ const FileSignedCopyDialog = ({
     setWrongType(wrong);
     setFile(wrong ? null : picked);
     // The shared picker checks a size alone, so it is made fresh rather than list a refused file.
-    if (wrong) setOpening((n) => n + 1);
+    if (wrong) setPicker((n) => n + 1);
   };
   const required = useRequiredFields(
     [{ key: 'file', label: t(`${P}.file`), ok: file !== null }],
@@ -157,7 +158,7 @@ const FileSignedCopyDialog = ({
         }
       >
         <FileUpload
-          key={opening}
+          key={picker}
           accept={SIGNED_COPY_ACCEPT}
           maxSizeMb={ADMINISTRATION_SIGNED_PAPER_MAX_MB}
           initialFiles={file === null ? [] : [file]}
@@ -340,10 +341,10 @@ export const RfqSignedCopy = ({
             <div className="flex items-start gap-3">
               <FileIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
               <div className="min-w-0 flex-1 space-y-1">
-                {/* The name cuts itself at its own end, so its beginning, the size, the day and the
-                    chip always show. */}
+                {/* The name cuts itself at its own end, an Arabic one at its left, so its beginning, the
+                    size, the day and the chip always show. */}
                 <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
-                  <span dir="ltr" className="min-w-0 truncate" title={copy.fileName}>
+                  <span dir="auto" className="min-w-0 truncate" title={copy.fileName}>
                     {copy.fileName}
                   </span>
                 </p>

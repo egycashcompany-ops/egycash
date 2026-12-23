@@ -393,8 +393,9 @@ export type LineMoved = 'changed' | 'lost';
 /**
  * The choices made on one comparison, carried to the one read after it: each stays on its own line,
  * and an offer that can no longer be awarded is let go, never replaced. A line that had no valid offer
- * was left out by nobody's choice, so it is asked about once it has one; and a line still unanswered
- * that has none left goes without an award, as it would have opened.
+ * was left out by nobody's choice, so it is asked about once it has one; and a line without an answer
+ * that has none left, its offer let go or none chosen yet, goes without an award, as it would have
+ * opened: it has nothing to choose, and would hold every other line back.
  */
 export const rebaseChoices = (
   before: Pick<AdministrationRfqComparisonDto, 'lines' | 'quotations'>,
@@ -410,13 +411,13 @@ export const rebaseChoices = (
     const hadNone = was === undefined || defaultPick(was, before.quotations).kind === 'noValid';
     const hasNone = defaultPick(line, after.quotations).kind === 'noValid';
     if (typeof pick === 'string' && pickLost(line, after.quotations, pick)) {
-      kept[lineId] = undefined;
+      kept[lineId] = hasNone ? null : undefined;
       moved[lineId] = 'lost';
       continue;
     }
     if (offersChanged(before, after, lineId)) moved[lineId] = 'changed';
     if (pick === null && hadNone && !hasNone) kept[lineId] = undefined;
-    else if (pick === undefined && hasNone && !hadNone) kept[lineId] = null;
+    else if (pick === undefined && hasNone) kept[lineId] = null;
     else kept[lineId] = pick;
   }
   return { choices: kept, moved };

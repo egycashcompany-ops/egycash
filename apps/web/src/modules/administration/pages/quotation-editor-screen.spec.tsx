@@ -28,6 +28,7 @@ import {
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { rfqKey, rfqQuotationsKey } from '../api/administration-keys';
 import * as rfqsApi from '../api/rfqs-api';
@@ -44,7 +45,7 @@ import {
   rfqDetail,
   secondSupplier,
 } from '../rfq-fixtures';
-import { ar, renderScreen, text } from '../screen-fixtures';
+import { ar, renderScreen, text, withBranchChosen } from '../screen-fixtures';
 import { QuotationEditorPage } from './QuotationEditorPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -196,11 +197,18 @@ interface Read {
   /** The RFQ's quotations; null before any read of them answered. */
   quotations?: AdministrationQuotationDto[] | null;
   failing?: boolean;
+  /** What a failed read met. */
+  failure?: Error;
 }
 /** The page drawn for a new quotation, or for the stored one of this id. */
 const drawn = (
   quotationId: string | null,
-  { rfq = OPEN, quotations = quotationId === null ? [] : [STORED], failing = false }: Read = {},
+  {
+    rfq = OPEN,
+    quotations = quotationId === null ? [] : [STORED],
+    failing = false,
+    failure = new Error('boom'),
+  }: Read = {},
 ): string => {
   page.asked = {};
   page.boxes = [];
@@ -221,6 +229,7 @@ const drawn = (
       ...(quotations === null ? [] : [[keys[1], quotations] as const]),
     ].map(([key, value]) => [key as readonly unknown[], value] as const),
     failing: failing ? (keys as (readonly unknown[])[]) : [],
+    failure,
   });
 };
 const creating = (read: Read = {}): string => drawn(null, read);
@@ -260,6 +269,9 @@ const cardOf = (html: string, lineId: string): string =>
     ?.split('</ol>')[0] ?? '';
 const alertOf = (html: string): string | null =>
   /data-administration-refusal="" class="[^"]*"><p[^>]*>([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
+/** What stands over a Save that cannot be pressed. */
+const heldBy = (html: string): string | null =>
+  /data-quotation-held="">([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
 const differenceOf = (html: string): string =>
   text(/data-quotation-difference=""[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? '');
 const file = (name = 'offer.pdf', type_ = 'application/pdf'): File =>
@@ -392,6 +404,17 @@ describe('the page around the form', () => {
     expect(lost).toContain(ar(`${P}.editor.notFound`));
   });
 
+  it('not found while the top bar holds one branch says that it may be another branch’s, and how to look', () => {
+    const said = ar('administration.refusals.otherBranch');
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    const none = { rfq: null, quotations: null, failing: true } as const;
+    const elsewhere = withBranchChosen(() => creating({ ...none, failure: missing }));
+    expect(elsewhere).toContain(`${errorMessage(missing, 'ar')} ${said}`);
+    expect(creating({ ...none, failure: missing })).not.toContain(said);
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    expect(withBranchChosen(() => creating({ ...none, failure: forbidden }))).not.toContain(said);
+  });
+
   it('is mounted afresh for each quotation of each RFQ', () => {
     expect(SOURCE).toContain(
       "return <EditorRoute key={`${id}.${quotationId ?? ''}`} id={id} quotationId={quotationId} />;",
@@ -406,6 +429,13 @@ describe('the page around the form', () => {
     expect(alertOf(closed)).toBe(ar(`${P}.editor.closedMeanwhile`));
     expect(save()).toMatchObject({ disabled: true, title: ar(`${P}.editor.closedMeanwhile`) });
     expect(closed).toMatch(/role="alert" data-administration-refusal=""/u);
+    // The alert is a long form away from Save, whose tooltip a phone never shows: it is written there too,
+    // and what the save was waiting for goes.
+    expect(heldBy(closed)).toBe(ar(`${P}.editor.closedMeanwhile`));
+    expect(closed.indexOf('data-quotation-held')).toBeGreaterThan(
+      closed.indexOf('id="quotation-total"'),
+    );
+    expect(closed).not.toContain('data-quotation-difference');
 
     page.held = {};
     editing();
@@ -423,7 +453,10 @@ describe('the page around the form', () => {
     });
     expect(alertOf(away)).toBe(ar(`${R}.reasons.outOfReach`));
     // Offered again, as a branch in reach again: it is as it was.
-    expect(alertOf(editing())).toBeNull();
+    const again = editing();
+    expect(alertOf(again)).toBeNull();
+    expect(heldBy(again)).toBeNull();
+    expect(again).toContain('data-quotation-difference');
     expect(save()).toMatchObject({ disabled: false });
   });
 
@@ -523,7 +556,10 @@ describe('its boxes', () => {
 
   it('of a line say what is wrong with them as they are typed, and nothing before', () => {
     const card = (): string => cardOf(creating(), FIRST);
-    const qtyWords = ar(`${P}.errors.qty`, { max: formatNumber(10, 'ar') });
+    const qtyWords = ar(`${P}.errors.qty`, {
+      min: formatNumber(1, 'ar'),
+      max: formatNumber(10, 'ar'),
+    });
     const plain = card();
     for (const label of [
       ...['offeredQty', 'unitPrice', 'leadTimeDays'].map((field) => ar(`${P}.lines.${field}`)),
@@ -700,9 +736,11 @@ describe('its lines', () => {
     expect(cardOf(html, FIRST)).toContain(ar(`${R}.comparison.marks.partial`));
     expect(cardOf(html, SECOND)).toContain(ar(`${P}.lines.notOffered`));
     type(boxOf(1, 'offeredQty'), '11');
-    expect(cardOf(creating(), FIRST)).toContain(
-      ar(`${P}.errors.qty`, { max: formatNumber(10, 'ar') }),
-    );
+    expect(cardOf(creating(), FIRST)).toContain(ar(`${P}.errors.qty`, { min: '1', max: '10' }));
+    // Its bounds are one kind of digits, whichever the reader chose.
+    withReaderDigits('arab', () => {
+      expect(cardOf(creating(), FIRST)).toContain('عدد صحيح من ١ إلى ١٠.');
+    });
   });
 
   it('keep the RFQ’s order and numbers whatever the quotation offers of them', () => {

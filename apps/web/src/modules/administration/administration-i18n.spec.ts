@@ -258,6 +258,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
   it.each([
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+    { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {
       const words = translate(locale, key);

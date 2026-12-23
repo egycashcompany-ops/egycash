@@ -39,7 +39,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import {
@@ -50,6 +49,7 @@ import {
 } from '../components/PurchaseRequestActionDialogs';
 import { PurchaseRequestAttachments } from '../components/PurchaseRequestAttachments';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { RecordErrorState } from '../components/RecordErrorState';
 import { readRefused } from '../lib/refusals';
 import {
   ROUND_OUTCOME_TONE,
@@ -187,7 +187,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   if (request === undefined || readRefused(error)) {
     return (
       <PageContainer>
-        <ErrorState error={error} onRetry={() => void refetch()} />
+        <RecordErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }

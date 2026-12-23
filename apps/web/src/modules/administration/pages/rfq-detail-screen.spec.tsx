@@ -22,6 +22,7 @@ import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatBusinessDateTime, formatDate, formatMoney } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -48,7 +49,7 @@ import {
   rfqSource,
   signedCopy,
 } from '../rfq-fixtures';
-import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import { RfqDetailPage, printAndSay } from './RfqDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -122,6 +123,7 @@ vi.mock('../../../shared/lib/print-window', () => ({
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'RfqDetailPage.tsx'), 'utf8');
+const SWITCHER = readFileSync(join(HERE, '../../../platform/layout/BranchSwitcher.tsx'), 'utf8');
 
 const VIEW = 'administrationRfq.view';
 const EDIT = 'administrationRfq.edit';
@@ -243,7 +245,8 @@ describe('the RFQ’s record', () => {
     const html = render(null);
     expect(html).toContain(ar('common.retry'));
     expect(html).not.toContain('<h1');
-    expect(SOURCE).toContain('<ErrorState error={error} onRetry={() => void refetch()} />');
+    // The module's own panel since P3.W2, which adds a sentence for a branch chosen in the top bar.
+    expect(SOURCE).toContain('<RecordErrorState error={error} onRetry={() => void refetch()} />');
   });
 
   it('waits for its first read, and says nothing of a failure', () => {
@@ -304,6 +307,22 @@ describe('the RFQ’s record', () => {
       expect(html, String(status)).toContain(ar('common.retry'));
       expect(html, String(status)).not.toContain('<h1');
     }
+  });
+
+  it('not found while the top bar holds one branch says that it may be another branch’s, and how to look', () => {
+    const said = ar('administration.refusals.otherBranch');
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    const elsewhere = withBranchChosen(() => render(rfqDetail(), [VIEW], [], missing));
+    // Beside the panel's own words, not in their place, and never that it is there.
+    expect(elsewhere).toContain(`${errorMessage(missing, 'ar')} ${said}`);
+    expect(elsewhere).toContain(ar('common.retry'));
+    expect(render(rfqDetail(), [VIEW], [], missing)).not.toContain(said);
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    const refused = withBranchChosen(() => render(rfqDetail(), [VIEW], [], forbidden));
+    expect(refused).toContain(errorMessage(forbidden, 'ar'));
+    expect(refused).not.toContain(said);
+    // Choosing there reads the record again: the switcher reloads the page, wherever it stands.
+    expect(SWITCHER).toMatch(/setActiveBranch\(value\);[^]*window\.location\.reload\(\);/u);
   });
 });
 
@@ -474,8 +493,10 @@ describe('its quotations (P3.W2)', () => {
   it('refused ask for the RFQ again: its reach was lost, or it is gone', () => {
     // An effect, which no drawing here runs; their comparison's refusal says the same of the RFQ.
     expect(SOURCE).toMatch(
-      /useEffect\(\(\) => \{\s+if \(readRefused\(quotations\.error\) \|\| readRefused\(comparison\.error\)\) void refetch\(\);\s+\}, \[quotations\.error, comparison\.error\]\);/u,
+      /useEffect\(\(\) => \{\s+if \(listed\.some\(\(read\) => readRefused\(read\.error\)\)\) void refetch\(\);\s+\}, \[quotations\.error, comparison\.error\]\);/u,
     );
+    // Those the page reads: a draft reads neither, whatever its issue's dialog left in the cache.
+    expect(SOURCE).toContain('const listed = issued ? [quotations, comparison] : [];');
     const html = render(rfqDetail(), [VIEW], held, undefined, new ApiError('GONE', 'x', 404));
     expect(html).not.toContain(`data-quotation="${quotation().id}"`);
     expect(html).not.toContain('data-rfq-unread');
@@ -499,6 +520,11 @@ describe('their comparison (P3.W2)', () => {
       rfqDraft({ status: 'cancelled', cancelledAt: '2026-12-03T09:00:00.000Z' }),
     ]) {
       expect(render(rfq, [VIEW], held)).not.toContain(offers);
+      // The issue's dialog reads it into the same place, and a re-read of its own that failed is its own
+      // to say: the draft was read, and nothing of it is behind.
+      expect(render(rfq, [VIEW], held, undefined, undefined, failed)).not.toContain(
+        'data-rfq-unread',
+      );
     }
     expect(read).not.toHaveBeenCalled();
     expect(SOURCE).toContain('useRfqComparison(id, issued)');

@@ -138,6 +138,8 @@ const offerRows = (html: string): (string[] | null)[] =>
         ? null
         : [...cells.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gu)].map((cell) => text(cell[1] ?? '')),
     );
+/** A supplier's own words, in a cell as wide as they are up to a phone's line, never squeezed. */
+const OWN_WORDS = '<span dir="auto" class="block w-max max-w-80 break-words">';
 const mark = (name: string): string => ar(`${P}.marks.${name}`);
 const money = (amount: number): string => formatMoney(amount, 'EGP', 'ar');
 
@@ -246,7 +248,7 @@ describe('the offers, line by line', () => {
     const html = drawn();
     const [, first, second] = offerRows(html);
     expect(first?.[5]).toBe('ماركة بديلة');
-    expect(part(html, 'offers')).toContain('<span dir="auto">ماركة بديلة</span>');
+    expect(part(html, 'offers')).toContain(`${OWN_WORDS}ماركة بديلة</span>`);
     expect(second?.[5]).toBe('—');
     expect(html).not.toContain(ar(`${P}.notesUnread`));
   });
@@ -254,7 +256,7 @@ describe('the offers, line by line', () => {
   it('says the notes could not be read, never that there are none', () => {
     const offline = drawn(mixedComparison(), { list: null, listError: new Error('offline') });
     expect(offerRows(offline)[1]?.[5]).toBe('');
-    expect(offline).not.toMatch(/<span dir="auto"><\/span>/u);
+    expect(offline).not.toContain(`${OWN_WORDS}</span>`);
     expect(offline).toContain(ar(`${P}.notesUnread`));
     // Not read yet is neither, and what a failed re-read held is what stands.
     expect(drawn(mixedComparison(), { list: null })).not.toContain(ar(`${P}.notesUnread`));
@@ -350,6 +352,17 @@ describe('the quotations’ totals', () => {
     const heads = headings(totals);
     expect(heads[3]).toContain('قبل الضريبة');
     expect(heads[4]).toContain('قبل الضريبة');
+  });
+
+  it('gives the terms and the notes room, for the notes alone run to 2,000 characters', () => {
+    const words = { deliveryTerms: 'أ', paymentTerms: 'ب', notes: 'ج'.repeat(2000) };
+    const row = rowOf(
+      part(drawn(rfqComparison({ quotations: [comparedQuotation(words)] })), 'totals'),
+      'المورد الأول',
+    );
+    Object.values(words).forEach((said, at) =>
+      expect(row[7 + at]).toContain(`${OWN_WORDS}${said}</span>`),
+    );
   });
 
   it('says an adjustment in words and never by a sign', () => {

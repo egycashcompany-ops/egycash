@@ -23,6 +23,7 @@ import {
   type AdministrationAvailableActionDto,
   type AdministrationRfqComparisonDto,
   type AdministrationRfqComparisonLineDto,
+  type AdministrationRfqDetailDto,
 } from '@ecms/contracts';
 import { ApiError, post } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -177,6 +178,7 @@ const PENS = '6500000000000000000000d2';
 const award = vi.mocked(rfqsApi.awardRfq);
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
 const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
 const refetch = vi.fn(() => Promise.resolve());
 const onClose = vi.fn();
 
@@ -186,10 +188,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   award.mockResolvedValue(rfqDetail({ status: 'awarded' }));
   acts = [act('award', EDIT)];
+  awarded = {};
 });
 
-/** What the record lists now. */
+/** What the record lists now, and what it says of its award. */
 let acts: AdministrationAvailableActionDto[] = [];
+let awarded: Partial<AdministrationRfqDetailDto> = {};
+/** The record read again after an award: whoever recorded it, it lists the act no more. */
+const awardedBy = (awardedByUserId: string): void => {
+  acts = [];
+  awarded = { status: 'awarded', awardedByUserId };
+  reading(rfqComparison({ status: 'awarded', quotationBands: null, validQuotations: null }));
+};
 
 const reading = (
   data: AdministrationRfqComparisonDto | undefined,
@@ -208,7 +218,11 @@ const drawn = (open = true): string => {
     page.boxes = [];
     const html = renderScreen({
       element: (
-        <AwardDialog open={open} onClose={onClose} rfq={rfqDetail({ availableActions: acts })} />
+        <AwardDialog
+          open={open}
+          onClose={onClose}
+          rfq={rfqDetail({ availableActions: acts, ...awarded })}
+        />
       ),
       route: '/',
       path: '/',
@@ -760,6 +774,72 @@ describe('a refused award', () => {
     expect(award.mock.lastCall?.[1].shortfallReason).toBe('لا يوجد مورد ثالث');
   });
 
+  it('for anything else asks for no such reason of the choices that were sent', async () => {
+    const quotationBands = [{ upTo: null, minimumQuotations: 1 }];
+    opened(rfqComparison({ quotationBands }));
+    award.mockRejectedValueOnce(blocked(['selections.0.quotationId', 'supplierInactive']));
+    expect(await confirm()).toContain(said('supplierInactive'));
+    expect(shortfallBox()).toBeUndefined();
+  });
+
+  it('for that reason asks for it of the choices that were sent, and of no others', async () => {
+    const two = rfqComparison({
+      quotationBands: [{ upTo: null, minimumQuotations: 1 }],
+      lines: [
+        comparisonLine({ offers: [rfqOffer({ lowest: true })] }),
+        comparisonLine({ lineId: PENS, offers: [rfqOffer({ lowest: true })] }),
+      ],
+    });
+    opened(two);
+    award.mockRejectedValueOnce(blocked(['shortfallReason', 'required']));
+    await confirm();
+    expect(shortfallBox()).toBeDefined();
+    // One line less asks for no reason that the figures here do not ask for, and none is sent.
+    expect(alertOf(choose(PENS, null))).toBeNull();
+    expect(shortfallBox()).toBeUndefined();
+    await confirm();
+    expect(award).toHaveBeenCalledTimes(2);
+    expect(award.mock.lastCall?.[1]).toEqual({
+      version: two.version,
+      selections: [{ lineId: PAPER, quotationId: 'q-1' }],
+    });
+  });
+
+  it('for that reason asks for it no more once the figures read again do not', async () => {
+    opened(rfqComparison());
+    award.mockRejectedValueOnce(blocked(['shortfallReason', 'required']));
+    await confirm();
+    // The policy asks for fewer now, and its bands raise no version.
+    const bands = [{ upTo: null, minimumQuotations: 1 }];
+    reading(rfqComparison({ quotationBands: bands }));
+    const html = drawn();
+    expect(shortfallBox()).toBeUndefined();
+    // The press was refused all the same, and nothing here would say so.
+    expect(alertOf(html)).toBe(ar(`${P}.notRecorded`));
+    await confirm();
+    expect(award).toHaveBeenCalledTimes(2);
+    expect(award.mock.lastCall?.[1]).not.toHaveProperty('shortfallReason');
+  });
+
+  it('that names an offer the comparison read again lets go says that nothing was recorded, until another is chosen', async () => {
+    await pressed(blocked(['selections.0.quotationId', 'supplierInactive']));
+    const now = mixedComparison();
+    reading({
+      ...now,
+      quotations: now.quotations.map((one) =>
+        one.quotationId === 'q-2' ? { ...one, valid: false } : one,
+      ),
+    });
+    const html = drawn();
+    expect(chosenOn(PAPER)).toBeUndefined();
+    expect(lineOf(html, PAPER)).toContain(ar(`${P}.pickLost`));
+    expect(html).not.toContain(said('supplierInactive'));
+    expect(alertOf(html)).toBe(ar(`${P}.notRecorded`));
+    // Another line's answer is none to it.
+    expect(alertOf(choose(PENS, null))).toBe(ar(`${P}.notRecorded`));
+    expect(alertOf(choose(PAPER, 'q-1'))).toBeNull();
+  });
+
   it('with no detail of its own says the code’s sentence, a lost answer that it may have landed', async () => {
     const { noDetail, lost } = {
       noDetail: new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403),
@@ -771,15 +851,57 @@ describe('a refused award', () => {
     const html = await pressed(lost);
     expect(alertOf(html)).toBe(errorMessage(lost, 'ar'));
     expect(onClose).not.toHaveBeenCalled();
-    // The RFQ read again no longer lists the award: it did land, or somebody else's did.
+    // Cancelled meanwhile, it was no award: the act is gone, as it is after any refusal.
     acts = [];
-    reading(rfqComparison({ status: 'awarded', quotationBands: null, validQuotations: null }));
+    awarded = { status: 'cancelled' };
     drawn();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(failed).toHaveBeenCalledWith(
       ar('administration.purchaseRequests.refusals.movedTitle'),
       ar(`${R}.refusals.moved`),
     );
+  });
+
+  // An award nobody confirmed is no act that was refused: the reader is told whose award stands.
+  it.each([
+    { by: 'its own author', who: 'u-1', press: 'lost', says: 'landed' },
+    { by: 'somebody else', who: 'u-lead', press: 'lost', says: 'overtaken' },
+    { by: 'its own author, pressed twice', who: 'u-1', press: 'refused', says: 'landed' },
+    { by: 'somebody who was first', who: 'u-lead', press: 'refused', says: null },
+  ] as const)('over an RFQ awarded by $by ($press) says so and closes', async (one) => {
+    await pressed(one.press === 'lost' ? await lostAnswer() : stale);
+    awardedBy(one.who);
+    drawn();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    if (one.says === null) {
+      expect(told).not.toHaveBeenCalled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar('administration.purchaseRequests.refusals.movedTitle'),
+        ar(`${R}.refusals.moved`),
+      );
+      return;
+    }
+    expect(failed).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.outcomes.awarded`),
+      ar(`${P}.${one.says}`),
+    );
+  });
+
+  it('says nothing of an award when nothing was pressed here, its own author’s included', async () => {
+    opened();
+    awardedBy('u-1');
+    drawn();
+    expect(told).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closed before the RFQ was read again says nothing of an award it no longer shows', async () => {
+    await pressed(await lostAnswer());
+    awardedBy('u-1');
+    drawn(false);
+    expect(told).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('for a moved comparison says nothing and waits, then says that it is read again', async () => {
@@ -907,6 +1029,36 @@ describe('a comparison read again with no press', () => {
     expect(award).not.toHaveBeenCalled();
     expect(lineOf(choose(PAPER, 'q-1'), PAPER)).not.toContain(ar(`${P}.pickLost`));
   });
+
+  // The one offer of a line is withdrawn while the dialog is open: nothing is left to choose there, and
+  // the other lines are still to be awarded.
+  it.each([{ how: 'with no press' }, { how: 'after a press refused for a moved version' }])(
+    'leaves a line without an award once its one offer is gone, and awards the others — $how',
+    async ({ how }) => {
+      const lone = comparisonLine({ lineId: PENS, offers: [rfqOffer({ lowest: true })] });
+      const quotationBands = [{ upTo: null, minimumQuotations: 1 }];
+      opened(rfqComparison({ quotationBands, lines: [comparisonLine(), lone] }));
+      expect(chosenOn(PENS)).toBe('q-1');
+      const refusedFirst = how !== 'with no press';
+      if (refusedFirst) {
+        award.mockRejectedValueOnce(stale);
+        await confirm();
+      }
+      const lines = [comparisonLine(), { ...lone, offers: [] }];
+      reading(rfqComparison({ quotationBands, version: 7, lines }));
+      const html = drawn();
+      expect(lineOf(html, PENS)).toContain(ar(`${P}.pickLostAlone`));
+      expect(lineOf(html, PENS)).not.toContain(ar(`${P}.pickLost`));
+      expect(alertOf(html)).toBe(refusedFirst ? ar(`${P}.stale`) : null);
+      expect(held()).toBe(false);
+      await confirm();
+      expect(frame().required.missing).toEqual([]);
+      expect(award.mock.lastCall?.[1]).toEqual({
+        version: 7,
+        selections: [{ lineId: PAPER, quotationId: 'q-1' }],
+      });
+    },
+  );
 
   it('leaves a tie that ended to the reader, and says no more why it was open', () => {
     opened();

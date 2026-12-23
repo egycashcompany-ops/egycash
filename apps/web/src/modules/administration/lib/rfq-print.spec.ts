@@ -21,6 +21,7 @@ import {
   comparisonLine,
   mixedComparison,
   openAwardSheet,
+  rfqComparison,
   rfqOffer,
   rfqPaper,
   rfqSupplier,
@@ -312,7 +313,9 @@ describe('the award sheet as the RFQ stands', () => {
     expect(sheet(html)).toContain('<table class="lines offers"');
     expect(sheet(html)).toContain('<table class="lines quotations"');
     expect(sheet(html)).not.toContain('<table class="lines awards"');
-    for (const word of ['الترسية', 'تمت الترسية', 'غير صالح', 'سبب', 'منتهي الصلاحية']) {
+    // That one has expired is said, as its lowest was marked by it («the offers, line by line»); a file
+    // that is blocked today is not.
+    for (const word of ['الترسية', 'تمت الترسية', 'غير صالح', 'سبب', 'ملف العرض محظور']) {
       expect(says(html), word).not.toContain(word);
     }
   });
@@ -335,7 +338,8 @@ describe('the award sheet as the RFQ stands', () => {
     );
     expect(says(html)).not.toContain(ar('administration.rfqs.fields.cancelReason'));
     expect(says(html)).not.toContain('غير صالح');
-    expect(remarksOf(html, 0)).toEqual(['أقل سعر', 'أقل سعر', '']);
+    // Its offers were judged on the day it ended, the lowest among them.
+    expect(remarksOf(html, 0)).toEqual(['أقل سعر', 'أقل سعر', 'منتهي الصلاحية']);
   });
 });
 
@@ -365,7 +369,8 @@ describe('the offers, line by line', () => {
   });
 
   it('are marked in words: each of two tied lowest, a part, and once awarded the one chosen', () => {
-    expect(remarksOf(openSheet(), 0)).toEqual(['أقل سعر', 'أقل سعر', '']);
+    // The third is cheaper than both: it has expired, and says so, or the mark would read as wrong.
+    expect(remarksOf(openSheet(), 0)).toEqual(['أقل سعر', 'أقل سعر', 'منتهي الصلاحية']);
     expect(remarksOf(openSheet(), 1)).toEqual(['كمية جزئية', 'أقل سعر']);
     expect(remarksOf(award(), 0)).toEqual([
       'أقل سعر',
@@ -376,6 +381,30 @@ describe('the offers, line by line', () => {
       'تمت الترسية كمية جزئية',
       'أقل سعر غير صالح: ملف العرض محظور',
     ]);
+  });
+
+  it('say before the award that they expired, and nothing of what is of the moment', () => {
+    const html = openSheet({
+      comparison: rfqComparison({
+        lines: [
+          comparisonLine({
+            offers: [
+              rfqOffer({ fileBlocked: true, fileUnavailable: true, supplierInactive: true }),
+              rfqOffer({ quotationId: 'q-2', expired: true, fileBlocked: true }),
+            ],
+          }),
+        ],
+        quotations: ['q-1', 'q-2'].map((quotationId) =>
+          comparedQuotation({ quotationId, valid: false, deliveryTerms: null, notes: null }),
+        ),
+      }),
+    });
+    expect(remarksOf(html, 0)).toEqual(['', 'منتهي الصلاحية']);
+    expect(
+      rowsOf(tableOf(html, 'quotations'))
+        .slice(1)
+        .map((row) => row[0]),
+    ).toEqual(['المورد الأول SUP-00001', 'المورد الأول SUP-00001 منتهي الصلاحية']);
   });
 
   it('did not count by `valid` alone, with every reason stored and none guessed', () => {
@@ -420,7 +449,7 @@ describe('the quotations of the award sheet', () => {
       ['شروط الدفع: خلال ثلاثين يومًا ملاحظات: مصاريف نقل'],
       ['المورد الثالث SUP-00003', 'B-9', day, '200.00', '—', '28.00', '228.00'],
       [
-        'المورد الرابع SUP-00004',
+        'المورد الرابع SUP-00004 منتهي الصلاحية',
         'D/44',
         formatYmd('2026-12-10', 'ar'),
         '1,000.00',

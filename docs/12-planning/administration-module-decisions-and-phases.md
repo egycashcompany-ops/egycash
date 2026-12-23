@@ -5539,8 +5539,10 @@ Repository-wide findings outside this module are listed for the owner in
     its two saves read them again from here on too, by `PROCUREMENT_POLICY_SUBTREES`: whoever saves the bands sees them
     in the comparison with no signal received.
   - *Words.* Drafts under OD-67 for the owner to read on staging: «ترسية طلب العروض», «تسجيل الترسية», «دون ترسية», «عرض
-    صالح واحد», «مبررات الاختيار», «أرساه», «الحد الأدنى لعدد العروض الصالحة» and «محضر الترسية الموقّع» first. Every
-    price's heading says «قبل الضريبة», also six that the plan's wording had left without it.
+    صالح واحد», «مبررات الاختيار», «أرساه», «الحد الأدنى لعدد العروض الصالحة» and «محضر الترسية الموقّع» first. The
+    headings of a unit price, a line's total, their sum and the adjustment say «قبل الضريبة», six of them where the
+    plan's wording had left it out. A quotation's own total includes its tax: its card, which shows no tax, says
+    «الإجمالي شامل الضريبة», and in the comparison and on the sheet it stands after the tax.
   - *Corrected or stated in the re-detail:* a deleted file has no way back on the web (§4.3); what a refusal's index
     counts, and whose act each is (§4.4); what the flags mean and where a line's note is (§7.6); the sheet (§8.2); the
     record, the dialogs, the editor, the signed copy, the viewer and the digits of money (§9.4); the policy's topic
@@ -5548,8 +5550,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files outside §13.2's list,* each with its row there now: `api/administration-keys.ts`, `lib/rfq-view.ts`,
     `pages/RfqDetailPage.tsx`, `rfq-fixtures.ts` and `invalidation-registry.ts`, whose rows named other slices;
     `QuotationLineFields.tsx` and `ReplaceQuotationFileDialog.tsx`, split from the listed components; the viewer with
-    the two components it serves; and `lib/purchase-request-view.ts` with the purchase request's page, for one function
-    that would have had a third copy. `errors.ts` is on the list and did not change.
+    the two components it serves; from the review, `components/RecordErrorState.tsx` and `screen-fixtures.tsx`; and
+    `lib/purchase-request-view.ts` with the purchase request's page, for one function that would have had a third copy.
+    `errors.ts` is on the list and did not change.
   - *Looked at in Chromium,* on invented data behind a mocked API: each card, dialog and page in Arabic and in English,
     at 1280 by 720, 390 and 360 pixels, in the dark theme and with Arabic-Indic digits chosen; a hundred lines of twenty
     suppliers; a quotation changed and an RFQ ended under an open award; the keyboard alone; and the sheet before, after
@@ -5574,19 +5577,46 @@ Repository-wide findings outside this module are listed for the owner in
     quotations, offered beside no other refusal. One was a fault: the replacement of a file said twice, in its alert and
     at its box, that the file could not be read; the box alone says it now. About a hundred still pass, and change
     nothing a reader meets: a check for the type's sake, two values that are empty together, an icon.
+  - *After the review* (2026-12-23). Thirteen faults, each fixed.
+    In the award: a line whose one valid offer was withdrawn under the open dialog asked for an answer and had none to
+    give, so nothing could be awarded; it goes without an award, and says so. The reason for a shortfall, once the
+    server had asked for it, stayed required whatever was chosen or read after, so a false one could be printed for
+    signature; the refusal asks for it only over the choices and the figures it was made on. A refusal that the re-read
+    had answered left the dialog silent; it says that nothing was recorded. An award that landed and whose answer was
+    lost told its own author, in red, that the act was no longer available; the dialog says whose award the record
+    shows.
+    On the pages: the line for a record not found under one branch's top bar, owed until now, is on both records and on
+    the quotation's editor, by `components/RecordErrorState.tsx`. A draft said that it could not be read again when only
+    its issue dialog's comparison had failed. The editor's Save turned grey with its reason a form away, at the top; it
+    is written beside it too. An offered quantity past its bounds was refused in two kinds of digits at once.
+    On the sheet, a cheaper offer that had expired stood unexplained under a dearer «أقل سعر» until the award; it says
+    so on every sheet.
+    In focus and layout: the two dialogs that take a file made their picker anew as they opened, and the focus they had
+    given it fell to the page; the file goes as the dialog closes now. A withdrawal left the focus nowhere; it goes to
+    the supplier's name. Long terms and notes were squeezed into columns that made a row taller than the screen. And a
+    long Arabic file name was cut at its beginning.
+    The words said here and in the CHANGELOG of tax on every price are corrected above. All of it was looked at again in
+    Chromium, in Arabic and in English, at 1280 and at 390 pixels wide, with the focus followed by keyboard through the
+    two dialogs and after a withdrawal. The script took out each condition, statement and attribute the review changed,
+    154 in all, and 23 more changes were made by hand to words, digits and order: three passed unseen and have a case
+    now, and four that still pass change nothing a reader meets.
+    Not changed: the editors of a purchase request and of an RFQ's draft keep the plain sentence when theirs is not
+    found, for no notice opens them; and an award answered by a server's own error, rather than by none, is not read
+    again at once, as no write of the module is, but at the next signal or the reader's return.
   - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
     eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
     `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
     acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic and its
-    saves read two subtrees. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim
-    list of `formal-arabic.spec.ts` did not move.
-  - *Owed before this slice merges:* the line that a record not found under one branch's top bar needs (§9.4, §11 and
-    §13.2 of the re-detail), which P3.8's review gave to this slice once its screens were built.
+    saves read two subtrees. In the review the unawarded and the cancelled sheet gained the expired offer's mark, which
+    their pins had held to nothing, and an act gone after a lost answer is an RFQ that was cancelled, no longer an
+    award. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
+    `formal-arabic.spec.ts` did not move.
   - *Left for others, as found:* the purchase request's and the supplier's viewers call a blocked file one still being
     scanned; no editor of the app warns before it is left; a disabled button's reason is a tooltip, which a phone and a
-    keyboard do not show; the focus is lost when a button is disabled while it waits; the supplier's note on a line is
-    not in the exported file; and the foot, or the signatures, can still stand alone on the last page of the RFQ's
-    request and of the papers other modules print on the same frame.
+    keyboard do not show (the quotation's editor says its Save's in the open since the review); the focus is lost when a
+    button is disabled while it waits; the supplier's note on a line is not in the exported file; and the foot, or the
+    signatures, can still stand alone on the last page of the RFQ's request and of the papers other modules print on the
+    same frame.
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.

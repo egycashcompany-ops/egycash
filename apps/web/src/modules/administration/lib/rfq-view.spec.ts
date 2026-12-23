@@ -447,4 +447,17 @@ describe('the award (P3.W2)', () => {
     // And one still unanswered goes without an award once nobody is left to choose.
     expect(again(none, undefined).choices).toEqual({ [LINE]: null });
   });
+
+  it('lets a line go without an award once its one offer is gone, whichever read says so', () => {
+    const lone = rfqComparison({
+      lines: [comparisonLine({ offers: [rfqOffer({ lowest: true })] })],
+    });
+    const gone = rfqComparison({ lines: [comparisonLine({ offers: [] })] });
+    // Nothing is left to choose, so an unanswered line would hold back every other.
+    expect(rebaseChoices(lone, gone, { [LINE]: 'q-1' })).toEqual({
+      choices: { [LINE]: null },
+      moved: { [LINE]: 'lost' },
+    });
+    expect(rebaseChoices(gone, gone, { [LINE]: undefined }).choices).toEqual({ [LINE]: null });
+  });
 });

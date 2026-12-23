@@ -1,5 +1,6 @@
 // One session document = one device's rotation family (ADR-006). Refresh tokens are
-// stored HASHED; used hashes are kept (bounded) so replay of a rotated token proves theft.
+// stored HASHED; used hashes are kept (bounded) so a replay of one proves theft. The last of them
+// is the exception: it stays good until the current one is exchanged (`refresh-rotation.ts`).
 import { Schema, model, type Types } from 'mongoose';
 import { SESSION_METHODS, type SessionMethod } from '@ecms/contracts';
 
@@ -9,12 +10,19 @@ export interface SessionDoc {
   family: string;
   currentTokenHash: string;
   usedTokenHashes: string[];
+  /** When the current token was issued. Absent on sessions from before the field. */
+  rotatedAt?: Date;
   device: { userAgent: string | null; ip: string | null };
   createdAt: Date;
   lastUsedAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
   revokedReason: string | null;
+  /**
+   * When a replay was reported on a session something else had already closed; one report is enough
+   * (`closeForReuse`). A session closed FOR reuse was reported as it closed, and has no date here.
+   */
+  reuseReportedAt?: Date;
   /** How the session was opened (ADR-035). Absent on sessions from before the field: a password. */
   method?: SessionMethod;
   /**
@@ -33,6 +41,7 @@ const sessionSchema = new Schema<SessionDoc>(
     family: { type: String, required: true },
     currentTokenHash: { type: String, required: true },
     usedTokenHashes: { type: [String], default: [] },
+    rotatedAt: { type: Date },
     device: {
       userAgent: { type: String, default: null },
       ip: { type: String, default: null },
@@ -42,6 +51,7 @@ const sessionSchema = new Schema<SessionDoc>(
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
     revokedReason: { type: String, default: null },
+    reuseReportedAt: { type: Date },
     method: { type: String, enum: SESSION_METHODS },
     idleMinutesTold: { type: Number },
   },

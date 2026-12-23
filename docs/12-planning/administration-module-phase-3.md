@@ -2,10 +2,11 @@
 
 **Status:** BUILT, v1.0 (2026-12-23). Its twelve slices are merged, and §16 says how each exit criterion stands. The
 owner's acceptance on staging, and one exported file opened in Microsoft Excel itself, are what is left. The owner's
-answers to its seven questions (§2) and the fixes of its design review (§18) are folded in; three working defaults are
-still to be put to them (criterion 15). This is the P3 re-detail that design §18 and §21 require before a phase's first
-pull request: the plan of record re-checked against the code (a drift check) and re-detailed in a sibling file, whose
-design review "is the gate before that phase's first pull request" (design §18). Design §22 records it.
+answers to its seven questions (§2) and the fixes of its design review (§18) are folded in, and the three working
+defaults put to them at the close are kept (criterion 15). This is the P3 re-detail that design §18 and §21 require
+before a phase's first pull request: the plan of record re-checked against the code (a drift check) and re-detailed in a
+sibling file, whose design review "is the gate before that phase's first pull request" (design §18). Design §22 records
+it.
 
 The design is FROZEN v1.0, in four files: §0–§3 in [administration-module-design.md](administration-module-design.md),
 §4–§7 in [administration-module-design-flows.md](administration-module-design-flows.md), §8–§14 in
@@ -1689,8 +1690,8 @@ Design §18.3's row for P3, widened with thresholds:
     working default with no answer logged: that an award stores why each offer that did not count did not, which P3.6's
     review had left to them (§6.1; added in P3.7's review, 2026-12-23); that nobody is reminded in the place of an
     issuer who has left or moved to other work; and that a close with no offer left to award tells nobody (both §11;
-    added in P3.8, 2026-12-23). P2's criteria 8 and 15, its closing entry and Phase 1's criterion 9 are listed there as
-    owed or as met.
+    added in P3.8, 2026-12-23). They kept all three as built on 2026-12-23 («اعمل مقترحاتك وكمل», design §16.12). P2's
+    criteria 8 and 15, its closing entry and Phase 1's criterion 9 are listed there as owed or as met.
 
 **As they stand** (2026-12-23, on the tree P3.W2 leaves). 1 to 8, 10 to 12 and 14 are met, by the specs §12 names; 7, 11
 and 12, and a clause of 2, were reworded to what is built, each where it says so. 9 is met but for one clause:

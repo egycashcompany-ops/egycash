@@ -202,6 +202,11 @@ const type = (state: Sitting, name: string, value: string): void => {
   if (disabled === true) throw new Error(`«${name}» is closed`);
   (onChange as (event: unknown) => void)({ target: { value } });
 };
+/** Draws the card, and leaves this box. */
+const leave = (state: Sitting, name: string): void => {
+  drawn(state);
+  (box(name).onBlur as () => void)();
+};
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 const saveButton = (state: Sitting): { asleep: boolean; waiting: boolean } => {
   drawn(state);
@@ -482,6 +487,35 @@ describe('the signatures someone else saved', () => {
     });
   });
 
+  it('never take the place of what is being typed, also as it passes through the old value', () => {
+    const state = open();
+    type(state, 'procurementOfficerName', 'اسم أول ');
+    readAgain(
+      state,
+      after({ procurementOfficer: { name: 'اسم جديد' }, procurementManager: { name: 'اسم آخر' } }),
+    );
+    // The space before the next word is no change yet, and only the other boxes follow.
+    expect(values(state)).toMatchObject({
+      procurementOfficerName: 'اسم أول ',
+      procurementManagerName: 'اسم آخر',
+    });
+    expect(saveButton(state).asleep).toBe(true);
+    type(state, 'procurementOfficerName', 'اسم أول معدل');
+    leave(state, 'procurementOfficerName');
+    expect(values(state).procurementOfficerName).toBe('اسم أول معدل');
+    expect(saveButton(state).asleep).toBe(false);
+  });
+
+  it('show in the box being typed in once it is left, with nothing typed after all', () => {
+    const state = open();
+    type(state, 'procurementOfficerName', 'اسم أول ');
+    readAgain(state, after({ procurementOfficer: { name: 'اسم جديد' } }));
+    expect(values(state).procurementOfficerName).toBe('اسم أول ');
+    leave(state, 'procurementOfficerName');
+    expect(values(state).procurementOfficerName).toBe('اسم جديد');
+    expect(saveButton(state).asleep).toBe(true);
+  });
+
   it('are what the typing after them is judged against: the old value typed back is a change', async () => {
     const state = open();
     readAgain(state, after({ procurementOfficer: { name: 'اسم جديد' } }));
@@ -745,6 +779,7 @@ describe('a save that failed', () => {
       await save(state);
       if (readFirst) readAgain(state, SIGNATORIES);
       type(state, 'affairsManagerName', '');
+      leave(state, 'affairsManagerName');
       readAgain(state, after({ affairsManager: { name: 'اسم جديد' } }));
       expect(values(state).affairsManagerName).toBe('اسم جديد');
       expect(saveButton(state).asleep).toBe(true);

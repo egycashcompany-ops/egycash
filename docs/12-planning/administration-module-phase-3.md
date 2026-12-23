@@ -1124,12 +1124,18 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   what the last press met stays on the page. Bands refused because that earlier save had moved the version are sent
   again over it in the same press, unless they are the same bands. Where the policy could not be read for that, the
   page says once it is read that the earlier save was stored and the last one was not, and the next Save sends it (the
-  rules on the last press and on any later read: P3.W3's recheck, 2026-12-23).
+  rules on the last press and on any later read: P3.W3's recheck, 2026-12-23). A failed save's read that answers after
+  Save was pressed again tells nothing: the later press has its own.
+  *Accepted:* a save that is stored only after its own failure was answered and the policy read again, as when a
+  gateway gives up on it first, is taken for someone else's at the next Save. Nothing is lost and the reader's bands
+  stay; only the words are wrong (P3.W3's last read, 2026-12-23).
   *The signatories* have no version: what someone else saved shows in every box the reader has not typed in, and is
   never sent back. What a read answers is shown as it is, also to whoever saved something else; one that came while a
-  save was out is passed over, since it may be from before it, and the read after the save's answer tells. The card
-  says that a blank name prints a line for the pen, and that an RFQ already issued keeps its titles and names, on its
-  award sheet too.
+  save was out is passed over, since it may be from before it, and the read after the save's answer tells. The box being
+  typed in keeps its text, as the bands do: a name typed on passes through the one stored. It takes what someone else
+  saved once it is left, if nothing was typed in it after all (P3.W3's last read, 2026-12-23). The card says that a
+  blank name prints a line for the pen, and that an RFQ already issued keeps its titles and names, on its award sheet
+  too.
   *The key held at one branch* opens the page, whose guard asks for the key alone; the API refuses the read, and the
   page says so under its title.
 

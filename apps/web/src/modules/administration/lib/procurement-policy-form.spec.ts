@@ -26,6 +26,7 @@ import {
   holdSignatories,
   isOwnSave,
   landedSignatories,
+  leftSignatories,
   leftBands,
   limitBefore,
   limitProblem,
@@ -670,6 +671,50 @@ describe('the signatures read again', () => {
   });
 });
 
+describe('a signature being typed', () => {
+  const NAME = 'procurementOfficerName';
+  const typed = (held: HeldSignatories, text: string): HeldSignatories =>
+    withSignatoryText(held, NAME, text);
+  const theirs = signatories('procurementOfficer', { name: 'ج' });
+
+  it('is nothing to leave before its first key, and once it is left', () => {
+    const held = opening();
+    expect(leftSignatories(held)).toBe(held);
+    const left = leftSignatories(typed(held, 'اسم أول '));
+    expect(left).toMatchObject({ typing: null, form: { [NAME]: 'اسم أول ' } });
+    expect(reading(left, theirs).form[NAME]).toBe('ج');
+  });
+
+  it('is judged as if it were left: a value it only passes is nothing to save', () => {
+    const passing = reading(typed(opening(), 'اسم أول '), theirs);
+    expect(passing.form[NAME]).toBe('اسم أول ');
+    expect(signatoryChanges(passing)).toEqual([]);
+    expect(pressedSignatories(passing).form[NAME]).toBe('ج');
+    const on = typed(passing, 'اسم أول معدل');
+    expect(signatoryChanges(on)).toEqual([{ role: 'procurementOfficer', name: 'اسم أول معدل' }]);
+    expect(leftSignatories(typed(on, 'اسم أول')).form[NAME]).toBe('ج');
+  });
+
+  it('is left where the next box is typed in, as a browser that fills both does', () => {
+    const passing = reading(typed(opening(), 'اسم أول '), theirs);
+    const next = withSignatoryText(passing, 'affairsManagerName', 'ب');
+    expect(next.form[NAME]).toBe('ج');
+    expect(next.typing).toEqual({ box: 'affairsManagerName', over: '' });
+  });
+
+  it.each([
+    ['landed', (pressed: HeldSignatories) => landedSignatories(typed(pressed, 'اسم أول'), pressed)],
+    [
+      'failed and was found stored',
+      (pressed: HeldSignatories) => reading(typed(pressed, 'اسم أول'), theirs),
+    ],
+  ])('back to the old value while a save is out is still to save once that %s', (_how, settle) => {
+    const held = leftSignatories(settle(pressedSignatories(typed(opening(), 'ج'))));
+    expect(held.form[NAME]).toBe('اسم أول');
+    expect(signatoryChanges(held)).toEqual([{ role: 'procurementOfficer', name: 'اسم أول' }]);
+  });
+});
+
 describe('the signatures once a Save was pressed', () => {
   const pressed = pressedSignatories(writing(opening(), { affairsManagerName: ' اسم ثالث ' }));
   const landed = landedSignatories(pressed, pressed);
@@ -774,7 +819,7 @@ describe('the signatures once a Save was pressed', () => {
     expect(landed.round).toBe(1);
     expect(reading(landed, after).round).toBe(1);
     const typed = withSignatoryText(opening(), 'affairsManagerName', 'ب');
-    expect(typed).toEqual(writing(opening(), { affairsManagerName: 'ب' }));
+    expect(leftSignatories(typed)).toEqual(writing(opening(), { affairsManagerName: 'ب' }));
     expect(withSignatoryText(typed, 'affairsManagerName', 'ب ج').round).toBe(0);
     expect(withSignatoryText(typed, 'affairsManagerName', ' ').round).toBe(1);
     expect(withSignatoryText(opening(), 'affairsManagerName', ' ').round).toBe(0);

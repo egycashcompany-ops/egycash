@@ -1120,6 +1120,28 @@ describe('a save whose answer was lost', async () => {
     expect(saveButton(state).asleep).toBe(false);
   });
 
+  it('leaves what is typed after a second press alone when its own re-read answers late', async () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    update.mockRejectedValueOnce(LOST);
+    const first = waiting(read);
+    await save(state);
+    type(state, upTo(1), '7000');
+    const second = waiting(update);
+    await save(state);
+    type(state, upTo(1), '5000');
+    leave(state, upTo(1));
+    // The server had stored the second press already, which has not been answered yet.
+    const stored = policy(2, [band(7000, 1), band(50_000, 2), band(null, 3)]);
+    first.answer(stored);
+    await settled();
+    expect(values(state)[0]).toBe('5000');
+    second.answer(stored);
+    await settled();
+    expect(values(state)[0]).toBe('5000');
+    expect(saveButton(state).asleep).toBe(false);
+  });
+
   it('is someone else’s to tell of where they saved over it', async () => {
     const state = await lost(null);
     const theirs = policy(3, [band(8000, 1), band(null, 4)]);

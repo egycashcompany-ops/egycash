@@ -28,6 +28,8 @@
 //     so what is stored and what each save sent, until a read tells how it went, are held apart.
 //   • EVERY READ IS TAKEN AS IT IS, once, except one that came while a save was out: it may be from
 //     before that save, and another always follows the save's answer.
+//   • NOR HERE IN THE MIDDLE OF A WORD: a name typed on passes through the one stored. So the box being
+//     typed in keeps its text, and takes a newer value once it is left with nothing typed after all.
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_SIGNATORY_ROLES,
@@ -313,6 +315,11 @@ export interface HeldSignatories {
   /** What the boxes held at each press since: a save that failed may have stored any of it. */
   sent: readonly SignatoryForm[];
   form: SignatoryForm;
+  /**
+   * The box being typed in, from its first key until it is left or Save is pressed, and what was
+   * stored under it by then: left holding just that, nothing was typed in it.
+   */
+  typing: { box: keyof SignatoryForm; over: string } | null;
   /** Raised each time the form starts clean, which takes a refused press's marks away. */
   round: number;
   /** How many saves that failed a read then found stored, each to be said once. */
@@ -339,7 +346,7 @@ export const holdSignatories = (
   readAt: number,
 ): HeldSignatories => {
   const read = signatoryFormFrom(signatories);
-  return { readAt, opened: read, sent: [], form: read, round: 0, found: 0 };
+  return { readAt, opened: read, sent: [], form: read, typing: null, round: 0, found: 0 };
 };
 
 const everyBox = (form: SignatoryForm): (keyof SignatoryForm)[] =>
@@ -351,11 +358,21 @@ const mapBoxes = (
 ): SignatoryForm =>
   everyBox(form).reduce((next, box) => ({ ...next, [box]: change(form[box], box) }), form);
 
+/** The signatures once no box is being typed in: one that holds what was stored takes what now is. */
+export const leftSignatories = (held: HeldSignatories): HeldSignatories => {
+  const { typing, opened, form } = held;
+  if (typing === null) return held;
+  const { box, over } = typing;
+  const follows = opened[box] !== over && form[box].trim() === over;
+  return { ...held, typing: null, form: follows ? { ...form, [box]: opened[box] } : form };
+};
+
 /**
  * The signatures as they were just read, under what the reader typed. A box nobody typed in takes
  * what was read, and one the reader typed in keeps theirs. A box typed back to the value from before
  * is one nobody typed in, unless what was read is what the reader's own save sent: then the value
  * typed back is still to save. A space typed around a value is no change, and stays: more may follow.
+ * The box being typed in is told the same way, but only once it is left.
  *
  * A copy read while a save is out is passed over. So the values from before a save that landed are
  * never drawn over it, and the same values read AFTER it are what is in force: someone put them back,
@@ -369,12 +386,14 @@ export const readSignatories = (
 ): HeldSignatories => {
   if (readAt === held.readAt) return held;
   if (saving) return { ...held, readAt };
-  const { opened, sent } = held;
+  const { opened, sent, typing } = held;
   const read = signatoryFormFrom(signatories);
+  const ownSave = (box: keyof SignatoryForm): boolean => sent.some((was) => was[box] === read[box]);
   const follows = (box: keyof SignatoryForm): boolean =>
+    box !== typing?.box &&
     held.form[box].trim() === opened[box] &&
     read[box] !== opened[box] &&
-    !sent.some((was) => was[box] === read[box]);
+    !ownSave(box);
   // The last save failed, and what is new is all it sent: it was stored whole all the same.
   const last = sent.at(-1);
   const stored =
@@ -386,6 +405,7 @@ export const readSignatories = (
     opened: read,
     sent: [],
     form: mapBoxes(held.form, (typed, box) => (follows(box) ? read[box] : typed)),
+    typing: typing !== null && ownSave(typing.box) ? { ...typing, over: read[typing.box] } : typing,
     round: held.round + (stored ? 1 : 0),
     found: held.found + (stored ? 1 : 0),
   };
@@ -393,8 +413,9 @@ export const readSignatories = (
 
 /** The boxes as a Save sends them, and what is typed after it is judged against. */
 export const pressedSignatories = (held: HeldSignatories): HeldSignatories => {
-  const form = mapBoxes(held.form, (value) => value.trim());
-  return { ...held, sent: [...held.sent, form], form };
+  const left = leftSignatories(held);
+  const form = mapBoxes(left.form, (value) => value.trim());
+  return { ...left, sent: [...held.sent, form], form };
 };
 
 /**
@@ -409,6 +430,7 @@ export const landedSignatories = (
   ...held,
   opened: pressed.form,
   sent: [],
+  typing: held.typing && { ...held.typing, over: pressed.form[held.typing.box] },
   round: held.round + 1,
 });
 
@@ -416,15 +438,12 @@ export const landedSignatories = (
  * What a Save sends: each role with something changed, and of it only what changed. A box is judged
  * against what is stored and against what a save that failed may have stored, so a value typed back
  * after one is sent. What is stored was trimmed as it was saved, so only the typing is trimmed here.
+ * The box being typed in is judged as if it were left, so Save sleeps over a value it only passes.
  */
-export const signatoryChanges = ({
-  opened,
-  sent,
-  form,
-}: Pick<
-  HeldSignatories,
-  'opened' | 'sent' | 'form'
->): UpdateAdministrationSignatories['signatories'] => {
+export const signatoryChanges = (
+  held: HeldSignatories,
+): UpdateAdministrationSignatories['signatories'] => {
+  const { opened, sent, form } = leftSignatories(held);
   const changed = (box: keyof SignatoryForm): string | undefined => {
     const typed = form[box].trim();
     return [opened, ...sent].every((was) => was[box] === typed) ? undefined : typed;
@@ -445,7 +464,9 @@ export const withSignatoryText = (
   box: keyof SignatoryForm,
   typed: string,
 ): HeldSignatories => {
-  const next = { ...held, form: { ...held.form, [box]: typed } };
+  const from = held.typing?.box === box ? held : leftSignatories(held);
+  const typing = from.typing ?? { box, over: from.opened[box] };
+  const next = { ...from, typing, form: { ...from.form, [box]: typed } };
   const cleaned = signatoryChanges(held).length > 0 && signatoryChanges(next).length === 0;
   return cleaned ? { ...next, round: held.round + 1 } : next;
 };

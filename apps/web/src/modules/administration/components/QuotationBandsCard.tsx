@@ -215,7 +215,12 @@ export const QuotationBandsCard = ({
       setFailure(refused);
       setHeld(failedBands);
       const fresh = await reread().catch(() => null);
-      if (fresh !== null) setHeld((current) => settledBands(current, fresh));
+      // Save was pressed again meanwhile: this read may be from before that press, whose own will tell.
+      if (fresh !== null) {
+        setHeld((current) =>
+          current.pressed === pressed.pressed ? settledBands(current, fresh) : current,
+        );
+      }
     }
   };
 

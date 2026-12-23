@@ -4,7 +4,8 @@
 //
 // A NAME MAY BE BLANK: the paper then prints a line for the pen, and it is how a name is taken off. A
 // title may not. Only what changed is sent, so a page opened before someone else's save does not
-// write the old values back; what they saved shows in every box the reader has not typed in.
+// write the old values back; what they saved shows in every box the reader has not typed in, and in the
+// one being typed in once it is left, if nothing was typed in it after all.
 //
 // A SAVE CUT SHORT HAS STORED SOME OF THEM: the six are saved one by one, whatever the refusal says.
 // So the policy is read again after any failure, and what was stored stops counting as a change. The
@@ -31,6 +32,7 @@ import {
   SIGNATORY_TEXT_MAX,
   holdSignatories,
   landedSignatories,
+  leftSignatories,
   pressedSignatories,
   readSignatories,
   signatoryChanges,
@@ -107,6 +109,7 @@ export const SignatoriesCard = ({
         const typed = e.target.value;
         setHeld((current) => withSignatoryText(current, name, typed));
       }}
+      onBlur={() => setHeld(leftSignatories)}
     />
   );
 

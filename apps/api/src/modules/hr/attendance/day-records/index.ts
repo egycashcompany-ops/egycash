@@ -40,4 +40,5 @@ export {
   scanDayWindow,
   scanWindowFor,
 } from './scan-pairing';
+export { scanReaderFor, type ScanReader } from './scan-reader';
 export { patternFrom, type DefaultPatternSettings } from './default-pattern';

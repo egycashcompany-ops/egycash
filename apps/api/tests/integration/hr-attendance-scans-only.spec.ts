@@ -397,6 +397,141 @@ describe('a night, with nobody having said it is one', () => {
   });
 });
 
+describe('a correction is its own day’s, and its neighbours keep their scans', () => {
+  const [A, B, C] = [addDays(DAY, -2), addDays(DAY, -1), DAY] as [Date, Date, Date];
+  /** HR's direct edit: the same `apply` an approved request reaches, in one call. */
+  const correct = async (who: EmployeeDto, date: Date, from: Date, to: Date): Promise<void> => {
+    await post('/hr/attendance/regularizations', {
+      employeeId: who.id,
+      workDate: dateOnlyIso(date),
+      proposedInAt: from.toISOString(),
+      proposedOutAt: to.toISOString(),
+      reason: 'نسي البصمة',
+    });
+  };
+  /** What a date says on the sheet, which reads the scans, and on the record, which was written. */
+  const reads = async (who: EmployeeDto, date: Date): Promise<Record<string, unknown>[]> => {
+    const row = await sheetRow(who, date);
+    const stored = await storedDay(who, date);
+    return [{ ...row.day, status: row.status }, { ...stored }];
+  };
+  /** 20:00 to 08:00, on both. */
+  const night = (date: Date): unknown[] => {
+    const whole = {
+      status: 'present',
+      firstInAt: cairoInstant(date, '20:00').toISOString(),
+      lastOutAt: cairoInstant(addDays(date, 1), '08:00').toISOString(),
+      workedMinutes: 720,
+    };
+    return [expect.objectContaining(whole), expect.objectContaining(whole)];
+  };
+
+  it('three nights, the middle one with no check-out: correcting it leaves the other two as they were', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: A, time: '20:00', direction: 'in' },
+      { on: B, time: '08:00', direction: 'out' },
+      { on: B, time: '20:00', direction: 'in' },
+      { on: C, time: '20:00', direction: 'in' },
+      { on: addDays(C, 1), time: '08:00', direction: 'out' },
+    );
+    await recompute(who, A, C);
+    expect(await reads(who, A)).toEqual(night(A));
+    expect((await sheetRow(who, B)).status).toBe('checkedIn');
+    expect(await reads(who, C)).toEqual(night(C));
+
+    await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
+    for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+    await recompute(who, A, C);
+    for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+  });
+
+  it('a night left on Check-in: the morning’s press goes with it, and that date is derived again', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: B, time: '20:00', direction: 'in' },
+      { on: C, time: '08:05', direction: 'in' },
+    );
+    await recompute(who, B, C);
+    expect((await sheetRow(who, C)).status).toBe('checkedIn');
+
+    await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
+    expect(await reads(who, B)).toEqual(night(B));
+    expect((await sheetRow(who, C)).status).toBe('noRecord');
+    expect((await storedDay(who, C))?.status).toBe('noRecord');
+  });
+
+  it('but a next date payroll froze stays as it was paid', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: B, time: '20:00', direction: 'in' },
+      { on: C, time: '08:05', direction: 'in' },
+    );
+    await recompute(who, B, C);
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(who.id), workDate: C },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
+    expect(await reads(who, B)).toEqual(night(B));
+    expect((await storedDay(who, C))?.status).toBe('checkedIn');
+  });
+
+  it('corrected twice: the second is what the day says, and the neighbours still stand', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: A, time: '20:00', direction: 'in' },
+      { on: B, time: '08:00', direction: 'out' },
+      { on: C, time: '20:00', direction: 'in' },
+      { on: addDays(C, 1), time: '08:00', direction: 'out' },
+    );
+    await recompute(who, A, C);
+    await correct(who, B, cairoInstant(B, '18:00'), cairoInstant(C, '01:00'));
+    await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
+    for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+  });
+
+  it('with working times in force, on a night shift, the same', async () => {
+    const shift = await post<ShiftDto>('/hr/attendance/shifts', {
+      code: 'NIGHT-SCAN',
+      name: { ar: 'ليلي', en: 'Night' },
+      startTime: '20:00',
+      endTime: '08:00',
+      crossesMidnight: true,
+      breakMinutes: 0,
+      graceInMinutes: 0,
+      graceOutMinutes: 0,
+    });
+    const who = await employee({ shift: false });
+    await post('/hr/attendance/assignments', {
+      employeeId: who.id,
+      shiftId: shift.id,
+      fromDate: '2024-01-02',
+    });
+    await workingTimes(true);
+    try {
+      await scan(
+        who,
+        { on: A, time: '20:00', direction: 'in' },
+        { on: B, time: '08:00', direction: 'out' },
+        { on: B, time: '20:00', direction: 'in' },
+        { on: C, time: '20:00', direction: 'in' },
+        { on: addDays(C, 1), time: '08:00', direction: 'out' },
+      );
+      await recompute(who, A, C);
+      await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
+      await recompute(who, A, C);
+      for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+    } finally {
+      await workingTimes(false);
+    }
+  });
+});
+
 describe('rows written while working times were in force', () => {
   /** In at 11:00 with the shift enforced: a stored «متأخر» two hours long. */
   const lateBefore = async (): Promise<EmployeeDto> => {

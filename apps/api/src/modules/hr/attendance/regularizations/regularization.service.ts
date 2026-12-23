@@ -4,11 +4,13 @@
 //
 // Applying an approval is the ADR-027 move, never a row edit: the proposal becomes two punches
 // sourced `regularization` (AT-D2 / D12.3 — an approved correction no longer borrows the word
-// «manual»), every previously-active punch attributed to the day is superseded by the new in-punch,
-// and the day is recomputed. On a FROZEN day the evidence is still recorded and the request is
-// stamped `postFreeze` — but the row is not recomputed and not touched. The correction reaches pay
-// only as a forward payroll adjustment somebody records by hand for a later month (P-HR-04), never
-// as a restatement; no code reads the stamp and no code makes that hop automatically.
+// «manual») and written for the work date, every previously-active punch attributed to the day is
+// superseded by the new in-punch (`correctionEffect`), and the day is recomputed, with any
+// neighbouring day the correction took a scan from. On a FROZEN day the evidence is still recorded
+// and the request is stamped `postFreeze` — but the row is not recomputed and not touched. The
+// correction reaches pay only as a forward payroll adjustment somebody records by hand for a later
+// month (P-HR-04), never as a restatement; no code reads the stamp and no code makes that hop
+// automatically.
 import { Types, type HydratedDocument } from 'mongoose';
 import {
   ErrorCodes,
@@ -30,10 +32,10 @@ import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
-import { dateOnlyIso, toDateOnly } from '../../shared/business-date';
+import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { AttendancePunchModel } from '../punches';
-import { AttendanceDayModel, dayRecordService } from '../day-records';
+import { AttendancePunchModel, punchRepository } from '../punches';
+import { AttendanceDayModel, dayRecordService, scanReaderFor } from '../day-records';
 import {
   AttendanceRegularizationModel,
   byClientRequestId,
@@ -42,6 +44,7 @@ import {
 } from './regularization.model';
 import { regularizationRepository } from './regularization.repository';
 import { decisionProblem, nextStatus, stepOf } from './regularization-rules';
+import { CORRECTION_NEIGHBOURS, correctionEffect } from './correction-scans';
 
 const entityRef = (id: string) => ({
   moduleId: 'hr',
@@ -348,7 +351,7 @@ class RegularizationService {
 
     let postFreeze = false;
     if (target === 'approved') {
-      postFreeze = await this.apply(ctx, updated);
+      postFreeze = await this.apply(ctx, updated, subject);
       if (postFreeze) {
         await AttendanceRegularizationModel.updateOne(
           { _id: updated._id },
@@ -415,19 +418,42 @@ class RegularizationService {
    * Apply an approved proposal, the ADR-027 way. Returns true when the day was frozen — evidence
    * recorded, row untouched, correction flows forward.
    */
-  private async apply(ctx: AuthContext, doc: AttendanceRegularizationDoc): Promise<boolean> {
+  private async apply(
+    ctx: AuthContext,
+    doc: AttendanceRegularizationDoc,
+    subject: EmployeeDoc,
+  ): Promise<boolean> {
     const by = new Types.ObjectId(ctx.userId);
-    // The proposal declares the day's punch truth: everything previously active in a generous
-    // window around the proposed span is superseded by the new in-punch.
-    const windowFrom = new Date(doc.proposedInAt.getTime() - 12 * 60 * 60 * 1000);
-    const windowTo = new Date(doc.proposedOutAt.getTime() + 12 * 60 * 60 * 1000);
-    const previous = await AttendancePunchModel.find({
-      employeeId: doc.employeeId,
-      at: { $gte: windowFrom, $lte: windowTo },
-      supersededBy: null,
-    })
-      .select({ _id: 1 })
-      .exec();
+    // The proposal declares the day's punch truth: the scans that are this day's, as the engine
+    // reads them, are superseded by the new in-punch. The night before and the night after end and
+    // begin hours away and keep theirs.
+    const { window, read } = await scanReaderFor(subject, [
+      doc.workDate,
+      ...CORRECTION_NEIGHBOURS.map((offset) => addDays(doc.workDate, offset)),
+    ]);
+    const active = await punchRepository.listForWindow(doc.employeeId, window.from, window.to);
+    const scans = active.map((p) => ({
+      id: p._id as Types.ObjectId | null,
+      at: p.at,
+      direction: p.direction,
+      source: p.source,
+      branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
+      workDate: p.workDate ?? null,
+    }));
+    const declared = (at: Date, direction: 'in' | 'out'): (typeof scans)[number] => ({
+      id: null,
+      at,
+      direction,
+      source: 'regularization',
+      branchIdAtPunch: null,
+      workDate: doc.workDate,
+    });
+    const { replaced, changed } = correctionEffect(
+      doc.workDate,
+      scans,
+      [declared(doc.proposedInAt, 'in'), declared(doc.proposedOutAt, 'out')],
+      read,
+    );
 
     const note = `regularization ${String(doc._id)}`;
     const [inPunch] = await AttendancePunchModel.create([
@@ -441,6 +467,7 @@ class RegularizationService {
         importBatchId: null,
         note,
         recordedBy: by,
+        workDate: doc.workDate,
         createdBy: by,
         updatedBy: by,
       },
@@ -456,16 +483,19 @@ class RegularizationService {
         importBatchId: null,
         note,
         recordedBy: by,
+        workDate: doc.workDate,
         createdBy: by,
         updatedBy: by,
       },
     ]);
-    if (previous.length > 0 && inPunch !== undefined) {
+    if (replaced.length > 0 && inPunch !== undefined) {
       await AttendancePunchModel.updateMany(
-        { _id: { $in: previous.map((p) => p._id) }, supersededBy: null },
+        { _id: { $in: replaced.map((p) => p.id) }, supersededBy: null },
         { $set: { supersededBy: inPunch._id } },
       ).exec();
     }
+    // A date that read one of those scans says something else now. `computeDay` refuses a frozen one.
+    for (const date of changed) await dayRecordService.computeDay(String(doc.employeeId), date);
 
     const day = await AttendanceDayModel.findOne({
       employeeId: doc.employeeId,

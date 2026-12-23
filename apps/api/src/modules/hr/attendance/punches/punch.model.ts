@@ -43,8 +43,9 @@ export interface AttendancePunchDoc extends BaseDocFields {
   note: string | null;
   recordedBy: Types.ObjectId | null;
   /**
-   * D13 — phone punches only. The D3 work date (UTC-midnight date-only) the punch was written for:
-   * a night shift's check-out belongs to the day it started. The key of the one-a-day rule.
+   * D13 — phone punches, and an approved correction's. The D3 work date (UTC-midnight date-only) the
+   * punch was written for: a night shift's check-out belongs to the day it started. On the phone's
+   * it is the key of the one-a-day rule. Corrections approved before 23 December 2026 have none.
    */
   workDate?: Date | null;
   /** D13 — the attendance area the phone punch was accepted inside. */

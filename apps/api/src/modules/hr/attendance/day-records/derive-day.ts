@@ -99,8 +99,9 @@ export interface EnginePunch {
   /** The machine serial, carried only so the scan log can name the device. Not used in arithmetic. */
   deviceId?: string | null;
   /**
-   * D13 — the work date (UTC-midnight date-only) a PHONE punch was written for, null or absent on
-   * every other source. A phone punch is attributed to that date and no other (`attributePunches`).
+   * D13 — the work date (UTC-midnight date-only) a PHONE punch or an approved CORRECTION was written
+   * for, null or absent on every other source and on corrections older than the field. Such a punch
+   * is attributed to that date and no other (`namesItsDate`).
    */
   workDate?: Date | null;
 }
@@ -276,6 +277,10 @@ const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
 const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
 
+/** A punch written FOR a work date — on the phone, or by an approved correction — is that date's. */
+export const namesItsDate = (p: EnginePunch): boolean =>
+  (p.source === 'mobile' || p.source === 'regularization') && p.workDate != null;
+
 /**
  * WHICH DAY A DIRECTIONAL SCAN BELONGS TO, when the days' windows overlap — which they do for a
  * night shift and above all for a 24-hour one (security), where day D's window reaches far into
@@ -286,7 +291,7 @@ const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
  *
  * A PHONE PUNCH NAMES ITS DAY (D13). It is written for a work date — the same date its one-a-day
  * slot is taken on — and it belongs to that date alone, whatever the windows say: it can never
- * count on, or close, the night before or the day after.
+ * count on, or close, the night before or the day after. So does an approved correction.
  */
 export const attributePunches = <P extends EnginePunch>(
   workDate: Date,
@@ -295,7 +300,7 @@ export const attributePunches = <P extends EnginePunch>(
 ): P[] => {
   const day = dateOnlyText(workDate);
   const pinned = (p: P): boolean | null =>
-    p.source === 'mobile' && p.workDate != null ? dateOnlyText(p.workDate) === day : null;
+    namesItsDate(p) ? dateOnlyText(p.workDate as Date) === day : null;
   if (shift === null) return punches.filter((p) => pinned(p) ?? true);
   const { start, end } = shiftWindow(workDate, shift);
   return punches.filter((p) => {

@@ -673,6 +673,17 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **HR: approving an attendance correction no longer deletes the nights beside it** (the owner,
+  2026-12-23: «صلّح طلبات التصحيح»). An approval cancelled every scan within twelve hours of the
+  corrected times, so correcting one night of somebody on 20:00–08:00 took the check-out of the night
+  before and the check-in of the night after. It now replaces the corrected day's own scans only, for
+  an employee's request and for HR's direct edit
+  ([attendance design §7](docs/12-planning/attendance-module-design.md)).
+  - A night left on «حضور» in the morning is put right on both dates: the press that showed as a
+    check-in on the next one goes with the night.
+  - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
+    correction.
+
 - **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
   one marked it paused and left it firing, because the call that takes it off its schedule named it
   wrongly and removed nothing. A task paused before this release stops at the worker's next start;

@@ -45,6 +45,8 @@ describe('navigation hubs', () => {
       'attendance.manageWorkingHours',
       // «مسؤولو المواقف» — beside «ساعات العمل», on its own key.
       'attendance.manageStatusOfficers',
+      // «البديل في الإجازات» — on the key that sets the leave types.
+      'leave.manageTypes',
     ]);
     expect(hubPermissions('/applicants')).toEqual([]);
     expect(hubPermissions('/hr-settings/announcements')).toEqual([]);

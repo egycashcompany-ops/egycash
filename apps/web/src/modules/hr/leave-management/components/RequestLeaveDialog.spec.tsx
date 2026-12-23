@@ -1,8 +1,9 @@
 // The request dialog offers the supporting document only for a type that needs one (sick leave's
 // medical certificate): the file picker with the leave files' types and size, and a hint that the
-// request is not approved without it. Nothing can be pressed (no DOM), so the chosen type is seeded
-// through `useState`. Every type here is invented.
-import { type LeaveTypeDto } from '@ecms/contracts';
+// request is not approved without it. «البديل» is offered only where the preflight lists colleagues to
+// choose from. Nothing can be pressed (no DOM), so the chosen type is seeded through `useState`.
+// Every type and every name here is invented.
+import { type LeaveEligibilityDto, type LeaveTypeDto } from '@ecms/contracts';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type * as ReactModule from 'react';
@@ -58,21 +59,26 @@ const TYPES = [
   }),
 ];
 
+/** What the preflight answers: nothing until a case says so. */
+const preflight = vi.hoisted(() => ({
+  data: undefined as LeaveEligibilityDto | undefined,
+  isLoading: false,
+}));
 const mutation = { mutate: () => undefined, isPending: false, isError: false, error: null };
 vi.mock('../api/leave-queries', () => ({
   useLeaveTypes: () => ({ data: TYPES }),
-  useLeaveEligibility: () => ({ data: undefined }),
+  useLeaveEligibility: () => preflight,
   useSubmitLeaveRequest: () => mutation,
   useAttachToLeaveRequest: () => mutation,
 }));
 
-const render = (typeId: string): string => {
+const render = (typeId: string, onBehalf = false): string => {
   seed.typeId = typeId;
   const store = configureStore({ reducer: { locale: localeSlice.reducer } });
   return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={new QueryClient()}>
-        <RequestLeaveDialog open onClose={() => undefined} employeeId="e-1" />
+        <RequestLeaveDialog open onClose={() => undefined} employeeId="e-1" onBehalf={onBehalf} />
       </QueryClientProvider>
     </Provider>,
   );
@@ -82,6 +88,44 @@ const ar = (key: string): string => translate('ar', key);
 
 beforeEach(() => {
   seed.typeId = null;
+  preflight.data = undefined;
+});
+
+describe('RequestLeaveDialog — «البديل»', () => {
+  const answered = (substitute: LeaveEligibilityDto['substitute']): LeaveEligibilityDto => ({
+    days: 1,
+    available: 10,
+    balanceAfter: 9,
+    violations: [],
+    substitute,
+  });
+  const samir = {
+    employeeId: 'e-2',
+    code: '0010003',
+    name: 'سمير علي',
+    jobTitle: { ar: 'محاسب', en: 'Accountant' },
+  };
+
+  it('offers the colleagues the preflight lists, by name, job and code', () => {
+    preflight.data = answered({ candidates: [samir] });
+    const html = render('t-regular');
+    expect(html).toContain(ar('leave.request.substitute'));
+    expect(html).toContain('سمير علي — محاسب (0010003)');
+    expect(html).toContain(ar('leave.request.substituteHint'));
+    expect(render('t-regular', true)).toContain(ar('leave.request.substituteOnBehalfHint'));
+  });
+
+  it('says that the manager names one when no colleague is available', () => {
+    preflight.data = answered({ candidates: [] });
+    const html = render('t-regular');
+    expect(html).toContain(ar('leave.request.noSubstitute'));
+    expect(html).not.toContain(ar('leave.request.selectSubstitute'));
+  });
+
+  it('shows nothing to somebody who is asked for none', () => {
+    preflight.data = answered(null);
+    expect(render('t-regular')).not.toContain(ar('leave.request.substitute'));
+  });
 });
 
 describe('RequestLeaveDialog — the types', () => {

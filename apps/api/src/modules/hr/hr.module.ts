@@ -176,6 +176,7 @@ import {
   registerPlacementReassignment,
 } from './recruitment/placement';
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
+import { buildLeaveSubstituteDepartmentsRouter } from './leave-management/leave-substitutes';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
 import {
   buildLeaveCalendarRouter,
@@ -2066,6 +2067,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/hiring-document-types', router: buildHiringDocumentTypesRouter() },
     { prefix: '/hr/employee-files', router: buildEmployeeFilesRouter() },
     { prefix: '/hr/leave-types', router: buildLeaveTypesRouter() },
+    { prefix: '/hr/leave-substitute-departments', router: buildLeaveSubstituteDepartmentsRouter() },
     { prefix: '/hr/leave-requests', router: buildLeaveRequestsRouter() },
     { prefix: '/hr/leave-calendar', router: buildLeaveCalendarRouter() },
     { prefix: '/hr/holidays', router: buildHolidaysRouter() },

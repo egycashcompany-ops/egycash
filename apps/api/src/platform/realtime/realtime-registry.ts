@@ -172,6 +172,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.holiday': { permission: 'workCalendar.manage' },
   'hr.leaveRequest': { permission: 'leave.view' },
   'hr.leaveType': { permission: 'leave.manageTypes' },
+  // «البديل في الإجازات»: a department's choice refreshes the settings tab.
+  'hr.leaveSubstituteDepartment': { permission: 'leave.manageTypes' },
   'hr.payItem': { permission: 'payItem.view' },
   'hr.payrollRun': { permission: 'payrollRun.view' },
   'hr.payrollAdjustment': { permission: 'payrollAdjustment.view' },

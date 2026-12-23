@@ -188,6 +188,14 @@ export const ANNUAL_LEAVE_CODE = 'ANNUAL';
 export const isRequestableLeaveType = (type: Pick<LeaveTypeDto, 'code'>): boolean =>
   type.code !== ANNUAL_LEAVE_CODE;
 
+/**
+ * The leaves whose request names a substitute, «البديل», where HR asked for one (owner, 2026-12-23:
+ * «وهو بيقدم الأعتيادى والعارضة يختار من إدارته فى فرعه مين البديل»): regular and casual leave.
+ */
+export const SUBSTITUTE_LEAVE_CODES: readonly string[] = ['REGULAR', 'CASUAL'];
+export const leaveTypeNamesSubstitute = (type: Pick<LeaveTypeDto, 'code'>): boolean =>
+  SUBSTITUTE_LEAVE_CODES.includes(type.code);
+
 // ── The leave year ──────────────────────────────────────────────────────────
 
 /**
@@ -285,6 +293,8 @@ export const CreateLeaveRequestSchema = z
     /** Last day is a half-day. */
     halfDayEnd: z.boolean().default(false),
     reason: z.string().check(utf16Max(1000)).optional(),
+    /** The colleague who covers, where HR asks for one (`LeaveEligibilityDto.substitute`). */
+    substituteEmployeeId: objectId().optional(),
   })
   .strict()
   .refine((v) => v.startDate <= v.endDate, {
@@ -320,6 +330,99 @@ export const ReturnLeaveRequestSchema = z
   .object({ actualReturnDate: z.coerce.date(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ReturnLeaveRequest = z.infer<typeof ReturnLeaveRequestSchema>;
+
+// ── The substitute, «البديل» (leave design §17) ─────────────────────────────
+
+/**
+ * Where a request's substitute stands.
+ *
+ * - `missing`: HR asks for one and none was named, because nobody was available. The manager names one.
+ * - `pending`: the employee chose, and the colleague has not answered.
+ * - `accepted` / `declined`: the colleague's answer. After a refusal the manager names another.
+ * - `assigned`: the manager named them, which needs no answer.
+ *
+ * None of them holds the leave back: an approval stands whatever the substitute said.
+ */
+export const LEAVE_SUBSTITUTE_STATES = [
+  'missing',
+  'pending',
+  'accepted',
+  'declined',
+  'assigned',
+] as const;
+export type LeaveSubstituteState = (typeof LEAVE_SUBSTITUTE_STATES)[number];
+
+/** The request's substitute. `employee*` are null only while it is `missing`. */
+export interface LeaveSubstituteDto {
+  state: LeaveSubstituteState;
+  employeeId: string | null;
+  employeeCode: string | null;
+  employeeName: string | null;
+  /** What the colleague wrote with their answer. */
+  comment: string | null;
+  answeredAt: string | null;
+}
+
+/** A colleague who may be named: same department, same branch, no leave on those days. */
+export interface LeaveSubstituteCandidateDto {
+  employeeId: string;
+  code: string;
+  name: string;
+  jobTitle: { ar: string; en: string } | null;
+}
+
+/** The colleague's own answer to being named. */
+export const AnswerLeaveSubstituteSchema = z
+  .object({ accept: z.boolean(), comment: z.string().check(utf16Max(1000)).optional() })
+  .strict();
+export type AnswerLeaveSubstitute = z.infer<typeof AnswerLeaveSubstituteSchema>;
+
+/** The manager names the substitute, or another one, while the request is pending. */
+export const AssignLeaveSubstituteSchema = z
+  .object({ employeeId: objectId(), version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type AssignLeaveSubstitute = z.infer<typeof AssignLeaveSubstituteSchema>;
+
+/** Who of a department names a substitute: nobody (the default), everybody, or the jobs chosen. */
+export const LEAVE_SUBSTITUTE_CHOOSERS = ['nobody', 'everybody', 'jobs'] as const;
+export type LeaveSubstituteChoosers = (typeof LEAVE_SUBSTITUTE_CHOOSERS)[number];
+
+export const UpdateLeaveSubstituteDepartmentSchema = z
+  .object({
+    choosers: z.enum(LEAVE_SUBSTITUTE_CHOOSERS),
+    /** The jobs that name one; given with `jobs` and only then. */
+    jobTitleIds: z.array(objectId()).max(200).default([]),
+  })
+  .strict()
+  .refine((v) => (v.choosers === 'jobs') === v.jobTitleIds.length > 0, {
+    message: 'jobTitleIds are given with choosers = jobs, and only then',
+    path: ['jobTitleIds'],
+  });
+export type UpdateLeaveSubstituteDepartment = z.infer<typeof UpdateLeaveSubstituteDepartmentSchema>;
+
+/** One company department on «البديل في الإجازات», in every branch that has it. */
+export interface LeaveSubstituteDepartmentDto {
+  departmentCatalogId: string;
+  name: { ar: string; en: string };
+  choosers: LeaveSubstituteChoosers;
+  jobTitleIds: string[];
+  /** The jobs to choose from: the department's own, the ones held in it, and the ones chosen. */
+  jobs: { id: string; name: { ar: string; en: string } }[];
+}
+export interface LeaveSubstituteDepartmentsDto {
+  rows: LeaveSubstituteDepartmentDto[];
+}
+
+/** What the reader of a request's page may do about its substitute. */
+export interface LeaveRequestViewerDto {
+  /**
+   * `substitute` opens the request only because they were named on it. They are sent who, which leave
+   * and which days, and not the reason, the files or the approvals.
+   */
+  as: 'reader' | 'substitute';
+  mayAnswerSubstitute: boolean;
+  mayAssignSubstitute: boolean;
+}
 
 export const ListLeaveRequestsQuerySchema = z
   .object({
@@ -410,6 +513,10 @@ export interface LeaveRequestDto {
   cancelReason: string | null;
   /** Null unless the request was recorded by a path of its own (`LEAVE_RECORDED_BY`). */
   recordedBy: LeaveRecordedBy | null;
+  /** Null when HR asks for no substitute on this leave. */
+  substitute: LeaveSubstituteDto | null;
+  /** On the request's own page only; null in a list and in the answer to a change. */
+  viewer: LeaveRequestViewerDto | null;
   createdBy: string;
   version: number;
   createdAt: string;
@@ -532,6 +639,11 @@ export interface LeaveEligibilityDto {
   available: number | null;
   balanceAfter: number | null;
   violations: LeaveRuleViolationDto[];
+  /**
+   * The colleagues to choose the substitute from, or null when this employee names none for this
+   * leave. An empty list is «nobody is available», and the manager names one.
+   */
+  substitute: { candidates: LeaveSubstituteCandidateDto[] } | null;
 }
 
 /** Migration §12 ③ — an employee left `onLeave` by manual actions, with no leave request. */
@@ -645,5 +757,10 @@ export const HrLeaveTemplates = {
   ReturnDue: 'hr.leave.returnDue',
   LongLeaveStarted: 'hr.leave.longLeaveStarted',
   BalanceAdjusted: 'hr.leave.balanceAdjusted',
+  SubstituteRequested: 'hr.leave.substituteRequested',
+  SubstituteAssigned: 'hr.leave.substituteAssigned',
+  SubstituteDeclined: 'hr.leave.substituteDeclined',
+  SubstituteConfirmed: 'hr.leave.substituteConfirmed',
+  SubstituteReleased: 'hr.leave.substituteReleased',
 } as const;
 export type HrLeaveTemplateKey = (typeof HrLeaveTemplates)[keyof typeof HrLeaveTemplates];

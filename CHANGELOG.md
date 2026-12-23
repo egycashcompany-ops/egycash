@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
+  مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
+  [leave design §17](docs/12-planning/leave-management-design.md)).
+  - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
+    nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
+    HR chooses. Whoever may set the leave types may change it.
+  - Whoever is chosen picks a colleague of the same department and branch in the request form. A
+    colleague with a leave on those days is not offered. With nobody free, the request goes on and the
+    manager names one.
+  - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
+    dates and the days, and neither the reason nor the files. The manager can name or change the
+    substitute until the leave is decided, and can approve it without waiting for the answer.
+  - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
+    them off the requests that name them.
 - **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
   العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
   [leave design L11–L13](docs/12-planning/leave-management-design.md)).

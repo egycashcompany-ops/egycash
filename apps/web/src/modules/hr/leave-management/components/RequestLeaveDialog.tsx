@@ -4,12 +4,15 @@
 // server-side; HR on-behalf overrides them — L8); hard violations disable submission. A type that
 // needs a document (sick leave's medical certificate) offers it here: it is attached once the
 // request is filed, and a failed upload leaves the request filed, to be completed from its page.
+// «البديل»: where HR asks this employee for a substitute (leave design §17) the preflight lists the
+// colleagues available on those days, and the form offers them once the dates are chosen.
 import { useEffect, useMemo, useState } from 'react';
 import {
   isPastPeriodLeave,
   isRequestableLeaveType,
   LEAVE_ATTACHMENT_MAX_MB,
   LEAVE_ATTACHMENT_MIMES,
+  leaveTypeNamesSubstitute,
   type LeaveTypeDto,
   type Locale,
 } from '@ecms/contracts';
@@ -28,6 +31,7 @@ import {
   useSubmitLeaveRequest,
 } from '../api/leave-queries';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
+import { candidateOptions } from '../lib/leave-substitute';
 
 /** A leave file's type as the server takes it: `accept` filters the file browser, not a drop. */
 export const leaveFileAllowed = (file: Pick<File, 'type'>): boolean =>
@@ -54,6 +58,7 @@ export const RequestLeaveDialog = ({
   const [halfDayStart, setHalfDayStart] = useState(false);
   const [halfDayEnd, setHalfDayEnd] = useState(false);
   const [reason, setReason] = useState('');
+  const [substituteId, setSubstituteId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   // The picker keeps its own list: a fresh one per type, and after a refused file, so it never
@@ -87,14 +92,26 @@ export const RequestLeaveDialog = ({
   const type: LeaveTypeDto | undefined = activeTypes.find((x) => x.id === typeId);
   const ready = typeId !== '' && start !== '' && end !== '' && start <= end;
 
-  const { data: eligibility } = useLeaveEligibility(
+  const { data: eligibility, isLoading: checking } = useLeaveEligibility(
     employeeId,
     { typeId, start, end, halfDayStart, halfDayEnd },
     open && ready,
   );
   const hard = (eligibility?.violations ?? []).filter((v) => v.severity === 'hard');
   const soft = (eligibility?.violations ?? []).filter((v) => v.severity === 'soft');
-  const blocked = !ready || hard.length > 0 || (!onBehalf && soft.length > 0);
+  const candidates = eligibility?.substitute?.candidates ?? null;
+  // A choice made for other dates holds only while that colleague is still available.
+  const substitute = candidates?.find((c) => c.employeeId === substituteId);
+  const substituteMissing =
+    !onBehalf && candidates !== null && candidates.length > 0 && substitute === undefined;
+  // Who may be named is known only once the preflight answers.
+  const checkingSubstitute = checking && type !== undefined && leaveTypeNamesSubstitute(type);
+  const blocked =
+    !ready ||
+    hard.length > 0 ||
+    (!onBehalf && soft.length > 0) ||
+    substituteMissing ||
+    checkingSubstitute;
   const supportingFile = type?.requiresAttachment === true ? file : null;
   const busy = submit.isPending || attach.isPending;
 
@@ -109,6 +126,7 @@ export const RequestLeaveDialog = ({
         halfDayStart,
         halfDayEnd,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
+        ...(substitute === undefined ? {} : { substituteEmployeeId: substitute.employeeId }),
       },
       {
         onSuccess: (filed) => {
@@ -171,6 +189,34 @@ export const RequestLeaveDialog = ({
               label={t('leave.request.halfDayEnd')}
             />
           </div>
+        )}
+        {candidates !== null && (
+          <Field
+            label={t('leave.request.substitute')}
+            required={!onBehalf && candidates.length > 0}
+            hint={
+              candidates.length === 0
+                ? undefined
+                : t(
+                    onBehalf
+                      ? 'leave.request.substituteOnBehalfHint'
+                      : 'leave.request.substituteHint',
+                  )
+            }
+          >
+            {candidates.length === 0 ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {t('leave.request.noSubstitute')}
+              </p>
+            ) : (
+              <SearchableSelect
+                value={substitute?.employeeId ?? ''}
+                onChange={setSubstituteId}
+                options={candidateOptions(candidates, locale)}
+                placeholder={t('leave.request.selectSubstitute')}
+              />
+            )}
+          </Field>
         )}
         <Field label={t('leave.request.reason')}>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />

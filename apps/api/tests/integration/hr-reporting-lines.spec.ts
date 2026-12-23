@@ -61,16 +61,24 @@ let chartReaderToken: string; // department.view only
 
 let cairo: string;
 let alex: string;
+type Job = 'manager' | 'head' | 'tech';
+type Name = 'المدير' | 'الرئيس' | 'فني ١' | 'فني ٢' | 'فني ٣';
 /** job → its box (place id) */
-const box: Record<string, string> = {};
+const box = {} as Record<Job, string>;
+const jobId = {} as Record<Job, string>;
 /** person → employee id */
-const person: Record<string, string> = {};
-const jobId: Record<string, string> = {};
+const person = {} as Record<Name, string>;
 let itEntry: string;
 let supportEntry: string;
 let networkEntry: string;
-const itRow: Record<string, Types.ObjectId> = {};
-const supportRow: Record<string, Types.ObjectId> = {};
+/** branch → its own row of the department, and of the support section */
+const itRow = new Map<string, Types.ObjectId>();
+const supportRow = new Map<string, Types.ObjectId>();
+const rowIn = (rows: ReadonlyMap<string, Types.ObjectId>, branchId: string): Types.ObjectId => {
+  const row = rows.get(branchId);
+  if (row === undefined) throw new Error(`no row in ${branchId}`);
+  return row;
+};
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -136,20 +144,20 @@ let seq = 0;
 const nextCode = (prefix: string): string => `${prefix}${String(++seq).padStart(4, '0')}`;
 
 const mkEmployee = async (
-  name: string,
-  job: string,
+  name: Name,
+  job: Job,
   branchId: string,
-  options: { section?: boolean; userId?: string; status?: string } = {},
-): Promise<string> => {
+  options: { section?: boolean; userId?: string } = {},
+): Promise<void> => {
   const code = nextCode('RL');
-  const departmentId = itRow[branchId];
-  const sectionId = options.section === false ? null : supportRow[branchId];
+  const departmentId = rowIn(itRow, branchId);
+  const sectionId = options.section === false ? null : rowIn(supportRow, branchId);
   const hiredAt = new Date('2024-01-01T00:00:00.000Z');
   const [doc] = await EmployeeModel.create([
     {
       employeeNumber: code,
       code,
-      status: options.status ?? 'active',
+      status: 'active',
       personal: {
         fullNameAr: name,
         searchName: name,
@@ -185,7 +193,6 @@ const mkEmployee = async (
     ).exec();
   }
   person[name] = id;
-  return id;
 };
 
 const line = (
@@ -193,16 +200,16 @@ const line = (
   over: { isTop?: boolean; exceptions?: object[]; basedOn?: number } = {},
 ) => ({ toPlaceId: toPlaceId ?? null, isTop: false, exceptions: [], basedOn: 0, ...over });
 
-const setLine = (job: string, body: object, token = adminToken) =>
+const setLine = (job: Job, body: object, token = adminToken) =>
   call('put', `/hr/reporting-lines/${box[job]}`, token).send(body);
-const preview = (job: string, body: object, token = adminToken) =>
+const preview = (job: Job, body: object, token = adminToken) =>
   call('post', '/hr/reporting-lines/preview', token).send({ placeId: box[job], ...body });
-const profile = async (name: string): Promise<EmployeeDto['reporting']> => {
+const profile = async (name: Name): Promise<EmployeeDto['reporting']> => {
   const res = await call('get', `/hr/employees/${person[name]}`, adminToken);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<EmployeeDto>(res).reporting;
 };
-const placeIn = (chart: OrgChartDto, job: string): OrgChartJobPlaceDto | undefined =>
+const placeIn = (chart: OrgChartDto, job: Job): OrgChartJobPlaceDto | undefined =>
   chart.jobs.flatMap((entry) => entry.places).find((place) => place.id === box[job]);
 
 beforeAll(async () => {
@@ -257,7 +264,7 @@ beforeAll(async () => {
   networkEntry = String(network);
   for (const branchId of [cairo, alex]) {
     const departmentRow = new Types.ObjectId();
-    itRow[branchId] = departmentRow;
+    itRow.set(branchId, departmentRow);
     await DepartmentModel.create({
       _id: departmentRow,
       branchId: new Types.ObjectId(branchId),
@@ -272,7 +279,7 @@ beforeAll(async () => {
       [network, { ar: 'الشبكات', en: 'Network' }],
     ] as const) {
       const _id = new Types.ObjectId();
-      if (entry === support) supportRow[branchId] = _id;
+      if (entry === support) supportRow.set(branchId, _id);
       await SectionModel.create({
         _id,
         branchId: new Types.ObjectId(branchId),
@@ -304,7 +311,7 @@ afterAll(async () => {
  */
 beforeEach(async () => {
   await Promise.all([JobPlaceModel.deleteMany({}), EmployeeModel.collection.deleteMany({})]);
-  const mkJob = async (key: string, ar: string, sectionCatalogId: string | null): Promise<void> => {
+  const mkJob = async (key: Job, ar: string, sectionCatalogId: string | null): Promise<void> => {
     const job = await jobTitleService.create(
       {
         code: nextCode('J-'),
@@ -442,7 +449,7 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
 });
 
 describe('a box and the save of its job', () => {
-  const saveJob = async (key: string, places: object[]) => {
+  const saveJob = async (key: Job, places: object[]) => {
     const job = data<JobTitleDto>(
       await call('get', `/platform/job-titles/${jobId[key]}`, adminToken),
     );
@@ -539,7 +546,7 @@ describe('the manager on a profile', () => {
     });
     await setLine('tech', line(box.head));
     // The head of the only branch that has one serves Alexandria too.
-    for (const name of ['فني ١', 'فني ٣']) {
+    for (const name of ['فني ١', 'فني ٣'] as const) {
       expect(await profile(name)).toMatchObject({
         source: 'chart',
         gap: null,

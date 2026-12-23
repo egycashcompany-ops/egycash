@@ -21,7 +21,6 @@
 // to. The titles of a page are read in one query.
 import {
   ListUsersQuerySchema,
-  type EmployeeStatus,
   type ListStatusOfficerPeopleQuery,
   type LocalizedString,
   type Paginated,

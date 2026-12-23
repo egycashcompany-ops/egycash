@@ -265,6 +265,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
   gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
@@ -303,6 +314,30 @@ its entry here in the same PR.
     for does not stay open on the server.
   - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
     22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
+
+- **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
+  `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
+  - **`@vitejs/plugin-react` 4.7.0 → 6.4.0, and `vite` 7.3.8 → 8.4.5 with it**: version 6 works with
+    Vite 8 only. Vite 8 builds with Rolldown and minifies the CSS with Lightning CSS; the web build
+    takes about a third of the time. The oldest browsers the build is made for move up: Chrome and
+    Edge 111 (were 107), Firefox 114 (was 104), Safari 16.4 (was 16.0).
+  - The new CSS minifier is stricter, and met two faults of ours. The applicant form's label rule
+    made Tailwind write selectors no browser can read, and the build stopped on them. A class quoted
+    in a spec's regular expression became a broken rule that **silently dropped the four rules after
+    it**, the right-to-left text alignment among them, with every gate green; Tailwind no longer
+    reads the specs. Chromium keeps every rule the app uses, as before.
+  - **`tsup` 8.5.1 → 9.0.0** and **`autoprefixer` 10.5.2 → 10.7.1**, which had waited for the secret
+    scan: `caniuse-lite`'s version reads as a phone number. Three allowlist entries, for its lines in
+    `package-lock.json` alone, cover it from now on; the scan's rules are as they were.
+  - **`mongodb-memory-server` 10.4.3 → 12.1.0.** Left to itself it would test on MongoDB 8.3, newer
+    than production, so the root `package.json` names the server (`config.mongodbMemoryServer`):
+    8.0.40, production's 8.0 series, where it was 7.0.24. It asks for driver 7 itself now, so the
+    override that gave it one is gone.
+  - **`semver` 6.3.1 is gone.** Two copies left with Babel, which nothing uses any more; the last is
+    6.3.2, which closes the advisory. The api's own copy was already the latest.
+  - **Pillow stays 13.0.0, the latest.** PyPI lists one advisory against it, GHSA-rr9w-vmjp-9cg9, with
+    no fixed release yet. It is in `ImageMath`, which neither the OCR service nor PaddleOCR calls.
+  - **For developers.** `npm ci`; it downloads the new test server once.
 
 - **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
   runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
@@ -868,6 +903,30 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A download given up halfway no longer leaves its file open on the server.** A signed download
+  whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
+  until the api restarted, and a process may hold only so many. The recruitment pictures were fixed
+  with the move to Node.js 24; both now go through one helper (`infrastructure/http/send-file.ts`).
+  The card of a hand-added person is closed too when its audit row cannot be written.
+
+- **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
+  «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
+  through. One in three of those who got in had been refused first, mostly over how the code was
+  written, and one visit in five gave up.
+  - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
+    machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
+    alone. The sign-in page reads it the same way.
+  - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
+  - Each cause has its own sentence. An account that is already activated is told to sign in, too
+    many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
+    read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
+  - The log says why each attempt was refused, without what was typed or whose it was.
 
 - **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
   الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone

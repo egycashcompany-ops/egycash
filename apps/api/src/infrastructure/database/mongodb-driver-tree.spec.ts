@@ -1,8 +1,8 @@
 // One MongoDB driver in the whole tree, the one mongoose uses (GHSA-qmhq-mh7j-xr7c,
-// GHSA-77w5-j825-v4qm). The test tool counts: mongodb-memory-server-core 10.x asks for
+// GHSA-77w5-j825-v4qm). The test tool counts: mongodb-memory-server-core 10.x asked for
 // `mongodb ^6.9.0`, and its own 6.x copy kept both advisories in a full `npm audit` (dev
-// included) after the API had moved to driver 7. The root `overrides` hand it mongoose's driver
-// instead; the in-memory test server it starts (MongoDB 7.0.24) is unchanged.
+// included) after the API had moved to driver 7. Since 12.x it asks for driver 7 itself, so the
+// two share one copy with no override; this fails when a release of either splits them again.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';

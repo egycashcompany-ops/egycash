@@ -1704,16 +1704,18 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
   },
   {
     // Compliance and Risks — the department «الالتزام والمخاطر» (docs/12-planning/
-    // compliance-files-design.md §11). One page so far, «الملفات». Last in the catalog and after
+    // compliance-files-design.md §11). One page so far, «الملفات». It comes after
     // System Administration: a category's order is a whole number and none is free between
     // Administrative Affairs (29) and System Administration (30); an administrator reorders tiles
     // in the Application Categories screen.
     en: 'Compliance and Risks',
     ar: 'الالتزام والمخاطر',
-    // A shield — what the department keeps the company inside of; free since Operations and Gold
-    // Vault took their own glyphs.
-    icon: 'shield',
+    // A clipboard with its tick and a warning sign — the compliance and the risk of its name, the
+    // owner's own picture. (It wore `shield`, which draws the same shield and tick as the `badge`
+    // Security Administration wore beside it.)
+    icon: 'compliance',
     sortOrder: 31,
+    iconRevision: 1,
     apps: [
       // The row is stored on the reader's key and opened by either key (`SHARED_NAVIGATION_ROWS`):
       // the responsible person holds both through the seeded role, and a person a folder is shared
@@ -1739,11 +1741,11 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     // administrator reorders tiles in the Application Categories screen.
     en: 'Security Administration',
     ar: 'إدارة الأمن',
-    // A badge — the licence the department exists to extract and keep. Not the shield: that is
-    // Compliance's, for what it keeps the company inside of. (`lock` is not in the nav icon set;
-    // `app-icon.tsx` is the list, and an unknown name silently falls back to a building.)
-    icon: 'badge',
+    // A guard in a peaked cap inside a shield — whom the department is about, the owner's own
+    // picture. (It wore `badge`, which is also the glyph of its licences row below.)
+    icon: 'guard',
     sortOrder: 32,
+    iconRevision: 1,
     apps: [
       {
         en: 'Dashboard & reports',

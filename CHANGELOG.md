@@ -129,6 +129,14 @@ its entry here in the same PR.
 
 ### Changed
 
+- **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
+  runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
+  - **It closes the last three advisories in production**, all moderate and all through `bullmq`:
+    `npm audit --omit=dev` finds none now. BullMQ and the API share one `ioredis` (5.11.1) from here.
+  - **Before the deploy**, the worker's last `scheduler armed` line must show `busy` 0 and `failed` 0
+    ([Railway deployment §4e](docs/09-guides/railway-deployment.md)). Rolling back to the release
+    before is safe.
+
 - **The recurring tasks are armed as BullMQ job schedulers** (2026-12-23), the first of the two
   deploys that take BullMQ to 6, which no longer has the API they were armed with. The package stays
   on 5 here.

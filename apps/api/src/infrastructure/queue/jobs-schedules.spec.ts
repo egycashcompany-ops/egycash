@@ -11,7 +11,7 @@ const queue = vi.hoisted(() => ({
   upsertJobScheduler: vi.fn(async (..._args: unknown[]) => undefined),
   removeJobScheduler: vi.fn(async (..._args: unknown[]) => true),
   /** What Redis holds: read whole by a boot, one at a time by whoever arms one. */
-  entries: [] as ({ key: string } | undefined)[],
+  entries: [] as { key: string }[],
   getJobSchedulers: vi.fn(),
   getJobScheduler: vi.fn(),
   getJobState: vi.fn(async (_jobId: string) => 'unknown'),
@@ -78,7 +78,7 @@ beforeEach(() => {
   queue.getJobSchedulers.mockReset().mockImplementation(async () => queue.entries);
   queue.getJobScheduler
     .mockReset()
-    .mockImplementation(async (id: string) => queue.entries.find((entry) => entry?.key === id));
+    .mockImplementation(async (id: string) => queue.entries.find((entry) => entry.key === id));
   queue.getJobState.mockReset().mockResolvedValue('unknown');
   logged.error.mockReset();
   logged.info.mockReset();
@@ -183,13 +183,6 @@ describe('syncRepeatables — what a worker’s boot does with each schedule', (
     expect(queue.upsertJobScheduler.mock.calls.map(([id]) => id)).toEqual([
       idOf('spec.moved', '0 2 * * *'),
     ]);
-  });
-
-  it('an entry BullMQ cannot read is no entry', async () => {
-    queue.entries = [undefined];
-    expect(await syncRepeatables('scheduled', [wanted('spec.unreadable')])).toEqual(
-      counts({ armed: 1 }),
-    );
   });
 
   it('one that fails is logged with its key and counted; the others are still seen to', async () => {

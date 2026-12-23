@@ -1,13 +1,9 @@
-// The recurring jobs in a real Redis (`infrastructure/queue/jobs.ts`): what an older release armed
-// through BullMQ's old repeat API is taken over without a run lost or doubled, a rollback to that
-// release and the return are harmless, and a worker runs a schedule's jobs and queues the next.
+// The recurring jobs in a real Redis (`infrastructure/queue/jobs.ts`): a worker's boot arms the
+// tasks it is given and drops no run that is due, a pause and a resume do what they say, and a
+// worker runs a schedule's jobs and queues the next.
 //
 // Redis: `helpers/test-redis.ts`. The queue is the real one, `scheduled`, in a database of the
 // spec's own that is emptied before every test.
-//
-// `legacyAdd` is the old API, which BullMQ 6 no longer has: the move to 6 takes out the tests that
-// use it, the whole first group (the takeover they hold is over by then), and keeps the others. So
-// what must still hold on 6 is checked outside that group, on schedules this code armed.
 import { Queue, type Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,13 +54,6 @@ beforeAll(async () => {
   database = new Redis(redis.url);
   scheduled = new Queue('scheduled', {
     connection: { url: redis.url, maxRetriesPerRequest: null },
-    // What the older release's queue had, for `legacyAdd`.
-    defaultJobOptions: {
-      attempts: 5,
-      backoff: { type: 'exponential', delay: 2_000 },
-      removeOnComplete: { count: 1_000 },
-      removeOnFail: false,
-    },
   });
 });
 
@@ -86,15 +75,6 @@ afterAll(async () => {
   database.disconnect();
   await redis.stop();
 });
-
-/** Arms a schedule exactly as `scheduleRepeatable` did before it used job schedulers. */
-const legacyAdd = async (name: string, cron: string): Promise<void> => {
-  await scheduled.add(
-    name,
-    { requestId: `cron_${name}`, data: {} },
-    { repeat: { pattern: cron }, jobId: `repeat:${name}` },
-  );
-};
 
 const wanted = (jobName: string, cron = YEARLY) => ({ jobName, cron, data: {} });
 const sync = (...jobs: ReturnType<typeof wanted>[]) => syncRepeatables('scheduled', jobs);
@@ -128,105 +108,6 @@ const comeDue = async (name: string) => {
 
 const until = <T>(check: () => Promise<T> | T): Promise<T> =>
   vi.waitFor(check, { timeout: 10_000, interval: 25 });
-
-describe('taking over what an older release armed', () => {
-  it('uses the very key the old API stores, so both arm one entry and one job', async () => {
-    await legacyAdd('spec.key', YEARLY);
-    const before = { entries: await entries(), job: (await pending('spec.key'))[0]?.id };
-    await database.flushdb();
-    await scheduleRepeatable('scheduled', 'spec.key', YEARLY, {});
-
-    expect(before.entries).toHaveLength(1);
-    expect(await entries()).toEqual(before.entries);
-    expect((await pending('spec.key')).map((job) => job.id)).toEqual([before.job]);
-  });
-
-  it('converts an entry in place: still one pending job, at the same time', async () => {
-    await legacyAdd('spec.convert', YEARLY);
-    const [before] = await pending('spec.convert');
-    expect((await scheduled.getJobSchedulers())[0]?.template).toBeUndefined();
-
-    expect(await sync(wanted('spec.convert'))).toEqual(counts({ armed: 1 }));
-
-    const after = await pending('spec.convert');
-    expect(after.map((job) => job.id)).toEqual([before?.id]);
-    expect(after[0]?.data).toEqual({ requestId: 'cron_spec.convert', data: {} });
-    expect((await scheduled.getJobSchedulers())[0]?.template).toMatchObject({
-      data: { requestId: 'cron_spec.convert', data: {} },
-      opts: { attempts: 5, backoff: { type: 'exponential', delay: 2_000 } },
-    });
-    // And the next boot has nothing to do.
-    expect(await sync(wanted('spec.convert'))).toEqual(counts({ kept: 1 }));
-  });
-
-  it('a rollback to that release and the return never leave two pending jobs', async () => {
-    await sync(wanted('spec.rollback'));
-    const [armed] = await pending('spec.rollback');
-
-    await legacyAdd('spec.rollback', YEARLY); // the older release's boot
-    expect((await pending('spec.rollback')).map((job) => job.id)).toEqual([armed?.id]);
-
-    expect(await sync(wanted('spec.rollback'))).toEqual(counts({ kept: 1 }));
-    expect((await pending('spec.rollback')).map((job) => job.id)).toEqual([armed?.id]);
-    expect(await entries()).toHaveLength(1);
-  });
-
-  it('a pause or a changed cron reaches it too', async () => {
-    await legacyAdd('spec.legacy-paused', YEARLY);
-    await removeRepeatable('scheduled', 'spec.legacy-paused', YEARLY);
-    expect(await entries()).toEqual([]);
-    expect(await pending('spec.legacy-paused')).toEqual([]);
-
-    await legacyAdd('spec.legacy-moved', YEARLY);
-    expect(await sync(wanted('spec.legacy-moved', '0 4 1 1 *'))).toEqual(
-      counts({ removed: 1, armed: 1 }),
-    );
-    expect(await pending('spec.legacy-moved')).toHaveLength(1);
-  });
-
-  it('lets a due run go first, and converts at a later boot', async () => {
-    let runs = 0;
-    registerJobHandler('scheduled', 'spec.due-legacy', async () => {
-      runs += 1;
-    });
-    await legacyAdd('spec.due-legacy', YEARLY);
-    const due = await comeDue('spec.due-legacy');
-
-    expect(await sync(wanted('spec.due-legacy'))).toEqual(counts({ busy: 1 }));
-    expect(await due.getState()).toBe('waiting');
-
-    workers = startWorkers();
-    await until(async () => expect(await due.getState()).toBe('completed'));
-    expect(runs).toBe(1);
-
-    expect(await sync(wanted('spec.due-legacy'))).toEqual(counts({ armed: 1 }));
-    expect(await pending('spec.due-legacy')).toHaveLength(1);
-  });
-
-  it('a run that came due while no worker was up is due as well', async () => {
-    await legacyAdd('spec.overdue', EVERY_SECOND);
-    const [job] = await pending('spec.overdue');
-    await until(async () => {
-      expect((await entries())[0]?.next).toBeLessThan(Date.now());
-    });
-    // Still where it was: only a worker moves it to the waiting list.
-    expect(await job?.getState()).toBe('delayed');
-    expect(await sync(wanted('spec.overdue', EVERY_SECOND))).toEqual(counts({ busy: 1 }));
-    expect((await pending('spec.overdue')).map(({ id }) => id)).toEqual([job?.id]);
-  });
-
-  it('two workers taking one over at once leave one entry and one job', async () => {
-    await legacyAdd('spec.twice-legacy', YEARLY);
-    const both = await Promise.all([
-      sync(wanted('spec.twice-legacy')),
-      sync(wanted('spec.twice-legacy')),
-    ]);
-
-    expect(both.map(({ failed }) => failed)).toEqual([0, 0]);
-    expect(await entries()).toHaveLength(1);
-    expect(await pending('spec.twice-legacy')).toHaveLength(1);
-  });
-});
 
 describe('a worker’s boot', () => {
   it('leaves a run that is due to go first', async () => {

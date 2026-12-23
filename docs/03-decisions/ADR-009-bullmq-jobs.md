@@ -45,8 +45,8 @@ stands as written. What runs, when, and in which process does not change.
 BullMQ 6 removes the repeat API (`add` with `repeat`, `removeRepeatable`, `getRepeatableJobs`). Its
 [migration guide](https://docs.bullmq.io/guide/migrations/migrate-from-v5-to-v6) asks for every
 repeat to move to a **job scheduler** (`upsertJobScheduler`) on version 5, live on every producer
-and worker, before the package is raised. This is that first step; the version is unchanged. The
-deploys are in [Railway deployment §4e](../09-guides/railway-deployment.md).
+and worker, before the package is raised. This is that first step; the package went to 6 in the
+release after it. The deploys are in [Railway deployment §4e](../09-guides/railway-deployment.md).
 
 - **A schedule's id is the key the repeat API gave it**, an md5 of the task's name and cron
   (`apps/api/src/infrastructure/queue/jobs.ts`), not a readable name. The two APIs keep their

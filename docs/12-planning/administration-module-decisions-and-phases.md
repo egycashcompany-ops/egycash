@@ -5647,6 +5647,49 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.
+- **P3 built, its acceptance owed** (2026-12-23). Requests for quotation, suppliers' quotations and the award are
+  merged, in the twelve slices of the re-detail's §3
+  ([administration-module-phase-3.md](administration-module-phase-3.md)), from the queue of approved lines to the signed
+  award sheet. Its criteria (§16 there) 1 to 14 are met. 15, the owner's acceptance on staging, is not: a "P3 closed"
+  entry records it here, with their words, when it is given.
+  - *How the criteria were checked.* Three readers read the code and the specs against each criterion's own words before
+    P3.W2 merged, a further pass read what that slice brings, and a clause held by reading alone, or by a test weaker
+    than it, got a test: ten cases, in `administration-quotations.spec.ts`, `administration-rfqs.spec.ts` and the web's
+    new `list-exports-branch.spec.ts` (the re-detail's §12.2 names them). None found a fault in the code. Nine were run
+    against code broken on purpose and failed; the tenth pins what Files does today.
+  - *What the check corrected in the words.* Criterion 7 allowed nothing above `MONEY_MAX_AMOUNT`, and an award's total,
+    which adds up several suppliers' lines, may pass it. Criterion 2 said that `expired` is never stored, and an award
+    keeps the word among the reasons an offer did not count. Criterion 12 gave the policy's bands to an RFQ's readers in
+    the comparison alone, and the award sheet's answer carries that comparison. Criterion 11 and §1.4 item 15 named two
+    ways round the rules of an RFQ's files, and there is a third: Files' own edit moves a file into the quotations'
+    category without asking its types or its size. No module bundle holds the keys it needs and Files audits it, so it
+    is accepted by name and pinned, and the fix is left to Files (row 16 of the findings below).
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#944) 9.7 / 59.5, P3.1 (#951) 9.7 / 55.8, P3.0 (#952) 10.9 / 57.1,
+    P3.2 (#956) 10.2 / 59.9, P3.3 (#958) 11.2 / 57.2, the answers to P3Q-6 and P3Q-7 (#959) 10.7 / 57.5, P3.5 (#961)
+    10.9 / 61.6, P3.4 (#963) 10.5 / 63.4, P3.W1 (#964) 10.0 / 55.0, P3.6 (#965) 8.8 / 50.5, the purchase requests'
+    screens (#966) 10.1 / 54.7, P3.7 (#967) 10.4 / 61.9, P3.8 (#970) 10.6 / 60.6, P3.W3 (#973) 14.4 / 55.4 and P3.W2
+    (#982) @@W2@@. The pull requests before #964 did not state theirs. A run stays near ten minutes; P3.W3's took longer
+    from start to end, though not in its jobs' own minutes.
+  - *The owner's answers.* P3Q-1 to P3Q-5, on 2026-12-22: «yes work with your recommendations». P3Q-6 (a), suppliers'
+    offers are not confidential inside the company, and P3Q-7 (a), the minimum counts the valid quotations of the whole
+    RFQ, the same day: «Do your recommendation». All seven are logged in §16.12.
+  - *Put to the owner at the close*, each built as a working default with no answer logged: an award stores why each
+    offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other
+    work; and a close with no offer left to award tells nobody. With them, the re-detail's §1.2 again, whose three
+    departures from the adopted words are the written reason for anything but the lowest price, no record of how a
+    request was sent, and one reminder instead of one a day.
+  - *Owed before the acceptance.* On staging, §15's set-up: the ready-made roles of §9.3 given to test users for the
+    whole company (a role given at a branch, every branch included, hears neither of an approval nor of a close), the
+    signatories' names typed on the policy's page, and an approved purchase request of several lines. In production, a
+    check of who holds the five ready-made roles the phase widened, since each holder has the new keys from the deploy.
+    One exported comparison opened in Microsoft Excel itself: only LibreOffice has read one, and a Windows whose list
+    separator is a semicolon may show it in one column. The module's Arabic names stay drafts until the owner has read
+    them (OD-67).
+  - *Still owed from before.* P2's criterion 8, the contention run on staging, and 15, the owner's acceptance; P2's
+    closing entry, which waits for both; and Phase 1's criterion 9, the owner's acceptance. P3 changes none of them.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs. Each
+    slice's own entry says what reverting it does.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

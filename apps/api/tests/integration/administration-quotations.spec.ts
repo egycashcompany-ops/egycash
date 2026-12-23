@@ -2305,11 +2305,13 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
   it('stores what the comparison said just before it: the total, the minimum, who counted and why each other did not', async () => {
     await setBands([1000, 1], [5000, 2], [null, 3]);
     try {
-      const late = await supplier();
-      const rfq = await issued([...suppliers, late].map((one) => one.id));
+      const [spare, late] = [await supplier(), await supplier()];
+      const rfq = await issued([...suppliers, spare, late].map((one) => one.id));
       const first = await quoted(rfq, 0, [100, 900]);
       const second = await quoted(rfq, 1, [110, 850]);
-      const infected = await quoted(rfq, 2, [90, null]);
+      // Valid and not chosen: more offers count than the award chooses, and than its minimum asks.
+      await quoted(rfq, 2, [120, 950]);
+      const infected = await quoted(rfq, 0, [90, null], { supplierId: spare.id });
       await quoted(rfq, 0, [80, null], { supplierId: late.id, validUntil: '2020-01-31' });
       await setFile(infected.quotationFile.fileId, { scanStatus: 'blocked' });
       answered(
@@ -2322,8 +2324,8 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
       await closed(rfq);
 
       const read = await compare(rfq);
-      // Two count and two do not, so that neither list is compared while empty.
-      expect(read.quotations.map((one) => one.valid)).toEqual([true, true, false, false]);
+      // Some count and some do not, so that neither list is compared while empty.
+      expect(read.quotations.map((one) => one.valid)).toEqual([true, true, true, false, false]);
       const chosen = read.lines.map(({ offers }, at) =>
         offers.find((one) => one.quotationId === [first, second][at]?.id),
       );
@@ -2653,10 +2655,24 @@ describe('the award sheet (P3 plan §8.2)', () => {
       awards: [],
     });
 
+    // A name saved before the award is not this RFQ's: its sheet keeps those it was issued with.
+    const named = async (name: string): Promise<void> => {
+      const signatories = [{ role: 'procurementManager', name }];
+      const res = await as(world.adminToken).patch('/procurement-policy/signatories', {
+        signatories,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(204);
+    };
+    await named('مدير لاحق');
     const after = await awarded(rfq, [choice(rfq, 0, quotation)], { shortfallReason: 'مورد وحيد' });
     const stored = [await storedRfq(rfq.id), await trail('rfq', rfq.id)];
     const decided = answered<AdministrationRfqAwardSheetPaperDto>(await sheet(rfq), 200);
-    expect(decided).toMatchObject({ status: 'awarded', awards: after.awards });
+    await named('');
+    expect(decided).toMatchObject({
+      status: 'awarded',
+      signatories: undecided.signatories,
+      awards: after.awards,
+    });
     expect([decided.awardedAt, after.awardedAt]).toEqual([after.awardedAt, expect.any(String)]);
     expect(decided.comparison).toEqual(await compare(rfq));
     expect(decided.comparison.awardFigures?.shortfallReason).toBe('مورد وحيد');

@@ -222,7 +222,7 @@ export const buildAuthRouter = (): Router => {
     asyncHandler(totpEnrollWithChallenge),
   );
   // Only the ceiling per IP here. The limit per session (60 renewals per 5 minutes) is applied in
-  // `authService.refresh`, once the session is found: the cookie changes on every renewal, so it
+  // `authService.refresh`, once the session is found: the cookie changes as it renews, so it
   // cannot name the session at this point.
   router.post(
     '/refresh',

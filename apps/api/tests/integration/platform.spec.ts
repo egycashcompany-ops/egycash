@@ -3,11 +3,12 @@
 // plus refresh rotation with reuse detection (ADR-006), lockout, TOTP enforcement
 // for privileged accounts (R13), time-bound assignments (R14) and settings-driven
 // password policy. Runs against a real in-memory Mongo REPLICA SET (transactions).
+import { createHash } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { authenticator } from 'otplib';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { platformPermissions, SettingKeys, type JobTitleDto, type MeDto } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
@@ -1486,44 +1487,246 @@ describe('application sections group the sidebar without touching RBAC', () => {
 });
 
 describe('refresh rotation with reuse detection (ADR-006)', () => {
-  it('rotates the refresh token and revokes the family on replay', async () => {
+  const signIn = async () => {
     const login = await doLogin('admin@ecms.local', PASSWORD);
-    expect(login.cookie).not.toBeNull();
-    const firstCookie = (login.cookie ?? '').split(';')[0] ?? '';
+    const session = await SessionModel.findOne({ revokedAt: null }).sort({ createdAt: -1 }).exec();
+    const signOut = () =>
+      request(app)
+        .post('/api/v1/auth/logout')
+        .set('Authorization', `Bearer ${login.body.data?.accessToken ?? ''}`)
+        .expect(204);
+    return {
+      cookie: (login.cookie ?? '').split(';')[0] ?? '',
+      sessionId: String(session?._id),
+      signOut,
+    };
+  };
+  const sessionOf = (sessionId: string) => SessionModel.findById(sessionId).lean().exec();
 
-    // Legitimate refresh: new cookie issued.
-    const refresh1 = await request(app).post('/api/v1/auth/refresh').set('Cookie', firstCookie);
-    expect(refresh1.status).toBe(200);
-    const rotated = [refresh1.headers['set-cookie']]
+  /** A renewal, and the cookie the browser holds after it. */
+  const renew = async (cookie: string, body: { presence?: boolean } = {}) => {
+    const res = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie).send(body);
+    const issued = [res.headers['set-cookie']]
       .flat()
       .find((c) => typeof c === 'string' && c.startsWith('ecms_refresh='));
-    const secondCookie = (rotated ?? '').split(';')[0] ?? '';
-    expect(secondCookie).not.toBe(firstCookie);
+    const { error } = res.body as { error?: { code: string } };
+    return { status: res.status, code: error?.code, cookie: (issued ?? '').split(';')[0] ?? '' };
+  };
 
-    // Replaying the OLD token proves theft → whole family revoked.
-    const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', firstCookie);
-    expect(replay.status).toBe(401);
-    expect((replay.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_REVOKED');
+  /** Lets the session's token be exchanged again, as a minute later (`MIN_TOKEN_AGE_MS`). */
+  const aMinuteLater = (sessionId: string) =>
+    SessionModel.updateOne(
+      { _id: sessionId },
+      { $set: { rotatedAt: new Date(Date.now() - 61_000) } },
+    ).exec();
 
-    // The rotated (newest) token is dead too.
-    const afterRevoke = await request(app).post('/api/v1/auth/refresh').set('Cookie', secondCookie);
-    expect(afterRevoke.status).toBe(401);
+  /** One exchange, a minute after the last. */
+  const exchange = async (sessionId: string, cookie: string): Promise<string> => {
+    await aMinuteLater(sessionId);
+    const renewed = await renew(cookie);
+    expect(renewed.status).toBe(200);
+    expect(renewed.cookie).not.toBe(cookie);
+    return renewed.cookie;
+  };
+
+  /** Runs `act` inside the next renewal, after it has read the session and before it writes it. */
+  const betweenReadAndWrite = (act: () => Promise<unknown>) => {
+    const getById = userService.getById.bind(userService);
+    vi.spyOn(userService, 'getById').mockImplementationOnce(async (id) => {
+      await act();
+      return getById(id);
+    });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  const reports = () => AuditLogModel.countDocuments({ action: 'refreshReuse' }).exec();
+
+  const REFUSED = { status: 401, code: 'AUTH_SESSION_REVOKED' };
+
+  it('rotates the refresh token, and closes the session when an older one is back', async () => {
+    const { cookie: first, sessionId } = await signIn();
+    const second = await exchange(sessionId, first);
+    const third = await exchange(sessionId, second);
+
+    // The first was given up two exchanges ago: a copy is in use.
+    expect(await renew(first)).toMatchObject(REFUSED);
+    expect((await sessionOf(sessionId))?.revokedReason).toBe('refresh-reuse');
+    // The newest token is dead too.
+    expect(await renew(third)).toMatchObject(REFUSED);
   });
 
-  it('refuses every replay, but reports only the first few, so one stolen cookie cannot flood the alerts', async () => {
-    const login = await doLogin('admin@ecms.local', PASSWORD);
-    const firstCookie = (login.cookie ?? '').split(';')[0] ?? '';
-    const refreshed = await request(app).post('/api/v1/auth/refresh').set('Cookie', firstCookie);
-    expect(refreshed.status).toBe(200);
+  it('takes a browser back that lost the answer: closed, reloaded or killed before it was kept', async () => {
+    const { cookie: kept, sessionId } = await signIn();
+    // Three visits in a row whose new cookie never reached the disk.
+    await exchange(sessionId, kept);
+    expect((await renew(kept)).status).toBe(200);
+    const last = await renew(kept);
+    expect(last.status).toBe(200);
+    // And the one it did keep carries on.
+    await exchange(sessionId, last.cookie);
+    expect((await sessionOf(sessionId))?.revokedAt).toBeNull();
+  });
 
-    const reports = () => AuditLogModel.countDocuments({ action: 'refreshReuse' }).exec();
-    const before = await reports();
-    for (let i = 0; i < 8; i += 1) {
-      const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', firstCookie);
-      expect(replay.status).toBe(401);
-      expect((replay.body as { error: { code: string } }).error.code).toBe('AUTH_SESSION_REVOKED');
+  it('closes the session when a copy and its owner both go on renewing, whoever came first', async () => {
+    // The thief renews with a copy of the current token; the owner, with the same one, after. Both
+    // are let in: the thief's next renewal is the one that is refused.
+    const byThief = await signIn();
+    const thief = await exchange(byThief.sessionId, byThief.cookie);
+    const owner = await renew(byThief.cookie);
+    expect(owner.status).toBe(200);
+    expect(await renew(thief)).toMatchObject(REFUSED);
+    expect(await renew(owner.cookie)).toMatchObject(REFUSED);
+
+    // The owner renews first; the thief comes with the copy, and the owner's next one is refused.
+    const byOwner = await signIn();
+    const owned = await exchange(byOwner.sessionId, byOwner.cookie);
+    expect((await renew(byOwner.cookie)).status).toBe(200);
+    expect(await renew(owned)).toMatchObject(REFUSED);
+    expect((await sessionOf(byOwner.sessionId))?.revokedReason).toBe('refresh-reuse');
+  });
+
+  it('keeps a token for its first minute: page loads in a row cannot leave the disk two behind', async () => {
+    const { cookie, sessionId } = await signIn();
+    const second = await exchange(sessionId, cookie);
+    for (let load = 0; load < 3; load += 1) {
+      expect(await renew(second)).toMatchObject({ status: 200, cookie: second });
     }
-    expect((await reports()) - before).toBe(5);
+    // The app is killed with only the first cookie on disk.
+    expect((await renew(cookie)).status).toBe(200);
+  });
+
+  it('a copy of the previous token cannot push the token of its owner off the list', async () => {
+    const { cookie: copy, sessionId } = await signIn();
+    const owned = await exchange(sessionId, copy);
+    const before = await reports();
+    // As many as the list holds: the owner's token would be unknown, and nobody told.
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i += 1) statuses.push((await renew(copy)).status);
+    expect(await renew(owned)).toMatchObject(REFUSED);
+    // Ten are answered, as a phone's would be. The next one closes the session.
+    expect(statuses).toEqual([...Array<number>(10).fill(200), ...Array<number>(10).fill(401)]);
+    expect((await sessionOf(sessionId))?.revokedReason).toBe('refresh-reuse');
+    expect((await reports()) - before).toBe(1);
+  });
+
+  it('a token that is kept still moves the end of the session', async () => {
+    const { cookie, sessionId } = await signIn();
+    const soon = new Date(Date.now() + 60_000);
+    await SessionModel.updateOne({ _id: sessionId }, { $set: { expiresAt: soon } }).exec();
+    expect(await renew(cookie)).toMatchObject({ status: 200, cookie });
+    const expiresAt = (await sessionOf(sessionId))?.expiresAt.getTime() ?? 0;
+    expect(expiresAt).toBeGreaterThan(soon.getTime() + 86_400_000);
+  });
+
+  it('answers every one of many tabs that renew at once, with tokens that are all still good', async () => {
+    const { cookie, sessionId } = await signIn();
+    await aMinuteLater(sessionId);
+    const all = await Promise.all(Array.from({ length: 13 }, () => renew(cookie)));
+    expect(all.map(({ status }) => status)).toEqual(Array<number>(13).fill(200));
+    const session = await sessionOf(sessionId);
+    expect(session?.revokedAt).toBeNull();
+    // One exchanged the token. Whichever answer comes last to the browser, it holds one that is good.
+    expect(session?.usedTokenHashes).toHaveLength(1);
+    const good = [session?.currentTokenHash, session?.usedTokenHashes.at(-1)];
+    for (const given of all) {
+      const token = given.cookie.slice('ecms_refresh='.length);
+      expect(good).toContain(createHash('sha256').update(token).digest('hex'));
+    }
+  });
+
+  it('a reloaded page is not signed out by the renewal of the page before it, answered late', async () => {
+    const { cookie, sessionId } = await signIn();
+    await aMinuteLater(sessionId);
+    // The new page renews while the old one's renewal waits on the database. Nobody reads the late
+    // answer: the browser holds the cookie the new page was given.
+    let held = '';
+    betweenReadAndWrite(async () => {
+      held = (await renew(cookie)).cookie;
+    });
+    expect((await renew(cookie)).status).toBe(200);
+    expect(held).not.toBe(cookie);
+    await exchange(sessionId, held);
+    expect((await sessionOf(sessionId))?.revokedAt).toBeNull();
+  });
+
+  it('a poll that lost to another renewal is still not a person', async () => {
+    const { cookie, sessionId } = await signIn();
+    await aMinuteLater(sessionId);
+    const lastUsedAt = new Date(Date.now() - 5 * 60_000);
+    await SessionModel.updateOne({ _id: sessionId }, { $set: { lastUsedAt } }).exec();
+    betweenReadAndWrite(() => renew(cookie, { presence: false }));
+    // Answered with the token it sent: it was the second to come.
+    expect(await renew(cookie, { presence: false })).toMatchObject({ status: 200, cookie });
+    const session = await sessionOf(sessionId);
+    expect(session?.lastUsedAt).toEqual(lastUsedAt);
+  });
+
+  it('a session closed while its renewal is on the way stays closed', async () => {
+    const { cookie, sessionId } = await signIn();
+    betweenReadAndWrite(() =>
+      SessionModel.updateOne(
+        { _id: sessionId },
+        { $set: { revokedAt: new Date(), revokedReason: 'logout' } },
+      ).exec(),
+    );
+    expect(await renew(cookie)).toMatchObject(REFUSED);
+    expect((await sessionOf(sessionId))?.revokedReason).toBe('logout');
+  });
+
+  it('a session that was open before the date was kept renews as before', async () => {
+    const { cookie, sessionId } = await signIn();
+    await SessionModel.updateOne({ _id: sessionId }, { $unset: { rotatedAt: 1 } }).exec();
+    const renewed = await renew(cookie);
+    expect(renewed.status).toBe(200);
+    expect(renewed.cookie).not.toBe(cookie);
+    expect((await sessionOf(sessionId))?.rotatedAt).toBeInstanceOf(Date);
+  });
+
+  it('reports a stolen cookie once, however often it is sent again', async () => {
+    const { cookie: first, sessionId } = await signIn();
+    await exchange(sessionId, await exchange(sessionId, first));
+
+    const before = await reports();
+    // All at once, then one after another.
+    const atOnce = await Promise.all(Array.from({ length: 8 }, () => renew(first)));
+    for (const replay of atOnce) expect(replay).toMatchObject(REFUSED);
+    for (let i = 0; i < 8; i += 1) expect(await renew(first)).toMatchObject(REFUSED);
+    expect((await reports()) - before).toBe(1);
+  });
+
+  it('a stolen cookie is still reported when Redis fails while the session is being closed', async () => {
+    const { cookie: first, sessionId } = await signIn();
+    await exchange(sessionId, await exchange(sessionId, first));
+
+    const before = await reports();
+    vi.spyOn(getCache(), 'set').mockRejectedValueOnce(new Error('redis is away'));
+    expect((await renew(first)).status).toBe(500);
+    // The next replay finds the session still open, and closes it.
+    expect(await renew(first)).toMatchObject(REFUSED);
+    expect((await reports()) - before).toBe(1);
+    expect((await sessionOf(sessionId))?.revokedReason).toBe('refresh-reuse');
+    expect(await getCache().get(`denylist:${sessionId}`)).not.toBeNull();
+  });
+
+  it('a thief who signs out when done is still reported, once, and the reason it closed stays', async () => {
+    const { cookie: first, sessionId, signOut } = await signIn();
+    await exchange(sessionId, await exchange(sessionId, first));
+    await signOut();
+
+    const before = await reports();
+    for (let i = 0; i < 3; i += 1) expect(await renew(first)).toMatchObject(REFUSED);
+    expect((await reports()) - before).toBe(1);
+    expect((await sessionOf(sessionId))?.revokedReason).toBe('logout');
+  });
+
+  it('the last cookies of a closed session, left in a browser, are refused without a report', async () => {
+    const { cookie: first, sessionId, signOut } = await signIn();
+    const second = await exchange(sessionId, first);
+    await signOut();
+
+    const before = await reports();
+    for (const cookie of [first, second]) expect(await renew(cookie)).toMatchObject(REFUSED);
+    expect(await reports()).toBe(before);
   });
 });
 
@@ -2000,13 +2203,18 @@ describe('rate limiting (API Standards §9)', () => {
       const response = await request(app).post('/api/v1/auth/refresh');
       expect(response.status).not.toBe(429);
     }
-    // A real session: every renewal rotates the cookie, and the next request carries the new one,
-    // exactly as a browser does. 60 renewals per 5 minutes, then 429.
+    // A real session: every renewal here rotates the cookie (the token is made old enough each
+    // time, `MIN_TOKEN_AGE_MS`), and the next request carries the new one, exactly as a browser
+    // does. 60 renewals per 5 minutes, then 429.
     const renewerId = await activeUser('renewer@ecms.local');
     const signedIn = await doLogin('renewer@ecms.local', PASSWORD);
     expect(signedIn.status).toBe(200);
     let cookie = (signedIn.cookie ?? '').split(';')[0] ?? '';
     for (let i = 0; i < 60; i += 1) {
+      await SessionModel.updateOne(
+        { userId: renewerId },
+        { $set: { rotatedAt: new Date(Date.now() - 61_000) } },
+      ).exec();
       const renewed = await request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
       expect(renewed.status).toBe(200);
       const next = refreshCookieOf(renewed);

@@ -1,5 +1,5 @@
-// Every notification this module SENDS has a template behind it (P2 plan §11.1, §12.1; RK-22), in
-// the `hr.seed.spec.ts` shape.
+// Every notification this module SENDS has a template behind it (P2 plan §11.1, §12.1; P3 plan §11;
+// RK-22), in the `hr.seed.spec.ts` shape.
 //
 // The failure it prevents is silent. `notificationsService.notify()` throws on a template that was
 // never seeded, and every send here swallows that on purpose — a notice must never undo an act that
@@ -60,14 +60,17 @@ const ensured = (member: string) => {
   };
 };
 
-/** One send function of the notices file, code only, from its name to the next export. */
+/** The notices files, code only: the purchase request's (P2), and the RFQ's (P3.8). */
 const NOTICES = code(
   readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
 );
-const notice = (name: string): string => {
-  const start = NOTICES.indexOf(`export const ${name} =`);
-  const end = NOTICES.indexOf('export const', start + 1);
-  return NOTICES.slice(start, end === -1 ? undefined : end);
+const RFQ_NOTICES = code(readFileSync(resolve(HERE, 'procurement/rfqs/rfq-notices.ts'), 'utf8'));
+
+/** One send function of a notices file, from its name to the next export. */
+const notice = (name: string, file = NOTICES): string => {
+  const start = file.indexOf(`export const ${name} =`);
+  const end = file.indexOf('export const', start + 1);
+  return file.slice(start, end === -1 ? undefined : end);
 };
 
 describe('the notification templates this module sends', () => {
@@ -86,6 +89,9 @@ describe('the notification templates this module sends', () => {
         'AdministrationTemplates.PurchaseRequestStuck',
         // P2.5: the cancel's.
         'AdministrationTemplates.PurchaseRequestCancelled',
+        // P3.8: the RFQ's two.
+        'AdministrationTemplates.RfqAwaitingAward',
+        'AdministrationTemplates.RfqBiddingDue',
       ]),
     );
   });
@@ -181,12 +187,15 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
     }
   });
 
-  it('the approval goes to the requester and to the holders of `.cancel` at organization scope, once each (PRQ-2 (a))', () => {
+  it('the approval goes to the requester and to the holders of the RFQ’s `.create` at organization scope who may open it, once each, swallowed (PRQ-2 (a); P3.8)', () => {
     const approved = notice('notifyApproved');
-    expect(approved).toContain("listUserIdsWithPermission(CANCEL, 'organization')");
-    expect(NOTICES).toContain("const CANCEL = 'administrationPurchaseRequest.cancel';");
+    expect(approved).toContain('centralHolders(RFQ_CREATE, [VIEW, APPROVE], doc.branchId)');
+    expect(NOTICES).toContain("const RFQ_CREATE = 'administrationRfq.create';");
+    // The `.cancel` holders', until P3.8 (P3 plan §11): no notice names that key any more.
+    expect(NOTICES).not.toContain('administrationPurchaseRequest.cancel');
     // One list of users: the service de-duplicates it, so a requester who holds the key hears once.
     expect(approved).toContain('to: { userIds: [String(doc.requesterUserId), ...procurement] }');
+    expect(approved).toContain('.catch(() => undefined)');
   });
 
   it('the stuck notice goes to the override holders of the audience who can also open the request, pair A1 left out, keyed by its stop (PRQ-2 (b))', () => {
@@ -221,5 +230,41 @@ describe('the cancel’s notice (P2 plan §11.1; P2.5)', () => {
     const cancelled = notice('notifyCancelled');
     expect(cancelled).toContain('to: { userIds: [...approvers] }');
     expect(cancelled).not.toMatch(/listUserIdsWithPermission|permission:/);
+  });
+});
+
+describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
+  it.each([
+    ['RfqAwaitingAward', 'approval'],
+    ['RfqBiddingDue', 'workflow'],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone',
+    (member, category) => {
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+
+  it('bidding closed goes to the holders of `.award` at organization scope who may open the RFQ, nobody else left out, swallowed', () => {
+    const awaiting = notice('notifyAwaitingAward', RFQ_NOTICES);
+    expect(awaiting).toContain(
+      'to: { userIds: await centralHolders(AWARD, [VIEW], rfq.branchId) }',
+    );
+    expect(RFQ_NOTICES).toContain("const AWARD = 'administrationRfq.award';");
+    expect(awaiting).toContain('.catch(() => undefined)');
+  });
+
+  it('the daily sweep’s goes to whoever issued the RFQ alone, under a key with no day in it, and is not swallowed', () => {
+    const due = notice('sendBiddingDue', RFQ_NOTICES);
+    expect(due).toContain('to: { userId: String(doc.issuedByUserId) }');
+    expect(due).not.toMatch(/listUserIdsWithPermission|permission:/);
+    expect(due).toContain(
+      "idempotencyKey: [AdministrationTemplates.RfqBiddingDue, String(doc._id)].join(':')",
+    );
+    expect(due).not.toContain('.catch(');
   });
 });

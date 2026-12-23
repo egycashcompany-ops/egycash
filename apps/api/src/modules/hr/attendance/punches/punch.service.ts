@@ -34,6 +34,7 @@ import { logger } from '../../../../infrastructure/logging/logger';
 // models, and reaching it from here would close an import cycle through this module's own barrel.
 import { dayRecordService } from '../day-records/day-record.service';
 import { AttendanceDayModel } from '../day-records/day-record.model';
+import { beforeArrivals } from '../day-records/scan-pairing';
 import { employeeRepository } from '../../employee-management/employees';
 import { attendanceDeviceRepository } from '../devices/attendance-device.repository';
 import { attendanceEnrollmentRepository } from '../enrollments/attendance-enrollment.repository';
@@ -228,8 +229,8 @@ class PunchService {
     };
     /** `employeeId|YYYY-MM-DD` of every punch actually stored, for the frozen-day count below. */
     const storedDays: string[] = [];
-    /** The date before each stored check-out — the evening a morning scan may have closed. */
-    const dayBeforeCheckOuts: string[] = [];
+    /** The date before each scan that may be its evening's: a check-out, or any before 03:00. */
+    const daysBefore: string[] = [];
 
     // Employee lookup once per distinct number — device exports repeat the same person all day.
     const byNumber = new Map<string, { id: Types.ObjectId; branchId: Types.ObjectId } | null>();
@@ -367,8 +368,8 @@ class PunchService {
         imported += 1;
         const scannedOn = cairoCalendarDate(row.at);
         storedDays.push(`${String(employee.id)}|${dateOnlyIso(scannedOn)}`);
-        if (row.direction === 'out') {
-          dayBeforeCheckOuts.push(`${String(employee.id)}|${dateOnlyIso(addDays(scannedOn, -1))}`);
+        if (row.direction === 'out' || beforeArrivals(row.at, scannedOn)) {
+          daysBefore.push(`${String(employee.id)}|${dateOnlyIso(addDays(scannedOn, -1))}`);
         }
       } catch (error) {
         // ConflictError from the unique {deviceId, at, employeeId} key = an idempotent re-import.
@@ -399,7 +400,7 @@ class PunchService {
     // batch reports how many it left, so «imported 12,000» can never again read as «done».
     const recomputed = await this.recomputeRecentDays([
       ...storedDays,
-      ...(await this.openDays(dayBeforeCheckOuts)),
+      ...(await this.openDays(daysBefore)),
     ]);
 
     await auditService.record({
@@ -482,7 +483,7 @@ class PunchService {
   }
 
   /**
-   * Of the days before these check-outs, the ones whose row still waits for a check-out, or holds
+   * Of the days before these scans, the ones whose row still waits for a check-out, or holds
    * one made after its date ended. A night worker's 08:00 scan closes the evening before, whose row
    * was concluded from the check-in alone and would otherwise go on saying «حضر فقط» until something
    * else recomputed it — and a second check-out that day can say the first was not that night's

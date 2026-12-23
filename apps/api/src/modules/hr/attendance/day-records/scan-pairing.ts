@@ -20,6 +20,7 @@
 //
 // PURE — no I/O — and used by every path that draws a day's punches: the screens, the stored row
 // and the phone card, so the three cannot disagree about a night.
+import { cairoCalendarDate } from '../../shared/business-date';
 import { cairoInstant, type EnginePunch } from './derive-day';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -53,6 +54,9 @@ const CHECK_OUT_REPEAT_MS = 2 * HOUR_MS;
 /** How long a long duty's check-out stays on the phone card after the next duty's check-in. */
 const NEXT_DUTY_BEGUN_MS = 30 * 60 * 1000;
 
+/** How many dates before a date its scans are followed from (`punchesByScan`). */
+const CHAIN_DAYS = 3;
+
 /** What the pairing needs to know of the person and of the organization. */
 export interface ScanPairing {
   /** The hours stored for their department (`openCheckInMs`), or null. */
@@ -74,7 +78,7 @@ export const openCheckInMs = (departmentHours: number | null): number =>
   );
 
 /** Before 03:00 of `date`: too early for anybody to be arriving for it. */
-const beforeArrivals = (at: Date, date: Date): boolean =>
+export const beforeArrivals = (at: Date, date: Date): boolean =>
   at.getTime() < cairoInstant(date, FIRST_ARRIVAL).getTime();
 
 /**
@@ -124,7 +128,7 @@ const cairoMidnight = (workDate: Date, days: number): Date =>
  * which of yesterday's scans closed the evening before it says whether yesterday was left open.
  */
 export const scanWindowFor = (workDate: Date): { from: Date; to: Date } => ({
-  from: cairoMidnight(workDate, -2),
+  from: cairoMidnight(workDate, -CHAIN_DAYS),
   to: new Date(cairoMidnight(workDate, 2).getTime() - 1),
 });
 
@@ -200,8 +204,11 @@ const scansOfLeaving = <P extends EnginePunch>(
   // means that somebody was there to leave again, so it was an arrival; a check-in means that
   // nobody was, so it was the leaving. With nothing after it, it is the leaving only if it came
   // first, at the end of an ordinary night: a check-in after a check-out may be a morning worked.
+  // Up to midnight: a phone check-out made after it is beyond the scans `closedAt`'s date is read from.
+  const over = cairoMidnight(nextDate, 1).getTime();
   const later = next.filter(
     ({ at, direction }) =>
+      at.getTime() < over &&
       at.getTime() - closedAt >= (direction === 'out' ? CHECK_OUT_REPEAT_MS : gap),
   );
   const nextPress = later.find((p) => p.direction !== 'unknown')?.direction ?? null;
@@ -240,10 +247,7 @@ const scansOfLeaving = <P extends EnginePunch>(
  * `next`'s scans that belong to `day`, the date before it, both sorted. `day` is left by the
  * reader's first check-out of `next` over a check-in still open — or by a check-out it already
  * holds, made on the phone after midnight or up to two hours before midnight, whose second press at
- * the door is the same leaving and not a «checked out only» of the new date. Left by neither, a
- * check-in still open takes the check-ins pressed before 03:00: nobody arrives then, so they are
- * the evening's, and the last of them reads as its leaving, as one pressed before midnight does.
- * Not over a check-in a day old: a duty that starts at midnight starts every midnight.
+ * the door is the same leaving and not a «checked out only» of the new date.
  */
 const scansOfDayBefore = <P extends EnginePunch>(
   day: readonly P[],
@@ -259,18 +263,25 @@ const scansOfDayBefore = <P extends EnginePunch>(
       : [];
   }
   const out = firstReaderOut(next);
-  if (out !== null && out - openSince <= openCheckInMs(pairing.departmentHours)) {
-    const left = scansOfLeaving(out, openSince, next, nextDate, pairing);
-    if (left.length > 0) return left;
-  }
-  return next.filter(
-    (p) =>
-      p.direction === 'in' &&
-      !isPinned(p) &&
-      beforeArrivals(p.at, nextDate) &&
-      p.at.getTime() - openSince <= OPEN_CHECK_IN_MS,
-  );
+  return out !== null && out - openSince <= openCheckInMs(pairing.departmentHours)
+    ? scansOfLeaving(out, openSince, next, nextDate, pairing)
+    : [];
 };
+
+/**
+ * Check-in pressed before 03:00 with the evening's check-in the last button before it: nobody
+ * arrives then, so it is the evening's scan — the way back into the site, or a leaving on the wrong
+ * button, which then reads as the leaving exactly as one pressed before midnight does. Said by the
+ * two presses alone, within an ordinary night of each other: a duty that starts at midnight has its
+ * own last press further back than that.
+ */
+const isEveningsCheckIn = (p: EnginePunch, previous: EnginePunch | null, date: Date): boolean =>
+  p.direction === 'in' &&
+  !isPinned(p) &&
+  beforeArrivals(p.at, date) &&
+  previous?.direction === 'in' &&
+  previous.at.getTime() < cairoMidnight(date, 0).getTime() &&
+  p.at.getTime() - previous.at.getTime() <= PHONE_OPEN_CHECK_IN_MS;
 
 /**
  * The scans of `workDate`, from punches that cover `scanWindowFor(workDate)` — any order in, time
@@ -283,32 +294,36 @@ export const punchesByScan = <P extends EnginePunch>(
 ): P[] => {
   const sorted = [...punches].sort((a, b) => a.at.getTime() - b.at.getTime());
   const dateAt = (offset: number): Date => new Date(workDate.getTime() + offset * DAY_MS);
-  const onDay = (offset: number): P[] => {
-    const date = dateOnlyText(dateAt(offset));
-    const from = cairoMidnight(workDate, offset).getTime();
-    const to = cairoMidnight(workDate, offset + 1).getTime();
-    return sorted.filter((p) =>
-      isPinned(p)
-        ? dateOnlyText(p.workDate as Date) === date
-        : p.at.getTime() >= from && p.at.getTime() < to,
-    );
-  };
+  const days = new Map<string, P[]>();
+  let previous: P | null = null;
+  for (const p of sorted) {
+    const scannedOn = cairoCalendarDate(p.at);
+    const evenings = isEveningsCheckIn(p, previous, scannedOn);
+    const date = isPinned(p)
+      ? (p.workDate as Date)
+      : new Date(scannedOn.getTime() - (evenings ? DAY_MS : 0));
+    const key = dateOnlyText(date);
+    days.set(key, [...(days.get(key) ?? []), p]);
+    if (p.direction !== 'unknown' && !evenings) previous = p;
+  }
+  const onDay = (offset: number): P[] => days.get(dateOnlyText(dateAt(offset))) ?? [];
   const without = (own: readonly P[], taken: readonly P[]): P[] =>
     own.filter((p) => !taken.includes(p));
 
   // Each date is read without what belongs to the one before it. Of the date before the first, only
   // a phone check-out made after midnight is here; without one, a reader's check-out the first date
-  // opens with is taken for the end of a night, as it nearly always is.
-  const first = onDay(-2);
-  const phoneOut = onDay(-3).find(
-    (p) => p.direction === 'out' && p.at.getTime() >= cairoMidnight(workDate, -2).getTime(),
+  // opens with is taken for the end of a night, as it nearly always is — if a night can end so late.
+  const first = onDay(-CHAIN_DAYS);
+  const start = cairoMidnight(workDate, -CHAIN_DAYS).getTime();
+  const phoneOut = onDay(-CHAIN_DAYS - 1).find(
+    (p) => p.direction === 'out' && p.at.getTime() >= start,
   );
   const firstLeft = phoneOut?.at.getTime() ?? firstReaderOut(first);
   let kept =
-    firstLeft === null
+    firstLeft === null || firstLeft - start > openCheckInMs(pairing.departmentHours)
       ? first
-      : without(first, scansOfLeaving(firstLeft, null, first, dateAt(-2), pairing));
-  for (const offset of [-1, 0]) {
+      : without(first, scansOfLeaving(firstLeft, null, first, dateAt(-CHAIN_DAYS), pairing));
+  for (let offset = 1 - CHAIN_DAYS; offset <= 0; offset += 1) {
     const own = onDay(offset);
     kept = without(own, scansOfDayBefore(kept, own, dateAt(offset), pairing));
   }

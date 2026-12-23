@@ -282,6 +282,15 @@ describe('the wrong button, and a button pressed twice', () => {
     expect(split(midnights, [20, 21])).toEqual([midnights.slice(0, 1), midnights.slice(1)]);
   });
 
+  it('a week of evenings on Check-in alone, in and out: each evening holds its own two', () => {
+    const scans = [18, 19, 20, 21, 22].flatMap((d) => [
+      scan(at(d, 16), 'in'),
+      scan(at(d + 1, 0, 7), 'in'),
+    ]);
+    const each = [0, 2, 4, 6, 8].map((i) => scans.slice(i, i + 2));
+    expect(split(scans, [18, 19, 20, 21, 22, 23])).toEqual([...each, []]);
+  });
+
   it('unless somebody checks out again that day: then it was the arrival', () => {
     const scans = [
       scan(at(20, 20), 'in'),
@@ -316,11 +325,13 @@ describe('the wrong button, and a button pressed twice', () => {
 
 describe('whatever was pressed', () => {
   it('every scan is one day’s, and one day’s only', () => {
-    // A seeded generator, so a failure names the same scans every time.
+    // mulberry32 — seeded, so a failure names the same scans every time.
     let seed = 20261223;
     const next = (n: number): number => {
-      seed = (seed * 1103515245 + 12345) % 2147483648;
-      return Math.floor((seed / 2147483648) * n);
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
     };
     const directions: EnginePunch['direction'][] = ['in', 'out', 'in', 'out', 'unknown'];
     const instants = [0, 2, 5, 9, 11, 115, 480, 485, 960, 1195, 1200, 1202, 1435, 1438];
@@ -368,9 +379,9 @@ describe('a working day with no scan', () => {
 });
 
 describe('the windows the scans are read from', () => {
-  it('two dates before and one after; a punch counts on its date and the one after', () => {
+  it('three dates before and one after; a punch counts on its date and the one after', () => {
     expect(scanWindowFor(day(20))).toEqual({
-      from: at(18, 0),
+      from: at(17, 0),
       to: new Date(at(22, 0).getTime() - 1),
     });
     expect(scanDayWindow(day(20))).toEqual({

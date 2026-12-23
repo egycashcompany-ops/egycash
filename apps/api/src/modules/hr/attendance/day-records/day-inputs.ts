@@ -93,12 +93,12 @@ const leaveKey = (employeeId: string, workDate: Date): string =>
 /**
  * THE WIDEST WINDOW any of these dates could attribute a punch to. A shift that crosses midnight
  * puts a scan after midnight on the previous work date, and `punchWindowFor` owns that rule — so
- * the query is widened at each end (by two days at the start, `scanWindowFor`'s reach) and the
- * exact per-employee window is applied in memory.
+ * the query is widened at each end (at the start by all `scanWindowFor` reaches back) and the exact
+ * per-employee window is applied in memory.
  * One query either way; the alternative is one per employee per date.
  */
 const punchQueryWindow = (from: Date, to: Date): { from: Date; to: Date } => ({
-  from: cairoInstant(addDays(from, -2), '00:00'),
+  from: scanWindowFor(from).from,
   to: cairoInstant(addDays(to, 2), '00:00'),
 });
 

@@ -363,6 +363,8 @@ describe('a night, with nobody having said it is one', () => {
     const emp = await employee();
     await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
     await scan(emp, { on: NEXT, time: '00:30', direction: 'in' });
+    // Until they check out, the last scan is the evening's leaving, as one before midnight would be.
+    expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 270 });
     await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
     expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 720 });
     expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
@@ -370,7 +372,7 @@ describe('a night, with nobody having said it is one', () => {
 
   it('and gives a check-out back when the day it was made on turns out to be worked', async () => {
     const emp = await employee();
-    await scan(emp, { on: DAY, time: '16:00', direction: 'in' });
+    await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
     await scan(emp, { on: NEXT, time: '07:55', direction: 'in' });
     await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
     expect((await storedDay(emp, DAY))?.status).toBe('present');

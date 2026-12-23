@@ -400,6 +400,8 @@ describe('the sending', () => {
       const delays: number[] = [];
       await page.runner.run();
       for (let round = 0; round < 3; round += 1) {
+        // The send is seen before the run has kept the item and set its timer.
+        await vi.waitFor(() => expect(page.timers()).toHaveLength(1));
         const [timer] = page.timers();
         if (timer === undefined) throw new Error('a retry is set');
         delays.push(timer.ms);

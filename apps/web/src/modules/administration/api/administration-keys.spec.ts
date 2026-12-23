@@ -191,8 +191,11 @@ describe('the module’s query keys', () => {
     expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     // An RFQ is shown beside the request lines it cites too, in what awaits sourcing (P3.W1).
     expect(RFQ_SUBTREES).toEqual([administrationKeys.rfqs, administrationKeys.purchaseRequests]);
-    // No other screen shows the policy (P3.W3).
-    expect(PROCUREMENT_POLICY_SUBTREES).toEqual([administrationKeys.procurementPolicy]);
+    // The policy is shown on its page (P3.W3), and its bands in an RFQ's comparison (P3.W2).
+    expect(PROCUREMENT_POLICY_SUBTREES).toEqual([
+      administrationKeys.procurementPolicy,
+      administrationKeys.rfqs,
+    ]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],

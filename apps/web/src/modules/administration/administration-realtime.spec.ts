@@ -23,6 +23,7 @@ import {
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
+import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
@@ -88,7 +89,7 @@ describe('the procurement policy’s realtime row', () => {
     expect(procurementPolicyKey().slice(0, 2)).toEqual(policy);
   });
 
-  it('says what the signal says: the bands’ save and the signatories’ re-read the policy (P3.W3)', () => {
+  it('says what the signal says: the bands’ save and the signatories’ re-read the policy and the RFQs (P3.W3, P3.W2)', () => {
     const hooks = [
       ...POLICY_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>\n\s*useAdm/gu),
     ].map((m) => m[1] as string);
@@ -100,8 +101,8 @@ describe('the procurement policy’s realtime row', () => {
       // The bands' stale refusal re-reads by the default; the signatories' save has no version.
       expect(body, hook).not.toContain('_REREADS');
     }
-    expect(POLICY_QUERIES).toMatch(
-      /const PROCUREMENT_POLICY_SUBTREES = \[administrationKeys\.procurementPolicy\] as const;/u,
+    expect(PROCUREMENT_POLICY_SUBTREES.map((key) => [...key])).toEqual(
+      keysForTopic('administration.procurementPolicy'),
     );
   });
 });

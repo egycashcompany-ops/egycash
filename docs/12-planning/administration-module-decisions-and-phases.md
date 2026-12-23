@@ -5535,8 +5535,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *One viewer of a stored file,* `components/ModuleFileViewer.tsx`, for the purchase request's files, the supplier's
     papers, a quotation's file and the signed copy, by the answer to the UI plan's one question. The first two keep
     their words and behaviour; each still says "being scanned" of a blocked file, which the two new ones tell apart.
-  - *The policy's signal* reads the RFQs again too (§10 of the re-detail). The policy's own save is P3.W3's, which is
-    not merged: whichever of the two merges second adds `administrationKeys.rfqs` to `PROCUREMENT_POLICY_SUBTREES`.
+  - *The policy's signal* reads the RFQs again too (§10 of the re-detail). The policy's page, P3.W3's, merged first, so
+    its two saves read them again from here on too, by `PROCUREMENT_POLICY_SUBTREES`: whoever saves the bands sees them
+    in the comparison with no signal received.
   - *Words.* Drafts under OD-67 for the owner to read on staging: «ترسية طلب العروض», «تسجيل الترسية», «دون ترسية», «عرض
     صالح واحد», «مبررات الاختيار», «أرساه», «الحد الأدنى لعدد العروض الصالحة» and «محضر الترسية الموقّع» first. Every
     price's heading says «قبل الضريبة», also six that the plan's wording had left without it.
@@ -5555,8 +5556,10 @@ Repository-wide findings outside this module are listed for the owner in
     and without an award, from two lines to a hundred. It changed these: on a phone the cards' buttons had left their
     title one letter; a price was drawn away from its mark, and a chip broke over two lines; the winner's name was cut;
     the signatures could stand alone on the sheet's last page, and its foot could make a page of its own; and with a
-    hundred lines the award's radios answered slowly, for every key drew every line again. Not looked at: a screen
-    reader, another browser, a device, and an open comparison that follows a saved policy, which needs P3.W3.
+    hundred lines the award's radios answered slowly, for every key drew every line again. After P3.W3 merged, a minimum
+    saved on the policy's page was in the RFQ's comparison on the way back to it. Not looked at: a screen reader,
+    another browser, a device, and a comparison open in another tab while the policy is saved, which waits for the
+    signal.
   - *Tests.* Eight new specs, in §12.1, without a DOM, as P3.W1's: a case runs what a press would run, then draws the
     page again over the state it left. So run the paper from an empty form to its recording, a stale save's merge, the
     lost answers, the award's choices over a comparison read again, each refusal at its place, and each dialog's wait
@@ -5571,12 +5574,14 @@ Repository-wide findings outside this module are listed for the owner in
     quotations, offered beside no other refusal. One was a fault: the replacement of a file said twice, in its alert and
     at its box, that the file could not be read; the box alone says it now. About a hundred still pass, and change
     nothing a reader meets: a check for the type's sake, two values that are empty together, an icon.
-  - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from fifteen to
-    seventeen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
+  - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
+    eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
     `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
-    acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic reads two
-    subtrees. The navigation keeps its 174 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
-    `formal-arabic.spec.ts` did not move.
+    acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic and its
+    saves read two subtrees. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim
+    list of `formal-arabic.spec.ts` did not move.
+  - *Owed before this slice merges:* the line that a record not found under one branch's top bar needs (§9.4, §11 and
+    §13.2 of the re-detail), which P3.8's review gave to this slice once its screens were built.
   - *Left for others, as found:* the purchase request's and the supplier's viewers call a blocked file one still being
     scanned; no editor of the app warns before it is left; a disabled button's reason is a tooltip, which a phone and a
     keyboard do not show; the focus is lost when a button is disabled while it waits; the supplier's note on a line is

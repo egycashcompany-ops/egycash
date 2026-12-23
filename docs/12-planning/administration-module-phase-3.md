@@ -1036,7 +1036,7 @@ The policy key's label differs from design §6.2's, which has parentheses, refus
 - **Two navigation rows** in the administration block: the RFQs (icon `chat`) after the purchase requests, in P3.W1, and
   the policy (icon `settings`) last, in P3.W3. The queue has none: the purchase-request register and the RFQ register
   link to it.
-- **Two home tiles**, one per row, as `administration-routes.spec.ts:290-309` requires of every register. No new count.
+- **Two home tiles**, one per row, as `administration-routes.spec.ts:306-327` requires of every register. No new count.
 
 ### 9.3 Bundles
 
@@ -1431,21 +1431,21 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
 | `apps/api/src/seed-navigation.spec.ts:115`; `apps/api/tests/integration/auth-seed-login.spec.ts:67`, and its comment's sum `:370-379` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
 | the same `auth-seed-login.spec.ts:349-356` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
-| `apps/api/src/seed-navigation-administration.spec.ts:48-95, :133-144, :175-184` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
+| `apps/api/src/seed-navigation-administration.spec.ts:48-105, :143-154, :185-194` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
 | `apps/api/tests/integration/administration-warehouses.spec.ts:837` | six rows | 7 then 8 | P3.W1, P3.W3 |
 | `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | — | three topics mapped | P3.2, P3.4, P3.5 |
-| Web module `administration-realtime.spec.ts`, the policy's row and the title on what reaches the RFQs (left out of this table until 2026-12-23) | the policy's topic moves its own page alone | `rfqs` too | P3.W2 |
+| Web module `administration-realtime.spec.ts`, the policy's row and the title on what reaches the RFQs; there and in `api/administration-keys.spec.ts`, what the policy's saves re-read, which P3.W3 pinned (left out of this table until 2026-12-23) | the policy's own page alone | `rfqs` too | P3.W2 |
 | the same, the hooks that write (left out of this table until 2026-12-23) | 5, each with `RFQ_SUBTREES`; the record waits for the response time | 13, three with callbacks of their own; it waits for a scan first | P3.W2 |
 | Web module `lib/rfq-view.spec.ts` and `pages/rfq-detail-screen.spec.tsx`, the acts drawn, the retry of a failed read and the drawings of the record (left out of this table until 2026-12-23) | `recordQuotation`, `award` and `signedCopy` draw nothing; the retry reads the record | `signedCopy` alone draws none in the header; the retry reads what failed, of three | P3.W2 |
 | Web module `lib/refusals.spec.ts`, `api/administration-keys.spec.ts` and `administration-i18n.spec.ts`, their closed lists (left out of this table until 2026-12-23) | the RFQ's family; two keys under an RFQ; 8 toast titles | and the quotation's, the award's and the files'; four; 16 | P3.W2 |
 | Web module `pages/purchase-request-detail-screen.spec.tsx` and `pages/supplier-detail-screen.spec.tsx`, the viewer's source (left out of this table until 2026-12-23) | each file's own | `ModuleFileViewer.tsx` and what each hands it | P3.W2 |
-| Web module `administration-routes.spec.ts:74-122, :212-223, :290-309` | 11 paths; editors for the PR alone | 15, then 16 with P3.W3, which came before P3.W2, then 18 ("15, 17, then 18" until 2026-12-23); editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
-| the same spec's `:128`, one guard more per editor route (left out of this table until 2026-12-22) | 2 | 3, then 5 | P3.W1, P3.W2 |
+| Web module `administration-routes.spec.ts:74-131, :228-239, :306-327` | 11 paths; editors for the PR alone | 15, then 16 with P3.W3, which came before P3.W2, then 18 ("15, 17, then 18" until 2026-12-23); editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
+| the same spec's `:137`, one guard more per editor route (left out of this table until 2026-12-22) | 2 | 3, then 5 | P3.W1, P3.W2 |
 | Web module `administration-api-contract.spec.ts:48` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
 | the same spec's case of the RFQ's routes, and its list of clients without a `del` (left out of this table until 2026-12-23) | 8 routes, 5 answers with the RFQ or nothing, no `del` | and 13 routes, 8 such answers and 4 with the quotation or nothing, one `del`, the signed copy's | P3.W2 |
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
-| `apps/web/src/shared/lib/print-window.spec.ts:138-156`; `browser-files-latin.spec.ts:39-85`, and its second list `:100` for a writer whose own spec builds the file (left out of this table until 2026-12-22) | — | `rfq-print.ts` | P3.W1 |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :354-369` | — | the new pages | P3.W1 to P3.W3 |
+| `apps/web/src/shared/lib/print-window.spec.ts:138-156`; `browser-files-latin.spec.ts:39-86`, and its second list `:101` for a writer whose own spec builds the file (left out of this table until 2026-12-22) | — | `rfq-print.ts` | P3.W1 |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :354-373` | — | the new pages | P3.W1 to P3.W3 |
 | Web module `pages/home-screen.spec.tsx`, the case of the RFQs' tile (left out of this table until 2026-12-23) | calls it the last | no longer the last: the policy's is | P3.W3 |
 | `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523; after P3.5 and one more page of HR's with its key, 150; 495 of 525; after P3.6, 150; 496 of 526 | 150; 497 of 527 | P3.2, P3.5 to P3.7 |
 
@@ -1514,7 +1514,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `pages/AwaitingSourcingPage.tsx`, `RfqsPage.tsx`, `RfqDetailPage.tsx`, `RfqEditorPage.tsx` | new | P3.W1 | §9.4 |
 | `components/SupplierPicker.tsx`, `RfqActionDialogs.tsx`, `RfqStatusBadge.tsx` | new | P3.W1, dialogs changed in P3.W2 | the picker, the dialogs, the badge |
 | `lib/rfq-view.ts`, `lib/rfq-form.ts`, `lib/administration-letterhead.ts`, `lib/rfq-print.ts` | new | P3.W1, print and view changed in P3.W2 | view rules, the form, the papers |
-| `RfqDetailPage.tsx`, `rfq-fixtures.ts` | changed | P3.W2 | the record's new cards and acts (§9.4 has them, and the rows here gave the page to P3.W1 alone); the quotations, comparisons, awards and sheets the specs draw (added while building, 2026-12-23) |
+| `rfq-fixtures.ts` | changed | P3.W2 | the quotations, comparisons, awards and sheets the specs draw (added while building, 2026-12-23) |
 | `components/SourcingLinesDialog.tsx`, `RfqCitations.tsx` | new | P3.W1 | the editor's lines from the queue; the RFQs that cite a line, drawn in the queue and in that dialog (split from the rows above, 2026-12-22) |
 | `components/act-dialogs.ts`; `PurchaseRequestActionDialogs.tsx`, `lib/purchase-request-view.ts` | new; changed | P3.W1 | what the two documents' act dialogs share, moved out of the PR's; the PR cancel's RFQ numbers (§9.4; added while building, 2026-12-22). The wait for a re-read, and what it came to, are shared since 2026-12-23 (design §22, the entry after P3.W1's) |
 | `components/AdministrationDialogFrame.tsx` | changed | P3.W1 | an alert that draws a link beside its words (added while building, 2026-12-22) |
@@ -1527,7 +1527,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `lib/purchase-request-view.ts`, `pages/PurchaseRequestDetailPage.tsx` | changed | P3.W2 | a person's name as the directory reads it, moved so that the RFQ's record and its quotations' card share it (added while building, 2026-12-23) |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx` | changed | P3.W2 | the RFQ's cards and dialogs (§9.4); on both, the line that a record not found under one branch's top bar needs (§11; added in P3.8's review, 2026-12-23) |
 | `pages/ProcurementPolicyPage.tsx`, `components/SignatoriesCard.tsx`, `api/procurement-policy-api.ts` | new | P3.W3 | the policy, and the signatories' card |
-| `components/QuotationBandsCard.tsx`, `lib/procurement-policy-form.ts`, `api/procurement-policy-queries.ts` | new | P3.W3 | the bands' card, split from the page; the two forms' rules; the read and the two saves (added while building, 2026-12-23) |
+| `components/QuotationBandsCard.tsx`, `lib/procurement-policy-form.ts`, `api/procurement-policy-queries.ts` | new | P3.W3; the RFQs' key in the last, P3.W2 | the bands' card, split from the page; the two forms' rules; the read and the two saves (added while building, 2026-12-23) |
 | `routes.tsx`, `pages/AdministrationHomePage.tsx`, `pages/PurchaseRequestsPage.tsx` | changed | P3.W1 to P3.W3 | routes, tiles, the link to the queue |
 
 The `ui-consistency` checklist of a web slice may merge or split the components of that slice's rows; the pull request

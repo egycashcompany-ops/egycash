@@ -347,7 +347,7 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The twelve that carry one are selects that edit a record, report windows
+ * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [

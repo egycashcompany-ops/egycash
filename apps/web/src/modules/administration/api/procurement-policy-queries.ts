@@ -1,6 +1,7 @@
 // TanStack Query hooks for the procurement policy (ADR-013; P3 plan §4.1, §10). One read serves both
-// cards of its page. Either write re-reads the policy alone — no other screen shows it — and the
-// organization-wide signal of `administration.procurementPolicy` re-reads it for every other reader.
+// cards of its page. Either write re-reads the policy and the RFQs, whose comparison shows its bands
+// (P3.W2), and the organization-wide signal of `administration.procurementPolicy` re-reads the same two
+// for every other holder of its key.
 //
 // The bands' stale save (409 `STALE_DOCUMENT`) re-reads it too, the default of
 // `useAdministrationWrite`. The signatories' save has no version and stores its values one by one, so
@@ -52,8 +53,15 @@ export const useRereadProcurementPolicy =
     return () => rereadProcurementPolicy(qc);
   };
 
-/** The policy is shown on its own page alone. */
-export const PROCUREMENT_POLICY_SUBTREES = [administrationKeys.procurementPolicy] as const;
+/**
+ * What a save of the policy moves, as its signal does: its own page, and the RFQs, for each comparison
+ * holds the bands it was read with (P3.W2). The signatories' names are on neither an RFQ nor its
+ * comparison, and their save sends the same signal, so the two saves share the one list.
+ */
+export const PROCUREMENT_POLICY_SUBTREES = [
+  administrationKeys.procurementPolicy,
+  administrationKeys.rfqs,
+] as const;
 
 export const useUpdateProcurementPolicy = () =>
   useAdministrationWrite(

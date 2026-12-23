@@ -22,7 +22,15 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
 import { settingsService } from '../../../../platform/settings';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { cairoToday, dateOnlyIso, leaveYearOf, toDateOnly } from '../../shared/business-date';
+import {
+  cairoToday,
+  dateOnlyIso,
+  leaveMonthsLeft,
+  leaveYearEnd,
+  leaveYearOf,
+  leaveYearStart,
+  toDateOnly,
+} from '../../shared/business-date';
 import { entitledDays, leaveTypeRepository, type LeaveTypeDoc } from '../leave-types';
 import { availableOf, LeaveBalanceModel, type LeaveBalanceDoc } from './leave-balance.model';
 import { LeaveLedgerModel, type LeaveLedgerDoc } from './leave-ledger.model';
@@ -37,7 +45,7 @@ const entityRef = (employeeId: string) => ({
   entityId: employeeId,
 });
 
-/** One year-slice of a request span with its frozen day count (§4 — Dec-31 splits). */
+/** One slice of a request span: its days, and the leave year whose balance they are taken from. */
 export interface YearPortion {
   year: number;
   days: number;
@@ -81,6 +89,14 @@ export const serviceMonthsOf = (
     ms += Math.max(0, Math.min(end.getTime(), asOf.getTime()) - start.getTime());
   }
   return Math.floor(ms / (30.44 * 24 * 60 * 60 * 1000));
+};
+
+/** The current employment period's start (rehires open a fresh period, R12). */
+export const employmentStartOf = (employee: EmployeeDoc): Date => {
+  const currentPeriod =
+    employee.employmentPeriods.find((p) => p.exitedAt === null) ??
+    employee.employmentPeriods[employee.employmentPeriods.length - 1];
+  return toDateOnly(currentPeriod?.hiredAt ?? employee.hiredAt);
 };
 
 export const ageOf = (employee: EmployeeDoc, asOf: Date): number | null => {
@@ -246,7 +262,61 @@ class LeaveBalanceService {
           },
           { $inc: { reserved: -portion.days } },
         ).exec();
+        await this.carryReleased(params.employeeId, params.balanceTypeId, portion);
       }
+    }
+  }
+
+  /**
+   * Days given back to a leave year already closed go where the close moved the rest (L6, L12): the
+   * current year. Left behind, they would sit in a balance that is no longer drawn on or shown.
+   */
+  private async carryReleased(
+    employeeId: string,
+    balanceTypeId: string,
+    released: YearPortion,
+  ): Promise<void> {
+    const year = leaveYearOf(cairoToday());
+    if (released.year >= year) return;
+    const type = await leaveTypeRepository.findById(balanceTypeId);
+    if (type === null || type.carryoverMode === 'none') return;
+    const key = {
+      employeeId: new Types.ObjectId(employeeId),
+      typeId: new Types.ObjectId(balanceTypeId),
+    };
+    let days = released.days;
+    if (type.carryoverMode === 'cap' && type.carryoverCapDays !== null) {
+      const row = await LeaveBalanceModel.findOne({ ...key, year }).lean<LeaveBalanceDoc>().exec();
+      days = Math.min(days, type.carryoverCapDays - (row?.carriedOver ?? 0));
+    }
+    if (days <= 0) return;
+    await this.ensureRow(employeeId, balanceTypeId, year);
+    for (const move of [
+      { year: released.year, kind: 'expire' as const, note: 'moved to carryover', adjusted: -days },
+      {
+        year,
+        kind: 'adjust' as const,
+        note: `carried over from ${String(released.year)}`,
+        adjusted: days,
+      },
+    ]) {
+      await this.appendLedger({
+        ...key,
+        balanceTypeId: key.typeId,
+        year: move.year,
+        kind: move.kind,
+        days,
+        requestId: null,
+        effectiveFrom: null,
+        effectiveTo: null,
+        paidBreakdown: [],
+        note: move.note,
+        by: null,
+      });
+      await LeaveBalanceModel.updateOne(
+        { ...key, year: move.year },
+        { $inc: { adjusted: move.adjusted } },
+      ).exec();
     }
   }
 
@@ -340,29 +410,20 @@ class LeaveBalanceService {
 
   // ── Grants, carryover, expiry (L3/L6, §4) ─────────────────────────────────
 
-  /** The current employment period's start (rehires open a fresh period, R12). */
-  private periodStartOf(employee: EmployeeDoc): Date {
-    const currentPeriod =
-      employee.employmentPeriods.find((p) => p.exitedAt === null) ??
-      employee.employmentPeriods[employee.employmentPeriods.length - 1];
-    return toDateOnly(currentPeriod?.hiredAt ?? employee.hiredAt);
-  }
-
   /** Pro-rated grant amount for one employee × banked type × year (L3 — hire-year pro-rata). */
   private async grantDaysFor(employee: EmployeeDoc, type: LeaveTypeDoc, year: number): Promise<number> {
-    const yearStart = new Date(Date.UTC(year, 0, 1));
-    const yearEnd = new Date(Date.UTC(year, 11, 31));
+    const yearStart = leaveYearStart(year);
+    const yearEnd = leaveYearEnd(year);
     const acrossPeriods = await settingsService.resolve<boolean>(
       HrLeaveSettingKeys.ServiceAcrossPeriods,
       ORG_SUBJECT,
     );
-    const periodStart = this.periodStartOf(employee);
+    const periodStart = employmentStartOf(employee);
     if (periodStart.getTime() > yearEnd.getTime()) return 0;
     const months = serviceMonthsOf(employee, yearEnd, acrossPeriods);
     const entitled = entitledDays(type, Math.floor(months / 12), ageOf(employee, yearEnd));
     if (periodStart.getTime() <= yearStart.getTime()) return entitled;
-    const monthsInYear = 12 - periodStart.getUTCMonth();
-    return Math.round(((entitled * monthsInYear) / 12) * 2) / 2;
+    return Math.round(((entitled * leaveMonthsLeft(periodStart)) / 12) * 2) / 2;
   }
 
   /** Pro-rated grant for one employee × banked type × year. Idempotent via the grant key. */
@@ -377,10 +438,10 @@ class LeaveBalanceService {
       kind: 'grant',
       days: granted,
       requestId: null,
-      effectiveFrom: new Date(Date.UTC(year, 0, 1)),
-      effectiveTo: new Date(Date.UTC(year, 11, 31)),
+      effectiveFrom: leaveYearStart(year),
+      effectiveTo: leaveYearEnd(year),
       paidBreakdown: [],
-      note: `annual grant (${dateOnlyIso(this.periodStartOf(employee))})`,
+      note: `annual grant (${dateOnlyIso(employmentStartOf(employee))})`,
       by: null,
     });
     if (inserted) {
@@ -403,7 +464,7 @@ class LeaveBalanceService {
     const employee = await employeeRepository.findById(employeeId);
     if (employee === null) return;
     const year = leaveYearOf(cairoToday());
-    const periodNote = `rehire grant (${dateOnlyIso(this.periodStartOf(employee))})`;
+    const periodNote = `rehire grant (${dateOnlyIso(employmentStartOf(employee))})`;
     for (const type of await leaveTypeRepository.listActiveBanked()) {
       if (await this.grantForEmployee(employee, type, year)) continue;
       const granted = await this.grantDaysFor(employee, type, year);
@@ -454,7 +515,7 @@ class LeaveBalanceService {
       kind: 'carryover',
       days: carry,
       requestId: null,
-      effectiveFrom: new Date(Date.UTC(intoYear, 0, 1)),
+      effectiveFrom: leaveYearStart(intoYear),
       effectiveTo: null,
       paidBreakdown: [],
       note: `carried over from ${String(row.year)}`,
@@ -491,7 +552,8 @@ class LeaveBalanceService {
   /** Expire still-unconsumed carryover after the configured window (first run past the date). */
   private async expireCarryoverIfDue(row: LeaveBalanceDoc, type: LeaveTypeDoc, today: Date): Promise<void> {
     if (type.carryoverExpiryMonths === null || row.carriedOver <= 0) return;
-    const expiryDate = new Date(Date.UTC(row.year, type.carryoverExpiryMonths, 1));
+    const expiryDate = leaveYearStart(row.year);
+    expiryDate.setUTCMonth(expiryDate.getUTCMonth() + type.carryoverExpiryMonths);
     if (today.getTime() < expiryDate.getTime()) return;
     const already = await LeaveLedgerModel.exists({
       employeeId: row.employeeId,
@@ -635,22 +697,24 @@ class LeaveBalanceService {
     return row === null ? 0 : availableOf(row);
   }
 
-  /** Sum of reserved+consumed days of a TYPE (not balance target) in a year — per-year caps. */
-  async usedOfTypeInYear(employeeId: string, typeId: string, year: number): Promise<number> {
-    const rows = await LeaveLedgerModel.aggregate<{ _id: string; total: number }>([
-      {
-        $match: {
-          employeeId: new Types.ObjectId(employeeId),
-          typeId: new Types.ObjectId(typeId),
-          year,
-          kind: { $in: ['reserve', 'consume', 'release'] },
-        },
-      },
-      { $group: { _id: '$kind', total: { $sum: '$days' } } },
-    ]).exec();
-    const byKind = new Map(rows.map((r) => [r._id, r.total]));
-    // consume decrements the reservation it finalizes, so used = reserve − release.
-    return Math.max(0, (byKind.get('reserve') ?? 0) - (byKind.get('release') ?? 0));
+  /**
+   * The spans a request's days were reserved in and the leave year each was taken from; none for a
+   * type without a balance. A request is released and consumed where it was reserved, whatever the
+   * leave year has become since (L12: days filed before the year moved to 25 December).
+   */
+  async reservedSpansOf(requestId: string): Promise<Omit<YearPortion, 'days'>[]> {
+    const rows = await LeaveLedgerModel.find({
+      requestId: new Types.ObjectId(requestId),
+      kind: 'reserve',
+    })
+      .sort({ effectiveFrom: 1 })
+      .lean<LeaveLedgerDoc[]>()
+      .exec();
+    return rows.map((row) => ({
+      year: row.year,
+      from: row.effectiveFrom as Date,
+      to: row.effectiveTo as Date,
+    }));
   }
 
   /** Times a type was ever consumed/reserved across the whole service (Hajj/maternity caps). */

@@ -836,7 +836,8 @@ contract type and so its own shape version: `platform.myApplications` (row 2), `
 `hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1 — 2 since «الأرقام» (8 December
 2026), when `MeDto` gained `digits`: a copy saved before then reads `afterUpdate` until one online
 open writes `me` again. `hr.myAttendancePeriod` is at 2 since 23 December 2026, when a scan gained
-`place`, the person's own position at their own phone punch.
+`place`, the person's own position at their own phone punch. `hr.leaveTypes` is at 2 since the same
+day, when the type lost its notice, past-days, yearly and per-time limits.
 
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache

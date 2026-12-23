@@ -24,8 +24,7 @@ option that lets `own` scope match the SUBJECT employee's user.
 Submit (self-service or HR on-behalf; soft rules block self, HR overrides them — L8) freezes
 the day count from the Cairo work calendar (R7/R10), then reserves through the balance cache's
 conditional update — the ONLY code path that increases `reserved` (R1) — with an
-insert-then-recheck for overlap and per-year caps (R2/C6). The pending step binds DYNAMICALLY
-to the employee's current manager (R9b); decisions are relationship-or-permission authorized in
+insert-then-recheck for overlap (R2/C6). The pending step binds DYNAMICALLY to the employee's current manager (R9b); decisions are relationship-or-permission authorized in
 the service (route authenticates only — the documented R9 deviation) and applied as
 status-conditional updates (R3). Approval catches up synchronously when the start (or the whole
 span) is already past (R4). Activation drives `leaveStart` through the Personnel Actions engine
@@ -42,8 +41,8 @@ subtracts from `reserved` · `consume` moves `reserved` → `consumed` · `adjus
 reserved − consumed`. Unique ledger keys — `(requestId, kind, year)` and `(employee,
 balanceType, year, grant|carryover)` — make every scheduler, migration and event write
 idempotent; `rebuildFor` reconciles the cache from these sums. Casual leave carries
-`typeId = CASUAL`, `balanceTypeId = ANNUAL` (R11); untracked types (sick/maternity/Hajj/unpaid)
-write dated consumption with `balanceTypeId = null` — Payroll reads ONE uniform feed.
+`typeId = CASUAL`, `balanceTypeId = ANNUAL` (R11); untracked types (sick, maternity, Hajj,
+Umrah, exams, marriage, death, unpaid) write dated consumption with `balanceTypeId = null` — Payroll reads ONE uniform feed.
 
 ## Grants
 
@@ -62,8 +61,9 @@ subject.
 ## Scheduler
 
 `hr.leave.activateStarted` (*/30) · `hr.leave.completeEnded` (daily, + return-due reminders) ·
-`hr.leave.approvalReminder` (daily, threshold setting) · `hr.leave.yearEnd` (Jan 1 + boot
-catch-up: carryover per type config (L6), new-year grants, carryover-expiry windows).
+`hr.leave.approvalReminder` (daily, threshold setting) · `hr.leave.yearEnd` (25 December, the
+leave year's first day (L12), + boot catch-up: carryover per type config (L6), new-year grants,
+carryover-expiry windows).
 All date comparisons go through the shared Cairo business-date helpers (R10).
 
 ## ⚠️ Legal note (L4)

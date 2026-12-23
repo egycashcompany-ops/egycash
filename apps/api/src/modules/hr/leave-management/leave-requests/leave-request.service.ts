@@ -1,6 +1,5 @@
 // The Leave Request engine (frozen design §3). Submission freezes the day count (R7) and
-// reserves atomically through the balance gate (R1) with an insert-then-recheck for overlap
-// and per-year caps (R2/C6). Approval is a relationship-or-permission decision on the CURRENT
+// reserves atomically through the balance gate (R1) with an insert-then-recheck for overlap (R2/C6). Approval is a relationship-or-permission decision on the CURRENT
 // manager (R9/R9b), applied as a status-conditional update (R3), with synchronous catch-up
 // transitions for late approvals and backdated leave (R4). Status drives NEVER roll the leave
 // back (R5) — the absence is a fact, the employee status a projection.
@@ -10,7 +9,6 @@ import {
   HrLeaveEvents,
   HrLeaveSettingKeys,
   HrLeaveTemplates,
-  LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
   MAX_PAGE_SIZE,
   type AuditChange,
@@ -19,7 +17,6 @@ import {
   type DecideLeaveRequest,
   type LeaveEligibilityDto,
   type LeaveRecordedBy,
-  type LeaveRequestStatus,
   type LeaveRuleViolationDto,
   type ListLeaveRequestsQuery,
   type Paginated,
@@ -52,18 +49,29 @@ import { settingsService } from '../../../../platform/settings';
 import { fileService, type FileDoc, type UploadedBinary } from '../../../../platform/files';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { employeeActionRepository, employeeActionService } from '../../employee-management/employee-actions';
-import { addDays, cairoToday, dateOnlyIso, leaveYearOf, toDateOnly } from '../../shared/business-date';
+import {
+  addDays,
+  cairoToday,
+  dateOnlyIso,
+  leaveYearEnd,
+  leaveYearOf,
+  leaveYearStart,
+  toDateOnly,
+} from '../../shared/business-date';
 import { workCalendarService } from '../../work-calendar';
 import { leaveTypeService, type LeaveTypeDoc } from '../leave-types';
-import { leaveBalanceService, serviceMonthsOf, type YearPortion } from '../leave-balances';
+import {
+  employmentStartOf,
+  leaveBalanceService,
+  serviceMonthsOf,
+  type YearPortion,
+} from '../leave-balances';
 import { resolveLeaveAttachmentsCategoryId } from './leave-request.files';
 import { LeaveRequestModel, type LeaveRequestDoc, type LeaveRequestEntity } from './leave-request.model';
 import { leaveRequestRepository } from './leave-request.repository';
 import { initialStatusFor, statusAfterChainDecision } from './leave-request.routing';
 import {
   genderAllows,
-  OFFICER_OVERLAP_STATUSES,
-  OFFICER_WAIVED_RULES,
   officerLeaveTypeProblem,
 } from './officer-leave-types';
 
@@ -114,6 +122,27 @@ export interface LeaveCallerFlags {
   approveScope: ScopeSelector | null;
   canCancelApproved: boolean;
 }
+
+interface LeaveSpan {
+  start: Date;
+  end: Date;
+  halfDayStart: boolean;
+  halfDayEnd: boolean;
+}
+type YearSlice = Omit<YearPortion, 'days'>;
+
+/** A span cut where one leave year gives way to the next (L12). */
+const slicesOf = (span: LeaveSpan): YearSlice[] => {
+  const slices: YearSlice[] = [];
+  for (let year = leaveYearOf(span.start); year <= leaveYearOf(span.end); year += 1) {
+    slices.push({
+      year,
+      from: year === leaveYearOf(span.start) ? span.start : leaveYearStart(year),
+      to: year === leaveYearOf(span.end) ? span.end : leaveYearEnd(year),
+    });
+  }
+  return slices;
+};
 
 class LeaveRequestService {
   // ── Resolution helpers ────────────────────────────────────────────────────
@@ -177,28 +206,77 @@ class LeaveRequestService {
     return Promise.resolve(managerId !== null && String(managerId) === userId);
   }
 
-  /** Year slices of a span with their frozen day counts (§4 — Dec-31 splits). */
-  private async yearPortions(
+  /** The leave days in each slice of a span; its half days fall on its own first and last day. */
+  private async counted(
     type: LeaveTypeDoc,
-    start: Date,
-    end: Date,
-    halfDayStart: boolean,
-    halfDayEnd: boolean,
+    span: LeaveSpan,
+    slices: YearSlice[],
   ): Promise<YearPortion[]> {
     const portions: YearPortion[] = [];
-    for (let year = leaveYearOf(start); year <= leaveYearOf(end); year += 1) {
-      const from = year === leaveYearOf(start) ? start : new Date(Date.UTC(year, 0, 1));
-      const to = year === leaveYearOf(end) ? end : new Date(Date.UTC(year, 11, 31));
+    for (const { year, from, to } of slices) {
       const days = await workCalendarService.countLeaveDays({
         from,
         to,
         countingMode: type.countingMode,
-        halfDayStart: halfDayStart && from.getTime() === start.getTime(),
-        halfDayEnd: halfDayEnd && to.getTime() === end.getTime(),
+        halfDayStart: span.halfDayStart && from.getTime() === span.start.getTime(),
+        halfDayEnd: span.halfDayEnd && to.getTime() === span.end.getTime(),
       });
       portions.push({ year, days, from, to });
     }
     return portions;
+  }
+
+  /**
+   * What a new request takes, and from which leave year's balance: each day from its own year's.
+   *
+   * A day of a year already closed is the exception (L12). The close moved what was left to the
+   * next year, so a request filed on 28 December for the 20th finds nothing in its own year, and is
+   * taken from the current one, where those days now are.
+   */
+  private async portionsFor(
+    employee: EmployeeDoc,
+    type: LeaveTypeDoc,
+    span: LeaveSpan,
+  ): Promise<YearPortion[]> {
+    const portions = await this.counted(type, span, slicesOf(span));
+    const balanceTypeId = leaveTypeService.resolveBalanceTypeId(type);
+    if (balanceTypeId === null) return portions;
+
+    const currentYear = leaveYearOf(cairoToday());
+    const drawn: YearPortion[] = [];
+    for (const portion of portions) {
+      let { year } = portion;
+      if (year < currentYear) {
+        const left = await leaveBalanceService.availableFor(String(employee._id), balanceTypeId, year);
+        if (left - portion.days < -type.negativeCapDays) year = currentYear;
+      }
+      // One portion a year: the ledger holds one reservation of a request in each.
+      const last = drawn[drawn.length - 1];
+      if (last?.year === year) {
+        last.days += portion.days;
+        last.to = portion.to;
+      } else {
+        drawn.push({ ...portion, year });
+      }
+    }
+    return drawn;
+  }
+
+  /**
+   * What a filed request takes, over `span` (its own, or up to an early return): from the years its
+   * days were reserved in, whatever the leave year has become since. A type without a balance
+   * reserves nothing, so its days fall in the leave years its dates do.
+   */
+  private async portionsFiled(
+    requestId: string,
+    type: LeaveTypeDoc,
+    span: LeaveSpan,
+  ): Promise<YearPortion[]> {
+    const reserved = await leaveBalanceService.reservedSpansOf(requestId);
+    const slices = (reserved.length > 0 ? reserved : slicesOf(span))
+      .filter((slice) => slice.from.getTime() <= span.end.getTime())
+      .map((slice) => (slice.to.getTime() > span.end.getTime() ? { ...slice, to: span.end } : slice));
+    return this.counted(type, span, slices);
   }
 
   // ── Validation (shared by submit + the eligibility preflight) ─────────────
@@ -206,19 +284,22 @@ class LeaveRequestService {
   private async validate(
     employee: EmployeeDoc,
     type: LeaveTypeDoc,
-    span: { start: Date; end: Date; halfDayStart: boolean; halfDayEnd: boolean },
-    days: number,
+    span: LeaveSpan,
+    portions: YearPortion[],
     excludeRequestId?: string,
-    overlapStatuses: readonly LeaveRequestStatus[] = LEAVE_BLOCKING_STATUSES,
   ): Promise<LeaveRuleViolationDto[]> {
     const v: LeaveRuleViolationDto[] = [];
-    const today = cairoToday();
+    const days = portions.reduce((sum, p) => sum + p.days, 0);
     const push = (rule: string, severity: 'hard' | 'soft', detail: string | null = null): void => {
       v.push({ rule, severity, detail });
     };
 
     if (employee.status === 'exited') push('employed', 'hard', 'employee has exited');
     if (employee.status === 'suspended') push('notSuspended', 'hard', 'employee is suspended');
+    // A past period is filed like any other (L13), back to the day the employee was hired.
+    if (span.start.getTime() < employmentStartOf(employee).getTime()) {
+      push('beforeHire', 'hard', 'starts before the hire date');
+    }
     if (employee.status === 'probation' && !type.allowedDuringProbation) {
       push('probation', 'hard', 'not allowed during probation');
     }
@@ -247,31 +328,8 @@ class LeaveRequestService {
     if ((span.halfDayStart || span.halfDayEnd) && !type.allowHalfDay) {
       push('halfDay', 'hard', 'this type does not allow half-days');
     }
-    if (span.start.getTime() < addDays(today, -type.backdateDays).getTime()) {
-      push('backdate', 'hard', `may start at most ${String(type.backdateDays)} day(s) in the past`);
-    }
-    if (
-      type.minNoticeDays > 0 &&
-      span.start.getTime() < addDays(today, type.minNoticeDays).getTime() &&
-      span.start.getTime() >= today.getTime()
-    ) {
-      push('notice', 'soft', `${String(type.minNoticeDays)} day(s) notice required`);
-    }
     if (type.maxConsecutiveDays !== null && days > type.maxConsecutiveDays) {
       push('maxConsecutive', 'hard', `at most ${String(type.maxConsecutiveDays)} consecutive day(s)`);
-    }
-    if (type.maxPerOccasionDays !== null && days > type.maxPerOccasionDays) {
-      push('maxPerOccasion', 'soft', `at most ${String(type.maxPerOccasionDays)} day(s) per occasion`);
-    }
-    if (type.maxPerYearDays !== null) {
-      const used = await leaveBalanceService.usedOfTypeInYear(
-        String(employee._id),
-        String(type._id),
-        leaveYearOf(span.start),
-      );
-      if (used + days > type.maxPerYearDays) {
-        push('maxPerYear', 'hard', `at most ${String(type.maxPerYearDays)} day(s) per year`);
-      }
     }
     // Pending-exit rule mirrored from the actions engine: no leave crossing a scheduled exit.
     const scheduledExit = await employeeActionRepository.findScheduledExit(String(employee._id));
@@ -283,7 +341,6 @@ class LeaveRequestService {
       span.start,
       span.end,
       excludeRequestId,
-      overlapStatuses,
     );
     if (overlapping.length > 0) push('overlap', 'hard', 'overlaps an existing request');
     if (days <= 0) push('countableDays', 'hard', 'the span contains no countable days');
@@ -291,7 +348,6 @@ class LeaveRequestService {
     // Balance visibility (the atomic gate decides authoritatively at reservation).
     const balanceTypeId = leaveTypeService.resolveBalanceTypeId(type);
     if (balanceTypeId !== null && days > 0) {
-      const portions = await this.yearPortions(type, span.start, span.end, span.halfDayStart, span.halfDayEnd);
       for (const portion of portions) {
         const available = await leaveBalanceService.availableFor(
           String(employee._id),
@@ -321,18 +377,16 @@ class LeaveRequestService {
     if (input.employeeId !== undefined && !opts.onBehalf) {
       throw new ForbiddenError('filing for another employee requires leave.requestForOthers');
     }
-    const type = await leaveTypeService.getActiveById(input.typeId);
-    const start = toDateOnly(input.startDate);
-    const end = toDateOnly(input.endDate);
-    const portions = await this.yearPortions(type, start, end, input.halfDayStart, input.halfDayEnd);
-    const days = portions.reduce((sum, p) => sum + p.days, 0);
+    const type = await leaveTypeService.getRequestableById(input.typeId);
+    const span = {
+      start: toDateOnly(input.startDate),
+      end: toDateOnly(input.endDate),
+      halfDayStart: input.halfDayStart,
+      halfDayEnd: input.halfDayEnd,
+    };
+    const portions = await this.portionsFor(employee, type, span);
 
-    const violations = await this.validate(
-      employee,
-      type,
-      { start, end, halfDayStart: input.halfDayStart, halfDayEnd: input.halfDayEnd },
-      days,
-    );
+    const violations = await this.validate(employee, type, span, portions);
     const hard = violations.filter((x) => x.severity === 'hard');
     // L8: soft rules block self-service; HR on-behalf overrides them (never hard rules).
     const blocking = opts.onBehalf ? hard : violations;
@@ -364,17 +418,12 @@ class LeaveRequestService {
       byUserId: ctx.userId,
       employee,
       type,
-      start,
-      end,
-      halfDayStart: input.halfDayStart,
-      halfDayEnd: input.halfDayEnd,
+      ...span,
       portions,
-      days,
       reason: input.reason ?? null,
       status: initialStatus,
       pin,
       recordedBy: null,
-      recheckStatuses: LEAVE_BLOCKING_STATUSES,
     });
     await this.recordFiled(
       doc,
@@ -393,7 +442,7 @@ class LeaveRequestService {
   /**
    * The insert, the atomic reservation (R1) and the post-insert recheck (R2/C6) of a new request,
    * shared by `submit` and `recordOnBehalf` so the two paths reserve, and lose a race, alike. The
-   * caller has chosen the status and the chain pin; the recheck counts `recheckStatuses`.
+   * caller has chosen the status and the chain pin.
    */
   private async insertReserved(p: {
     byUserId: string;
@@ -404,12 +453,10 @@ class LeaveRequestService {
     halfDayStart: boolean;
     halfDayEnd: boolean;
     portions: YearPortion[];
-    days: number;
     reason: string | null;
     status: (typeof LEAVE_PENDING_STATUSES)[number];
     pin: ApprovalChainPin | null;
     recordedBy: LeaveRecordedBy | null;
-    recheckStatuses: readonly LeaveRequestStatus[];
   }): Promise<LeaveRequestDoc> {
     const { employee, type, start, end, portions, pin } = p;
     const doc = await leaveRequestRepository.create(
@@ -434,7 +481,7 @@ class LeaveRequestService {
         endDate: end,
         halfDayStart: p.halfDayStart,
         halfDayEnd: p.halfDayEnd,
-        days: p.days,
+        days: portions.reduce((sum, portion) => sum + portion.days, 0),
         reason: p.reason,
         recordedBy: p.recordedBy,
       },
@@ -465,25 +512,15 @@ class LeaveRequestService {
       throw error;
     }
 
-    // Post-insert recheck (R2/C6): overlap AND per-year caps re-run after the write — the
-    // deterministic loser (or the cap-crossing newcomer) self-rejects and releases.
+    // Post-insert recheck (R2/C6): the overlap re-runs after the write, and the deterministic
+    // loser self-rejects and releases.
     const conflicts = await leaveRequestRepository.findOverlapping(
       String(employee._id),
       start,
       end,
       String(doc._id),
-      p.recheckStatuses,
     );
-    let loser = conflicts.some((c) => String(c._id) < String(doc._id));
-    if (!loser && type.maxPerYearDays !== null && balanceTypeId !== null) {
-      const used = await leaveBalanceService.usedOfTypeInYear(
-        String(employee._id),
-        String(type._id),
-        leaveYearOf(start),
-      );
-      if (used > type.maxPerYearDays) loser = true;
-    }
-    if (loser) {
+    if (conflicts.some((c) => String(c._id) < String(doc._id))) {
       await leaveBalanceService.releaseForRequest({
         employeeId: String(employee._id),
         typeId: String(type._id),
@@ -883,8 +920,7 @@ class LeaveRequestService {
    *
    * It files through `submit`'s own helpers and approves as `decide` does, with these
    * differences, each for a reason:
-   * - only the types `officerLeaveTypeProblem` accepts (E-9), and `backdate` is waived: the
-   *   officer settles past days by design, and the direct window bounds how far back instead;
+   * - only the types `officerLeaveTypeProblem` accepts (E-9);
    * - the request is inserted `pendingHr` with no chain pin, and approved from there. This call
    *   decides it, so routing it would pin a chain that never does; and in the moment before the
    *   approval below, a `pendingHr` request covers no day and waits on no manager;
@@ -932,22 +968,12 @@ class LeaveRequestService {
       );
     }
     const span = { start: date, end: date, halfDayStart: false, halfDayEnd: false };
-    const portions = await this.yearPortions(type, date, date, false, false);
-    const days = portions.reduce((sum, p) => sum + p.days, 0);
+    const portions = await this.portionsFor(employee, type, span);
 
-    // 3 — every hard rule but the waived ones refuses. Soft rules do not block, as for HR filing
-    // on the employee's behalf (L8).
-    const violations = await this.validate(
-      employee,
-      type,
-      span,
-      days,
-      undefined,
-      OFFICER_OVERLAP_STATUSES,
-    );
-    const blocking = violations.filter(
-      (x) => x.severity === 'hard' && !OFFICER_WAIVED_RULES.includes(x.rule),
-    );
+    // 3 — every hard rule refuses. Soft rules do not block, as for HR filing on the employee's
+    // behalf (L8).
+    const violations = await this.validate(employee, type, span, portions);
+    const blocking = violations.filter((x) => x.severity === 'hard');
     if (blocking.length > 0) throw violationsRefusal(blocking);
 
     // 4 — inserted `pendingHr` with no pin, reserved, and rechecked against completed leaves too.
@@ -957,12 +983,10 @@ class LeaveRequestService {
       type,
       ...span,
       portions,
-      days,
       reason: input.reason,
       status: 'pendingHr',
       pin: null,
       recordedBy: input.recordedBy,
-      recheckStatuses: OFFICER_OVERLAP_STATUSES,
     });
 
     // 5 — filed like any request, so every leave on the bus reads requested → decided → started
@@ -1108,6 +1132,15 @@ class LeaveRequestService {
     return last === undefined ? null : String(last.deciderUserId);
   }
 
+  private spanOf(doc: LeaveRequestDoc): LeaveSpan {
+    return {
+      start: toDateOnly(doc.startDate),
+      end: toDateOnly(doc.endDate),
+      halfDayStart: doc.halfDayStart,
+      halfDayEnd: doc.halfDayEnd,
+    };
+  }
+
   private spanPayload(doc: LeaveRequestDoc): Record<string, unknown> {
     return {
       requestId: String(doc._id),
@@ -1139,17 +1172,20 @@ class LeaveRequestService {
 
     const type = await leaveTypeService.getById(String(doc.typeId));
     const balanceTypeId = leaveTypeService.resolveBalanceTypeId(type);
-    const start = toDateOnly(doc.startDate);
-    const end = toDateOnly(doc.endDate);
-    const fullPortions = await this.yearPortions(type, start, end, doc.halfDayStart, doc.halfDayEnd);
+    const span = this.spanOf(doc);
+    const fullPortions = await this.portionsFiled(String(doc._id), type, span);
 
     let consumedPortions = fullPortions;
     if (actualReturnDate !== null) {
       const lastLeaveDay = addDays(toDateOnly(actualReturnDate), -1);
       consumedPortions =
-        lastLeaveDay.getTime() < start.getTime()
+        lastLeaveDay.getTime() < span.start.getTime()
           ? []
-          : await this.yearPortions(type, start, lastLeaveDay, doc.halfDayStart, false);
+          : await this.portionsFiled(String(doc._id), type, {
+              ...span,
+              end: lastLeaveDay,
+              halfDayEnd: false,
+            });
     }
     await leaveBalanceService.consumeForRequest({
       employeeId: String(doc.employeeId),
@@ -1178,7 +1214,7 @@ class LeaveRequestService {
     }
 
     if (updated.statusDriveOutcome === 'applied') {
-      const returnDate = actualReturnDate ?? addDays(end, 1);
+      const returnDate = actualReturnDate ?? addDays(span.end, 1);
       const actor = this.lastApprover(updated) ?? String(updated.createdBy ?? doc.employeeId);
       try {
         await employeeActionService.driveLeaveAction(
@@ -1319,13 +1355,7 @@ class LeaveRequestService {
   ): Promise<void> {
     const balanceTypeId = leaveTypeService.resolveBalanceTypeId(type);
     if (balanceTypeId === null) return;
-    const portions = await this.yearPortions(
-      type,
-      toDateOnly(doc.startDate),
-      toDateOnly(doc.endDate),
-      doc.halfDayStart,
-      doc.halfDayEnd,
-    );
+    const portions = await this.portionsFiled(String(doc._id), type, this.spanOf(doc));
     await leaveBalanceService.releaseForRequest({
       employeeId: String(doc.employeeId),
       typeId: String(doc.typeId),
@@ -1548,24 +1578,23 @@ class LeaveRequestService {
     employee: EmployeeDoc,
     query: { typeId: string; start: Date; end: Date; halfDayStart: boolean; halfDayEnd: boolean },
   ): Promise<LeaveEligibilityDto> {
-    const type = await leaveTypeService.getActiveById(query.typeId);
-    const start = toDateOnly(query.start);
-    const end = toDateOnly(query.end);
-    const portions = await this.yearPortions(type, start, end, query.halfDayStart, query.halfDayEnd);
+    const type = await leaveTypeService.getRequestableById(query.typeId);
+    const span = {
+      start: toDateOnly(query.start),
+      end: toDateOnly(query.end),
+      halfDayStart: query.halfDayStart,
+      halfDayEnd: query.halfDayEnd,
+    };
+    const portions = await this.portionsFor(employee, type, span);
     const days = portions.reduce((sum, p) => sum + p.days, 0);
-    const violations = await this.validate(
-      employee,
-      type,
-      { start, end, halfDayStart: query.halfDayStart, halfDayEnd: query.halfDayEnd },
-      days,
-    );
+    const violations = await this.validate(employee, type, span, portions);
     const balanceTypeId = leaveTypeService.resolveBalanceTypeId(type);
     let available: number | null = null;
     if (balanceTypeId !== null) {
       available = await leaveBalanceService.availableFor(
         String(employee._id),
         balanceTypeId,
-        leaveYearOf(start),
+        portions[0]?.year ?? leaveYearOf(span.start),
       );
     }
     return {

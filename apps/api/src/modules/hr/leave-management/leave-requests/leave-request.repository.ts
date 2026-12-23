@@ -5,7 +5,6 @@ import { Types, type QueryFilter } from 'mongoose';
 import {
   LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
-  type LeaveRequestStatus,
   type ListLeaveRequestsQuery,
   type Paginated,
 } from '@ecms/contracts';
@@ -31,23 +30,22 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
   }
 
   /**
-   * Blocking requests of an employee overlapping [from, to], excluding one id (R2 recheck). A
-   * caller may count more statuses than the blocking ones: the status officer's leave also
-   * counts `completed`, because one for a past day completes in the same call (status officers
-   * design §4.6).
+   * Requests of an employee that already take a day of [from, to], excluding one id (R2 recheck).
+   * A completed leave counts too: a past day can be filed like any other (L13), and one already
+   * taken would be deducted twice. After an early return it holds the days before the return.
    */
   async findOverlapping(
     employeeId: string,
     from: Date,
     to: Date,
     excludeId?: string,
-    statuses: readonly LeaveRequestStatus[] = LEAVE_BLOCKING_STATUSES,
   ): Promise<LeaveRequestDoc[]> {
     const filter: QueryFilter<LeaveRequestDoc> = {
       employeeId: new Types.ObjectId(employeeId),
-      status: { $in: [...statuses] },
+      status: { $in: [...LEAVE_BLOCKING_STATUSES, 'completed'] },
       startDate: { $lte: to },
       endDate: { $gte: from },
+      $or: [{ actualReturnDate: null }, { actualReturnDate: { $gt: from } }],
       isDeleted: false,
     };
     if (excludeId !== undefined) filter._id = { $ne: new Types.ObjectId(excludeId) };

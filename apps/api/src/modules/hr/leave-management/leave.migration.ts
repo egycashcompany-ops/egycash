@@ -33,7 +33,6 @@ const SEED_TYPES: SeedType[] = [
       ageStepAge: 50,
       ageStepDays: 30,
       minServiceMonths: 6,
-      minNoticeDays: 3,
       sortOrder: 10,
     }),
   },
@@ -46,7 +45,6 @@ const SEED_TYPES: SeedType[] = [
       balanceSource: 'otherType',
       balanceTypeId: '000000000000000000000000', // resolved by balanceTypeCode below
       minServiceMonths: 6,
-      minNoticeDays: 3,
       sortOrder: 15,
     }),
     balanceTypeCode: 'ANNUAL',
@@ -57,9 +55,6 @@ const SEED_TYPES: SeedType[] = [
       name: { ar: 'إجازة عارضة', en: 'Casual leave' },
       balanceSource: 'otherType',
       balanceTypeId: '000000000000000000000000', // resolved by balanceTypeCode below
-      maxPerYearDays: 6,
-      maxPerOccasionDays: 2,
-      backdateDays: 3,
       sortOrder: 20,
     }),
     balanceTypeCode: 'ANNUAL',
@@ -75,7 +70,6 @@ const SEED_TYPES: SeedType[] = [
       ],
       balanceSource: 'none',
       requiresAttachment: true,
-      backdateDays: 3,
       countingMode: 'calendarDays',
       sortOrder: 30,
     }),
@@ -107,6 +101,40 @@ const SEED_TYPES: SeedType[] = [
       affectsEmployeeStatus: true,
       approvalShape: 'managerThenHr',
       sortOrder: 50,
+    }),
+  },
+  // The owner's four (L11), 2026-12-23: fully paid, approved by the manager (the defaults), and off
+  // the annual balance.
+  {
+    ...t({
+      code: 'UMRAH',
+      name: { ar: 'إجازة عمرة', en: 'Umrah leave' },
+      balanceSource: 'none',
+      sortOrder: 52,
+    }),
+  },
+  {
+    ...t({
+      code: 'EXAMS',
+      name: { ar: 'إجازة امتحانات', en: 'Exam leave' },
+      balanceSource: 'none',
+      sortOrder: 54,
+    }),
+  },
+  {
+    ...t({
+      code: 'MARRIAGE',
+      name: { ar: 'إجازة زواج', en: 'Marriage leave' },
+      balanceSource: 'none',
+      sortOrder: 56,
+    }),
+  },
+  {
+    ...t({
+      code: 'DEATH',
+      name: { ar: 'إجازة وفاة', en: 'Bereavement leave' },
+      balanceSource: 'none',
+      sortOrder: 58,
     }),
   },
   {

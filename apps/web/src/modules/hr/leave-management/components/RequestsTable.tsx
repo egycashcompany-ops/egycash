@@ -1,6 +1,6 @@
 // Shared requests table (My Leave, All Requests, Approvals) — columns adapt via `showEmployee`.
 import { useNavigate } from 'react-router-dom';
-import { type LeaveRequestDto, type Locale } from '@ecms/contracts';
+import { isPastPeriodLeave, type LeaveRequestDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { DataTable, type Column } from '../../../../shared/ui';
@@ -46,12 +46,19 @@ export const RequestsTable = ({
       key: 'span',
       header: t('leave.columns.span'),
       render: (r) => (
-        <span className="text-xs">
-          {t('leave.columns.spanRange', {
-            from: formatDate(r.startDate, locale),
-            to: formatDate(r.endDate, locale),
-          })}
-        </span>
+        <>
+          <span className="text-xs">
+            {t('leave.columns.spanRange', {
+              from: formatDate(r.startDate, locale),
+              to: formatDate(r.endDate, locale),
+            })}
+          </span>
+          {isPastPeriodLeave({ startDate: r.startDate, filedAt: r.createdAt }) && (
+            <span className="block text-xs text-amber-700 dark:text-amber-400">
+              {t('leave.request.pastPeriod')}
+            </span>
+          )}
+        </>
       ),
     },
     { key: 'days', header: t('leave.columns.days'), render: (r) => <strong>{toReaderNumeral(r.days, locale)}</strong> },

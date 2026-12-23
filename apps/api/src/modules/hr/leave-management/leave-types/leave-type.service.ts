@@ -3,6 +3,8 @@
 // lives here so balances/grants and eligibility share one implementation.
 import { Types } from 'mongoose';
 import {
+  ANNUAL_LEAVE_CODE,
+  isRequestableLeaveType,
   type CreateLeaveType,
   type LeaveTypeDto,
   type UpdateLeaveType,
@@ -31,11 +33,7 @@ export const toLeaveTypeDto = (doc: LeaveTypeDoc): LeaveTypeDto => ({
   gender: doc.gender,
   maxPerService: doc.maxPerService,
   allowedDuringProbation: doc.allowedDuringProbation,
-  minNoticeDays: doc.minNoticeDays,
   maxConsecutiveDays: doc.maxConsecutiveDays,
-  maxPerYearDays: doc.maxPerYearDays,
-  maxPerOccasionDays: doc.maxPerOccasionDays,
-  backdateDays: doc.backdateDays,
   requiresAttachment: doc.requiresAttachment,
   attachmentStage: doc.attachmentStage,
   allowHalfDay: doc.allowHalfDay,
@@ -114,6 +112,15 @@ class LeaveTypeService {
     return doc;
   }
 
+  /** The type of a leave somebody files: active, and not the annual balance itself (L11). */
+  async getRequestableById(id: string): Promise<LeaveTypeDoc> {
+    const doc = await this.getActiveById(id);
+    if (!isRequestableLeaveType(doc)) {
+      throw new BusinessRuleError('annual leave is a balance: file regular or casual leave');
+    }
+    return doc;
+  }
+
   /** The balance target of a request of this type (R11): own id, another type, or null. */
   resolveBalanceTypeId(type: LeaveTypeDoc): string | null {
     if (type.balanceSource === 'self') return String(type._id);
@@ -159,6 +166,10 @@ class LeaveTypeService {
           throw new BusinessRuleError('balanceTypeId must reference a banked (self) type');
         }
       }
+    }
+    // Switched off, it would silently stop the yearly grant and the carryover (L11).
+    if (current.code === ANNUAL_LEAVE_CODE && input.active === false) {
+      throw new BusinessRuleError('the annual balance cannot be switched off');
     }
     const merged = { ...current, ...patch } as LeaveTypeDoc;
     assertCoherent(merged);

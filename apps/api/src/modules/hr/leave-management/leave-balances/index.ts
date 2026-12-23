@@ -2,6 +2,7 @@
 export {
   leaveBalanceService,
   serviceMonthsOf,
+  employmentStartOf,
   ageOf,
   toLedgerEntryDto,
   type YearPortion,

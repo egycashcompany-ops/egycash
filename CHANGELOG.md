@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
+  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
+  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
+  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
+    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
+    keep it.
+  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
+    manager, and off the annual balance.
+  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
+    on that day, and the new grant is given then.
+  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
+    for a past period is filed like any other, back to the hire date, with a note that it is for a past
+    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
+    القرار». A day that a finished leave already took is refused.
+  - A day before 25 December filed after it is taken from the new year's balance once the old one has
+    nothing left, because what was left moved there.
+
 - **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
   الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
   from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its

@@ -3,7 +3,7 @@
 // filing (the subject is known here). Default export — the profile hub lazy-loads it so the
 // employees chunk stays leave-free.
 import { lazy, useState } from 'react';
-import { type EmployeeDto } from '@ecms/contracts';
+import { cairoCalendarDate, leaveYearOf, type EmployeeDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button, EmptyState } from '../../../../shared/ui';
 import { Dialog } from '../../../../shared/ui/Dialog';
@@ -26,7 +26,7 @@ const AdjustDialog = ({ employeeId, onClose }: { employeeId: string; onClose: ()
   const [days, setDays] = useState('');
   const [reason, setReason] = useState('');
   const banked = (types ?? []).filter((x) => x.balanceSource === 'self');
-  const year = new Date().getUTCFullYear();
+  const year = leaveYearOf(cairoCalendarDate(new Date()));
 
   const submit = (): void => {
     const d = Number(days);

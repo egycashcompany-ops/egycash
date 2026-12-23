@@ -11,8 +11,11 @@
 
 type KeyPrefix = readonly unknown[];
 
-/** The notification bell + inbox tree — also fed by `notification:new` pushes. */
-export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications']];
+/**
+ * The notification bell + inbox tree — also fed by `notification:new` pushes. And «تشغيلتي» on the home
+ * page, whose reader joins no topic: what tells its page of a new plan is the notice of it.
+ */
+export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications'], ['atm', 'myCrew']];
 
 const goldStockSweep: readonly KeyPrefix[] = [
   ['gold', 'bars'],

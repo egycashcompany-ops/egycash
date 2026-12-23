@@ -50,8 +50,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'atm.mailboxConfig': { permission: 'atmSettings.manage' },
   // The crew board (docs/12-planning/atm-crew-board.md §11.3, X-13, DA-20): a plan save audits each
   // row and a role save its role — both read on the board's key; and after either, the branch
-  // signal `atm.crewBoard` (no audit row of its own), which carries the branch so branch-scoped
-  // desks hear it too.
+  // signal `atm.crewBoard`, which carries the branch so branch-scoped desks hear it too. Its one
+  // audit row is a day's going out to its crew (§25).
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
@@ -447,6 +447,11 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // worklist polls instead (attendance-status-officers-design.md §6).
   'hr.attendanceStatusDecisions':
     'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
+  // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
+  // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
+  // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).
+  'atm.myCrew':
+    'a notification reference to the reader’s own card — nothing is audited under it, and a crew member joins no room; the card refetches',
   // A decision is audited on the CHAIN, whose id is «type:rung» and not a record anybody lists.
   // The screen that has to refresh is the request's own — a leave request, a regularization — and
   // that request's entity topic already fires from the same decision, because deciding writes the

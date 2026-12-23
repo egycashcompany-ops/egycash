@@ -8,7 +8,9 @@
 // an answer to "what was that about?" — every path here has to land somewhere the notification is
 // actually readable.
 import { describe, expect, it } from 'vitest';
+import { atmCrewBoardDayRef } from '../modules/atm-crew-release.js';
 import {
+  MY_ATM_CREW_ANCHOR,
   NOTIFICATIONS_INBOX_PATH,
   notificationInboxPath,
   notificationTargetPath,
@@ -67,6 +69,36 @@ describe('a notification about a record with a screen', () => {
         'n1',
       ),
     ).toBe('/attendance/status-decisions');
+  });
+});
+
+describe('the ATM crew plan’s notices (atm-crew-board.md §25)', () => {
+  it('opens a crew member’s own card, and a planner’s board on its branch and day', () => {
+    const branch = ID;
+    expect(
+      notificationTargetPath(
+        {
+          moduleId: 'atm',
+          entityType: 'myCrew',
+          entityId: atmCrewBoardDayRef(branch, '2026-12-24'),
+        },
+        'n1',
+      ),
+    ).toBe(`/#${MY_ATM_CREW_ANCHOR}`);
+    expect(
+      notificationTargetPath(
+        {
+          moduleId: 'atm',
+          entityType: 'crewBoard',
+          entityId: atmCrewBoardDayRef(branch, '2026-12-24'),
+        },
+        'n1',
+      ),
+    ).toBe(`/atm/crew-board?branch=${branch}&date=2026-12-24`);
+    // The board's own signals name a day by its id: the board, on its own default.
+    expect(
+      notificationTargetPath({ moduleId: 'atm', entityType: 'crewBoard', entityId: ID }, 'n1'),
+    ).toBe('/atm/crew-board');
   });
 });
 

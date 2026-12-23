@@ -150,6 +150,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   directions: ['منطقة تجريبية'],
   shiftTypes: [],
   projection: null,
+  release: { time: null, dayBefore: true, dueAt: null, releasedAt: null },
   ...over,
 });
 

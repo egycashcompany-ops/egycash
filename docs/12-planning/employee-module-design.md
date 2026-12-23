@@ -174,6 +174,10 @@ Existing: `employee.view`, `employee.create`, `employee.changeStatus` (retires w
 `employee.manageCompensation`, `employee.viewCompensation`, `employee.exit`, `employee.rehire`,
 `employee.rehireOverride` (D2), `employee.viewSensitive` (unmasked NID; access audited as sensitive).
 Salary visibility everywhere (profile, action lists, timeline) keys off `employee.viewCompensation`.
+`employee.export` (2026-12-23): `GET /hr/employees/export`, the list's matches for its Excel file —
+unpaged, at most 10,000, under the key's own scope. **The national ID is whole in it** (the owner's
+choice), so it is a key of its own beside `employee.view`; one audit row per export carries the row
+count and never a number. No pay, insurance or officer data.
 Scope `own` is the future self-service seam.
 
 ## 8. UI/UX

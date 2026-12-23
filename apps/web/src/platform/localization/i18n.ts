@@ -4083,6 +4083,11 @@ const en: Record<string, string> = {
   'employees.view.exited': 'Exited',
   'employees.view.all': 'All',
   'employees.view.toSettle': 'Awaiting settlement',
+  'employees.export.action': 'Export Excel',
+  'employees.export.hint':
+    'Download everyone the filters match as an Excel workbook, with full national IDs',
+  'employees.export.serial': '#',
+  'employees.export.address': 'Address',
   'employees.roster.action': 'Import roster',
   'employees.photoBatch.action': 'Upload photos',
   'employees.photoBatch.title': 'Upload employee photos in bulk',
@@ -24238,6 +24243,11 @@ const ar: Record<string, string> = {
   'employees.view.exited': 'منتهو الخدمة',
   'employees.view.all': 'الكل',
   'employees.view.toSettle': 'بانتظار التسوية',
+  'employees.export.action': 'تصدير Excel',
+  'employees.export.hint':
+    'تنزيل جميع الموظفين المطابقين لعوامل التصفية في ملف Excel، ومعهم الرقم القومي كاملًا',
+  'employees.export.serial': 'م',
+  'employees.export.address': 'العنوان',
   'employees.roster.action': 'استيراد ملف',
   'employees.photoBatch.action': 'رفع صور الموظفين',
   'employees.photoBatch.title': 'رفع صور الموظفين دفعة واحدة',

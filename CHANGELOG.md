@@ -331,7 +331,8 @@ its entry here in the same PR.
   - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
     told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
     awaiting award", the person who closed it included when they may award too. When there is no offer
-    left to award, because none was recorded or each was withdrawn or has expired, nobody is told.
+    left to award, because none was recorded or each was withdrawn, has expired or had its file deleted,
+    nobody is told.
   - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
     06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
     the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
@@ -342,8 +343,8 @@ its entry here in the same PR.
     is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
     delegation.
   - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
-    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there and
-    open it again.
+    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
+    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
   - Rollback (RK-30): first pause the task
     (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
     "no handler registered for job" each morning; then revert the change. An approved purchase request

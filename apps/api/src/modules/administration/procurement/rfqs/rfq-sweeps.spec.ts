@@ -44,8 +44,10 @@ vi.mock('./rfq.repository', () => ({
 vi.mock('../../../../platform/notifications', () => ({
   notificationsService: { notify: mocks.notify },
 }));
-// The close's notice reads who holds a key, and the RFQ's quotations; a reminder reads neither.
+// The close's notice reads who holds a key, the RFQ's quotations and their files; a reminder reads
+// none of them.
 vi.mock('../../../../platform/rbac', () => ({ rbacService: {} }));
+vi.mock('../../../../platform/files', () => ({ fileService: {} }));
 vi.mock('../quotations/index', () => ({ administrationQuotationService: {}, isExpired: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));

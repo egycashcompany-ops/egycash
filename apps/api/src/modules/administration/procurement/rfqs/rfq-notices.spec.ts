@@ -2,19 +2,26 @@
 // variable and record, whole; the close's sent only while an offer may still be awarded, and
 // swallowed when anything of it fails, so the act it follows stands; and the sweep's own, which
 // throws, keyed so that it is sent once. The platform and the quotations' read are mocked: who holds
-// a key at a scope, and what a key already used does, are the integration suite's.
+// a key at a scope, which files Files still has, and what a key already used does, are the
+// integration suite's.
 import type { AdministrationQuotationStatus, AdministrationRfqStatus } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationRfqDoc } from './rfq.model';
 
-const mocks = vi.hoisted(() => ({ notify: vi.fn(), holders: vi.fn(), ofRfq: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  notify: vi.fn(),
+  holders: vi.fn(),
+  ofRfq: vi.fn(),
+  statesOf: vi.fn(),
+}));
 vi.mock('../../../../platform/notifications', () => ({
   notificationsService: { notify: mocks.notify },
 }));
 vi.mock('../../../../platform/rbac', () => ({
   rbacService: { listUserIdsWithPermission: mocks.holders },
 }));
+vi.mock('../../../../platform/files', () => ({ fileService: { statesOf: mocks.statesOf } }));
 vi.mock('../quotations/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   administrationQuotationService: { ofRfq: mocks.ofRfq },
@@ -29,6 +36,8 @@ const ISSUER = '64a0000000000000000000a1';
 const CLOSER = '64a0000000000000000000a2';
 const AWARDER = '64a0000000000000000000a3';
 const BRANCH = '64a0000000000000000000b1';
+const FILE = '64a0000000000000000000d1';
+const GONE = '64a0000000000000000000d2';
 const NUMBER = 'RFQ-2026-000001';
 
 /** An RFQ with what a notice must leave out: a subject, a supplier's name, who closed it. */
@@ -53,11 +62,22 @@ const said = {
   entityRef: { moduleId: 'administration', entityType: 'rfq', entityId: RFQ },
 };
 
-/** One offer of the RFQ: in hand, and valid through 2026-11-29. */
-const offer = (status: AdministrationQuotationStatus = 'received', validUntil = '2026-11-29') => ({
+/** One offer of the RFQ: in hand, valid through 2026-11-29, its file in Files. */
+const offer = (
+  status: AdministrationQuotationStatus = 'received',
+  validUntil = '2026-11-29',
+  fileId = FILE,
+) => ({
   status,
   validUntil: new Date(`${validUntil}T00:00:00.000Z`),
+  quotationFile: { fileId: new Types.ObjectId(fileId) },
 });
+/** The files Files still has, answered as `statesOf` does: one it lacks is not in the answer. */
+const filed = (has: Record<string, object>): void => {
+  mocks.statesOf.mockImplementation((ids: string[]) =>
+    Promise.resolve(new Map(Object.entries(has).filter(([id]) => ids.includes(id)))),
+  );
+};
 /** Who holds `key`, at organization scope or over the RFQ's branch. */
 const holding = (held: Record<string, string[]>): void => {
   mocks.holders.mockImplementation((key: string, scope: string, branchId = '') =>
@@ -73,6 +93,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T21:59:59.999Z') });
   mocks.notify.mockResolvedValue([]);
   mocks.ofRfq.mockResolvedValue([offer()]);
+  filed({ [FILE]: { status: 'active', scanStatus: 'clean' } });
   holding({ [AWARDERS]: [CLOSER, AWARDER], [READERS]: [AWARDER, ISSUER, CLOSER] });
 });
 afterEach(() => {
@@ -112,14 +133,34 @@ describe('bidding closed', () => {
     ['none was recorded', []],
     ['every one was withdrawn', [offer('withdrawn')]],
     ['every one has expired', [offer('received', '2026-11-28'), offer('withdrawn')]],
+    ['the file of the only one was deleted', [offer('received', '2026-11-29', GONE)]],
+    [
+      'the file of the only one in hand was deleted',
+      [offer('withdrawn'), offer('received', '2026-11-28'), offer('received', '2026-11-29', GONE)],
+    ],
   ])('tells nobody when no offer may be awarded: %s', async (_, offers) => {
     mocks.ofRfq.mockResolvedValue(offers);
     await notifyAwaitingAward(rfq('evaluating'));
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['archived', { status: 'archived', scanStatus: 'clean' }],
+    ['found infected', { status: 'active', scanStatus: 'blocked' }],
+    ['still being scanned', { status: 'active', scanStatus: 'pending' }],
+  ])('counts an offer whose file Files still has, %s', async (_, state) => {
+    filed({ [FILE]: state });
+    await notifyAwaitingAward(rfq('evaluating'));
+    expect(mocks.notify).toHaveBeenCalledOnce();
+  });
+
   it('takes one offer in hand as enough, through its last day in Cairo', async () => {
-    mocks.ofRfq.mockResolvedValue([offer('withdrawn'), offer('received', '2026-11-28'), offer()]);
+    mocks.ofRfq.mockResolvedValue([
+      offer('withdrawn'),
+      offer('received', '2026-11-28'),
+      offer('received', '2026-11-29', GONE),
+      offer(),
+    ]);
     await notifyAwaitingAward(rfq('evaluating'));
     expect(mocks.notify).toHaveBeenCalledOnce();
     vi.setSystemTime(new Date('2026-11-29T22:00:00.000Z'));
@@ -129,6 +170,7 @@ describe('bidding closed', () => {
 
   it.each([
     ['its offers cannot be read', mocks.ofRfq],
+    ['their files cannot be read', mocks.statesOf],
     ['its audience cannot be read', mocks.holders],
     ['it cannot be sent', mocks.notify],
   ])('is swallowed when %s: the close it follows was rightly recorded', async (_, fails) => {

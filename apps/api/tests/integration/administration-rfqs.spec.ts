@@ -2405,6 +2405,53 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       }
     });
 
+    it('tells nobody when the file of the only offer was deleted, which nothing brings back; one archived still waits', async () => {
+      const holder = await world.person(
+        'award-files',
+        [EDIT, 'file.view', 'file.edit', 'file.delete'],
+        'organization',
+      );
+      const inFiles = (what: 'delete' | 'archive' | 'restore', id: string) => {
+        const at = `/api/v1/platform/files/${id}`;
+        const asked = request(world.app);
+        return (what === 'delete' ? asked.delete(at) : asked.post(`${at}/${what}`)).set(
+          'Authorization',
+          `Bearer ${holder.token}`,
+        );
+      };
+      const gone = await offered();
+      const { fileId } = gone.quotation.quotationFile;
+      const deleted = await inFiles('delete', fileId);
+      expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+      const { rfq: kept, quotation } = await offered();
+      const archived = await inFiles('archive', quotation.quotationFile.fileId);
+      expect(archived.status, JSON.stringify(archived.body)).toBe(200);
+      for (const { id } of [gone.rfq, kept]) {
+        await acted(officer, 'close-bidding', await reread(id));
+      }
+
+      expect(await told(AWAITING, gone.rfq.id)).toEqual([]);
+      expect(await told(AWAITING, kept.id)).toContain(world.adminId);
+      // Why: with bidding closed the first is not to be put right, and the second is.
+      refused(await inFiles('restore', fileId), 404, 'NOT_FOUND');
+      refused(
+        await as(officer.token).upload(
+          `/rfqs/${gone.rfq.id}/quotations/${gone.quotation.id}/file`,
+          { version: String(gone.quotation.version) },
+          {
+            buffer: Buffer.from('%PDF-1.4 again'),
+            filename: 'عرض.pdf',
+            contentType: 'application/pdf',
+          },
+        ),
+        422,
+        'ADMINISTRATION_TRANSITION_BLOCKED',
+        ['quotationFile:frozen'],
+      );
+      const restored = await inFiles('restore', quotation.quotationFile.fileId);
+      expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+    });
+
     it('says the RFQ’s number and nothing else, in the owner’s words, and opens the RFQ', async () => {
       const { rfq } = await offered();
       await acted(officer, 'close-bidding', rfq);

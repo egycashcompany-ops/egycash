@@ -1123,10 +1123,11 @@ for being the actor (the owner's rule of 2026-11-29, design §16.12 N2).
 
 *Stated in P3.8's review (2026-12-23):*
 
-- **Bidding closed with no offer left to award tells nobody.** When none was recorded, or each was withdrawn or has
-  expired, "It is awaiting your award" would be false and stay false: nothing is recorded or edited after the close, and
-  the RFQ can only be cancelled. An offer that its file or its supplier stops today still counts, since either may be
-  put right. *Rejected:* a second wording for such a close, which nobody has asked for.
+- **Bidding closed with no offer left to award tells nobody.** When none was recorded, or each was withdrawn, has
+  expired or had its file deleted, "It is awaiting your award" would be false and stay false: nothing is recorded or
+  edited after the close, Files restores no deleted file, only an infected one takes a new version then (§4.2), and the
+  RFQ can only be cancelled. An offer whose file is archived or blocked, or whose supplier is retired, still counts,
+  since each may be put right. *Rejected:* a second wording for such a close, which nobody has asked for.
 - **Each holder told can open the record.** Both audiences keep only those who also hold, over the record's branch, a
   key it opens under: the RFQ's `.view`, or the purchase request's `.view` or `.approve`, as the stuck notice does. The
   ready-made procurement roles hold them; a role made by hand may not. The requester and the issuer are told whatever
@@ -1135,11 +1136,16 @@ for being the actor (the owner's rule of 2026-11-29, design §16.12 N2).
   platform's audience read (`apps/api/src/platform/rbac/rbac.repository.ts:311-313`), so its holder is not told, though
   they may act in every branch (§9.3). *Rejected:* counting them, which the platform's read cannot ask for without a
   change to its other callers.
-- **An RFQ's notice opens under the top bar's choice.** Whoever holds a key at organization scope may have one branch
-  chosen there, and an RFQ of another branch is then a 404: the page says that it could not be found and nothing of the
-  top bar. A purchase request's notice has had the same gap since P2.W1. No access changes: when the record is a 404 and
-  a branch is chosen, both records should say that it may belong to another branch, and to choose «الشركة كلها» / "The
-  whole company". P3.W2, the next slice to change the RFQ's record, builds it (§9.4).
+- **An RFQ's notice opens under the top bar's choice.** Whoever holds a key at organization scope, or over several
+  branches, may have one branch chosen there, and an RFQ of another branch is then a 404: the page says that it could
+  not be found and nothing of the top bar. A purchase request's notice has had the same gap since P2.W1. No access
+  changes: when the record is a 404 and a branch is chosen, both records should say that it may belong to another
+  branch, and to choose «الشركة كلها» (or «كل فروعي») / "The whole company" (or "All my sites"). The sentence names
+  both, as the module's `branchOutOfReach` sentences do: the top bar offers the first to an organization-wide account
+  alone, and the second to an account of several branches, as a requester's or an issuer's may be. P3.W2, the next
+  slice to change the RFQ's record, builds it (§9.4), and adds each new key to the list in
+  `administration-i18n.spec.ts` that holds those sentences to both names: the list is written by hand, so a sentence
+  left out of it is held to nothing.
 
 ## 12. Tests
 
@@ -1165,7 +1171,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2, the second changed in P3.6 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
 | `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that are not already both stored and in force, and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
-| `rfq-notices.spec.ts`, `rfq-sweeps.spec.ts` | new | P3.8 | Each notice's template, audience, one variable and record; the close's sent only with an offer left to award, on the Cairo day, to who may open the RFQ, and swallowed when anything of it fails; the sweep's not swallowed. The day an RFQ is due, to the millisecond, in winter and in summer; one key whatever day a run is; an RFQ that moved on before its send; the pages by `_id`; one failure passed over and the run failed; nothing written (added while building, 2026-12-23) |
+| `rfq-notices.spec.ts`, `rfq-sweeps.spec.ts` | new | P3.8 | Each notice's template, audience, one variable and record; the close's sent only with an offer left to award, on the Cairo day and with its file not deleted, to who may open the RFQ, and swallowed when anything of it fails; the sweep's not swallowed. The day an RFQ is due, to the millisecond, in winter and in summer; one key whatever day a run is; an RFQ that moved on before its send; the pages by `_id`; one failure passed over and the run failed; nothing written (added while building, 2026-12-23) |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
@@ -1220,9 +1226,9 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 - **The notices of an approval and of a close** (added while building, 2026-12-23). Every holder of the key at
   organization scope who may open the record, once each, the actor among them; no branch's holder, one reaching every
   branch included, no delegate, no holder of another key and nobody who cannot open it. A close with no offer, or with
-  its only one withdrawn or expired, tells nobody. A notice that cannot be sent leaves the approval or the close as it
-  was recorded, and the approval announced. An issuer whose account is disabled, or whose role was revoked, is still
-  reminded.
+  its only one withdrawn, expired or without its file, which was deleted, tells nobody; one whose file is archived does.
+  A notice that cannot be sent leaves the approval or the close as it was recorded, and the approval announced. An
+  issuer whose account is disabled, or whose role was revoked, is still reminded.
 - **The policy** (added while building, 2026-12-22). A stale version is 409 and writes nothing; of two saves at once the
   first to land stands; the same bands sent again leave the version as it is; a first read after a failed seed writes
   the default, once however many read at the same moment. A signatory's value put back is written while the settings'

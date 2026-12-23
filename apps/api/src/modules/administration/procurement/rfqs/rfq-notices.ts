@@ -7,6 +7,7 @@
 // throws, and a failed send fails the run for the scheduler to retry. The module's seed spec keeps
 // every template sent here seeded (RK-22), and reads each send's `template:` where it is written.
 import { AdministrationTemplates, QUOTATION_EDITABLE } from '@ecms/contracts';
+import { fileService } from '../../../../platform/files';
 import { notificationsService } from '../../../../platform/notifications';
 import { cairoYmd } from '../../shared/cairo-day';
 import { aboutDocument, centralHolders, numbered } from '../../shared/notices';
@@ -21,15 +22,21 @@ const VIEW = 'administrationRfq.view';
 const about = (doc: AdministrationRfqDoc & { number: string }) => aboutDocument(doc, rfqEntityRef);
 
 /**
- * Whether an offer of the RFQ may still be awarded: received, and not expired today. One whose file
- * or supplier stands in the way counts, since either may be put right after the close; an expired one
- * does not, as no offer is recorded or edited then.
+ * Whether an offer of the RFQ may still be awarded: received, not expired today, and its file not
+ * deleted. One whose file is archived or blocked, or whose supplier is retired, counts, since each
+ * may be put right after the close. An expired offer cannot be, as none is recorded or edited then;
+ * nor can a deleted file, which Files does not restore and no new version may follow.
  */
 const hasOfferToAward = async (rfq: AdministrationRfqDoc): Promise<boolean> => {
   const today = cairoYmd(new Date());
-  return (await quotations.ofRfq(String(rfq._id))).some(
+  const inHand = (await quotations.ofRfq(String(rfq._id))).filter(
     ({ status, validUntil }) => QUOTATION_EDITABLE[status] && !isExpired(validUntil, today),
   );
+  // Files answers for each file it still has, an archived one among them, and leaves out the rest.
+  const files = await fileService.statesOf(
+    inHand.map(({ quotationFile }) => String(quotationFile.fileId)),
+  );
+  return files.size > 0;
 };
 
 /**

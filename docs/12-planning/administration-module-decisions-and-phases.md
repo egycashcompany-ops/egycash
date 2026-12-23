@@ -5250,7 +5250,7 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files outside §13's list:* the two shared files and `purchase-request-sweeps.ts`, now in §13.1. `rfq.service.ts`,
     `rfq.repository.ts`, `rfq-events.ts` (a comment), the RFQ's index and the module's four files were in it already.
   - *Tests.* `rfq-notices.spec.ts` and `rfq-sweeps.spec.ts` are new; the shared loop is held by the two sweeps' specs.
-    `administration-rfqs.spec.ts` gains 13 cases on a real database: the close's audience, with a holder by two roles
+    `administration-rfqs.spec.ts` gains 14 cases on a real database: the close's audience, with a holder by two roles
     who closes it, a branch's holder and a delegate; a close with nothing left to award; both notices' words, whole;
     each notice failing for a template out of use; the reminder on the day, the day after, five days late, on a rerun
     and the next morning; two runs held until both are about to send; an RFQ closed, cancelled or awarded before the
@@ -5273,6 +5273,13 @@ Repository-wide findings outside this module are listed for the owner in
     changes under the unit specs, 13 under the integration suites and four in the contracts, and a spec failed each
     time. The re-detail's §11 states both changes, and its line references that this slice moved are set again.
     `rfq-notices.ts` joins the quotations' callers pinned in `administration-scope-guards.spec.ts` (§12.3).
+  - *Changed in the recheck of that review* (2026-12-23). An offer whose file was deleted no longer counts as one left
+    to award: Files restores no deleted file, and after the close only an infected one takes a new version, so the
+    notice would have stayed as false as for an expired offer. The close asks `statesOf`, which leaves out a deleted
+    file and answers for an archived one, so an offer whose file is archived or blocked still counts, as does one whose
+    supplier is retired. Six changes to that rule each failed `rfq-notices.spec.ts`, and two the integration suite. The
+    words that P3.W2 owes a record not found (§11) name «كل فروعي» beside «الشركة كلها», which the top bar does not
+    offer to an account of several branches that is not organization-wide.
   - *Found in its review, and left.* A notice opened under another branch's top bar meets a 404 that does not mention
     it: P3.W2's (§11). The Arabic email of a notice whose sentence goes on after the number shows its two halves in the
     wrong order in a mail client that starts from the left, because the platform's email shell names no direction. That

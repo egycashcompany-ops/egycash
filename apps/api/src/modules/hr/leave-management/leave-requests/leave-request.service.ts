@@ -1,8 +1,8 @@
 // The Leave Request engine (frozen design §3). Submission freezes the day count (R7) and
-// reserves atomically through the balance gate (R1) with an insert-then-recheck for overlap (R2/C6). Approval is a relationship-or-permission decision on the CURRENT
-// manager (R9/R9b), applied as a status-conditional update (R3), with synchronous catch-up
-// transitions for late approvals and backdated leave (R4). Status drives NEVER roll the leave
-// back (R5) — the absence is a fact, the employee status a projection.
+// reserves atomically through the balance gate (R1) with an insert-then-recheck for overlap
+// (R2/C6). Approval is a relationship-or-permission decision on the CURRENT manager (R9/R9b),
+// applied as a status-conditional update (R3), with synchronous catch-up transitions for late
+// approvals and backdated leave (R4). Status drives NEVER roll the leave back (R5) — the absence is a fact, the employee status a projection.
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
@@ -61,7 +61,6 @@ import {
 import { workCalendarService } from '../../work-calendar';
 import { leaveTypeService, type LeaveTypeDoc } from '../leave-types';
 import {
-  employmentStartOf,
   leaveBalanceService,
   serviceMonthsOf,
   type YearPortion,
@@ -231,7 +230,8 @@ class LeaveRequestService {
    *
    * A day of a year already closed is the exception (L12). The close moved what was left to the
    * next year, so a request filed on 28 December for the 20th finds nothing in its own year, and is
-   * taken from the current one, where those days now are.
+   * taken from the current one, where those days now are. A closed year never goes below zero:
+   * nothing would bring it back.
    */
   private async portionsFor(
     employee: EmployeeDoc,
@@ -248,7 +248,7 @@ class LeaveRequestService {
       let { year } = portion;
       if (year < currentYear) {
         const left = await leaveBalanceService.availableFor(String(employee._id), balanceTypeId, year);
-        if (left - portion.days < -type.negativeCapDays) year = currentYear;
+        if (left < portion.days) year = currentYear;
       }
       // One portion a year: the ledger holds one reservation of a request in each.
       const last = drawn[drawn.length - 1];
@@ -297,7 +297,7 @@ class LeaveRequestService {
     if (employee.status === 'exited') push('employed', 'hard', 'employee has exited');
     if (employee.status === 'suspended') push('notSuspended', 'hard', 'employee is suspended');
     // A past period is filed like any other (L13), back to the day the employee was hired.
-    if (span.start.getTime() < employmentStartOf(employee).getTime()) {
+    if (span.start.getTime() < toDateOnly(employee.hiredAt).getTime()) {
       push('beforeHire', 'hard', 'starts before the hire date');
     }
     if (employee.status === 'probation' && !type.allowedDuringProbation) {
@@ -354,9 +354,11 @@ class LeaveRequestService {
           balanceTypeId,
           portion.year,
         );
-        if (available - portion.days < -type.negativeCapDays) {
-          push('balance', 'hard', `insufficient balance in ${String(portion.year)}`);
-        }
+        if (available - portion.days >= -type.negativeCapDays) continue;
+        // A leave year's balance is granted on its first day, 25 December (L12), so until then its
+        // days are refused for that reason and not as a balance that ran out.
+        if (portion.year > leaveYearOf(cairoToday())) push('yearNotOpen', 'hard');
+        else push('balance', 'hard', `insufficient balance in ${String(portion.year)}`);
       }
     }
     return v;
@@ -924,12 +926,9 @@ class LeaveRequestService {
    * - the request is inserted `pendingHr` with no chain pin, and approved from there. This call
    *   decides it, so routing it would pin a chain that never does; and in the moment before the
    *   approval below, a `pendingHr` request covers no day and waits on no manager;
-   * - the overlap checks count `completed` leaves too, because a past day's leave completes in
-   *   this call and a second officer's leave for the same day would not otherwise see it;
    * - `earlyReturn` refuses it (E-8). It is caught up as `decide` catches one up, so a leave for
-   *   today stays `active` until tonight's job, as any leave approved for today does: the leave
-   *   form's overlap check, the team calendar and fleet's availability count `active` and not
-   *   `completed`, so a leave completed today would let the day be filed and taken twice;
+   *   today stays `active` until tonight's job, as any leave approved for today does: the team
+   *   calendar and fleet's availability count `active` and not `completed`;
    * - no approver is told it awaits their decision, because it awaits none.
    */
   async recordOnBehalf(
@@ -976,7 +975,7 @@ class LeaveRequestService {
     const blocking = violations.filter((x) => x.severity === 'hard');
     if (blocking.length > 0) throw violationsRefusal(blocking);
 
-    // 4 — inserted `pendingHr` with no pin, reserved, and rechecked against completed leaves too.
+    // 4 — inserted `pendingHr` with no pin, reserved, and rechecked.
     const doc = await this.insertReserved({
       byUserId: ctx.userId,
       employee,

@@ -32,7 +32,8 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
   /**
    * Requests of an employee that already take a day of [from, to], excluding one id (R2 recheck).
    * A completed leave counts too: a past day can be filed like any other (L13), and one already
-   * taken would be deducted twice. After an early return it holds the days before the return.
+   * taken would be deducted twice. After an early return it holds the days before the return,
+   * and none when the return was on its first day.
    */
   async findOverlapping(
     employeeId: string,
@@ -45,7 +46,13 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
       status: { $in: [...LEAVE_BLOCKING_STATUSES, 'completed'] },
       startDate: { $lte: to },
       endDate: { $gte: from },
-      $or: [{ actualReturnDate: null }, { actualReturnDate: { $gt: from } }],
+      $or: [
+        { actualReturnDate: null },
+        {
+          actualReturnDate: { $gt: from },
+          $expr: { $gt: ['$actualReturnDate', '$startDate'] },
+        },
+      ],
       isDeleted: false,
     };
     if (excludeId !== undefined) filter._id = { $ne: new Types.ObjectId(excludeId) };

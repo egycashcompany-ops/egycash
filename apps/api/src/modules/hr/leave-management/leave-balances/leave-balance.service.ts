@@ -36,6 +36,12 @@ import { availableOf, LeaveBalanceModel, type LeaveBalanceDoc } from './leave-ba
 import { LeaveLedgerModel, type LeaveLedgerDoc } from './leave-ledger.model';
 
 const ORG_SUBJECT = { userId: null, branchId: null };
+/**
+ * The note of an `expire` row that closes days out of a year because they moved to the next one. A
+ * reader of lost leave skips it: nothing was lost (settlement).
+ */
+export const MOVED_TO_CARRYOVER_NOTE = 'moved to carryover';
+const carriedFromNote = (year: number): string => `carried over from ${String(year)}`;
 const isDuplicateKey = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 11000;
 
@@ -92,7 +98,7 @@ export const serviceMonthsOf = (
 };
 
 /** The current employment period's start (rehires open a fresh period, R12). */
-export const employmentStartOf = (employee: EmployeeDoc): Date => {
+const employmentStartOf = (employee: EmployeeDoc): Date => {
   const currentPeriod =
     employee.employmentPeriods.find((p) => p.exitedAt === null) ??
     employee.employmentPeriods[employee.employmentPeriods.length - 1];
@@ -270,6 +276,7 @@ class LeaveBalanceService {
   /**
    * Days given back to a leave year already closed go where the close moved the rest (L6, L12): the
    * current year. Left behind, they would sit in a balance that is no longer drawn on or shown.
+   * Until the close has reached the employee it carries these days itself.
    */
   private async carryReleased(
     employeeId: string,
@@ -284,21 +291,42 @@ class LeaveBalanceService {
       employeeId: new Types.ObjectId(employeeId),
       typeId: new Types.ObjectId(balanceTypeId),
     };
-    let days = released.days;
+    const ledgerKey = { employeeId: key.employeeId, balanceTypeId: key.typeId, year };
+    // The close carries first and grants after, so either entry says it has passed.
+    const closed = await LeaveLedgerModel.exists({
+      ...ledgerKey,
+      kind: { $in: ['grant', 'carryover'] },
+    });
+    if (closed === null) return;
+    // Never more than the closed year holds: days that only bring it back to zero are not spare.
+    let days = Math.min(
+      released.days,
+      await this.availableFor(employeeId, balanceTypeId, released.year),
+    );
     if (type.carryoverMode === 'cap' && type.carryoverCapDays !== null) {
-      const row = await LeaveBalanceModel.findOne({ ...key, year }).lean<LeaveBalanceDoc>().exec();
-      days = Math.min(days, type.carryoverCapDays - (row?.carriedOver ?? 0));
+      // The cap covers the year as a whole: what the close carried, and what followed it here.
+      const carried = await LeaveLedgerModel.find({
+        ...ledgerKey,
+        kind: { $in: ['carryover', 'adjust'] },
+        note: carriedFromNote(released.year),
+      })
+        .lean<LeaveLedgerDoc[]>()
+        .exec();
+      days = Math.min(
+        days,
+        type.carryoverCapDays - carried.reduce((sum, entry) => sum + entry.days, 0),
+      );
     }
     if (days <= 0) return;
     await this.ensureRow(employeeId, balanceTypeId, year);
     for (const move of [
-      { year: released.year, kind: 'expire' as const, note: 'moved to carryover', adjusted: -days },
       {
-        year,
-        kind: 'adjust' as const,
-        note: `carried over from ${String(released.year)}`,
-        adjusted: days,
+        year: released.year,
+        kind: 'expire' as const,
+        note: MOVED_TO_CARRYOVER_NOTE,
+        adjusted: -days,
       },
+      { year, kind: 'adjust' as const, note: carriedFromNote(released.year), adjusted: days },
     ]) {
       await this.appendLedger({
         ...key,
@@ -500,8 +528,16 @@ class LeaveBalanceService {
   }
 
   /** Carry the previous year's remaining availability forward per type config (L6). */
-  private async carryoverForRow(row: LeaveBalanceDoc, type: LeaveTypeDoc, intoYear: number): Promise<void> {
-    if (type.carryoverMode === 'none') return;
+  private async carryoverForRow(
+    listed: LeaveBalanceDoc,
+    type: LeaveTypeDoc,
+    intoYear: number,
+  ): Promise<void> {
+    if (type.carryoverMode === 'none' || availableOf(listed) <= 0) return;
+    // Read again: the list was taken before everyone ahead of this row, and a request filed or
+    // released since has changed what is left.
+    const row = await LeaveBalanceModel.findById(listed._id).lean<LeaveBalanceDoc>().exec();
+    if (row === null) return;
     let carry = Math.max(0, availableOf(row));
     if (type.carryoverMode === 'cap' && type.carryoverCapDays !== null) {
       carry = Math.min(carry, type.carryoverCapDays);
@@ -518,7 +554,7 @@ class LeaveBalanceService {
       effectiveFrom: leaveYearStart(intoYear),
       effectiveTo: null,
       paidBreakdown: [],
-      note: `carried over from ${String(row.year)}`,
+      note: carriedFromNote(row.year),
       by: null,
     });
     if (inserted) {
@@ -539,7 +575,7 @@ class LeaveBalanceService {
         effectiveFrom: null,
         effectiveTo: null,
         paidBreakdown: [],
-        note: 'moved to carryover',
+        note: MOVED_TO_CARRYOVER_NOTE,
         by: null,
       });
       await LeaveBalanceModel.updateOne(

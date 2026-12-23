@@ -2,7 +2,7 @@
 export {
   leaveBalanceService,
   serviceMonthsOf,
-  employmentStartOf,
+  MOVED_TO_CARRYOVER_NOTE,
   ageOf,
   toLedgerEntryDto,
   type YearPortion,

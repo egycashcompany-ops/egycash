@@ -189,6 +189,23 @@ class LeaveTypeService {
     return updated;
   }
 
+  /**
+   * Switch the annual balance back on where somebody switched it off to take «سنوية» out of the
+   * request form, which it now never appears in (L11). Off, nobody is granted a year.
+   */
+  async ensureAnnualActive(): Promise<void> {
+    const annual = await LeaveTypeModel.findOneAndUpdate(
+      { code: ANNUAL_LEAVE_CODE, active: false, isDeleted: false },
+      { $set: { active: true }, $inc: { __v: 1 } },
+    ).exec();
+    if (annual === null) return;
+    await auditService.record({
+      entityRef: entityRef(String(annual._id)),
+      action: 'update',
+      changes: [{ field: 'active', old: false, new: true }],
+    });
+  }
+
   /** Idempotent boot seed helper: create-if-missing by code (migration step ①). */
   async ensure(input: CreateLeaveType & { balanceTypeCode?: string }): Promise<LeaveTypeDoc> {
     const existing = await leaveTypeRepository.findByCode(input.code);

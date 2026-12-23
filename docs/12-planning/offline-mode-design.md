@@ -1016,11 +1016,10 @@ substitute for a missed check-in, never an offline check-in. Rule 1 is enforced,
   never be replayed.
 
 Not queued:
-- **Leave.** A request held up to 72 hours can cross the 3-day notice or the backdating limit
-  before it reaches the server, and only HR filing on someone's behalf may override those soft
-  rules (decision L8 of [leave-management-design](./leave-management-design.md)), so the employee
-  could not put it right. The form also needs the eligibility preflight, which is an online answer,
-  and a resend after a lost reply would be refused as overlapping the request it created (422).
+- **Leave.** The form needs the eligibility preflight, which is an online answer, and a resend after
+  a lost reply would be refused as overlapping the request it created (422). The notice and
+  backdating limits that were a reason too are gone (decision L13 of
+  [leave-management-design](./leave-management-design.md)).
 - The IT vehicle check: §8 Q4.
 
 **An item** is a `queue:<id>` record, encrypted like every record:

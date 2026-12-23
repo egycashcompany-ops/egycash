@@ -179,6 +179,7 @@ export const migrateLeaveModule = async (): Promise<void> => {
   for (const seed of SEED_TYPES) {
     await leaveTypeService.ensure(seed);
   }
+  await leaveTypeService.ensureAnnualActive();
 
   // ② holidays — seed only while the calendar is EMPTY (admin deletions stay deleted).
   const holidayCount = await HolidayModel.countDocuments({ isDeleted: false }).exec();

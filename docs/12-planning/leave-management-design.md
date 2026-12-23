@@ -122,9 +122,8 @@ HR path (§16).
   attachment and matches the employee's gender. It runs Submit's validation, then the same
   reservation and re-check. It inserts `pendingHr` with no chain pin, approves at once with one `officer` step, notifies the
   employee and no approver, and is caught up as above: a past day completes at once, and a leave
-  for today stays `active` until the scheduler completes it, so the overlap check, the team
-  calendar and the platform's leave seam, which count `active` and not `completed`, see the day as
-  taken. Early return refuses it, so it cannot be undone. The request stores
+  for today stays `active` until the scheduler completes it, so the team calendar and the platform's
+  leave seam, which count `active` and not `completed`, see the day as taken. Early return refuses it, so it cannot be undone. The request stores
   `recordedBy: 'statusOfficer'`.
 - **Active/complete**: at start (scheduler or catch-up) the request activates; for
   `affectsEmployeeStatus` types the module drives `leaveStart` (§1.2). Day after end →
@@ -162,6 +161,9 @@ HR path (§16).
   25 December is split between the two years. Closing a year moves what is left to the next (L6),
   so a day of a closed year is taken from its own year only while that year still covers it, and
   otherwise from the current one; days given back to a closed year are carried to the current one.
+  A year's balance is granted on its first day, so its days cannot be requested before 25 December:
+  the form says so (`yearNotOpen`). A leave filed for a month whose payroll run is already frozen
+  does not change that run; payroll takes it by an adjustment in a later month.
   A filed request is released and consumed in the years its `reserve` entries name, so one filed
   for 25–31 December before L12 stays in the year it was reserved in. Manual adjustments (`leave.adjustBalances`)
   require a reason and audit + notify. Exit expires remaining balances; rehire grants fresh

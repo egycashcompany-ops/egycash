@@ -27,6 +27,10 @@ its entry here in the same PR.
     القرار». A day that a finished leave already took is refused.
   - A day before 25 December filed after it is taken from the new year's balance once the old one has
     nothing left, because what was left moved there.
+  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
+    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
+    year.
+  - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
   - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,

@@ -2445,7 +2445,7 @@ const en: Record<string, string> = {
   'leave.request.title': 'Request leave',
   'leave.request.pastPeriod': 'Past period',
   'leave.request.pastPeriodHint':
-    'These dates have passed. The request is filed with a note that it is for a past period.',
+    'This leave starts on a past date. The request is filed with a note that it is for a past period.',
   'leave.request.type': 'Leave type',
   'leave.request.selectType': 'Select a type…',
   'leave.request.startDate': 'From',
@@ -2479,6 +2479,8 @@ const en: Record<string, string> = {
   'leave.rule.overlap': 'Overlaps an existing request',
   'leave.rule.countableDays': 'No countable days in the span',
   'leave.rule.balance': 'Insufficient balance',
+  'leave.rule.yearNotOpen':
+    'The balance for days from 25 December on is granted on that day. Request them then.',
   'leave.approvals.title': 'Approvals',
   'leave.approvals.subtitle': 'Requests awaiting your decision',
   'leave.approvals.empty': 'Nothing awaiting your decision',
@@ -23303,7 +23305,8 @@ const ar: Record<string, string> = {
   'leave.columns.status': 'الحالة',
   'leave.request.title': 'طلب إجازة',
   'leave.request.pastPeriod': 'فترة سابقة',
-  'leave.request.pastPeriodHint': 'هذه التواريخ مضت. يُسجَّل الطلب بملاحظة أنه عن فترة سابقة.',
+  'leave.request.pastPeriodHint':
+    'تبدأ هذه الإجازة في تاريخ سابق. يُسجَّل الطلب بملاحظة أنه عن فترة سابقة.',
   'leave.request.type': 'نوع الإجازة',
   'leave.request.selectType': 'اختر النوع…',
   'leave.request.startDate': 'من',
@@ -23336,6 +23339,7 @@ const ar: Record<string, string> = {
   'leave.rule.overlap': 'يتداخل مع طلب قائم',
   'leave.rule.countableDays': 'لا توجد أيام محتسبة في المدة',
   'leave.rule.balance': 'الرصيد غير كافٍ',
+  'leave.rule.yearNotOpen': 'رصيد الأيام من 25 ديسمبر يُمنح في ذلك اليوم، وتُطلب بدءًا منه.',
   'leave.approvals.title': 'الاعتمادات',
   'leave.approvals.subtitle': 'طلبات بانتظار قرارك',
   'leave.approvals.empty': 'لا توجد طلبات بانتظار قرارك',

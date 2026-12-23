@@ -16,6 +16,12 @@ const BY_CODE: Readonly<Record<string, string>> = {
   [ErrorCodes.VALIDATION_FAILED]: 'platform.auth.selfActivation.refused',
 };
 
+/** `loginFailure`'s last resort speaks of signing in, which this is not. */
+const NOT_SIGNING_IN: Readonly<Record<string, string>> = {
+  'platform.auth.login.unexpected': 'platform.auth.selfActivation.unexpected',
+  'platform.auth.login.unexpectedWithRef': 'platform.auth.selfActivation.unexpectedWithRef',
+};
+
 /** `online` is handed in, as in `loginFailure`, whose sentences cover the connection and the server. */
 export const selfActivationFailure = (
   error: unknown,
@@ -23,5 +29,7 @@ export const selfActivationFailure = (
 ): { key: string; params?: Record<string, string> } => {
   const code = (error as FailureLike | null)?.code;
   const key = typeof code === 'string' ? BY_CODE[code] : undefined;
-  return key === undefined ? loginFailure(error, online) : { key };
+  if (key !== undefined) return { key };
+  const failure = loginFailure(error, online);
+  return { ...failure, key: NOT_SIGNING_IN[failure.key] ?? failure.key };
 };

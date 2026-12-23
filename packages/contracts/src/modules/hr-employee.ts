@@ -294,8 +294,7 @@ const NUMBER_DIGITS = 4;
  *   «٠١٠٢٨١٥» and `01-02815` are `0102815`. Five or six digits are a code that lost its leading
  *   zeros, which is how a fingerprint machine shows it: `102815` is `0102815`.
  * - Only the `number`, when there are four digits or fewer: `2815`, without the branch in front. No
- *   two employees share one (`employeeCodeSerial`), but it names a person less exactly than a code
- *   does, so the caller decides whether it is enough.
+ *   two employees share one (`employeeCodeSerial`), though an old record may have kept it.
  *
  * Text with a Latin letter in it is an external person's code or not a code at all, and is given
  * back as it was typed.
@@ -313,13 +312,14 @@ export const typedEmployeeCode = (typed: string): TypedEmployeeCode => {
 
 /**
  * One name for every way of typing one employee's code, for a limit counted per employee: were the
- * spellings counted apart, each would give a guesser another set of attempts. By number, because
- * that is what the shortest spelling holds.
+ * spellings counted apart, each would give a guesser another set of attempts. By the four digits of
+ * the number where they can stand for the code; a longer run of digits, a mobile number used as a
+ * username among them, is its own.
  */
 export const employeeCodeKey = (typed: string): string => {
   const { code, number } = typedEmployeeCode(typed);
   if (code === undefined) return number;
-  return EMPLOYEE_CODE_PATTERN.test(code) ? code.slice(BRANCH_DIGITS) : code.toLowerCase();
+  return /^\d{7}$/.test(code) ? code.slice(BRANCH_DIGITS) : code.toLowerCase();
 };
 
 /**

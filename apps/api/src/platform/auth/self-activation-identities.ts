@@ -74,7 +74,11 @@ export const resolveSelfActivation = async (
 ): Promise<SelfActivationOutcome> => {
   if (resolver === null) return { kind: 'refused', why: 'failed' };
   return resolver(query).catch((error: unknown) => {
-    logger.error({ err: error }, 'self-activation resolver failed');
+    // Its name alone: a message may quote what was typed.
+    logger.error(
+      { failure: error instanceof Error ? error.name : typeof error },
+      'self-activation resolver failed',
+    );
     return { kind: 'refused', why: 'failed' };
   });
 };

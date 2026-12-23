@@ -380,7 +380,7 @@ const en: Record<string, string> = {
   // an unknown identifier and a wrong password are named separately by the owner's decision, and
   // the last-resort message carries the reference number. See `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'No account is registered under these details. Please check the email address, username or employee code, then try again.',
+    'No account is registered under these details. Please check the email address, username or employee code, then try again. If you have not activated your account yet, choose «Activate your account» below.',
   'platform.auth.login.wrongPassword':
     'The password is incorrect. Please re-enter it, and note that repeated failed attempts will lock the account temporarily.',
   'platform.auth.login.locked':
@@ -419,12 +419,20 @@ const en: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'Sign-in could not be completed due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.login.notActivated':
-    'This account is not activated yet. Open the setup link you received, or ask HR to resend it.',
+    'This account is not activated yet. Choose «Activate your account» below to set your password, or open the setup link if you received one.',
   'platform.auth.selfActivation.title': 'Activate your account',
   'platform.auth.selfActivation.intro':
     'For an employee who has not signed in before. Enter your employee code, the mobile number registered with the company and your national ID, and you will be asked to choose your password.',
   'platform.auth.selfActivation.employeeCode': 'Employee code',
   'platform.auth.selfActivation.employeeCodeHint': 'Digits only, for example 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'A mobile number has 11 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'A national ID has 14 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'Your account could not be activated due to an unexpected error. Please try again, and contact technical support if the problem persists.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'Your account could not be activated due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.selfActivation.phone': 'Mobile number',
   'platform.auth.selfActivation.nationalId': 'National ID',
   'platform.auth.selfActivation.nationalIdHint': 'The 14 digits on your national ID card',
@@ -20918,7 +20926,7 @@ const ar: Record<string, string> = {
   'platform.auth.login.title': 'تسجيل الدخول إلى ECMS',
   'platform.auth.login.email': 'البريد الإلكتروني',
   'platform.auth.login.identifier': 'البريد الإلكتروني / اسم المستخدم / الكود الوظيفي',
-  'platform.auth.login.identifierHint': 'مثال: 0101234 أو you@company.com',
+  'platform.auth.login.identifierHint': '\u2067مثال: 0101234 أو you@company.com\u2069',
   'platform.auth.gate.title': 'تعيين كلمة مرور جديدة',
   'platform.auth.gate.subtitle': 'يستخدم حسابك كلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة.',
   'platform.auth.gate.current': 'كلمة المرور الحالية',
@@ -21260,7 +21268,7 @@ const ar: Record<string, string> = {
   // المرور غير الصحيحة رسالتان منفصلتان بقرار المالك، ورسالة الملاذ الأخير تحمل الرقم المرجعي.
   // الشرح في `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى.',
+    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى. وإذا لم تكن قد فعّلت حسابك من قبل، فاختر «تفعيل الحساب» أسفل الصفحة.',
   'platform.auth.login.wrongPassword':
     'كلمة المرور غير صحيحة. يُرجى إعادة إدخالها، مع العلم بأن تكرار المحاولات الخاطئة يؤدي إلى قفل الحساب مؤقتًا.',
   'platform.auth.login.locked':
@@ -21299,12 +21307,20 @@ const ar: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'تعذّر إتمام تسجيل الدخول بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وإبلاغ الدعم الفني بالرقم المرجعي {{requestId}} إذا استمرت المشكلة.',
   'platform.auth.login.notActivated':
-    'هذا الحساب غير مُفعّل بعد. افتح رابط التفعيل الذي وصلك، أو اطلب من الموارد البشرية إعادة إرساله.',
+    'هذا الحساب غير مُفعّل بعد. اختر «تفعيل الحساب» أسفل الصفحة لتعيين كلمة المرور، أو افتح رابط التفعيل إذا كان قد وصلك.',
   'platform.auth.selfActivation.title': 'تفعيل الحساب',
   'platform.auth.selfActivation.intro':
     'للموظف الذي لم يسجل الدخول من قبل. أدخل كود الموظف ورقم الموبايل المسجل لدى الشركة والرقم القومي، ثم اختر كلمة المرور الخاصة بك.',
   'platform.auth.selfActivation.employeeCode': 'كود الموظف',
   'platform.auth.selfActivation.employeeCodeHint': 'أرقام فقط، مثال: 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'رقم الموبايل مكوَّن من 11 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'الرقم القومي مكوَّن من 14 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، والتواصل مع الدعم الفني إذا استمرت المشكلة.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وذكر الرقم المرجعي {{requestId}} للدعم الفني إذا استمرت المشكلة.',
   'platform.auth.selfActivation.phone': 'رقم الموبايل',
   'platform.auth.selfActivation.nationalId': 'الرقم القومي',
   'platform.auth.selfActivation.nationalIdHint': 'الأرقام الأربعة عشر المدونة في بطاقة الرقم القومي',

@@ -831,12 +831,16 @@ its entry here in the same PR.
   written, and one visit in five gave up.
   - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
     machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
-    alone. The sign-in page reads it the same way, except the last four digits.
+    alone. The sign-in page reads it the same way.
   - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
   - Each cause has its own sentence. An account that is already activated is told to sign in, too
     many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
     read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
-  - An empty box is marked on both pages. It used to be sent, and answered with «an unexpected error».
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
   - The log says why each attempt was refused, without what was typed or whose it was.
 
 - **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة

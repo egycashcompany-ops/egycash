@@ -67,4 +67,9 @@ describe('a code as people type it', () => {
     expect(employeeCodeKey('EX-7')).toBe(employeeCodeKey('ex-7'));
     expect(employeeCodeKey('0102816')).not.toBe(employeeCodeKey('0102815'));
   });
+
+  it('keeps longer digits apart: two mobile numbers are two usernames', () => {
+    expect(employeeCodeKey('01000000001')).not.toBe(employeeCodeKey('01300000001'));
+    expect(employeeCodeKey('01000000001')).toBe('01000000001');
+  });
 });

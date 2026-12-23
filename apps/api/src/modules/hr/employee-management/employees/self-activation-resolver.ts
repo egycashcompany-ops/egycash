@@ -15,15 +15,15 @@
 // DIGITS ARE READ AS DIGITS. «٠١٠١٢٣٤٥٦٧٨», «0101234567 8», «+20 101 234 5678» and
 // «0020101234 5678» are the same mobile, and an employee typing their own number on an Arabic
 // keyboard must not be refused for it. The comparison is on normalized digits, never on the
-// stored string. The code is read as people know it too (`typedEmployeeCode`): without the zero a
-// fingerprint machine drops, and by its number alone, which the national ID then has to match.
-import { EMPLOYED_STATUSES, typedEmployeeCode, type EmployeeStatus } from '@ecms/contracts';
+// stored string. The code is read as people know it too (`findByTypedCodeSystem`): without the zero
+// a fingerprint machine drops, or by its number alone.
+import { EMPLOYED_STATUSES, type EmployeeStatus } from '@ecms/contracts';
 import {
   type SelfActivationOutcome,
   type SelfActivationQuery,
   type SelfActivationRefusal,
 } from '../../../../platform/auth';
-import { EmployeeModel } from './employee.model';
+import { employeeRepository } from './employee.repository';
 import { employeeService } from './employee.service';
 
 const refused = (why: SelfActivationRefusal): SelfActivationOutcome => ({ kind: 'refused', why });
@@ -61,29 +61,10 @@ const samePhone = (typed: string, stored: string | null): boolean => {
   return a !== '' && a === b;
 };
 
-/**
- * The codes a typed one may stand for. Case-insensitively, because a code is printed on a card and
- * typed by a person («emp-0007»); a number alone under any branch.
- */
-const codePattern = (typed: string): RegExp => {
-  const { code, number } = typedEmployeeCode(typed);
-  return code === undefined
-    ? new RegExp(`^\\d{3}${number}$`, 'u')
-    : new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'iu');
-};
-
 export const resolveEmployeeSelfActivation = async (
   query: SelfActivationQuery,
 ): Promise<SelfActivationOutcome> => {
-  if (query.employeeCode.trim() === '') return refused('unknownCode');
-
-  // One employee, as a rule. Several when only the number was typed and an old record kept one.
-  const named = await EmployeeModel.find({
-    code: codePattern(query.employeeCode),
-    isDeleted: false,
-  })
-    .limit(20)
-    .exec();
+  const named = await employeeRepository.findByTypedCodeSystem(query.employeeCode);
   if (named.length === 0) return refused('unknownCode');
   const employed = named.filter(({ status }) =>
     (EMPLOYED_STATUSES as readonly EmployeeStatus[]).includes(status),

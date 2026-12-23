@@ -25,6 +25,7 @@ describe('why an activation did not go through', () => {
     [ErrorCodes.RATE_LIMITED, 429, `${PREFIX}tooMany`],
     [ErrorCodes.VALIDATION_FAILED, 400, `${PREFIX}refused`],
     [ErrorCodes.INTERNAL, 500, 'platform.auth.login.serverError'],
+    ['SOMETHING_NEW', 404, `${PREFIX}unexpected`],
   ])('%s', (code, status, key) => {
     expect(selfActivationFailure(answered(code, status), true).key).toBe(key);
     for (const locale of LOCALES) expect(translate(locale, key)).not.toBe(key);
@@ -37,6 +38,19 @@ describe('why an activation did not go through', () => {
     expect(selfActivationFailure(new TypeError('x'), true).key).toBe(
       'platform.auth.login.unreachable',
     );
+  });
+
+  it('an unknown answer keeps its reference number, and speaks of activating', () => {
+    const answer = { ...(answered('SOMETHING_NEW', 404) as object), requestId: 'req_1' };
+    expect(selfActivationFailure(answer, true)).toEqual({
+      key: `${PREFIX}unexpectedWithRef`,
+      params: { requestId: 'req_1' },
+    });
+    for (const locale of LOCALES) {
+      const text = translate(locale, `${PREFIX}unexpectedWithRef`, { requestId: 'req_1' });
+      expect(text).toContain('req_1');
+      expect(text).not.toMatch(/تسجيل الدخول|[Ss]ign-in/);
+    }
   });
 
   it('sends nobody to a «forgot password» page: there is none', () => {
@@ -74,14 +88,29 @@ describe('what a code looks like', () => {
     );
     expect(markup).toContain(translate('ar', `${PREFIX}employeeCodeHint`));
     expect(markup).toContain(translate('ar', `${PREFIX}nationalIdHint`));
+    // The three boxes turn Arabic digits into the ones the registry holds, as they are typed.
+    expect(markup.match(/data-input-rule="(digits|phone)"/g)).toHaveLength(3);
     // Nothing is red before the button is pressed.
     expect(markup).not.toContain('data-field-missing');
   });
 });
 
 describe('a button pressed with a box empty sends nothing', () => {
+  const read = (page: string): string =>
+    readFileSync(new URL(`./${page}`, import.meta.url), 'utf8');
+
   it.each(['SelfActivationPage.tsx', 'LoginPage.tsx'])('%s', (page) => {
-    const source = readFileSync(new URL(`./${page}`, import.meta.url), 'utf8');
-    expect(source).toMatch(/<Form onSubmit=\{required\.guard\(submit(Credentials)?\)\}/);
+    expect(read(page)).toMatch(/<Form onSubmit=\{required\.guard\(submit(Credentials)?\)\}/);
+  });
+
+  it('nor does one a digit short, which would use up an attempt', () => {
+    const source = read('SelfActivationPage.tsx');
+    expect(source).toContain('ok: digitsIn(nationalId) === NATIONAL_ID_DIGITS');
+    expect(source).toContain('ok: digitsIn(phone) >= SHORTEST_MOBILE');
+    for (const locale of LOCALES) {
+      for (const key of ['phoneLength', 'nationalIdLength']) {
+        expect(translate(locale, PREFIX + key, { count: 13 })).toContain('13');
+      }
+    }
   });
 });

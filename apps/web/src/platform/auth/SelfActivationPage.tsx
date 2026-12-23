@@ -13,7 +13,7 @@
 // works here. The rest have their own (`self-activation-failure.ts`): among them the mobile, when
 // the code and the national ID matched and only the number did not. The owner asked for that by
 // name, and the server spends an attempt budget to say it.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useT } from '../localization/useT';
 import { Button } from '../../shared/ui';
@@ -22,6 +22,13 @@ import { useRequiredFields } from '../../shared/ui/required-fields';
 import { selfActivationRequest } from './api';
 import { selfActivationFailure } from './self-activation-failure';
 
+/** Every national ID the registry holds has these many digits, and every mobile eleven. */
+const NATIONAL_ID_DIGITS = 14;
+/** One fewer than a mobile has: the server takes one typed without its leading zero. */
+const SHORTEST_MOBILE = 10;
+
+const digitsIn = (value: string): number => value.replace(/\D/gu, '').length;
+
 export const SelfActivationPage = (): JSX.Element => {
   const t = useT();
   const navigate = useNavigate();
@@ -29,30 +36,51 @@ export const SelfActivationPage = (): JSX.Element => {
   const [phone, setPhone] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReturnType<typeof selfActivationFailure> | null>(null);
+  // The answer is drawn above the boxes and the button is below them: on a small phone with its
+  // keyboard open, the press would look like nothing happened.
+  const answer = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (failure !== null) answer.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
 
-  const filled = (key: string, value: string): { key: string; label: string; ok: boolean } => ({
-    key,
-    label: t(`platform.auth.selfActivation.${key}`),
-    ok: value.trim() !== '',
-  });
+  // A digit short is caught here, where it costs nothing: sent, it uses up an attempt and comes back
+  // as the one answer that may not say which box was wrong.
   const required = useRequiredFields([
-    filled('employeeCode', employeeCode),
-    filled('phone', phone),
-    filled('nationalId', nationalId),
+    {
+      key: 'employeeCode',
+      label: t('platform.auth.selfActivation.employeeCode'),
+      ok: digitsIn(employeeCode) > 0,
+    },
+    {
+      key: 'phone',
+      label: t('platform.auth.selfActivation.phone'),
+      ok: digitsIn(phone) >= SHORTEST_MOBILE,
+    },
+    {
+      key: 'nationalId',
+      label: t('platform.auth.selfActivation.nationalId'),
+      ok: digitsIn(nationalId) === NATIONAL_ID_DIGITS,
+    },
   ]);
+  /** What a box marked for its length says; an empty one says «حقل مطلوب» by itself. */
+  const lengthNote = (key: 'phone' | 'nationalId', value: string): { error?: string } =>
+    required.isMissing(key) && digitsIn(value) > 0
+      ? {
+          error: t(`platform.auth.selfActivation.${key}Length`, { count: digitsIn(value) }),
+        }
+      : {};
 
   const submit = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
       const { token } = await selfActivationRequest({ employeeCode, phone, nationalId });
       // The existing setup screen takes it from here: same password policy, same requirements.
       navigate(`/activate?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (caught: unknown) {
-      const failure = selfActivationFailure(caught, navigator.onLine);
-      setError(t(failure.key, failure.params));
+      setFailure(selfActivationFailure(caught, navigator.onLine));
     } finally {
       setBusy(false);
     }
@@ -68,13 +96,19 @@ export const SelfActivationPage = (): JSX.Element => {
       </p>
 
       <Form onSubmit={required.guard(submit)} className="mt-6">
-        {error !== null && (
-          <p
+        {failure !== null && (
+          <div
+            ref={answer}
             role="alert"
             className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
           >
-            {error}
-          </p>
+            <p>{t(failure.key, failure.params)}</p>
+            {failure.key === 'platform.auth.selfActivation.alreadyActive' && (
+              <Link to="/login" className="mt-2 inline-flex font-semibold underline">
+                {t('platform.auth.login.submit')}
+              </Link>
+            )}
+          </div>
         )}
         <Field
           label={t('platform.auth.selfActivation.employeeCode')}
@@ -86,8 +120,7 @@ export const SelfActivationPage = (): JSX.Element => {
             id="sa-code"
             required
             autoComplete="username"
-            inputMode="numeric"
-            dir="ltr"
+            rule="digits"
             value={employeeCode}
             onChange={(e) => setEmployeeCode(e.target.value)}
           />
@@ -96,13 +129,13 @@ export const SelfActivationPage = (): JSX.Element => {
           label={t('platform.auth.selfActivation.phone')}
           htmlFor="sa-phone"
           missing={required.isMissing('phone')}
+          {...lengthNote('phone', phone)}
         >
           <Input
             id="sa-phone"
             required
             autoComplete="tel"
-            inputMode="tel"
-            dir="ltr"
+            rule="phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
@@ -112,12 +145,12 @@ export const SelfActivationPage = (): JSX.Element => {
           htmlFor="sa-nid"
           hint={t('platform.auth.selfActivation.nationalIdHint')}
           missing={required.isMissing('nationalId')}
+          {...lengthNote('nationalId', nationalId)}
         >
           <Input
             id="sa-nid"
             required
-            inputMode="numeric"
-            dir="ltr"
+            rule="digits"
             value={nationalId}
             onChange={(e) => setNationalId(e.target.value)}
           />

@@ -99,6 +99,8 @@ export const selfActivate = async (
     // The credential rule, and the reason this route cannot replace anybody's password.
     const issued = await userService.issueSelfActivationToken(outcome.userId);
     if (issued === 'alreadyActivated') {
+      // Not a failed guess: all three matched. Counted, it would soon tell them to wait for nothing.
+      await attempt.settle(false);
       throw new BusinessRuleError(
         'this account is already activated',
         ErrorCodes.AUTH_SELF_ACTIVATION_ALREADY_ACTIVE,
@@ -109,7 +111,7 @@ export const selfActivate = async (
     await attempt.settle(false);
     return { token: issued.token, expiresAt: issued.expiresAt.toISOString() };
   } catch (error) {
-    // Every refusal — including the phone mismatch — spends a slot. A mismatch that cost nothing
+    // Every refusal of what was typed, the phone mismatch included, spends a slot. A mismatch that cost nothing
     // would be an unlimited oracle for "does this code and national ID exist".
     await attempt.settle(true);
     throw error;

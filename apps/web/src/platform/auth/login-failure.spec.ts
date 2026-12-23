@@ -35,6 +35,15 @@ describe('the two the owner asked to be named separately', () => {
     }
   });
 
+  // Both mean «activate it first»: there may be no account until then, or one never activated.
+  it.each(['unknownIdentifier', 'notActivated'])('%s names the link under the form', (key) => {
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, `platform.auth.login.${key}`)).toContain(
+        `«${translate(locale, 'platform.auth.selfActivation.title')}»`,
+      );
+    }
+  });
+
   it('a wrong password says so, and warns that repeating it locks the account', () => {
     expect(loginFailure(apiError('AUTH_INVALID_CREDENTIALS'), true).key).toBe(
       'platform.auth.login.wrongPassword',

@@ -35,7 +35,7 @@ import {
 import { HrAttendanceSettingKeys } from '@ecms/contracts';
 import { settingsService } from '../../../../platform/settings';
 import { defaultPatternFor, departmentHoursMap, workingTimesEnabled } from './expectations';
-import { openCheckInMs, punchesByScan, scanWindowFor } from './scan-pairing';
+import { punchesByScan, scanWindowFor } from './scan-pairing';
 
 /**
  * The leave statuses that COVER a date, so the derivation reports «إجازة» for it. Exported because
@@ -93,11 +93,12 @@ const leaveKey = (employeeId: string, workDate: Date): string =>
 /**
  * THE WIDEST WINDOW any of these dates could attribute a punch to. A shift that crosses midnight
  * puts a scan after midnight on the previous work date, and `punchWindowFor` owns that rule — so
- * the query is widened by a day at each end and the exact per-employee window is applied in memory.
+ * the query is widened at each end (by two days at the start, `scanWindowFor`'s reach) and the
+ * exact per-employee window is applied in memory.
  * One query either way; the alternative is one per employee per date.
  */
 const punchQueryWindow = (from: Date, to: Date): { from: Date; to: Date } => ({
-  from: cairoInstant(addDays(from, -1), '00:00'),
+  from: cairoInstant(addDays(from, -2), '00:00'),
   to: cairoInstant(addDays(to, 2), '00:00'),
 });
 
@@ -293,7 +294,10 @@ export const loadDayInputs = async (
     if (shift === null) {
       const { departmentId } = employee.employment;
       const hours = departmentId == null ? undefined : hoursMap[String(departmentId)]?.hours;
-      return punchesByScan(workDate, inWindow, openCheckInMs(hours ?? null));
+      return punchesByScan(workDate, inWindow, {
+        departmentHours: hours ?? null,
+        minPunchGapMinutes,
+      });
     }
     return attributePunches(workDate, shift, inWindow);
   };

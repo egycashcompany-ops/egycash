@@ -89,7 +89,7 @@ import {
   dayRecordService,
   defaultPatternFor,
   departmentHoursMap,
-  openCheckInMs,
+  arrivalOn,
   punchesByScan,
   punchWindowFor,
   scanWindowFor,
@@ -337,7 +337,10 @@ class MobilePunchService {
     const rows = await punchRepository.listForWindow(employee._id, from, to);
     const punches = rows.map(toCountedRow);
     return shift === null
-      ? punchesByScan(workDate, punches, openCheckInMs(await this.departmentHours(employee)))
+      ? punchesByScan(workDate, punches, {
+          departmentHours: await this.departmentHours(employee),
+          minPunchGapMinutes: await this.minPunchGapMinutes(),
+        })
       : attributePunches(workDate, shift, punches);
   }
 
@@ -364,12 +367,11 @@ class MobilePunchService {
     const yesterdayPunches = yesterdayStillOpen(now, yesterdayExpected.shift, todayExpected.shift)
       ? await this.punchesFor(employee, yesterday, yesterdayExpected.shift)
       : null;
-    // With no hours to end yesterday by, a check-in already made today ends it.
-    const todayCheckedIn =
-      yesterdayExpected.shift === null &&
-      (await this.punchesFor(employee, today, todayExpected.shift)).some(
-        (punch) => punch.direction === 'in',
-      );
+    // With no hours to end yesterday by, today's own arrival can (`phoneCheckInOpen`).
+    const arrivedTodayAt =
+      yesterdayExpected.shift === null
+        ? arrivalOn(today, await this.punchesFor(employee, today, todayExpected.shift))
+        : null;
     const workDate = workDateFor({
       now,
       yesterdayShift: yesterdayExpected.shift,
@@ -382,7 +384,7 @@ class MobilePunchService {
               phoneRecorded: phoneRecordedOf(yesterdayPunches),
             },
       departmentHours: await this.departmentHours(employee),
-      todayCheckedIn,
+      arrivedTodayAt,
     });
     if (workDate.getTime() === yesterday.getTime()) {
       return {

@@ -73,7 +73,7 @@ import {
   workingTimesEnabled,
   type DayExpectation,
 } from './expectations';
-import { openCheckInMs, punchesByScan, scanWindowFor } from './scan-pairing';
+import { punchesByScan, scanWindowFor } from './scan-pairing';
 import { periodFigures } from './period-figures';
 import { sortSheetRows } from './sheet-order';
 import { resolveDayStatus } from './resolve-display-status';
@@ -212,16 +212,17 @@ const readsLive = (stored: AttendanceDayDoc | null, workingTimes: boolean): bool
   !workingTimes && (stored === null || stored.frozenAt === null);
 
 /**
- * The stored statuses only expected hours produce, and the one a night's check-out leaves on the
- * date it was made. While working times are off these are the rows a live reading can change;
- * `statusesOn` reads the others as they stand.
+ * The stored statuses no scan decides: a leave, the calendar, a manager's verdict, an absence
+ * already concluded. `statusesOn` takes these as they stand and reads every other one live.
  */
-const MEASURED_STATUSES: readonly AttendanceDayStatus[] = [
-  'late',
-  'earlyLeave',
-  'lateAndEarly',
-  'noSchedule',
-  'checkedOut',
+const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
+  'absent',
+  'onLeave',
+  'weekend',
+  'holiday',
+  'dayOff',
+  'substituteDay',
+  'mission',
 ];
 
 /** A stored row as a recompute would now write it: the derivation's answer, the row's identity. */
@@ -646,8 +647,9 @@ class DayRecordService {
   /**
    * The status of one date's STORED rows, for the modules that ask through the platform directory
    * (Operations' «حضور الطاقم», the crew boards): somebody with no row is not in the answer. While
-   * working times are off a row that still says «متأخر» is read live, as the sheet reads it, so the
-   * same person and date do not read «متأخر» there and «حاضر» here.
+   * working times are off a row the scans decide, not closed by payroll, is read live, as the sheet
+   * reads it: one derived against hours says «متأخر», or «حضر فقط» of a night whose check-out it
+   * gave to the next date, where the sheet says «حاضر».
    */
   async statusesOn(
     employeeIds: readonly string[],
@@ -663,12 +665,12 @@ class DayRecordService {
       .lean<Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt'>[]>()
       .exec();
     const statuses = new Map(rows.map((row) => [String(row.employeeId), row.status]));
-    const measured = rows.filter(
-      (row) => row.frozenAt === null && MEASURED_STATUSES.includes(row.status),
+    const scanned = rows.filter(
+      (row) => row.frozenAt === null && !DECIDED_WITHOUT_SCANS.includes(row.status),
     );
-    if (measured.length === 0 || (await workingTimesEnabled())) return statuses;
+    if (scanned.length === 0 || (await workingTimesEnabled())) return statuses;
     const employees = await employeeRepository.findByIdsSystem(
-      measured.map((row) => String(row.employeeId)),
+      scanned.map((row) => String(row.employeeId)),
     );
     const inputs = await loadDayInputs(employees, workDate, workDate);
     const now = new Date();
@@ -1050,8 +1052,14 @@ class DayRecordService {
       workDate: p.workDate ?? null,
     }));
     const hours = departmentId === null ? undefined : (await departmentHoursMap())[departmentId]?.hours;
+    const minPunchGapMinutes = await settingsService.resolve<number>(
+      HrAttendanceSettingKeys.MinPunchGapMinutes,
+      ORG_SUBJECT,
+    );
     const punches =
-      expectation === null ? punchesByScan(workDate, loaded, openCheckInMs(hours ?? null)) : loaded;
+      expectation === null
+        ? punchesByScan(workDate, loaded, { departmentHours: hours ?? null, minPunchGapMinutes })
+        : loaded;
 
     // ONE READING OF THE CLOCK for the whole computation, passed in rather than taken inside the
     // engine: it decides `pending` versus `absent` for an expected day with no punches, and it
@@ -1068,10 +1076,7 @@ class DayRecordService {
       punches,
       employeeBranchId: String(employee.employment.branchId),
       decision,
-      minPunchGapMinutes: await settingsService.resolve<number>(
-        HrAttendanceSettingKeys.MinPunchGapMinutes,
-        ORG_SUBJECT,
-      ),
+      minPunchGapMinutes,
       countAbsence: await settingsService.resolve<boolean>(
         HrAttendanceSettingKeys.CountAbsence,
         ORG_SUBJECT,

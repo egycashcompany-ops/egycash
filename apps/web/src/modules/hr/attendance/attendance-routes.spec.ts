@@ -159,6 +159,8 @@ describe('Attendance routes', () => {
     expect(dialog).toContain('parsed > ceiling');
     expect(dialog).toContain('max={ceiling}');
     expect(dialog).toContain('Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes)');
+    // And it does not say the engine derived what was only approved.
+    expect(dialog).toContain('day.approvedOvertimeMinutes > day.overtimeMinutes');
   });
 
   // My Attendance must never read the scoped endpoints: `/me` is the whole own-scope guarantee.

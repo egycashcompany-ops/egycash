@@ -29,6 +29,7 @@ import {
 import { recordKeys, type CopyHeader } from '../../../../platform/offline/copy-store';
 import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
+import { SETTINGS_KEY } from '../../../../platform/settings/settings-api';
 import { queryClient as appQueryClient } from '../../../../shared/lib/query-client';
 import { authSlice, signedIn } from '../../../../store/authSlice';
 import { localeSlice } from '../../../../store/localeSlice';
@@ -106,7 +107,11 @@ const pending = (status: AttendanceRegularizationDto['status']): AttendanceRegul
 
 const render = (
   node: JSX.Element,
-  { locale = 'ar', filed = [] }: { locale?: Locale; filed?: AttendanceRegularizationDto[] } = {},
+  {
+    locale = 'ar',
+    filed = [],
+    workingTimes = false,
+  }: { locale?: Locale; filed?: AttendanceRegularizationDto[]; workingTimes?: boolean } = {},
 ): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
@@ -120,6 +125,7 @@ const render = (
     items: filed,
     meta: { page: 1, pageSize: 25, totalItems: filed.length, totalPages: 1 },
   });
+  client.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled: workingTimes });
   return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={client}>{node}</QueryClientProvider>
@@ -150,18 +156,25 @@ describe('the dialog', () => {
       const html = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
         locale,
         filed: [pending('pendingManager')],
+        workingTimes: true,
       });
       expect(html).toContain('data-same-day="true"');
       expect(html).toContain(translate(locale, 'platform.offline.queue.sameDay'));
     }
     const decided = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
       filed: [pending('approved')],
+      workingTimes: true,
     });
     expect(decided).not.toContain('data-same-day');
+    // While working times are off it opens on empty boxes: no day is chosen, so none is warned of.
+    const empty = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
+      filed: [pending('pendingManager')],
+    });
+    expect(empty).not.toContain('data-same-day');
     // HR's direct edit is a decision about another person's day: it says nothing of the caller's.
     const direct = render(
       <RegularizationDialog workDate={DAY} employeeId="emp-2" onClose={() => undefined} />,
-      { filed: [pending('pendingHr')] },
+      { filed: [pending('pendingHr')], workingTimes: true },
     );
     expect(direct).not.toContain('data-same-day');
   });

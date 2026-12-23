@@ -30,7 +30,6 @@ import {
   AttendanceDayModel,
   dayRecordService,
   departmentHoursMap,
-  openCheckInMs,
   punchesByScan,
   punchWindowFor,
   scanWindowFor,
@@ -423,7 +422,12 @@ class DecisionService {
         branchIdAtPunch: row.branchIdAtPunch === null ? null : String(row.branchIdAtPunch),
         workDate: row.workDate ?? null,
       }));
-      return punchesByScan(workDate, punches, openCheckInMs(hours ?? null)).length > 0;
+      const minPunchGapMinutes = await settingsService.resolve<number>(
+        HrAttendanceSettingKeys.MinPunchGapMinutes,
+        ORG_SUBJECT,
+      );
+      const pairing = { departmentHours: hours ?? null, minPunchGapMinutes };
+      return punchesByScan(workDate, punches, pairing).length > 0;
     }
     const window = punchWindowFor(workDate, null);
     const count = await AttendancePunchModel.countDocuments({

@@ -4,7 +4,14 @@
 // ones that must NOT be joined now that nothing says when a day ends.
 import { describe, expect, it } from 'vitest';
 import { cairoInstant, deriveDay, type DeriveDayInput, type EnginePunch } from './derive-day';
-import { openCheckInMs, punchesByScan, scanDayWindow, scanWindowFor } from './scan-pairing';
+import {
+  arrivalOn,
+  openCheckInMs,
+  punchesByScan,
+  scanDayWindow,
+  scanWindowFor,
+  type ScanPairing,
+} from './scan-pairing';
 
 const BRANCH = 'branch-1';
 const day = (d: number): Date => new Date(Date.UTC(2026, 11, d));
@@ -18,10 +25,11 @@ const scan = (
 const phone = (instant: Date, direction: 'in' | 'out', workDate: Date): EnginePunch =>
   scan(instant, direction, { source: 'mobile', workDate });
 
-const LIMIT = openCheckInMs(null);
+const ANYBODY: ScanPairing = { departmentHours: null, minPunchGapMinutes: 10 };
+const GUARD: ScanPairing = { ...ANYBODY, departmentHours: 24 };
 /** Every date's scans, from the same list — so a scan counted twice or on no day shows. */
-const split = (punches: EnginePunch[], dates: number[], limit = LIMIT): EnginePunch[][] =>
-  dates.map((d) => punchesByScan(day(d), punches, limit));
+const split = (punches: EnginePunch[], dates: number[], who = ANYBODY): EnginePunch[][] =>
+  dates.map((d) => punchesByScan(day(d), punches, who));
 
 const derive = (d: number, punches: EnginePunch[], over: Partial<DeriveDayInput> = {}) =>
   deriveDay({
@@ -31,7 +39,7 @@ const derive = (d: number, punches: EnginePunch[], over: Partial<DeriveDayInput>
     holiday: false,
     weekend: false,
     shift: null,
-    punches: punchesByScan(day(d), punches, LIMIT),
+    punches: punchesByScan(day(d), punches, ANYBODY),
     employeeBranchId: BRANCH,
     decision: null,
     minPunchGapMinutes: 10,
@@ -124,11 +132,40 @@ describe('a 24-hour department', () => {
   const duty = [scan(at(20, 8), 'in'), scan(at(21, 8, 5), 'out')];
 
   it('keeps its guard’s duty on the day it started', () => {
-    expect(split(duty, [20, 21], openCheckInMs(24))).toEqual([duty, []]);
+    expect(split(duty, [20, 21], GUARD)).toEqual([duty, []]);
+  });
+
+  it('out of one duty and into the next a minute later, day after day', () => {
+    const days = [20, 21, 22].flatMap((d) => [scan(at(d, 8, 1), 'in'), scan(at(d + 1, 8), 'out')]);
+    expect(split(days, [20, 21, 22, 23], GUARD)).toEqual([
+      days.slice(0, 2),
+      days.slice(2, 4),
+      days.slice(4, 6),
+      [],
+    ]);
+  });
+
+  it('pressed for the new duty first, then checked out of the old one on the phone', () => {
+    const scans = [
+      phone(at(20, 8), 'in', day(20)),
+      scan(at(21, 7, 58), 'in'),
+      phone(at(21, 8, 3), 'out', day(20)),
+    ];
+    expect(split(scans, [20, 21], GUARD)).toEqual([[scans[0], scans[2]], [scans[1]]]);
+  });
+
+  it('or at the reader', () => {
+    const scans = [scan(at(20, 8), 'in'), scan(at(21, 7, 58), 'in'), scan(at(21, 8), 'out')];
+    expect(split(scans, [20, 21], GUARD)).toEqual([[scans[0], scans[2]], [scans[1]]]);
+  });
+
+  it('in at midnight day after day, never checked out: each check-in stays on its date', () => {
+    const scans = [20, 21, 22, 23].map((d) => scan(at(d, 0, 5), 'in'));
+    expect(split(scans, [19, 20, 21, 22, 23], GUARD)).toEqual([[], ...scans.map((s) => [s])]);
   });
 
   it('and everybody else’s limit does not move', () => {
-    expect(openCheckInMs(8)).toBe(LIMIT);
+    expect(openCheckInMs(8)).toBe(openCheckInMs(null));
     expect(split(duty, [20, 21])).toEqual([[duty[0]], [duty[1]]]);
   });
 });
@@ -181,6 +218,142 @@ describe('the phone — written for a work date, and it stays there', () => {
   });
 });
 
+describe('the wrong button, and a button pressed twice', () => {
+  it('back into the site after midnight does not end the night, nor begin a day', () => {
+    const night = [scan(at(20, 20), 'in'), scan(at(21, 0, 30), 'in'), scan(at(21, 8), 'out')];
+    expect(split(night, [20, 21])).toEqual([night, []]);
+    const onThePhone = [night[0], night[1], phone(at(21, 8), 'out', day(20))] as EnginePunch[];
+    expect(split(onThePhone, [20, 21])).toEqual([onThePhone, []]);
+    // Not yet checked out: the check-in is no arrival, so the phone card stays on last night.
+    const soFar = night.slice(0, 2);
+    expect(arrivalOn(day(21), split(soFar, [21])[0] ?? [])).toBeNull();
+    expect(arrivalOn(day(21), [scan(at(21, 7), 'in')])).toEqual(at(21, 7));
+  });
+
+  it('Check-out pressed by mistake on arrival closes nothing', () => {
+    const night = [scan(at(20, 20), 'in'), scan(at(20, 20, 2), 'out'), scan(at(21, 8), 'out')];
+    expect(split(night, [20, 21])).toEqual([night, []]);
+    expect(derive(20, night)).toMatchObject({ status: 'present', workedMinutes: 720 });
+  });
+
+  it('Check-in pressed beside the leaving is the leaving, and the next night stands', () => {
+    for (const slip of [at(21, 7, 58), at(21, 8, 2)]) {
+      const scans = [
+        scan(at(20, 20), 'in'),
+        scan(at(21, 8), 'out'),
+        scan(slip, 'in'),
+        scan(at(21, 20), 'in'),
+        scan(at(22, 8), 'out'),
+      ].sort((a, b) => a.at.getTime() - b.at.getTime());
+      expect(split(scans, [20, 21, 22])).toEqual([scans.slice(0, 3), scans.slice(3), []]);
+    }
+  });
+
+  it('with nothing after it: the leaving if it came first, a morning worked if it came after', () => {
+    const before = [scan(at(20, 20), 'in'), scan(at(21, 7, 58), 'in'), scan(at(21, 8), 'out')];
+    expect(split(before, [20, 21])).toEqual([before, []]);
+    const after = [scan(at(20, 20), 'in'), scan(at(21, 8), 'out'), scan(at(21, 8, 5), 'in')];
+    expect(split(after, [20, 21])).toEqual([after.slice(0, 2), after.slice(2)]);
+    // Sixteen hours are no night: an evening left open, and an arrival pressed twice.
+    const evening = [
+      scan(at(20, 15, 55), 'in'),
+      scan(at(21, 7, 55), 'in'),
+      scan(at(21, 7, 56), 'out'),
+    ];
+    expect(split(evening, [20, 21])).toEqual([evening.slice(0, 1), evening.slice(1)]);
+  });
+
+  it('Check-out pressed by mistake on arrival, then put right', () => {
+    const night = [scan(at(20, 19, 55), 'out'), scan(at(20, 19, 56), 'in'), scan(at(21, 8), 'out')];
+    expect(split(night, [20, 21])).toEqual([night, []]);
+  });
+
+  it('an evening left on Check-in after midnight, and the next evening', () => {
+    const scans = [
+      scan(at(20, 15, 55), 'in'),
+      scan(at(21, 0, 5), 'in'),
+      scan(at(21, 15, 55), 'in'),
+      scan(at(22, 0, 5), 'out'),
+    ];
+    expect(split(scans, [20, 21, 22])).toEqual([scans.slice(0, 2), scans.slice(2), []]);
+    expect(derive(20, scans.slice(0, 2))).toMatchObject({ status: 'present', workedMinutes: 490 });
+    // Somebody whose duty starts at midnight arrives then: yesterday's check-in is a day old.
+    const midnights = [scan(at(20, 0, 5), 'in'), scan(at(21, 0, 5), 'in'), scan(at(21, 8), 'out')];
+    expect(split(midnights, [20, 21])).toEqual([midnights.slice(0, 1), midnights.slice(1)]);
+  });
+
+  it('unless somebody checks out again that day: then it was the arrival', () => {
+    const scans = [
+      scan(at(20, 20), 'in'),
+      scan(at(21, 8), 'out'),
+      scan(at(21, 8, 2), 'in'),
+      scan(at(21, 17), 'out'),
+    ];
+    expect(split(scans, [20, 21])).toEqual([scans.slice(0, 2), scans.slice(2)]);
+    // An evening left open, and the morning’s arrival pressed twice.
+    const arrival = [
+      scan(at(20, 16), 'in'),
+      scan(at(21, 7, 55), 'in'),
+      scan(at(21, 7, 56), 'out'),
+      scan(at(21, 17), 'out'),
+    ];
+    expect(split(arrival, [20, 21])).toEqual([arrival.slice(0, 1), arrival.slice(1)]);
+  });
+
+  it('a leaving on both sides of midnight is the evening’s', () => {
+    const phoneThenDoor = [
+      scan(at(20, 16), 'in'),
+      phone(at(20, 23, 57), 'out', day(20)),
+      scan(at(21, 0, 2), 'out'),
+    ];
+    expect(split(phoneThenDoor, [20, 21])).toEqual([phoneThenDoor, []]);
+    expect(derive(21, phoneThenDoor)?.status).toBe('noRecord');
+    // Two hours are the limit, as after midnight.
+    const twice = [scan(at(20, 9), 'in'), scan(at(20, 21, 59), 'out'), scan(at(21, 0, 30), 'out')];
+    expect(split(twice, [20, 21])).toEqual([twice.slice(0, 2), twice.slice(2)]);
+  });
+});
+
+describe('whatever was pressed', () => {
+  it('every scan is one day’s, and one day’s only', () => {
+    // A seeded generator, so a failure names the same scans every time.
+    let seed = 20261223;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * n);
+    };
+    const directions: EnginePunch['direction'][] = ['in', 'out', 'in', 'out', 'unknown'];
+    const instants = [0, 2, 5, 9, 11, 115, 480, 485, 960, 1195, 1200, 1202, 1435, 1438];
+    for (let round = 0; round < 3000; round += 1) {
+      const punches = Array.from({ length: 3 + next(10) }, () => {
+        const minute = (instants[next(instants.length)] ?? 0) + next(3);
+        const instant = at(19 + next(5), Math.floor(minute / 60) % 24, minute % 60);
+        const direction = directions[next(directions.length)] ?? 'in';
+        if (direction === 'unknown' || next(3) > 0) return scan(instant, direction);
+        // The phone writes the evening’s check-out for the evening, and everything else for today.
+        const own = new Date(
+          Math.floor((instant.getTime() + 2 * 3600_000) / 86400_000) * 86400_000,
+        );
+        const back = direction === 'out' && next(2) === 0 ? 86400_000 : 0;
+        return phone(instant, direction, new Date(own.getTime() - back));
+      });
+      for (const who of [ANYBODY, GUARD, { ...ANYBODY, minPunchGapMinutes: 0 }]) {
+        // Each date is given the scans of its own window and no others, as its callers load them.
+        const counted = [17, 18, 19, 20, 21, 22, 23, 24, 25].flatMap((d) => {
+          const { from, to } = scanWindowFor(day(d));
+          return punchesByScan(
+            day(d),
+            punches.filter((p) => p.at >= from && p.at <= to),
+            who,
+          );
+        });
+        expect(new Set(counted).size, `round ${String(round)}`).toBe(counted.length);
+        expect(counted.length, `round ${String(round)}`).toBe(punches.length);
+      }
+    }
+  });
+});
+
 describe('a working day with no scan', () => {
   it('is still open until the day is over, then has no record — never «no schedule»', () => {
     expect(derive(20, [], { now: at(20, 10) })?.status).toBe('pending');
@@ -195,9 +368,9 @@ describe('a working day with no scan', () => {
 });
 
 describe('the windows the scans are read from', () => {
-  it('a date and both its neighbours; a punch counts on its date and the one after', () => {
+  it('two dates before and one after; a punch counts on its date and the one after', () => {
     expect(scanWindowFor(day(20))).toEqual({
-      from: at(19, 0),
+      from: at(18, 0),
       to: new Date(at(22, 0).getTime() - 1),
     });
     expect(scanDayWindow(day(20))).toEqual({

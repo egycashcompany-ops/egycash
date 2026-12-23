@@ -147,8 +147,10 @@ export const RegularizationDialog = ({
   const cached = queryClient.getQueryData<Paginated<AttendanceRegularizationDto>>(
     myRegularizationsQuery(MY_FIRST_PAGE).queryKey,
   );
+  // No day is chosen yet while the boxes are empty, so there is nothing to warn of.
   const sameDay =
     !direct &&
+    (workingTimes || form.inAt !== '') &&
     pendingSameDay(
       toFile.workDate,
       cached?.items ?? [],

@@ -482,10 +482,11 @@ class PunchService {
   }
 
   /**
-   * Of the days before these check-outs, the ones whose row still waits for a check-out. A night
-   * worker's 08:00 scan closes the evening before, whose row was concluded from the check-in alone
-   * and would otherwise go on saying «حضر فقط» until something else recomputed it. Only recent
-   * days, as `recomputeRecentDays` takes them.
+   * Of the days before these check-outs, the ones whose row still waits for a check-out, or holds
+   * one made after its date ended. A night worker's 08:00 scan closes the evening before, whose row
+   * was concluded from the check-in alone and would otherwise go on saying «حضر فقط» until something
+   * else recomputed it — and a second check-out that day can say the first was not that night's
+   * (`punchesByScan`). Only recent days, as `recomputeRecentDays` takes them.
    */
   private async openDays(days: readonly string[]): Promise<string[]> {
     if (days.length === 0) return [];
@@ -498,7 +499,11 @@ class PunchService {
         $in: [...new Set(pairs.map(([, date]) => date))].map((d) => new Date(`${d}T00:00:00.000Z`)),
         $gte: floor,
       },
-      status: 'checkedIn',
+      // 21:00 UTC is 23:00 or midnight in Cairo.
+      $or: [
+        { status: 'checkedIn' },
+        { $expr: { $gte: ['$lastOutAt', { $add: ['$workDate', 21 * 3_600_000] }] } },
+      ],
       frozenAt: null,
       isDeleted: false,
     })

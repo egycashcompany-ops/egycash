@@ -359,6 +359,26 @@ describe('a night, with nobody having said it is one', () => {
     expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
   });
 
+  it('and so it does over a check-in pressed at the reader after midnight', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '00:30', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+    expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 720 });
+    expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
+  });
+
+  it('and gives a check-out back when the day it was made on turns out to be worked', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '16:00', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '07:55', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+    expect((await storedDay(emp, DAY))?.status).toBe('present');
+    await scan(emp, { on: NEXT, time: '17:00', direction: 'out' });
+    expect((await storedDay(emp, DAY))?.status).toBe('checkedIn');
+    expect(await storedDay(emp, NEXT)).toMatchObject({ status: 'present', workedMinutes: 545 });
+  });
+
   it('a rest day given after it is no decision against the reader', async () => {
     const emp = await employee();
     await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
@@ -425,6 +445,22 @@ describe('rows written while working times were in force', () => {
     expect((await getDirectoryAttendanceDay([emp.id], DAY)).get(emp.id)?.status).toBe('late');
   });
 
+  it('and a night the hours had cut in two is one night there too', async () => {
+    const emp = await employee({ shift: false });
+    await workingTimes(true);
+    try {
+      await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
+      await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+      expect((await getDirectoryAttendanceDay([emp.id], DAY)).get(emp.id)?.status).toBe(
+        'checkedIn',
+      );
+    } finally {
+      await workingTimes(false);
+    }
+    expect((await getDirectoryAttendanceDay([emp.id], DAY)).get(emp.id)?.status).toBe('present');
+    expect((await getDirectoryAttendanceDay([emp.id], NEXT)).get(emp.id)?.status).toBe('noRecord');
+  });
+
   it('overtime approved before can be lowered, and never raised', async () => {
     const emp = await employee();
     await workingTimes(true);
@@ -436,14 +472,18 @@ describe('rows written while working times were in force', () => {
       );
       const derived = await storedDay(emp, DAY);
       expect(derived?.overtimeMinutes).toBe(120);
-      expect(await approve(derived, 120)).toBe(200);
+      expect(await approve(derived, 90)).toBe(200);
     } finally {
       await workingTimes(false);
     }
+    // Not recomputed yet: the row still says 120 were derived, and nothing is derived any more.
+    const stale = await storedDay(emp, DAY);
+    expect(stale).toMatchObject({ overtimeMinutes: 120, approvedOvertimeMinutes: 90 });
+    expect(await approve(stale, 120)).toBe(422);
     await recompute(emp, DAY);
     const kept = await storedDay(emp, DAY);
-    expect(kept).toMatchObject({ overtimeMinutes: 0, approvedOvertimeMinutes: 120 });
-    expect(await approve(kept, 121)).toBe(422);
+    expect(kept).toMatchObject({ overtimeMinutes: 0, approvedOvertimeMinutes: 90 });
+    expect(await approve(kept, 91)).toBe(422);
     expect(await approve(kept, 60)).toBe(200);
     expect(await storedDay(emp, DAY)).toMatchObject({ approvedOvertimeMinutes: 60 });
   });

@@ -21,7 +21,7 @@ import { notificationsService } from '../../../../platform/notifications';
 import { HrAttendanceTemplates } from '@ecms/contracts';
 import { dateOnlyIso } from '../../shared/business-date';
 import { employeeRepository } from '../../employee-management/employees';
-import { dayRecordRepository, type AttendanceDayDoc } from '../day-records';
+import { dayRecordRepository, workingTimesEnabled, type AttendanceDayDoc } from '../day-records';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'attendanceDay', entityId: id });
 
@@ -35,10 +35,14 @@ class OvertimeService {
         'this day is frozen — an overtime correction flows forward as a payroll adjustment',
       );
     }
-    const ceiling = Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes);
+    // Asked of the switch and not of the row: one not recomputed since it went off still carries
+    // the minutes derived against the hours.
+    const ceiling = (await workingTimesEnabled())
+      ? day.overtimeMinutes
+      : day.approvedOvertimeMinutes;
     if (input.approvedMinutes > ceiling) {
       throw new BusinessRuleError(
-        `approved overtime may not exceed the derived ${String(ceiling)} minutes`,
+        `approved overtime may not exceed ${String(ceiling)} minutes for this day`,
       );
     }
 

@@ -443,8 +443,8 @@ export interface WorkDateInput {
    * (`phoneCheckInOpen`) — read only when yesterday has no expectation to say when it ended.
    */
   departmentHours?: number | null;
-  /** Today already holds a check-in, at a reader or on the phone: the card has moved on to it. */
-  todayCheckedIn?: boolean;
+  /** Today's own arrival (`arrivalOn`), when it already has one. */
+  arrivedTodayAt?: Date | null;
 }
 
 /**
@@ -486,9 +486,10 @@ const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): bo
  *      WITH NO EXPECTATION on yesterday — everybody's case while working times are switched off —
  *      the scans say it instead: yesterday has a counted check-in, no check-out, and the check-in is
  *      not older than a duty can run (`phoneCheckInOpen`). The punch is its check-out: a night's at
- *      08:00, a late evening's at 00:30. Older than that, or with a check-in already made today,
- *      the check-out was forgotten and the punch is today's, so somebody in yesterday afternoon is
- *      not asked this morning to check out of it. A night checked out of within the last half hour
+ *      08:00, a late evening's at 00:30. Older than that, the check-out was forgotten and the punch
+ *      is today's, so somebody in yesterday afternoon is not asked this morning to check out of it.
+ *      A check-in made today ends only a duty longer than fourteen hours: inside them it may be a
+ *      reader left on «حضور» that the person passed on the way out. A night checked out of within the last half hour
  *      is still shown, as done (`CLOSED_NIGHT_SHOWN_MS`) — not to a 24-hour guard, whose next duty
  *      starts as this one ends.
  *   2. TOMORROW, once today's window is over — only an early-morning shift's is over before
@@ -510,11 +511,15 @@ export const workDateFor = (input: WorkDateInput): Date => {
   if (yesterdayShift === null) {
     const counted = input.yesterdayCounted;
     const departmentHours = input.departmentHours ?? null;
-    if (counted !== null && counted.arrival !== null && input.todayCheckedIn !== true) {
+    const arrivedTodayAt = input.arrivedTodayAt ?? null;
+    if (counted !== null && counted.arrival !== null) {
       const { arrival, departure } = counted;
       if (!checkedOut(counted)) {
-        if (phoneCheckInOpen(arrival.at, input.now, today, departmentHours)) return yesterday;
+        if (phoneCheckInOpen(arrival.at, input.now, today, departmentHours, arrivedTodayAt)) {
+          return yesterday;
+        }
       } else if (
+        arrivedTodayAt === null &&
         !isRoundTheClock(departmentHours) &&
         departure?.at !== undefined &&
         cairoCalendarDate(departure.at).getTime() === today.getTime() &&

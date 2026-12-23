@@ -27,6 +27,7 @@ export const OvertimeApprovalDialog = ({
   // The server's ceiling: what was approved before working times were switched off, on a day nothing
   // is derived for any more, can be lowered and not raised.
   const ceiling = Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes);
+  const lowerOnly = day.approvedOvertimeMinutes > day.overtimeMinutes;
   const parsed = Number(minutes);
   const invalid = Number.isNaN(parsed) || parsed < 0 || parsed > ceiling;
 
@@ -56,7 +57,7 @@ export const OvertimeApprovalDialog = ({
     >
       <div className="space-y-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          {t('attendance.overtime.derived', {
+          {t(lowerOnly ? 'attendance.overtime.lowerOnly' : 'attendance.overtime.derived', {
             minutes: formatMinutes(ceiling, locale),
           })}
         </p>
@@ -72,7 +73,7 @@ export const OvertimeApprovalDialog = ({
         </Field>
         {invalid && (
           <p role="alert" className="text-sm text-red-600">
-            {t('attendance.overtime.ceiling')}
+            {t(lowerOnly ? 'attendance.overtime.lowerCeiling' : 'attendance.overtime.ceiling')}
           </p>
         )}
         {approve.isError && (

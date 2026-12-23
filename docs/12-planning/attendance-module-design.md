@@ -834,8 +834,8 @@ switching it on brings all three back as they were left. A screen reads it at
 |---|---|
 | **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
 | **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
-| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first. |
-| **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), and moves to today at once when today already has a check-in: somebody who forgot yesterday's check-out is offered this morning's check-in. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
+| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first and whichever side of midnight. Presses are read after the re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day reads them: a check-out pressed by mistake on arrival closes nothing. A check-in pressed beside the leaving is read by what follows it that date: a check-out makes it an arrival, a check-in makes it the leaving, and with nothing after it, it is the leaving only if it came before the check-out of a night of 14 hours or less. Before 03:00 a check-in is nobody's arrival: it goes with the evening's check-in, up to 18 hours old, that nobody closed. |
+| **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), so somebody who forgot yesterday afternoon's check-out is offered this morning's check-in. A check-in at a reader this morning does not take the check-out off the card inside those 14 hours, since a reader left on «حضور» at the exit writes one too; past them, a guard in for the new duty has half an hour to check out of the old one. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
 | **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
 | **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
 
@@ -849,8 +849,11 @@ included: the freeze computes the whole unfrozen month with the hours then in fo
 so. **One case is on the pairing whatever the switch says:** somebody with no hours at all (no shift,
 no department hours, a branch whose default pattern is off) has their scans paired as above.
 
-**Accepted limit:** a check-out that closes an evening payroll has already closed is counted on
-neither date. The closed row does not move, and the scan is still in its log.
+**Accepted limits.** A check-out that closes an evening payroll has already closed is counted on
+neither date: the closed row does not move, and the scan is still in its log. A night left with
+Check-in in the morning, and no check-out, reads as a check-in on each date, since nothing tells it
+from a forgotten check-out and an arrival. And a 24-hour guard who presses the wrong button on the
+way out cannot be told from one starting the next duty. Those days are left to a correction.
 
 **The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
 overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only

@@ -917,7 +917,7 @@ describe('no expectation at all — working times switched off, the scans say wh
   const asked = (
     now: Date,
     yesterdayCounted: WorkDateInput['yesterdayCounted'],
-    more: Pick<WorkDateInput, 'departmentHours' | 'todayCheckedIn'> = {},
+    more: Pick<WorkDateInput, 'departmentHours' | 'arrivedTodayAt'> = {},
   ) => workDateFor({ now, yesterdayShift: null, todayShift: null, yesterdayCounted, ...more });
   const inAt = (at: Date) => ({ arrival: { at }, departure: null });
   const inAndOut = (at: Date, out: Date) => ({
@@ -951,10 +951,24 @@ describe('no expectation at all — working times switched off, the scans say wh
     expect(asked(cairo(30, 3, 0), inAt(cairo(29, 9, 0)))).toEqual(date(30));
   });
 
-  it('a check-in already made today moves the card to today, whatever yesterday lacks', () => {
-    const forgotten = inAt(cairo(29, 20, 0));
-    expect(asked(cairo(30, 9, 30), forgotten)).toEqual(date(29));
-    expect(asked(cairo(30, 9, 30), forgotten, { todayCheckedIn: true })).toEqual(date(30));
+  it('a check-in at the reader this morning does not take last night’s check-out off the card', () => {
+    // The reader at the exit left on «حضور»: the night is still to be closed.
+    const night = inAt(cairo(29, 20, 0));
+    const arrivedTodayAt = cairo(30, 7, 55);
+    expect(asked(cairo(30, 8, 0), night, { arrivedTodayAt })).toEqual(date(29));
+    expect(asked(cairo(30, 10, 1), night, { arrivedTodayAt })).toEqual(date(30));
+  });
+
+  it('a guard in for the new duty has half an hour to check out of the old one', () => {
+    const duty = inAt(cairo(29, 8, 0));
+    const more = { departmentHours: 24, arrivedTodayAt: cairo(30, 7, 58) };
+    expect(asked(cairo(30, 8, 5), duty, more)).toEqual(date(29));
+    expect(asked(cairo(30, 8, 28), duty, more)).toEqual(date(30));
+  });
+
+  it('a night closed, and today already arrived at: the card is today’s at once', () => {
+    const night = inAndOut(cairo(29, 20, 0), cairo(30, 8, 0));
+    expect(asked(cairo(30, 8, 20), night, { arrivedTodayAt: cairo(30, 8, 15) })).toEqual(date(30));
   });
 
   it('yesterday already checked out, or with nothing on it, leaves the card on today', () => {

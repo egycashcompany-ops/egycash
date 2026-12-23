@@ -3592,6 +3592,9 @@ const en: Record<string, string> = {
   'attendance.overtime.minutes': 'Approved minutes',
   'attendance.overtime.derived': 'The engine derived {{minutes}} of overtime for this day',
   'attendance.overtime.ceiling': 'Approved overtime cannot exceed the derived overtime',
+  'attendance.overtime.lowerOnly':
+    '{{minutes}} of overtime is approved for this day. It can be lowered, not raised',
+  'attendance.overtime.lowerCeiling': 'The approved overtime of this day can be lowered, not raised',
   'attendance.profile.requests': 'Regularization requests',
   'attendance.profile.noRequests': 'No requests for this employee',
   'leave.balances.none': 'No banked balances',
@@ -23760,6 +23763,9 @@ const ar: Record<string, string> = {
   'attendance.overtime.minutes': 'الدقائق المعتمدة',
   'attendance.overtime.derived': 'اشتقّ المحرّك {{minutes}} عملًا إضافيًا لهذا اليوم',
   'attendance.overtime.ceiling': 'لا يمكن أن يتجاوز الإضافي المعتمد الإضافي المشتق',
+  'attendance.overtime.lowerOnly':
+    'الإضافي المعتمد لهذا اليوم {{minutes}}، ويمكن تخفيضه ولا يمكن زيادته',
+  'attendance.overtime.lowerCeiling': 'يمكن تخفيض الإضافي المعتمد لهذا اليوم ولا يمكن زيادته',
   'attendance.profile.requests': 'طلبات التسوية',
   'attendance.profile.noRequests': 'لا توجد طلبات لهذا الموظف',
   'leave.balances.none': 'لا توجد أرصدة',

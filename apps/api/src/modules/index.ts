@@ -11,6 +11,7 @@ import { goldModule } from './gold/gold.module';
 import { atmModule } from './atm/atm.module';
 import { administrationModule } from './administration/administration.module';
 import { complianceModule } from './compliance/compliance.module';
+import { executiveModule } from './executive/executive.module';
 import { securityModule } from './security/security.module';
 
 /**
@@ -29,5 +30,6 @@ export const moduleManifests: ModuleManifest[] = [
   administrationModule,
   complianceModule,
   securityModule,
+  executiveModule,
   ...(env.AUTOMATION_ENABLED ? [automationModule] : []),
 ];

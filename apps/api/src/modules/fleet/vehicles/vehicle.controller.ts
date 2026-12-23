@@ -5,6 +5,7 @@ import { type Request, type Response } from 'express';
 import {
   type ChangeFleetVehicleStatus,
   type CreateFleetVehicle,
+  type FleetVehicleLicenseFixDto,
   type ListFleetVehiclesQuery,
   type UpdateFleetVehicle,
 } from '@ecms/contracts';
@@ -162,6 +163,24 @@ export const getVehicleLicenseImage = async (req: Request, res: Response): Promi
   // Private document: no shared cache may keep a copy.
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(image.buffer);
+};
+
+/** The wand in the licence preview: cut the licence out of its photo and stand it upright. */
+export const fixVehicleLicenseImage = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  const result = await fleetVehicleService.fixLicenseImage(
+    ctx,
+    params.id,
+    fleetScope(ctx, 'fleetVehicle.edit', 'write'),
+  );
+  const open = await openToday([String(result.doc._id)]);
+  const body: FleetVehicleLicenseFixDto = {
+    outcome: result.outcome,
+    notWhole: result.notWhole,
+    vehicle: toVehicleDto(result.doc, open.has(String(result.doc._id))),
+  };
+  ok(res, body);
 };
 
 export const deleteVehicleLicenseImage = async (req: Request, res: Response): Promise<void> => {

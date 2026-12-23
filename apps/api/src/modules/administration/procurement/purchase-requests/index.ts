@@ -6,7 +6,20 @@ export { buildAdministrationPurchaseRequestsRouter } from './purchase-request.ro
 export {
   administrationPurchaseRequestService,
   ensurePurchaseRequestNumberCounter,
+  // What a request for quotation reads of the request lines it cites (P3 plan §7.7, P3.1).
+  sourceableLines,
+  type PurchaseRequestSource,
+  type SourceableLine,
 } from './purchase-request.service';
+// What the RFQ feature registers at module load, so the queue and the cancel ask it who cites a
+// request (P3 plan §7.8, P3.2); and the branch snapshot both documents copy.
+export {
+  registerRfqCitationReader,
+  type RfqCitation,
+  type RfqCitationReader,
+} from './purchase-request-citations';
+export { branchSnap } from './purchase-request-snapshots';
+export { type AdministrationPurchaseRequestBranchSnap } from './purchase-request.model';
 // The seed ensures the request files' category; the manifest registers their authorizer (P2.6).
 export {
   ensureRequestAttachmentsCategory,
@@ -14,3 +27,5 @@ export {
 } from './purchase-request-files';
 // The daily sweep the manifest schedules (P2 plan §11.2, P2.7).
 export { purchaseRequestSweeps } from './purchase-request-sweeps';
+// Management's desk, which the manifest registers.
+export { registerPurchaseRequestDesk } from './purchase-request-desk';

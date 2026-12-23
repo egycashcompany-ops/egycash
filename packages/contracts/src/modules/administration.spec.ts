@@ -27,12 +27,17 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
   ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
+  ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
+  AdministrationRfqCancelledPayloadV1,
+  AdministrationRfqAwardedPayloadV1,
+  AdministrationRfqIssuedPayloadV1,
+  AdministrationSettingKeys,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
   formatAdministrationMasterCode,
@@ -111,13 +116,22 @@ describe('the master codes', () => {
 
 describe('the yearly document numbers', () => {
   it('numbers a purchase request «PR-2026-000001»: its year, then six digits (OD-58 A)', () => {
-    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest']);
-    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({ purchaseRequest: 'PR' });
+    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest', 'rfq']);
+    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({ purchaseRequest: 'PR', rfq: 'RFQ' });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
     expect(formatAdministrationNumber('purchaseRequest', 2027, 4321)).toBe('PR-2027-004321');
     expect(parseAdministrationNumber('PR-2026-000001')).toEqual({
       kind: 'purchaseRequest',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers an RFQ «RFQ-2026-000001», and reads it as an RFQ (P3.2)', () => {
+    expect(formatAdministrationNumber('rfq', 2026, 1)).toBe('RFQ-2026-000001');
+    expect(parseAdministrationNumber('RFQ-2026-000001')).toEqual({
+      kind: 'rfq',
       year: 2026,
       seq: 1,
     });
@@ -276,10 +290,10 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names the one lock a document line puts on an item’s unit so far: a purchase request’s', () => {
+  it('names the locks a document line puts on an item’s unit so far: a purchase request’s and an RFQ’s', () => {
     // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit;
     // the receipt, issue and count lines join with their phases.
-    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual(['purchaseRequestLine']);
+    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual(['purchaseRequestLine', 'rfqLine']);
   });
 });
 
@@ -295,13 +309,18 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares the submission’s event, the decision’s two and the cancel’s — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events and an RFQ’s three — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
       // P2.5.
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+      // P3.3.
+      RfqIssued: 'administration.rfq.issued',
+      // P3.6.
+      RfqAwarded: 'administration.rfq.awarded',
+      RfqCancelled: 'administration.rfq.cancelled',
     });
   });
 
@@ -333,7 +352,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys every notice under the module, one key per notice (phase-2 §11.1)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
       // P2.7: the daily sweep's reminder.
@@ -345,6 +364,9 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
       // P2.5: the cancel's.
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+      // P3.8: the RFQ's two, the close of bidding's and its daily sweep's.
+      RfqAwaitingAward: 'administration.rfq.awaitingAward',
+      RfqBiddingDue: 'administration.rfq.biddingDue',
     });
   });
 });
@@ -419,5 +441,78 @@ describe('the cancel (P2.5)', () => {
     expect(AdministrationPurchaseRequestCancelledPayloadV1.shape.orderStatus.options).toEqual([
       ...ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
     ]);
+  });
+});
+
+describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3.6)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const facts = { rfqId: oid(1), number: 'RFQ-2026-000001', branchId: oid(2), lineCount: 3 };
+  const keysOf = (shape: object): string[] => Object.keys(shape).sort();
+
+  it('the issued event names the RFQ, its branch and the suppliers it invites — no name, no amount', () => {
+    const payload = { ...facts, supplierIds: [oid(3), oid(4)] };
+    expect(AdministrationRfqIssuedPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqIssuedPayloadV1.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      facts,
+      { ...payload, number: null },
+      { ...payload, supplierIds: ['شركة الدلتا للتوريدات'] },
+    ]) {
+      expect(AdministrationRfqIssuedPayloadV1.safeParse(wrong).success, JSON.stringify(wrong)).toBe(
+        false,
+      );
+    }
+  });
+
+  it('the awarded event names the quotations chosen and who sent them — no name, no price, no reason', () => {
+    const payload = {
+      ...facts,
+      quotationIds: [oid(5), oid(6)],
+      supplierIds: [oid(3)],
+      status: 'awarded',
+    };
+    expect(AdministrationRfqAwardedPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqAwardedPayloadV1.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, status: 'evaluating' },
+      { ...payload, number: null },
+      { ...payload, quotationIds: undefined },
+      { ...payload, supplierIds: ['شركة الدلتا للتوريدات'] },
+    ]) {
+      expect(
+        AdministrationRfqAwardedPayloadV1.safeParse(wrong).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+    }
+  });
+
+  it('the cancelled event carries the same facts and its one outcome, and no reason', () => {
+    const payload = { ...facts, status: 'cancelled' };
+    expect(AdministrationRfqCancelledPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqCancelledPayloadV1.shape)).toEqual(keysOf(payload));
+    // A draft's cancel is no event, and a draft has no number.
+    for (const wrong of [
+      { ...payload, status: 'issued' },
+      { ...payload, number: null },
+    ]) {
+      expect(
+        AdministrationRfqCancelledPayloadV1.safeParse(wrong).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+    }
+  });
+
+  it('declares a title and a name for each signatory role, in the order they sign', () => {
+    expect([...ADMINISTRATION_SIGNATORY_ROLES]).toEqual([
+      'procurementOfficer',
+      'procurementManager',
+      'affairsManager',
+    ]);
+    expect(Object.values(AdministrationSettingKeys)).toEqual(
+      ADMINISTRATION_SIGNATORY_ROLES.flatMap((role) => [
+        `administration.signatory.${role}Title`,
+        `administration.signatory.${role}Name`,
+      ]),
+    );
   });
 });

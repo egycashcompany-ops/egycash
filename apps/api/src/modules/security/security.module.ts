@@ -31,6 +31,7 @@
 // the frozen columns would strand them.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
+import { registerSecurityCompanyFigures } from './company-figures';
 import { buildSecurityEmployeeDocumentsRouter } from './employee-documents';
 import {
   buildSecurityEquipmentMovementsRouter,
@@ -67,6 +68,8 @@ registerPractisingLicenceSeam();
 // theirs. The sweep and the dashboard's renewal queue read the same setting, so a department that
 // widens the window moves both at once.
 registerSecuritySettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerSecurityCompanyFigures();
 
 /**
  * The register's two keys. `viewSensitive` is the national-ID gate (Security Architecture §3):

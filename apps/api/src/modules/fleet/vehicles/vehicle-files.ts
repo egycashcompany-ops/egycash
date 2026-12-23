@@ -11,6 +11,7 @@
 import { FLEET_VEHICLE_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
 import { hasPermission } from '../../../shared/types';
+import { fleetEditsFullyNow } from '../fleet-full-edit';
 import { fleetScope } from '../fleet-reach';
 import { fleetVehicleRepository } from './vehicle.repository';
 
@@ -48,14 +49,17 @@ export const resolveVehicleDocsCategoryId = async (): Promise<string> => {
  * Reads need `fleetVehicle.view`, writes need `fleetVehicle.edit` — the SAME grants the fleet
  * endpoints use (§13: whoever may edit a vehicle may manage its license image). The branch rule is
  * applied too (`fleetScope`, the one the fleet routes ask), via `getById`, so a branch user cannot
- * reach another branch's documents by file id. A missing vehicle denies rather than throws: the
- * caller learns nothing about whether the id exists.
+ * reach another branch's documents by file id. A write is also a FULL writer's only
+ * (`fleetEditsFullyNow`), as on every «السيارات» write: a branch user outside the full-edit branch
+ * changes no car's file through the platform's file routes either. A missing vehicle denies rather
+ * than throws: the caller learns nothing about whether the id exists.
  */
 export const vehicleFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'vehicle',
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetVehicle.edit' : 'fleetVehicle.view';
     if (!hasPermission(ctx, permission)) return false;
+    if (intent === 'write' && !(await fleetEditsFullyNow(ctx, 'fleetVehicle.edit'))) return false;
     try {
       await fleetVehicleRepository.getById(
         entityId,

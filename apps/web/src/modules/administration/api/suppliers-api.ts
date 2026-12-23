@@ -26,6 +26,9 @@ import {
 } from '../../../shared/lib/api-client';
 import { type AdministrationListParams } from './catalog-api';
 
+/** What the supplier picker's search answers at most — a page of eight, as the item picker's. */
+export const SUPPLIER_PICKER_ROWS = 8;
+
 export const listSuppliers = (
   params: AdministrationListParams,
 ): Promise<Paginated<AdministrationSupplierDto>> =>

@@ -493,6 +493,14 @@ beforeAll(async () => {
     jobGrade: 'G5',
   });
 
+  // Working times in force: this suite settles today once a one-minute shift is over, and tells a
+  // branch with hours from one without. They ship switched off (`hr-attendance-scans-only.spec.ts`).
+  await settingsService.set(settingsCtx(), {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: true,
+  });
+
   // Branch C: nobody said when its people work. Branch D: a thirty-day direct window.
   await settingsService.set(settingsCtx(), {
     key: HrAttendanceSettingKeys.DefaultPatternEnabled,

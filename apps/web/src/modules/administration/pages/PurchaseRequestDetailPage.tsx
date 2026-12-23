@@ -15,13 +15,16 @@
 // holder, who may open the register. A request outside the reader's reach is the API's 404, shown
 // as the shared error panel. The record is mounted afresh for each `:id`, so a dialog left open
 // across Back or Forward never acts on another request.
+//
+// A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry, as the RFQ's
+// record does: an act may have moved the request already. A dialog refused for a moved version then
+// never says that the page shows the request as it now is.
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
-  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -36,7 +39,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import {
@@ -47,9 +49,12 @@ import {
 } from '../components/PurchaseRequestActionDialogs';
 import { PurchaseRequestAttachments } from '../components/PurchaseRequestAttachments';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { RecordErrorState } from '../components/RecordErrorState';
+import { readRefused } from '../lib/refusals';
 import {
   ROUND_OUTCOME_TONE,
   formatYmd,
+  nameOf,
   remainingQty,
   requestActs,
   roundStepCaption,
@@ -61,8 +66,8 @@ const P = 'administration.purchaseRequests';
 
 /**
  * One label/value row. `value` is already formatted — this only lays it out. An empty value is a
- * dash in the page's own direction; a code reads left to right, and a name stored in Arabic is
- * isolated inside a cell that keeps the page's side (D-22).
+ * dash in the page's own direction; a code reads left to right, and a name stored in Arabic in its
+ * own direction, each isolated inside a cell that keeps the page's side (D-22).
  */
 const Fact = ({
   label,
@@ -85,22 +90,12 @@ const Fact = ({
       <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
       <dd
         className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'font-mono' : ''}`}
-        {...(mono && !empty ? { dir: 'ltr' as const } : {})}
       >
-        {empty ? '—' : auto ? <span dir="auto">{value}</span> : value}
+        {empty ? '—' : mono || auto ? <span dir={mono ? 'ltr' : 'auto'}>{value}</span> : value}
       </dd>
     </div>
   );
 };
-
-/**
- * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
- * decider; null — the fact's dash — for an account gone or a name not yet read.
- */
-const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
-  profile === null || profile === undefined
-    ? null
-    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
 type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
@@ -153,8 +148,8 @@ const EarlierRounds = ({
                     <span className="whitespace-nowrap">{formatDate(entry.decidedAt, locale)}</span>
                   </p>
                   {entry.comment !== null && entry.comment !== '' && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400" dir="auto">
-                      {entry.comment}
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <span dir="auto">{entry.comment}</span>
                     </p>
                   )}
                 </li>
@@ -173,7 +168,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { data: request, isPending, isError, error, refetch } = usePurchaseRequest(id);
+  const { data: request, isPending, isFetching, error, refetch } = usePurchaseRequest(id);
   const [open, setOpen] = useState<OpenAct>(null);
   // Who returned it and who cancelled it (G2): the record stamps their ids alone, so their names
   // are read from the platform's directory, as a stream that recorded only who names them.
@@ -187,14 +182,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
       </PageContainer>
     );
   }
-  if (isError || request === undefined) {
+  // A re-read that fails keeps the record it holds, and a dialog open on it with what was typed. One
+  // that is refused says the request is out of the reader's reach now, and takes the record away.
+  if (request === undefined || readRefused(error)) {
     return (
       <PageContainer>
-        <ErrorState error={error} onRetry={() => void refetch()} />
+        <RecordErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }
 
+  /** The last read of the record held came to nothing: what stands here may be out of date. */
+  const unread = error !== null;
   const title = request.number ?? t(unnumberedKey(request.status));
   const acts = requestActs(request);
   const reasonOf = (act: RequestAct): string | undefined =>
@@ -335,6 +334,20 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         {...(acts.header.length === 0 ? {} : { actions: <>{acts.header.map(actButton)}</> })}
       />
 
+      {/* As the RFQ's record says it: the editor's alert, whose retry reads the request again too. */}
+      {unread && (
+        <div
+          role="alert"
+          data-request-unread=""
+          className="mb-4 flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300"
+        >
+          <p className="min-w-0 sm:flex-1">{t(`${P}.unread`)}</p>
+          <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
+      )}
+
       {request.status === 'draft' && request.returnedAt !== null && (
         <div
           role="status"
@@ -343,8 +356,8 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         >
           <p className="font-medium">{t(`${P}.returnedNotice`)}</p>
           {request.returnReason !== null && (
-            <p className="mt-0.5" dir="auto">
-              {request.returnReason}
+            <p className="mt-0.5">
+              <span dir="auto">{request.returnReason}</span>
             </p>
           )}
         </div>
@@ -493,6 +506,8 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         <PurchaseRequestAttachments
           className={side ? 'lg:col-span-2' : 'lg:col-span-3'}
           request={request}
+          unread={unread}
+          rereading={isFetching}
           onScanPending={() => void refetch()}
         />
 
@@ -514,21 +529,29 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         open={open === 'submit'}
         onClose={() => setOpen(null)}
         request={request}
+        unread={unread}
+        rereading={isFetching}
       />
       <DecidePurchaseRequestDialog
         open={open === 'decide'}
         onClose={() => setOpen(null)}
         request={request}
+        unread={unread}
+        rereading={isFetching}
       />
       <ReturnPurchaseRequestDialog
         open={open === 'return'}
         onClose={() => setOpen(null)}
         request={request}
+        unread={unread}
+        rereading={isFetching}
       />
       <CancelPurchaseRequestDialog
         open={open === 'cancel' || open === 'withdraw'}
         onClose={() => setOpen(null)}
         request={request}
+        unread={unread}
+        rereading={isFetching}
         act={open === 'withdraw' ? 'withdraw' : 'cancel'}
       />
     </PageContainer>

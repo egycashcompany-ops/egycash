@@ -20,6 +20,7 @@ export const PASSKEY_FAILURE_KEYS = [
   'platform.auth.passkey.limit',
   'platform.auth.passkey.alreadyAdded',
   'platform.auth.passkey.cancelled',
+  'platform.auth.passkey.addCancelled',
   'platform.auth.passkey.deviceFailed',
 ] as const;
 
@@ -48,14 +49,20 @@ const field = (error: unknown, name: string): unknown =>
     : undefined;
 
 /**
- * Why this attempt failed.
+ * Why this attempt failed, in the words of what was being done: `signIn` with a passkey, or `add`
+ * this device. Only a prompt that ended with nothing differs: at sign-in the likeliest reason is a
+ * device never set up, and the sentence says how to set it up; the person adding one is there.
  *
  * Null means say nothing: the prompt was withdrawn by the page itself (another attempt started, or
  * the page closed), which the person never saw as a failure. The autofill suggestion's own device
  * errors never reach here at all — it runs in the background whether or not anybody looks at it —
  * only the server's answer once the person has picked a passkey.
  */
-export const passkeyFailure = (error: unknown, online: boolean): LoginFailure | null => {
+export const passkeyFailure = (
+  error: unknown,
+  online: boolean,
+  attempt: 'signIn' | 'add' = 'signIn',
+): LoginFailure | null => {
   const name = field(error, 'name');
   const code = field(error, 'code');
 
@@ -72,9 +79,13 @@ export const passkeyFailure = (error: unknown, online: boolean): LoginFailure | 
     // The person closed the prompt, let it time out, or has no passkey for this site on this
     // device. The browser does not say which — on purpose — so neither can we; the sentence
     // covers all three without blaming anyone.
-    return name === 'NotAllowedError'
-      ? { key: 'platform.auth.passkey.cancelled' }
-      : { key: 'platform.auth.passkey.deviceFailed' };
+    if (name !== 'NotAllowedError') return { key: 'platform.auth.passkey.deviceFailed' };
+    return {
+      key:
+        attempt === 'add'
+          ? 'platform.auth.passkey.addCancelled'
+          : 'platform.auth.passkey.cancelled',
+    };
   }
   return loginFailure(error, online);
 };

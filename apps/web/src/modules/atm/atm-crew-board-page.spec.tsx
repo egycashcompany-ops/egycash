@@ -150,6 +150,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   directions: ['منطقة تجريبية'],
   shiftTypes: [],
   projection: null,
+  release: { time: null, dayBefore: true, dueAt: null, releasedAt: null },
   ...over,
 });
 
@@ -270,14 +271,15 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
     expect(BODY).toMatch(
       /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search, roleOf\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
     );
-    expect(BODY).toContain('model={ATM_SWAP_MODEL}');
-    // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
-    // one newly given — unless the receiving row's saved row already holds it.
+    // The board's own sectors say what crosses (`atmSwapModel`): a stopped «القطاع» or line stays on
+    // its row — the save refuses one newly given — unless the receiving row's saved row holds it.
+    expect(BODY).toContain('model={swapModel}');
+    expect(BODY).toContain('useMemo(() => atmSwapModel(sectors), [sectors])');
     expect(BODY).toMatch(
-      /fieldMayGo: \(field, value, toKey\) => \{\s*if \(field !== 'sectorId'\) return true;[^]*?serverRows\.some\(\(row\) => row\.key === toKey && row\.sectorId === value\)/u,
+      /pairFieldMayGo\(\s*sectors,\s*field,\s*from as AtmPlanRow,\s*serverRows\.find\(\(row\) => row\.key === toKey\),/u,
     );
-    expect(BODY).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
-    expect(BODY).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
+    expect(BODY).toContain('replaySwap(a, b, steps, swapRules, swapModel)');
+    expect(BODY).toContain('swapChanged({ a, b }, after, swapModel)');
   });
 
   it('declares what it remembers, in the page itself (§10.1 step 3)', () => {
@@ -399,6 +401,29 @@ describe('the board as drawn', () => {
       `aria-label="${t('atm.crew.row.addEvening', { van: 'ATM-T51' })}"`,
     );
     expect(html).not.toContain(`data-row-add-evening="van:${V2}"`);
+  });
+
+  // The owner, 2026-12-23: «لما اجدد العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى».
+  it('a van planned «مسائي» only is that row alone: its chip a button, «+» adding the «صباحي» row, its marks on it', () => {
+    const night = saved('r5000000000000000000a022', { vehicleId: V1, shift: 'evening' });
+    const vans = boardOf().vans.map((one) =>
+      one.vehicleId === V1 ? { ...one, onRoster: false, evening: night } : one,
+    );
+    const html = render({ board: { vans } });
+    const key = `van:${V1}:evening`;
+    expect(html).not.toContain(`data-plan-row="van:${V1}"`);
+    expect(tagOf(html, `data-plan-row="${key}"`)).not.toContain('data-van-pair');
+    const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+    const cell = row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+    expect(tagOf(cell, 'data-row-shift-chip="evening"')).toMatch(/^<button\b/u);
+    expect(cell).toContain('data-off-roster="true"');
+    expect(tagOf(html, `data-row-add-morning="${key}"`)).toContain(
+      `aria-label="${t('atm.crew.row.addMorning', { van: 'ATM-T51' })}"`,
+    );
+    // V2's evening row, under its main row: held, no «+».
+    const tied = html.slice(html.indexOf(`data-plan-row="van:${V2}:evening"`));
+    expect(tagOf(tied, 'data-row-shift-chip="evening"')).toMatch(/^<span\b/u);
+    expect(html).not.toContain(`data-row-add-morning="van:${V2}:evening"`);
   });
 
   // Rev 5 — the owner, 2026-12-08: «العربيه تكون اكنها كارد على بعضه» and «لما بتكون صف من غير عربيه
@@ -612,7 +637,7 @@ describe('the board as drawn', () => {
     expect(html).toContain(`data-row-add-evening="van:${V1}"`);
     expect(html).not.toContain(`data-row-add-evening="van:${V3}"`);
     expect(html).not.toContain(`data-row-add-evening="van:${V4}"`);
-    expect(BODY).toContain('canAddEvening(rows, row, workshopIds)');
+    expect(BODY).toContain('addableShift(rows, row, workshopIds)');
   });
 });
 
@@ -689,7 +714,7 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(BODY).toContain('const recordedOf = (employeeId: string): boolean =>');
     expect(BODY).toContain('personById.get(employeeId)?.roleRecorded !== false');
     expect(BODY).toMatch(
-      /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
     );
     expect(BODY).toContain('marked: recordedOf,');
   });
@@ -1025,6 +1050,34 @@ describe('§22 — the standing crew on an unsaved day', () => {
     expect(html).toContain(`data-plan-row="van:${V2}:evening"`);
   });
 
+  // §24.2 — the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل الطاقم الثابت تلققائى فى اليومى».
+  it('«تحميل الطاقم الثابت» stands before «إضافة صف» on a day that is planned — saved or not; never on a record, nor for a reader', () => {
+    for (const board of [{}, unsaved()]) {
+      const acts = actsOf(render({ board }));
+      const button = tagOf(acts, 'data-standing-load="true"');
+      expect(button).toMatch(/^<button\b/u);
+      expect(button).not.toContain('disabled=""');
+      expect(button).toContain(t('atm.crew.standing.load.hint'));
+      expect(text(acts)).toContain(t('atm.crew.standing.load.act'));
+      expect(acts.indexOf('data-standing-load="true"')).toBeLessThan(
+        acts.indexOf('data-add-loose-row="true"'),
+      );
+    }
+    expect(render({ board: { past: true } })).not.toContain('data-standing-load');
+    expect(render({ permissions: ['atmCrew.view'] })).not.toContain('data-standing-load');
+  });
+
+  it('the load is one operation over the draft of the day the board answered, dropped if another day opened since', () => {
+    // The page asks the server for the answered day and branch; the body alone touches the draft.
+    expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id)');
+    expect(BODY).toContain('if (now.identity !== identity || !now.canPlan) return;');
+    expect(BODY).toMatch(/record\([^;]*\{ kind: 'standingLoad' \}/u);
+    // Asked for one board: another opened meanwhile neither waits for it nor is held by it.
+    expect(BODY).toContain('loadingFor !== null && loadingFor === identity');
+    // «تراجع» names it in the words cash transfer's load has.
+    expect(t('operations.crewPlan.undo.kind.standingLoad')).toBe(t('atm.crew.standing.load.act'));
+  });
+
   it('a past unsaved day: the past words, «للعرض فقط» beside the mark, no record mark', () => {
     const html = render({ board: unsaved({ past: true }) });
     expect(tagOf(html, 'data-standing-mark="true"')).toContain(
@@ -1115,8 +1168,8 @@ describe('§22 — the standing crew on an unsaved day', () => {
   });
 
   it('the body’s rule for «حفظ», its toast’s count, and the page’s `projected` and Excel line', () => {
-    expect(BODY).toContain(
-      'const canSave = canPlan && (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));',
+    expect(BODY.replace(/\s+/gu, ' ')).toContain(
+      'const canSave = canPlan && !loadingStanding && (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));',
     );
     expect(BODY).toContain('disabled={!canSave || saving}');
     expect(BODY).toContain(

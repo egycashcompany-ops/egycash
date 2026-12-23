@@ -3,18 +3,22 @@
 //   1. its indexes, FIRST — a unique index is the only race guard for one-name-one-row, and the
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
-//      code of its own already given, and this Cairo year's purchase-request series (OD-58 A,
-//      P2.2), raised to its highest number;
-//   3. its file categories: the suppliers' papers (OD-11 A) and the requests' files (OD-76 A,
-//      P2.6), before any upload asks for either;
-//   4. its notification templates (P2 plan §11.1), before any act sends one — a send whose template
-//      is missing is swallowed, so it would tell nobody and say nothing (RK-22);
-//   5. its ready-made roles (OD-78 A), as managed roles.
+//      code of its own already given, and this Cairo year's series of each numbered document, the
+//      purchase request's (OD-58 A, P2.2) and the RFQ's (P3.3), raised to its highest number;
+//   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
+//      the suppliers' quotations (P3.4) and the signed papers (P3.6), before any upload asks for one;
+//   4. its notification templates, the purchase request's (P2 plan §11.1) and the RFQ's (P3 plan §11,
+//      P3.8), before any act sends one — a send whose template is missing is swallowed, so it would
+//      tell nobody and say nothing (RK-22);
+//   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
+//      is never touched;
+//   6. its ready-made roles (OD-78 A), as managed roles.
 //
 // It holds no state and refuses nothing: a build that failed is a line in the log, and the write
 // that needed it is refused by its repository's `ensureCollection`, which tries the build again.
-// The counter and category steps are the same: every create repeats its counter's before its
-// transaction, and the first upload ensures the category.
+// The counter and category steps are the same: every act that numbers a row repeats its counter's
+// before its transaction, the first upload ensures the category, and the first read of the policy
+// writes it.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { notificationTemplateService } from '../../platform/notifications';
@@ -23,10 +27,16 @@ import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/ba
 import { administrationModels } from './administration-indexes';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import { ensureItemCodeCounter } from './catalog/items';
+import { administrationProcurementPolicyService } from './procurement/procurement-policy/index';
 import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
 } from './procurement/purchase-requests/index';
+import {
+  ensureQuotationsCategory,
+  ensureRfqNumberCounter,
+  ensureSignedPapersCategory,
+} from './procurement/rfqs/index';
 import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
@@ -138,6 +148,43 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
   });
 };
 
+/**
+ * The RFQ's two notices (P3 plan §11; P3.8), in the same shape: the number is their one variable, and
+ * no supplier or price goes with it. Bidding closed asks its audience to award (`approval`); a
+ * response day that is over is the RFQ's own course, told to whoever issued it (`workflow`).
+ */
+const ensureRfqTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.RfqAwaitingAward,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب عروض أسعار بانتظار الترسية',
+      en: 'Request for quotation awaiting award',
+    },
+    body: {
+      ar: 'أُغلق باب تقديم العروض على الطلب {{number}}، وهو بانتظار الترسية.',
+      en: 'Bidding on {{number}} is closed. It is awaiting your award.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.RfqBiddingDue,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'انتهى موعد استلام العروض', en: 'Bidding time has passed' },
+    body: {
+      ar: 'انتهى موعد استلام العروض على الطلب {{number}} ولم يُغلق بعد.',
+      en: 'The response time of {{number}} has passed and bidding is still open.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
 export const seedAdministration = async (): Promise<void> => {
   const report = await syncDeclaredIndexes('apply', administrationModels);
   // Built at info; anything left unbuilt or unlike its declaration at warn — no field values.
@@ -167,6 +214,11 @@ export const seedAdministration = async (): Promise<void> => {
     );
   }
   try {
+    await ensureRfqNumberCounter();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the RFQ number counter was not ensured');
+  }
+  try {
     await ensureSupplierDocumentsCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the supplier papers category was not ensured');
@@ -180,12 +232,35 @@ export const seedAdministration = async (): Promise<void> => {
     );
   }
   try {
+    await ensureQuotationsCategory();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the quotations category was not ensured');
+  }
+  try {
+    await ensureSignedPapersCategory();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the signed-papers category was not ensured');
+  }
+  try {
     await ensurePurchaseRequestTemplates();
   } catch (err) {
     logger.warn(
       { module: 'administration', err },
       'the purchase-request notification templates were not ensured',
     );
+  }
+  try {
+    await ensureRfqTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the RFQ notification templates were not ensured',
+    );
+  }
+  try {
+    await administrationProcurementPolicyService.ensure();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the procurement policy was not ensured');
   }
 
   for (const bundle of ADMINISTRATION_ROLE_BUNDLES) {

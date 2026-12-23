@@ -20,6 +20,7 @@ import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import {
+  fileService,
   registerFileProcessor,
   rescanPendingFiles,
   RESCAN_AFTER_MINUTES,
@@ -411,6 +412,50 @@ describe('upload with category-driven validation', () => {
       .delete(`/api/v1/platform/files/${fileId}/permanent`)
       .set('Authorization', `Bearer ${bobToken}`);
     expect(denied.status).toBe(403);
+  });
+
+  it('reads the state of files by id in the system’s name, without the deleted ones', async () => {
+    const uploaded = async (name: string): Promise<string> => {
+      const response = await uploadPng(adminToken, { name, entityId: 'states-of' });
+      expect(response.status).toBe(201);
+      return (response.body as { data: { id: string } }).data.id;
+    };
+    const act = async (path: string): Promise<void> => {
+      const response = await request(app)
+        .post(`/api/v1/platform/files/${path}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', Buffer.from('v2'), { filename: 'v2.png', contentType: 'image/png' });
+      expect(response.status).toBeLessThan(300);
+    };
+    const active = await uploaded('active.png');
+    const archived = await uploaded('archived.png');
+    const replaced = await uploaded('replaced.png');
+    const deleted = await uploaded('deleted.png');
+    await act(`${archived}/archive`);
+    await act(`${replaced}/replace`);
+    const removed = await request(app)
+      .delete(`/api/v1/platform/files/${deleted}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(removed.status).toBe(204);
+
+    const never = String(new Types.ObjectId());
+    const states = await fileService.statesOf([active, archived, replaced, deleted, never]);
+
+    expect([...states.keys()].sort()).toEqual([active, archived, replaced].sort());
+    const stored = await FileModel.findById(active).lean().exec();
+    expect(states.get(active)).toStrictEqual({
+      entityRef: { moduleId: 'platform', entityType: 'user', entityId: 'states-of' },
+      categoryId,
+      isLatest: true,
+      status: 'active',
+      scanStatus: stored?.scanStatus,
+      originalName: 'active.png',
+      mime: 'image/png',
+      size: stored?.size,
+      uploadedAt: stored?.uploadedAt,
+    });
+    expect(states.get(archived)?.status).toBe('archived');
+    expect(states.get(replaced)?.isLatest).toBe(false);
   });
 });
 

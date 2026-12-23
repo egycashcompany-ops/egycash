@@ -53,13 +53,19 @@ import {
 import { buildItPeopleRouter, buildItTechniciansRouter } from './people';
 import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
-import { buildItFingerprintFleetRouter, itFingerprintFleetService, itFpLeaversService } from './fingerprint-fleet';
+import {
+  buildFingerprintRegistrationRouter,
+  buildItFingerprintFleetRouter,
+  itFingerprintFleetService,
+  itFpLeaversService,
+} from './fingerprint-fleet';
 import {
   buildItEmployeeTasksRouter,
   employeeTaskFileAuthorizer,
   seedItEmployeeTasks,
 } from './employee-tasks';
 import { expirySweep } from './shared/expiry-sweeps';
+import { registerItCompanyFigures } from './company-figures';
 import { registerItSettings } from './it.settings';
 import {
   buildItTicketPrioritiesRouter,
@@ -71,6 +77,8 @@ import {
 
 // Declared at module load, before boot resolves any value (the Fleet precedent).
 registerItSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerItCompanyFigures();
 
 const assetPermissions = declarePermissions(
   'it',
@@ -571,6 +579,9 @@ export const itModule: ModuleManifest = {
     { prefix: '/it/vehicle-checks', router: buildItVehicleChecksRouter() },
     // Fingerprint machines — the branch servers' reports and the dashboard over them.
     { prefix: '/it/fingerprint-fleet', router: buildItFingerprintFleetRouter() },
+    // HR's registration page over the same machines. Mounted here because this module owns them and
+    // already depends on HR; the page, its key and its role are declared by HR.
+    { prefix: '/it/fingerprint-registration', router: buildFingerprintRegistrationRouter() },
     // FR-23 — «مهمات الموظفين»: the board, a task as a post and its thread, steps, the manager's
     // acts, comments and screenshots.
     { prefix: '/it/employee-tasks', router: buildItEmployeeTasksRouter() },

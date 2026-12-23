@@ -8,10 +8,8 @@
 // mismatch is 409 `ATM_CREW_PLAN_STALE` and writes nothing. An absent document is version 0; the
 // first save of a day creates it with version 1, and a second "first save" meets `ux_branch_date`.
 //
-// Only the BOARD branch's head is read and moved: a head filed under a linked source before its
-// link is ignored (its rows are read through `filedAs`, and the board's version is the target's).
-// A link change moves no head, so the save also checks `filedAs` (§8.7 step 1). Holds no fact, so
-// it is not audited.
+// It also holds when the day went out to its crew (`releasedAt`, §25) — once stamped, for good; the
+// stamp is audited (crew-release.service.ts). The version is not: it holds no fact.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
@@ -21,6 +19,10 @@ export interface AtmCrewDayDoc extends BaseDocFields {
   date: string;
   /** ≥ 1 once the board's first save happened; an absent document is version 0. */
   version: number;
+  /** When the day went out to its leaders and specialists; null or absent — it has not. */
+  releasedAt?: Date | null;
+  /** When they had all been told; null or absent on a day out — the next minute tells the rest. */
+  crewToldAt?: Date | null;
 }
 
 const crewDaySchema = new Schema<AtmCrewDayDoc>(
@@ -28,6 +30,8 @@ const crewDaySchema = new Schema<AtmCrewDayDoc>(
     branchId: { type: Schema.Types.ObjectId, required: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     version: { type: Number, required: true, min: 0, default: 0 },
+    releasedAt: { type: Date, default: null },
+    crewToldAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

@@ -24,6 +24,7 @@
 import { Types } from 'mongoose';
 import { FLEET_FUEL_CARD_COMPANIES, type FleetFuelCardCompany } from '@ecms/contracts';
 import { FleetFuelCardModel } from '../fuel-cards/fuel-card.model';
+import { sealPin } from '../fuel-cards/fuel-card-pin';
 import { lastFour, masked } from './masking';
 
 /** The asset, under `apps/api/assets/fleet-go-live/`. */
@@ -171,14 +172,19 @@ export const applyFuelCards = async (
   const author = new Types.ObjectId(by);
   for (const { row, vehicleId, label } of plan.create) {
     try {
+      // Minted first: the PIN is sealed under a context that names the card (DB-6). One that cannot
+      // be sealed is this card's failure, below, like any other.
+      const _id = new Types.ObjectId();
       await FleetFuelCardModel.create({
+        _id,
         vehicleId: vehicleId === null ? null : new Types.ObjectId(vehicleId),
         label,
         company: row.company,
         name: row.name,
         number: row.number,
         expiresAt: row.expiresAt === null ? null : new Date(`${row.expiresAt}T00:00:00.000Z`),
-        password: row.password,
+        password: null,
+        passwordRef: row.password === null ? null : await sealPin(String(_id), row.password),
         balance: row.balance,
         requestedAmount: null,
         requestedAt: null,

@@ -135,7 +135,7 @@ describe('no printed page carries a script of its own', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('fleet, gold, IT and ATM print through the one door', () => {
+  it('fleet, gold, IT, ATM and Administrative Affairs print through the one door', () => {
     for (const file of [
       'modules/fleet/lib/fleet-report-print.ts',
       'modules/fleet/lib/notice-render.ts',
@@ -151,6 +151,8 @@ describe('no printed page carries a script of its own', () => {
       'modules/it/components/useAssetLabels.ts',
       // The ATM settlement papers: the Notes, «بيان التغذية», «سيلزات» and the route sheets.
       'modules/atm/lib/papers/settlement-print.ts',
+      // Administrative Affairs' request for quotation (P3.W1) and award sheet (P3.W2), on its letterhead.
+      'modules/administration/lib/rfq-print.ts',
     ]) {
       const code = all.find(([name]) => name === file)?.[1] ?? '';
       // One folder deeper for the ATM papers: the door is the same file, however far down.

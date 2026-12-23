@@ -9,6 +9,10 @@
 //   DEPT_ROLE the same reach through a department-scope ROLE over the catalog in B.
 //   MIXED     a branch role at home in A beside the same delegation in B — reaches A and B.
 //
+// The full-edit branch (`fleet.edit.fullEditBranchName`, owner 2026-12-22) is A: a writer below
+// organization scope whose grant does not reach it may change no car and no driver in full, so a
+// spec about B's writer on «السيارات» or «السائقين» moves it with `fullEditBranch('B')` first.
+//
 // Every side holds one record of every kind the Fleet screens list: cars, drivers, readings, visits,
 // accidents (one with a transfer), statements and fines (one whose driver is «مجهول», the only row
 // a reader below organization scope sees on «المخالفات»), notices, receipts, dealership invoices,
@@ -22,7 +26,12 @@ import request from 'supertest';
 import { expect } from 'vitest';
 import { type Express } from 'express';
 import mongoose, { Types } from 'mongoose';
-import { SettingKeys, platformPermissions, type FleetCatalogItemDto } from '@ecms/contracts';
+import {
+  FleetSettingKeys,
+  SettingKeys,
+  platformPermissions,
+  type FleetCatalogItemDto,
+} from '@ecms/contracts';
 import { bootPlatform } from '../../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../../src/app';
 import { moduleManifests } from '../../../src/modules';
@@ -115,7 +124,16 @@ export interface ConfinementWorld {
   };
   /** The statement year every fixture is filed in. */
   year: number;
+  /**
+   * Name the full-edit branch: A (the default), B, or `null` for a name no branch has. A writer
+   * whose grant does not reach it, below organization scope, is refused every full write on
+   * «السيارات» and «السائقين» (403).
+   */
+  fullEditBranch: (side: Side | null) => Promise<void>;
 }
+
+/** The two branches' Arabic names, as the setting names them. */
+export const BRANCH_NAMES: Record<Side, string> = { A: 'فرع الاختبار أ', B: 'فرع الاختبار ب' };
 
 export const PASSWORD = 'Str0ng#Pass!';
 export const JPEG = generatedJpeg(1600, 1000, 'confinement-photo', 4_000);
@@ -242,7 +260,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     await made(
       send('post', '/platform/branches', {
         code: '81',
-        name: { ar: 'فرع الاختبار أ', en: 'Test branch A' },
+        name: { ar: BRANCH_NAMES.A, en: 'Test branch A' },
       }),
     )
   ).id;
@@ -250,10 +268,18 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     await made(
       send('post', '/platform/branches', {
         code: '82',
-        name: { ar: 'فرع الاختبار ب', en: 'Test branch B' },
+        name: { ar: BRANCH_NAMES.B, en: 'Test branch B' },
       }),
     )
   ).id;
+  const fullEditBranch = async (side: Side | null): Promise<void> => {
+    await settingsService.set(ctx, {
+      key: FleetSettingKeys.FullEditBranchName,
+      scope: 'organization',
+      value: side === null ? 'فرع لا وجود له' : BRANCH_NAMES[side],
+    });
+  };
+  await fullEditBranch('A');
   const fleetCatalog = (
     await made(
       send('post', '/platform/department-catalog', {
@@ -708,6 +734,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     },
     refs,
     year: YEAR,
+    fullEditBranch,
   };
 };
 

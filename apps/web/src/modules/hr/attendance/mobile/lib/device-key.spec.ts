@@ -46,7 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 // ── The browser's own calls, as the code before the move made them ──────────

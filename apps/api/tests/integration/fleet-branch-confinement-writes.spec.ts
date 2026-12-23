@@ -14,6 +14,10 @@
 // 400 OUT_OF_REACH; a write naming a second car / card / driver of another branch is refused; the
 // top bar narrows a head-office writer; and every company-wide tool (the census's ORG_ONLY list)
 // answers 403 to anyone not organization-wide (A2).
+//
+// A full write on «السيارات» or «السائقين» is a full writer's only (owner, 2026-12-22): the world's
+// full-edit branch is A, so B's writer is asked those rows while B is the full-edit branch instead
+// — the branch rule is what this file pins; `fleet-home-branch-edit.spec.ts` pins the other one.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,6 +161,34 @@ interface WriteCase {
   /** The write, aimed at `side` (its record `id`). */
   send: (actor: Actor, side: SideFixtures, id: string) => Promise<request.Response>;
 }
+
+/** The full writes on «السيارات» and «السائقين»: the writer's grant must reach the full-edit branch. */
+const FULL_EDIT_ROUTES = new Set([
+  'POST /fleet/drivers',
+  'PATCH /fleet/drivers/:id',
+  'POST /fleet/drivers/:id/license-image',
+  'DELETE /fleet/drivers/:id/license-image',
+  'POST /fleet/vehicles',
+  'PATCH /fleet/vehicles/:id',
+  'POST /fleet/vehicles/:id/status',
+  'POST /fleet/vehicles/:id/license-image',
+  'DELETE /fleet/vehicles/:id/license-image',
+  'DELETE /fleet/vehicles/:id',
+]);
+
+/** Run `body` with B as the full-edit branch when `route` is a full write; A again after it. */
+const asBranchB = async (route: string, body: () => Promise<void>): Promise<void> => {
+  if (!FULL_EDIT_ROUTES.has(route)) {
+    await body();
+    return;
+  }
+  await w.fullEditBranch('B');
+  try {
+    await body();
+  } finally {
+    await w.fullEditBranch('A');
+  }
+};
 
 const sideName = (side: SideFixtures): 'A' | 'B' | 'MISSING' =>
   side === w.A ? 'A' : side === w.B ? 'B' : 'MISSING';
@@ -836,20 +868,22 @@ describe('a write outside the writer’s branch is a 404 that writes nothing; in
         await targetOf(c, w.B),
         await targetOf(c, w.MISSING),
       ];
-      // The branch writer (A) at B's record; the department-copy writer (B) at A's.
+      // The branch writer (A) at B's record, then at his own.
       await expectRefused(
         'branch → B',
         () => c.send('branch', w.B, b),
         () => c.send('branch', w.MISSING, missing),
       );
-      await expectRefused(
-        'department copy → A',
-        () => c.send('dept', w.A, a),
-        () => c.send('dept', w.MISSING, missing),
-      );
-      // Each at its own branch's record.
       ok2xx(await c.send('branch', w.A, a), 'branch → A');
-      ok2xx(await c.send('dept', w.B, b), 'department copy → B (A6: the whole branch)');
+      // The department-copy writer (B) at A's record, then at his own.
+      await asBranchB(c.route, async () => {
+        await expectRefused(
+          'department copy → A',
+          () => c.send('dept', w.A, a),
+          () => c.send('dept', w.MISSING, missing),
+        );
+        ok2xx(await c.send('dept', w.B, b), 'department copy → B (A6: the whole branch)');
+      });
     });
   }
 });
@@ -946,13 +980,15 @@ describe('the registry, «التراخيص», «التمام اليومي» and 
         () => c.send('branch', w.B, b),
         () => c.send('branch', w.MISSING, missing),
       );
-      await expectRefused(
-        'department copy → A',
-        () => c.send('dept', w.A, a),
-        () => c.send('dept', w.MISSING, missing),
-      );
       ok2xx(await c.send('branch', w.A, a), 'branch → A');
-      ok2xx(await c.send('dept', w.B, b), 'department copy → B');
+      await asBranchB(c.route, async () => {
+        await expectRefused(
+          'department copy → A',
+          () => c.send('dept', w.A, a),
+          () => c.send('dept', w.MISSING, missing),
+        );
+        ok2xx(await c.send('dept', w.B, b), 'department copy → B');
+      });
     });
   }
 
@@ -966,10 +1002,12 @@ describe('the registry, «التراخيص», «التمام اليومي» and 
       await call('branch', 'post', '/fleet/vehicles', vehicleBody(w.B.branchId)),
       'branch → B',
     );
-    await outOfReach(
-      await call('dept', 'post', '/fleet/vehicles', vehicleBody(w.A.branchId)),
-      'copy → A',
-    );
+    await asBranchB('POST /fleet/vehicles', async () => {
+      await outOfReach(
+        await call('dept', 'post', '/fleet/vehicles', vehicleBody(w.A.branchId)),
+        'copy → A',
+      );
+    });
     await outOfReach(
       await call('org', 'post', '/fleet/vehicles', vehicleBody(w.B.branchId), {
         active: w.A.branchId,
@@ -986,7 +1024,9 @@ describe('the registry, «التراخيص», «التمام اليومي» and 
     );
     expect(await everything(), 'nothing was filed').toEqual(before);
     ok2xx(await call('branch', 'post', '/fleet/vehicles', vehicleBody(w.A.branchId)), 'branch → A');
-    ok2xx(await call('dept', 'post', '/fleet/vehicles', vehicleBody(w.B.branchId)), 'copy → B');
+    await asBranchB('POST /fleet/vehicles', async () => {
+      ok2xx(await call('dept', 'post', '/fleet/vehicles', vehicleBody(w.B.branchId)), 'copy → B');
+    });
   });
 });
 

@@ -104,6 +104,61 @@ interface CategoryDef {
  */
 export const NAVIGATION_CATALOG: CategoryDef[] = [
   {
+    // Senior management — «الإدارة العليا» (docs/12-planning/executive-module-design.md): the whole
+    // company on one screen for the general manager and the secretariat. FIRST in the catalog, for
+    // whoever holds it: it is where their day starts, and nobody else is shown the tile.
+    en: 'Senior management',
+    ar: 'الإدارة العليا',
+    // Not the company's building: Organization wears that glyph.
+    icon: 'chart',
+    sortOrder: 5,
+    apps: [
+      {
+        en: 'Overview',
+        ar: 'نظرة عامة',
+        route: '/executive',
+        icon: 'gauge',
+        permission: 'executiveOverview.view',
+      },
+      // The two readings of the same figures: one branch at a time, one department at a time.
+      {
+        en: 'Branches',
+        ar: 'الفروع',
+        route: '/executive/branches',
+        icon: 'branch',
+        permission: 'executiveOverview.view',
+      },
+      {
+        en: 'Departments',
+        ar: 'الإدارات',
+        route: '/executive/departments',
+        icon: 'department',
+        permission: 'executiveOverview.view',
+      },
+      {
+        en: 'Awaiting decision',
+        ar: 'بانتظار القرار',
+        route: '/executive/decisions',
+        icon: 'clipboard',
+        permission: 'executiveDecision.view',
+      },
+      {
+        en: 'Appointments and follow-ups',
+        ar: 'المواعيد والمتابعات',
+        route: '/executive/follow-ups',
+        icon: 'calendar',
+        permission: 'executiveDiary.view',
+      },
+      {
+        en: 'Daily brief',
+        ar: 'الموجز اليومي',
+        route: '/executive/brief',
+        icon: 'file',
+        permission: 'executiveOverview.view',
+      },
+    ],
+  },
+  {
     en: 'HR',
     ar: 'الموارد البشرية',
     icon: 'users',
@@ -149,6 +204,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/hr-settings',
         icon: 'cog',
         permission: 'recruitmentForm.manage',
+      },
+      // «استعلام عن أشخاص»: applicants, employees and past applicants in one search.
+      {
+        en: 'People inquiry',
+        ar: 'استعلام عن أشخاص',
+        route: '/inquiry',
+        icon: 'search',
+        permission: 'inquiry.view',
       },
       {
         en: 'Applicants',
@@ -266,6 +329,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/attendance/punch-attempts',
         icon: 'alert',
         permission: 'attendanceAttempt.view',
+      },
+      // «تسجيل البصمات»: people and fingers onto the reader's own branch's machines, nothing else.
+      {
+        en: 'Fingerprint Registration',
+        ar: 'تسجيل البصمات',
+        route: '/attendance/fingerprint-registration',
+        icon: 'fingerprint',
+        permission: 'attendanceFingerprint.register',
       },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
@@ -1397,6 +1468,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'badge',
         permission: 'atmCrew.view',
       },
+      // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1) — its own page and key.
+      {
+        en: 'Sectors and Lines',
+        ar: 'القطاعات والخطوط',
+        route: '/atm/crew-lists',
+        icon: 'layers',
+        permission: 'atmCrewLists.view',
+      },
       // The maintenance mailbox and the branches that work together (the owner, 2026-10-28),
       // behind the page's one key — organization scope is the services' check, not the row's.
       {
@@ -1469,6 +1548,25 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/administration/purchase-requests',
         icon: 'clipboard',
         permission: 'administrationPurchaseRequest.view',
+      },
+      // The register of the requests for quotation (P3.W1) — what suppliers are asked to price. The
+      // lines still to buy, which a draft is made from, have no row (OD-62 A): the two registers open
+      // them. An RFQ's record and its editor are opened from here.
+      {
+        en: 'Requests for quotation',
+        ar: 'طلبات عروض الأسعار',
+        route: '/administration/rfqs',
+        icon: 'chat',
+        permission: 'administrationRfq.view',
+      },
+      // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
+      // signs the purchasing papers. One key reads and changes it, for the whole company.
+      {
+        en: 'Procurement policy',
+        ar: 'سياسة المشتريات',
+        route: '/administration/procurement-policy',
+        icon: 'settings',
+        permission: 'administrationProcurementPolicy.manage',
       },
     ],
   },

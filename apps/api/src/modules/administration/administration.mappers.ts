@@ -2,15 +2,31 @@
 // and dates become strings, a reference's label is resolved by the caller at read time and handed
 // in, and nothing the server owns alone — `nameKey` above all — leaves it.
 import {
+  cairoYmd,
+  fromMinorUnits,
+  sumMinorUnits,
   type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPersonDto,
+  type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAttachmentDto,
+  type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
+  type AdministrationQuotationBand,
+  type AdministrationQuotationDto,
+  type AdministrationQuotationFileDto,
+  type AdministrationRfqAwardDto,
+  type AdministrationRfqAwardFiguresDto,
+  type AdministrationRfqComparisonDto,
+  type AdministrationRfqDetailDto,
+  type AdministrationRfqDto,
+  type AdministrationRfqPaperKind,
+  type AdministrationRfqSupplierDto,
+  type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
@@ -24,11 +40,25 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
+import { type AdministrationProcurementPolicyDoc } from './procurement/procurement-policy/procurement-policy.model';
+import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
+import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
   type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
+import { isExpired } from './procurement/quotations/quotation-lifecycle';
+import {
+  type AdministrationQuotationDoc,
+  type AdministrationQuotationFileSub,
+} from './procurement/quotations/quotation.model';
+import { type RfqComparison } from './procurement/rfqs/rfq-comparison';
+import {
+  type AdministrationRfqAwardSub,
+  type AdministrationRfqDoc,
+  type AdministrationRfqSupplierSub,
+} from './procurement/rfqs/rfq.model';
 import { type AdministrationSupplierDoc } from './procurement/suppliers/supplier.model';
 import {
   type SupplierDetailFacts,
@@ -261,6 +291,44 @@ export const toAdministrationPurchaseRequestDto = (
   version: doc.__v,
 });
 
+/**
+ * A row of the awaiting-sourcing queue (P3 plan §7.7; P3.1): the request named as in the register,
+ * with the lines that still have something to buy, in the request's own order, each with the RFQs
+ * that cite it (P3.2), read for the page by the service and kept by line.
+ */
+export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
+  doc: AdministrationPurchaseRequestDoc,
+  citations: ReadonlyMap<string, readonly RfqCitation[]>,
+): AdministrationPurchaseRequestAwaitingSourcingDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  departmentId: String(doc.departmentId),
+  departmentName: doc.requester.departmentName ?? null,
+  requesterUserId: String(doc.requesterUserId),
+  requesterName: doc.requesterName,
+  neededBy: dayOrNull(doc.neededBy),
+  lines: doc.lines
+    .filter((line) => sourceableQty(line) > 0)
+    .map((line) => ({
+      lineId: String(line._id),
+      itemId: String(line.itemId),
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitId: String(line.unitId),
+      unitName: line.unitName ?? null,
+      notes: line.notes,
+      sourceableQty: sourceableQty(line),
+      rfqs: (citations.get(String(line._id)) ?? []).map(({ rfqId, number, status, awarded }) => ({
+        rfqId,
+        number,
+        status,
+        awarded,
+      })),
+    })),
+});
+
 const toApprovalEntryDto = (
   entry: AdministrationApprovalEntrySub,
 ): AdministrationApprovalEntryDto => ({
@@ -350,4 +418,242 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
   availableActions: actions,
+});
+
+const quotationBands = (doc: AdministrationProcurementPolicyDoc): AdministrationQuotationBand[] =>
+  doc.quotationBands.map(({ upToMinor, minimumQuotations }) => ({
+    upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
+    minimumQuotations,
+  }));
+
+/** The procurement policy (P3 plan §6.6): its bands in pounds, and who signs the papers now. */
+export const toAdministrationProcurementPolicyDto = (
+  doc: AdministrationProcurementPolicyDoc,
+  signatories: AdministrationSignatoryDto[],
+): AdministrationProcurementPolicyDto => ({
+  quotationBands: quotationBands(doc),
+  signatories,
+  version: doc.__v,
+});
+
+/** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */
+export const toAdministrationRfqDto = (doc: AdministrationRfqDoc): AdministrationRfqDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  subject: doc.subject,
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  responseDueAt: isoOrNull(doc.responseDueAt),
+  lineCount: doc.lines.length,
+  supplierCount: doc.invitedSuppliers.length,
+  createdAt: iso(doc.createdAt),
+  issuedAt: isoOrNull(doc.issuedAt),
+  version: doc.__v,
+});
+
+/** A supplier as an RFQ or a quotation copied them. */
+const supplierOf = ({
+  supplierId,
+  code,
+  name,
+}: AdministrationRfqSupplierSub): AdministrationRfqSupplierDto => ({
+  supplierId: String(supplierId),
+  code,
+  name,
+});
+
+/** A stored file as its document links it, with its scan state as the caller read it. */
+const fileOf = (
+  file: AdministrationQuotationFileSub,
+  scanStatus: ScanStatus | null,
+): AdministrationQuotationFileDto => ({
+  fileId: String(file.fileId),
+  fileName: file.fileName,
+  mime: file.mime,
+  size: file.size,
+  uploadedAt: iso(file.uploadedAt),
+  scanStatus,
+});
+
+export const toAdministrationRfqAwardDto = (
+  award: AdministrationRfqAwardSub,
+): AdministrationRfqAwardDto => ({
+  lineId: String(award.rfqLineId),
+  quotationId: String(award.quotationId),
+  quotationLineId: String(award.quotationLineId),
+  supplierId: String(award.supplierId),
+  justification: award.justification,
+});
+
+/** What the award stored of its judgement, in pounds, or null before it. */
+const awardFiguresOf = (doc: AdministrationRfqDoc): AdministrationRfqAwardFiguresDto | null => {
+  const { awardedTotalMinor, currency, requiredQuotations } = doc;
+  if (awardedTotalMinor === null || currency === null || requiredQuotations === null) return null;
+  return {
+    awardedTotal: fromMinorUnits(awardedTotalMinor),
+    currency,
+    requiredQuotations,
+    validQuotations: doc.validQuotationIds.length,
+    shortfallReason: doc.shortfallReason,
+  };
+};
+
+/**
+ * The RFQ's record (P3 plan §6.6): the `papers` that print now, the `signedCopyScan` of its signed
+ * award sheet, and the `actions` of this reader, as the service judged them.
+ */
+export const toAdministrationRfqDetailDto = (
+  doc: AdministrationRfqDoc,
+  papers: AdministrationRfqPaperKind[],
+  signedCopyScan: ScanStatus | null,
+  actions: AdministrationAvailableActionDto[],
+): AdministrationRfqDetailDto => ({
+  ...toAdministrationRfqDto(doc),
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    stockTracked: line.stockTracked,
+    qty: line.qty,
+    notes: line.notes,
+    sources: line.sources.map((source) => ({
+      purchaseRequestId: String(source.purchaseRequestId),
+      purchaseRequestNumber: source.purchaseRequestNumber,
+      prLineId: String(source.prLineId),
+      qty: source.qty,
+    })),
+  })),
+  invitedSuppliers: doc.invitedSuppliers.map(supplierOf),
+  createdByUserId: idOrNull(doc.createdBy),
+  issuedByUserId: idOrNull(doc.issuedByUserId),
+  biddingClosedAt: isoOrNull(doc.biddingClosedAt),
+  biddingClosedByUserId: idOrNull(doc.biddingClosedByUserId),
+  awards: doc.awards.map(toAdministrationRfqAwardDto),
+  awardFigures: awardFiguresOf(doc),
+  awardedAt: isoOrNull(doc.awardedAt),
+  awardedByUserId: idOrNull(doc.awardedByUserId),
+  awardSignedCopy:
+    doc.awardSignedCopy === null ? null : fileOf(doc.awardSignedCopy, signedCopyScan),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  papers,
+  availableActions: actions,
+});
+
+/**
+ * A supplier's quotation (P3 plan §6.6), its money in pounds: the `scanStatus` of its file and the
+ * `actions` of this reader, as the caller read them. Whether it has expired is judged on the Cairo
+ * day of `now`; one settled reads as it stood on the day its RFQ ended (P3 plan §7.6).
+ */
+export const toAdministrationQuotationDto = (
+  doc: AdministrationQuotationDoc,
+  scanStatus: ScanStatus | null,
+  actions: AdministrationAvailableActionDto[],
+  now: Date,
+): AdministrationQuotationDto => ({
+  id: String(doc._id),
+  rfqId: String(doc.rfqId),
+  rfqNumber: doc.rfqNumber,
+  branchId: String(doc.branchId),
+  status: doc.status,
+  supplier: {
+    ...supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+    taxNumber: doc.supplier.taxNumber,
+    commercialRegistry: doc.supplier.commercialRegistry,
+    address: doc.supplier.address,
+  },
+  supplierQuoteRef: doc.supplierQuoteRef,
+  validUntil: iso(doc.validUntil).slice(0, 10),
+  expired: isExpired(doc.validUntil, cairoYmd(doc.settledAt ?? now)),
+  deliveryTerms: doc.deliveryTerms,
+  paymentTerms: doc.paymentTerms,
+  notes: doc.notes,
+  receivedAt: iso(doc.receivedAt),
+  receivedByUserId: String(doc.receivedByUserId),
+  currency: doc.currency,
+  adjustment: fromMinorUnits(doc.adjustmentMinor),
+  tax: fromMinorUnits(doc.taxMinor),
+  total: fromMinorUnits(doc.totalMinor),
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    rfqLineId: String(line.rfqLineId),
+    offeredQty: line.offeredQty,
+    unitPrice: fromMinorUnits(line.unitPriceMinor),
+    lineTotal: fromMinorUnits(line.lineTotalMinor),
+    leadTimeDays: line.leadTimeDays,
+    notes: line.notes,
+  })),
+  quotationFile: fileOf(doc.quotationFile, scanStatus),
+  withdrawnAt: isoOrNull(doc.withdrawnAt),
+  withdrawnByUserId: idOrNull(doc.withdrawnByUserId),
+  withdrawReason: doc.withdrawReason,
+  settledAt: isoOrNull(doc.settledAt),
+  version: doc.__v,
+  availableActions: actions,
+});
+
+/**
+ * An RFQ's offers side by side (P3 plan §7.6), in pounds. The count of valid quotations and the
+ * `policy`'s bands are for an RFQ that may still be awarded: `policy` is null once it has ended, and
+ * the award then says its own figures, a cancel none.
+ */
+export const toAdministrationRfqComparisonDto = (
+  rfq: AdministrationRfqDoc,
+  { quotations, lines }: RfqComparison,
+  policy: AdministrationProcurementPolicyDoc | null,
+): AdministrationRfqComparisonDto => ({
+  rfqId: String(rfq._id),
+  status: rfq.status,
+  version: rfq.__v,
+  lines: lines.map(({ line, offers }) => ({
+    lineId: String(line._id),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    notes: line.notes,
+    offers: offers.map(({ by, offer, partial, lowest, awarded }) => ({
+      quotationId: String(by.quotation._id),
+      quotationLineId: String(offer._id),
+      supplier: supplierOf({ supplierId: by.quotation.supplierId, ...by.quotation.supplier }),
+      offeredQty: offer.offeredQty,
+      unitPrice: fromMinorUnits(offer.unitPriceMinor),
+      lineTotal: fromMinorUnits(offer.lineTotalMinor),
+      leadTimeDays: offer.leadTimeDays,
+      expired: by.expired,
+      fileBlocked: by.fileBlocked,
+      fileUnavailable: by.fileUnavailable,
+      supplierInactive: by.supplierInactive,
+      partial,
+      lowest,
+      awarded,
+    })),
+  })),
+  quotations: quotations.map(({ quotation, valid }) => ({
+    quotationId: String(quotation._id),
+    supplier: supplierOf({ supplierId: quotation.supplierId, ...quotation.supplier }),
+    supplierQuoteRef: quotation.supplierQuoteRef,
+    status: quotation.status,
+    valid,
+    validUntil: iso(quotation.validUntil).slice(0, 10),
+    deliveryTerms: quotation.deliveryTerms,
+    paymentTerms: quotation.paymentTerms,
+    notes: quotation.notes,
+    currency: quotation.currency,
+    linesTotal: fromMinorUnits(
+      sumMinorUnits(quotation.lines.map(({ lineTotalMinor }) => lineTotalMinor)),
+    ),
+    adjustment: fromMinorUnits(quotation.adjustmentMinor),
+    tax: fromMinorUnits(quotation.taxMinor),
+    total: fromMinorUnits(quotation.totalMinor),
+  })),
+  validQuotations: policy === null ? null : quotations.filter(({ valid }) => valid === true).length,
+  quotationBands: policy === null ? null : quotationBands(policy),
+  awardFigures: awardFiguresOf(rfq),
 });

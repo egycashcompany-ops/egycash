@@ -18,11 +18,11 @@ import { buildOperationsBankBranchesRouter } from './bank-branches/bank-branch.r
 import { buildOperationsCurrenciesRouter } from './currencies/currency.routes';
 import { buildOperationsAreasRouter } from './areas/area.routes';
 import { buildOperationsShiftTypesRouter } from './shift-types/shift-type.routes';
-import { buildOperationsSectorsRouter } from './sectors/sector.routes';
 import { buildOperationsShipmentsRouter } from './shipments/shipment.routes';
 import { buildOperationsDaysRouter } from './days/day.routes';
 import { buildOperationsCrewRouter } from './crew/crew.routes';
 import { buildOperationsStandingCrewRouter } from './standing-crew/standing-crew.routes';
+import { registerOperationsCompanyFigures } from './company-figures';
 import { registerOperationsSettings } from './operations.settings';
 import { buildOperationsSecuredRouter } from './secured/secured.routes';
 import { buildOperationsAssignmentsRouter } from './assignments/assignment.routes';
@@ -136,6 +136,8 @@ const executionPermissions = declarePermissions(
 );
 
 registerOperationsSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerOperationsCompanyFigures();
 
 export const operationsPermissions: PermissionDef[] = [
   ...shipmentPermissions,
@@ -236,11 +238,9 @@ export const operationsModule: ModuleManifest = {
   // on boot, once. The crew row gains a type, a colour, and rows WITHOUT A VAN (`ux_day_vehicle`
   // becomes partial on a present van — rebuilt on boot by the index-drift repair).
   //
-  // «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md §6) — the ATM crew board's «القطاع»,
-  // «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — adds no permission or page, one
-  // prefix and one collection: `/operations/sectors`, `operations_sectors`, built as «أنواع التشغيل»
-  // without the colour and the seed, read and written under the EXISTING catalog grant. Its
-  // `ux_name` is built at boot (`seedOperations`), as production runs with `autoIndex` off.
+  // «القطاعات» (2026-12-01) left on 2026-12-22 for the ATM module's own lists (docs/12-planning/
+  // atm-crew-lists.md CL-9): no route, page or model here any more. The documents stay in
+  // `operations_sectors`, which ATM reads once at boot to copy them.
   version: '0.16.0',
   requiresPlatform: '^2.2',
   permissions: operationsPermissions,
@@ -252,7 +252,6 @@ export const operationsModule: ModuleManifest = {
     { prefix: '/operations/currencies', router: buildOperationsCurrenciesRouter() },
     { prefix: '/operations/areas', router: buildOperationsAreasRouter() },
     { prefix: '/operations/shift-types', router: buildOperationsShiftTypesRouter() },
-    { prefix: '/operations/sectors', router: buildOperationsSectorsRouter() },
     { prefix: '/operations/days', router: buildOperationsDaysRouter() },
     { prefix: '/operations/crew-board', router: buildOperationsCrewRouter() },
     { prefix: '/operations/standing-crew', router: buildOperationsStandingCrewRouter() },
@@ -268,7 +267,6 @@ export const operationsModule: ModuleManifest = {
     'operations_currencies',
     'operations_areas',
     'operations_shift_types',
-    'operations_sectors',
     'operations_days',
     'operations_crew_assignments',
     'operations_crew_requirements',

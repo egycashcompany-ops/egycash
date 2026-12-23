@@ -406,6 +406,7 @@ const CREW_BOARD_KEYS = [
   'atm.crew.shift.eveningExists',
   'atm.crew.shift.personClash',
   'atm.crew.row.addEvening',
+  'atm.crew.row.addMorning',
   'atm.crew.row.removeEvening',
   'atm.crew.row.removeBoth',
   'atm.crew.sector.choose',
@@ -433,6 +434,7 @@ const CREW_BOARD_KEYS = [
   'atm.crew.placedTwice',
   'atm.crew.short.leader',
   'atm.crew.undo.kind.addEvening',
+  'atm.crew.undo.kind.addMorning',
   'atm.crew.undo.kind.removeEvening',
   'atm.crew.undo.kind.shift',
   'atm.crew.undo.kind.sector',
@@ -572,7 +574,7 @@ describe('atm i18n catalog', () => {
   // Each `ATM_CREW_*` refusal is said in the board's words (`atmPlanRefusal`, the save's toast).
   it.each(LOCALES)('every ATM_CREW_* error code has its words in %s', (locale) => {
     const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ATM_CREW_'));
-    expect(codes).toHaveLength(8);
+    expect(codes).toHaveLength(10);
     const missing = codes
       .map((code) => `atm.crew.error.${code}`)
       .filter((key) => translate(locale, key) === key);
@@ -598,6 +600,7 @@ describe('atm i18n catalog', () => {
         'TOO_SMALL',
         'TOO_BIG',
       ].map((code) => `atm.crew.refusal.plan.${code}`),
+      ...['NOT_A_LINE', 'NOT_ACTIVE'].map((code) => `atm.crew.refusal.direction.${code}`),
       'atm.crew.refusal.OUT_OF_REACH',
       'atm.crew.error.ATM_CREW_DAY_IN_PAST',
     ];
@@ -608,7 +611,10 @@ describe('atm i18n catalog', () => {
   it.each(LOCALES)('the crew board’s words name what they say, in %s', (locale) => {
     const filled = (key: string, params: Record<string, string>): string =>
       translate(locale, key, params);
-    expect(filled('atm.crew.row.addEvening', { van: 'ATM-T01' })).toContain('ATM-T01');
+    for (const added of ['Evening', 'Morning']) {
+      expect(filled(`atm.crew.row.add${added}`, { van: 'ATM-T01' })).toContain('ATM-T01');
+      expect(filled(`atm.crew.undo.kind.add${added}`, { row: 'ATM-T01' })).toContain('ATM-T01');
+    }
     expect(filled('atm.crew.placedTwice', { morning: 'ATM-T01', evening: 'ATM-T02' })).toMatch(
       /ATM-T01.*ATM-T02/u,
     );
@@ -845,6 +851,8 @@ describe('atm i18n catalog', () => {
           'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
         'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
         'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
+        'atm.crew.standing.why.line': 'الخط موقوف',
+        'atm.crew.standing.why.notALine': 'الاتجاه ليس من خطوط قطاعه',
         'atm.crew.standing.why.type': 'النوع موقوف أو محذوف',
         'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
       },
@@ -862,6 +870,8 @@ describe('atm i18n catalog', () => {
           'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
         'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
         'atm.crew.standing.why.sector': 'the sector is archived or deleted',
+        'atm.crew.standing.why.line': 'the line is stopped',
+        'atm.crew.standing.why.notALine': 'the direction is not one of its sector’s lines',
         'atm.crew.standing.why.type': 'the type is archived or deleted',
         'atm.crew.standing.keepHint':
           'Save this day as shown, so it no longer follows the standing crew',
@@ -886,6 +896,29 @@ describe('atm i18n catalog', () => {
     },
   );
 
+  // §24.2 — «تحميل الطاقم الثابت»: the act, its tip, and what it says it did — never a raw key.
+  it.each(LOCALES)('the words of loading the standing crew, in %s', (locale) => {
+    const said = (key: string, vars?: Record<string, string>): string =>
+      translate(locale, `atm.crew.standing.load.${key}`, vars);
+    for (const key of [
+      'act',
+      'hint',
+      'done',
+      'review',
+      'nothing',
+      'same',
+      'none',
+      'noneHint',
+      'markHint',
+    ]) {
+      expect(said(key), key).not.toContain('atm.crew.');
+    }
+    for (const key of ['filled', 'kept', 'left']) {
+      expect(said(key, { count: '7' }), key).toContain('7');
+    }
+    expect(said('seated', { name: 'N' })).toContain('N');
+  });
+
   // §22 S14.6 (§22.11, §22.7.4) — «الطاقم الثابت للصراف الآلي»: the page's words, its card and nav
   // name, and the standing save's stale refusal.
   it.each([
@@ -905,7 +938,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.sheet': 'الطاقم الثابت',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
-          'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو تغيّر ربط الفروع، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+          'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
       },
       'تم حفظ الطاقم الثابت (3)',
     ],
@@ -925,7 +958,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.sheet': 'Standing crew',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
-          'The standing crew changed while you worked: another desk saved it, the branch links changed, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
+          'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
       },
       'Standing crew saved (3)',
     ],

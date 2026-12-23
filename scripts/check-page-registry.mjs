@@ -74,6 +74,7 @@ const MODULES = [
   'administration',
   'compliance',
   'security',
+  'executive',
 ].map((id) => `apps/api/src/modules/${id}/${id}.module.ts`);
 const pages = [...platformPages];
 const permissions = platformPermissions.map((p) => ({ ...p }));

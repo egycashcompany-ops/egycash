@@ -18,6 +18,8 @@
 // procurement manager's bundle, each refusal in §4.2's order, the approvers left waiting told, the
 // event on rows 7 and 8 only, and each row's write held by its own filter. P2.W1: the register's
 // sidebar row, the whole sidebar of a role holding only the seeded department requester bundle.
+// P3.1 (P3 plan §12.2): the awaiting-sourcing queue on requests approved through the chain and
+// planted as orders will leave them, and the sourceable-lines read the RFQ feature will call.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
@@ -29,6 +31,7 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestSummaryDto,
@@ -44,8 +47,10 @@ import { FileCategoryModel } from '../../src/platform/files/file-category.model'
 import { FileModel } from '../../src/platform/files/file.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
+import { NotificationTemplateModel } from '../../src/platform/notifications/notification-template.model';
 import { DepartmentModel } from '../../src/platform/organization';
 import { BranchModel } from '../../src/platform/organization/branches/branch.model';
+import { sourceableLines } from '../../src/modules/administration/procurement/purchase-requests';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
@@ -56,6 +61,7 @@ import { AdministrationCounterModel } from '../../src/modules/administration/sha
 import { documentNumberAt } from '../../src/modules/administration/shared/document-number';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
 import { syncNavigationCatalog } from '../../src/seed-navigation';
+import { type AuthContext } from '../../src/shared/types';
 import {
   administrationApi,
   bootAdministration,
@@ -72,6 +78,7 @@ const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const CANCEL = 'administrationPurchaseRequest.cancel';
+const RFQ_CREATE = 'administrationRfq.create';
 /** The department requester bundle's keys (P2 plan §9.3). */
 const REQUESTER_KEYS = [VIEW, CREATE, EDIT];
 
@@ -2294,11 +2301,12 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     who: { id: string; email: string },
     branchId: string,
     copyId: string,
+    permissionKeys = [APPROVE],
   ): Promise<string> => {
     const res = await request(world.app)
       .put(`/api/v1/platform/delegations/users/${who.id}/grants`)
       .set('Authorization', `Bearer ${world.adminToken}`)
-      .send({ branchId, departmentId: copyId, permissionKeys: [APPROVE] });
+      .send({ branchId, departmentId: copyId, permissionKeys });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return world.login(who.email);
   };
@@ -2401,19 +2409,34 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     let at: { catalogId: string; copyId: string };
     let focalTwo: Requester;
     let rungZero: { id: string; email: string; token: string };
-    /** Procurement, as PRQ-2 (a) names it: a holder of `.cancel` at organization scope (P2.5). */
+    /** Procurement, as PRQ-2 (a) names it since P3.8: the RFQ's create key at organization scope. */
     let procurement: { id: string; email: string; token: string };
-    /** A holder of `.cancel` over branch A alone: not the audience PRQ-2 (a) names. */
-    let branchCanceller: { id: string; email: string; token: string };
+    /** The same key at organization scope with none that opens a request: not told of one. */
+    let blindBuyer: { id: string; email: string; token: string };
+    /** The same key over branch A, over every branch or by delegation; and `.cancel`, the audience
+     *  until P3.8: none is told. */
+    let notTold: { id: string; email: string; token: string }[];
 
     beforeAll(async () => {
       at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
-      procurement = await world.person('pr4-procurement', [VIEW, CANCEL], 'organization');
-      branchCanceller = await world.person('pr4-branch-cancel', [], 'own', {
-        branchId: world.branchAId,
-      });
-      branchCanceller.token = await grant(branchCanceller, [VIEW, CANCEL], 'branch');
+      procurement = await world.person('pr4-procurement', [VIEW, RFQ_CREATE], 'organization');
+      // Held through a second role as well: still told once.
+      await grant(procurement, [RFQ_CREATE], 'organization');
+      // The last to decide buys as well, and opens a request under `.approve`, with no `.view`.
+      companyApprover.token = await grant(companyApprover, [RFQ_CREATE], 'organization');
+      blindBuyer = await world.person('pr4-blind-buyer', [RFQ_CREATE], 'organization');
+      const inA = { branchId: world.branchAId };
+      const [branchBuyer, everyBranch, deputy, canceller] = [
+        await world.person('pr4-branch-buyer', [], 'own', inA),
+        await world.person('pr4-every-branch', [], 'own', inA),
+        await world.person('pr4-buying-deputy', [], 'own', inA),
+        await world.person('pr4-cancel', [VIEW, CANCEL], 'organization'),
+      ];
+      await grant(branchBuyer, [VIEW, RFQ_CREATE], 'branch');
+      await grant(everyBranch, [VIEW, RFQ_CREATE], 'branch', { allBranches: true });
+      await delegate(deputy, world.branchAId, at.copyId, [VIEW, RFQ_CREATE]);
+      notTold = [branchBuyer, everyBranch, deputy, canceller];
       focalTwo = await requester('two-focal', 'department', {
         branchId: world.branchAId,
         departmentId: at.copyId,
@@ -2521,17 +2544,19 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ]);
       expect(await engineRows()).toBe(0);
 
-      // The requester is told, and procurement: every holder of `.cancel` at organization scope
-      // (PRQ-2 (a)) — the key P2.5 declared, which the super-admin holds too — each once.
-      const cancelHolders = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
-      expect(cancelHolders).toEqual(expect.arrayContaining([procurement.id, world.adminId]));
-      expect(await told(AdministrationTemplates.PurchaseRequestApproved, sent.id)).toEqual(
-        [...new Set([focalTwo.id, ...cancelHolders])].sort(),
+      // The requester is told, and procurement: every holder of the RFQ's create key at organization
+      // scope who may open the request (PRQ-2 (a); P3 plan §11), which the super-admin holds too —
+      // each once, whoever decided it among them.
+      const buyers = await rbacService.listUserIdsWithPermission(RFQ_CREATE, 'organization');
+      expect(buyers).toEqual(
+        expect.arrayContaining([procurement.id, companyApprover.id, blindBuyer.id, world.adminId]),
       );
-      // A holder of the approve key, or of `.cancel` over a branch alone, is no part of it.
       const toldApproved = await told(AdministrationTemplates.PurchaseRequestApproved, sent.id);
-      expect(toldApproved).not.toContain(companyApprover.id);
-      expect(toldApproved).not.toContain(branchCanceller.id);
+      expect(toldApproved).toEqual(
+        [...new Set([focalTwo.id, ...buyers])].filter((id) => id !== blindBuyer.id).sort(),
+      );
+      refused(await as(blindBuyer.token).get(`/purchase-requests/${sent.id}`), 403, 'FORBIDDEN');
+      for (const other of [rungZero, ...notTold]) expect(toldApproved).not.toContain(other.id);
       const event = heard.find(
         (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === sent.id,
       );
@@ -2563,6 +2588,29 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         'ADMINISTRATION_APPROVAL_NOT_PENDING',
         ['status:approved'],
       );
+    });
+
+    it('an approval whose notice cannot be sent stands, and is still announced', async () => {
+      const first = await decided(rungZero.token, await pending(focalTwo));
+      const template = (status: 'active' | 'inactive') =>
+        NotificationTemplateModel.updateOne(
+          { key: AdministrationTemplates.PurchaseRequestApproved, isLatest: true },
+          { status },
+        ).exec();
+      await template('inactive');
+      try {
+        expect(await decided(companyApprover.token, first)).toMatchObject({ status: 'approved' });
+      } finally {
+        await template('active');
+      }
+      expect(await told(AdministrationTemplates.PurchaseRequestApproved, first.id)).toEqual([]);
+      expect(
+        heard
+          .filter(
+            (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === first.id,
+          )
+          .map((e) => e.name),
+      ).toEqual(['administration.purchaseRequest.approved']);
     });
 
     it('rung 0 rejects: the request is rejected, rung 1 unreached and never told, one host row, `.rejected` announced', async () => {
@@ -4117,6 +4165,310 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         (await as(rung.token).get('/purchase-requests/awaiting-decision?status=draft')).status,
       ).toBe(400);
       refused(await as(focalQ.token).get('/purchase-requests/awaiting-decision'), 403, 'FORBIDDEN');
+    });
+  });
+
+  describe('the awaiting-sourcing queue and its lines (P3.1; P3 plan §7.7)', () => {
+    let atA: { catalogId: string; copyId: string };
+    let atA2: { catalogId: string; copyId: string };
+    let focalS: Requester;
+    /** The seeded procurement officer at organization scope: the queue's reader (P3Q-2). */
+    let officer: { id: string; email: string; token: string };
+    let manager: { id: string; email: string; token: string };
+    /** Approved through its chain, with a cut; the latest approval of the four. */
+    let cut: AdministrationPurchaseRequestDetailDto;
+    /** Approved first: one line partly cut and partly ordered, one ordered in full, one cut away. */
+    let part: AdministrationPurchaseRequestDetailDto;
+    /** Two approved at one instant, in branch A's other copy, and one between them and `cut` in B. */
+    let twinOne: AdministrationPurchaseRequestDetailDto;
+    let twinTwo: AdministrationPurchaseRequestDetailDto;
+    let inB: AdministrationPurchaseRequestDetailDto;
+    /** One of `focalS`'s in every state the queue leaves out. */
+    const left: Record<string, string> = {};
+
+    /** The queue as one reader sees it, every row a case needs on one page. */
+    const queue = async (
+      token: string,
+      activeBranchId?: string,
+    ): Promise<AdministrationPurchaseRequestAwaitingSourcingDto[]> => {
+      const res = await as(token, activeBranchId).get(
+        '/purchase-requests/awaiting-sourcing?pageSize=100',
+      );
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return data<AdministrationPurchaseRequestAwaitingSourcingDto[]>(res);
+    };
+    /** Which of this block's requests a page names, in its order: other cases approve some too. */
+    const ours = (rows: { id: string }[]): string[] => {
+      const ids = [cut, part, twinOne, twinTwo, inB].map((pr) => pr.id);
+      return rows.map((row) => row.id).filter((id) => ids.includes(id));
+    };
+    const lineOf = (pr: AdministrationPurchaseRequestDetailDto, i = 0) => ({
+      purchaseRequestId: pr.id,
+      prLineId: pr.lines[i]?.lineId ?? '',
+    });
+    /** A caller of the read as the RFQ feature will hand them on. */
+    const reader = (over: Partial<AuthContext> = {}): AuthContext => ({
+      userId: officer.id,
+      sessionId: 'p3.1',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'ar',
+      permissions: { [VIEW]: 'organization' },
+      permissionVersion: 1,
+      isPrivileged: false,
+      ...over,
+    });
+
+    beforeAll(async () => {
+      atA = await place(world.branchAId);
+      atA2 = await place(world.branchAId);
+      const atB = await place(world.branchBId);
+      await writeChain(atA.catalogId, world.branchAId, [unitRung]);
+      const focalAt = (who: string, branchId: string, departmentId: string) =>
+        requester(who, 'department', { branchId, departmentId });
+      focalS = await focalAt('sourcing-a', world.branchAId, atA.copyId);
+      const focalS2 = await focalAt('sourcing-a2', world.branchAId, atA2.copyId);
+      const focalSB = await focalAt('sourcing-b', world.branchBId, atB.copyId);
+      const rung = await onUnit('p31-unit', world.branchAId, atA);
+      const procurement = async (who: string, key: string) => {
+        const signed = await world.person(who, [], 'own');
+        const bundle = await RoleModel.findOne({ key }).lean().exec();
+        await rbacService.ensureAssignment(signed.id, String(bundle?._id), 'organization');
+        return { ...signed, token: await world.login(signed.email) };
+      };
+      officer = await procurement('p31-officer', 'administration-procurement-officer');
+      manager = await procurement('p31-manager', 'administration-procurement-manager');
+
+      const approvedAs = async (
+        who: Requester,
+        lines: Record<string, unknown>[],
+        set: Record<string, unknown>,
+      ): Promise<AdministrationPurchaseRequestDetailDto> => {
+        const pr = await draft(who, { lines });
+        await plant(pr.id, { status: 'approved', ...set });
+        return pr;
+      };
+      // Made in another order than they are approved in, so neither the making's order nor the
+      // number's passes for the approval's.
+      const sent = await pending(focalS);
+      cut = await decided(rung.token, sent, {
+        decision: 'approved',
+        cuts: [{ lineId: sent.lines[0]?.lineId, qty: 2 }],
+      });
+      expect(cut.status).toBe('approved');
+      const twins = { approvedAt: new Date('2026-03-02T08:00:00.000Z') };
+      twinOne = await approvedAs(focalS2, [line(paper)], { ...twins, number: 'PR-2025-000403' });
+      twinTwo = await approvedAs(focalS2, [line(paper)], { ...twins, number: 'PR-2025-000402' });
+      inB = await approvedAs(focalSB, [line(pens, 7)], {
+        approvedAt: new Date('2026-03-03T08:00:00.000Z'),
+        number: 'PR-2025-000401',
+      });
+      part = await approvedAs(
+        focalS2,
+        [line(paper, 10, 'مقاس A4'), line(pens, 4), line(paper, 6, 'مقاس A3')],
+        {
+          approvedAt: new Date('2026-03-01T08:00:00.000Z'),
+          number: 'PR-2025-000404',
+          neededBy: new Date('2026-04-15T00:00:00.000Z'),
+          orderStatus: 'partiallyOrdered',
+          'lines.0.orderedQty': 4,
+          'lines.0.cancelledQty': 1,
+          'lines.1.orderedQty': 4,
+          'lines.2.cancelledQty': 6,
+        },
+      );
+      // What the queue leaves out: every status but the approved one, and an approved request
+      // whose every line is ordered.
+      left.draft = (await draft(focalS)).id;
+      left.pendingApproval = (await pending(focalS)).id;
+      for (const status of ['rejected', 'cancelled', 'closed']) {
+        const pr = await draft(focalS);
+        await plant(pr.id, { status, approvedAt: new Date('2026-03-01T09:00:00.000Z') });
+        left[status] = pr.id;
+      }
+      left.fullyOrdered = (
+        await approvedAs(focalS, [line(paper, 2)], {
+          approvedAt: new Date('2026-03-01T09:00:00.000Z'),
+          orderStatus: 'fullyOrdered',
+          'lines.0.orderedQty': 2,
+        })
+      ).id;
+    });
+
+    it('lists the approved requests with something still to buy, oldest approval first, two of one instant in the order they were made', async () => {
+      const rows = await queue(officer.token);
+      expect(ours(rows)).toEqual([part.id, twinOne.id, twinTwo.id, inB.id, cut.id]);
+      const listedIds = rows.map((row) => row.id);
+      for (const [state, id] of Object.entries(left)) expect(listedIds, state).not.toContain(id);
+    });
+
+    it('a row names its request and its lines still to buy, each at what is left of it', async () => {
+      const rows = await queue(officer.token);
+      const branch = await BranchModel.findById(world.branchAId).lean().exec();
+      const copy = await DepartmentModel.findById(atA2.copyId).lean().exec();
+      expect(rows.find((row) => row.id === part.id)).toEqual({
+        id: part.id,
+        number: 'PR-2025-000404',
+        branchId: world.branchAId,
+        branchName: { ar: branch?.name.ar, en: branch?.name.en },
+        departmentId: atA2.copyId,
+        departmentName: { ar: copy?.name.ar, en: copy?.name.en },
+        requesterUserId: part.requesterUserId,
+        requesterName: 'موظف sourcing-a2',
+        neededBy: '2026-04-15',
+        // 10 asked for, 1 cut, 4 ordered. The line ordered in full and the one cut away are gone.
+        lines: [
+          {
+            lineId: part.lines[0]?.lineId,
+            itemId: paper.id,
+            itemCode: paper.code,
+            itemName: paper.name,
+            unitId: unitA.id,
+            unitName: unitA.name,
+            notes: 'مقاس A4',
+            sourceableQty: 5,
+            // No RFQ cites it; the hint with one is the RFQ suite's (P3.2).
+            rfqs: [],
+          },
+        ],
+      });
+      // An approver's cut, made on the chain: 5 asked for, 2 cut.
+      expect(
+        rows.find((row) => row.id === cut.id)?.lines.map((l) => [l.itemId, l.sourceableQty]),
+      ).toEqual([
+        [paper.id, 3],
+        [pens.id, 3],
+      ]);
+    });
+
+    it('pages by request, 50 unless asked otherwise, and takes nothing but the page: 400', async () => {
+      // The other copy's focal point reads its three requests alone, so the pages are exact.
+      const own = await world.person('p31-copy', [VIEW], 'department', {
+        branchId: world.branchAId,
+        departmentId: atA2.copyId,
+      });
+      const paged = async (query: string) => {
+        const res = await as(own.token).get(`/purchase-requests/awaiting-sourcing${query}`);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return {
+          ids: data<AdministrationPurchaseRequestAwaitingSourcingDto[]>(res).map((row) => row.id),
+          meta: (res.body as { meta: Record<string, number> }).meta,
+        };
+      };
+      expect(await paged('')).toEqual({
+        ids: [part.id, twinOne.id, twinTwo.id],
+        meta: { page: 1, pageSize: 50, totalItems: 3, totalPages: 1 },
+      });
+      expect(await paged('?page=2&pageSize=2')).toEqual({
+        ids: [twinTwo.id],
+        meta: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+      });
+      for (const query of ['pageSize=101', 'page=0', 'status=approved', 'sortBy=number']) {
+        refused(
+          await as(own.token).get(`/purchase-requests/awaiting-sourcing?${query}`),
+          400,
+          'VALIDATION_FAILED',
+        );
+      }
+    });
+
+    it('reads within `.view`’s scope, as the top bar narrows it; `.approve` alone, or no key of the module, is 403', async () => {
+      expect(ours(await queue(focalS.token))).toEqual([cut.id]);
+      const inBranchB = await queue(officer.token, world.branchBId);
+      expect(ours(inBranchB)).toEqual([inB.id]);
+      expect(new Set(inBranchB.map((row) => row.branchId))).toEqual(new Set([world.branchBId]));
+      const section = await world.person('p31-section', [VIEW], 'section', {
+        branchId: world.branchAId,
+        departmentId: atA2.copyId,
+      });
+      expect(await queue(section.token)).toEqual([]);
+
+      const approver = await world.person('p31-approver', [APPROVE], 'organization');
+      for (const token of [approver.token, world.outsiderToken]) {
+        refused(await as(token).get('/purchase-requests/awaiting-sourcing'), 403, 'FORBIDDEN');
+      }
+      const unsigned = await request(world.app).get(
+        '/api/v1/administration/purchase-requests/awaiting-sourcing',
+      );
+      expect(unsigned.status).toBe(401);
+    });
+
+    describe('the read of an RFQ’s sources', () => {
+      it('answers each source in its place: its request’s number, item, unit, what is left and whether it may be cited', async () => {
+        const [partLine, spent, inOther, ended, noRequest, noLine] = await sourceableLines(
+          [
+            // Ids compare without regard to case, as the contract takes them.
+            {
+              purchaseRequestId: part.id.toUpperCase(),
+              prLineId: lineOf(part).prLineId.toUpperCase(),
+            },
+            lineOf(part, 1),
+            lineOf(inB),
+            {
+              purchaseRequestId: left.closed ?? '',
+              prLineId: String((await stored(left.closed ?? ''))?.lines[0]?._id),
+            },
+            { ...lineOf(part), purchaseRequestId: String(new Types.ObjectId()) },
+            { ...lineOf(part), prLineId: lineOf(inB).prLineId },
+          ],
+          reader(),
+        );
+        expect(partLine).toEqual({
+          number: 'PR-2025-000404',
+          itemId: paper.id,
+          unitId: unitA.id,
+          sourceableQty: 5,
+          sourceable: true,
+        });
+        // Ordered in full: its request may still be cited, and nothing of it is left to.
+        expect(spent).toMatchObject({ itemId: pens.id, sourceableQty: 0, sourceable: true });
+        expect(inOther).toMatchObject({ number: 'PR-2025-000401', sourceableQty: 7 });
+        expect(ended).toMatchObject({ sourceable: false });
+        // An unknown request, and another request's line, are no source at all.
+        expect([noRequest, noLine]).toEqual([null, null]);
+        expect(await sourceableLines([], reader())).toEqual([]);
+      });
+
+      it('judges a source named anew under the queue’s own scope, and finds none for a caller without `.view`', async () => {
+        const sources = [lineOf(cut), lineOf(part), lineOf(inB)];
+        const found = async (ctx: AuthContext | null) =>
+          (await sourceableLines(sources, ctx)).map((entry) => entry !== null);
+        expect(await found(reader())).toEqual([true, true, true]);
+        expect(await found(reader({ activeBranchId: world.branchBId }))).toEqual([
+          false,
+          false,
+          true,
+        ]);
+        expect(
+          await found(
+            reader({
+              branchId: world.branchAId,
+              departmentId: atA2.copyId,
+              permissions: { [VIEW]: 'department' },
+            }),
+          ),
+        ).toEqual([false, true, false]);
+        // The requester of `cut`, holding other keys alone: not even their own request.
+        expect(
+          await found(reader({ userId: focalS.id, permissions: { [CREATE]: 'organization' } })),
+        ).toEqual([false, false, false]);
+        // What an RFQ already cites is read again with nobody's scope.
+        expect(await found(null)).toEqual([true, true, true]);
+      });
+    });
+
+    // Last: it ends `cut`.
+    it('a request procurement cancels leaves the queue, and its lines may no longer be cited', async () => {
+      const res = await as(manager.token).post(`/purchase-requests/${cut.id}/cancel`, {
+        version: cut.version,
+        reason: 'لم تعد الإدارة بحاجة إليه',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(ours(await queue(officer.token))).toEqual([part.id, twinOne.id, twinTwo.id, inB.id]);
+      expect(await sourceableLines([lineOf(cut)], null)).toEqual([
+        expect.objectContaining({ number: cut.number, sourceable: false }),
+      ]);
     });
   });
 });

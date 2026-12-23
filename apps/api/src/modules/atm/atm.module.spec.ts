@@ -1,6 +1,6 @@
 // The manifest guards (the operations.module.spec precedent): the module registers cleanly, and
 // its surfaces are exactly what the shipped slices claim. The pin-the-numbers block moves with
-// every slice: 47 permissions, 13 pages, 22 routes, 29 collections, 2 scheduled tasks (ATM
+// every slice: 49 permissions, 14 pages, 23 routes, 32 collections, 2 scheduled tasks (ATM
 // Operations port ATM-0…7, then the Efficiency register — docs/12-planning/atm-efficiency-register.md
 // §7.2 — then the machine map — docs/12-planning/atm-map-zones.md §7.2 — then settlements phase 1 —
 // docs/12-planning/atm-settlements-phase1.md §7.2 — then the bank catalog, DEC-35: two keys, one
@@ -9,7 +9,8 @@
 // for the move runs on the branch-links route — then the crew board, docs/12-planning/
 // atm-crew-board.md §11.1: two keys, one page, two routes, three collections — then the crew's job
 // titles, §21: one route — then the standing crew «الطاقم الثابت للصراف الآلي», §22.10.1: one route,
-// two collections, no key and no page). The header said "15 routes, 23 collections" through a few
+// two collections, no key and no page — then «القطاعات والخطوط», docs/12-planning/atm-crew-lists.md:
+// two keys, one page, one route, three collections). The header said "15 routes, 23 collections" through a few
 // slices while the lists below grew to 18 and 24, and "20 routes" after §21's made 21; the lists are
 // the pin, and the header now says what they say.
 // The daily report added a route and NOTHING else — it rides the existing view grants (D7).
@@ -41,6 +42,8 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atmControl.view',
       'atmCrew.plan',
       'atmCrew.view',
+      'atmCrewLists.manage',
+      'atmCrewLists.view',
       'atmMachine.locate',
       'atmMachine.manage',
       'atmMachine.moveArea',
@@ -92,6 +95,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm.preparation',
       'atm.control',
       'atm.crew-board',
+      'atm.crew-lists',
       'atm.settings',
     ]);
     expect(atmModule.routes.map((r) => r.prefix).sort()).toEqual([
@@ -100,6 +104,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       '/atm/control',
       '/atm/crew-board',
       '/atm/crew-job-titles',
+      '/atm/crew-lists',
       '/atm/crew-roles',
       '/atm/display',
       '/atm/leaders',
@@ -109,6 +114,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       '/atm/mailbox',
       '/atm/maintenances',
       '/atm/map',
+      '/atm/my-crew',
       '/atm/preparation',
       '/atm/ref-labels',
       '/atm/register',
@@ -125,7 +131,10 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm_cassette_layouts',
       'atm_crew_assignments',
       'atm_crew_days',
+      'atm_crew_lines',
       'atm_crew_roles',
+      'atm_crew_sectors',
+      'atm_crew_types',
       'atm_dispatch_routes',
       'atm_layout_import_runs',
       'atm_legacy_import_runs',
@@ -151,6 +160,7 @@ describe('atm module manifest (ATM Operations port)', () => {
     ]);
     expect((atmModule.scheduledTasks ?? []).map((t) => t.key)).toEqual([
       'atm.mailPoll',
+      'atm.crewRelease',
       'atm.rotateRegisterCombinationKeys',
     ]);
   });

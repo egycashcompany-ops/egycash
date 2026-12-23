@@ -9,6 +9,7 @@ export {
   EmployeeCodeCheckQuerySchema,
   JobTitlePlacementQuerySchema,
   LinkEmployeeUserSchema,
+  ExportEmployeesQuerySchema,
   ListEmployeesQuerySchema,
   LookupEmployeeCodesSchema,
   RegisterExternalEmployeeSchema,

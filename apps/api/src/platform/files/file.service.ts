@@ -5,6 +5,7 @@
 // the store supports it, app-level HMAC signing otherwise).
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
+import { type Readable } from 'node:stream';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
@@ -26,7 +27,12 @@ import { hmacSha256, safeEqualHex, sha256Buffer } from '../../shared/utils/crypt
 import { auditService } from '../audit';
 import { emit, nudgeOutboxRelay } from '../kernel/event-bus';
 import { unitOfWork } from '../kernel/unit-of-work';
-import { fileRepository, type LiveFileFilter, type LiveInCategory } from './file.repository';
+import {
+  fileRepository,
+  type FileState,
+  type LiveFileFilter,
+  type LiveInCategory,
+} from './file.repository';
 import { fileCategoryRepository } from './file-category.repository';
 import { enqueueFileProcessing, hasFileProcessor } from './file.processors';
 import {
@@ -123,6 +129,15 @@ class FileService {
         ErrorCodes.FILE_TOO_LARGE,
       );
     }
+  }
+
+  /**
+   * Would `upload` accept this binary into the category? The same refusals, in the same words,
+   * asked before a caller does work an upload refusal would then have to undo (a Fleet driver file
+   * opened only to carry the picture). Not an authorization check: `upload` still asks that.
+   */
+  async assertAcceptable(categoryId: string, binary: UploadedBinary): Promise<void> {
+    this.assertCategoryRules(binary, await this.loadActiveCategory(categoryId));
   }
 
   // ── Upload / replace ───────────────────────────────────────────────────────
@@ -411,6 +426,20 @@ class FileService {
   }
 
   /**
+   * The state of each of these files, read in the system's name for an owning module that holds
+   * their ids and has authorized its caller on its own record. It asks no authorizer, whose slow
+   * answer reads as a refusal, so the module never takes a file it holds for one it has lost.
+   *
+   * Per file: where it is filed (entity, category), whether it is the latest version, its status
+   * and scan verdict, and the name, type, size and upload time a link keeps beside the id — nothing
+   * that opens its content. A file with no live row (never there, or deleted) is missing from the
+   * answer; an archived one is in it, as `archived`. A lookup that fails throws.
+   */
+  async statesOf(ids: readonly string[]): Promise<Map<string, FileState>> {
+    return fileRepository.statesByIds(ids);
+  }
+
+  /**
    * Which of these entities still hold at least one live file.
    *
    * For a caller that needs to know whether a shelf is EMPTY without reading what is on it — the
@@ -426,6 +455,19 @@ class FileService {
     filter?: LiveFileFilter,
   ): Promise<Set<string>> {
     return fileRepository.entityIdsWithLiveFiles(moduleId, entityTypes, entityIds, filter);
+  }
+
+  /**
+   * The newest matching file of each of these entities, IDS ONLY — a page of people asks once which
+   * of them has a portrait. Opening one still goes through the paths that authorize its reader.
+   */
+  async newestFileIds(
+    moduleId: string,
+    entityType: string,
+    entityIds: readonly string[],
+    filter: LiveFileFilter,
+  ): Promise<Map<string, string>> {
+    return fileRepository.newestIdByEntity(moduleId, entityType, entityIds, filter);
   }
 
   /**
@@ -750,10 +792,7 @@ class FileService {
    * `readBuffer` for bytes that only pass through to a response: the same checks, but the file is
    * never whole in memory. A batch's PDF or ZIP is hundreds of megabytes.
    */
-  async openStream(
-    ctx: AuthContext,
-    id: string,
-  ): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+  async openStream(ctx: AuthContext, id: string): Promise<{ doc: FileDoc; stream: Readable }> {
     const doc = await fileRepository.getById(id);
     await this.authorizeDownload(ctx, doc);
     return { doc, stream: await getStorageProvider().getStream(doc.storage.key) };

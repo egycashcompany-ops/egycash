@@ -145,6 +145,11 @@ const AtmStandingCrew = (): JSX.Element => {
       vanless={null}
       workshopChip={false}
       head={head}
+      touchPage={{
+        tab: 'standing',
+        title: t('atm.standingCrew.title'),
+        note: t('atm.standingCrew.rule'),
+      }}
       save={save}
       savedKey="atm.standingCrew.saved"
       // The day it was exported, as cash transfer's standing page names its file.

@@ -9,9 +9,11 @@
 //     a specialist's slot a specialist only (`atmCrewSlotFits`); a specialist in the leader's slot is
 //     not marked, a leader in a specialist's slot (seated before his role changed) is;
 //   · A3 / Q-shifts «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + … يبقى يعتبر فيها صفين
-//     الاول الصباحى والتانى المسائى» and «ممكن حد يتكرر الصبح وبليل عادى» — every van opens as its
-//     morning row; «+» adds its evening row under it; a row may instead be «صباحي ومسائي»; morning and
-//     evening may repeat a person, two rows of one shift may not (D6, DA-4, DA-7);
+//     الاول الصباحى والتانى المسائى» and «ممكن حد يتكرر الصبح وبليل عادى» — a van nobody planned opens
+//     as its morning row; «+» adds its evening row under it; a row may instead be «صباحي ومسائي»;
+//     morning and evening may repeat a person, two rows of one shift may not (D6, DA-4, DA-7);
+//   · 2026-12-23 «لما اجدد العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى» — every row takes
+//     any of the three shifts, a van's as one without a van: a van may hold its evening row alone;
 //   · A1 «القطاع» before «الاتجاه»; A2 «الملاحظات هنشيلها» — `notes` is always null here.
 //
 // THE ROW IS CIT'S `PlanRow`, PLUS THREE FIELDS. `slots.captain` is «القائد» (≤ 1), `slots.specialist1`
@@ -20,10 +22,12 @@
 // So every rule-neutral piece of the CIT board — the filters, the van's card, the undo history, the
 // swap window — reads these rows as its own.
 //
-// KEYS (DA-3): `van:<id>` a van's main row (its saved morning or «صباحي ومسائي» row, else a blank
-// «صباحي» one), `van:<id>:evening` its saved evening row, `loose:<id>` a saved row without a van,
-// `new:<n>` a row added on screen — an evening row «+» adds included. The drawn order puts every
-// van's evening row directly under its main row (`orderAtmRows`).
+// KEYS (DA-3): `van:<id>` a van's main row (its saved morning or «صباحي ومسائي» row; a blank «صباحي»
+// one for a van with no row saved), `van:<id>:evening` its saved evening row, `loose:<id>` a saved row
+// without a van, `new:<n>` a row added on screen — the row «+» adds included — and `own:<key>` a row
+// of this screen's whose key another desk's row took (`rebaseAtmDraft`). A key says where the row
+// came from, never its shift: that is `shift`. The drawn order puts every van's evening row directly
+// under its main row (`orderAtmRows`).
 //
 // PAIRS (rev 5, the owner 2026-12-08: «لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه
 // ولما احط العربيه تتحطلهم فيهم الاتنين»): «+» on a «صباحي» row without a van adds its «مسائي» row,
@@ -96,10 +100,6 @@ export const ATM_SLOT_OF: Readonly<Record<CrewSlot, AtmCrewSlot>> = {
 export const atmMainKey = (vehicleId: string): string => `van:${vehicleId}`;
 export const atmEveningKey = (vehicleId: string): string => `van:${vehicleId}:evening`;
 
-/** A van's evening row — drawn under its main row, its «مسائي» chip on it (D10). */
-export const isEveningRow = (row: Pick<AtmPlanRow, 'vehicleId' | 'shift'>): boolean =>
-  row.vehicleId !== null && row.shift === 'evening';
-
 /** A van's main row: its morning or «صباحي ومسائي» row. */
 export const isMainRow = (row: Pick<AtmPlanRow, 'vehicleId' | 'shift'>): boolean =>
   row.vehicleId !== null && row.shift !== 'evening';
@@ -136,11 +136,12 @@ export const atmPartnerOf = <R extends AtmPlanRow>(rows: readonly R[], row: R): 
 };
 
 /**
- * An evening row tied to a main row: a van's evening row (`isEveningRow`), or the «مسائي» row of a
- * pair (rev 5) — its chip says its shift and does not change it, and it goes under its main row.
+ * An evening row tied to a main row — the van's, or (rev 5) the pair's: its chip says its shift and
+ * does not change it, and it goes under its main row. An evening row alone on its van is tied to
+ * nothing, and takes any shift (2026-12-23).
  */
 export const isTiedEvening = (rows: readonly AtmPlanRow[], row: AtmPlanRow): boolean =>
-  isEveningRow(row) || (row.shift === 'evening' && atmPartnerOf(rows, row) !== null);
+  row.shift === 'evening' && atmPartnerOf(rows, row) !== null;
 
 /**
  * Rev 5 — a fresh pair token (`ATM_CREW_PAIR_TOKEN`): 32 hex digits from the browser's own random
@@ -193,10 +194,10 @@ const rowContent = (
 });
 
 /**
- * The board as the server answered → the rows the page edits (DA-3): each van's main row — its saved
- * main row, else a blank «صباحي» row (a roster van's, and an off-roster van's whose only saved row is
- * its evening row) — then its saved evening row; then the rows without a van, in creation order.
- * No answer yet → no rows.
+ * The board as the server answered → the rows the page edits (DA-3): each van's saved main row, then
+ * its saved evening row — a van with neither, a blank «صباحي» row; one whose evening row alone is
+ * saved draws that row alone (2026-12-23), its morning a press of «+» away — then the rows without a
+ * van, in creation order. No answer yet → no rows.
  *
  * §22 S14.5 (§22.9.1, «يظهر لوحده زي الحركة»): on a day the branch never saved, the answer carries
  * the standing crew projected onto it (`projection`), and a van's main and evening rows take the
@@ -204,7 +205,9 @@ const rowContent = (
  * token (SC-2). The projected off-roster vans arrive in `vans` as any off-roster van does. So the
  * server's rows ARE the projection: untouched, it counts no change, and it rebases as any answer.
  */
-export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
+export const toAtmRows = (
+  board: Pick<AtmCrewBoardDto, 'vans' | 'vehiclelessRows' | 'projection'> | undefined,
+): AtmPlanRow[] => {
   if (board === undefined) return [];
   const projection = board.projection;
   /** A van's projected row in a van slot, on a day that shows the standing crew. */
@@ -223,37 +226,23 @@ export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
       isAtmVan: van.isAtmVan,
       shipments: 0,
     };
-    if (projection !== null) {
-      const main = projectedOf(van.vehicleId, 'main');
-      const evening = projectedOf(van.vehicleId, 'evening');
+    const main = projection === null ? van.main : projectedOf(van.vehicleId, 'main');
+    const evening = projection === null ? van.evening : projectedOf(van.vehicleId, 'evening');
+    if (main !== null || evening === null) {
       rows.push({
         key: atmMainKey(van.vehicleId),
         ...facts,
-        crewId: null,
+        // A projected row has no saved id: the day was never saved.
+        crewId: projection === null ? (van.main?.id ?? null) : null,
         ...rowContent(main, 'morning'),
       });
-      if (evening !== null) {
-        rows.push({
-          key: atmEveningKey(van.vehicleId),
-          ...facts,
-          crewId: null,
-          ...rowContent(evening, 'evening'),
-        });
-      }
-      continue;
     }
-    rows.push({
-      key: atmMainKey(van.vehicleId),
-      ...facts,
-      crewId: van.main?.id ?? null,
-      ...rowContent(van.main, 'morning'),
-    });
-    if (van.evening !== null) {
+    if (evening !== null) {
       rows.push({
         key: atmEveningKey(van.vehicleId),
         ...facts,
-        crewId: van.evening.id,
-        ...rowContent(van.evening, 'evening'),
+        crewId: projection === null ? (van.evening?.id ?? null) : null,
+        ...rowContent(evening, 'evening'),
       });
     }
   }
@@ -327,7 +316,7 @@ export const atmCardHalves = (
   return halves;
 };
 
-/** Nothing on it: no one, no field, and «صباحي» — a van's main row nobody planned yet. */
+/** Nothing on it: no one, no field, and «صباحي» — a van's row nobody planned yet. */
 export const atmIsBlank = (row: AtmPlanRow): boolean =>
   isBlankRow(row) && row.sectorId === null && row.shift === 'morning';
 
@@ -450,79 +439,90 @@ export const vehiclelessAtmRow = (sequence: number): AtmPlanRow => ({
   pairToken: null,
 });
 
+/** The shift «+» adds. */
+export type AtmAddedShift = Exclude<AtmCrewShift, 'both'>;
+
 /**
- * DA-9 — «+» on a «صباحي» row with no evening row tied to it yet: a van's main row, and (rev 5) a
- * row without a van. DA-14 — on a van only when the save takes it for a new seat (§8.7 step 4): an
- * ATM van of the branch, and off the roster not in the workshop (`workshop`, the board's
- * `workshopVehicleIds`).
+ * DA-9 — the shift «+» adds to a row, or null where it is not offered: on a «صباحي» row with no
+ * evening row tied to it yet, «مسائي» — a van's, and (rev 5) a row without a van's; on a van's
+ * «مسائي» row alone on its van, «صباحي» (2026-12-23). DA-14 — on a van only when the save takes it
+ * for a new seat (§8.7 step 4): an ATM van of the branch, and off the roster not in the workshop
+ * (`workshop`, the board's `workshopVehicleIds`).
  */
-export const canAddEvening = (
+export const addableShift = (
   rows: readonly AtmPlanRow[],
   row: AtmPlanRow,
   workshop: ReadonlySet<string> = new Set(),
-): boolean =>
-  row.shift === 'morning' &&
-  (row.vehicleId === null
-    ? atmPartnerOf(rows, row) === null
-    : row.isAtmVan &&
-      (row.onRoster || !workshop.has(row.vehicleId)) &&
-      !rows.some((other) => other.vehicleId === row.vehicleId && other.shift === 'evening'));
+): AtmAddedShift | null => {
+  if (row.shift === 'both') return null;
+  if (row.vehicleId === null) {
+    return row.shift === 'morning' && atmPartnerOf(rows, row) === null ? 'evening' : null;
+  }
+  if (!row.isAtmVan || (!row.onRoster && workshop.has(row.vehicleId))) return null;
+  const other: AtmAddedShift = row.shift === 'morning' ? 'evening' : 'morning';
+  const taken = rows.some(
+    (candidate) =>
+      candidate.vehicleId === row.vehicleId &&
+      candidate.key !== row.key &&
+      atmShiftsClash(candidate.shift, other),
+  );
+  return taken ? null : other;
+};
 
 /**
- * «+» (A3): a blank «مسائي» row right after its main row — a van's, its facts copied; or (rev 5) a
- * row without a van's, the two tied by `token` (a fresh one, `newAtmPairToken`). A row that took its
- * van on this screen where it stands holds `token` with its new evening row too — never sent (a row
- * with a van sends none), only so «إزالة السيارة» knows the two (`atmReleaseVan`). Not offered → the
- * rows as they were.
+ * «+» (A3): the row's other shift (`addableShift`), blank — a «مسائي» row right after it, a «صباحي»
+ * row right before it — a van's, its facts copied; or (rev 5) a row without a van's, the two tied by
+ * `token` (a fresh one, `newAtmPairToken`). A row that took its van on this screen where it stands
+ * holds `token` with its new row too — never sent (a row with a van sends none), only so «إزالة
+ * السيارة» knows the two (`atmReleaseVan`). Not offered → the rows as they were.
  */
-export const addEvening = (
+export const addOtherShift = (
   rows: readonly AtmPlanRow[],
-  mainKey: string,
+  key: string,
   sequence: number,
   token: string,
 ): readonly AtmPlanRow[] => {
-  const at = rows.findIndex((row) => row.key === mainKey);
-  const main = rows[at];
-  if (main === undefined || !canAddEvening(rows, main)) return rows;
-  if (main.vehicleId === null) {
-    const evening: AtmPlanRow = {
-      ...vehiclelessAtmRow(sequence),
-      shift: 'evening',
-      pairToken: token,
-    };
-    return [...rows.slice(0, at), { ...main, pairToken: token }, evening, ...rows.slice(at + 1)];
-  }
-  const evening: AtmPlanRow = {
+  const at = rows.findIndex((row) => row.key === key);
+  const row = rows[at];
+  const shift = row === undefined ? null : addableShift(rows, row);
+  if (row === undefined || shift === null) return rows;
+  // The van's own rows are its by the van; any other row is tied by the token as well.
+  const own =
+    row.vehicleId !== null &&
+    (row.key === atmMainKey(row.vehicleId) || row.key === atmEveningKey(row.vehicleId));
+  const pairToken = own ? null : token;
+  const asked = own ? row : { ...row, pairToken };
+  const added: AtmPlanRow = {
     ...vehiclelessAtmRow(sequence),
-    vehicleId: main.vehicleId,
-    vehicleCode: main.vehicleCode,
-    onRoster: main.onRoster,
-    drivers: main.drivers,
-    uncoded: main.uncoded ?? null,
-    isAtmVan: main.isAtmVan,
-    shift: 'evening',
+    vehicleId: row.vehicleId,
+    vehicleCode: row.vehicleCode,
+    onRoster: row.onRoster,
+    drivers: row.drivers,
+    uncoded: row.uncoded ?? null,
+    isAtmVan: row.isAtmVan,
+    shift,
+    pairToken,
   };
-  if (main.key === atmMainKey(main.vehicleId)) {
-    return [...rows.slice(0, at + 1), evening, ...rows.slice(at + 1)];
-  }
   return [
     ...rows.slice(0, at),
-    { ...main, pairToken: token },
-    { ...evening, pairToken: token },
+    ...(shift === 'morning' ? [added, asked] : [asked, added]),
     ...rows.slice(at + 1),
   ];
 };
 
 /** Why a shift switch is refused (DA-7). */
 export type AtmShiftRefusal =
-  { refused: 'eveningExists' } | { refused: 'personClash'; employeeId: string };
+  | { refused: 'eveningExists' }
+  | { refused: 'vanShiftTaken' }
+  | { refused: 'personClash'; employeeId: string };
 
 /**
- * DA-7 — a van's main row toggles «صباحي» ⇄ «صباحي ومسائي» («صباحي ومسائي» refused while the van has
- * an evening row); a row without a van takes any of the three — but a pair's (rev 5) as a van's: its
- * «صباحي» row toggles, held while its «مسائي» row is there, and that row has none; an evening row has
- * none. A switch that would seat somebody on two rows of one shift is refused, naming him. Nothing
- * to do → the same array.
+ * DA-7 — any row takes any of the three shifts (2026-12-23: «عاوز اجيب ال3 توقيتات عادى»), its van's
+ * other row allowing: one whose van has an evening row in that shift is refused (`eveningExists`) —
+ * so a main row stays «صباحي» while its evening row is there — and so is one that would meet a second
+ * main row, which two desks may leave a van (`vanShiftTaken`). A pair's «صباحي» row (rev 5) as a van's; an
+ * evening row tied to its main row has no switch. A switch that would seat somebody on two rows of
+ * one shift is refused, naming him. Nothing to do → the same array.
  */
 export const setShift = (
   rows: readonly AtmPlanRow[],
@@ -530,18 +530,22 @@ export const setShift = (
   shift: AtmCrewShift,
 ): readonly AtmPlanRow[] | AtmShiftRefusal => {
   const row = rows.find((candidate) => candidate.key === key);
-  if (row === undefined || row.shift === shift) return rows;
-  if (row.vehicleId !== null) {
-    if (row.shift === 'evening' || shift === 'evening') return rows;
-    if (
-      shift === 'both' &&
-      rows.some((other) => other.key !== key && other.vehicleId === row.vehicleId)
-    ) {
-      return { refused: 'eveningExists' };
-    }
-  } else if (atmPartnerOf(rows, row) !== null) {
-    if (row.shift === 'evening' || shift === 'evening') return rows;
-    if (shift === 'both') return { refused: 'eveningExists' };
+  if (row === undefined || row.shift === shift || isTiedEvening(rows, row)) return rows;
+  const inTheWay =
+    row.vehicleId === null
+      ? [atmPartnerOf(rows, row)].filter((other) => other !== null && shift !== 'morning')
+      : rows.filter(
+          (other) =>
+            other.key !== key &&
+            other.vehicleId === row.vehicleId &&
+            atmShiftsClash(other.shift, shift),
+        );
+  if (inTheWay.length > 0) {
+    return {
+      refused: inTheWay.some((other) => other?.shift === 'evening')
+        ? 'eveningExists'
+        : 'vanShiftTaken',
+    };
   }
   for (const employeeId of rowPeople(row)) {
     const clash = rows.some(
@@ -562,21 +566,33 @@ export const isShiftRefusal = (
   result: readonly AtmPlanRow[] | AtmShiftRefusal,
 ): result is AtmShiftRefusal => !Array.isArray(result);
 
-/**
- * May the bin DELETE the row (DA-8)? A row without a van, an evening row, and an off-roster van's
- * main row (with its evening row). A roster van's main row is emptied: the roster is Fleet's.
- */
-export const isRemovableAtmRow = (row: AtmPlanRow): boolean =>
-  row.vehicleId === null || row.shift === 'evening' || !row.onRoster;
+/** A row with nothing left on it but its van: a blank «صباحي» row, its saved id kept. */
+const emptied = (row: AtmPlanRow): AtmPlanRow => ({
+  ...row,
+  slots: EMPTY_SLOTS(),
+  direction: null,
+  plannedTime: null,
+  shiftTypeId: null,
+  rowColour: null,
+  sectorId: null,
+  shift: 'morning',
+});
 
 /**
- * The bin (DA-8): a roster van's main row is emptied — back to a blank «صباحي» row, its evening row
- * kept; an off-roster van's main row goes with its evening row, in one step; an evening row and a
- * row without a van go. An off-roster van's evening row takes with it the blank «صباحي» row drawn
- * above it (DA-3, or added by `giveAtmVan`): without its evening row that row would be the van's
- * content, a new row nobody asked for. A saved main row, or one holding anything, stays. A pair (rev
- * 5) as an off-roster van: its «صباحي» row goes with its «مسائي» row; its «مسائي» row goes alone, and
- * the «صباحي» row is tied to nothing again.
+ * May the bin DELETE the row (DA-8)? A row without a van, an off-roster van's, and one of a roster
+ * van's two rows. A roster van's only row is emptied: the roster is Fleet's, and lists every van.
+ */
+export const isRemovableAtmRow = (rows: readonly AtmPlanRow[], row: AtmPlanRow): boolean =>
+  row.vehicleId === null ||
+  !row.onRoster ||
+  rows.some((other) => other.key !== row.key && other.vehicleId === row.vehicleId);
+
+/**
+ * The bin (DA-8): a roster van's only row is emptied — back to a blank «صباحي» row, whatever its
+ * shift; with its other shift's row there, it goes and the van keeps the other (2026-12-23). An
+ * off-roster van's main row goes with its evening row, in one step; an evening row and a row without
+ * a van go. A pair (rev 5) as an off-roster van: its «صباحي» row goes with its «مسائي» row; its
+ * «مسائي» row goes alone, and the «صباحي» row is tied to nothing again.
  */
 export const discardAtmRow = (rows: readonly AtmPlanRow[], key: string): readonly AtmPlanRow[] => {
   const row = rows.find((candidate) => candidate.key === key);
@@ -595,39 +611,14 @@ export const discardAtmRow = (rows: readonly AtmPlanRow[], key: string): readonl
           : [candidate],
     );
   }
-  if (row.shift === 'evening') {
-    const placeholder = atmMainKey(row.vehicleId);
-    return rows.filter(
-      (candidate) =>
-        candidate.key !== key &&
-        !(
-          candidate.key === placeholder &&
-          candidate.crewId === null &&
-          !candidate.onRoster &&
-          atmIsBlank(candidate)
-        ),
-    );
+  if (!isRemovableAtmRow(rows, row)) {
+    return rows.map((candidate) => (candidate.key === key ? emptied(candidate) : candidate));
   }
-  if (!row.onRoster) {
-    return rows.filter(
-      (candidate) =>
-        candidate.key !== key &&
-        !(candidate.vehicleId === row.vehicleId && candidate.shift === 'evening'),
-    );
-  }
-  return rows.map((candidate) =>
-    candidate.key === key
-      ? {
-          ...candidate,
-          slots: EMPTY_SLOTS(),
-          direction: null,
-          plannedTime: null,
-          shiftTypeId: null,
-          rowColour: null,
-          sectorId: null,
-          shift: 'morning',
-        }
-      : candidate,
+  const withEvening = !row.onRoster && row.shift !== 'evening';
+  return rows.filter(
+    (candidate) =>
+      candidate.key !== key &&
+      !(withEvening && candidate.vehicleId === row.vehicleId && candidate.shift === 'evening'),
   );
 };
 
@@ -635,13 +626,14 @@ export const discardAtmRow = (rows: readonly AtmPlanRow[], key: string): readonl
 
 /**
  * What the «بدون سيارة» cell of row `forKey` offers, for the row's shift S (§10.11): (1) the Fleet
- * roster's ATM vans whose slot for S is free in the draft — a main shift merges into the van's blank
- * main row (`vanKey`), an evening row becomes the van's evening row (`vanKey` null); (2) the branch's
- * other ATM vans whose slot for S is free in the draft — the server's free vans, an off-roster van
- * held for the other shift only, and one whose rows were deleted here — unpickable in the workshop;
- * those with no code last («بلا كود»). A van that is no longer an ATM van of the branch is never
- * offered (DA-14). A row of a pair (rev 5) asks for both its rows: a van with no evening row and its
- * main row free (none, or blank — merged into by the «صباحي» row).
+ * roster's ATM vans whose slot for S is free in the draft — the row merges into the van's blank main
+ * row (`vanKey`), whatever S is; a van with no blank row, planned for the other shift only, takes it
+ * as its other row (`vanKey` null); (2) the branch's other ATM vans whose slot for S is free in the
+ * draft — the server's free vans, an off-roster van held for the other shift only, and one whose rows
+ * were deleted here — unpickable in the workshop; those with no code last («بلا كود»). A van that is
+ * no longer an ATM van of the branch is never offered (DA-14). A row of a pair (rev 5) asks for both
+ * its rows: a van with no evening row and its main row free (none, or blank — merged into by the
+ * «صباحي» row).
  */
 export const atmVanChoices = (
   rows: readonly AtmPlanRow[],
@@ -669,8 +661,10 @@ export const atmVanChoices = (
     }
     return evening === undefined && (main === undefined || main.shift !== 'both');
   };
-  const vanKeyOf = (vehicleId: string): string | null =>
-    slot === 'main' ? (mainOf(vehicleId)?.key ?? null) : null;
+  const vanKeyOf = (vehicleId: string): string | null => {
+    const main = mainOf(vehicleId);
+    return main !== undefined && atmIsBlank(main) ? main.key : null;
+  };
   const freeById = new Map(free.map((van) => [van.vehicleId, van]));
   const inWorkshop = (vehicleId: string): boolean =>
     freeById.get(vehicleId)?.inWorkshop ?? workshop.has(vehicleId);
@@ -679,7 +673,7 @@ export const atmVanChoices = (
   const roster: VehicleChoice[] = [];
   for (const row of rows) {
     const id = row.vehicleId;
-    if (id === null || !row.onRoster || !row.isAtmVan || seen.has(id) || !isMainRow(row)) continue;
+    if (id === null || !row.onRoster || !row.isAtmVan || seen.has(id)) continue;
     seen.add(id);
     if (!slotFree(id)) continue;
     roster.push({
@@ -736,16 +730,15 @@ export const atmVanChoices = (
 };
 
 /**
- * The pick (§10.7): a main shift merges the row into the van's blank main row (`vanKey` — the saved
- * row's id rides along, as CIT's `attachVan`); an evening row becomes the van's evening row — under
- * a blank «صباحي» row for a van with no main row on screen (DA-3); a main shift on a van with no row
- * on screen takes it where it stands (CIT's `takeVehicle`). A row of a pair (rev 5) gives the van to
- * both its rows — «ولما احط العربيه تتحطلهم فيهم الاتنين»: the «صباحي» row as a main shift, the
- * «مسائي» row as the van's evening row where it stands; the van ties them now. A row that takes the van
- * where it stands keeps its token on screen — never sent (`toAtmPlan`), only so «إزالة السيارة» knows
- * the rows that were a pair (`atmReleaseVan`). A van
- * the list would not offer now — not pickable, or its slot taken meanwhile — leaves the rows as they
- * were, the same array.
+ * The pick (§10.7): the row merges into the van's blank main row (`vanKey` — the saved row's id
+ * rides along, as CIT's `attachVan`) with its own shift; on a van with no blank row it takes the van
+ * where it stands (CIT's `takeVehicle`) — a main shift beside the van's evening row, directly above
+ * it. A row of a pair (rev 5) gives the van to both its rows — «ولما احط العربيه تتحطلهم فيهم
+ * الاتنين»: the «صباحي» row as a main shift, the «مسائي» row as the van's evening row where it
+ * stands; the van ties them now. A row that takes the van where it stands keeps its token on screen —
+ * never sent (`toAtmPlan`), only so «إزالة السيارة» knows the rows that were a pair (`atmReleaseVan`).
+ * A van the list would not offer now — not pickable, or its slot taken meanwhile — leaves the rows as
+ * they were, the same array.
  */
 export const giveAtmVan = (
   rows: readonly AtmPlanRow[],
@@ -802,17 +795,19 @@ export const giveAtmVan = (
       ];
     });
   }
+  // Its slot for the row's shift taken meanwhile, by any row of the van but the blank one it merges into.
+  const others = vanRows.filter((other) => other.key !== choice.vanKey);
+  if (others.some((other) => atmShiftsClash(other.shift, row.shift))) return rows;
   if (choice.vanKey !== null) {
-    if (row.shift === 'evening') return rows;
-    if (main === undefined || main.key !== choice.vanKey || !atmIsBlank(main)) return rows;
-    if (row.shift === 'both' && vanRows.some(isEveningRow)) return rows;
+    const blank = vanRows.find((other) => other.key === choice.vanKey);
+    if (blank === undefined || !atmIsBlank(blank)) return rows;
     return rows.flatMap((candidate) => {
       if (candidate.key === key) return [];
-      if (candidate.key !== main.key) return [candidate];
+      if (candidate.key !== blank.key) return [candidate];
       return [
         {
-          ...main,
-          crewId: row.crewId ?? main.crewId,
+          ...blank,
+          crewId: row.crewId ?? blank.crewId,
           slots: row.slots,
           direction: row.direction,
           plannedTime: row.plannedTime,
@@ -825,36 +820,24 @@ export const giveAtmVan = (
       ];
     });
   }
-  // Its slot for the row's shift taken meanwhile: an evening row, or a «صباحي ومسائي» one, for an
-  // evening; any row of the van for a main shift (a blank main row is merged into, above).
-  if (
-    row.shift === 'evening'
-      ? vanRows.some((other) => other.shift !== 'morning')
-      : vanRows.length > 0
-  ) {
-    return rows;
+  const given: AtmPlanRow = { ...row, ...facts };
+  const evening =
+    row.shift === 'evening' ? undefined : others.find((other) => other.shift === 'evening');
+  if (evening === undefined) {
+    return rows.map((candidate) => (candidate.key === key ? given : candidate));
   }
-  const taken = rows.map((candidate) =>
-    candidate.key === key ? { ...candidate, ...facts } : candidate,
+  return rows.flatMap((candidate) =>
+    candidate.key === key ? [] : candidate.key === evening.key ? [given, candidate] : [candidate],
   );
-  if (row.shift !== 'evening' || main !== undefined) return taken;
-  const at = taken.findIndex((candidate) => candidate.key === key);
-  const blankMain: AtmPlanRow = {
-    ...vehiclelessAtmRow(0),
-    ...facts,
-    key: atmMainKey(id),
-  };
-  return [...taken.slice(0, at), blankMain, ...taken.slice(at)];
 };
 
 /**
  * A van GIVEN on this screen taken off its row again — the van a save refused (§10.12, CIT's
- * «إزالة السيارة»): a row that took the van where it stands goes back to «بدون سيارة», with the blank
- * «صباحي» row its evening took added for it, if any. A van's own row (merged into, or saved with it)
+ * «إزالة السيارة»): a row that took the van where it stands goes back to «بدون سيارة». A van's own row (merged into, or saved with it)
  * → the rows as they were, the same array: «تراجع» takes that back. Its other shift's row that took
  * the van where it stands on this screen too, the two holding one token — a pair given a van (rev 5),
- * or a row and the evening row «+» added for it — goes back with it, the two a pair again by that
- * token. Two rows that each took the van on their own hold none: the other keeps its van.
+ * or a row and the row «+» added for it — goes back with it, the two a pair again by that token. A
+ * listed van left with no row by it has its blank row again: the roster lists every van. Two rows that each took the van on their own hold none: the other keeps its van.
  */
 export const atmReleaseVan = (
   rows: readonly AtmPlanRow[],
@@ -876,11 +859,9 @@ export const atmReleaseVan = (
     row.pairToken !== null &&
     partner.pairToken === row.pairToken;
   const tie = together ? row.pairToken : null;
-  const added = new Set(original.map((was) => was.key));
-  return rows.flatMap((candidate) => {
-    if (candidate.key === key || (together && candidate.key === partner.key)) {
-      return [
-        {
+  const released = rows.map((candidate) =>
+    candidate.key === key || (together && candidate.key === partner.key)
+      ? {
           ...candidate,
           vehicleId: null,
           vehicleCode: null,
@@ -889,17 +870,16 @@ export const atmReleaseVan = (
           uncoded: null,
           isAtmVan: false,
           pairToken: tie,
-        },
-      ];
-    }
-    const blankAdded =
-      row.shift === 'evening' &&
-      candidate.vehicleId === id &&
-      isMainRow(candidate) &&
-      !added.has(candidate.key) &&
-      atmIsBlank(candidate);
-    return blankAdded ? [] : [candidate];
-  });
+        }
+      : candidate,
+  );
+  const listed = original.find((was) => was.vehicleId === id && was.onRoster);
+  if (listed === undefined || released.some((other) => other.vehicleId === id)) return released;
+  const held = released.some((other) => other.crewId === listed.crewId);
+  const blank = { ...emptied(listed), crewId: held ? null : listed.crewId };
+  return released.flatMap((candidate) =>
+    candidate.key === key ? [blank, candidate] : [candidate],
+  );
 };
 
 // ── The save ───────────────────────────────────────────────────────────────────────────────────
@@ -911,7 +891,7 @@ export const atmSameRow = (a: AtmPlanRow, b: AtmPlanRow): boolean =>
 /**
  * Is the row something to save (§10.7)? A person, any field, an evening row, a shift other than
  * «صباحي», or an off-roster van with no evening row (the van is its content). Not: a blank «صباحي»
- * main row of a roster van, or of a van whose evening row holds it; a NEW row without a van that
+ * row of a roster van, or of a van whose evening row holds it; a NEW row without a van that
  * holds no person and no field, whatever its shift — the server creates none (`isNothing`, §8.7). A
  * saved row without a van keeps its shift as content: the server updates it. Either row of a pair
  * (rev 5) is content: the two hold the pair, blank or not.
@@ -924,7 +904,7 @@ export const isAtmContent = (rows: readonly AtmPlanRow[], row: AtmPlanRow): bool
   if (!atmIsBlank(row)) return true;
   if (row.vehicleId === null) return false;
   if (row.onRoster) return false;
-  return !rows.some((other) => other.vehicleId === row.vehicleId && isEveningRow(other));
+  return !rows.some((other) => other.vehicleId === row.vehicleId && other.shift === 'evening');
 };
 
 /**
@@ -940,7 +920,13 @@ export const atmChangeCount = (
   original: readonly AtmPlanRow[],
 ): number => {
   const before = new Map(original.map((row) => [row.key, row]));
-  const held = new Set(rows.flatMap((row) => (row.crewId === null ? [] : [row.crewId])));
+  // A row added here that is not content is not sent: the saved row it took the id of goes.
+  const held = new Set(
+    rows
+      .filter((row) => before.has(row.key) || isAtmContent(rows, row))
+      .map((row) => row.crewId)
+      .filter((id) => id !== null),
+  );
   const keys = new Set(rows.map((row) => row.key));
   const changed = rows.filter((row) => {
     const was = before.get(row.key);
@@ -984,34 +970,156 @@ const refreshFacts = (
 };
 
 /**
+ * A van's saved row whose shift ANOTHER desk switched between the van's two slots answers under the
+ * van's other key: the draft and its base follow it there, by its saved id, so that it is compared
+ * with itself and no row of the van takes another's id. So does a row of the standing crew an unsaved
+ * day showed (it has no id): the answer's row that differs from it by its shift alone. A row already
+ * under that key — one the other desk deleted, or one of this screen's — steps aside under a key of
+ * its own (`fresh`); one that already stands where the answer has it stays: the draft after this
+ * desk's own save is the answer, over a base from before it.
+ */
+const followMoved = (
+  draft: readonly AtmPlanRow[],
+  base: readonly AtmPlanRow[],
+  next: readonly AtmPlanRow[],
+  fresh: (key: string) => string,
+): { draft: readonly AtmPlanRow[]; base: readonly AtmPlanRow[] } => {
+  const now = new Map(next.map((row) => [row.crewId, row]));
+  const answered = new Set(next.map((row) => row.key));
+  const switched = (was: AtmPlanRow): AtmPlanRow | undefined =>
+    answered.has(was.key) || atmIsBlank(was)
+      ? undefined
+      : next.find((row) => atmSameRow({ ...was, crewId: row.crewId, shift: row.shift }, row));
+  const moved = new Map<string, { id: string | null; key: string }>();
+  for (const was of base) {
+    if (was.vehicleId === null) continue;
+    const answer = was.crewId === null ? switched(was) : now.get(was.crewId);
+    if (answer?.vehicleId === was.vehicleId && answer.key !== was.key) {
+      moved.set(was.key, { id: was.crewId, key: answer.key });
+    }
+  }
+  if (moved.size === 0) return { draft, base };
+  const aside = new Map([...moved.values()].map(({ key }): [string, string] => [key, fresh(key)]));
+  const follow = (row: AtmPlanRow): AtmPlanRow => {
+    if (row.crewId !== null && now.get(row.crewId)?.key === row.key) return row;
+    const to = moved.get(row.key);
+    const key = to !== undefined && to.id === row.crewId ? to.key : aside.get(row.key);
+    return key === undefined ? row : { ...row, key };
+  };
+  return { draft: draft.map(follow), base: base.map(follow) };
+};
+
+/**
  * A NEW answer under an unsaved draft (another desk's save, a reconnect, a refusal's re-read) — CIT's
  * `rebaseDraft` rule with `atmSameRow`: an untouched row takes the answer, a touched one keeps the
  * planner's version with its facts refreshed, a row new on the server is added, the planner's own rows
- * the server does not have stay at the end. Untouched everywhere → the answer itself.
+ * the server does not have stay — a van's beside its other row, the rest at the end. Untouched
+ * everywhere → the answer itself.
+ *
+ * A van's row may take either of the van's slots (2026-12-23), so a key alone does not say that two
+ * rows are one: a row ANOTHER desk made (`theirs`) where this screen's base had a blank row or
+ * another is never written over by a row of this screen's in the van's other slot, nor left out —
+ * the save sends the whole day, and would delete it unseen. Both are drawn, and two rows of one
+ * shift are said before the save (`VAN_SHIFT_TAKEN`). And a listed van always keeps a row.
  */
 export const rebaseAtmDraft = (
   draft: readonly AtmPlanRow[],
   base: readonly AtmPlanRow[],
   next: readonly AtmPlanRow[],
 ): readonly AtmPlanRow[] => {
-  const before = new Map(base.map((row) => [row.key, row]));
-  const mine = new Map(draft.map((row) => [row.key, row]));
-  const touched = (row: AtmPlanRow): boolean => {
-    const was = before.get(row.key);
-    return was === undefined || !atmSameRow(row, was);
+  const touchedIn =
+    (before: ReadonlyMap<string, AtmPlanRow>) =>
+    (row: AtmPlanRow): boolean => {
+      const was = before.get(row.key);
+      return was === undefined || !atmSameRow(row, was);
+    };
+  const drafted = new Set(draft.map((row) => row.key));
+  if (
+    !draft.some(touchedIn(new Map(base.map((row) => [row.key, row])))) &&
+    base.every((row) => drafted.has(row.key))
+  ) {
+    return next;
+  }
+  const keys = new Set([...draft, ...base, ...next].map((row) => row.key));
+  const fresh = (key: string): string => {
+    let own = `own:${key}`;
+    while (keys.has(own)) own = `own:${own}`;
+    keys.add(own);
+    return own;
   };
-  if (!draft.some(touched) && base.every((row) => mine.has(row.key))) return next;
+  const followed = followMoved(draft, base, next, fresh);
+  const before = new Map(followed.base.map((row) => [row.key, row]));
+  const mine = new Map(followed.draft.map((row) => [row.key, row]));
+  const touched = touchedIn(before);
+
   const out: AtmPlanRow[] = [];
+  const own: AtmPlanRow[] = [];
+  /** A listed van's row this screen took off: it stands for the van if nothing else does. */
+  const standIns = new Set<AtmPlanRow>();
   for (const row of next) {
     const local = mine.get(row.key);
+    const was = before.get(row.key);
+    const theirs =
+      row.crewId !== null &&
+      row.crewId !== local?.crewId &&
+      (was === undefined || (was.crewId === null ? atmIsBlank(was) : was.crewId !== row.crewId));
     if (local === undefined) {
-      if (!before.has(row.key)) out.push(row);
-      continue;
+      if (was === undefined || theirs) out.push(row);
+      else if (row.vehicleId !== null && row.onRoster) {
+        const standIn = emptied(row);
+        standIns.add(standIn);
+        out.push(standIn);
+      }
+    } else if (!touched(local)) {
+      out.push(row);
+    } else if (theirs && atmVanSlotOf(local.shift) !== atmVanSlotOf(row.shift)) {
+      out.push(row);
+      own.push({ ...local, key: fresh(local.key) });
+    } else {
+      out.push(refreshFacts(local, was, row));
     }
-    out.push(touched(local) ? refreshFacts(local, before.get(local.key), row) : row);
   }
   const answered = new Set(next.map((row) => row.key));
-  return [...out, ...draft.filter((row) => !answered.has(row.key) && touched(row))];
+  own.push(...followed.draft.filter((row) => !answered.has(row.key) && touched(row)));
+  const live = new Set(next.map((row) => row.crewId));
+  const listed = new Set(next.map((row) => row.vehicleId));
+  for (const row of own) {
+    // Its saved row gone while its van is still on the board — another desk took it off, or it is
+    // drawn above: a new row now. A van gone from the board keeps the id (`toAtmStandingPlan`).
+    const gone =
+      row.vehicleId !== null &&
+      row.crewId !== null &&
+      listed.has(row.vehicleId) &&
+      !(live.has(row.crewId) && !out.some((other) => other.crewId === row.crewId));
+    const kept = gone ? { ...row, crewId: null } : row;
+    const van = out.filter(
+      (other) => kept.vehicleId !== null && other.vehicleId === kept.vehicleId,
+    );
+    // Both desks did the same — loaded the standing crew, switched a shift: one row says it.
+    const already = van.some((other) =>
+      atmSameRow({ ...kept, crewId: other.crewId, pairToken: other.pairToken }, other),
+    );
+    if (kept.crewId === null && already) continue;
+    // Beside its van's other row, where the van stands: a main row above the evening row.
+    const above = isMainRow(kept) ? van.find((other) => other.shift === 'evening') : undefined;
+    const last = van.at(-1);
+    const at =
+      above !== undefined
+        ? out.indexOf(above)
+        : last !== undefined
+          ? out.indexOf(last) + 1
+          : out.length;
+    out.splice(at, 0, kept);
+  }
+  // A blank row says only that its van has none: one drawn beside the van's own main row goes.
+  return out.filter((row, at) => {
+    if (row.vehicleId === null || !row.onRoster || !atmIsBlank(row)) return true;
+    const others = out.filter((other) => other !== row && other.vehicleId === row.vehicleId);
+    if (standIns.has(row)) {
+      return others.every((other) => standIns.has(other) && out.indexOf(other) > at);
+    }
+    return !others.some((other) => isMainRow(other) && !atmIsBlank(other));
+  });
 };
 
 /** The rows «حفظ» sends, and the row each came from (`keys[i]` is `rows[i]`'s), for a refusal. */
@@ -1214,6 +1322,10 @@ export const atmPlanRefusal = (
       code === ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE
     ) {
       return named(`atm.crew.error.${code}`);
+    }
+    // docs/12-planning/atm-crew-lists.md §5.4 — `NOT_A_LINE`, or `NOT_ACTIVE`: a line stopped since.
+    if (code === ErrorCodes.ATM_CREW_DIRECTION_NOT_A_LINE) {
+      return named(`atm.crew.refusal.direction.${detail.code}`);
     }
   }
   return null;

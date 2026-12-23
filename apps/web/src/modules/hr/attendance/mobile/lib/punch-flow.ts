@@ -15,7 +15,8 @@
 // still carries the person's tap; anything awaited first — a request, even a storage read — can
 // spend it, and the prompt then fails as «not allowed». So the challenge is fetched BEFORE the tap
 // (the card holds fresh options and replaces them before they expire, `optionsExpired`), and the
-// prompt is the first thing the tap does. Everything else comes after it.
+// prompt is the first thing the tap does. Everything else comes after it — and no other challenge
+// is asked for until the punch has its answer (`shouldAskAhead`): a newer one replaces it.
 //
 // Nothing here runs at import; every call reads browser globals and runs from handlers only.
 import {
@@ -309,4 +310,41 @@ const OPTIONS_MARGIN_MS = 20_000;
 export const optionsExpired = (options: MobilePunchOptionsDto, now: Date): boolean => {
   const remaining = Date.parse(options.expiresAt) - now.getTime();
   return !(remaining > OPTIONS_MARGIN_MS);
+};
+
+/** After a failed ask ahead of the tap, wait this long before the next (the tap asks at once). */
+export const OPTIONS_RETRY_MS = 30_000;
+
+/**
+ * Whether the card should ask for a challenge ahead of the tap, now.
+ *
+ * NEVER WHILE THE CARD IS BUSY. The server keeps one challenge per session and kind, and the newer
+ * replaces the older. With the fingerprint prompt open, the answer on its way is to the challenge
+ * the tap took; asking for another then drops that one, and the finger the phone accepted is
+ * refused (`fingerprintFailed`). The card re-reads its clock every five seconds, so before this
+ * rule any prompt still open at the next reading was refused (December 2026).
+ */
+export const shouldAskAhead = (input: {
+  /** A punch can be made, and the page is in front of the person. */
+  ready: boolean;
+  visible: boolean;
+  online: boolean;
+  /** Preparing, or the fingerprint prompt open. */
+  busy: boolean;
+  /** An ask is already on its way. */
+  asking: boolean;
+  kind: MobilePunchKind | null;
+  held: { kind: MobilePunchKind; options: MobilePunchOptionsDto } | null;
+  /** The server's time now: `expiresAt` is on its clock. */
+  onServer: Date;
+  sinceFailureMs: number;
+}): boolean => {
+  if (input.busy || input.asking) return false;
+  // Not while not online: the ask would fail, and its failure would hold the next one back.
+  if (!input.ready || !input.visible || !input.online || input.kind === null) return false;
+  const { held } = input;
+  if (held !== null && held.kind === input.kind && !optionsExpired(held.options, input.onServer)) {
+    return false;
+  }
+  return input.sinceFailureMs >= OPTIONS_RETRY_MS;
 };

@@ -33,6 +33,11 @@ import {
 import mongoose, { Types } from 'mongoose';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import {
+  resetNationalIdOcrProvider,
+  setNationalIdOcrProvider,
+  type NationalIdOcrProvider,
+} from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
+import {
   migrateFixedCrewIndex,
   translateCatalogEnglishNames,
 } from '../../src/modules/fleet/fleet.migration';
@@ -330,6 +335,13 @@ beforeAll(async () => {
   };
   branchAId = await mkBranch('90', 'فرع أ', 'Branch A');
   branchBId = await mkBranch('91', 'فرع ب', 'Branch B');
+  // The branch operator below writes cars and drivers in branch A, so A is the full-edit branch
+  // here: a branch user outside it may change no car (owner, 2026-12-22; fleet-home-branch-edit).
+  await settingsService.set(ctx, {
+    key: FleetSettingKeys.FullEditBranchName,
+    scope: 'organization',
+    value: 'فرع أ',
+  });
 
   // Direct registration verifies the department belongs to the branch and the title is active,
   // so the drivers this suite hires need REAL org rows, not fabricated ids.
@@ -8521,6 +8533,79 @@ describe('the vehicle license image', () => {
     expect((await request(app).get(`/api/v1/fleet/vehicles/${v.id}/license-image`)).status).toBe(
       401,
     );
+  });
+});
+
+describe('the vehicle license image fix (the wand)', () => {
+  // A made-up «cut»: bytes that begin like a JPEG. The reader is a stand-in, as in the HR card tests.
+  const CUT = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('made-up-cut')]);
+  type Fix = { outcome: string; notWhole: boolean; vehicle: FleetVehicleDto };
+  const reader = (
+    answer: Awaited<ReturnType<NonNullable<NationalIdOcrProvider['cutVehicleLicence']>>>,
+  ): NationalIdOcrProvider => ({
+    id: 'test-reader',
+    available: true,
+    extract: () => Promise.resolve({}),
+    cutVehicleLicence: () => Promise.resolve(answer),
+  });
+  const withPhoto = async (): Promise<FleetVehicleDto> => {
+    const v = data<FleetVehicleDto>(await createVehicle(adminToken));
+    return data<FleetVehicleDto>(
+      await request(app)
+        .post(`/api/v1/fleet/vehicles/${v.id}/license-image`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', PNG, 'license.png'),
+    );
+  };
+  const fix = (id: string) =>
+    request(app)
+      .post(`/api/v1/fleet/vehicles/${id}/license-image/fix`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+  afterAll(() => resetNationalIdOcrProvider());
+
+  it('files the cut licence as the photo’s next version, and serves it at once', async () => {
+    setNationalIdOcrProvider(reader({ status: 'found', image: CUT, turned: 90, notWhole: false }));
+    const v = await withPhoto();
+    const res = await fix(v.id);
+    expect(res.status).toBe(200);
+    const body = data<Fix>(res);
+    expect(body.outcome).toBe('fixed');
+    expect(body.vehicle.licenseImage?.mime).toBe('image/jpeg');
+    expect(body.vehicle.licenseImage?.fileId).not.toBe(v.licenseImage?.fileId);
+    const served = await request(app)
+      .get(`/api/v1/fleet/vehicles/${v.id}/license-image`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(served.headers['content-type']).toContain('image/jpeg');
+    expect(Buffer.from(served.body as Buffer).equals(CUT)).toBe(true);
+  });
+
+  it('says when part of the licence is outside the photo', async () => {
+    setNationalIdOcrProvider(reader({ status: 'found', image: CUT, turned: 0, notWhole: true }));
+    const v = await withPhoto();
+    expect(data<Fix>(await fix(v.id))).toMatchObject({ outcome: 'fixed', notWhole: true });
+  });
+
+  it.each(['notFound', 'unavailable'] as const)(
+    'changes nothing when the reader answers %s',
+    async (status) => {
+      setNationalIdOcrProvider(reader({ status }));
+      const v = await withPhoto();
+      const body = data<Fix>(await fix(v.id));
+      expect(body.outcome).toBe(status);
+      expect(body.vehicle.licenseImage?.fileId).toBe(v.licenseImage?.fileId);
+    },
+  );
+
+  it('is unavailable when no reader is wired at all', async () => {
+    resetNationalIdOcrProvider();
+    const v = await withPhoto();
+    expect(data<Fix>(await fix(v.id)).outcome).toBe('unavailable');
+  });
+
+  it('refuses a vehicle with no licence photo', async () => {
+    const v = data<FleetVehicleDto>(await createVehicle(adminToken));
+    expect((await fix(v.id)).status).toBe(409);
   });
 });
 

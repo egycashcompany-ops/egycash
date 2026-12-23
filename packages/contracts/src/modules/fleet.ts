@@ -382,6 +382,19 @@ export interface FleetLicenseImageDto {
   uploadedAt: string;
 }
 export type FleetVehicleLicenseImageDto = FleetLicenseImageDto;
+
+/**
+ * What the licence photo's fix did (the wand in its preview, `POST …/license-image/fix`): the
+ * reader found the licence by its QR code and the cut, upright, is now the photo (`fixed`; the one
+ * before it stays as an earlier version); or it could not find the licence (`notFound`); or the
+ * reader is not reachable (`unavailable`). Only `fixed` changes anything.
+ */
+export interface FleetVehicleLicenseFixDto {
+  outcome: 'fixed' | 'notFound' | 'unavailable';
+  /** Part of the licence lies outside the photo: the cut cannot show it. */
+  notWhole: boolean;
+  vehicle: FleetVehicleDto;
+}
 export type FleetDriverLicenseImageDto = FleetLicenseImageDto;
 
 export interface FleetVehicleDto {
@@ -3180,6 +3193,13 @@ export const FleetSettingKeys = {
    */
   DefaultBranchName: 'fleet.vehicle.defaultBranchName',
   /**
+   * The branch whose users edit «السيارات» and «السائقين» in full, BY NAME («المهندسين»), resolved
+   * against live branch data on every request. A user whose grant reaches it, or the whole company,
+   * edits in full; any other branch user edits no car, and on a driver only the licence date and
+   * picture (owner, 2026-12-22). A name that matches no active branch exempts nobody.
+   */
+  FullEditBranchName: 'fleet.edit.fullEditBranchName',
+  /**
    * THE SIGNATURE BLOCK every Fleet report is printed with — six lines, all admin-editable.
    *
    * A printed Fleet table is not a screenshot: it is a company document that goes up for signature
@@ -4715,9 +4735,10 @@ export type AddFleetFuelSheetCard = z.infer<typeof AddFleetFuelSheetCardSchema>;
 // NUMBER: the PIN, the photo and the expiry belong with the number. The repair, run once by the
 // owner after he reviewed the live dry run:
 //   · a cycle record keeps its name, car, balance and log, and RECEIVES the number of the card
-//     embossed with its name — with that card's PIN (as stored, never read), photo and expiry. Its
-//     balance does not change: the latest company statement, approved afterwards in «مطابقة
-//     أرصدة الكروت», gives each card the company's figure for its own physical card;
+//     embossed with its name — with that card's PIN (sealed for the card it is on, so opened in
+//     memory and sealed again for this one; never returned), photo and expiry. Its balance does not
+//     change: the latest company statement, approved afterwards in «مطابقة أرصدة الكروت», gives each
+//     card the company's figure for its own physical card;
 //   · the pair keeps number, car, photo, expiry and PIN, swaps the names, and moves each balance by
 //     the go-live opening's difference (530 −11,872.62 · 283 +11,872.62).
 // A unit (one cycle, or the pair) is fixed whole or not at all; a record whose car, number or name

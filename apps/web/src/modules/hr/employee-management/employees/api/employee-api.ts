@@ -18,6 +18,7 @@ import {
   type EmployeeActionType,
   type AdminResetPasswordResultDto,
   type EmployeeDto,
+  type EmployeesExportDto,
   type EmployeeLoginProvisionDto,
   type EmployeeLoginDto,
   type EmployeeTimelineItemDto,
@@ -49,6 +50,10 @@ export type EmployeeListParams = QueryParams;
 
 export const listEmployees = (params: EmployeeListParams): Promise<Paginated<EmployeeDto>> =>
   getPage<EmployeeDto>(`/hr/employees${buildQuery(params)}`);
+
+/** Everybody the list's filters match, for its Excel file — unpaged, the national IDs whole. */
+export const exportEmployees = (params: EmployeeListParams): Promise<EmployeesExportDto> =>
+  get<EmployeesExportDto>(`/hr/employees/export${buildQuery(params)}`);
 
 export const getEmployee = (id: string): Promise<EmployeeDto> => get<EmployeeDto>(`/hr/employees/${id}`);
 

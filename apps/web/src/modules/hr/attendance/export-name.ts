@@ -8,7 +8,8 @@ import type { Locale, OrgUnitOptionDto } from '@ecms/contracts';
 /**
  * WHAT THE SAVED FILE IS CALLED — the owner's rule: `attendance-2026-11-18.csv`, a range as
  * `attendance-2026-11-01_2026-11-18.csv`, and a name appended to say WHICH slice of the company it
- * is: the branch when exactly one branch is filtered, or the employee's code on their own page.
+ * is: the branch when the file holds exactly one — by the page's filter or the command bar's
+ * branch — or the employee's code on their own page.
  *
  * It is built on the CLIENT because the client is what knows which branch the reader picked and in
  * which language they are reading; the server's `Content-Disposition` names the dates alone as a
@@ -31,7 +32,22 @@ export const exportFileName = (from: string, to: string, label?: string | undefi
   return `attendance-${span}${suffix}.csv`;
 };
 
-/** The branch's name when exactly one is filtered — what the file is named after. */
+/**
+ * The branches the daily file holds: the page's filter, or the branch the server says it narrowed
+ * the file to. That is the command bar's choice only where this reader's export reaches it, which
+ * the server alone knows. A filter that leaves the narrowed branch out stays the name: it is what
+ * the reader asked for, and the file is empty.
+ */
+export const exportedBranches = (
+  filtered: readonly string[],
+  /** `X-Active-Branch` on the export's answer; `null` when the server narrowed it to no branch. */
+  narrowedTo: string | null,
+): readonly string[] =>
+  narrowedTo === null || (filtered.length > 0 && !filtered.includes(narrowedTo))
+    ? filtered
+    : [narrowedTo];
+
+/** The branch's name when the file holds exactly one — what it is named after. */
 export const soleBranchName = (
   branchIds: readonly string[],
   branches: readonly OrgUnitOptionDto[] | undefined,

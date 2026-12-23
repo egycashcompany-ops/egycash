@@ -10,8 +10,6 @@
 //   • THE DEPARTMENT FILTER offers each company department once (P2 plan §9.4), every branch copy
 //     behind it, folded by the contracts' `orgUnitGroupKeys` over every copy, retired ones too —
 //     System Administration's `user-list-filters.ts` way, rebuilt here (no module imports another).
-//   • A DIALOG REFUSED WHILE OPEN closes once the re-read record no longer lists its act enabled
-//     (`actGoneAfterRefusal`): the same list, read again, decides it.
 //   • A DAY ('YYYY-MM-DD') is read at local midnight, IT's `formatYmd` way, rebuilt here.
 //   • THE REGISTER'S FIGURES (P2.W2) fold the summary's department copies into company departments
 //     the way the filter does, so a figure and the filter's choice name the same department; a
@@ -27,6 +25,7 @@ import {
   type AdministrationPurchaseRequestStatus,
   type AdministrationPurchaseRequestSummaryDto,
   type ApprovalOutcome,
+  type DirectoryProfileDto,
   type Locale,
   type LocalizedString,
   type OrgUnitOptionDto,
@@ -66,6 +65,15 @@ export const ROUND_OUTCOME_TONE: Readonly<Record<Exclude<ApprovalOutcome, 'pendi
  */
 export const formatYmd = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00`, locale);
+
+/**
+ * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
+ * decider; null — a fact's dash — for an account gone or a name not yet read.
+ */
+export const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
+  profile === null || profile === undefined
+    ? null
+    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /**
  * The word a request without a number goes by: «مسودة» / "Draft" while it is one (P2 plan §9.5),
@@ -154,18 +162,6 @@ export const actOf = (
   key: string,
 ): AdministrationAvailableActionDto | undefined =>
   request.availableActions.find((act) => act.key === key);
-
-/**
- * Whether an act's dialog, refused while open, has nothing left to send: the record as its re-read
- * now shows it no longer lists the act enabled, so its confirm would only be refused again. The
- * server's list decides, as for every button (P2 plan §4.4).
- */
-export const actGoneAfterRefusal = (
-  open: boolean,
-  failure: unknown,
-  request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions'>,
-  key: AdministrationPurchaseRequestAction,
-): boolean => open && failure !== null && actOf(request, key)?.enabled !== true;
 
 // ── The department filter ───────────────────────────────────────────────────
 

@@ -835,7 +835,8 @@ contract type and so its own shape version: `platform.myApplications` (row 2), `
 `hr.myAttendancePeriod`, `hr.myAttendanceSummary`, `hr.myRegularizations`, `hr.myLeaveBalances` and
 `hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1 — 2 since «الأرقام» (8 December
 2026), when `MeDto` gained `digits`: a copy saved before then reads `afterUpdate` until one online
-open writes `me` again.
+open writes `me` again. `hr.myAttendancePeriod` is at 2 since 23 December 2026, when a scan gained
+`place`, the person's own position at their own phone punch.
 
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache
@@ -2319,8 +2320,8 @@ path is given; §7 says which slice adds each.
   - the partial index ignores existing rows.
 
 **Web test infrastructure.** The web suite runs in node with no DOM
-(`apps/web/vitest.config.ts:1-16`). Node 22 gives WebCrypto and `BroadcastChannel`, but not
-IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
+(`apps/web/vitest.config.ts:1-16`). Node 24 gives WebCrypto, `BroadcastChannel` and
+`navigator.locks`, but not IndexedDB, `localStorage` or `navigator.credentials`. So:
 - IndexedDB comes from `fake-indexeddb` `^6.2.8`, a dev dependency of `apps/web` added with the
   root `package-lock.json` (S3a.1), for the specs of `idb.ts`, `device-key.ts`, `copy-store.ts`,
   `persist.ts` and `wipe.ts`. Each of those specs starts with `import 'fake-indexeddb/auto'`; no
@@ -2330,7 +2331,8 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `credentials.get`, `matchMedia`), and their specs pass the in-memory fakes of
   `platform/offline/test-fakes.ts`, which only specs import;
 - `apps/web/src/shared/lib/api-client.spec.ts` stubs `navigator.locks` with `vi.stubGlobal`, as it
-  stubs `fetch`.
+  stubs `fetch`. The path without Web Locks needs a `navigator` stubbed without them: Node 24 has
+  real ones (Node 22 had none).
 
 **Web specs** (all new unless marked existing):
 - `apps/web/src/shared/lib/idb.spec.ts`: `inTransaction` settles when the transaction completes;

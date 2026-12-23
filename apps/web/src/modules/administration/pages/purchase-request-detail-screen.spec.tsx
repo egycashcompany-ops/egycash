@@ -6,12 +6,21 @@
 // else in the header; a withdrawal hidden beside an enabled cancel; a returned draft's notice; the
 // facts and the outcome stamps, who decided read from the trail; the lines with their cuts; the
 // earlier rounds, a rung named by its caption or its position; the shared loading and error
-// panels; and each dialog — its title, its sentence, its required reason where the act needs one,
-// its own confirm word, a refusal in the reader's words, and a 204 said, never read.
+// panels; a record, with the dialog open on it, that outlives a re-read which failed, says so with a
+// retry, and goes once one is refused; and each dialog — its title, its sentence, its required reason
+// where the act needs one, its own confirm word, and a refusal in the reader's words.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page. For the record that outlives a
+// failed re-read, React's `useState` is replaced by one that opens a dialog (`state.open`), and the
+// buttons, the dialogs and the files' card are watched, as the RFQ record's spec does.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as FilesModule from '../components/PurchaseRequestAttachments';
+import type * as DialogsModule from '../components/PurchaseRequestActionDialogs';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -19,7 +28,9 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate } from '../../../shared/lib/format';
 import { directoryKey } from '../../../platform/directory';
 import { purchaseRequestKey } from '../api/administration-keys';
-import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import * as requestsApi from '../api/purchase-requests-api';
+import { requestRefusalAlert, requestRefusalSentences } from '../lib/refusals';
+import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import {
   act,
   pendingTrail,
@@ -28,6 +39,7 @@ import {
   requestLine,
 } from '../purchase-request-fixtures';
 import {
+  PurchaseRequestAttachments,
   fileRefusal,
   fileWriteGoneAfterRefusal,
   isolatedLabel,
@@ -38,9 +50,9 @@ import {
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
+  RefusalSentences,
   ReturnPurchaseRequestDialog,
   SubmitPurchaseRequestDialog,
-  actOutcome,
 } from '../components/PurchaseRequestActionDialogs';
 import { closingFocus, openingFocus } from '../components/AdministrationDialogFrame';
 import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
@@ -50,12 +62,65 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
+const state = vi.hoisted(() => ({
+  /** Which act's dialog the page holds open. */
+  open: null as string | null,
+  /** The page's own `useState(null)` is the first of a drawing. */
+  asked: true,
+  /** The buttons as the last drawing drew them. */
+  buttons: [] as Record<string, unknown>[],
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (initial !== null || state.asked) return actual.useState(initial);
+      state.asked = true;
+      return actual.useState(state.open);
+    },
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      state.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../components/PurchaseRequestActionDialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogsModule>();
+  return {
+    ...actual,
+    SubmitPurchaseRequestDialog: vi.fn(actual.SubmitPurchaseRequestDialog),
+    DecidePurchaseRequestDialog: vi.fn(actual.DecidePurchaseRequestDialog),
+    ReturnPurchaseRequestDialog: vi.fn(actual.ReturnPurchaseRequestDialog),
+    CancelPurchaseRequestDialog: vi.fn(actual.CancelPurchaseRequestDialog),
+  };
+});
+vi.mock('../components/PurchaseRequestAttachments', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilesModule>();
+  return {
+    ...actual,
+    PurchaseRequestAttachments: vi.fn(actual.PurchaseRequestAttachments),
+  };
+});
+vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof requestsApi>()),
+  getPurchaseRequest: vi.fn(),
+}));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
+const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
 const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
 const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
+// The dialog that shows a file, one for the module's files since P3.W2.
+const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
@@ -70,15 +135,21 @@ const render = (
   keys: string[] = [VIEW],
   failing = false,
   more: readonly (readonly [readonly unknown[], unknown])[] = [],
-): string =>
-  renderScreen({
+  /** What the last read met: over the request held, a re-read that came to nothing. */
+  failure?: Error,
+): string => {
+  state.asked = false;
+  state.buttons = [];
+  return renderScreen({
     element: <PurchaseRequestDetailPage />,
     route: '/administration/purchase-requests/:id',
     path: '/administration/purchase-requests/pr-1',
     keys,
     seed: request === null ? [...more] : [[purchaseRequestKey('pr-1'), request], ...more],
     failing: failing ? [purchaseRequestKey('pr-1')] : [],
+    ...(failure === undefined ? {} : { failure }),
   });
+};
 
 /** A person as the platform's directory answers for them, cached as the record's read finds it. */
 const profileOf = (userId: string, name: { ar: string; en: string } | null) =>
@@ -189,7 +260,10 @@ describe('the request’s record', () => {
   it('shows the facts: the requester in their own direction, the code left to right, a day as itself', () => {
     const html = render();
     expect(fact(html, ar(`${P}.fields.requester`))).toContain('<span dir="auto">سمير عادل</span>');
-    expect(fact(html, ar(`${P}.fields.employeeCode`))).toContain('dir="ltr"');
+    // The code reads left to right, isolated: its cell keeps the page's side.
+    expect(fact(html, ar(`${P}.fields.employeeCode`))).toMatch(
+      /^<dd class="[^"]*font-mono"><span dir="ltr">[^<]+<\/span><\/dd>$/u,
+    );
     expect(text(fact(html, ar(`${P}.fields.jobTitle`)))).toBe('أخصائي شئون إدارية');
     expect(text(fact(html, ar(`${P}.fields.branch`)))).toBe('فرع القاهرة');
     expect(text(fact(html, ar(`${P}.fields.neededBy`)))).toContain('10');
@@ -293,7 +367,8 @@ describe('what the record says of where the request stands', () => {
     );
     const notice = html.slice(html.indexOf('data-request-returned'));
     expect(notice).toContain(ar(`${P}.returnedNotice`));
-    expect(notice).toContain('خفّضوا الكمية');
+    // In its own direction, on a line that keeps the page's side.
+    expect(notice).toMatch(/<p class="mt-0\.5"><span dir="auto">خفّضوا الكمية<\/span><\/p>/u);
     expect(text(fact(html, ar(`${P}.fields.returnReason`)))).toBe('خفّضوا الكمية');
   });
 
@@ -546,7 +621,7 @@ describe('what the record says of where the request stands', () => {
         'u',
       ),
     );
-    expect(rounds).toContain('موافق مع التخفيض');
+    expect(rounds).toMatch(/<p class="[^"]*"><span dir="auto">موافق مع التخفيض<\/span><\/p>/u);
     // No rounds, no card.
     expect(render()).not.toContain(ar(`${P}.sections.rounds`));
   });
@@ -559,6 +634,82 @@ describe('what the record says of where the request stands', () => {
   });
 });
 
+describe('a re-read of the record that fails', () => {
+  const PENDING = purchaseRequestDetail({
+    availableActions: [act('decide', APPROVE), act('return', APPROVE), act('cancel', CANCEL)],
+  });
+  const failed = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const WATCHED = [
+    vi.mocked(SubmitPurchaseRequestDialog),
+    vi.mocked(DecidePurchaseRequestDialog),
+    vi.mocked(ReturnPurchaseRequestDialog),
+    vi.mocked(CancelPurchaseRequestDialog),
+    vi.mocked(PurchaseRequestAttachments),
+  ] as const;
+  /** Whether each dialog, and the files' card, was told the last read came to nothing. */
+  const told = (): boolean[] => WATCHED.map((one) => one.mock.lastCall?.[0].unread === true);
+  afterEach(() => {
+    state.open = null;
+  });
+
+  it('leaves it, and the dialog open on it', () => {
+    for (const failure of [new TypeError('Failed to fetch'), failed]) {
+      state.open = 'return';
+      const html = render(PENDING, [VIEW, APPROVE], true, [], failure);
+      expect(html).toMatch(/<h1[^>]*>PR-2026-000014<\/h1>/u);
+      expect(html).toContain(ar(`${P}.dialogs.return.title`));
+      expect(html).toContain('<textarea');
+      // Not the shared error panel, which would take the record's place.
+      expect(html).not.toContain(ar('common.error.title'));
+    }
+  });
+
+  it('is said above it, with a retry that reads it', async () => {
+    const reread = vi.mocked(requestsApi.getPurchaseRequest).mockReset().mockResolvedValue(PENDING);
+    const line = `<p class="min-w-0 sm:flex-1">${ar(`${P}.unread`)}</p>`;
+    const html = render(PENDING, [VIEW, APPROVE], true, [], failed);
+    expect(html).toMatch(/<div role="alert" data-request-unread=""/u);
+    expect(html.indexOf(line)).toBeGreaterThan(-1);
+    expect(html.indexOf(line)).toBeLessThan(html.indexOf(`>${ar(`${P}.sections.request`)}</h3>`));
+    // Each dialog is told, so a moved version is not said to be on the page.
+    expect(told()).toEqual([true, true, true, true, true]);
+    const retry = state.buttons.find((props) => props.children === ar('common.retry'));
+    (retry?.onClick as (() => void) | undefined)?.();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('pr-1'));
+    expect(SOURCE).toContain('loading={isFetching} onClick={() => void refetch()}');
+
+    // One read, and nothing said.
+    const read = render(PENDING, [VIEW, APPROVE]);
+    expect(read).not.toContain('data-request-unread');
+    expect(read).not.toContain(ar('common.retry'));
+    expect(told()).toEqual([false, false, false, false, false]);
+    // Nor before a read still out has answered, which no drawing here holds.
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
+  });
+
+  it('takes it away once it is refused: it is out of the reader’s reach', () => {
+    for (const status of [403, 404]) {
+      const html = render(PENDING, [VIEW], true, [], new ApiError('REFUSED', 'x', status));
+      expect(html, String(status)).toContain(ar('common.retry'));
+      expect(html, String(status)).not.toContain('<h1');
+    }
+  });
+
+  it('not found while the top bar holds one branch says that it may be another branch’s, and how to look', () => {
+    const said = ar('administration.refusals.otherBranch');
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    const elsewhere = withBranchChosen(() => render(PENDING, [VIEW], true, [], missing));
+    // Beside the panel's own words, not in their place, and never that it is there.
+    expect(elsewhere).toContain(`${errorMessage(missing, 'ar')} ${said}`);
+    expect(elsewhere).toContain(ar('common.retry'));
+    expect(render(PENDING, [VIEW], true, [], missing)).not.toContain(said);
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    const refused = withBranchChosen(() => render(PENDING, [VIEW], true, [], forbidden));
+    expect(refused).toContain(errorMessage(forbidden, 'ar'));
+    expect(refused).not.toContain(said);
+  });
+});
+
 // ── The dialogs ─────────────────────────────────────────────────────────────
 
 const dialog = (node: JSX.Element, keys: string[] = [VIEW]): string =>
@@ -566,10 +717,14 @@ const dialog = (node: JSX.Element, keys: string[] = [VIEW]): string =>
 
 const LIVE = purchaseRequestDetail();
 const close = (): undefined => undefined;
+/** A record whose last read answered, and none is out. */
+const READ = { unread: false, rereading: false } as const;
 
 describe('the act dialogs', () => {
   it('submit: names the line count, says what happens next, and confirms with its own word', () => {
-    const html = dialog(<SubmitPurchaseRequestDialog open onClose={close} request={DRAFT} />);
+    const html = dialog(
+      <SubmitPurchaseRequestDialog open onClose={close} request={DRAFT} {...READ} />,
+    );
     expect(html).toContain(ar(`${P}.dialogs.submit.title`));
     expect(html).toContain(translate('ar', `${P}.dialogs.submit.body`, { count: '2' }));
     expect(html).toContain(`>${ar(`${P}.dialogs.submit.confirm`)}</button>`);
@@ -577,9 +732,10 @@ describe('the act dialogs', () => {
   });
 
   it('decide: approve or reject, nothing chosen at open, a comment box, the decision’s own confirm', () => {
-    const html = dialog(<DecidePurchaseRequestDialog open onClose={close} request={LIVE} />, [
-      APPROVE,
-    ]);
+    const html = dialog(
+      <DecidePurchaseRequestDialog open onClose={close} request={LIVE} {...READ} />,
+      [APPROVE],
+    );
     expect(html).toContain(ar(`${P}.dialogs.decide.title`));
     expect(html).toMatch(/role="radiogroup"/u);
     expect(html.match(/role="radio" aria-checked="false"/gu)).toHaveLength(2);
@@ -603,9 +759,10 @@ describe('the act dialogs', () => {
   });
 
   it('return: says what a return does, asks a reason, confirms with its own word', () => {
-    const html = dialog(<ReturnPurchaseRequestDialog open onClose={close} request={LIVE} />, [
-      APPROVE,
-    ]);
+    const html = dialog(
+      <ReturnPurchaseRequestDialog open onClose={close} request={LIVE} {...READ} />,
+      [APPROVE],
+    );
     expect(html).toContain(ar(`${P}.dialogs.return.title`));
     expect(html).toContain(ar(`${P}.dialogs.return.body`));
     expect(html).toContain(ar(`${P}.fields.returnReason`));
@@ -619,7 +776,7 @@ describe('the act dialogs', () => {
 
   it('cancel and withdraw: one dialog, titled for its act, a reason where the act needs one', () => {
     const cancel = dialog(
-      <CancelPurchaseRequestDialog open onClose={close} request={LIVE} act="cancel" />,
+      <CancelPurchaseRequestDialog open onClose={close} request={LIVE} {...READ} act="cancel" />,
       [VIEW, CANCEL],
     );
     expect(cancel).toContain(ar(`${P}.dialogs.cancel.title`));
@@ -631,7 +788,7 @@ describe('the act dialogs', () => {
     expect(cancel).toMatch(/bg-red-600[^"]*"[^>]*data-administration-save=""/u);
 
     const withdraw = dialog(
-      <CancelPurchaseRequestDialog open onClose={close} request={DRAFT} act="withdraw" />,
+      <CancelPurchaseRequestDialog open onClose={close} request={DRAFT} {...READ} act="withdraw" />,
     );
     expect(withdraw).toContain(ar(`${P}.dialogs.withdraw.title`));
     expect(withdraw).toContain(`>${ar(`${P}.acts.withdraw`)}</button>`);
@@ -643,6 +800,7 @@ describe('the act dialogs', () => {
         open
         onClose={close}
         request={{ ...DRAFT, number: 'PR-2026-000014' }}
+        {...READ}
         act="withdraw"
       />,
     );
@@ -653,26 +811,29 @@ describe('the act dialogs', () => {
   it('closes each dialog once its act lands, after saying the outcome — never on a refusal alone', () => {
     // Each of the four presses: the outcome said, then the dialog closed, inside its `try`.
     expect(
-      DIALOGS.match(/toast\.success\([\s\S]{0,160}?\);\n\s+onClose\(\);\n\s+\} catch/gu),
+      DIALOGS.match(
+        /(?:toast\.success|sayRequestOutcome)\([\s\S]{0,160}?\);\n\s+onClose\(\);\n\s+\} catch/gu,
+      ),
     ).toHaveLength(4);
-    expect(DIALOGS.match(/\} catch \(error\) \{\n\s+setFailure\(error\);\n\s+\}/gu)).toHaveLength(
-      4,
-    );
+    expect(
+      DIALOGS.match(/\} catch \(error\) \{\n\s+setFailure\(\{ error, request \}\);\n\s+\}/gu),
+    ).toHaveLength(4);
   });
 
   it('closes a refused dialog once the re-read record no longer lists its act, saying why — no dead confirm', () => {
     // A race lost to a cancel or to the settling decision re-reads the record (the write hooks);
     // once it shows the act gone, the dialog closes with the sentence as its outcome, as a 204
     // closes with its own, rather than keeping a confirm that would only be refused again.
-    const hook = DIALOGS.slice(
-      DIALOGS.indexOf('const useClosedWhenActGone'),
-      DIALOGS.indexOf('}, [open, failure, request, key]);'),
+    // The hook is the RFQ dialogs' too since P3.W1 (`components/act-dialogs.ts`).
+    const hook = ACT_DIALOGS.slice(
+      ACT_DIALOGS.indexOf('const useClosedWhenActGone'),
+      ACT_DIALOGS.indexOf('}, [open, failure, record, key]);'),
     );
-    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, request, key)) return;');
+    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, record, key)) return;');
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
     expect(hook).toMatch(
-      /toast\.error\(t\(`\$\{P\}\.refusals\.movedTitle`\), t\(`\$\{P\}\.refusals\.moved`\)\);\n\s+onClose\(\);/u,
+      /toast\.error\(t\('administration\.purchaseRequests\.refusals\.movedTitle'\), moved\);\n\s+onClose\(\);/u,
     );
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
@@ -680,30 +841,21 @@ describe('the act dialogs', () => {
     // Watched by each of the four, for the act its button named.
     expect(
       DIALOGS.match(
-        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', onClose\);/gu,
+        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', t\(`\$\{P\}\.refusals\.moved`\), onClose\);/gu,
       ),
     ).toHaveLength(3);
-    expect(DIALOGS).toContain('useClosedWhenActGone(open, failure, request, act, onClose);');
+    expect(DIALOGS).toContain(
+      'useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);',
+    );
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
     // The frame's one disabled confirm stays the decision's «nothing left».
     expect(DIALOGS.match(/saveDisabled=/gu)).toHaveLength(1);
   });
 
-  it('says a 204 as the outcome and that the request is out of reach, reading nothing from it', () => {
-    const t = (key: string): string => translate('ar', key);
-    expect(actOutcome(t, `${P}.outcomes.decided`, undefined)).toBe(
-      `${ar(`${P}.outcomes.decided`)} ${ar(`${P}.outcomes.gone`)}`,
-    );
-    expect(actOutcome(t, `${P}.outcomes.decided`, LIVE)).toBe(ar(`${P}.outcomes.decided`));
-    expect(
-      DIALOGS.match(/actOutcome\(t, `\$\{P\}\.outcomes\.(decided|returned)`, answered\)/gu),
-    ).toHaveLength(2);
-  });
-
   it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
-    expect(DIALOGS).toContain('if (isStaleRefusal(failure)) return t(`${P}.refusals.stale`);');
-    expect(DIALOGS).toContain('return requestRefusalAlert(failure, locale, t, shown);');
+    // What is said of a moved version, and when, is the dialogs' own spec's
+    // (components/purchase-request-action-dialogs.spec).
     // The typing is cleared on opening only, never by a re-read underneath.
     expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
@@ -712,6 +864,45 @@ describe('the act dialogs', () => {
       "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
     expect(FRAME).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+  });
+
+  it('names the RFQ that holds a cancel by its number, whole, a link for a reader who may open it (P3.W1)', () => {
+    const cited = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'blocked', 422, [
+      { field: `rfqs.${'0'.repeat(23)}1`, code: 'cited', message: 'RFQ-2026-000004' },
+      { field: `rfqs.${'0'.repeat(23)}2`, code: 'cited', message: 'RFQ-2026-000009' },
+      { field: `rfqs.${'0'.repeat(23)}3`, code: 'cited', message: 'draft' },
+    ]);
+    const t = (key: string, params?: Record<string, string | number>): string =>
+      translate('ar', key, params);
+    const drawn = (keys: string[]): string =>
+      renderScreen({
+        element: <RefusalSentences sentences={requestRefusalSentences(cited, 'ar', t)} />,
+        route: '/',
+        path: '/',
+        keys,
+      });
+    const number = (n: string): string =>
+      `<span dir="ltr" class="whitespace-nowrap font-mono">${n}</span>`;
+    const linked = drawn([VIEW, 'administrationRfq.view']);
+    expect(linked).toContain(
+      `<a class="font-medium underline" href="/administration/rfqs/${'0'.repeat(23)}1" data-discover="true">${number('RFQ-2026-000004')}</a>`,
+    );
+    expect(linked).toContain(
+      `<a class="font-medium underline" href="/administration/rfqs/${'0'.repeat(23)}2" data-discover="true">${number('RFQ-2026-000009')}</a>`,
+    );
+    // The draft has no number, so nothing to open it by.
+    expect(linked.match(/<a /gu)).toHaveLength(2);
+    // Whoever cannot open an RFQ reads the same words and the same whole number.
+    const plain = drawn([VIEW]);
+    expect(plain).not.toContain('<a ');
+    expect(plain).toContain(number('RFQ-2026-000004'));
+    expect(text(linked)).toBe(requestRefusalAlert(cited, 'ar', t));
+    expect(text(plain)).toBe(text(linked));
+    // The cancel and the withdrawal are one dialog, and it draws the sentences in the frame's own
+    // alert — which still watches the text alone, so a re-render never scrolls the body.
+    expect(DIALOGS).toContain('errorContent={');
+    expect(FRAME).toContain('{errorContent ?? error}');
+    expect(FRAME).toContain('}, [error]);');
   });
 
   it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {
@@ -857,8 +1048,8 @@ describe('the request’s files', () => {
     // The dialogs stay mounted whatever the record says: a re-read alone (the branch signal of a
     // submission elsewhere) does not take an open dialog away.
     expect(FILES).not.toMatch(/\{mayChange && \(\s*<(AddFileDialog|RemoveFileDialog)/u);
-    expect(FILES).toContain(
-      '<AddFileDialog open={adding} onClose={() => setAdding(false)} request={request} />',
+    expect(FILES).toMatch(
+      /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+request=\{request\}/u,
     );
     expect(FILES).toMatch(
       /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(\) => setRemoving\(null\)\}/u,
@@ -918,8 +1109,15 @@ describe('the request’s files', () => {
     // module's frame, which moves it in and back itself (P2.W1).
     expect(
       FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
-    ).toHaveLength(2);
-    expect(FILES).toContain('useOpenerFocus(file !== null);');
+    ).toHaveLength(1);
+    expect(VIEWER).toContain(
+      '<Button variant="secondary" autoFocus={movesFocus} onClick={onClose}>',
+    );
+    expect(VIEWER).toContain('useOpenerFocus(movesFocus && file !== null);');
+    // Both are the viewer's unless its caller says otherwise, and the request's never does.
+    expect(VIEWER).toContain('movesFocus = true,');
+    expect(VIEWER).toContain('namesFile = true,');
+    expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
       /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
@@ -964,18 +1162,20 @@ describe('the request’s files', () => {
   it('words a refused file write as the record’s acts do, never as a page to reload', () => {
     const t = (key: string): string => `«${key}»`;
     // A moved version: the record has already re-read, so the next press carries the new one.
-    expect(fileRefusal(new ApiError(ErrorCodes.STALE_DOCUMENT, 'stale', 409), 'ar', t)).toBe(
-      `«${P}.refusals.stale»`,
-    );
+    const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'stale', 409);
+    expect(fileRefusal(stale, false, 'ar', t)).toBe(`«${P}.refusals.stale»`);
     // A request that moved on: it no longer allows this, and the page shows where it stands.
-    expect(
-      fileRefusal(new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'sent', 422), 'en', t),
-    ).toBe(`«${P}.refusals.moved»`);
+    const sent = new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'sent', 422);
+    expect(fileRefusal(sent, false, 'en', t)).toBe(`«${P}.refusals.moved»`);
+    // Neither is claimed of the page while the request could not be read again.
+    for (const refusal of [stale, sent]) {
+      expect(fileRefusal(refusal, true, 'ar', t)).toBe(`«${P}.refusals.staleUnread»`);
+    }
     // Anything else through the shared table, in the reader's language.
     const full = new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'full', 422);
-    expect(fileRefusal(full, 'ar', t)).toBe(errorMessage(full, 'ar'));
-    expect(FILES).toContain('error={failure === null ? null : fileRefusal(failure, locale, t)}');
-    expect(FILES).toContain('{fileRefusal(failure, locale, t)}');
+    for (const unread of [false, true]) {
+      expect(fileRefusal(full, unread, 'ar', t)).toBe(errorMessage(full, 'ar'));
+    }
     expect(FILES.match(/errorMessage\(/gu)).toHaveLength(1);
   });
 
@@ -1002,11 +1202,12 @@ describe('the request’s files', () => {
     ).toHaveLength(2);
     expect(FILES).not.toContain('description: file.label');
     expect(viewer).not.toContain('title={file?.label');
-    expect(viewer).toMatch(
+    expect(viewer).toContain('<ModuleFileViewer');
+    expect(VIEWER).toMatch(
       /<p className="mb-3 break-all text-xs [^"]*">\s*<span dir="ltr">\{file\.fileName\}<\/span>/u,
     );
-    expect(viewer).toContain('title={file.label}');
-    expect(viewer).toContain('alt={file.label}');
+    expect(VIEWER).toContain('title={file.label}');
+    expect(VIEWER).toContain('alt={file.label}');
   });
 
   it('says the list is full at twenty, in place of the attach', () => {

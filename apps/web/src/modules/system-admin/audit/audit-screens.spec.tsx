@@ -34,7 +34,7 @@ import { AUDIT_KEY, ACTIVITY_KEY } from './api/audit-api';
 import { AuditDetailPanel } from './components/AuditDetailPanel';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { ActivityLogPage } from './pages/ActivityLogPage';
-import { auditActionLabelKey } from './lib/audit-labels';
+import { auditActionLabelKey, auditFieldLabelKey } from './lib/audit-labels';
 import {
   AUDIT_PAGE_SIZE,
   actionFrom,
@@ -258,6 +258,27 @@ describe('D6 — ip and user agent are in the panel, never the table', () => {
     expect(markup).toContain('phone');
     expect(markup).toContain('0100');
     expect(markup).toContain('0111');
+  });
+
+  // A PIN's line carries no value, so its field says what it is in the reader's language; every other
+  // field keeps its key, an identifier.
+  it('names a fuel card’s PIN by its label in both languages, and leaves other fields as keys', () => {
+    const row = auditRow({
+      entityRef: { moduleId: 'fleet', entityType: 'fuelCard', entityId: 'c-1' },
+      changes: [
+        { field: 'expiresAt', old: null, new: '2027-05-31' },
+        { field: 'password', old: '[redacted]', new: '[redacted]' },
+      ],
+    });
+    for (const locale of ['ar', 'en'] as const) {
+      const markup = render(<AuditDetailPanel row={row} />, { locale });
+      expect(markup).toContain(`>${translate(locale, 'fleet.fuelCards.fields.password')}<`);
+      expect(markup).not.toContain('>password<');
+      expect(markup).toContain('>expiresAt<');
+      expect(markup).toContain('[redacted]');
+    }
+    // Another entity's field of that name is not this one.
+    expect(auditFieldLabelKey({ moduleId: 'hr', entityType: 'employee' }, 'password')).toBeNull();
   });
 
   // A login, a download or a denied permission is audited with no diff — that is normal, and the

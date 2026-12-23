@@ -32,6 +32,8 @@ export interface EmployeeQuickViewProps {
   today: string;
   locale: 'ar' | 'en';
   loading?: boolean;
+  /** Working times are in force (`useWorkingTimesInForce`). */
+  workingTimes: boolean;
   onOpenProfile: () => void;
   onClose: () => void;
 }
@@ -51,18 +53,25 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
   const { onClose } = p;
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      // A `Dialog` opened over this pop-up (a phone scan's map) answers its own Escape.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[data-dialog-root]') === null) onClose();
     };
     document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  // Once, not per `onClose`: run again under an open `Dialog`, it would save that dialog's lock.
+  useEffect(() => {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, []);
 
   const k = p.kpis;
+  // Working times off, two of the four figures would be a standing zero nobody measured.
+  const showLate = p.workingTimes || (k !== null && (k.lateDays > 0 || k.shortfallTotal > 0));
   const presence = k === null || k.daysExpected === 0 ? 0 : Math.round((k.daysPresent / k.daysExpected) * 100);
 
   return (
@@ -140,10 +149,14 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
           </div>
 
           {/* FIGURES — four, in words; absent / arrived-only only when there are any. */}
-          <div className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--att-line)] bg-[var(--att-sheet)] lg:grid-cols-4 [&>*]:border-[var(--att-line)] [&>*]:border-b [&>*]:border-e">
+          <div className={cn('mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--att-line)] bg-[var(--att-sheet)] [&>*]:border-[var(--att-line)] [&>*]:border-b [&>*]:border-e', showLate && 'lg:grid-cols-4')}>
             <Figure label={t('daysPresent')} value={k === null ? null : `${numeral(k.daysPresent)} ${t('of')} ${numeral(k.daysExpected)}`} note={k === null ? undefined : percentText(presence)} tone="ok" />
-            <Figure label={t('lateDays')} value={k === null ? null : numeral(k.lateDays)} note={k === null || k.lateMinutesTotal === 0 ? undefined : hm(k.lateMinutesTotal, p.locale)} tone="bad" />
-            <Figure label={t('shortfallCol')} value={k === null ? null : hm(k.shortfallTotal, p.locale)} tone="warn" />
+            {showLate && (
+              <>
+                <Figure label={t('lateDays')} value={k === null ? null : numeral(k.lateDays)} note={k === null || k.lateMinutesTotal === 0 ? undefined : hm(k.lateMinutesTotal, p.locale)} tone="bad" />
+                <Figure label={t('shortfallCol')} value={k === null ? null : hm(k.shortfallTotal, p.locale)} tone="warn" />
+              </>
+            )}
             <Figure label={t('hoursPerDay')} value={k === null ? null : hm(k.avgWorked, p.locale)} tone="ok" />
           </div>
           {k !== null && (k.absentDays > 0 || k.incompleteDays > 0) && (
@@ -162,7 +175,7 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
           )}
 
           <div className="mb-3 mt-6">
-            <DayLegend />
+            <DayLegend workingTimes={p.workingTimes} days={p.days} />
           </div>
           <DayTimelineList days={p.days} today={p.today} locale={p.locale} />
           {p.days.length === 0 && p.loading !== true && <p className={cn('py-12 text-center text-sm', INK3)}>{t('noDays')}</p>}

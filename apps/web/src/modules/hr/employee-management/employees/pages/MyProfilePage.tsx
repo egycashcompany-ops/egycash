@@ -36,6 +36,7 @@ import { useCan } from '../../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { Card, CardBody } from '../../../../../shared/ui/Card';
 import { EmptyState, ErrorState, Spinner } from '../../../../../shared/ui';
+import { formatDate } from '../../../../../shared/lib/format';
 import { EmployeeStatusBadge } from '../components/EmployeeStatusBadge';
 import { PersonalView } from '../components/PersonalView';
 import { EmploymentView } from '../components/EmploymentView';
@@ -125,6 +126,7 @@ export const MyProfilePage = (): JSX.Element => {
 const MyProfileOnline = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: employee, isLoading, isError, error, refetch } = useMyEmployeeProfile();
   // The person's own photo, read through `me` — no HR permission needed to see one's own face.
   const photo = useMyPhotoUrl();
@@ -176,7 +178,9 @@ const MyProfileOnline = (): JSX.Element => {
                 </div>
                 <div>
                   <dt className="text-xs text-slate-400">{t('employees.detail.hiredAt')}</dt>
-                  <dd className="mt-1 text-slate-700 dark:text-slate-200">{employee.hiredAt}</dd>
+                  <dd className="mt-1 text-slate-700 dark:text-slate-200">
+                    {formatDate(employee.hiredAt, locale)}
+                  </dd>
                 </div>
               </dl>
             </CardBody>

@@ -16,7 +16,7 @@ import { useAppSelector } from '../../../../store';
 import { EmployeePeriodView, type PeriodState } from '../components/EmployeePeriodView';
 import { DecisionsTable } from '../components/DecisionsTable';
 import { periodRange } from '../components/period';
-import { downloadAttendanceExport } from '../api/attendance-api';
+import { downloadEmployeeAttendance } from '../api/attendance-api';
 import {
   useAttendanceDecisions,
   useAttendanceEmployeePeriod,
@@ -107,7 +107,7 @@ export const EmployeeMonthPage = (): JSX.Element => {
     if (exporting) return;
     setExporting(true);
     setExportError(null);
-    downloadAttendanceExport(
+    downloadEmployeeAttendance(
       { from: period.from, to: period.to, employeeId: id },
       exportFileName(period.from, period.to, employee.data?.code),
     )

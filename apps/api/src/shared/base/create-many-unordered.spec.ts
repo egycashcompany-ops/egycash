@@ -68,7 +68,7 @@ const codesOf = (result: CreateManyResult<RowDoc>) =>
   result.inserted.map(({ index, doc }) => [index, doc.code]);
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('createManyUnordered — every row lands', () => {

@@ -26,19 +26,25 @@ export const FileUpload = ({
   accept,
   multiple = false,
   maxSizeMb,
+  initialFiles = [],
   onFiles,
   disabled = false,
 }: {
   accept?: string;
   multiple?: boolean;
   maxSizeMb?: number;
+  /**
+   * What the list starts with: the files a screen still holds when it draws the picker again (a
+   * dialog closed and reopened), or they would be sent with nothing on the screen naming them.
+   */
+  initialFiles?: readonly File[];
   onFiles: (files: File[]) => void;
   disabled?: boolean;
 }): JSX.Element => {
   const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>([...initialFiles]);
 
   const ingest = (list: FileList | null): void => {
     if (list === null) return;

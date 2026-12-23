@@ -29,6 +29,7 @@ import {
 import { recordKeys, type CopyHeader } from '../../../../platform/offline/copy-store';
 import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
+import { SETTINGS_KEY } from '../../../../platform/settings/settings-api';
 import { queryClient as appQueryClient } from '../../../../shared/lib/query-client';
 import { authSlice, signedIn } from '../../../../store/authSlice';
 import { localeSlice } from '../../../../store/localeSlice';
@@ -44,6 +45,7 @@ import {
   formFromDraft,
   formFromQueued,
   formInvalid,
+  filedForm,
   formOf,
   pendingSameDay,
   requestIdAfterEdit,
@@ -105,7 +107,11 @@ const pending = (status: AttendanceRegularizationDto['status']): AttendanceRegul
 
 const render = (
   node: JSX.Element,
-  { locale = 'ar', filed = [] }: { locale?: Locale; filed?: AttendanceRegularizationDto[] } = {},
+  {
+    locale = 'ar',
+    filed = [],
+    workingTimes = false,
+  }: { locale?: Locale; filed?: AttendanceRegularizationDto[]; workingTimes?: boolean } = {},
 ): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
@@ -119,6 +125,7 @@ const render = (
     items: filed,
     meta: { page: 1, pageSize: 25, totalItems: filed.length, totalPages: 1 },
   });
+  client.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled: workingTimes });
   return renderToStaticMarkup(
     <Provider store={store}>
       <QueryClientProvider client={client}>{node}</QueryClientProvider>
@@ -128,7 +135,7 @@ const render = (
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   onlineManager.setOnline(true);
 });
 
@@ -149,18 +156,25 @@ describe('the dialog', () => {
       const html = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
         locale,
         filed: [pending('pendingManager')],
+        workingTimes: true,
       });
       expect(html).toContain('data-same-day="true"');
       expect(html).toContain(translate(locale, 'platform.offline.queue.sameDay'));
     }
     const decided = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
       filed: [pending('approved')],
+      workingTimes: true,
     });
     expect(decided).not.toContain('data-same-day');
+    // While working times are off it opens on empty boxes: no day is chosen, so none is warned of.
+    const empty = render(<RegularizationDialog workDate={DAY} onClose={() => undefined} />, {
+      filed: [pending('pendingManager')],
+    });
+    expect(empty).not.toContain('data-same-day');
     // HR's direct edit is a decision about another person's day: it says nothing of the caller's.
     const direct = render(
       <RegularizationDialog workDate={DAY} employeeId="emp-2" onClose={() => undefined} />,
-      { filed: [pending('pendingHr')] },
+      { filed: [pending('pendingHr')], workingTimes: true },
     );
     expect(direct).not.toContain('data-same-day');
   });
@@ -208,7 +222,7 @@ describe('the dialog’s own hand-offs', () => {
     // The direct edit's done-when below runs `fileRegularization`; this pins that the dialog gives it
     // the employee it was opened for (omitted, the filing would be the caller's own, and queueable).
     expect(source()).toMatch(
-      /fileRegularization\(\s*\{ form, employeeId, online, status, userId \},\s*\{ queue: addQueuedItem, send: \(body\) => create\.mutateAsync\(body\) \},?\s*\)/,
+      /fileRegularization\(\s*\{ form: toFile, employeeId, online, status, userId \},\s*\{ queue: addQueuedItem, send: \(body\) => create\.mutateAsync\(body\) \},?\s*\)/,
     );
   });
 
@@ -426,13 +440,27 @@ describe('the request id', () => {
   const newId = () => NEW_ID;
 
   it('is made when the dialog opens', () => {
-    expect(formOf(DAY, newId)).toEqual({
+    expect(formOf(DAY, newId, true)).toEqual({
       workDate: DAY,
       inAt: `${DAY}T09:00`,
       outAt: `${DAY}T17:00`,
       reason: '',
       clientRequestId: NEW_ID,
     });
+  });
+
+  it('opens with no times to file by mistake while working times are off', () => {
+    const form = formOf(DAY, newId, false);
+    expect(form).toMatchObject({ workDate: DAY, inAt: '', outAt: '' });
+    expect(formInvalid({ ...form, reason: 'forgot to scan' })).toBe(true);
+  });
+
+  it('is filed for the day of the check-in typed, while working times are off', () => {
+    const typed = { ...formOf(DAY, newId, false), inAt: '2026-08-14T08:10' };
+    expect(filedForm(typed, false)).toEqual({ ...typed, workDate: '2026-08-14' });
+    // Nothing typed yet, or hours in force: the day the dialog was opened for.
+    expect(filedForm(formOf(DAY, newId, false), false).workDate).toBe(DAY);
+    expect(filedForm(typed, true)).toBe(typed);
   });
 
   it('is kept across a send whose answer was lost, and replaced once the server answered', () => {

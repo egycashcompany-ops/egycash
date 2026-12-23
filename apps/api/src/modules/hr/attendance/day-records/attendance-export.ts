@@ -29,13 +29,16 @@ import {
   type LocalizedString,
 } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
+import { ACTIVE_BRANCH_HEADER } from '../../../../platform/auth';
 import { NotFoundError } from '../../../../shared/errors';
-import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
+import { selectorBranches, type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, resolvePlacements } from '../../employee-management/employees';
+import { AttendanceDayModel } from './day-record.model';
 import { dayRecordService } from './day-record.service';
+import { workingTimesEnabled } from './expectations';
 import {
   csvRow,
   reportCells,
@@ -176,6 +179,19 @@ const employeeRowsFor = async (
   }));
 };
 
+/**
+ * Does the file carry the columns that measure a day against its hours? While working times are off
+ * only a day payroll has closed still has such a figure, and an empty «التأخير» column would read as
+ * «nobody was late». Asked once, before the header row.
+ */
+const measuresHours = async (from: Date, to: Date): Promise<boolean> =>
+  (await workingTimesEnabled()) ||
+  (await AttendanceDayModel.exists({
+    workDate: { $gte: from, $lte: to },
+    frozenAt: { $ne: null },
+    isDeleted: false,
+  })) !== null;
+
 export const streamAttendanceExport = async (
   res: Response,
   ctx: AuthContext,
@@ -194,6 +210,14 @@ export const streamAttendanceExport = async (
     from.getTime() === to.getTime() ? dateOnlyIso(from) : `${dateOnlyIso(from)}_${dateOnlyIso(to)}`;
   res.setHeader('Content-Disposition', `attachment; filename="attendance-${span}.csv"`);
   res.setHeader('Cache-Control', 'private, no-store');
+  // The branch chosen in the command bar, said back only when it is the one branch this scope
+  // covers: the client names the file after it. It cannot work this out itself, because a choice
+  // outside the reach of THIS key is ignored, and the client knows only the reach of all its keys.
+  const covered = selectorBranches(scope);
+  const chosen = ctx.activeBranchId ?? null;
+  if (chosen !== null && covered.length === 1 && covered[0] === chosen) {
+    res.setHeader(ACTIVE_BRANCH_HEADER, chosen);
+  }
 
   if (isHeadRequest(res)) {
     res.end();
@@ -201,18 +225,19 @@ export const streamAttendanceExport = async (
   }
 
   const write = drainingWriter(res);
+  const measured = await measuresHours(from, to);
   let rowCount = 0;
   let completed = false;
   let failure: unknown;
 
   try {
-    if (await write(UTF8_BOM + csvRow(reportHeaders(locale)))) {
+    if (await write(UTF8_BOM + csvRow(reportHeaders(locale, measured)))) {
       if (query.employeeId !== undefined) {
         // ONE EMPLOYEE, the whole period in one resolution: it is one person's days, so there is
         // no per-date loop to keep memory down and the period cap is the only bound needed.
         const rows = await employeeRowsFor(query.employeeId, query, scope);
         for (const row of rows) {
-          if (!(await write(csvRow(reportCells(row, locale))))) break;
+          if (!(await write(csvRow(reportCells(row, locale, measured))))) break;
           rowCount += 1;
         }
         completed = rowCount === rows.length;
@@ -223,7 +248,7 @@ export const streamAttendanceExport = async (
         for (const date of datesBetween(from, to)) {
           const rows = await sheetRowsFor(date, query, scope, query.sortBy);
           for (const row of rows) {
-            if (!(await write(csvRow(reportCells(row, locale))))) {
+            if (!(await write(csvRow(reportCells(row, locale, measured))))) {
               completed = false;
               break;
             }

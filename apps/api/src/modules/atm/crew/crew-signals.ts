@@ -1,7 +1,7 @@
 // The ATM crew board's branch signal (docs/12-planning/atm-crew-board.md §11.3, X-13, DA-20).
 //
 // Audit signals carry no branch, so a branch-scoped desk would never hear another desk's save. After
-// every plan save and role save the board sends one signal on a topic of its own WITH the branch,
+// every plan save and role save, and once a day goes out to its crew (§25), the board sends one signal on a topic of its own WITH the branch,
 // which reaches the branch's rooms too (realtime-publisher.ts) — the settlements' day signals'
 // precedent (settlements/shared/day-signals.ts). No audit row of its own. Written with its literal
 // `{ moduleId: 'atm', entityType: 'crewBoard' }` pair, so the registry spec's source scan finds the
@@ -16,10 +16,13 @@ import { atmCrewAssignmentRepository } from './crew-assignment.repository';
  */
 export const signalCrewBoard = async (branchId: string, date: string | null): Promise<void> => {
   try {
-    const dayId =
-      date === null ? null : await atmCrewAssignmentRepository.dayHeadId(branchId, date);
+    const head = date === null ? null : await atmCrewAssignmentRepository.dayHead(branchId, date);
     publishAuditedChange({
-      entityRef: { moduleId: 'atm', entityType: 'crewBoard', entityId: dayId ?? branchId },
+      entityRef: {
+        moduleId: 'atm',
+        entityType: 'crewBoard',
+        entityId: head === null ? branchId : String(head._id),
+      },
       action: 'update',
       at: new Date().toISOString(),
       branchId,

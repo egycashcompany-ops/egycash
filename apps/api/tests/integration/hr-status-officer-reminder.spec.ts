@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  HrAttendanceSettingKeys,
   SettingKeys,
   notificationTargetPath,
   platformPermissions,
@@ -518,8 +519,22 @@ describe('the morning count of the days waiting for each status officer', () => 
   });
 
   it('does not count today, though the page lists it', async () => {
-    // Zeta's one member joined today, and today is concluded unsettled: listed, and not counted.
-    expect(await listed(await tokenOf(zeta))).toEqual([`${iso(TODAY)} ${n1.code}`]);
+    // Zeta's one member joined today. While working times are off, as they ship, today is not over
+    // before midnight, so it is not listed at all.
+    const workingTimes = (value: boolean): Promise<unknown> =>
+      settingsService.set(settingsCtx(), {
+        key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+        scope: 'organization',
+        value,
+      });
+    expect(await listed(await tokenOf(zeta))).toEqual([]);
+    // With them in force, today is concluded unsettled once its hours end: listed, and not counted.
+    await workingTimes(true);
+    try {
+      expect(await listed(await tokenOf(zeta))).toEqual([`${iso(TODAY)} ${n1.code}`]);
+    } finally {
+      await workingTimes(false);
+    }
     const sent = await notices();
     expect(sent.some((notice) => String(notice.recipientUserId) === zeta.userId)).toBe(false);
   });

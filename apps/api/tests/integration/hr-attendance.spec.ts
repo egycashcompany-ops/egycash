@@ -77,14 +77,14 @@ const resolveMongoUri = async (): Promise<string> => {
   return replSet.getUri(dbName);
 };
 
-const mkUser = async (email: string): Promise<string> => {
+const mkUser = async (email: string, branchId: string | null = null): Promise<string> => {
   const { user } = await userService.create(
     {
       email,
       firstName: { ar: 'م', en: 'T' },
       lastName: { ar: 'م', en: 'T' },
       locale: 'en',
-      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+      organization: { branchId, departmentId: null, sectionId: null, jobTitleId: null },
     },
     null,
   );
@@ -239,6 +239,14 @@ beforeAll(async () => {
   // have turned forty assertions about the engine into assertions about one setting.
   await settingsService.set(ctx, {
     key: HrAttendanceSettingKeys.CountAbsence,
+    scope: 'organization',
+    value: true,
+  });
+  // WORKING TIMES ON, FOR THE SAME REASON: they ship switched off (the owner, 23 December), and
+  // this file measures days against shifts and patterns. The shipped state — a day is a check-in
+  // and a check-out — has its own suite, `hr-attendance-scans-only.spec.ts`.
+  await settingsService.set(ctx, {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
     scope: 'organization',
     value: true,
   });
@@ -2820,31 +2828,33 @@ describe('AT-6 — screens, self-service and export', () => {
     expect((unfiltered.body.data as AttendanceDayDto[]).some((r) => r.employeeId === emp.id)).toBe(true);
   });
 
+  const post = async (path: string, body: Record<string, unknown>): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/platform/${path}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(body);
+    expect(res.status).toBe(201);
+    return (res.body as { data: { id: string } }).data.id;
+  };
+  /** A new branch with a department and a section of its own. */
+  const place = async (n: string): Promise<{ branchId: string; departmentId: string; sectionId: string }> => {
+    const branchId = await post('branches', { code: `05${n}`, name: { ar: `فرع ${n}`, en: `B${n}` } });
+    const departmentId = await post('departments', {
+      code: `DEP-AT-M${n}`,
+      name: { ar: `إدارة ${n}`, en: `D${n}` },
+      branchId,
+    });
+    const sectionId = await post('sections', {
+      code: `SEC-AT-M${n}`,
+      name: { ar: `قسم ${n}`, en: `S${n}` },
+      departmentId,
+    });
+    return { branchId, departmentId, sectionId };
+  };
+
   // «هنخلي كل الفلترز multi»: the sheet's branch and section each take several, ORed — and the CSV
   // reads the same filters. One value, every link written before, still answers as it did.
   it('the sheet and its CSV take several branches and several sections at once', async () => {
-    const post = async (path: string, body: Record<string, unknown>): Promise<string> => {
-      const res = await request(app)
-        .post(`/api/v1/platform/${path}`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send(body);
-      expect(res.status).toBe(201);
-      return (res.body as { data: { id: string } }).data.id;
-    };
-    const place = async (n: string): Promise<{ branchId: string; departmentId: string; sectionId: string }> => {
-      const branchId = await post('branches', { code: `05${n}`, name: { ar: `فرع ${n}`, en: `B${n}` } });
-      const departmentId = await post('departments', {
-        code: `DEP-AT-M${n}`,
-        name: { ar: `إدارة ${n}`, en: `D${n}` },
-        branchId,
-      });
-      const sectionId = await post('sections', {
-        code: `SEC-AT-M${n}`,
-        name: { ar: `قسم ${n}`, en: `S${n}` },
-        departmentId,
-      });
-      return { branchId, departmentId, sectionId };
-    };
     const a = await place('1');
     const b = await place('2');
     const empA = await regEmployee(a);
@@ -2878,6 +2888,79 @@ describe('AT-6 — screens, self-service and export', () => {
     const one = await csv(`sectionId=${b.sectionId}`);
     expect(one).toContain(empB.code);
     expect(one).not.toContain(empA.code);
+  });
+
+  // The saved file is named after the branch chosen in the command bar only when this header says so.
+  it('the CSV says which branch it was narrowed to, and only when the export itself reaches it', async () => {
+    const a = await place('3');
+    const b = await place('4');
+    const c = await place('5');
+    const people = [
+      { site: 'a', ...(await regEmployee(a)) },
+      { site: 'b', ...(await regEmployee(b)) },
+      { site: 'c', ...(await regEmployee(c)) },
+    ];
+    /** Somebody at home in `home`, whose keys each reach what is listed for them alone. */
+    const reader = async (
+      who: string,
+      home: string | null,
+      grants: { keys: string[]; scope: 'organization' | 'branch'; branchIds?: string[] }[],
+    ): Promise<string> => {
+      const id = await mkUser(`export-${who}@ecms.local`, home);
+      for (const [i, { keys, ...grant }] of grants.entries()) {
+        const role = await rbacService.createRole(
+          { name: { en: `Export ${who} ${i}`, ar: `تصدير ${who} ${i}` }, permissionKeys: keys },
+          id,
+        );
+        await rbacService.assignRole({ userId: id, roleId: String(role._id), ...grant }, id);
+      }
+      return login(`export-${who}@ecms.local`);
+    };
+    const day = dateOnlyIso(recentWorkday());
+    /** The branch the answer names, and which of the three branches' people are in the file. */
+    const file = async (token: string, chosen: string | null) => {
+      const req = get(`hr/attendance/export?from=${day}&to=${day}`, token);
+      const res = await (chosen === null ? req : req.set('X-Active-Branch', chosen));
+      expect(res.status).toBe(200);
+      const said = res.headers['x-active-branch'] as string | undefined;
+      return { said, holds: people.filter((p) => res.text.includes(p.code)).map((p) => p.site) };
+    };
+
+    // The whole company, narrowed to any branch chosen.
+    expect(await file(adminToken, null)).toEqual({ said: undefined, holds: ['a', 'b', 'c'] });
+    expect(await file(adminToken, b.branchId)).toEqual({ said: b.branchId, holds: ['b'] });
+
+    const EXPORT = ['attendance.view', 'attendance.export'];
+    // «الحضور» at home in one branch, «الموظفين» in two: the switcher offers both.
+    const oneSite = await reader('one-site', a.branchId, [
+      { keys: EXPORT, scope: 'branch' },
+      { keys: ['employee.view'], scope: 'branch', branchIds: [b.branchId] },
+    ]);
+    const me = (await get('auth/me', oneSite)).body.data as { branchIds: string[] };
+    expect([...me.branchIds].sort()).toEqual([a.branchId, b.branchId].sort());
+    expect(await file(oneSite, b.branchId)).toEqual({ said: undefined, holds: ['a'] });
+    expect(await file(oneSite, a.branchId)).toEqual({ said: a.branchId, holds: ['a'] });
+
+    // «الحضور» in two branches, «الموظفين» in a third.
+    const twoSites = await reader('two-sites', null, [
+      { keys: EXPORT, scope: 'branch', branchIds: [b.branchId, c.branchId] },
+      { keys: ['employee.view'], scope: 'branch', branchIds: [a.branchId] },
+    ]);
+    expect(await file(twoSites, a.branchId)).toEqual({ said: undefined, holds: ['b', 'c'] });
+    expect(await file(twoSites, c.branchId)).toEqual({ said: c.branchId, holds: ['c'] });
+
+    // «الحضور» over the company, beside a grant that names one branch: a choice outside the
+    // branches the grants name is dropped before any key is asked.
+    const wide = await reader('wide', null, [
+      { keys: EXPORT, scope: 'organization' },
+      { keys: ['employee.view'], scope: 'branch', branchIds: [a.branchId] },
+    ]);
+    expect(await file(wide, c.branchId)).toEqual({ said: undefined, holds: ['a', 'b', 'c'] });
+    expect(await file(wide, a.branchId)).toEqual({ said: a.branchId, holds: ['a'] });
+
+    // A web client on another origin (local dev) may read the header too.
+    const cors = await get(`hr/attendance/export?from=${day}&to=${day}`, adminToken);
+    expect(cors.headers['access-control-expose-headers']).toBe('x-active-branch');
   });
 
   it('the queue shows the manager step to the manager and the HR step to the key-holder', async () => {

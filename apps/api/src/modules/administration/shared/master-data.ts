@@ -7,6 +7,7 @@ import {
   ErrorCodes,
   foldName,
   type AdministrationDuplicateField,
+  type AdministrationQuotationDuplicateField,
   type AuditAction,
 } from '@ecms/contracts';
 import { isDuplicateKeyError } from '../../../shared/base/index-sync';
@@ -18,9 +19,13 @@ import { AppError, ConflictError, StaleDocumentError } from '../../../shared/err
 // has no words for the first and would show the second's English (RK-23). A duplicate arrives two
 // ways and both end in the same 409: the service's own check before the write, which gives the
 // early answer, and a unique index refusing a write that raced past that check — the index is the
-// only guard two simultaneous creates cannot both pass (§2.1).
+// only guard two simultaneous creates cannot both pass (§2.1). A quotation's recording answers the
+// same way for its supplier and its file (P3 plan §1.4 item 11).
 
-export const duplicateRefusal = (field: AdministrationDuplicateField): AppError =>
+/** What a live row may hold already: a master row's field, or what a quotation takes. */
+type DuplicateField = AdministrationDuplicateField | AdministrationQuotationDuplicateField;
+
+export const duplicateRefusal = (field: DuplicateField): AppError =>
   new AppError(
     ErrorCodes.ADMINISTRATION_DUPLICATE,
     409,
@@ -40,7 +45,7 @@ export const isDuplicateWrite = (error: unknown): boolean =>
  * A register's own question, "which field would this write take from a live row?" — asked before
  * the write and again after a unique index refused it. Each feature asks it its own way.
  */
-export type TakenField = () => Promise<AdministrationDuplicateField | null>;
+export type TakenField = () => Promise<DuplicateField | null>;
 
 /** The early answer: refuse before writing when a live row already holds the name or the code. */
 export const assertNotTaken = async (taken: TakenField): Promise<void> => {

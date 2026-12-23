@@ -29,6 +29,14 @@ import { localized } from '../../../shared/lib/format';
 import { SearchableSelect, type SearchableOption } from '../../../shared/ui/SearchableSelect';
 import { useWholeCategories, useWholeUnits } from '../api/catalog-queries';
 
+/** The keys the categories' read admits (`item-category.routes.ts`): who gets a category filter. */
+export const CATEGORY_READ_KEYS = [
+  'administrationItem.view',
+  'administrationCatalog.manage',
+  'administrationSupplier.create',
+  'administrationSupplier.edit',
+];
+
 export type CatalogSelectKind = 'unit' | 'category';
 export type CategoryOptionsMode = 'filter' | 'field';
 

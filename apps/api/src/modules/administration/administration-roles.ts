@@ -9,10 +9,12 @@
 // Administrative Affairs manager and the auditor with the item keys (P1a.2), each with the keys
 // §6.5 gives it so far — the warehouse keys joined them in P1a.3, the supplier keys in P1b.1; the
 // department requester with the purchase-request keys (P2.2), which also joined four of the others
-// (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5). The titles are the
-// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given).
-// `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
-// renamed by hand.
+// (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5); the RFQ's keys the
+// officer's and the manager's, its view the Affairs manager's and the auditor's (P3.2; P3 plan
+// §9.3), and the procurement policy's the master-data administrator's (P3.5); the RFQ's award the
+// procurement manager's (P3.6), and its comparison's export the auditor's (P3.7). The titles are the
+// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole`
+// writes a title only when it creates the role, so a title changed later is renamed by hand.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -26,7 +28,10 @@ export interface AdministrationRoleBundle {
 }
 
 /**
- * What the procurement officer reads so far; the procurement manager holds it all, and more later.
+ * The procurement officer's keys: what they read, and the RFQs they draft, edit and cancel (P3.2).
+ * The procurement manager holds them all, and more. Both are given at organization scope (P3Q-2), not
+ * at branch scope over every branch: whoever holds the RFQ's create key there hears of each approved
+ * purchase request (PRQ-2 (a); P3.8), and no holder at branch scope does.
  * The supplier register's writes are the master-data desk's, not the officer's: OD-04 A keeps
  * master data central, so §6.5's "+ create/edit if OD-04 gives suppliers to procurement" is not met.
  */
@@ -35,6 +40,9 @@ const PROCUREMENT_OFFICER_KEYS = [
   'administrationWarehouse.view',
   'administrationSupplier.view',
   'administrationPurchaseRequest.view',
+  'administrationRfq.view',
+  'administrationRfq.create',
+  'administrationRfq.edit',
 ] as const;
 
 export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = [
@@ -68,10 +76,14 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
   {
     key: 'administration-procurement-manager',
     name: { en: 'Procurement manager', ar: 'مدير المشتريات' },
-    // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5), held at
-    // organization scope, which is also who hears of each approval (PRQ-2 (a)); the award and the
-    // close with P3–P4.
-    permissionKeys: [...PROCUREMENT_OFFICER_KEYS, 'administrationPurchaseRequest.cancel'],
+    // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5); the award
+    // (P3.6), never beside the policy's key (OD-21), whose holders at organization scope hear of each
+    // RFQ that awaits it (P3.8); a purchase order's close with P4.
+    permissionKeys: [
+      ...PROCUREMENT_OFFICER_KEYS,
+      'administrationPurchaseRequest.cancel',
+      'administrationRfq.award',
+    ],
   },
   {
     key: 'administration-affairs-manager',
@@ -84,6 +96,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
       'administrationPurchaseRequest.approve',
+      'administrationRfq.view',
     ],
   },
   {
@@ -102,17 +115,22 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationSupplier.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
+      // Never beside an award key: whoever sets the quotation minimums does not choose the supplier
+      // they judge (OD-21; P3 plan §9.3).
+      'administrationProcurementPolicy.manage',
     ],
   },
   {
     key: 'administration-auditor',
     name: { en: 'Internal auditor', ar: 'المراجع الداخلي' },
-    // Every view key, as each ships; nothing that writes.
+    // Every view key, and every export key (OD-60 A), as each ships; nothing that writes.
     permissionKeys: [
       'administrationItem.view',
       'administrationWarehouse.view',
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
+      'administrationRfq.view',
+      'administrationRfq.export',
     ],
   },
 ];

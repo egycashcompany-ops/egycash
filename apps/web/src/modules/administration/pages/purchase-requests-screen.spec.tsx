@@ -124,6 +124,21 @@ describe('the purchase-request register', () => {
     expect(SOURCE).toContain("navigate('/administration/purchase-requests/awaiting-decision')");
   });
 
+  it('opens what is still to be bought for every reader: the queue is read under this page’s key (P3.W1)', () => {
+    const queue = ar('administration.purchaseRequests.sourcing.title');
+    const html = render([VIEW, CREATE, APPROVE]);
+    expect(html).toContain(queue);
+    expect(render()).toContain(queue);
+    // Among the work lists, before the one main action.
+    expect(html.indexOf(ar('administration.purchaseRequests.awaiting.title'))).toBeLessThan(
+      html.indexOf(queue),
+    );
+    expect(html.indexOf(queue)).toBeLessThan(
+      html.indexOf(ar('administration.purchaseRequests.create')),
+    );
+    expect(SOURCE).toContain("navigate('/administration/purchase-requests/awaiting-sourcing')");
+  });
+
   it('shows the columns in order, and what each cell says', () => {
     const html = render();
     expect(headings(html)).toEqual(

@@ -15,8 +15,8 @@
 // role is recorded on «القادة والأخصائيون» (§20, RM-5), and its save refuses anybody else newly
 // placed (`NO_ROLE`): D7's specialist (`atmCrewRoleOf`) holds only on a seat already held.
 //
-// "Of the branch" = HR's branch filed as the board's (`branchesFiledAs`, X-9): a linked source's
-// people are its target's, as everywhere on /atm. Nobody who has left. A person seated on the day
+// "Of the branch" = HR's branch is the board's, whatever ATM's branch links say (atm-crew-lists.md
+// CL-1). Nobody who has left. A person seated on the day
 // who is no longer of the crew is still NAMED — `inCrew: false` — so his seat shows who holds it,
 // and is never offered (DA-14).
 import {
@@ -24,6 +24,7 @@ import {
   atmCrewStaff,
   type AtmCrewPeopleSource,
   type AtmCrewPersonDto,
+  type AtmCrewStaff,
 } from '@ecms/contracts';
 import {
   getDirectoryEmployees,
@@ -35,8 +36,6 @@ import { jobTitleRepository } from '../../../platform/organization';
 import { crewJobTitlesService } from '../crew-roles/crew-job-titles.service';
 import { atmCrewRoleRepository } from '../crew-roles/crew-role.repository';
 import { atmLeadersService } from '../leaders/leaders.service';
-import { branchesFiledAs, loadAtmBranchLinks } from '../shared/atm-context';
-import { type AtmBranchLinks } from './crew-branch';
 
 /** One person as both screens know him — the board adds the day's availability. */
 export type AtmCrewPersonFacts = Omit<AtmCrewPersonDto, 'availability'>;
@@ -54,24 +53,38 @@ const byRoleThenName = (a: AtmCrewPersonFacts, b: AtmCrewPersonFacts): number =>
   a.fullNameAr.localeCompare(b.fullNameAr, 'ar') ||
   a.code.localeCompare(b.code);
 
-/**
- * The people of the board of `branchId` (already resolved through the links): the ATM crew — the
- * holders of the ticked job titles, or none ticked, the leader list's employees — whose HR branch is
- * filed as it, not exited (`inCrew: true`), and every one of
- * `seatedIds` who is not among them (`inCrew: false`), read once together. `links`: the ones the
- * request already read, else the stored ones.
- */
-export const atmCrewPeople = async (
-  branchId: string,
-  seatedIds: readonly string[],
-  links?: AtmBranchLinks,
-): Promise<AtmCrewPeople> => {
-  const filedAs = new Set(branchesFiledAs(links ?? (await loadAtmBranchLinks()), branchId));
+/** Who is ATM in HR now: the ticked job titles, or none ticked, the leader list's departments. */
+const atmCrewStaffNow = async (): Promise<AtmCrewStaff> => {
   const [jobTitleIds, departments] = await Promise.all([
     crewJobTitlesService.configured(),
     atmLeadersService.source(),
   ]);
-  const staff = atmCrewStaff(jobTitleIds, departments);
+  return atmCrewStaff(jobTitleIds, departments);
+};
+
+/**
+ * Is this employee of an ATM crew — the rule of `atmCrewPeople` for one person, with a role recorded?
+ * The role alone does not say so: it outlives a move out of ATM, for the day they come back.
+ */
+export const isOfAtmCrew = async (employee: DirectoryEmployee): Promise<boolean> => {
+  if (employee.status === 'exited' || employee.branchId === null) return false;
+  if ((await atmCrewRoleRepository.findByEmployee(employee.employeeId)) === null) return false;
+  const staff = await atmCrewStaffNow();
+  return staff.source === 'jobTitles'
+    ? employee.jobTitleId != null && staff.jobTitleIds.includes(employee.jobTitleId.toLowerCase())
+    : employee.departmentId !== null && staff.departmentIds.includes(employee.departmentId);
+};
+
+/**
+ * The people of the board of `branchId`: the ATM crew — the holders of the ticked job titles, or none
+ * ticked, the leader list's employees — of that HR branch, not exited (`inCrew: true`), and every one
+ * of `seatedIds` who is not among them (`inCrew: false`), read once together.
+ */
+export const atmCrewPeople = async (
+  branchId: string,
+  seatedIds: readonly string[],
+): Promise<AtmCrewPeople> => {
+  const staff = await atmCrewStaffNow();
   const population =
     staff.source === 'jobTitles'
       ? await listDirectoryEmployeesByJobTitles(staff.jobTitleIds)
@@ -80,7 +93,7 @@ export const atmCrewPeople = async (
   const crew = new Map<string, DirectoryEmployee>();
   for (const employee of population) {
     if (employee.status === 'exited' || employee.branchId === null) continue;
-    if (!filedAs.has(employee.branchId.toLowerCase())) continue;
+    if (employee.branchId.toLowerCase() !== branchId) continue;
     if (!crew.has(employee.employeeId)) crew.set(employee.employeeId, employee);
   }
   const outsiderIds = [...new Set(seatedIds)].filter((id) => !crew.has(id));

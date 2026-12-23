@@ -3,7 +3,8 @@
 //   · Q-scope «نقل الاموال و ATM كل فرع لوحده» and «لا تعتمد على إدخال branchId من الـfrontend كحقيقة
 //     أمنية» — one branch per board, chosen on the server's terms: a branch the browser sends only
 //     selects inside the caller's reach (400 `OUT_OF_REACH` outside it, 403 where it reads but does
-//     not plan); ATM's branch links fold a source into its target (X-9, re-run Z1, Z2);
+//     not plan); a branch ATM links to another still has a board of its own — «أكتوبر لوحده»
+//     (atm-crew-lists.md CL-1);
 //   · A4 «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم
 //     ATM» — the branch's ATM vans only (Fleet's «التشغيل»), the leader list's people only;
 //   · A3 / Q-shifts / D6 — morning and evening rows of one van, «صباحي ومسائي», the same person
@@ -65,7 +66,7 @@ let adminToken = '';
 const shift = (days: number): string => addDaysYmd(cairoYmd(new Date()), days);
 const at = (date: string) => new Date(`${date}T00:00:00.000Z`);
 // One day per case group, so no group meets another's rows.
-const D_LINK = shift(40); // case 4 (rows seeded under L before the link)
+const D_LINK = shift(40); // case 4 (rows seeded under L)
 const D_READ = shift(41); // cases 2, 3, 5, 7, 8, 9
 const D_REACH = shift(42); // case 6
 const D_RULES = shift(43); // case 11
@@ -80,10 +81,11 @@ const D_COLOUR = shift(51); // case 11c
 const D_PAIR = shift(52); // case 11d
 const D_PAIR_SHIFT = shift(53); // case 11d, a tab from before switching a pair's shift
 const D_RESERVE = shift(54); // case 15b (§21)
+const D_SLOTS = shift(55); // case 13b
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
-// The branches (invented): A and B; L works as A once the link is saved.
+// The branches (invented): A and B; L is linked to A on the rest of /atm, as October to Mohandessin.
 let A = '';
 let B = '';
 let L = '';
@@ -129,7 +131,7 @@ const token = {
   aPlanner: '', // branch planner placed in A
   aViewer: '', // branch viewer placed in A
   noKey: '', // holds no ATM crew key
-  lPlanner: '', // branch planner placed in L (works as A)
+  lPlanner: '', // branch planner placed in L
   viewOrgPlanB: '', // view at organization, plan at branch, placed in B
   deptPlanner: '', // department-scoped planner placed in A, no reach list
   delegate: '', // department copies of «الصراف الآلي» in A and B, by delegation
@@ -545,8 +547,11 @@ beforeAll(async () => {
   });
 
   // «القطاعات», «أنواع التشغيل» and «المناطق» — one of each archived.
-  sectorOn = await post('/operations/sectors', { name: 'قطاع تجريبي شمال' });
-  sectorArchived = await post('/operations/sectors', { name: 'قطاع تجريبي جنوب' });
+  sectorOn = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع تجريبي شمال' });
+  sectorArchived = await post('/atm/crew-lists/sectors', {
+    branchId: A,
+    name: 'قطاع تجريبي جنوب',
+  });
   const types = await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken);
   const typeList = data<OperationsShiftTypeDto[]>(types).filter((t) => t.isActive);
   typeOn = typeList[0]?.id ?? '';
@@ -555,7 +560,7 @@ beforeAll(async () => {
   expect(typeArchived).not.toBe('');
   await post('/operations/areas', { name: 'المعادي' });
 
-  // The rows and the day head filed under L for D_LINK, BEFORE the link exists.
+  // L's own rows and day head for D_LINK.
   rowKeepL = await insertRow({
     branchId: oid(L),
     date: D_LINK,
@@ -689,11 +694,26 @@ describe('AuthZ per branch (R-1, R-2)', () => {
     expect(mine.people.map((p) => p.employeeId)).not.toContain(specB);
   });
 
+  it('2b — the standing crew of a day is read within the same reach as the board', async () => {
+    const standing = (branchId: string, as: string | null) =>
+      call('get', `/atm/crew-board/standing?date=${D_READ}&branchId=${branchId}`, as);
+    expect((await standing(A, null)).status).toBe(401);
+    expect((await standing(A, token.noKey)).status).toBe(403);
+    expect((await standing(A, token.aViewer)).status).toBe(200);
+    const out = await standing(B, token.aViewer);
+    expect(out.status).toBe(400);
+    expect(errorOf(out).details?.[0]).toMatchObject({
+      field: 'query.branchId',
+      code: 'OUT_OF_REACH',
+    });
+    expect((await standing(A, token.ownViewer)).status).toBe(400);
+  });
+
   it('3 — an organization-wide reader opens on his branch, else the first; the top bar narrows; a read names its branch', async () => {
     for (const as of [token.org, token.orgPlacedA, token.viewOrgPlanB]) {
       const ctx = await context(as);
-      // L works as A: it is never offered, A is.
-      expect(ctx.branches.map((b) => b.id)).toEqual([A, B]);
+      // L is offered as itself, though linked to A (CL-1).
+      expect(ctx.branches.map((b) => b.id).sort()).toEqual([A, B, L].sort());
     }
     // §19 (supersedes re-run Z3): with no top bar branch the page opens on the caller's own HR
     // branch when it is offered, else on the FIRST «الفرع» lists (by code) — never on none.
@@ -722,77 +742,65 @@ describe('AuthZ per branch (R-1, R-2)', () => {
     expect(read.branch).toEqual({ id: A, name: { ar: 'فرع صراف أ', en: 'SYN ATM A' } });
   });
 
-  it('4 — a linked source works as its target: its rows, people and vans are the target’s', async () => {
-    // A user placed in L is offered A, and reads and writes A.
+  it('4 — «أكتوبر لوحده»: a branch linked to A has its own board, and A’s holds nothing of it', async () => {
+    // A user placed in L is offered L, and opens on it; A is not his.
     const ctx = await context(token.lPlanner);
-    expect(ctx.branches.map((b) => [b.id, b.canPlan])).toEqual([[A, true]]);
-    expect(ctx.defaultBranchId).toBe(A);
-    const viaA = await board(D_LINK, A, token.lPlanner);
-    const viaL = await board(D_LINK, L, token.org);
-    for (const read of [viaA, viaL]) {
-      expect(read.branch.id).toBe(A);
-      expect(read.filedAs).toEqual([A, L]);
-      // A's own head (none yet), never L's (3).
-      expect(read.version).toBe(0);
-      expect(read.vehiclelessRows.map((r) => r.id).sort()).toEqual([rowKeepL, rowDropL].sort());
-      expect(inCrewIds(read)).toContain(specL);
-      expect(freeCodes(read)).toContain('ATM-T06');
-    }
+    expect(ctx.branches.map((b) => [b.id, b.canPlan])).toEqual([[L, true]]);
+    expect(ctx.defaultBranchId).toBe(L);
+    const res = await call('get', `/atm/crew-board?date=${D_LINK}&branchId=${A}`, token.lPlanner);
+    expect(res.status).toBe(400);
+    expect(errorOf(res).details?.[0]).toMatchObject({ code: 'OUT_OF_REACH' });
 
-    // A's save keeps the named L row where it is filed, files the new row under A, deletes the
-    // unnamed L row (re-run Z2).
-    const keep = viaA.vehiclelessRows.find((r) => r.id === rowKeepL);
-    if (keep === undefined) throw new Error('the L row is on A’s board');
-    const keptBefore = await AtmCrewAssignmentModel.findById(rowKeepL).lean().exec();
-    const res = await saved(
-      D_LINK,
-      A,
-      [kept(keep), row({ plannedTime: '09:00', specialist1EmployeeId: specA1 })],
-      token.lPlanner,
-    );
-    expect(res.changedCount).toBe(2);
-    const keptAfter = await AtmCrewAssignmentModel.findById(rowKeepL).lean().exec();
-    expect(String(keptAfter?.branchId)).toBe(L);
-    expect(keptAfter?.__v).toBe(keptBefore?.__v);
-    expect((await AtmCrewAssignmentModel.findById(rowDropL).lean().exec())?.isDeleted).toBe(true);
-    const created = await liveRows(A, D_LINK);
-    expect(created.map((r) => r.plannedTime)).toEqual(['09:00']);
-    // The save's audit rows: the new row's create and the dropped row's delete — none for the kept.
-    expect((await auditsOf(String(created[0]?._id)))[0]).toMatchObject({ action: 'create' });
-    expect((await auditsOf(rowDropL))[0]).toMatchObject({ action: 'delete' });
-    expect(await auditsOf(rowKeepL, 0)).toEqual([]);
-    expect(await headOf(A, D_LINK)).toBe(1);
+    // His board: L's rows, head, people and van — the same for an organization-wide reader.
+    for (const as of [token.lPlanner, token.org]) {
+      const read = await board(D_LINK, L, as);
+      expect(read.branch.id).toBe(L);
+      expect(read.filedAs).toEqual([L]);
+      expect(read.version).toBe(3);
+      expect(read.vehiclelessRows.map((r) => r.id).sort()).toEqual([rowKeepL, rowDropL].sort());
+      expect(inCrewIds(read)).toEqual([specL]);
+      expect(freeCodes(read)).toEqual(['ATM-T06']);
+    }
+    // A's board: none of them.
+    const onA = await board(D_LINK, A);
+    expect(onA.filedAs).toEqual([A]);
+    expect(onA.version).toBe(0);
+    expect(onA.vehiclelessRows).toEqual([]);
+    expect(onA.people.map((person) => person.employeeId)).not.toContain(specL);
+    expect(freeCodes(onA)).not.toContain('ATM-T06');
+
+    // A page read while the two were one board sends both branches: refused, nothing written — on
+    // A's version and on L's.
+    for (const [branchId, version] of [
+      [A, 0],
+      [L, 3],
+    ] as const) {
+      const old = await save(D_LINK, branchId, [], token.org, { version, filedAs: [A, L] });
+      expect(old.status, JSON.stringify(old.body)).toBe(409);
+      expect(errorOf(old).code).toBe(ErrorCodes.ATM_CREW_PLAN_STALE);
+    }
+    expect(await liveRows(L, D_LINK)).toHaveLength(2);
     expect(await headOf(L, D_LINK)).toBe(3);
 
-    // A link changed since the read (re-run Z1): the draft read with filedAs [A] is refused.
-    await putLinks([]);
-    const unlinked = await board(D_LINK, A);
-    expect(unlinked.filedAs).toEqual([A]);
-    await putLinks([{ branchId: L, actsAsBranchId: A }]);
-    const stale = await save(D_LINK, A, [], token.org, {
-      version: unlinked.version,
-      filedAs: unlinked.filedAs,
-    });
-    expect(stale.status, JSON.stringify(stale.body)).toBe(409);
-    expect(errorOf(stale).code).toBe(ErrorCodes.ATM_CREW_PLAN_STALE);
-    expect((await AtmCrewAssignmentModel.findById(rowKeepL).lean().exec())?.isDeleted).toBe(false);
-
-    // A tab still on L: read while unlinked, saved after the link — refused, A untouched, also
-    // when A's version happens to equal the one sent.
-    await putLinks([]);
-    const onL = await board(D_LINK, L);
-    expect(onL.filedAs).toEqual([L]);
-    expect(onL.version).toBe(3);
-    await putLinks([{ branchId: L, actsAsBranchId: A }]);
-    const aRows = (await liveRows(A, D_LINK)).map((r) => String(r._id));
-    const fromL = await save(D_LINK, L, [], token.org, { version: 3, filedAs: [L] });
-    expect(fromL.status).toBe(409);
-    expect(errorOf(fromL).code).toBe(ErrorCodes.ATM_CREW_PLAN_STALE);
-    await AtmCrewDayModel.updateOne({ branchId: oid(A), date: D_LINK }, { $set: { version: 3 } });
-    const sameVersion = await save(D_LINK, L, [], token.org, { version: 3, filedAs: [L] });
-    expect(sameVersion.status).toBe(409);
-    expect((await liveRows(A, D_LINK)).map((r) => String(r._id))).toEqual(aRows);
-    expect((await AtmCrewAssignmentModel.findById(rowKeepL).lean().exec())?.isDeleted).toBe(false);
+    // His save writes L's day: the named row kept, the unnamed one deleted, the new one L's.
+    const own = await board(D_LINK, L, token.lPlanner);
+    const keep = own.vehiclelessRows.find((r) => r.id === rowKeepL);
+    if (keep === undefined) throw new Error('the row is on L’s board');
+    const done = await saved(
+      D_LINK,
+      L,
+      [kept(keep), row({ vehicleId: t06, plannedTime: '09:00' })],
+      token.lPlanner,
+    );
+    expect(done.changedCount).toBe(2);
+    expect((await liveRows(L, D_LINK)).map((r) => r.plannedTime).sort()).toEqual([
+      '07:00',
+      '09:00',
+    ]);
+    expect((await AtmCrewAssignmentModel.findById(rowDropL).lean().exec())?.isDeleted).toBe(true);
+    expect(await liveRows(A, D_LINK)).toEqual([]);
+    expect(await headOf(L, D_LINK)).toBe(4);
+    expect(await headOf(A, D_LINK)).toBe(0);
   });
 
   it('5 — viewing at organization and planning B only plans nothing of A', async () => {
@@ -823,8 +831,8 @@ describe('Board contents (A4, D8)', () => {
     const read = await board(D_READ, A);
     expect(vanCodes(read)).toEqual(['ATM-T01', 'ATM-T02']);
     expect(read.vans.every((v) => v.onRoster && v.isAtmVan && v.main === null)).toBe(true);
-    // L works as A, so its van is A's; never the cash van, never B's, never the out-of-service one.
-    expect(freeCodes(read).sort()).toEqual(['ATM-T03', 'ATM-T04', 'ATM-T06']);
+    // Never the cash van, never B's or L's, never the out-of-service one.
+    expect(freeCodes(read).sort()).toEqual(['ATM-T03', 'ATM-T04']);
     expect(read.freeVans.find((v) => v.vehicleCode === 'ATM-T04')?.inWorkshop).toBe(true);
     expect(read.freeVans.find((v) => v.vehicleCode === 'ATM-T03')?.inWorkshop).toBe(false);
     expect(read.workshopVehicleIds.sort()).toEqual([t02, t04].sort());
@@ -839,12 +847,14 @@ describe('Board contents (A4, D8)', () => {
     const read = await board(D_READ, A);
     expect(read.peopleSource).toBe('byName');
     expect(inCrewIds(read).sort()).toEqual(
-      [leaderA, specA1, specA2, specA3, absentA, leaveA, specL].sort(),
+      [leaderA, specA1, specA2, specA3, absentA, leaveA].sort(),
     );
     expect(read.people.map((p) => p.employeeId)).not.toContain(cashA);
     expect(read.people.map((p) => p.employeeId)).not.toContain(exitedA);
     const bRead = await board(D_READ, B);
     expect(inCrewIds(bRead)).toEqual([specB]);
+    const lRead = await board(D_READ, L);
+    expect(inCrewIds(lRead)).toEqual([specL]);
 
     // The leader pickers offer exactly the people the boards offer across the company.
     const options = await call('get', '/atm/leaders/options', adminToken);
@@ -852,7 +862,7 @@ describe('Board contents (A4, D8)', () => {
       data<AtmLeaderOptionDto[]>(options)
         .map((o) => o.employeeId)
         .sort(),
-    ).toEqual([...inCrewIds(read), ...inCrewIds(bRead)].sort());
+    ).toEqual([...inCrewIds(read), ...inCrewIds(bRead), ...inCrewIds(lRead)].sort());
 
     // Ticked: the ids as ticked. Only B's copy ticked leaves A with nobody.
     await putLeaderDepartments([atmDeptB]);
@@ -861,7 +871,7 @@ describe('Board contents (A4, D8)', () => {
     expect(inCrewIds(onlyB)).toEqual([]);
     expect(inCrewIds(await board(D_READ, B))).toEqual([specB]);
     await putLeaderDepartments([atmDeptA]);
-    expect(inCrewIds(await board(D_READ, A))).not.toContain(specL);
+    expect(inCrewIds(await board(D_READ, L))).toEqual([]);
     await putLeaderDepartments([]);
     expect((await board(D_READ, A)).peopleSource).toBe('byName');
   });
@@ -1180,23 +1190,76 @@ describe('D6 rules (POST)', () => {
     });
   });
 
+  // The owner, 2026-12-23: «عاوز اجيب ال3 توقيتات عادى» — a van's row takes any of the three shifts.
+  it('13b — a van’s row changes its shift under its own id; two saved rows may exchange the van’s two shifts', async () => {
+    const first = await saved(D_SLOTS, A, [
+      row({ vehicleId: t01, specialist1EmployeeId: specA1 }),
+      row({ specialist1EmployeeId: specA2 }),
+    ]);
+    const day = first.vans.find((v) => v.vehicleId === t01)?.main;
+    const loose = first.vehiclelessRows[0];
+    if (day == null || loose === undefined) throw new Error('both rows are saved');
+
+    // «مسائي» alone: the same row, and the van has no main row.
+    const night = await saved(D_SLOTS, A, [kept(day, { shift: 'evening' }), kept(loose)]);
+    expect(night.changedCount).toBe(1);
+    expect(night.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: null,
+      evening: { id: day.id, specialist1EmployeeId: specA1 },
+    });
+    expect((await auditsOf(day.id, 2)).find((a) => a.action === 'update')?.changes).toEqual([
+      { field: 'shift', old: 'morning', new: 'evening' },
+    ]);
+    // Back to «صباحي ومسائي», then in ONE save it leaves the main slot and a saved row without a van
+    // takes it — sent first, as the board draws a main row above its evening row.
+    await saved(D_SLOTS, A, [kept(day, { shift: 'both' }), kept(loose)]);
+    const beside = await saved(D_SLOTS, A, [
+      kept(loose, { vehicleId: t01 }),
+      kept(day, { shift: 'evening' }),
+    ]);
+    expect(beside.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { id: loose.id, specialist1EmployeeId: specA2 },
+      evening: { id: day.id, specialist1EmployeeId: specA1 },
+    });
+    // The two exchange their shifts.
+    const swapped = await saved(D_SLOTS, A, [
+      kept(day, { vehicleId: t01, shift: 'morning' }),
+      kept(loose, { vehicleId: t01, shift: 'evening' }),
+    ]);
+    expect(swapped.changedCount).toBe(2);
+    expect(swapped.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { id: day.id, specialist1EmployeeId: specA1 },
+      evening: { id: loose.id, specialist1EmployeeId: specA2 },
+    });
+    // The evening row alone stays, and a new morning row joins it.
+    const again = await saved(D_SLOTS, A, [
+      kept(loose, { vehicleId: t01, shift: 'evening' }),
+      row({ vehicleId: t01, specialist2EmployeeId: specA1 }),
+    ]);
+    expect(again.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { specialist2EmployeeId: specA1 },
+      evening: { id: loose.id },
+    });
+    expect(again.vans.find((v) => v.vehicleId === t01)?.main?.id).not.toBe(day.id);
+  });
+
   it('14 — two saves from one version: the second is 409 stale, and writes nothing', async () => {
     const opened = await board(D_STALE, A);
     expect(opened.version).toBe(0);
     const first = await save(D_STALE, A, [row({ plannedTime: '05:00' })], token.org, {
       version: 0,
-      filedAs: [A, L],
+      filedAs: [A],
     });
     expect(first.status).toBe(200);
     const again = await save(D_STALE, A, [row({ plannedTime: '05:30' })], token.org, {
       version: 0,
-      filedAs: [A, L],
+      filedAs: [A],
     });
     expect(again.status).toBe(409);
     expect(errorOf(again).code).toBe(ErrorCodes.ATM_CREW_PLAN_STALE);
     const two = [
-      save(D_STALE, A, [row({ plannedTime: '06:00' })], token.org, { version: 1, filedAs: [A, L] }),
-      save(D_STALE, A, [row({ plannedTime: '06:30' })], token.org, { version: 1, filedAs: [A, L] }),
+      save(D_STALE, A, [row({ plannedTime: '06:00' })], token.org, { version: 1, filedAs: [A] }),
+      save(D_STALE, A, [row({ plannedTime: '06:30' })], token.org, { version: 1, filedAs: [A] }),
     ];
     const settled = await Promise.all(two);
     expect(settled.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -1223,8 +1286,8 @@ describe('D6 rules (POST)', () => {
       ]);
       return res.vehiclelessRows.map((r) => r.id).sort();
     };
-    const original = atmCrewAssignmentRepository.dayVersion.bind(atmCrewAssignmentRepository);
-    const head = vi.spyOn(atmCrewAssignmentRepository, 'dayVersion');
+    const original = atmCrewAssignmentRepository.dayHead.bind(atmCrewAssignmentRepository);
+    const head = vi.spyOn(atmCrewAssignmentRepository, 'dayHead');
     try {
       // (1) The other desk commits while this board is read, BEFORE its head is: the rows the board
       // answers must be at least as new as its version — never older rows under the newer version.
@@ -1255,9 +1318,9 @@ describe('D6 rules (POST)', () => {
       // (2) The other desk commits after the head is read, before the board answers: newer rows
       // under the older version — that draft's save is 409, and the other desk's rows stay.
       head.mockImplementationOnce(async (branchId: string, date: string) => {
-        const version = await original(branchId, date);
+        const read = await original(branchId, date);
         theirs = await otherDesk();
-        return version;
+        return read;
       });
       const older = await board(D_RACE, A);
       expect(older.version).toBeLessThan(await headOf(A, D_RACE));
@@ -1430,13 +1493,13 @@ describe('D7 / D10 / refusals', () => {
     const unknownCar = new Types.ObjectId().toString();
     expect(await refusedOn(unknownCar)).toMatchObject({ code: 'NOT_ACTIVE', message: unknownCar });
     expect(await refusedOn(t04)).toMatchObject({ code: 'IN_WORKSHOP', message: 'ATM-T04' });
-    // On the roster, the workshop does not refuse (the CIT rule); L's van is A's.
+    expect(await refusedOn(t06)).toMatchObject({ code: 'OTHER_BRANCH', message: 'ATM-T06' });
+    // On the roster, the workshop does not refuse (the CIT rule).
     const placed = await saved(day, A, [
       row({ vehicleId: t02 }),
-      row({ vehicleId: t06, plannedTime: '08:00' }),
       row({ vehicleId: t03, plannedTime: '09:00' }),
     ]);
-    expect(vanCodes(placed)).toEqual(['ATM-T01', 'ATM-T02', 'ATM-T06', 'ATM-T03']);
+    expect(vanCodes(placed)).toEqual(['ATM-T01', 'ATM-T02', 'ATM-T03']);
 
     // A saved van no longer ATM stays on its row on a save that does not move it.
     await FleetVehicleModel.collection.updateOne(
@@ -1459,7 +1522,7 @@ describe('D7 / D10 / refusals', () => {
     );
   });
 
-  it('18 — a sector or type newly chosen must be active; «الاتجاه» by the CIT rule', async () => {
+  it('18 — a sector or type newly chosen must be active; «الاتجاه» by the CIT rule while no line decides', async () => {
     const day = D_CATALOG;
     const first = await saved(day, A, [
       row({ sectorId: sectorArchived, shiftTypeId: typeArchived, plannedTime: '11:00' }),
@@ -1467,30 +1530,13 @@ describe('D7 / D10 / refusals', () => {
     const loose = first.vehiclelessRows[0];
     if (loose === undefined) throw new Error('the row is saved');
     // Archived since: kept on its row; newly chosen, refused.
-    const sector = await call('get', '/operations/sectors?page=1&pageSize=100', adminToken);
-    const archive = data<{ id: string; version: number }[]>(sector).find(
-      (s) => s.id === sectorArchived,
-    );
-    expect(
-      (
-        await call('patch', `/operations/sectors/${sectorArchived}`, adminToken, {
-          isActive: false,
-          version: archive?.version,
-        })
-      ).status,
-    ).toBe(200);
-    const types = data<OperationsShiftTypeDto[]>(
-      await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken),
-    );
-    const archivedType = types.find((t) => t.id === typeArchived);
-    expect(
-      (
-        await call('patch', `/operations/shift-types/${typeArchived}`, adminToken, {
-          isActive: false,
-          version: archivedType?.version,
-        })
-      ).status,
-    ).toBe(200);
+    for (const path of [`sectors/${sectorArchived}`, `types/${typeArchived}`]) {
+      const res = await call('patch', `/atm/crew-lists/${path}`, adminToken, {
+        isActive: false,
+        version: 0,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
     await saved(day, A, [kept(loose, { plannedTime: '11:30' })]);
     const newSector = await save(day, A, [kept(loose), row({ sectorId: sectorArchived })]);
     expect(newSector.status).toBe(422);

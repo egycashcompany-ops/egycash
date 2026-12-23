@@ -170,8 +170,8 @@ def test_the_answer_carries_no_text_from_the_card(monkeypatch):
     monkeypatch.setattr(carddesign, "find", lambda image, sides: _found(corners))
     _, answer = service_module.run_cut({"imageBase64": _jpeg(photo)})
     assert set(answer) == {
-        "action", "side", "turned", "uprightKnown", "foundByDesign", "notes", "corners", "elapsedMs",
-        "imageBase64", "width", "height",
+        "kind", "action", "side", "turned", "uprightKnown", "foundByDesign", "foundByQr", "notes",
+        "corners", "elapsedMs", "imageBase64", "width", "height",
     }
 
 

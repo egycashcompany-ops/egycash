@@ -5,10 +5,20 @@
 // between, so each interleaving the suite asserts is deterministic. In production nothing is
 // registered and every point does nothing.
 //
-// Each point sits outside any transaction (a decision and a return are one conditional write
-// each), so the act the callback lands never waits on a lock the paused one holds.
+// Each point sits outside any transaction, so the act the callback lands never waits on a lock the
+// paused one holds: a decision, a return, a close of bidding and a signed copy's link are one
+// conditional write each, and an RFQ's award and cancel, a quotation's recording and withdrawal and
+// its file's replacement stop before they open theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
-  'purchaseRequest.decide.beforeWrite' | 'purchaseRequest.return.beforeWrite';
+  | 'purchaseRequest.decide.beforeWrite'
+  | 'purchaseRequest.return.beforeWrite'
+  | 'rfq.closeBidding.beforeWrite'
+  | 'rfq.cancel.beforeWrite'
+  | 'rfq.award.beforeWrite'
+  | 'rfq.signedCopy.beforeWrite'
+  | 'quotation.record.beforeWrite'
+  | 'quotation.withdraw.beforeWrite'
+  | 'quotation.replaceFile.beforeWrite';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

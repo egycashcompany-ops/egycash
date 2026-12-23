@@ -148,6 +148,8 @@ const fleetKeys = {
   violations: featureKey(MODULE, 'violations'),
   licensing: featureKey(MODULE, 'licensing'),
   people: featureKey(MODULE, 'people'),
+  // The caller's own full-edit rights on «السيارات» and «السائقين» (`GET /fleet/edit-rights`).
+  editRights: featureKey(MODULE, 'editRights'),
   // The alarm projection — ONE key whichever permission door fills it, written out here once and
   // used by the query and by every write that moves it. Not under `odometer` or `maintenance`,
   // so invalidating either of those subtrees never reached it: a reading recorded or a visit
@@ -239,6 +241,18 @@ export const useUploadVehicleLicenseImage = () =>
   useVehicleMutation(({ id, file }: { id: string; file: File }) =>
     api.uploadVehicleLicenseImage(id, file),
   );
+/** The wand: the cut licence comes back as the vehicle's new image, so the row repaints. */
+export const useFixVehicleLicenseImage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.fixVehicleLicenseImage(id),
+    onSuccess: (result) => {
+      if (result.outcome !== 'fixed') return;
+      qc.setQueryData(detailKey(MODULE, 'vehicles', result.vehicle.id), result.vehicle);
+      void qc.invalidateQueries({ queryKey: fleetKeys.vehicles });
+    },
+  });
+};
 export const useDeleteVehicleLicenseImage = () =>
   useVehicleMutation((id: string) => api.deleteVehicleLicenseImage(id));
 
@@ -396,6 +410,8 @@ export const useSetFleetSetting = () => {
       // The yellow and red thresholds re-colour the alarms board itself.
       void qc.invalidateQueries({ queryKey: fleetKeys.alarms });
       void qc.invalidateQueries({ queryKey: fleetKeys.roster });
+      // The full-edit branch is one of these values: who edits «السيارات» and «السائقين» moves.
+      void qc.invalidateQueries({ queryKey: fleetKeys.editRights });
     },
   });
 };
@@ -447,6 +463,35 @@ export const useUploadDriverLicenseImage = () =>
   );
 export const useDeleteDriverLicenseImage = () =>
   useDriverImageMutation((id: string) => api.deleteDriverLicenseImage(id));
+
+/**
+ * The two narrow licence writes of a branch user outside the full-edit branch (owner, 2026-12-22):
+ * by the driver's EMPLOYEE, so a row with no file yet opens one. Each answers with the profile, so
+ * the list repaints from the invalidated subtree and the profile page from the seeded detail.
+ */
+export const useSetDriverLicenseExpiry = () =>
+  useDriverImageMutation(
+    ({ employeeId, body }: { employeeId: string; body: api.DriverLicenseExpiryBody }) =>
+      api.setDriverLicenseExpiry(employeeId, body),
+  );
+export const useUploadDriverLicenceImageByEmployee = () =>
+  useDriverImageMutation(
+    ({ employeeId, file, version }: { employeeId: string; file: File; version: number | null }) =>
+      api.uploadDriverLicenceImageByEmployee(employeeId, file, version),
+  );
+
+/**
+ * The caller's full-edit rights (`GET /fleet/edit-rights`), asked only by a holder of a full-edit
+ * key below organization scope — an organization-wide holder edits in full without asking, and a
+ * holder of no such key is refused by the route. Keyed by the account, so a new sign-in asks again.
+ */
+export const useFleetEditRights = (userId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...fleetKeys.editRights, userId] as const,
+    queryFn: () => api.getFleetEditRights(),
+    staleTime: 60_000,
+    enabled: enabled && userId !== '',
+  });
 
 export const useRecordUnavailability = () => {
   const qc = useQueryClient();

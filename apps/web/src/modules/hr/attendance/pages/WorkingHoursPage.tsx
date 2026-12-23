@@ -11,6 +11,7 @@ import { cn } from '../../../../shared/lib/cn';
 import { useSaveWorkingHours, useWorkingHours } from '../api/attendance-queries';
 import type { WorkingHoursDepartment } from '../api/attendance-api';
 import { WorkingHoursLog } from '../components/WorkingHoursLog';
+import { WorkingTimesNotice } from '../components/WorkingTimesNotice';
 import { AttendanceCanvas, FIG, INK, INK2, INK3, PageHeader, Sheet } from '../views/view-parts';
 import { toReaderDigits, toReaderNumeral } from '../../../../shared/lib/format';
 
@@ -116,6 +117,8 @@ export const WorkingHoursPage = (): JSX.Element => {
             </>
           }
         />
+
+        <WorkingTimesNotice />
 
         {save.isError && (
           <p role="alert" className="rounded-xl bg-[var(--att-bad-soft)] px-4 py-3 text-sm text-[color:var(--att-bad)]">

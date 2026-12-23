@@ -20,6 +20,8 @@ import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  ATM_CREW_RELEASE_NONE,
+  AdministrationSettingKeys,
   AtmSettingKeys,
   FleetSettingKeys,
   HrAttendanceSettingKeys,
@@ -95,6 +97,7 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   [FleetSettingKeys.VehicleLicenseWarnDays]: { type: 'number', defaultValue: 30 },
   [FleetSettingKeys.DriverLicenseWarnDays]: { type: 'number', defaultValue: 30 },
   [FleetSettingKeys.DefaultBranchName]: { type: 'string', defaultValue: 'المهندسين' },
+  [FleetSettingKeys.FullEditBranchName]: { type: 'string', defaultValue: 'المهندسين' },
   // The signature block on a printed Fleet report — six lines, editable because they are people.
   [FleetSettingKeys.ReportPreparedByTitle]: { type: 'string', defaultValue: 'القائم بالأعمال' },
   [FleetSettingKeys.ReportPreparedByName]: { type: 'string', defaultValue: 'م / كريم سعد خليل' },
@@ -129,6 +132,8 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   // reason it is six scalars rather than one object is that an object would land on `readonly`.
   // ON, and with no grace, since the owner set the company working day on 18 November.
   [HrAttendanceSettingKeys.DefaultPatternEnabled]: { type: 'boolean', defaultValue: true },
+  // Over all of them, and off by the owner's ruling of 23 December.
+  [HrAttendanceSettingKeys.WorkingTimesEnabled]: { type: 'boolean', defaultValue: false },
   [HrAttendanceSettingKeys.DefaultPatternStartTime]: { type: 'string', defaultValue: '09:00' },
   [HrAttendanceSettingKeys.DefaultPatternEndTime]: { type: 'string', defaultValue: '17:00' },
   [HrAttendanceSettingKeys.DefaultPatternBreakMinutes]: { type: 'number', defaultValue: 0 },
@@ -148,6 +153,8 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   [AtmSettingKeys.MaintenanceLeaderDepartmentIds]: { type: 'array', defaultValue: [] },
   // §21 (S13): the ATM crew's HR job titles, ticked on /atm/settings — none until the owner ticks.
   [AtmSettingKeys.CrewJobTitleIds]: { type: 'array', defaultValue: [] },
+  // §25: when a branch's crew plan goes out — set on the crew board, none until a branch chooses.
+  [AtmSettingKeys.CrewRelease]: { type: 'object', defaultValue: ATM_CREW_RELEASE_NONE },
   [AtmSettingKeys.MailBranchCategories]: { type: 'array', defaultValue: [] },
   [AtmSettingKeys.RegisterBranchCodes]: { type: 'array', defaultValue: [] },
   [AtmSettingKeys.RegisterBankLabels]: { type: 'array', defaultValue: [] },
@@ -157,6 +164,22 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
     type: 'object',
     defaultValue: { textSize: 100, bold: false, tableLines: 'normal' },
   },
+  // Who signs a purchasing paper: a title each, and a name that ships blank.
+  [AdministrationSettingKeys.ProcurementOfficerTitle]: {
+    type: 'string',
+    defaultValue: 'مسؤول المشتريات',
+  },
+  [AdministrationSettingKeys.ProcurementOfficerName]: { type: 'string', defaultValue: '' },
+  [AdministrationSettingKeys.ProcurementManagerTitle]: {
+    type: 'string',
+    defaultValue: 'مدير المشتريات',
+  },
+  [AdministrationSettingKeys.ProcurementManagerName]: { type: 'string', defaultValue: '' },
+  [AdministrationSettingKeys.AffairsManagerTitle]: {
+    type: 'string',
+    defaultValue: 'مدير الشئون الإدارية',
+  },
+  [AdministrationSettingKeys.AffairsManagerName]: { type: 'string', defaultValue: '' },
 };
 
 /** Every key the contracts declare, which is what the API registers at boot. */
@@ -169,6 +192,7 @@ const DECLARED_KEYS: string[] = [
   ...Object.values(FleetSettingKeys),
   ...Object.values(OperationsSettingKeys),
   ...Object.values(AtmSettingKeys),
+  ...Object.values(AdministrationSettingKeys),
 ];
 
 /** The settings that get a field here: every one but the retired and those edited elsewhere. */
@@ -187,7 +211,10 @@ const definition = (key: string): SettingDefinitionDto => {
     allowedScopes:
       key === SettingKeys.NotificationsEmailEnabled
         ? ['organization', 'branch', 'user']
-        : ['organization'],
+        : // When the ATM crew plan goes out is each branch's own, and the company's never.
+          key === AtmSettingKeys.CrewRelease
+          ? ['branch']
+          : ['organization'],
   };
 };
 
@@ -282,7 +309,7 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are seventy-six of them', () => {
+  it('covers every declared setting key, and there are eighty-five of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
     // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
@@ -291,8 +318,17 @@ describe('the fixture tracks the real registry', () => {
     // it while that switch is off (OM10 as built: the phone QA runs in production).
     // Seventy-six since 8 December: `atm.crewJobTitleIds`, the ATM crew's job titles
     // (docs/12-planning/atm-crew-board.md §21).
-    expect(DECLARED_KEYS).toHaveLength(76);
-    expect(new Set(DECLARED_KEYS).size).toBe(76);
+    // Seventy-seven since 22 December: `fleet.edit.fullEditBranchName`, the branch whose users edit
+    // «السيارات» and «السائقين» in full.
+    // Eighty-three since 22 December too: the six `administration.signatory.*` lines, who signs a
+    // request for quotation and its award sheet
+    // (docs/12-planning/administration-module-phase-3.md §8.3).
+    // Eighty-four since 23 December: `hr.attendance.workingTimesEnabled`, whether attendance is
+    // measured against working times at all, which ships off.
+    // Eighty-five since 23 December too: `atm.crewRelease`, when a branch's ATM crew plan goes out to
+    // its leaders and specialists (docs/12-planning/atm-crew-board.md §25).
+    expect(DECLARED_KEYS).toHaveLength(85);
+    expect(new Set(DECLARED_KEYS).size).toBe(85);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -369,7 +405,15 @@ describe('every setting reaches the screen', () => {
   });
 
   it('introduces every department under «all», by its name', () => {
-    for (const department of ['general', 'hr', 'fleet', 'operations', 'atm', 'it']) {
+    for (const department of [
+      'general',
+      'hr',
+      'fleet',
+      'operations',
+      'atm',
+      'it',
+      'administration',
+    ]) {
       const name = translate('en', `systemAdmin.settings.departments.${department}`).replace(
         /&/g,
         '&amp;',
@@ -477,6 +521,22 @@ describe('every setting reaches the screen', () => {
     expect(untouched).toContain(translate('en', 'systemAdmin.settings.managed.empty'));
   });
 
+  it('says a setting each branch holds for itself is just that, whatever the caller’s branch chose', () => {
+    const key = AtmSettingKeys.CrewRelease;
+    for (const resolvedFrom of ['default', 'branch'] as const) {
+      const html = render({
+        resolved: [{ key, value: { time: null, dayBefore: true }, resolvedFrom }],
+        search: `?q=${key}`,
+      });
+      expect(html).toContain('Showing 1 of 85');
+      expect(html).toContain(translate('en', 'systemAdmin.settings.managed.perBranch'));
+      expect(html).toContain('href="/atm/crew-board"');
+      for (const untrue of ['managed.empty', 'managed.set', 'shadowed', `resolvedFrom.${resolvedFrom}`]) {
+        expect(html, untrue).not.toContain(`>${translate('en', `systemAdmin.settings.${untrue}`)}<`);
+      }
+    }
+  });
+
   it('marks a retired setting instead of offering a field for it', () => {
     for (const key of RETIRED_SETTINGS) {
       expect(markup).toContain(key);
@@ -485,7 +545,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 76 of 76');
+    expect(markup).toContain('Showing 85 of 85');
   });
 });
 
@@ -707,22 +767,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 76');
+    expect(markup).toContain('Showing 2 of 85');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 21 of 76');
+    expect(markup).toContain('Showing 22 of 85');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 76 of 76');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 85 of 85');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 76 of 76');
+    expect(other).toContain('Showing 85 of 85');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

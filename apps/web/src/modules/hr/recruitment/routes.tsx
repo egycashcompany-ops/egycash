@@ -11,6 +11,8 @@ import { ApplicantsListPage } from './applicants/pages/ApplicantsListPage';
 import { ApplicantDetailPage } from './applicants/pages/ApplicantDetailPage';
 import { ApplicantFormPage } from './applicants/pages/ApplicantFormPage';
 import { PastApplicationsPage } from './past-applications/pages/PastApplicationsPage';
+import { InquiryPage } from '../inquiry/pages/InquiryPage';
+import { InquiryPersonPage } from '../inquiry/pages/InquiryPersonPage';
 import { ScreeningQueuePage } from './screening/pages/ScreeningQueuePage';
 import { ScreeningDetailPage } from './screening/pages/ScreeningDetailPage';
 import { InterviewQueuePage } from './interviews/pages/InterviewQueuePage';
@@ -38,6 +40,18 @@ export default function RecruitmentRoutes(): JSX.Element {
             addresses still work for a bookmark. */}
         <Route path="recruitment-form" element={<Navigate to="/hr-settings/recruitment-form" replace />} />
         <Route path="applicant-sources" element={<Navigate to="/hr-settings/applicant-sources" replace />} />
+        {/* «استعلام عن أشخاص» — applicants, employees and past applicants in one search. */}
+        <Route
+          path="inquiry"
+          element={
+            <RequirePermission permission="inquiry.view">
+              <Outlet />
+            </RequirePermission>
+          }
+        >
+          <Route index element={<InquiryPage />} />
+          <Route path=":group/:id" element={<InquiryPersonPage />} />
+        </Route>
         <Route
           path="applicants"
           element={

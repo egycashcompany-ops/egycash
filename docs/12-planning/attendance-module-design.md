@@ -25,6 +25,11 @@
 >
 > HR order: Attendance → Payroll → Training → Performance → Medical → Termination.
 
+> **Working times are off (v1.7, owner ruling of 2026-12-23).** For now a day is a check-in and a
+> check-out: shifts, department hours and the default pattern are kept and measure nobody. §19 says
+> what that changes. Read every «expected», «late» and «shift» below as describing the module with
+> `hr.attendance.workingTimesEnabled` switched **on**.
+
 Attendance answers one question per employee per day: **were they where they were meant to be, for
 as long as they were meant to be?** Everything else here — devices, shifts, grace periods, overtime,
 corrections — exists to make that answer defensible enough to pay someone from.
@@ -346,10 +351,52 @@ subject's current manager), the HR step by `attendance.decideRegularization` —
 Leave's R9 established. HR direct edits (with a mandatory reason) remain available and are
 audited as such.
 
-Final approval applies the change and triggers a recompute of that one day; rejection at either
+Final approval applies the change and triggers a recompute of the day; rejection at either
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
 accepted but marked `postFreeze` so Payroll treats it as an adjustment to the next period — never
 a restatement of a paid one, because frozen rows are never rewritten (§4).
+
+**What an approval replaces (2026-12-23, «صلّح طلبات التصحيح»).** The day's own scans, and no other
+day's. It replaced every scan from twelve hours before the proposed check-in to twelve hours after the
+proposed check-out, and for somebody on 20:00–08:00 those are the check-out of the night before and
+the check-in of the night after: correcting one night cut both its neighbours in half.
+
+- What the day counted until then, as the day engine reads it (`scanReaderFor`), is superseded
+  (`correction-scans.ts`). A scan a neighbouring day reads too is left, and so is a check-in more
+  than two hours after the leaving typed, which opens another duty.
+- The two punches a correction writes carry its `workDate`, and the day is derived from them alone
+  (`evidenceOf`). A scan the branch sends later, or one that was left, is kept in the log and does not
+  move the day. Corrections approved before 23 December 2026 carry no `workDate` and are read as scans.
+- An approved check-out says for certain when the day was left. So what was pressed the next morning
+  up to two hours after it is read with that day: a check-in on the wrong button, a reader that sends
+  no direction. A check-in whose next press that date is a check-out after those two hours is an
+  arrival and stays. A 24-hour guard's check-in beside it stays: the next duty starts then.
+- Two limits, both from what a scan cannot say. Last night approved while the person is already at
+  work on the next date: that date shows no arrival until they check out at the reader, and the phone
+  card offers them a check-in and no check-out. And an evening never checked out of, before a
+  corrected day: a check-out the branch sends after the approval can be read as that evening's.
+- A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
+- **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
+  box for it and a request opened on one day and typed for another named the wrong one. In order:
+  - a duty already corrected is corrected again where it stands (the two share more than half of the
+    longer);
+  - with hours expected, the date whose hours the check-in opens, up to two hours early, or whose
+    hours hold more than half of the time typed;
+  - the check-in's own date, or the night of it when the check-in is before 03:00 and that is the
+    `workDate` sent. In the two hours before midnight and before 03:00 the scans decide between two
+    dates. The one that shows an arrival within two hours of the check-in typed has the duty. With
+    none, if that date already shows another whole duty more than two hours away, it is the date
+    beside it; and if that one shows anything more than two hours from the times typed, no date can
+    take the correction without losing a duty, and it is refused with 422. Somebody who starts around
+    midnight meets this when the night before and the night after are both recorded: a date holds one
+    arrival and one departure.
+
+  Times one day cannot hold (a check-out two dates later) are refused too. All of it is settled when
+  a request is filed, and again at the last approval, because the scans that came since can change
+  the answer. A second request for a duty is refused while the first is pending, on either date.
+- With working times in force a correction counts however far it is from the shift expected.
+
+Scans that earlier approvals superseded stay superseded.
 
 **The client request id (offline mode, slice S4).** A self-service filing may carry a
 `clientRequestId`, a UUID the form makes when it opens and keeps across retries, so that a send
@@ -402,7 +449,8 @@ Names follow the existing convention and are auto-catalogued.
 - **Settings** (4, keyed `hr.attendance.*` per the platform convention — D-PR-01):
   `hr.attendance.autoComputeHour` · `hr.attendance.absenceNotify` ·
   `hr.attendance.selfPunchEnabled` (D1, default `false`) ·
-  `hr.attendance.overtimeRequiresApproval` (D5, default `true`).
+  `hr.attendance.overtimeRequiresApproval` (D5, default `true`). Later work added more; the one
+  over them all is `hr.attendance.workingTimesEnabled` (D14, default `false`, §19).
 - **Scheduler** (3, all idempotent via the unique day key, keyed like the existing HR tasks):
   `hr.attendance.computeDaily` (nightly compute for the previous day) ·
   `hr.attendance.missingCheckoutSweep` · `hr.attendance.absenceNotifySweep`.
@@ -737,7 +785,10 @@ when a punch made now belongs to another — the card was read before a cut-over
 it, last night's check-out at 16:01 once tonight's window opened at 16:00 — nothing is written and
 the answer is `stale`, with the new day; so is a check-out for a day with no check-in, which the
 card never offers (a page loaded before the field sends none). The card re-reads its day every
-minute while a punch can be made. **The phone's clock is not the server's**: a fix's time and a
+minute while a punch can be made. **One challenge at a time**: the server holds the newest for this
+session and kind, so from the tap to the punch's answer the card asks for no other
+(`shouldAskAhead`), and a tap that finds one on its way waits for it instead of asking beside it.
+**The phone's clock is not the server's**: a fix's time and a
 challenge's expiry are read on the server's clock, the card moving the fix's time by the two
 clocks' difference (from the server's last answer) before it signs it — a phone set by hand a
 minute fast had every punch refused as «location unavailable».
@@ -792,6 +843,16 @@ party, but their own user handle and challenge keys, and no session, cookie or s
 removed phone's credential is **not** excluded when the person registers again: the phone may still
 hold it, and the platform would then refuse to register that very phone anew.
 
+**The scan log says where a phone punch was made** (owner, 2026-12-23: «لو الموظف بصم من الموبايل ..
+اظهرلى بردو لوكيشن البصمة»). Every scan of `AttendanceEmployeeDayDto.punches` carries a `place`:
+the area the punch was accepted in, by name (a removed area's included), and the point with its
+accuracy; null for every other source. The daily board's pop-up, the employee's attendance page, the
+attendance tab of their file and «حضوري» print the area beside «الموبايل», and «عرض على الخريطة»
+opens the point on the refused-attempt dialog's map. Reach is the scan log's own: `attendance.view`
+in its scope, and the employee's own days. The areas are drawn around the point only for a holder of
+`attendanceArea.view`, as they stand today: one moved since the punch is drawn where it is now. The
+area's name needs no key.
+
 **HR's three screens**, each a page of its own with its own keys (two-segment, D-PR-01), a row in
 the HR sidebar under «الحضور والإجازات», and a server route that checks the same key its web route
 guard and its navigation row do:
@@ -810,6 +871,53 @@ side crossing another, no doubled point, at least 100 m²), and its shape is cho
 naming the other shape's fields is refused. Area writes are audited as `hr.attendanceArea`, a
 removal of a phone as `hr.attendanceMobileDevice` (`statusChange`), and both are realtime topics
 on their screen's read key; a refused attempt is not audited — it is itself the record.
+
+---
+
+## 19. D14 — working times are off. **SETTLED (owner ruling, 2026-12-23).**
+
+> «مهم جداً دلوقتى مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط ..
+> مش عايزها مرتبطه بالدوريات والشيفتات», and «هنشيل جمله مواعيد العمل من 9 لـ 5 دى».
+
+**One switch, `hr.attendance.workingTimesEnabled`: boolean, organization scope, default `false`.** It
+stands over all three sources of an expectation (a shift assignment, the department's hours, the
+default pattern): off, `expectationsForDate` answers null for everybody. What is stored stays, so
+switching it on brings all three back as they were left. A screen reads it at
+`GET /hr/attendance/working-times`, open to any signed-in person.
+
+| While it is off | |
+|---|---|
+| **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
+| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
+| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first and whichever side of midnight. Presses are read after the re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day reads them: a check-out pressed by mistake on arrival closes nothing. A check-in pressed beside the leaving is read by what follows it that date: a check-out makes it an arrival, a check-in makes it the leaving, and with nothing after it, it is the leaving only if it came before the check-out of a night of 14 hours or less. Before 03:00 a check-in is nobody's arrival: when the last button before it was the evening's check-in, up to 14 hours earlier, it is the evening's too. |
+| **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), so somebody who forgot yesterday afternoon's check-out is offered this morning's check-in. A check-in at a reader this morning does not take the check-out off the card inside those 14 hours, since a reader left on «حضور» at the exit writes one too; past them, a guard in for the new duty has half an hour to check out of the old one. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
+| **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
+| **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+
+**Rows derived while it was on, and not frozen, are read without their hours at once**
+(`day-record.service.ts`): the sheet, the employee's month and what Operations asks through the
+directory («حضور الطاقم», the crew boards) do not wait for a recompute. A frozen row is shown as it
+was paid.
+
+**Switching it back on** measures every day payroll has not closed, the days worked while it was off
+included: the freeze computes the whole unfrozen month with the hours then in force. The setting says
+so. **One case is on the pairing whatever the switch says:** somebody with no hours at all (no shift,
+no department hours, a branch whose default pattern is off) has their scans paired as above.
+
+**Accepted limits.** A check-out that closes an evening payroll has already closed is counted on
+neither date: the closed row does not move, and the scan is still in its log. A night left with
+Check-in in the morning, and no check-out, reads as a check-in on each date, since nothing tells it
+from a forgotten check-out and an arrival. And a 24-hour guard who presses the wrong button on the
+way out cannot be told from one starting the next duty. Those days are left to a correction, which
+settles the evening and clears that check-in from the morning after it (§7); the guard's stays.
+
+**The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
+overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
+while the switch is on, or where a day still carries such a figure. The exported file follows the same
+rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when
+the switch is on or a day in its range is closed. The correction and decision dialogs open with no
+times, where they proposed 09:00–17:00, and a correction is filed for the day its times are for (§7). «الورديات», «إسناد الورديات» and «ساعات
+العمل» stay editable and say that what is set there is not in force.
 
 ---
 
@@ -949,9 +1057,16 @@ the phone wrote a punch the engine could not count, or could not write one it sh
 - **A card out of date writes nothing** (`stale`): the request names the work date the card offered,
   and a check-out for a day with no check-in is never written.
 - **The phone's clock is moved onto the server's** for the fix it signs and the challenge it holds.
+- **No new challenge while the fingerprint prompt is open** (2026-12-23). The card asked for one at
+  its next five-second reading, the server dropped the one being answered, and any finger slower
+  than that was refused as `fingerprintFailed`: 923 refusals against 213 punches in the first day
+  of wide use.
 
 Open with the owner, not changed: whether a presence-only reader's exit scan closes the day for the
 phone. Today the card keeps offering «تسجيل الانصراف» over any scan that is not a check-out (a
 lunch break reaches ECMS as one), so a phone check-out pressed after a reader's exit — the car
 park at 17:20 after the reader's 17:00 — is the first check-out and becomes the departure, where
 «لو بصم على الموبايل وبصم على البصمة احسب الاولى» would keep the 17:00.
+
+v1.7 (2026-12-23) — **D14: working times are off (§19).** The owner's ruling, one switch over the
+shifts, the departments' hours and the default pattern, off by default. Nothing stored is removed.

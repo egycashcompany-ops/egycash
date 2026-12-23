@@ -71,7 +71,7 @@ let adminToken = '';
 const TODAY = cairoYmd(new Date());
 const at = (date: string) => new Date(`${date}T00:00:00.000Z`);
 
-// The branches (invented): A and B; L works as A (linked before the cases run).
+// The branches (invented): A and B; L is linked to A on the rest of /atm (atm-crew-lists.md CL-1).
 let A = '';
 let B = '';
 let L = '';
@@ -84,7 +84,7 @@ let t01 = ''; // ATM-T01 — A
 let t02 = ''; // ATM-T02 — A, in the workshop today
 let t03 = ''; // ATM-T03 — A
 let t05 = ''; // ATM-T05 — B
-let t06 = ''; // ATM-T06 — L (works as A)
+let t06 = ''; // ATM-T06 — L
 let t07 = ''; // ATM-T07 — A; Fleet moves it to B in cases 6 and 11
 let t08 = ''; // ATM-T08 — A; stops being an ATM van in case 12
 let t09 = ''; // ATM-T09 — A, out of service
@@ -333,9 +333,13 @@ const savedPage = async (
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmStandingCrewResultDto>(res);
 };
-const setRole = async (employeeId: string, roleName: 'leader' | 'specialist' | 'reserve') => {
+const setRole = async (
+  employeeId: string,
+  roleName: 'leader' | 'specialist' | 'reserve',
+  branchId = A,
+) => {
   const res = await call('put', `/atm/crew-roles/${employeeId}`, token.org, {
-    branchId: A,
+    branchId,
     role: roleName,
   });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -492,8 +496,8 @@ beforeAll(async () => {
   });
 
   // «القطاعات», «أنواع التشغيل» and «المناطق» — one of each archived.
-  sectorOn = await post('/operations/sectors', { name: 'قطاع ثابت شمال' });
-  sectorArchived = await post('/operations/sectors', { name: 'قطاع ثابت جنوب' });
+  sectorOn = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع ثابت شمال' });
+  sectorArchived = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع ثابت جنوب' });
   const types = await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken);
   const typeList = data<OperationsShiftTypeDto[]>(types).filter((t) => t.isActive);
   typeOn = typeList[0]?.id ?? '';
@@ -501,18 +505,15 @@ beforeAll(async () => {
   expect(typeOn).not.toBe('');
   expect(typeArchived).not.toBe('');
   await post('/operations/areas', { name: 'المعادي' });
-  const archive = async (catalog: 'sectors' | 'shift-types', id: string) => {
-    const list = data<{ id: string; version: number }[]>(
-      await call('get', `/operations/${catalog}?page=1&pageSize=100`, adminToken),
-    );
-    const res = await call('patch', `/operations/${catalog}/${id}`, adminToken, {
+  const stop = async (path: string) => {
+    const res = await call('patch', `/atm/crew-lists/${path}`, adminToken, {
       isActive: false,
-      version: list.find((item) => item.id === id)?.version,
+      version: 0,
     });
-    expect(res.status, `${catalog} ${JSON.stringify(res.body)}`).toBe(200);
+    expect(res.status, `${path} ${JSON.stringify(res.body)}`).toBe(200);
   };
-  await archive('sectors', sectorArchived);
-  await archive('shift-types', typeArchived);
+  await stop(`sectors/${sectorArchived}`);
+  await stop(`types/${typeArchived}`);
 
   await putLinks([{ branchId: L, actsAsBranchId: A }]);
 
@@ -553,9 +554,10 @@ beforeAll(async () => {
   token.rate = await login('atm-sc-rate@ecms.local');
 
   // §20: the save newly seats nobody whose role is not recorded on «القادة والأخصائيون».
-  for (const employeeId of [specA1, specA2, specA3, absentA, specL]) {
+  for (const employeeId of [specA1, specA2, specA3, absentA]) {
     await setRole(employeeId, 'specialist');
   }
+  await setRole(specL, 'specialist', L);
   await setRole(leaderA, 'leader');
   await setRole(reserveA, 'reserve');
   await setRole(exitedA, 'specialist');
@@ -601,7 +603,7 @@ describe('AuthZ per branch (SC-5)', () => {
     const body = {
       branchId: A,
       version: 0,
-      filedAs: [A, L],
+      filedAs: [A],
       vehicleIds: [],
       rowsStamp: 'stamp',
       rows: [],
@@ -626,7 +628,7 @@ describe('AuthZ per branch (SC-5)', () => {
     const res = await call('post', '/atm/standing-crew', token.viewOrgPlanB, {
       branchId: A,
       version: 0,
-      filedAs: [A, L],
+      filedAs: [A],
       vehicleIds: [],
       rowsStamp: 'stamp',
       rows: [],
@@ -636,29 +638,29 @@ describe('AuthZ per branch (SC-5)', () => {
 });
 
 describe('the page (SC-4, SC-27, SC-28)', () => {
-  it('3 — every active ATM van of the branch in Fleet’s order, no cash van; an unidentified van counted unless held; a linked source’s are the target’s', async () => {
+  it('3 — every active ATM van of the branch in Fleet’s order, no cash van; an unidentified van counted unless held; a linked branch keeps its own page', async () => {
     const page = await pageOf(A);
     expect(page.branch.id).toBe(A);
-    expect(page.filedAs.sort()).toEqual([A, L].sort());
+    expect(page.filedAs).toEqual([A]);
     expect(page.version).toBe(0);
     const codes = page.vans.map((van) => van.vehicleCode);
-    expect(codes).toEqual(['ATM-T01', 'ATM-T02', 'ATM-T03', 'ATM-T06', 'ATM-T07', 'ATM-T08']);
+    expect(codes).toEqual(['ATM-T01', 'ATM-T02', 'ATM-T03', 'ATM-T07', 'ATM-T08']);
     expect(page.vans.every((van) => van.main === null && van.evening === null)).toBe(true);
     expect(page.unidentifiedVehicles).toBe(2);
     expect(page.workshopVehicleIds).toEqual([t02]);
     for (const id of [t05, t09, cit, u1, u2]) expect(vanOf(page, id), id).toBeUndefined();
 
-    // A linked source's page IS the target's.
-    const viaL = await pageOf(L);
-    expect(viaL.branch.id).toBe(A);
-    expect(viaL.vans.map((van) => van.vehicleId)).toEqual(page.vans.map((van) => van.vehicleId));
+    // «أكتوبر لوحده»: L's page is L's — its van and its person, and A refuses the van.
+    const ofL = await savedPage(L, [sRow(t06, { specialist1EmployeeId: specL })]);
+    expect(ofL.branch.id).toBe(L);
+    expect(ofL.vans.map((van) => van.vehicleCode)).toEqual(['ATM-T06']);
+    const strange = await savePage(A, [sRow(t06, { plannedTime: '06:00' })]);
+    expect(strange.status).toBe(422);
+    expect(errorOf(strange).details?.[0]).toMatchObject({ code: 'OTHER_BRANCH' });
 
-    // A standing row holds U2 (and one on L's T06): U2 is listed, U1 still counted.
-    const after = await savedPage(A, [
-      sRow(u2, { plannedTime: '06:30' }),
-      sRow(t06, { specialist1EmployeeId: specL }),
-    ]);
-    expect(after.changedCount).toBe(2);
+    // A standing row holds U2: U2 is listed, U1 still counted.
+    const after = await savedPage(A, [sRow(u2, { plannedTime: '06:30' })]);
+    expect(after.changedCount).toBe(1);
     expect(after.unidentifiedVehicles).toBe(1);
     expect(vanOf(after, u2)?.main?.plannedTime).toBe('06:30');
     expect(vanOf(after, u2)?.uncoded).not.toBeNull();
@@ -667,18 +669,20 @@ describe('the page (SC-4, SC-27, SC-28)', () => {
     expect(vanOf(after, t05)).toBeUndefined();
     expect((await pageOf(B)).vans.map((van) => van.vehicleCode)).toEqual(['ATM-T05']);
 
-    // Cleared by the next save of the whole page.
+    // Cleared by the next save of the whole page — A's save touches nothing of L's.
     await savedPage(A, []);
     expect(await liveOf(u2)).toEqual([]);
+    expect(await liveOf(t06)).toHaveLength(1);
+    await savedPage(L, []);
   });
 
   it('4 — people: the branch’s ATM crew, roles as recorded, reserves included, nobody away', async () => {
     const page = await pageOf(A);
     const crew = page.people.filter((p) => p.inCrew).map((p) => p.employeeId);
-    for (const id of [leaderA, specA1, specA2, specA3, reserveA, absentA, unrecordedA, specL]) {
+    for (const id of [leaderA, specA1, specA2, specA3, reserveA, absentA, unrecordedA]) {
       expect(crew, id).toContain(id);
     }
-    for (const id of [specB, cashA, exitedA]) expect(crew, id).not.toContain(id);
+    for (const id of [specB, specL, cashA, exitedA]) expect(crew, id).not.toContain(id);
     expect(page.people.every((p) => p.availability === null)).toBe(true);
     const of = (id: string) => page.people.find((p) => p.employeeId === id);
     expect(of(leaderA)).toMatchObject({ role: 'leader', roleRecorded: true });
@@ -773,7 +777,66 @@ describe('the whole page (SC-6, §22.7.3)', () => {
     await savedPage(A, []);
   });
 
-  it('6 — stale: two saves from one version, a changed link, a van Fleet moved, an unknown id, a duplicate key', async () => {
+  it('5b — a van’s row changes its shift under its own id; its two rows may exchange theirs (2026-12-23)', async () => {
+    const others = (page: AtmStandingCrewDto) =>
+      page.vans
+        .filter((van) => van.vehicleId !== t03)
+        .flatMap((van) => [van.main, van.evening].flatMap((one) => (one === null ? [] : [one])))
+        .map((one) => kept(one));
+    const of = (page: AtmStandingCrewDto) => page.vans.find((van) => van.vehicleId === t03);
+    const start = others(await pageOf(A));
+    const day = of(await savedPage(A, [...start, sRow(t03, { plannedTime: '06:30' })]))?.main;
+    if (day == null) throw new Error('the row is saved');
+    // «مسائي» alone: the same row, and no main row.
+    const night = await savedPage(A, [...start, kept(day, { shift: 'evening' })]);
+    expect(of(night)).toMatchObject({ main: null, evening: { id: day.id, plannedTime: '06:30' } });
+    const both = await savedPage(A, [
+      ...start,
+      sRow(t03, { plannedTime: '07:45' }),
+      kept(day, { shift: 'evening' }),
+    ]);
+    const main = of(both)?.main;
+    if (main == null) throw new Error('the morning row is saved');
+    const swapped = await savedPage(A, [
+      ...start,
+      kept(day, { shift: 'morning' }),
+      kept(main, { shift: 'evening' }),
+    ]);
+    expect(of(swapped)).toMatchObject({
+      main: { id: day.id, plannedTime: '06:30' },
+      evening: { id: main.id, plannedTime: '07:45' },
+    });
+    // Two vans exchange both their rows: two of one van's stand aside at once.
+    const four = await savedPage(A, [
+      ...start.filter((row) => row.vehicleId !== t01),
+      sRow(t01, { plannedTime: '01:01' }),
+      sRow(t01, { shift: 'evening', plannedTime: '01:02' }),
+      sRow(t03, { plannedTime: '03:01' }),
+      sRow(t03, { shift: 'evening', plannedTime: '03:02' }),
+    ]);
+    const rowsOf = (vehicleId: string) => {
+      const van = four.vans.find((one) => one.vehicleId === vehicleId);
+      if (van?.main == null || van.evening == null) throw new Error('both rows are saved');
+      return [van.main, van.evening];
+    };
+    const exchanged = await savedPage(A, [
+      ...start.filter((row) => row.vehicleId !== t01),
+      ...rowsOf(t01).map((one) => kept(one, { vehicleId: t03 })),
+      ...rowsOf(t03).map((one) => kept(one, { vehicleId: t01 })),
+    ]);
+    expect(
+      [t01, t03].map((vehicleId) => {
+        const van = exchanged.vans.find((one) => one.vehicleId === vehicleId);
+        return [van?.main?.plannedTime, van?.evening?.plannedTime];
+      }),
+    ).toEqual([
+      ['03:01', '03:02'],
+      ['01:01', '01:02'],
+    ]);
+    await savedPage(A, start);
+  });
+
+  it('6 — stale: two saves from one version, a page that held two branches, a van Fleet moved, an unknown id, a duplicate key', async () => {
     const read = await pageOf(A);
     const one = await savePage(A, [sRow(t01, { plannedTime: '09:00' })], token.org, {
       from: read,
@@ -787,9 +850,9 @@ describe('the whole page (SC-6, §22.7.3)', () => {
     expect(await liveOf(t03)).toEqual([]);
     expect((await liveOf(t01))[0]?.plannedTime).toBe('09:00');
 
-    // A link changed since the read: the filedAs sent back is not the current one.
+    // A page read while a linked branch's vans were still on it sends both branches.
     const fresh = await pageOf(A);
-    const link = await savePage(A, [], token.org, { from: fresh, filedAs: [A] });
+    const link = await savePage(A, [], token.org, { from: fresh, filedAs: [A, L] });
     expect(link.status).toBe(409);
     expect(errorOf(link).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
 
@@ -1100,34 +1163,6 @@ describe('vans Fleet moves (SC-4)', () => {
     expect(vanOf(saved, t07)?.evening?.id).toBe(t07Evening);
     await savedPage(A, []);
     expect(await liveOf(t07)).toEqual([]);
-  });
-
-  it('18 — G-41 on this page: a tab read on a source before a link, kept open through the link and its removal, is 409 stale once the target wrote its vans’ rows', async () => {
-    // Second code review of §22 (2026-12-13): the same `version` and `filedAs` come back, but the
-    // rows of the source's vans are not the ones the tab drew.
-    await putLinks([]);
-    try {
-      const onL = await savedPage(L, [sRow(t06, { plannedTime: '05:15' })]);
-      const t06Main = vanOf(onL, t06)!.main!;
-      const stale = await pageOf(L);
-      await putLinks([{ branchId: L, actsAsBranchId: A }]);
-      const viaA = await pageOf(A);
-      await savedPage(A, [
-        kept(vanOf(viaA, t06)!.main!, { plannedTime: '05:50' }),
-        sRow(t06, { shift: 'evening', plannedTime: '17:30' }),
-      ]);
-      await putLinks([]);
-      expect(await headOf(L)).toBe(stale.version);
-      const old = await savePage(L, [kept(t06Main)], token.org, { from: stale });
-      expect(old.status, JSON.stringify(old.body)).toBe(409);
-      expect(errorOf(old).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
-      const live = await liveOf(t06);
-      expect(live.map((row) => row.plannedTime).sort()).toEqual(['05:50', '17:30']);
-      await savedPage(L, []);
-    } finally {
-      await putLinks([{ branchId: L, actsAsBranchId: A }]);
-    }
-    expect(await liveOf(t06)).toEqual([]);
   });
 });
 

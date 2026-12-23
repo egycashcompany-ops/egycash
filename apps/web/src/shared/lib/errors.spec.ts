@@ -313,13 +313,14 @@ describe('errorMessage', () => {
   // sentence names what was chosen and never one kind of record; the full list says what to do.
   // P2.W1 — a purchase request's line names an item, so the sentence names the three things a
   // record can be given (a unit, a category, an item), still of no one kind of record.
+  // P3.2 — an RFQ invites suppliers, so a retired supplier is the fourth.
   it('words a full papers list and a retired reference for every record that meets them', () => {
     const inactive = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422), locale);
-    expect(inactive('en')).toMatch(/\bunit, category or item chosen\b/u);
+    expect(inactive('en')).toMatch(/\bunit, category, item or supplier chosen\b/u);
     expect(inactive('en')).toMatch(/\bno record\b/u);
     expect(inactive('ar')).not.toContain('الصنف');
-    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف');
+    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف أو مورد');
     const full = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'x', 422), locale);
     expect(full('en')).toContain('20');
@@ -695,9 +696,9 @@ describe('a validation refusal is localised, and stays localised', () => {
     });
 
     it('says it in English to an English reader, from the same refusal', () => {
-      expect(
-        errorMessage(notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')), 'en'),
-      ).toBe('You cannot hand out permissions you do not hold: Delete a user');
+      expect(errorMessage(notHeld(named('user.delete', 'حذف مستخدم', 'Delete a user')), 'en')).toBe(
+        'You cannot hand out permissions you do not hold: Delete a user',
+      );
     });
 
     it('lists several, separated the way the locale separates them', () => {

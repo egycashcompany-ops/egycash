@@ -26,7 +26,7 @@ import {
 import {
   buildQuery,
   del,
-  downloadBlob,
+  downloadExport,
   get,
   getPage,
   patch,
@@ -89,7 +89,7 @@ export const linkRegisterEntry = (
 
 /** The CSV of every row the filters match — P-class columns only, audited server-side. */
 export const exportRegisterEntries = (params: RegisterListParams): Promise<void> =>
-  downloadBlob(`${ENTRIES}/export${buildQuery(params)}`, 'atm-register.csv');
+  downloadExport(`${ENTRIES}/export${buildQuery(params)}`, 'atm-register.csv');
 
 // ── Meta, branch options, report ────────────────────────────────────────────
 export const getRegisterMeta = (): Promise<AtmRegisterMetaDto> =>

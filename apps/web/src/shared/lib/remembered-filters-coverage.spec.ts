@@ -48,9 +48,16 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
   ['modules/administration/pages/ItemsPage.tsx', []],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
+  ['modules/administration/pages/RfqsPage.tsx', []],
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // Senior management. The branch and the department read are remembered, one memory a page; the
+  // period opens on «اليوم» every time, and so does the diary's day.
+  ['modules/executive/pages/ExecutiveOverviewPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveBranchesPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveDepartmentsPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveFollowUpsPage.tsx', ['day']],
   // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
   // is excluded everywhere.
   ['modules/security/pages/SecurityEmployeesPage.tsx', []],
@@ -110,6 +117,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «الطاقم الثابت للصراف الآلي» — «الفرع» is remembered, and it reads nothing else: no day, the
   // standing crew is no day's (docs/12-planning/atm-crew-board.md §22.10.2).
   ['modules/atm/pages/AtmStandingCrewPage.tsx', []],
+  // «القطاعات والخطوط» — «الفرع» is remembered; `tab` is a view: a link to the types opens the types
+  // (docs/12-planning/atm-crew-lists.md §6.1).
+  ['modules/atm/pages/AtmCrewListsPage.tsx', ['tab']],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   // «إضافي السائقين»: the driver, the period and the duty are all remembered. The period summary's
@@ -281,6 +291,14 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/executive/pages/ExecutiveDecisionsPage.tsx',
+    '`tab` is the half of the page being read \u2014 a remembered \u00abالتنبيهات\u00bb would open the page on the half that hides the requests awaiting a decision',
+  ],
+  [
+    'modules/hr/inquiry/pages/InquiryPage.tsx',
+    '`q`, `group` and `state` look somebody up now — the page opens on everybody, and a remembered pick would hide people the reader never asked to hide',
+  ],
+  [
     'modules/hr/attendance/mobile/pages/MobileDevicesPage.tsx',
     '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
   ],
@@ -339,18 +357,30 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The twelve that carry one are selects that edit a record, report windows
+ * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
+  ['modules/executive/pages/ExecutiveBriefPage.tsx'],
   ['modules/administration/pages/AdministrationHomePage.tsx'],
   [
     'modules/administration/pages/AwaitingDecisionPage.tsx',
     'a `page`-only list: what awaits a decision in the reader\u2019s reach takes a page and a page size, and offers no filter, sort or search',
   ],
+  [
+    'modules/administration/pages/AwaitingSourcingPage.tsx',
+    'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
+  ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
+  [
+    'modules/administration/pages/QuotationEditorPage.tsx',
+    'an editor: its two selects are a quotation\u2019s supplier and the way its adjustment goes, and its `rows` is the notes box\u2019s height',
+  ],
+  ['modules/administration/pages/RfqDetailPage.tsx'],
+  ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which
@@ -396,6 +426,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/gold/portal/pages/PortalSecurityPage.tsx'],
   ['modules/gold/portal/pages/PortalTransfersPage.tsx'],
   ['modules/hr/announcements/pages/ComposeAnnouncementPage.tsx'],
+  // A wizard: a device, a person, a finger, a transfer. Every visit starts a new registration.
+  ['modules/hr/attendance/fingerprint/pages/FingerprintRegistrationPage.tsx'],
   ['modules/hr/attendance/mobile/pages/AttendanceAreasPage.tsx'],
   [
     'modules/hr/attendance/pages/AssignmentsPage.tsx',
@@ -443,6 +475,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/hr/performance/pages/MyPerformancePage.tsx'],
   ['modules/hr/recruitment/applicant-portal/ApplicantPortalLoginPage.tsx'],
   ['modules/hr/recruitment/applicant-portal/pages/ApplicantPortalPage.tsx'],
+  ['modules/hr/inquiry/pages/InquiryPersonPage.tsx'],
   ['modules/hr/recruitment/applicants/pages/ApplicantDetailPage.tsx'],
   ['modules/hr/recruitment/applicants/pages/ApplicantFormPage.tsx'],
   [
@@ -683,6 +716,7 @@ describe('the detector agrees with the partition', () => {
  * renders no control to clear it. So these keep one memory per (pathname, tab).
  */
 const TAB_SCOPED: readonly (readonly [string, string])[] = [
+  ['modules/atm/pages/AtmCrewListsPage.tsx', 'sectors'],
   ['modules/atm/pages/DataEditPage.tsx', 'machines'],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', 'movement'],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', 'queue'],
@@ -717,7 +751,7 @@ describe('a tabbed screen keeps one memory per tab', () => {
       .map(([p]) => p)
       .sort();
     expect([...TAB_SCOPED, ...TAB_SHARED].map(([p]) => p).sort()).toEqual(excludesTab);
-    expect(TAB_SCOPED).toHaveLength(7);
+    expect(TAB_SCOPED).toHaveLength(8);
     // A screen is one or the other, never both.
     const scoped = new Set(TAB_SCOPED.map(([p]) => p));
     expect(TAB_SHARED.filter(([p]) => scoped.has(p)).map(([p]) => p)).toEqual([]);

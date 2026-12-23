@@ -45,6 +45,7 @@ import {
 } from './recruitment/evaluation-batches';
 import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
 import { buildPastApplicationsRouter } from './recruitment/past-applications';
+import { buildInquiryRouter } from './inquiry';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
 import { buildRecruitmentTimelineRouter } from './recruitment/timeline/recruitment-timeline.routes';
@@ -102,6 +103,7 @@ import {
   buildAttendanceRegularizationsRouter,
   buildAttendanceShiftsRouter,
   buildAttendanceWorkingHoursRouter,
+  buildAttendanceWorkingTimesRouter,
   attendanceSweepService,
   dayRecordService,
   registerHrAttendanceSettings,
@@ -180,11 +182,13 @@ import {
   buildLeaveRequestsRouter,
   leaveRequestFileAuthorizer,
   leaveRequestService,
+  registerLeaveRequestDesk,
 } from './leave-management/leave-requests';
 import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
+import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
 // Business-calendar + leave settings enter the registry at module load, before boot resolves
@@ -194,6 +198,10 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerHrCompanyFigures();
+// The leave requests that wait on management, on its own page (§5 of the same design).
+registerLeaveRequestDesk();
 // Auth design 4.3/4.4 — employee-code login + NID temp-password source (platform seams).
 registerHrIdentitySeams();
 // P-HR-22 / D-JOB-6 C — the platform Job catalog renders shift NAMES without an HR grant.
@@ -309,6 +317,20 @@ const applicantReturnPermissions = declarePermissions(
     },
   ],
   'hr.applicants',
+);
+
+/**
+ * «استعلام عن أشخاص» — one search over applicants, employees and past applicants. It opens the page and
+ * nothing more: each group still needs its own key (`applicant.view`, `employee.view`), and is
+ * narrowed by both. Granted to no role here.
+ */
+const inquiryPermissions = declarePermissions(
+  'hr',
+  'inquiry',
+  { en: 'inquiry', ar: 'الاستعلام' },
+  ['view'],
+  [],
+  'hr.inquiry',
 );
 
 const recruitmentFormPermissions = declarePermissions(
@@ -617,7 +639,7 @@ const jobRequisitionPermissions = declarePermissions(
 // `viewCompensation` (salary write/read split), `exit` (typed exits), `rehire` +
 // `rehireOverride` (D2). `changeStatus` remains for the deprecated status alias (one release).
 // `viewSensitive` is declared for the future unmasked-NID surface (unmasked egress is deferred
-// platform-wide, OQ-27).
+// platform-wide, OQ-27); the owner opened one such egress on 2026-12-23, `export`, its own key.
 const employeePermissions = declarePermissions(
   'hr',
   'employee',
@@ -635,6 +657,16 @@ const employeePermissions = declarePermissions(
       // own. Nothing else in HR writes to thousands of records from a single click.
       action: 'importRoster',
       name: { en: 'Import the workforce roster', ar: 'استيراد ملف الموظفين' },
+    },
+    {
+      // «استخراج البيانات Excel» (2026-12-23). ITS OWN KEY, not `view`: the file carries everybody
+      // the filters match at once, with phones, addresses and the national ID whole — the list
+      // masks it. Each export is audited (`employee-export.ts`).
+      action: 'export',
+      name: {
+        en: 'Export employees to Excel (full national IDs)',
+        ar: 'تصدير الموظفين إلى Excel (بالرقم القومي كاملاً)',
+      },
     },
     {
       action: 'editPersonal',
@@ -1414,6 +1446,26 @@ const attendanceDevicePermissions = declarePermissions(
 );
 
 /**
+ * «تسجيل البصمات» — registering people and their fingers on the fingerprint machines, and nothing
+ * else (owner, 2026-12-22). ONE key: whoever holds it registers at the branches it reaches; deleting,
+ * machine admins and settings stay with IT's `itFingerprint.manage`. The routes are IT's
+ * (`it/fingerprint-fleet/registration.routes.ts`), since the machines are.
+ */
+const attendanceFingerprintPermissions = declarePermissions(
+  'hr',
+  'attendanceFingerprint',
+  { en: 'fingerprint registration', ar: 'تسجيل البصمات' },
+  [],
+  [
+    {
+      action: 'register',
+      name: { en: 'Register fingerprints on the machines', ar: 'تسجيل البصمات على الأجهزة' },
+    },
+  ],
+  'hr.fingerprint-registration',
+);
+
+/**
  * D13 — the phone check-in's three HR screens, each with its own keys on its own page.
  *
  * The employee's own endpoints (`/hr/attendance/mobile/me…`) need NONE of these: they are own by
@@ -1465,6 +1517,7 @@ const attendancePermissions = [
   ...attendanceShiftAdminPermissions,
   ...attendanceWorkingHoursPermissions,
   ...attendanceDevicePermissions,
+  ...attendanceFingerprintPermissions,
   ...attendanceAreaPermissions,
   ...attendanceMobileDevicePermissions,
   ...attendanceAttemptPermissions,
@@ -1542,6 +1595,7 @@ export const hrPermissions: PermissionDef[] = [
   ...insuranceJobTitlePermissions,
   ...applicantPermissions,
   ...applicantReturnPermissions,
+  ...inquiryPermissions,
   ...applicantSourcePermissions,
   ...recruitmentFormPermissions,
   ...hiringRequirementPermissions,
@@ -1621,6 +1675,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Status officers', ar: 'مسؤولو المواقف' },
     route: '/hr-settings/status-officers',
     sortOrder: 8,
+  },
+  {
+    id: 'hr.inquiry',
+    moduleId: 'hr',
+    name: { en: 'People inquiry', ar: 'استعلام عن أشخاص' },
+    route: '/inquiry',
+    sortOrder: 9,
   },
   {
     id: 'hr.applicants',
@@ -1835,6 +1896,13 @@ export const hrPages: PageDef[] = [
     sortOrder: 205,
   },
   {
+    id: 'hr.fingerprint-registration',
+    moduleId: 'hr',
+    name: { en: 'Fingerprint registration', ar: 'تسجيل البصمات' },
+    route: '/attendance/fingerprint-registration',
+    sortOrder: 207,
+  },
+  {
     id: 'hr.pay-items',
     moduleId: 'hr',
     name: { en: 'Pay items', ar: 'بنود الأجر' },
@@ -1954,6 +2022,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/applicants', router: buildReturnToStageRouter() },
     { prefix: '/hr/applicants', router: buildApplicantsRouter() },
     { prefix: '/hr/past-applications', router: buildPastApplicationsRouter() },
+    { prefix: '/hr/inquiry', router: buildInquiryRouter() },
     { prefix: '/hr/applicant-sources', router: buildApplicantSourcesRouter() },
     { prefix: '/hr/recruitment-form', router: buildRecruitmentFormRouter() },
     // Unauthenticated by design — the token in the path is the credential (see the router).
@@ -2013,6 +2082,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
+    { prefix: '/hr/attendance/working-times', router: buildAttendanceWorkingTimesRouter() },
     { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
     // The officer's own reads and write, on the same prefix and after the groups router: that one
     // guards each of its routes rather than the whole router, so the officer's paths fall through.

@@ -19,6 +19,7 @@
 // Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
 // supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
+import { type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -92,7 +93,7 @@ const manualCardOf = (
 export const readRecruitmentFile = async (
   ctx: AuthContext,
   fileId: string,
-): Promise<{ stream: NodeJS.ReadableStream; mime: string; name: string }> => {
+): Promise<{ stream: Readable; mime: string; name: string }> => {
   const elevated = withDownload(ctx);
   const meta = await fileService.getById(fileId, undefined, elevated);
   const batch = await assertOwnerVisible(ctx, {
@@ -132,7 +133,11 @@ export const buildRecruitmentFilesRouter = (): Router => {
       // would cut the picture short. Once the bytes have started there is no error page to send:
       // the connection is dropped, so the reader sees a failed download and never half a file.
       await pipeline(file.stream, res).catch((error: unknown) => {
-        const left = (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE';
+        // A reader who left before the file was ready: Node 24 refuses the closed response and does
+        // not touch the file, so it is closed here, and an error it raises late is heard here.
+        file.stream.on('error', () => undefined).destroy();
+        const { code } = error as NodeJS.ErrnoException;
+        const left = code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ERR_STREAM_UNABLE_TO_PIPE';
         if (!left) logger.error({ err: error, fileId: params.fileId }, 'recruitment file read failed midway');
       });
     }),

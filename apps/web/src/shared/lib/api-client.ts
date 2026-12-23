@@ -56,12 +56,12 @@ export const healthLiveUrlOf = (baseUrl: string): string =>
 export const healthLiveUrl = (): string => healthLiveUrlOf(BASE_URL);
 
 /**
- * The branch the command bar's switcher has narrowed to, sent on every request.
- *
- * A header rather than a query parameter because it applies to EVERY call the application makes,
- * and threading it through each one would be a change nobody could keep up to date. The server
- * treats it as a narrowing of the caller's own grants and never as a widening, so it carries no
- * authority — a request that omits it simply sees everything the account may see.
+ * The branch the command bar's switcher has narrowed to, sent on every request but one kind: a named
+ * file or document, which a screen has already chosen (see `getRaw`).
+ * A header rather than a query parameter, since threading it through each call would be a change
+ * nobody could keep up to date. The server treats it as a narrowing of the caller's own grants and
+ * never as a widening, so it carries no authority: a request that omits it simply sees everything
+ * the account may see.
  */
 let activeBranch: string | null = null;
 
@@ -372,7 +372,7 @@ const REFRESH_LOCK = 'ecms-auth-refresh';
  */
 export const REFRESH_LOCK_WAIT_MS = 15_000;
 
-/** The browser's lock manager, or null where Web Locks are absent (an older browser, the tests). */
+/** The browser's lock manager, or null where Web Locks are absent (an older browser). */
 const webLocks = (): Pick<LockManager, 'request'> | null => {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   return typeof locks?.request === 'function' ? locks : null;
@@ -635,24 +635,51 @@ export const patchWithMeta = <T, M>(path: string, body: unknown): Promise<DataWi
 export const put = <T>(path: string, body: unknown): Promise<T> =>
   api<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
+/**
+ * GET an answer that is not the JSON envelope (a document's HTML, a file's bytes), with the same
+ * one-shot silent-refresh retry as `api`.
+ *
+ * `narrowed` sends the switcher's branch, for a LIST written to a file. One named file or document
+ * goes without it: the screen that shows it already chose it, sometimes from a list the switcher
+ * does not narrow or under a key of another reach, and its own route still asks the reader's grant.
+ *
+ * A refusal still speaks the envelope, so it is thrown as `api` throws one: under the server's own
+ * code (`FILE_SCAN_PENDING`, `NOT_FOUND`), which `errors.ts` words. What is not the envelope (a
+ * gateway's page) names no code, so it is thrown under the caller's `failedCode`.
+ */
+const getRaw = async (
+  path: string,
+  failedCode: string,
+  failedMessage: string,
+  narrowed = false,
+): Promise<Response> => {
+  const request = (): RequestInit => {
+    const headers = new Headers();
+    if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
+    if (narrowed && activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
+    return { headers, credentials: 'include' };
+  };
+  let response = await send(`${BASE_URL}${path}`, request());
+  if (response.status === 401 && (await tryRefresh())) {
+    response = await send(`${BASE_URL}${path}`, request());
+  }
+  if (response.ok) return response;
+  const body = await readEnvelope<ApiEnvelope<unknown>>(response, 'GET').catch(() => null);
+  if (body === null || body.success) {
+    throw new ApiError(failedCode, failedMessage, response.status);
+  }
+  throw new ApiError(
+    body.error.code,
+    body.error.message,
+    response.status,
+    body.error.details,
+    body.error.requestId,
+  );
+};
+
 /** Fetch a raw text response (endpoints outside the JSON envelope, e.g. document HTML). */
 export const getText = async (path: string): Promise<string> => {
-  const authHeaders = (): Headers => {
-    const h = new Headers();
-    if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
-    return h;
-  };
-  let response = await send(`${BASE_URL}${path}`, {
-    headers: authHeaders(),
-    credentials: 'include',
-  });
-  if (response.status === 401 && (await tryRefresh())) {
-    response = await send(`${BASE_URL}${path}`, {
-      headers: authHeaders(),
-      credentials: 'include',
-    });
-  }
-  if (!response.ok) throw new ApiError('FETCH_FAILED', 'text fetch failed', response.status);
+  const response = await getRaw(path, 'FETCH_FAILED', 'text fetch failed');
   return readAnswer(() => response.text(), 'GET');
 };
 
@@ -731,36 +758,40 @@ export const saveBlob = (blob: Blob, filename: string): void => {
 };
 
 /**
- * GET a binary response and hand back the bytes, with the same one-shot silent-refresh retry as
- * `api`. What the caller does with them is the caller's business — save, render, embed.
+ * GET a binary response and hand back the bytes; a refusal is thrown under its own code (`getRaw`).
+ * What the caller does with the bytes is the caller's business — save, render, embed.
  *
  * Separate from `downloadBlob` because a private image is NOT a download: it has to reach an
  * `<img>`, and an `<img src>` cannot carry the bearer token this request needs. Fetching the bytes
  * here and handing the caller an object URL is what lets an authorized image render at all.
  */
 export const fetchBlob = async (path: string): Promise<Blob> => {
-  const authHeaders = (): Headers => {
-    const h = new Headers();
-    if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
-    return h;
-  };
-  let response = await send(`${BASE_URL}${path}`, {
-    headers: authHeaders(),
-    credentials: 'include',
-  });
-  if (response.status === 401 && (await tryRefresh())) {
-    response = await send(`${BASE_URL}${path}`, {
-      headers: authHeaders(),
-      credentials: 'include',
-    });
-  }
-  if (!response.ok) throw new ApiError('EXPORT_FAILED', 'export failed', response.status);
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
   return readAnswer(() => response.blob(), 'GET');
 };
 
-/** Fetch a binary response (e.g. a CSV export) and trigger a browser download. */
-export const downloadBlob = async (path: string, filename: string): Promise<void> => {
+/** Fetch one named file (an attachment, a scan) and trigger a browser download. */
+export const downloadBlob = async (path: string, filename: string): Promise<void> =>
   saveBlob(await fetchBlob(path), filename);
+
+/**
+ * Fetch a LIST the server writes to a file (a CSV export) and trigger a browser download, narrowed
+ * to the switcher's branch as the list on screen is (ADR-028).
+ *
+ * A name that says which branch is in the file is a function of the branch the server narrowed it
+ * to: `X-Active-Branch` on the answer, `null` when the server names none. The branch chosen in the
+ * command bar does not say it, since a key that does not reach that branch ignores the choice.
+ */
+export const downloadExport = async (
+  path: string,
+  filename: string | ((narrowedTo: string | null) => string),
+): Promise<void> => {
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed', true);
+  const blob = await readAnswer(() => response.blob(), 'GET');
+  saveBlob(
+    blob,
+    typeof filename === 'string' ? filename : filename(response.headers.get('X-Active-Branch')),
+  );
 };
 
 /**

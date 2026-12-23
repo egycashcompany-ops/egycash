@@ -11,8 +11,9 @@ import { Link, useParams } from 'react-router-dom';
 import { type FleetVehicleDto, type Locale, type LocalizedString } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { Can, useCan } from '../../../platform/rbac/Can';
+import { useCan } from '../../../platform/rbac/Can';
 import { useCanOrgWide } from '../lib/use-reader-branches';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
@@ -361,6 +362,9 @@ const useHistoryCounts = (
 export const VehicleDetailPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  // The car's own writes are a full writer's only (owner, 2026-12-22); the other screens' rows
+  // on this profile keep their own keys.
+  const fullEdit = useFleetFullEdit();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { id = '' } = useParams();
 
@@ -594,7 +598,7 @@ export const VehicleDetailPage = (): JSX.Element => {
             </button>
             {vehicle.status !== 'disposed' && (
               <>
-                <Can permission="fleetVehicle.changeStatus">
+                {fullEdit('fleetVehicle.changeStatus') === true && (
                   <button
                     type="button"
                     data-vehicle-change-status="true"
@@ -607,8 +611,8 @@ export const VehicleDetailPage = (): JSX.Element => {
                     />
                     {t('fleet.vehicles.changeStatus')}
                   </button>
-                </Can>
-                <Can permission="fleetVehicle.edit">
+                )}
+                {fullEdit('fleetVehicle.edit') === true && (
                   <button
                     type="button"
                     data-vehicle-edit="true"
@@ -618,7 +622,7 @@ export const VehicleDetailPage = (): JSX.Element => {
                     <BoardIcon d={PROFILE_ICON.edit} className="h-4 w-4" />
                     {t('fleet.vehicles.edit')}
                   </button>
-                </Can>
+                )}
               </>
             )}
           </div>

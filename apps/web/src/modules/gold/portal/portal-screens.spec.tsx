@@ -179,7 +179,7 @@ vi.mock('./api/portal-queries', () => {
 afterEach(() => {
   state.closing = CLOSING;
   state.reps = [REP];
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 const render = (element: JSX.Element, url = '/portal'): string => {

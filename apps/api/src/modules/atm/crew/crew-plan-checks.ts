@@ -135,15 +135,16 @@ export interface AtmVanCheckFacts {
 export interface VanFacts {
   vans: ReadonlyMap<string, AtmVanCheckFacts>;
   atmOperationIds: ReadonlySet<string>;
-  filedAs: ReadonlySet<string>;
+  /** The board's branch. */
+  branchId: string;
   onRoster: ReadonlySet<string>;
   inWorkshop: ReadonlySet<string>;
 }
 
 /**
  * Step 4 — a van newly placed must be an active car Fleet knows (`NOT_ACTIVE`; an id Fleet does not
- * know is named by the id, as on the CIT board), running an ATM «التشغيل» (`NOT_ATM`), of a branch
- * filed as the board's (`OTHER_BRANCH`), and — off the day's roster — not in the workshop that day
+ * know is named by the id, as on the CIT board), running an ATM «التشغيل» (`NOT_ATM`), of the board's
+ * branch (`OTHER_BRANCH`), and — off the day's roster — not in the workshop that day
  * (`IN_WORKSHOP`, the CIT rule). One refusal per row, named by the van's code.
  */
 export const vanRefusals = (placed: readonly PlacedVan[], facts: VanFacts): AtmCheckRefusal[] =>
@@ -156,7 +157,7 @@ export const vanRefusals = (placed: readonly PlacedVan[], facts: VanFacts): AtmC
       ? 'NOT_ACTIVE'
       : van.operationId === null || !facts.atmOperationIds.has(van.operationId)
         ? 'NOT_ATM'
-        : van.branchId === null || !facts.filedAs.has(van.branchId)
+        : van.branchId !== facts.branchId
           ? 'OTHER_BRANCH'
           : !facts.onRoster.has(vehicleId) && facts.inWorkshop.has(vehicleId)
             ? 'IN_WORKSHOP'
@@ -295,3 +296,38 @@ export const takenElsewhereDetails = (
   const taken = takenElsewhere(rows, others, vanCode);
   return { vans: taken.vans.map(asDetail), people: taken.people.map(asDetail) };
 };
+
+// ── The writes ─────────────────────────────────────────────────────────────────────────────────
+
+type VanShift = Pick<AtmSavedRow, 'vehicleId' | 'shift'>;
+
+/**
+ * Who holds each van slot while a save writes its rows one by one (2026-12-23). A van's row may
+ * change its shift, so a saved row may take a slot that ANOTHER saved row of the same save leaves —
+ * or the two exchange theirs — and the unique index refuses whichever is written first.
+ * `take` answers the row standing in the way: the service moves it aside, and writes it in its turn.
+ */
+export class AtmVanSlots {
+  private readonly holders = new Map<string, string>();
+
+  /** The saved rows the save keeps (its deletes have run). */
+  constructor(saved: Iterable<Pick<AtmSavedRow, 'id'> & VanShift>) {
+    for (const row of saved) {
+      const slot = AtmVanSlots.slotOf(row);
+      if (slot !== null) this.holders.set(slot, row.id);
+    }
+  }
+
+  private static slotOf(row: VanShift): string | null {
+    return row.vehicleId === null ? null : `${row.vehicleId}:${atmVanSlotOf(row.shift)}`;
+  }
+
+  /** Row `id` is about to be written as `next`: the other row still in that slot, or null. */
+  take(id: string, next: VanShift): string | null {
+    const slot = AtmVanSlots.slotOf(next);
+    const holder = slot === null ? undefined : this.holders.get(slot);
+    for (const [held, by] of this.holders) if (by === id) this.holders.delete(held);
+    if (slot !== null) this.holders.set(slot, id);
+    return holder === undefined || holder === id ? null : holder;
+  }
+}

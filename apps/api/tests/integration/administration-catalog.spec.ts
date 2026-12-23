@@ -173,17 +173,26 @@ describe('the seed', () => {
         'administrationPurchaseRequest.edit',
         'administrationPurchaseRequest.view',
       ],
+      // P3.2: the RFQ's keys, three to the buyers and `.view` to the manager and the auditor (§9.3).
       'administration-procurement-officer': [
         'administrationItem.view',
         'administrationPurchaseRequest.view',
+        'administrationRfq.create',
+        'administrationRfq.edit',
+        'administrationRfq.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
-      // P2.5: the request's cancel, the procurement manager's own (design §6.5).
+      // P2.5: the request's cancel, the procurement manager's own (design §6.5). P3.6: the award,
+      // theirs alone, and never beside the policy's key (OD-21).
       'administration-procurement-manager': [
         'administrationItem.view',
         'administrationPurchaseRequest.cancel',
         'administrationPurchaseRequest.view',
+        'administrationRfq.award',
+        'administrationRfq.create',
+        'administrationRfq.edit',
+        'administrationRfq.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
@@ -191,14 +200,17 @@ describe('the seed', () => {
         'administrationItem.view',
         'administrationPurchaseRequest.approve',
         'administrationPurchaseRequest.view',
+        'administrationRfq.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
+      // P3.5: the procurement policy's, never beside an award key (P3 plan §9.3).
       'administration-master-data': [
         'administrationCatalog.manage',
         'administrationItem.create',
         'administrationItem.edit',
         'administrationItem.view',
+        'administrationProcurementPolicy.manage',
         'administrationSupplier.create',
         'administrationSupplier.edit',
         'administrationSupplier.view',
@@ -209,6 +221,8 @@ describe('the seed', () => {
       'administration-auditor': [
         'administrationItem.view',
         'administrationPurchaseRequest.view',
+        'administrationRfq.export',
+        'administrationRfq.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],

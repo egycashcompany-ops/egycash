@@ -19,7 +19,6 @@ import {
   isUnidentified,
   uncodedOf,
   ymdToUtcDate,
-  type ApiErrorDetail,
   type AtmCrewVanSlot,
   type AtmStandingCrewDto,
   type AtmStandingCrewQuery,
@@ -43,15 +42,15 @@ import {
   vehicleTypeNames,
   type FleetKindVehicle,
 } from '../fleet-boundary';
+import { activeAreaNames } from '../operations-boundary';
 import {
-  activeAreaNames,
-  directionResolver,
-  sectorsByIds,
-  sectorsInOrder,
-  shiftTypesByIds,
-  shiftTypesInOrder,
-} from '../operations-boundary';
-import { branchesFiledAs } from '../shared/atm-context';
+  activeTypes,
+  boardSectors,
+  boardTypes,
+  offeredSectors,
+  readAtmCrewLists,
+} from '../crew-lists/crew-lists.reads';
+import { directionsToStore } from '../crew-lists/directions-to-store';
 import {
   atmCrewPlans,
   requireAtmCrewPlannable,
@@ -60,6 +59,7 @@ import {
 } from '../crew/crew-branch';
 import { atmCrewPeople } from '../crew/crew-people';
 import {
+  AtmVanSlots,
   catalogRefusalDetails,
   newlyChosen,
   newlyPlacedPeople,
@@ -88,9 +88,8 @@ const entityRef = (id: string) => ({
 });
 
 /**
- * 409 — another desk saved the page, a link changed, or Fleet moved a van a named row holds, or one
- * holding standing rows onto the page, or the rows of a van the page drew changed elsewhere, since
- * the read.
+ * 409 — another desk saved the page, or Fleet moved a van a named row holds, or one holding standing
+ * rows onto the page, or the rows of a van the page drew changed elsewhere, since the read.
  */
 const stale = (): AppError =>
   new AppError(
@@ -198,20 +197,17 @@ class AtmStandingCrewService {
     ctx: AuthContext,
     now: Date,
   ): Promise<AtmStandingCrewDto> {
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
-
     // Step 2 — the head FIRST, on its own (the board's order, §8.6 step 2): a save committing
     // between the two reads gives newer rows under the older version, so the next save is a 409,
     // never the reverse. Then the catalogs, the vans and their live rows.
     const version = await atmStandingCrewRepository.headVersion(branch.branchId);
-    const [operationIds, sectors, shiftTypes, directions, typeNames] = await Promise.all([
+    const [operationIds, lists, directions, typeNames] = await Promise.all([
       atmOperationIds(),
-      sectorsInOrder(),
-      shiftTypesInOrder(),
+      readAtmCrewLists(),
       activeAreaNames(),
       vehicleTypeNames(),
     ]);
-    const vans = await atmVans(filedAs, operationIds);
+    const vans = await atmVans([branch.branchId], operationIds);
     const rows = await atmStandingCrewRepository.liveForVehicles(vans.map((car) => car.vehicleId));
 
     // Step 3 — every van with its two standing rows, in Fleet's code order; a van whose code and
@@ -244,23 +240,27 @@ class AtmStandingCrewService {
 
     // Step 5 — the people: the branch's ATM crew and everybody the rows seat, nobody away (SC-27).
     const seated = [...new Set(rows.flatMap(seatsOf))];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated, branch.links);
+    const { people, source } = await atmCrewPeople(branch.branchId, seated);
 
     return {
       branch: { id: branch.branchId, name: branch.name },
       // Step 6 — DA-23 without the past-day term: the standing crew is no day's.
       canPlan: atmCrewPlans(ctx, branch.branchId),
       version,
-      filedAs,
+      filedAs: [branch.branchId],
       vans: standingVans,
       workshopVehicleIds: shownIds.filter((id) => inWorkshop.has(id)),
       unidentifiedVehicles: unidentified.length,
       rowsStamp: atmStandingRowsStamp(rows),
       people: people.map((person) => ({ ...person, availability: null })),
       peopleSource: source,
-      sectors,
+      sectors: boardSectors(
+        lists,
+        branch.branchId,
+        new Set(rows.flatMap((row) => (row.sectorId == null ? [] : [String(row.sectorId)]))),
+      ),
       directions,
-      shiftTypes,
+      shiftTypes: boardTypes(lists),
     };
   }
 
@@ -273,12 +273,9 @@ class AtmStandingCrewService {
     ctx: AuthContext,
     now: Date = new Date(),
   ): Promise<AtmStandingCrewResultDto> {
-    // Step 1 — the write rule (400 / 403), then the page's `filedAs` as the page answered it.
+    // Step 1 — the write rule (400 / 403), then the `filedAs` the page answered: its own branch.
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
-    const filed = new Set(filedAs);
-    const sent = new Set(input.filedAs.map((id) => id.toLowerCase()));
-    if (sent.size !== filed.size || [...sent].some((id) => !filed.has(id))) throw stale();
+    if (input.filedAs.some((id) => id.toLowerCase() !== branch.branchId)) throw stale();
     const rows = input.rows.map(normalized);
 
     // Step 2 — the page's vans read again and their live rows; every id names a live standing row
@@ -286,7 +283,7 @@ class AtmStandingCrewService {
     // every van holding one is a van the page drew (else it joined since the read: 409 stale), and
     // the rows are the ones the page drew (else another page wrote them since the read: 409 stale).
     const operations = await atmOperationIds();
-    const vans = await atmVans(filedAs, operations);
+    const vans = await atmVans([branch.branchId], operations);
     const pageVans = new Set(vans.map((car) => car.vehicleId));
     const savedDocs = await atmStandingCrewRepository.liveForVehicles([...pageVans]);
     const savedById = new Map(savedDocs.map((doc) => [String(doc._id), doc]));
@@ -306,7 +303,7 @@ class AtmStandingCrewService {
     if (savedDocs.some((doc) => !drawn.has(String(doc.vehicleId)))) throw stale();
     // A van the page drew whose rows another page wrote meanwhile: Fleet moved it to another branch
     // since the read, that branch's page changed, added or deleted its rows (moving that branch's
-    // head alone), and Fleet moved it back. The head, the `filedAs` and the vans all still match, so
+    // head alone), and Fleet moved it back. The head and the vans all still match, so
     // step 8 would write the page's old rows over them and delete the new ones, unseen. The rows
     // themselves tell it: their stamp is not the one the page read — 409 stale (SC-4; second code
     // review of §22, 2026-12-13).
@@ -332,7 +329,7 @@ class AtmStandingCrewService {
           ]),
         ),
         atmOperationIds: new Set(operations),
-        filedAs: filed,
+        branchId: branch.branchId,
         onRoster: new Set(placedIds),
         inWorkshop: new Set(),
       });
@@ -350,7 +347,7 @@ class AtmStandingCrewService {
     const placedPeople = newlyPlacedPeople(rows, saved);
     if (placedPeople.length > 0) {
       const placedIds = [...new Set(placedPeople.map((person) => person.employeeId))];
-      const { people } = await atmCrewPeople(branch.branchId, placedIds, branch.links);
+      const { people } = await atmCrewPeople(branch.branchId, placedIds);
       const details = personRefusalDetails(
         placedPeople,
         new Map(people.map((person) => [person.employeeId, person])),
@@ -366,30 +363,27 @@ class AtmStandingCrewService {
       }
     }
 
-    // Step 5 — a sector or type newly chosen must be live and active; a kept archived one stays.
-    const refuseCatalog = async (
-      field: 'sectorId' | 'shiftTypeId',
-      byIds: (ids: readonly string[]) => Promise<{ id: string; isActive: boolean }[]>,
-    ): Promise<ApiErrorDetail[]> => {
-      const chosen = newlyChosen(rows, saved, field);
-      if (chosen.length === 0) return [];
-      const live = await byIds([...new Set(chosen.map((c) => c.id))]);
-      return catalogRefusalDetails(
-        chosen,
-        new Map(live.map((item) => [item.id, item.isActive])),
-        field,
-      );
-    };
-    const sectorRefusals = await refuseCatalog('sectorId', sectorsByIds);
+    // Step 5 — a sector newly chosen must be offered on this page's branch, a type active; a kept one
+    // stays.
+    const lists = await readAtmCrewLists();
+    const sectorRefusals = catalogRefusalDetails(
+      newlyChosen(rows, saved, 'sectorId'),
+      offeredSectors(lists, branch.branchId),
+      'sectorId',
+    );
     if (sectorRefusals.length > 0) {
       throw new AppError(
         ErrorCodes.ATM_CREW_UNKNOWN_SECTOR,
         422,
-        'a sector newly chosen is not an active sector of the list',
+        'a sector newly chosen is not an active sector of this branch',
         { details: sectorRefusals },
       );
     }
-    const typeRefusals = await refuseCatalog('shiftTypeId', shiftTypesByIds);
+    const typeRefusals = catalogRefusalDetails(
+      newlyChosen(rows, saved, 'shiftTypeId'),
+      activeTypes(lists),
+      'shiftTypeId',
+    );
     if (typeRefusals.length > 0) {
       throw new AppError(
         ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE,
@@ -400,15 +394,21 @@ class AtmStandingCrewService {
     }
 
     // Step 6 — «الاتجاه» by the day rows' rule, the saved row's text kept as written.
-    const directionOf = directionResolver();
+    const directions = await directionsToStore(
+      rows,
+      (row) => {
+        const before = row.id === undefined ? undefined : savedById.get(row.id);
+        return before === undefined ? null : atmStandingRowFacts(before);
+      },
+      lists.linesOf,
+    );
     const next: AtmStandingRowFacts[] = [];
     for (const [index, row] of rows.entries()) {
-      const before = row.id === undefined ? undefined : savedById.get(row.id);
       next.push({
         vehicleId: row.vehicleId,
         shift: row.shift,
         sectorId: row.sectorId,
-        direction: await directionOf(row.direction, [before?.direction], index),
+        direction: directions[index] ?? null,
         plannedTime: row.plannedTime,
         shiftTypeId: row.shiftTypeId,
         rowColour: row.rowColour,
@@ -439,8 +439,10 @@ class AtmStandingCrewService {
       if (head === null) throw stale();
 
       // Step 8 — deletes first, then updates, then creates: a van slot whose row is removed and
-      // another created for it never meets its old row in `ux_vehicle_slot`. An E11000 left after
-      // that is another page that saved the van slot first (a link changed under both).
+      // another created for it never meets its old row in `ux_vehicle_slot`, and a van's kept row
+      // still in the slot its other row takes is moved aside first (`AtmVanSlots`). An E11000 left
+      // after that is another page that saved the van slot first (Fleet moved the van between their
+      // branches).
       const writeOrStale = async <T>(write: () => Promise<T>): Promise<T> => {
         try {
           return await write();
@@ -458,12 +460,15 @@ class AtmStandingCrewService {
           changes: diffChanges(atmStandingSnapshot(doc), {}),
         });
       }
+      const slots = new AtmVanSlots([...saved.values()].filter((one) => keptIds.has(one.id)));
       for (const [index, row] of rows.entries()) {
         const facts = next[index];
         if (row.id === undefined || facts === undefined || !keptIds.has(row.id)) continue;
         const before = savedById.get(row.id);
         if (before === undefined) continue;
         if (JSON.stringify(atmStandingRowFacts(before)) === JSON.stringify(facts)) continue;
+        const inTheWay = slots.take(row.id, facts);
+        if (inTheWay !== null) await atmStandingCrewRepository.leaveVanSlot(inTheWay, session);
         const after = await writeOrStale(() =>
           atmStandingCrewRepository.writeRow(before._id, toStored(facts), by, session),
         );

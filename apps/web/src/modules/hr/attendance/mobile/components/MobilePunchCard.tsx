@@ -9,7 +9,8 @@
 // The position is watched only while a punch can be made and the page is in front of the person:
 // a hidden tab or a finished day lets the GPS rest. The punch challenge is fetched ahead of the tap
 // and renewed before it expires, because a fingerprint prompt has to open in the tap itself — a
-// round trip in between can cost the browser's permission to show it.
+// round trip in between can cost the browser's permission to show it. From the tap to the punch's
+// answer no other is asked for: the server keeps the newest only (`shouldAskAhead`).
 import { useEffect, useRef, useState } from 'react';
 import {
   type MobilePunchKind,
@@ -37,7 +38,13 @@ import {
   type LocationPermission,
 } from '../lib/geolocation';
 import { isPhone } from '../lib/this-device';
-import { optionsExpired, refusalOf, registerThisPhone, runPunch } from '../lib/punch-flow';
+import {
+  optionsExpired,
+  refusalOf,
+  registerThisPhone,
+  runPunch,
+  shouldAskAhead,
+} from '../lib/punch-flow';
 import { cairoClock, derivePunchCard, type PunchBusy } from './punch-card-view';
 import { MobilePunchCardView } from './MobilePunchCardView';
 import { cairoToday } from '../../components/period';
@@ -48,8 +55,6 @@ import { useFilingCanWait } from '../../components/regularization-form';
 const TICK_MS = 5_000;
 /** The shortest gap between two restarts of a watch whose fix went stale. */
 const WATCH_RESTART_MS = 15_000;
-/** After a failed prefetch, wait this long before asking again (the tap still asks at once). */
-const OPTIONS_RETRY_MS = 30_000;
 /**
  * How often the card re-reads its day while a punch can be made. The work date moves on at a
  * cut-over (last night's check-out closes when tonight's window opens), and a card left open across
@@ -98,7 +103,11 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
 
   /** The challenge fetched ahead of the tap, for the kind it was asked for. */
   const options = useRef<{ kind: MobilePunchKind; options: MobilePunchOptionsDto } | null>(null);
-  const optionsInFlight = useRef(false);
+  /** The ask ahead of the tap still on its way: a tap meanwhile waits for it, never asks beside it. */
+  const optionsInFlight = useRef<{
+    kind: MobilePunchKind;
+    asked: Promise<MobilePunchOptionsDto>;
+  } | null>(null);
   const optionsFailedAt = useRef(0);
   const watchStartedAt = useRef(0);
   /** «إعادة المحاولة» was tapped: the next location failure is reported. */
@@ -224,14 +233,22 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   // ── The challenge, ready before the tap ───────────────────────────────────
 
   useEffect(() => {
-    // Not while not online: the ask would fail, and its failure would hold the next one back.
-    if (!ready || !visible || !online || kind === null || optionsInFlight.current) return;
-    const held = options.current;
-    const onServer = new Date(now.getTime() + serverOffsetMs);
-    if (held !== null && held.kind === kind && !optionsExpired(held.options, onServer)) return;
-    if (Date.now() - optionsFailedAt.current < OPTIONS_RETRY_MS) return;
-    optionsInFlight.current = true;
-    void mobilePunchOptions({ kind })
+    if (kind === null) return;
+    const ask = shouldAskAhead({
+      ready,
+      visible,
+      online,
+      busy: busy !== null,
+      asking: optionsInFlight.current !== null,
+      kind,
+      held: options.current,
+      onServer: new Date(now.getTime() + serverOffsetMs),
+      sinceFailureMs: Date.now() - optionsFailedAt.current,
+    });
+    if (!ask) return;
+    const asked = mobilePunchOptions({ kind });
+    optionsInFlight.current = { kind, asked };
+    void asked
       .then(
         (fresh) => {
           options.current = { kind, options: fresh };
@@ -243,9 +260,9 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
         },
       )
       .finally(() => {
-        optionsInFlight.current = false;
+        optionsInFlight.current = null;
       });
-  }, [ready, visible, online, kind, now, serverOffsetMs]);
+  }, [ready, visible, online, kind, busy, now, serverOffsetMs]);
 
   // A problem belongs to the state it was raised in: when the card becomes something else (a
   // refused punch found the phone unregistered), the new state says what to do, and the old
@@ -344,7 +361,15 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
         optionsExpired(held.options, serverNow(new Date()))
       ) {
         setBusy('preparing');
-        held = { kind: punchKind, options: await mobilePunchOptions({ kind: punchKind }) };
+        // One already on its way is this tap's: a second beside it would leave the server holding
+        // whichever reached it last, and the finger answering the other.
+        const ahead = optionsInFlight.current;
+        held = {
+          kind: punchKind,
+          options: await (ahead !== null && ahead.kind === punchKind
+            ? ahead.asked
+            : mobilePunchOptions({ kind: punchKind })),
+        };
       }
       // A challenge answers once, whatever the answer.
       options.current = null;

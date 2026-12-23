@@ -17,6 +17,7 @@ import { StatusDecisionsPage } from './pages/StatusDecisionsPage';
 import { AttendanceAreasPage } from './mobile/pages/AttendanceAreasPage';
 import { MobileDevicesPage } from './mobile/pages/MobileDevicesPage';
 import { RefusedAttemptsPage } from './mobile/pages/RefusedAttemptsPage';
+import { FingerprintRegistrationPage } from './fingerprint/pages/FingerprintRegistrationPage';
 
 export default function AttendanceRoutes(): JSX.Element {
   return (
@@ -108,6 +109,15 @@ export default function AttendanceRoutes(): JSX.Element {
           element={
             <RequirePermission permission="attendanceAttempt.view">
               <RefusedAttemptsPage />
+            </RequirePermission>
+          }
+        />
+        {/* «تسجيل البصمات» — people and fingers onto the reader's branch's machines; nothing else. */}
+        <Route
+          path="fingerprint-registration"
+          element={
+            <RequirePermission permission="attendanceFingerprint.register">
+              <FingerprintRegistrationPage />
             </RequirePermission>
           }
         />

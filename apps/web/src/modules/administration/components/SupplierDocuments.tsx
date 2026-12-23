@@ -24,10 +24,8 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
-import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
-import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -38,8 +36,9 @@ import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { fetchSupplierPaper } from '../api/suppliers-api';
 import { useAddSupplierPaper, useRemoveSupplierPaper } from '../api/suppliers-queries';
-import { paperSize, paperState, papersFull, type PaperChip } from '../lib/supplier-view';
+import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
 
 /** What a paper may be: a phone photo of the paper, or the office scanner's PDF (OD-76 (i)). */
 export const SUPPLIER_PAPER_ACCEPT = ADMINISTRATION_SUPPLIER_DOCUMENT_MIMES.join(',');
@@ -51,56 +50,10 @@ export const paperFileAllowed = (file: Pick<File, 'type'>): boolean =>
 /** A paper's label, bounded as a file's display name is (the contract's 200). */
 const LABEL_MAX = 200;
 
-const CHIP: Record<PaperChip, { tone: 'warning' | 'danger' | 'neutral'; key: string }> = {
-  pending: { tone: 'warning', key: 'administration.suppliers.papers.scan.pending' },
-  blocked: { tone: 'danger', key: 'administration.suppliers.papers.scan.blocked' },
-  unavailable: { tone: 'neutral', key: 'administration.suppliers.papers.scan.unavailable' },
-};
-
 /**
- * A paper's bytes as an object URL while its viewer is open. A 422 is a scan that has not answered
- * yet (`fetchBlob` reads no error body, §11.5): the record is read again so its chip says so.
+ * One paper, large, in the module's viewer. A 422 is the scanner's: not answered yet, or the file is
+ * blocked (§11.5). The record is read again so its chip says which.
  */
-const usePaperUrl = (
-  supplierId: string,
-  paper: AdministrationSupplierAttachmentDto | null,
-  onScanPending: () => void,
-): { url: string | null; loading: boolean; failed: 'scan' | 'other' | null } => {
-  const [state, setState] = useState<{
-    url: string | null;
-    loading: boolean;
-    failed: 'scan' | 'other' | null;
-  }>({ url: null, loading: false, failed: null });
-  const attachmentId = paper?.attachmentId ?? null;
-  useEffect(() => {
-    if (attachmentId === null) {
-      setState({ url: null, loading: false, failed: null });
-      return;
-    }
-    let objectUrl: string | null = null;
-    let cancelled = false;
-    setState({ url: null, loading: true, failed: null });
-    void fetchSupplierPaper(supplierId, attachmentId)
-      .then((blob) => {
-        if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
-        setState({ url: objectUrl, loading: false, failed: null });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        const scan = error instanceof ApiError && error.status === 422;
-        if (scan) onScanPending();
-        setState({ url: null, loading: false, failed: scan ? 'scan' : 'other' });
-      });
-    return () => {
-      cancelled = true;
-      if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
-    };
-  }, [supplierId, attachmentId]);
-  return state;
-};
-
-/** One paper, large — a photo inline, a PDF in a frame — with «فتح في نافذة جديدة». */
 const PaperViewer = ({
   supplierId,
   paper,
@@ -113,56 +66,28 @@ const PaperViewer = ({
   onScanPending: () => void;
 }): JSX.Element => {
   const t = useT();
-  const { url, loading, failed } = usePaperUrl(supplierId, paper, onScanPending);
+  const attachmentId = paper?.attachmentId ?? '';
   return (
-    <Dialog
-      open={paper !== null}
-      onClose={onClose}
-      size="xl"
+    <ModuleFileViewer
+      file={paper === null ? null : { ...paper, id: `${supplierId}.${attachmentId}` }}
+      load={() => fetchSupplierPaper(supplierId, attachmentId)}
       title={paper?.label ?? ''}
       {...(paper === null ? {} : { description: paper.fileName })}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.close')}
-          </Button>
-          {url !== null && (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {t('administration.suppliers.papers.openNewTab')}
-            </a>
-          )}
-        </>
+      newTab={t('administration.suppliers.papers.openNewTab')}
+      refusal={(error) =>
+        t(
+          isScanRefusal(error)
+            ? 'administration.suppliers.papers.stillScanning'
+            : 'administration.suppliers.papers.loadFailed',
+        )
       }
-    >
-      {loading && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
-      )}
-      {failed !== null && (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-          {t(
-            failed === 'scan'
-              ? 'administration.suppliers.papers.stillScanning'
-              : 'administration.suppliers.papers.loadFailed',
-          )}
-        </p>
-      )}
-      {url !== null &&
-        paper !== null &&
-        (paper.mime === 'application/pdf' ? (
-          <iframe
-            src={url}
-            title={paper.label}
-            className="h-[70vh] w-full rounded-lg border border-slate-200 dark:border-slate-700"
-          />
-        ) : (
-          <img src={url} alt={paper.label} className="mx-auto max-h-[70vh] rounded-lg" />
-        ))}
-    </Dialog>
+      onRefused={(error) => {
+        if (isScanRefusal(error)) onScanPending();
+      }}
+      onClose={onClose}
+      movesFocus={false}
+      namesFile={false}
+    />
   );
 };
 
@@ -408,11 +333,11 @@ export const SupplierDocuments = ({
                 >
                   <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
                   <div className="min-w-0 flex-1">
-                    <p
-                      className="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
-                      dir="auto"
-                    >
-                      {paper.label}
+                    {/* In its own direction, on a line that keeps the page's side. */}
+                    <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto" className="min-w-0 truncate">
+                        {paper.label}
+                      </span>
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       <span dir="ltr">{paper.fileName}</span>
@@ -422,11 +347,10 @@ export const SupplierDocuments = ({
                       {formatDate(paper.addedAt, locale)}
                     </p>
                   </div>
-                  {state.chip !== null && (
-                    <Badge size="sm" tone={CHIP[state.chip].tone}>
-                      {t(CHIP[state.chip].key)}
-                    </Badge>
-                  )}
+                  <ScanChip
+                    scanStatus={paper.scanStatus}
+                    words="administration.suppliers.papers.scan"
+                  />
                   <div className="flex shrink-0 items-center gap-1">
                     {state.opens && (
                       <Button

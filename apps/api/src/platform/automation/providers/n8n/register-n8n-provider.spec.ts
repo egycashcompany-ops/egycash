@@ -38,7 +38,7 @@ beforeEach(() => {
   resetAutomationProvider();
   resetN8nProviderRegistration();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 describe('registerN8nProvider', () => {
   it('installs the n8n provider when the URL and key are both present', () => {

@@ -120,6 +120,8 @@ describe('the module tiles', () => {
       'Compliance and Risks': 'shield',
       // A badge — the licence Security Administration extracts and keeps.
       'Security Administration': 'badge',
+      // A chart — the whole company in figures.
+      'Senior management': 'chart',
     });
   });
 

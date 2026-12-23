@@ -62,6 +62,9 @@ const WRAPPED: readonly { file: string; what: string }[] = [
     file: 'modules/atm/lib/papers/settlement-print.ts',
     what: 'settlement papers (note, receipt, handover)',
   },
+  // Administrative Affairs — the request each invited supplier is handed, and the sheet its award is
+  // signed on.
+  { file: 'modules/administration/lib/rfq-print.ts', what: 'RFQ papers (request, award sheet)' },
   // Gold — the papers and the screens that fill them.
   { file: 'modules/gold/lib/gold-print.ts', what: 'gold papers (stamp)' },
   { file: 'modules/gold/lib/key-slip.ts', what: 'key handover slip' },
@@ -96,6 +99,10 @@ const RAW: readonly { file: string; what: string }[] = [
  * Arabic-Indic figure in it — the writer, and the spec that does it.
  */
 const RUNTIME: readonly { file: string; spec: string }[] = [
+  {
+    file: 'modules/administration/lib/rfq-print.ts',
+    spec: 'modules/administration/lib/rfq-print.spec.ts',
+  },
   {
     file: 'modules/it/lib/custody-receipt-print.ts',
     spec: 'modules/it/lib/custody-receipt-print.spec.ts',

@@ -109,6 +109,21 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
       .exec();
   }
 
+  /**
+   * A van's saved row out of its slot for the van's other row of the same save to take
+   * (`AtmVanSlots`); its own write follows in the transaction, and sets both back. Its own id stands
+   * for the van meanwhile: two rows set aside at once must not meet in `ux_vehicle_slot` either.
+   */
+  async leaveVanSlot(id: string, session: ClientSession): Promise<void> {
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id), isDeleted: false },
+        { $set: { vehicleId: new Types.ObjectId(id) }, $unset: { vanSlot: 1 } },
+        { session },
+      )
+      .exec();
+  }
+
   /** A saved row's next state. The server's error is rethrown. */
   async writeRow(
     id: Types.ObjectId,

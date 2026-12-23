@@ -10,18 +10,28 @@ import {
   ADMINISTRATION_CATEGORY_PARENT_PROBLEMS,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
+  ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
   type AdministrationPurchaseRequestSubmitProblem,
+  type AdministrationQuotationDuplicateField,
+  type AdministrationQuotationProblem,
+  type AdministrationRfqAwardProblem,
+  type AdministrationRfqCloseProblem,
+  type AdministrationRfqIssueProblem,
+  type AdministrationRfqPrintProblem,
+  type AdministrationRfqSourceProblem,
+  type AdministrationRfqStatus,
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, getActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
+import { PLURAL_FORMS, pluralKey } from '../../../shared/lib/plural';
 
 /** The form fields a refusal can name, keyed as the module's forms key their boxes. */
 export type RefusalField =
@@ -138,6 +148,24 @@ export const isStaleRefusal = (error: unknown): boolean =>
   error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
 
 /**
+ * Whether a save that failed may have been stored all the same: it left and no answer came, or the
+ * server broke while it answered. A refusal stored nothing, and what never left did not either.
+ */
+export const maybeStored = (error: unknown): boolean =>
+  error instanceof ApiError ? error.status >= 500 : unansweredAs(error) === 'outcomeUnknown';
+
+/** Whether the server refused a record's read, as against a read that failed. */
+export const readRefused = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+/**
+ * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
+ * the server answers for a record outside it as for one that does not exist.
+ */
+export const mayBeOfAnotherBranch = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404 && getActiveBranch() !== null;
+
+/**
  * The form a stale save rebases on: the record as it now is, with what the reader changed since the
  * form opened laid over it. A box the reader did not touch takes the other person's value, so the
  * next Save sends only the reader's own changes and never undoes the other save; a box both changed
@@ -169,19 +197,28 @@ export const fieldRefusal = (
 // (`lines.<i>.itemId`, `cuts.<i>.qty`), and several name no box at all: who may raise one, the
 // approval chain, the copy's branch, a withdrawal after the first decision. So each detail is
 // worded with the place it belongs: beside a line's item, beside a cut's box, or — named nowhere on
-// the form — in the alert box, in place of the code's general sentence (`FRIENDLY`). A detail no
+// the form — in the alert box, in place of the code's general sentence (`FRIENDLY`). An RFQ that
+// still holds a request (P3.2) is said there too, by the number the detail's `message` carries. A
+// detail no
 // rule here words (a status, a pair, a reason left blank) leaves the code's own sentence, which
 // already says it.
 
 const REQUEST = 'administration.purchaseRequests.refusals';
 
-/** Where one detail of a request's refusal is said. */
-export type RequestRefusalPlace = { line: number } | { cut: number } | null;
+/** What of a line a detail names: its item, its quantity, or the line itself by the id it was sent. */
+type RequestLinePart = 'itemId' | 'lineId' | 'qty';
+
+/** Where one detail of a request's refusal is said, and what of a line it refuses. */
+export type RequestRefusalPlace = { line: number; part: RequestLinePart } | { cut: number } | null;
 
 export interface RequestRefusalWord {
   /** The catalog key that words it. */
   key: string;
   place: RequestRefusalPlace;
+  /** What the sentence names: the RFQ that holds the request, by its number. */
+  params?: Record<string, string>;
+  /** That RFQ's id, for the screen that may open it (P3.W1). */
+  rfqId?: string;
 }
 
 // Each vocabulary is held to the contracts' own, so a code renamed there fails to compile here
@@ -209,14 +246,24 @@ const NO_LINES = 'noLines' satisfies AdministrationPurchaseRequestSubmitProblem;
 const COPY_MOVED = 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem;
 const NOTHING_LEFT = 'nothingLeft' satisfies AdministrationPurchaseRequestDecisionProblem;
 const DECIDED = 'decided' satisfies AdministrationPurchaseRequestCancelProblem;
+const CITED = 'cited' satisfies AdministrationPurchaseRequestCancelProblem;
+/** What a citing RFQ's detail says in place of a number it has none of yet. */
+const DRAFT = 'draft' satisfies AdministrationRfqStatus;
+/** The drafts that hold a request: they have no number to tell them apart, so they are counted. */
+const CITED_DRAFTS = 'administration.purchaseRequests.refusals.citedDrafts';
+const CITED_DRAFT = `${CITED_DRAFTS}.one`;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
+const RFQ_DETAIL = /^rfqs\.([0-9a-f]{24})$/u;
 
 const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
   const field = detail.field ?? '';
   const line = LINE_DETAIL.exec(field);
+  const linePlace =
+    line === null ? null : { line: Number(line[1]), part: line[2] as RequestLinePart };
   const cut = CUT_DETAIL.exec(field);
+  const rfqId = RFQ_DETAIL.exec(field)?.[1];
   switch (code) {
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
       if (field === 'requester' && isOneOf(REQUESTER_PROBLEMS, detail.code)) {
@@ -235,8 +282,14 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       if (field === 'approvalSteps' && detail.code === DECIDED) {
         return { key: 'administration.purchaseRequests.reasons.decided', place: null };
       }
-      if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
-        return { key: `${REQUEST}.${detail.code}`, place: { line: Number(line[1]) } };
+      // An RFQ still holds the request, one detail each (OD-28.3; P3 plan §7.8).
+      if (rfqId !== undefined && detail.code === CITED) {
+        return detail.message === DRAFT
+          ? { key: CITED_DRAFT, place: null }
+          : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message }, rfqId };
+      }
+      if (linePlace !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.${detail.code}`, place: linePlace };
       }
       if (cut !== null && isOneOf(CUT_PROBLEMS, detail.code)) {
         return { key: `${REQUEST}.${detail.code}`, place: { cut: Number(cut[1]) } };
@@ -244,8 +297,8 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       return null;
     // A new line naming a retired item — said as the submission's `itemInactive` is.
     case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
-      return line !== null && line[2] === 'itemId'
-        ? { key: `${REQUEST}.itemInactive`, place: { line: Number(line[1]) } }
+      return linePlace?.part === 'itemId'
+        ? { key: `${REQUEST}.itemInactive`, place: linePlace }
         : null;
     case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
       return field === 'requester' ? { key: `${REQUEST}.requester.exited`, place: null } : null;
@@ -285,42 +338,71 @@ export const requestRefusalAt = (
         : 'cut' in word.place && word.place.cut === place.cut,
   )?.key;
 
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** One sentence of the alert box and, where it names one, the RFQ it names (P3.W1). */
+export interface RefusalSentence {
+  text: string;
+  rfq?: { id: string; number: string };
+}
+
+/** Each sentence once, in the order first said. */
+const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
+  sentences.filter(
+    (sentence, index) => sentences.findIndex((one) => one.text === sentence.text) === index,
+  );
+
 /**
- * The alert box's sentence: the details this form shows beside no box, in the reader's words — a
- * line's, on a form with no line boxes, prefixed by its line's number — else the code's own
- * sentence. `shown` says which places the form draws beside a box.
+ * The alert box's sentences: the details this form shows beside no box, in the reader's words — a
+ * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
+ * drafts that hold a request in one that counts them, else the code's own sentence. `shown` says
+ * which places the form draws beside a box.
  */
-export const requestRefusalAlert = (
+export const requestRefusalSentences = (
   error: unknown,
   locale: Locale,
-  t: (key: string, params?: Record<string, string | number>) => string,
+  t: Translate,
   shown: (place: { line: number } | { cut: number }) => boolean = () => false,
-): string => {
+): RefusalSentence[] => {
   const alone = requestRefusalWords(error).filter(
     (word) => word.place === null || !shown(word.place),
   );
-  if (alone.length === 0) return errorMessage(error, locale);
-  return alone
-    .map((word) =>
-      word.place !== null && 'line' in word.place
-        ? t(`${REQUEST}.onLine`, {
+  if (alone.length === 0) return [{ text: errorMessage(error, locale) }];
+  const drafts = alone.filter((word) => word.key === CITED_DRAFT).length;
+  return onceEach(
+    alone.map((word): RefusalSentence => {
+      if (word.key === CITED_DRAFT) {
+        return { text: t(pluralKey(CITED_DRAFTS, locale, drafts), { count: drafts }) };
+      }
+      if (word.place !== null && 'line' in word.place) {
+        return {
+          text: t(`${REQUEST}.onLine`, {
             n: formatNumber(word.place.line + 1, locale),
             words: t(word.key),
-          })
-        : t(word.key),
-    )
-    .join(' ');
+          }),
+        };
+      }
+      const number = word.params?.number;
+      return {
+        text: t(word.key, word.params),
+        ...(word.rfqId === undefined || number === undefined
+          ? {}
+          : { rfq: { id: word.rfqId, number } }),
+      };
+    }),
+  );
 };
 
-/**
- * Which places the editor draws beside a box: a line's, while the line the refused save sent at
- * that index is still on the form. A line removed since has no box left to be worded beside, so
- * its words go to the alert with its number.
- */
-export const linesShownOnForm =
-  (sentKeys: readonly string[], lines: readonly { key: string }[]) =>
-  (place: { line: number } | { cut: number }): boolean =>
-    'line' in place && lines.some((line) => line.key === sentKeys[place.line]);
+/** The same sentences as one text, for the box that draws them plain. */
+export const requestRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  shown?: (place: { line: number } | { cut: number }) => boolean,
+): string =>
+  requestRefusalSentences(error, locale, t, shown)
+    .map((sentence) => sentence.text)
+    .join(' ');
 
 /** Every catalog key `requestRefusalWords` can answer — what the module's i18n spec checks. */
 export const REQUEST_REFUSAL_KEYS: readonly string[] = [
@@ -330,9 +412,546 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.copyMoved`,
   `${REQUEST}.nothingLeft`,
   'administration.purchaseRequests.reasons.decided',
+  `${REQUEST}.cited`,
+  ...PLURAL_FORMS.map((form) => `${CITED_DRAFTS}.${form}`),
   ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...CUT_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${REQUEST}.chain.${code}`),
   `${REQUEST}.branchOutOfReach`,
   `${REQUEST}.onLine`,
+];
+
+// ── An RFQ's refusals (P3 plan §4.4, §9.4; P3.W1) ───────────────────────────
+//
+// An RFQ's refusals name its lines, their sources and its suppliers by their index in the body sent
+// (`lines.<i>.sources.<j>.qty`, `supplierIds.<k>`), so whoever words one keeps what it sent. Three
+// screens word them: the queue, whose reader never saw the lines numbered and is told which ITEM is
+// meant; the editor, beside each box; and the record's dialogs, in their alert, by the item too and
+// the purchase request a bad source is of, since the record does not number its lines. A detail nobody
+// words here leaves the code's own sentence, which `FRIENDLY` holds for every code an RFQ act answers.
+
+const RFQ = 'administration.rfqs.refusals';
+
+/**
+ * Where one detail of an RFQ's refusal is said: in a line's head (`line`), beside one of its sources
+ * (`source`), under that source's quantity (`qty`), or on an invited supplier (`supplier`).
+ */
+export interface RfqRefusalPlace {
+  line?: number;
+  source?: number;
+  qty?: true;
+  supplier?: number;
+}
+
+export interface RfqRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for what no box of any screen shows. */
+  place: RfqRefusalPlace | null;
+}
+
+// Held to the contracts' own vocabularies, as the request's are above.
+const RFQ_OWN_REQUESTER_PROBLEMS = [
+  'noEmployee',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
+/** Said in the purchase request's own words: they name the reader's placement, not a document. */
+const RFQ_SHARED_REQUESTER_PROBLEMS = [
+  'unplaced',
+  'placementMismatch',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
+const SOURCE_PROBLEMS = [
+  'notSourceable',
+  'duplicateSource',
+] as const satisfies readonly AdministrationRfqSourceProblem[];
+const QTY_TOO_LARGE = 'qtyTooLarge' satisfies AdministrationRfqSourceProblem;
+const MIXED_ITEMS = 'mixedItems' satisfies AdministrationRfqSourceProblem;
+const RFQ_NO_LINES = 'noLines' satisfies AdministrationRfqIssueProblem;
+const NO_SUPPLIERS = 'noSuppliers' satisfies AdministrationRfqIssueProblem;
+const MISSING = 'missing' satisfies AdministrationRfqIssueProblem;
+const NOT_FUTURE = 'notFuture' satisfies AdministrationRfqIssueProblem;
+const NOT_REACHED = 'notReached' satisfies AdministrationRfqCloseProblem;
+const PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationRfqPrintProblem;
+const NOT_INVITED = 'notInvited' satisfies AdministrationRfqPrintProblem;
+
+const SOURCE_DETAIL = /^lines\.(\d+)\.sources\.(\d+)(\.qty)?$/u;
+const RFQ_LINE_DETAIL = /^lines\.(\d+)\.(itemId|sources)$/u;
+const SUPPLIER_DETAIL = /^supplierIds\.(\d+)$/u;
+
+const rfqWording = (code: string, detail: ApiErrorDetail): RfqRefusalWord | null => {
+  const field = detail.field ?? '';
+  const source = SOURCE_DETAIL.exec(field);
+  const line = RFQ_LINE_DETAIL.exec(field);
+  const supplier = SUPPLIER_DETAIL.exec(field);
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
+      if (source !== null) {
+        const place = { line: Number(source[1]), source: Number(source[2]) };
+        if (source[3] !== undefined) {
+          return detail.code === QTY_TOO_LARGE
+            ? { key: `${RFQ}.qtyTooLarge`, place: { ...place, qty: true } }
+            : null;
+        }
+        return isOneOf(SOURCE_PROBLEMS, detail.code)
+          ? { key: `${RFQ}.${detail.code}`, place }
+          : null;
+      }
+      if (line !== null && line[2] === 'sources' && detail.code === MIXED_ITEMS) {
+        return { key: `${RFQ}.mixedItems`, place: { line: Number(line[1]) } };
+      }
+      if (field === 'requester' && isOneOf(RFQ_OWN_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${RFQ}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'requester' && isOneOf(RFQ_SHARED_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'lines' && detail.code === RFQ_NO_LINES) {
+        return { key: `${RFQ}.noLines`, place: null };
+      }
+      if (field === 'supplierIds' && detail.code === NO_SUPPLIERS) {
+        return { key: `${RFQ}.noSuppliers`, place: null };
+      }
+      if (field === 'subject' && detail.code === MISSING) {
+        return { key: `${RFQ}.subjectMissing`, place: null };
+      }
+      if (field === 'responseDueAt') {
+        if (detail.code === MISSING) return { key: `${RFQ}.responseDueMissing`, place: null };
+        if (detail.code === NOT_FUTURE) return { key: `${RFQ}.responseDuePassed`, place: null };
+        // The close, before its time: the record's own reason beside the disabled button.
+        if (detail.code === NOT_REACHED) {
+          return { key: 'administration.rfqs.reasons.beforeDue', place: null };
+        }
+      }
+      if (field === 'kind' && detail.code === PAPER_NOT_AVAILABLE) {
+        return { key: `${RFQ}.paperNotAvailable`, place: null };
+      }
+      if (field === 'supplierId' && detail.code === NOT_INVITED) {
+        return { key: `${RFQ}.notInvited`, place: null };
+      }
+      return null;
+    // A line's item, or an invited supplier, retired since it was chosen.
+    case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
+      if (line !== null && line[2] === 'itemId') {
+        return { key: `${RFQ}.itemInactive`, place: { line: Number(line[1]) } };
+      }
+      return supplier === null
+        ? null
+        : { key: `${RFQ}.supplierInactive`, place: { supplier: Number(supplier[1]) } };
+    case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
+      return field === 'requester' ? { key: `${RFQ}.requester.exited`, place: null } : null;
+    // The create files a draft on the buyer's own branch, under the top bar's choice (ADR-028).
+    case ErrorCodes.VALIDATION_FAILED:
+      return field === 'branchId' && detail.code === 'OUT_OF_REACH'
+        ? { key: `${RFQ}.branchOutOfReach`, place: null }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of an RFQ's refusal this module words, each with its place, in the order sent. */
+export const rfqRefusalWords = (error: unknown): RfqRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = rfqWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+const samePlace = (a: RfqRefusalPlace, b: RfqRefusalPlace): boolean =>
+  a.line === b.line && a.source === b.source && a.qty === b.qty && a.supplier === b.supplier;
+
+/** The catalog key of the first detail placed there, for the box that draws it. */
+export const rfqRefusalAt = (
+  words: readonly RfqRefusalWord[],
+  place: RfqRefusalPlace,
+): string | undefined =>
+  words.find((word) => word.place !== null && samePlace(word.place, place))?.key;
+
+/** What an RFQ's alert is told by the screen that shows it. */
+export interface RfqRefusalOptions {
+  /** Which places the screen draws beside a box; none when it draws none. */
+  shown?: (place: RfqRefusalPlace) => boolean;
+  /** The supplier at an index of what was sent, or of the record: its sentence names it. */
+  supplierName?: (index: number) => string | undefined;
+  /**
+   * The item of the line at an index, on a screen whose reader never saw the lines numbered; the
+   * line's number says which one everywhere else.
+   */
+  itemName?: (line: number) => string | undefined;
+  /**
+   * The number of the purchase request a line's source is of, beside its item: a line may join
+   * several, and the reader has to know which one to take off.
+   */
+  requestNumber?: (line: number, source: number) => string | undefined;
+}
+
+/**
+ * The alert's sentence for an RFQ's refusal: the details the screen shows beside no box, each
+ * sentence once, in the order sent, else the code's own. A line's words say which line — by its
+ * number, or by its item where the screen names items, with the request of a bad source where it
+ * names those too — and two bad sources of one line that would read alike are said once.
+ */
+export const rfqRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  { shown = () => false, supplierName, itemName, requestNumber }: RfqRefusalOptions = {},
+): string => {
+  const alone = rfqRefusalWords(error).filter((word) => word.place === null || !shown(word.place));
+  if (alone.length === 0) return errorMessage(error, locale);
+  const sentences = alone.map(({ key, place }): string => {
+    if (place?.supplier !== undefined) {
+      const name = supplierName?.(place.supplier);
+      return name === undefined ? errorMessage(error, locale) : t(key, { name });
+    }
+    if (place?.line === undefined) return t(key);
+    const item = itemName?.(place.line);
+    if (item === undefined) {
+      return t(`${REQUEST}.onLine`, { n: formatNumber(place.line + 1, locale), words: t(key) });
+    }
+    const number =
+      place.source === undefined ? undefined : requestNumber?.(place.line, place.source);
+    return number === undefined
+      ? t(`${RFQ}.onItem`, { item, words: t(key) })
+      : t(`${RFQ}.onSource`, { item, number, words: t(key) });
+  });
+  return [...new Set(sentences)].join(' ');
+};
+
+/** Every catalog key `rfqRefusalWords` can answer — what the module's i18n spec checks. */
+export const RFQ_REFUSAL_KEYS: readonly string[] = [
+  ...RFQ_OWN_REQUESTER_PROBLEMS.map((code) => `${RFQ}.requester.${code}`),
+  ...RFQ_SHARED_REQUESTER_PROBLEMS.map((code) => `${REQUEST}.requester.${code}`),
+  `${RFQ}.requester.exited`,
+  `${RFQ}.branchOutOfReach`,
+  ...SOURCE_PROBLEMS.map((code) => `${RFQ}.${code}`),
+  `${RFQ}.qtyTooLarge`,
+  `${RFQ}.mixedItems`,
+  `${RFQ}.itemInactive`,
+  `${RFQ}.supplierInactive`,
+  `${RFQ}.noLines`,
+  `${RFQ}.noSuppliers`,
+  `${RFQ}.subjectMissing`,
+  `${RFQ}.responseDueMissing`,
+  `${RFQ}.responseDuePassed`,
+  'administration.rfqs.reasons.beforeDue',
+  `${RFQ}.paperNotAvailable`,
+  `${RFQ}.notInvited`,
+  `${RFQ}.onItem`,
+  `${RFQ}.onSource`,
+];
+
+// ── A file that did not arrive (P3.W2) ──────────────────────────────────────
+
+/** What a multipart route of an RFQ's files answers a request whose file part it could not read. */
+const FILE_PART_PROBLEMS = ['REQUIRED', 'INVALID'] as const;
+const FILE_MISSING = `${RFQ}.fileMissing`;
+
+const filePartMissing = (code: string, detail: ApiErrorDetail): boolean =>
+  code === ErrorCodes.VALIDATION_FAILED &&
+  detail.field === 'file' &&
+  isOneOf(FILE_PART_PROBLEMS, detail.code);
+
+/** The word for a file that was sent and could not be read, for its box: a quotation's, or the signed copy's. */
+export const fileMissingKey = (error: unknown): string | undefined =>
+  error instanceof ApiError &&
+  (error.details ?? []).some((detail) => filePartMissing(error.code, detail))
+    ? FILE_MISSING
+    : undefined;
+
+// ── A quotation's refusals (P3 plan §4.3, §4.4; P3.W2) ───────────────────────
+//
+// They are a family of their own: `lines.<i>` is a line of the BODY SENT — the offered rows alone,
+// or the stored ones when an edit sent none — where the RFQ's is a line of its draft, and the
+// supplier here has a box. A duplicate's own sentence is about names, codes and barcodes, so the
+// alert never falls back to it: what was taken is said above the form as well as at its place.
+
+const QUOTATION = 'administration.rfqs.quotations.refusals';
+
+/** Where one detail of a quotation's refusal is said: a line's head or one of its boxes, or a field. */
+export interface QuotationRefusalPlace {
+  line?: number;
+  part?: 'qty' | 'price';
+  supplier?: true;
+  total?: true;
+  notes?: true;
+  file?: true;
+}
+
+export interface QuotationRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for what no box of the editor shows: the replacement's dialog says it. */
+  place: QuotationRefusalPlace | null;
+}
+
+const QUOTATION_LINE_PROBLEMS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly AdministrationQuotationProblem[];
+const QUOTATION_NOT_INVITED = 'notInvited' satisfies AdministrationQuotationProblem;
+const QUOTATION_QTY = 'qtyTooLarge' satisfies AdministrationQuotationProblem;
+const TOO_LARGE = 'tooLarge' satisfies AdministrationQuotationProblem;
+const MISMATCH = 'mismatch' satisfies AdministrationQuotationProblem;
+const NOTES_REQUIRED = 'required' satisfies AdministrationQuotationProblem;
+const FROZEN = 'frozen' satisfies AdministrationQuotationProblem;
+const FILE_GONE = 'fileUnavailable' satisfies AdministrationQuotationProblem;
+const QUOTATION_TAKEN = {
+  supplierId: { key: `${QUOTATION}.supplierTaken`, place: { supplier: true } },
+  fileId: { key: `${QUOTATION}.fileTaken`, place: { file: true } },
+} as const satisfies Record<AdministrationQuotationDuplicateField, QuotationRefusalWord>;
+
+const OFFER_DETAIL = /^lines\.(\d+)\.(rfqLineId|offeredQty|unitPrice)$/u;
+
+const quotationWording = (code: string, detail: ApiErrorDetail): QuotationRefusalWord | null => {
+  if (filePartMissing(code, detail)) return { key: FILE_MISSING, place: { file: true } };
+  const field = detail.field ?? '';
+  if (code === ErrorCodes.ADMINISTRATION_DUPLICATE) {
+    return field === 'supplierId' || field === 'fileId' ? QUOTATION_TAKEN[field] : null;
+  }
+  if (code !== ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED) return null;
+  const offer = OFFER_DETAIL.exec(field);
+  if (offer !== null) {
+    const line = Number(offer[1]);
+    if (offer[2] === 'rfqLineId') {
+      return isOneOf(QUOTATION_LINE_PROBLEMS, detail.code)
+        ? { key: `${QUOTATION}.${detail.code}`, place: { line } }
+        : null;
+    }
+    if (offer[2] === 'offeredQty') {
+      return detail.code === QUOTATION_QTY
+        ? { key: `${QUOTATION}.qtyTooLarge`, place: { line, part: 'qty' } }
+        : null;
+    }
+    return detail.code === TOO_LARGE
+      ? { key: `${QUOTATION}.lineTooLarge`, place: { line, part: 'price' } }
+      : null;
+  }
+  switch (field) {
+    case 'supplierId':
+      return detail.code === QUOTATION_NOT_INVITED
+        ? { key: `${RFQ}.notInvited`, place: { supplier: true } }
+        : null;
+    case 'total':
+      if (detail.code === MISMATCH) return { key: `${QUOTATION}.mismatch`, place: { total: true } };
+      return detail.code === TOO_LARGE
+        ? { key: `${QUOTATION}.totalTooLarge`, place: { total: true } }
+        : null;
+    case 'notes':
+      return detail.code === NOTES_REQUIRED
+        ? { key: `${QUOTATION}.notesRequired`, place: { notes: true } }
+        : null;
+    case 'fileId':
+      return isOneOf(ADMINISTRATION_QUOTATION_FILE_PROBLEMS, detail.code)
+        ? { key: `${QUOTATION}.${detail.code}`, place: { file: true } }
+        : null;
+    // The replacement of a file, in its dialog: the closed bidding, or the file as it now is.
+    case 'quotationFile':
+      if (detail.code === FROZEN) return { key: `${QUOTATION}.frozen`, place: null };
+      return detail.code === FILE_GONE
+        ? { key: 'administration.rfqs.quotations.reasons.fileUnavailable', place: null }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of a quotation's refusal this module words, each with its place, in the order sent. */
+export const quotationRefusalWords = (error: unknown): QuotationRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = quotationWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+/** The catalog key of the first detail placed there, for the box that draws it. */
+export const quotationRefusalAt = (
+  words: readonly QuotationRefusalWord[],
+  place: QuotationRefusalPlace,
+): string | undefined =>
+  words.find(
+    ({ place: at }) =>
+      at !== null &&
+      at.line === place.line &&
+      at.part === place.part &&
+      at.supplier === place.supplier &&
+      at.total === place.total &&
+      at.notes === place.notes &&
+      at.file === place.file,
+  )?.key;
+
+/** What a quotation's alert is told by the screen that shows it. */
+export interface QuotationRefusalOptions {
+  /** Which places the screen draws beside a box; none when it draws none. */
+  shown?: (place: QuotationRefusalPlace) => boolean;
+  /** The number the reader sees on the line judged at an index, which skips the lines not offered. */
+  lineNumber?: (index: number) => number | undefined;
+}
+
+/**
+ * The alert's sentence for a quotation's refusal: the details the screen shows beside no box, and a
+ * duplicate's in any case, each sentence once, in the order sent; else the code's own.
+ */
+export const quotationRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  { shown = () => false, lineNumber }: QuotationRefusalOptions = {},
+): string => {
+  const taken = error instanceof ApiError && error.code === ErrorCodes.ADMINISTRATION_DUPLICATE;
+  const alone = quotationRefusalWords(error).filter(
+    ({ place }) => taken || place === null || !shown(place),
+  );
+  if (alone.length === 0) return errorMessage(error, locale);
+  const sentences = alone.map(({ key, place }): string => {
+    const n = place?.line === undefined ? undefined : lineNumber?.(place.line);
+    return n === undefined
+      ? t(key)
+      : t(`${REQUEST}.onLine`, { n: formatNumber(n, locale), words: t(key) });
+  });
+  return [...new Set(sentences)].join(' ');
+};
+
+/** Every catalog key `quotationRefusalWords` can answer — what the module's i18n spec checks. */
+export const QUOTATION_REFUSAL_KEYS: readonly string[] = [
+  FILE_MISSING,
+  ...Object.values(QUOTATION_TAKEN).map(({ key }) => key),
+  ...QUOTATION_LINE_PROBLEMS.map((code) => `${QUOTATION}.${code}`),
+  `${QUOTATION}.qtyTooLarge`,
+  `${QUOTATION}.lineTooLarge`,
+  `${RFQ}.notInvited`,
+  `${QUOTATION}.mismatch`,
+  `${QUOTATION}.totalTooLarge`,
+  `${QUOTATION}.notesRequired`,
+  ...ADMINISTRATION_QUOTATION_FILE_PROBLEMS.map((code) => `${QUOTATION}.${code}`),
+  `${QUOTATION}.frozen`,
+  'administration.rfqs.quotations.reasons.fileUnavailable',
+];
+
+// ── An award's refusals (P3 plan §7.5; P3.W2) ───────────────────────────────
+//
+// An award names its choices by their index in the body sent (`selections.<i>.quotationId`), so the
+// dialog keeps the order it sent. One choice can be refused for its line and for its offer at once,
+// and an offer for several of the ways it is not valid: each is said.
+
+const AWARD = 'administration.rfqs.refusals.award';
+
+/** Where one detail of an award's refusal is said: a line, its chosen offer or justification, or the reason below. */
+export interface AwardRefusalPlace {
+  line?: number;
+  part?: 'offer' | 'justification';
+  shortfall?: true;
+}
+
+export interface AwardRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for what no box shows. */
+  place: AwardRefusalPlace | null;
+}
+
+const AWARD_EMPTY = 'empty' satisfies AdministrationRfqAwardProblem;
+const AWARD_UNKNOWN_LINE = 'unknownLine' satisfies AdministrationRfqAwardProblem;
+const AWARD_LINE_PROBLEMS = [
+  'duplicateLine',
+  'notSourceable',
+] as const satisfies readonly AdministrationRfqAwardProblem[];
+const AWARD_OFFER_PROBLEMS = [
+  'notReceived',
+  'noOffer',
+  'expired',
+  'fileUnavailable',
+  'fileBlocked',
+  'supplierInactive',
+] as const satisfies readonly AdministrationRfqAwardProblem[];
+const AWARD_REQUIRED = 'required' satisfies AdministrationRfqAwardProblem;
+
+const SELECTION_DETAIL = /^selections\.(\d+)\.(lineId|quotationId|justification)$/u;
+
+const awardWording = (code: string, detail: ApiErrorDetail): AwardRefusalWord | null => {
+  if (code !== ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED) return null;
+  const chosen = SELECTION_DETAIL.exec(detail.field ?? '');
+  if (chosen !== null) {
+    const line = Number(chosen[1]);
+    if (chosen[2] === 'lineId') {
+      if (detail.code === AWARD_UNKNOWN_LINE) {
+        return { key: `${QUOTATION}.unknownLine`, place: { line } };
+      }
+      return isOneOf(AWARD_LINE_PROBLEMS, detail.code)
+        ? { key: `${AWARD}.${detail.code}`, place: { line } }
+        : null;
+    }
+    if (chosen[2] === 'quotationId') {
+      return isOneOf(AWARD_OFFER_PROBLEMS, detail.code)
+        ? { key: `${AWARD}.${detail.code}`, place: { line, part: 'offer' } }
+        : null;
+    }
+    return detail.code === AWARD_REQUIRED
+      ? { key: `${AWARD}.justification`, place: { line, part: 'justification' } }
+      : null;
+  }
+  if (detail.field === 'selections' && detail.code === AWARD_EMPTY) {
+    return { key: 'administration.rfqs.dialogs.award.nothing', place: null };
+  }
+  return detail.field === 'shortfallReason' && detail.code === AWARD_REQUIRED
+    ? { key: `${AWARD}.shortfall`, place: { shortfall: true } }
+    : null;
+};
+
+/** Every detail of an award's refusal this module words, each with its place, in the order sent. */
+export const awardRefusalWords = (error: unknown): AwardRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = awardWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+/** The catalog keys of every detail placed there: an offer can be refused for more than one reason. */
+export const awardRefusalsAt = (
+  words: readonly AwardRefusalWord[],
+  place: AwardRefusalPlace,
+): string[] =>
+  words.flatMap(({ key, place: at }) =>
+    at !== null &&
+    at.line === place.line &&
+    at.part === place.part &&
+    at.shortfall === place.shortfall
+      ? [key]
+      : [],
+  );
+
+/** What an award's alert is told by its dialog. */
+export interface AwardRefusalOptions {
+  /** Which places the dialog draws; none when it draws none. */
+  shown?: (place: AwardRefusalPlace) => boolean;
+  /** The item of the line chosen at an index, isolated by who hands it: the lines are not numbered. */
+  itemName?: (index: number) => string | undefined;
+}
+
+/** The alert's sentence for an award's refusal: what no place shows, each sentence once, else the code's own. */
+export const awardRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  { shown = () => false, itemName }: AwardRefusalOptions = {},
+): string => {
+  const alone = awardRefusalWords(error).filter(({ place }) => place === null || !shown(place));
+  if (alone.length === 0) return errorMessage(error, locale);
+  const sentences = alone.map(({ key, place }): string => {
+    const item = place?.line === undefined ? undefined : itemName?.(place.line);
+    return item === undefined ? t(key) : t(`${RFQ}.onItem`, { item, words: t(key) });
+  });
+  return [...new Set(sentences)].join(' ');
+};
+
+/** Every catalog key `awardRefusalWords` can answer — what the module's i18n spec checks. */
+export const AWARD_REFUSAL_KEYS: readonly string[] = [
+  'administration.rfqs.dialogs.award.nothing',
+  `${QUOTATION}.unknownLine`,
+  ...AWARD_LINE_PROBLEMS.map((code) => `${AWARD}.${code}`),
+  ...AWARD_OFFER_PROBLEMS.map((code) => `${AWARD}.${code}`),
+  `${AWARD}.justification`,
+  `${AWARD}.shortfall`,
 ];

@@ -3,6 +3,9 @@
 // before this module existed no account holds an `atm*` key and every endpoint answers 403.
 // Strictly additive to `super-admin` only; a second run finds nothing to add.
 //
+// The crew plan's notices (docs/12-planning/atm-crew-board.md §25) are ensured next: created once, an
+// administrator's own words never overwritten.
+//
 // Then the two deploy steps the register needs (spec §5.11), in this order: the indexes the ATM
 // schemas declare (DEC-26 — `autoIndex` is off in production, and `ux_open_period_per_code` is what
 // D6 rests on), and the legacy master rows' missing `__v`/timestamps (DEC-23). No role other than
@@ -14,6 +17,11 @@
 // insert), then the `bankCode` of the Operations spellings written before spellings had one (after
 // the seed, because it maps a spelling through the catalog's labels). Both idempotent; a second boot
 // writes nothing.
+//
+// Then ATM's own sectors and types, copied from the lists it shared with Operations, and the days of
+// a linked branch's vans moved to its own crew board (docs/12-planning/atm-crew-lists.md §4.1) —
+// after the indexes, whose unique names guard the copy, and after Operations' own seed, which runs
+// first (modules/index.ts). Then the owner's sheets, on the release that carries them (§4.2).
 //
 // Last, the area labels (DEC-38): every area an active machine or an open or pending register entry
 // carries becomes a data-edit label of its branch, so data-edit's list finally shows what the
@@ -28,6 +36,9 @@ import { migrateAtmIndexes } from './atm-indexes';
 import { migrateAtmLegacyTimestamps } from './machines/machine.migration';
 import { backfillAtmAreaLabels, recoverAreaFormerNames } from './catalogs/area-labels';
 import { backfillBankLabelCodes, seedAtmBankCatalog } from './catalogs/catalog.migration';
+import { importAtmCrewLists } from './crew-lists/crew-lists.import';
+import { migrateAtmCrewLists } from './crew-lists/crew-lists.migration';
+import { ensureAtmCrewTemplates } from './crew/crew-release.templates';
 
 export const seedAtm = async (): Promise<void> => {
   const keys = atmPermissions.map((permission) => permission.key);
@@ -39,6 +50,7 @@ export const seedAtm = async (): Promise<void> => {
       'atm: super-admin widened with the ATM grants (pre-existing install)',
     );
   }
+  await ensureAtmCrewTemplates();
   await migrateAtmIndexes();
   const backfilled = await migrateAtmLegacyTimestamps();
   if (backfilled.versioned > 0 || backfilled.timestamped > 0) {
@@ -47,6 +59,8 @@ export const seedAtm = async (): Promise<void> => {
       'atm: legacy machine and label rows given their version and timestamps',
     );
   }
+  await migrateAtmCrewLists();
+  await importAtmCrewLists();
   await seedAtmBankCatalog();
   await backfillBankLabelCodes();
   await recoverAreaFormerNames();

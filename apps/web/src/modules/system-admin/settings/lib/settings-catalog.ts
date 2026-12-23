@@ -16,6 +16,7 @@ export const SETTING_DEPARTMENTS = [
   'operations',
   'atm',
   'it',
+  'administration',
   'other',
 ] as const;
 export type SettingDepartment = (typeof SETTING_DEPARTMENTS)[number];
@@ -29,6 +30,7 @@ export const SETTING_SECTIONS: Record<SettingDepartment, readonly string[]> = {
   // «طاقم التشغيلة» (docs/12-planning/atm-crew-board.md §21) right after the leader list's section.
   atm: ['maintenance', 'crew', 'mail', 'register', 'more'],
   it: ['helpdesk', 'assets', 'more'],
+  administration: ['signatories', 'more'],
   other: ['more'],
 };
 
@@ -67,6 +69,7 @@ export const PLACEMENTS: ReadonlyArray<readonly [string, SettingDepartment, stri
 
   ['atm.maintenanceLeaderDepartmentIds', 'atm', 'maintenance'],
   ['atm.crewJobTitleIds', 'atm', 'crew'],
+  ['atm.crewRelease', 'atm', 'crew'],
   ['atm.mail.', 'atm', 'mail'],
   ['atm.register.', 'atm', 'register'],
   ['atm.settlements.', 'atm', 'register'],
@@ -78,6 +81,9 @@ export const PLACEMENTS: ReadonlyArray<readonly [string, SettingDepartment, stri
   ['it.maintenance.', 'it', 'assets'],
   ['it.warranty.', 'it', 'assets'],
   ['it.license.', 'it', 'assets'],
+
+  // Who signs the module's papers: a title and a name for each of three roles.
+  ['administration.signatory.', 'administration', 'signatories'],
 ];
 
 const matches = (key: string, prefix: string): boolean =>
@@ -95,6 +101,7 @@ const DEPARTMENT_OF_SEGMENT: Record<string, SettingDepartment> = {
   operations: 'operations',
   atm: 'atm',
   it: 'it',
+  administration: 'administration',
 };
 
 export const placementOf = (key: string): SettingPlacement => {
@@ -134,6 +141,8 @@ export const MANAGED_ELSEWHERE: Readonly<Record<string, ManagedElsewhere>> = {
   'atm.maintenanceLeaderDepartmentIds': { route: '/atm/settings', screen: 'atm.settings.title' },
   // Ticked there, from HR's job titles by name (§21).
   'atm.crewJobTitleIds': { route: '/atm/settings', screen: 'atm.settings.title' },
+  // One a branch, set on the crew board itself by whoever plans it (atm-crew-board.md §25).
+  'atm.crewRelease': { route: '/atm/crew-board', screen: 'atm.nav.crewBoard' },
   // A fallback, and ATM Settings never writes it: each branch's category is set there, on its
   // mailbox row, and this list answers only for a branch with none.
   'atm.mail.branchCategories': {

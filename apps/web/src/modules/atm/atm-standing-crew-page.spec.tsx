@@ -417,7 +417,7 @@ describe('the standing page as written', () => {
       /vanless === null\s*\?\s*discardStandingRow\(current, serverRows, row\.key\)\s*:\s*discardAtmRow\(current, row\.key\)/u,
     );
     expect(BODY).toContain('vanless === null ? asStandingBinRow(row, serverRows) : row');
-    expect(BODY).toContain('isRemovableAtmRow(binned(row))');
+    expect(BODY).toContain('isRemovableAtmRow(rows, binned(row))');
     expect(BODY).toContain('!binned(row).onRoster');
   });
 });
@@ -484,14 +484,16 @@ describe('useSaveAtmStandingCrew', () => {
   });
 });
 
-// §22.10.4 (SC-17) — the standing page reads the people, their roles and the three catalogs: what
-// stales the board stales it too. `atm.standingCrew`'s own row is S14.2's.
+// §22.10.4 (SC-17) — the standing page reads the people, their roles, ATM's own lists (sectors, lines,
+// types) and the areas: what stales the board stales it too. `atm.standingCrew`'s own row is S14.2's.
 describe('the realtime registry', () => {
   it.each([
     'atm.crewBoard',
     'atm.crewRole',
-    'operations.sector',
-    'operations.shiftType',
+    'atm.crewLists',
+    'atm.crewSector',
+    'atm.crewLine',
+    'atm.crewType',
     'operations.area',
   ])('%s refreshes the standing page', (topic) => {
     expect(keysForTopic(topic)).toContainEqual(['atm', 'standingCrew']);

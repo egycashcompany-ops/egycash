@@ -289,6 +289,20 @@ export class BaseRepository<T extends BaseDocFields> {
     return { $and: clauses } as QueryFilter<T>;
   }
 
+  /**
+   * The live documents that EVERY one of these selectors reaches — for a screen narrowed by two
+   * grants at once, where the wider of the two must not decide.
+   */
+  visibleTo(scopes: readonly ScopeSelector[]): QueryFilter<T> {
+    const narrowed = scopes
+      .map((scope) => this.scopeFilter(scope))
+      .filter((filter) => Object.keys(filter).length > 0);
+    return this.baseFilter(
+      undefined,
+      narrowed.length === 0 ? undefined : ({ $and: narrowed } as QueryFilter<T>),
+    );
+  }
+
   async findById(id: string, scope?: ScopeSelector): Promise<T | null> {
     if (!Types.ObjectId.isValid(id)) return null;
     return this.model
@@ -372,6 +386,37 @@ export class BaseRepository<T extends BaseDocFields> {
       out[key] = { ...(out[key] ?? {}), [String(row._id.status)]: row.count };
     }
     return out;
+  }
+
+  /**
+   * How many live documents hold each value of `field` — a figure split by branch in ONE
+   * aggregation, so twenty branches cost one read rather than twenty counts. `null` holds the
+   * documents with no value there. `aggregate` casts nothing: ids and dates in `filter` come as
+   * ObjectIds and Dates.
+   */
+  async countBy(
+    field: string,
+    filter: QueryFilter<T> = {},
+    scope?: ScopeSelector,
+  ): Promise<{ id: string | null; count: number }[]> {
+    const rows = await this.model
+      .aggregate<{ _id: unknown; count: number }>([
+        { $match: this.baseFilter(scope, filter) },
+        { $group: { _id: { $ifNull: [`$${field}`, null] }, count: { $sum: 1 } } },
+      ])
+      .exec();
+    return rows.map((row) => ({ id: row._id === null ? null : String(row._id), count: row.count }));
+  }
+
+  /** A numeric field added up over the live documents `filter` matches. Casts nothing (`countBy`). */
+  async sumOf(field: string, filter: QueryFilter<T> = {}, scope?: ScopeSelector): Promise<number> {
+    const [row] = await this.model
+      .aggregate<{ total: number }>([
+        { $match: this.baseFilter(scope, filter) },
+        { $group: { _id: null, total: { $sum: `$${field}` } } },
+      ])
+      .exec();
+    return row?.total ?? 0;
   }
 
   async list(params: ListParams<T>): Promise<Paginated<T>> {

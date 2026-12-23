@@ -5,6 +5,7 @@
 // the store supports it, app-level HMAC signing otherwise).
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
+import { type Readable } from 'node:stream';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
@@ -791,10 +792,7 @@ class FileService {
    * `readBuffer` for bytes that only pass through to a response: the same checks, but the file is
    * never whole in memory. A batch's PDF or ZIP is hundreds of megabytes.
    */
-  async openStream(
-    ctx: AuthContext,
-    id: string,
-  ): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+  async openStream(ctx: AuthContext, id: string): Promise<{ doc: FileDoc; stream: Readable }> {
     const doc = await fileRepository.getById(id);
     await this.authorizeDownload(ctx, doc);
     return { doc, stream: await getStorageProvider().getStream(doc.storage.key) };

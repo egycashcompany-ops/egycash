@@ -21,6 +21,8 @@ call `apps/api/src/infrastructure/http/outbound.ts` · automatic SMS/WhatsApp me
 
 Dependencies are installed by the cloud environment's setup script. If `node_modules` is missing:
 `npm ci && npm run build -w packages/contracts`.
+The repository is on Node 24 (`.nvmrc`). When `node -v` says 22, start every command with
+`export PATH=/opt/node24/bin:$PATH &&`: an export does not last to the next command.
 
 ```bash
 cd apps/api && npx vitest run src/path/to/file.spec.ts        # one API spec, ~2 s

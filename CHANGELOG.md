@@ -173,6 +173,18 @@ its entry here in the same PR.
     columns, unless payroll has closed a day in its range. A correction is filed for the day of the
     check-in typed in it.
 
+- **Node.js 22 → 24** (2026-12-23), for the API, the worker, CI and the builds. Support for 22 ends
+  on 2027-04-30; 24 is supported until 2028-04-30.
+  - `.nvmrc` is 24, and Railway and CI read it, so there is no setting to change on either. The
+    build target, the devcontainer and `@types/node` follow.
+  - Node 24 brings npm 11, which now lists the packages that run a script when they are installed.
+    It still runs them; the list is a notice.
+  - Node 24 no longer closes a file whose reader left before it was ready. The recruitment files'
+    route (`GET /hr/recruitment-files/:fileId/content`) closes it itself, so a picture nobody waited
+    for does not stay open on the server.
+  - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
+    22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
+
 - **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
   runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
   - **It closes the last three advisories in production**, all moderate and all through `bullmq`:

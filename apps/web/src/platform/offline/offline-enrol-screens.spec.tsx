@@ -179,7 +179,7 @@ describe('with the switch off, nobody sees any of it', () => {
 
 describe('with the switch on', () => {
   it('the card offers nothing where the browser cannot hold a copy', () => {
-    // Node has no `matchMedia`, Web Locks or IndexedDB: eligibility answers `none`.
+    // Node has no `matchMedia` or IndexedDB: eligibility answers `none`.
     expect(render(<OfflineEnrolCard />)).toBe('');
   });
 

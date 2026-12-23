@@ -459,7 +459,7 @@ export const build = (d, S, lang) => {
         ? [
             {
               h: 'التشغيل',
-              b: 'Node 22، وTypeScript 5.7 بالوضع الصارم. مستودع واحد بمساحات عمل npm.',
+              b: 'Node 24، وTypeScript 5.7 بالوضع الصارم. مستودع واحد بمساحات عمل npm.',
             },
             {
               h: 'الـ API',
@@ -494,7 +494,7 @@ export const build = (d, S, lang) => {
         : [
             {
               h: 'Runtime',
-              b: 'Node 22 and TypeScript 5.7 in strict mode. One npm-workspaces monorepo.',
+              b: 'Node 24 and TypeScript 5.7 in strict mode. One npm-workspaces monorepo.',
             },
             { h: 'API', b: 'Express 4.21, Helmet 8, compression, cors, express-mongo-sanitize.' },
             {

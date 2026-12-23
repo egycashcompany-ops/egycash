@@ -16,7 +16,7 @@
 // that yields to the event loop between rows lost a later sheet.
 //
 // THE TRAILER. unzipper writes an entry's bytes into a stream that holds at most one high-water
-// mark (`getDefaultHighWaterMark`, 64 KiB on Node 22) for a reader. It does not move past the
+// mark (`getDefaultHighWaterMark`, 64 KiB on Node 24) for a reader. It does not move past the
 // entry until a reader has taken the rest. An entry four times that size, written after the last
 // sheet, therefore holds unzipper back until ExcelJS drains it. ExcelJS drains it only after it
 // has met every entry before it, so the end of the zip can no longer arrive while a sheet is
@@ -28,7 +28,7 @@ import { getDefaultHighWaterMark } from 'node:stream';
 /** The trailer's path: no part that ExcelJS's streaming reader reads. */
 export const READER_TRAILER_PATH = 'ecms/reader-trailer.bin';
 
-/** Four high-water marks of unzipper's entry stream (256 KiB on Node 22). */
+/** Four high-water marks of unzipper's entry stream (256 KiB on Node 24). */
 export const READER_TRAILER_BYTES = 4 * getDefaultHighWaterMark(false);
 
 /** A trailer of zeros, for one reduction. */

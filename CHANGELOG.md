@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **On a phone, ECMS offers to install itself** («ثبّت تطبيق ECMS»). A signed-in person
+  who opens ECMS in a phone's browser tab gets a popup. On Android, [تثبيت] opens the browser's own
+  install dialog (Chrome, Edge, Samsung Internet). On iPhone and iPad, which have no install
+  button, it shows the three steps: Share → «إضافة إلى الشاشة الرئيسية» → «إضافة». Nothing is
+  asked inside the installed app, on a desktop, or on the sign-in page, the portals and the public
+  application form. «ليس الآن» hides it for thirty days on that phone; the × until the tab is opened
+  again ([notifications service](docs/02-architecture/notifications-service.md),
+  `apps/web/src/platform/app/install-offer.ts`).
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
@@ -335,6 +344,35 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
+  P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
+  API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
+  - **An approved purchase request** is told, beside its requester, to whoever may start a request for
+    quotation across the company and may open the purchase request: the procurement officer now hears of
+    it, as the manager did. Whoever was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
+    told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
+    awaiting award", the person who closed it included when they may award too. When there is no offer
+    left to award, because none was recorded or each was withdrawn, has expired or had its file deleted,
+    nobody is told.
+  - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
+    06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
+    the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
+    "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
+    pause it or run it now. Its first run also reminds of requests already past their day.
+  - "Across the company" is a role granted with the data scope "Whole company" / «الشركة كلها», which is
+    how the procurement roles are to be given. Someone who holds one of these keys at the scope "Branch"
+    is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
+    delegation.
+  - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
+    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
+    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
+    "no handler registered for job" each morning; then revert the change. An approved purchase request
+    is then told to the holders of its cancel key again, and a notice already sent for a request for
+    quotation opens the inbox. The notices sent and the two templates stay.
+
 - **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
   of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
   the comparison's screen (P3.W2).
@@ -380,7 +418,7 @@ its entry here in the same PR.
     الموقعة», kept without limit. It can be filed again or withdrawn.
   - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
     procurement manager's role gains it alone, so whoever holds that role has it from the first start.
-  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - A new event for automation: `administration.rfq.awarded`. An award sends no notice.
   - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
     awarded, and the signed copies stay in Files, where no screen or route of the module opens them
     until this is back. The next start takes the key off the ready-made role.
@@ -452,7 +490,7 @@ its entry here in the same PR.
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding tells nobody yet (P3.8).
+    Closing the bidding sends none: it is a notice, which comes with P3.8.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.

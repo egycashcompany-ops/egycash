@@ -352,7 +352,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys every notice under the module, one key per notice (phase-2 §11.1)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
       // P2.7: the daily sweep's reminder.
@@ -364,6 +364,9 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
       // P2.5: the cancel's.
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+      // P3.8: the RFQ's two, the close of bidding's and its daily sweep's.
+      RfqAwaitingAward: 'administration.rfq.awaitingAward',
+      RfqBiddingDue: 'administration.rfq.biddingDue',
     });
   });
 });

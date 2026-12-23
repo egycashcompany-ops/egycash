@@ -146,6 +146,9 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   hr_attendance_mobile_devices: { action: 'purge', why: 'the phone somebody checks in from' },
   hr_attendance_punch_attempts: { action: 'purge', why: 'a refused check-in by somebody' },
+  // «استعلام عن أشخاص»: a note is filed on an employee OR an applicant. Emptying the workforce empties
+  // the collection, the applicants' notes with it; one person's permanent delete takes theirs only.
+  hr_inquiry_notes: { action: 'purge', why: 'what a reader wrote about somebody' },
   // A status officers group is HR's configuration, not a fact about a person: its named include and
   // exclude lists only narrow a filter. Kept, an id of somebody who is gone simply matches nobody,
   // and so does an officer who is gone (officers are employee ids too): the officers left still
@@ -169,7 +172,7 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   hr_employee_pay_items: { action: 'purge', why: 'somebody’s recurring pay item' },
   hr_contracts: { action: 'purge', why: 'somebody’s employment contract' },
   hr_candidate_drafts: { action: 'purge', why: 'the papers somebody was printed and hired with' },
-  hr_employee_paper_values: { action: 'purge', why: 'the values typed in for somebody\'s papers' },
+  hr_employee_paper_values: { action: 'purge', why: "the values typed in for somebody's papers" },
   hr_employee_loans: { action: 'purge', why: 'somebody’s loan' },
   hr_loan_installments: { action: 'purge', why: 'an installment of somebody’s loan' },
   hr_loan_repayments: { action: 'purge', why: 'a repayment of somebody’s loan' },
@@ -429,6 +432,7 @@ const APPLICANT_CLASSIFICATION: Record<string, { action: Action; why: string }> 
     action: 'purge',
     why: 'HR’s answer that an old application is, or is not, this applicant’s',
   },
+  hr_inquiry_notes: { action: 'purge', why: 'what a reader wrote about somebody' },
   hr_recruitment_timeline: { action: 'purge', why: 'the history of somebody’s application' },
   hr_recruitment_events: { action: 'purge', why: 'the workflow events behind that history' },
   // The one reversal, and it is deliberate. The employee rule classifies job offers `keep`, because

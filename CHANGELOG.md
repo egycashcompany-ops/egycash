@@ -11,6 +11,33 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
+- **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
+  فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
+  250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
+  vault they name is one of today's, the cells and numbers already taken in it, what each key names,
+  and every field, under any name, that still holds one of their ids. Ids and counts only; nothing is
+  changed, and the choice between linking and archiving them is the owner's
+  ([design](docs/12-planning/gold-module-port.md)).
+- **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
+  لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
+  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
+    each with who wrote it and when.
+  - On the list, a person with notes has a mark with how many, and the newest three show while the
+    mouse rests on them. On a phone, a tap on the mark shows them.
+  - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the
+    group's own key). Only its writer changes or deletes a note, and every change is audited.
+  - A note is filed on the record it was written from and shows on every record that is certainly the
+    same person: one on an applicant is still there once they are employed. The permanent delete of
+    a person takes the notes filed on them.
+  - New collection `hr_inquiry_notes`; `POST /hr/inquiry/:group/:id/notes`, `PATCH` and `DELETE
+    /hr/inquiry/notes/:noteId`.
+
 - **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
   الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
   from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its
@@ -199,6 +226,10 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
+  الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
+  gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
 
 - **Attendance is a check-in and a check-out, with no working times in force** (the owner, 2026-12-23:
   «مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط»;
@@ -799,6 +830,22 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
+  الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone
+  closed, reloaded or cut off before it kept the new one came back with the old, which read as
+  a stolen cookie: the session closed and a security alert was raised, more than 50 times a day once
+  the whole staff was signing in from phones.
+  - The token before the current one is now taken too, until the current one is itself exchanged,
+    and the current one is exchanged at most once a minute. An older cookie still closes the session,
+    and so does the previous one taken more than ten times in ten minutes.
+  - The cost: a stolen cookie is found out later. The second to come with it is let in too, and the
+    session closes when the first comes back; a copy used only once, before its owner renews, is no
+    longer found out. In full: [ADR-006, amended](docs/03-decisions/ADR-006-jwt-refresh-tokens.md).
+  - Tabs that renew at the same moment are all answered; some used to be signed out.
+  - A stolen cookie is reported once per session, not at every page load of a browser that kept it.
+    The log line says how old the cookie was (`tokensBehind`), and another counts the phones that
+    came back with the previous one (`refresh: the previous token was taken`).
 
 - **HR: approving an attendance correction no longer deletes the nights beside it** (the owner,
   2026-12-23: «صلّح طلبات التصحيح»). An approval cancelled every scan within twelve hours of the

@@ -1,13 +1,8 @@
 // «استعلام عن أشخاص» — one search over applicants, employees and the people who applied before ECMS, and one
-// person's whole story. Reads only.
+// person's whole story. Reads only; the notes on a person are written in `inquiry-note.service.ts`.
 //
-// WHO MAY READ WHAT. `inquiry.view` opens the page and widens nothing: applicants and old records
-// still need `applicant.view`, employees `employee.view`, and each group is narrowed by the scope of
-// both keys. Salary, insurance and officer data follow the employee's own keys, in the employee's
-// own mapper.
-//
-// WHO IS THE SAME PERSON. An employee made from an application, records carrying the same national
-// ID, and an old record HR confirmed. A shared name or phone joins nothing.
+// Who may read what is in `inquiry-reach.ts`, who is the same person in `inquiry-people.ts`. Salary,
+// insurance and officer data follow the employee's own keys, in the employee's own mapper.
 import { Types } from 'mongoose';
 import {
   EMPLOYED_STATUSES,
@@ -15,6 +10,7 @@ import {
   type InquiryApplicationDto,
   type InquiryGroup,
   type InquiryGroupCountDto,
+  type InquiryListRowDto,
   type InquiryPersonDto,
   type InquiryPersonParam,
   type InquiryPhotoDto,
@@ -25,7 +21,7 @@ import {
   type Paginated,
 } from '@ecms/contracts';
 import { NotFoundError } from '../../../shared/errors';
-import { scopeSelector, type AuthContext, type ScopeSelector } from '../../../shared/types';
+import { type AuthContext } from '../../../shared/types';
 import { type ApplicantDoc } from '../recruitment/applicants/applicant.model';
 import { toApplicantDto } from '../recruitment/applicants/applicant.mapper';
 import { applicationEndings } from '../recruitment/past-applications/application-stage';
@@ -40,31 +36,13 @@ import {
 } from '../employee-management/employees';
 import { inquiryRepository, type Reach } from './inquiry.repository';
 import { dealt, order } from './inquiry-mix';
+import { inquiryNoteService } from './inquiry-note.service';
+import { confirmedAs, readTheRest } from './inquiry-people';
 import { photosOf } from './inquiry-photos';
+import { holds, reachOf } from './inquiry-reach';
 import { stepsOf, toStepDtos } from './inquiry-steps';
 
-const PAGE_KEY = 'inquiry.view';
-const GROUP_KEY: Record<InquiryGroup, string> = {
-  applicants: 'applicant.view',
-  employees: 'employee.view',
-  past: 'applicant.view',
-};
-
 const sum = (counts: readonly number[]): number => counts.reduce((total, n) => total + n, 0);
-
-const holds = (ctx: AuthContext, key: string): boolean => ctx.permissions[key] !== undefined;
-
-const reachOf = (ctx: AuthContext): Reach => {
-  const through = (group: InquiryGroup): ScopeSelector[] | null =>
-    holds(ctx, GROUP_KEY[group])
-      ? [scopeSelector(ctx, PAGE_KEY), scopeSelector(ctx, GROUP_KEY[group])]
-      : null;
-  return {
-    applicants: through('applicants'),
-    employees: through('employees'),
-    past: through('past'),
-  };
-};
 
 const named = (ar: string, en: string | null | undefined): LocalizedString => ({
   ar,
@@ -275,7 +253,7 @@ class InquiryService {
   }
 
   /** The groups mixed, paged as one list. */
-  async list(ctx: AuthContext, query: ListInquiryQuery): Promise<Paginated<InquiryRowDto>> {
+  async list(ctx: AuthContext, query: ListInquiryQuery): Promise<Paginated<InquiryListRowDto>> {
     const { page, pageSize } = query;
     const sources = await this.sources(ctx, query);
     const counts = sources.map((source) => source.count);
@@ -290,8 +268,9 @@ class InquiryService {
       }),
     );
     const totalItems = sum(counts);
+    const rows = order(counts, start, start + pageSize).flatMap((i) => parts[i]?.shift() ?? []);
     return {
-      items: order(counts, start, start + pageSize).flatMap((i) => parts[i]?.shift() ?? []),
+      items: await inquiryNoteService.onRows(ctx, reachOf(ctx), rows),
       meta: { page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) },
     };
   }
@@ -313,43 +292,27 @@ class InquiryService {
 
     const applicants = new Map<string, ApplicantDoc>();
     const employees = new Map<string, EmployeeDoc>();
-    const applicantIds = new Map<string, Types.ObjectId>();
     let asked: PastApplicationDoc | null = null;
+    let confirmed: Types.ObjectId | undefined;
     if (group === 'applicants') applicants.set(id, record as ApplicantDoc);
     else if (group === 'employees') employees.set(id, record as EmployeeDoc);
     else {
       asked = record as PastApplicationDoc;
-      const answered = asked.decisions
-        .filter((d) => d.samePerson)
-        .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
-      if (answered !== undefined)
-        applicantIds.set(String(answered.applicantId), answered.applicantId);
+      confirmed = confirmedAs(asked);
     }
-
-    // Each record may name another (an application its employee, an employee a second application),
-    // so it is read until nothing new turns up.
-    for (let known = -1; known !== applicants.size + employees.size;) {
-      known = applicants.size + employees.size;
-      const nationalIds = [
-        ...[...applicants.values()].map((a) => a.nationalId),
-        ...[...employees.values()].map((e) => e.personal.nationalId),
-      ].filter((n): n is string => n != null && n !== '');
-      applicants.forEach((a, key) => applicantIds.set(key, a._id));
-      employees.forEach((e) => {
-        if (e.applicantId != null) applicantIds.set(String(e.applicantId), e.applicantId);
-      });
-      const ids = [...applicantIds.values()];
-      const [moreApplicants, moreEmployees] = await Promise.all([
-        reach.applicants === null
-          ? []
-          : inquiryRepository.applicationsOf(reach.applicants, ids, nationalIds),
-        reach.employees === null
-          ? []
-          : inquiryRepository.employmentOf(reach.employees, ids, nationalIds),
-      ]);
-      moreApplicants.forEach((a) => applicants.set(String(a._id), a));
-      moreEmployees.forEach((e) => employees.set(String(e._id), e));
-    }
+    await readTheRest(
+      { applicants, employees },
+      confirmed === undefined ? [] : [confirmed],
+      (applicantIds, nationalIds) =>
+        Promise.all([
+          reach.applicants === null
+            ? []
+            : inquiryRepository.applicationsOf(reach.applicants, applicantIds, nationalIds),
+          reach.employees === null
+            ? []
+            : inquiryRepository.employmentOf(reach.employees, applicantIds, nationalIds),
+        ]),
+    );
     // A later «not the same person» on another of their applications takes the old record off them.
     if (asked !== null && answerFor(asked, new Set(applicants.keys()))?.samePerson !== true) {
       return { applicants: [], employees: [], asked };
@@ -424,6 +387,11 @@ class InquiryService {
       applications,
       past: [...past.values()].map(toPastApplicationDto),
       unconfirmedPast,
+      notes: await inquiryNoteService.onPerson(ctx, [
+        ...ids,
+        ...employees.map((doc) => String(doc._id)),
+        ...past.keys(),
+      ]),
     };
   }
 }

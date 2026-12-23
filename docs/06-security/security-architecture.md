@@ -20,8 +20,8 @@ sequenceDiagram
     A-->>B: access JWT (15m, in memory) + refresh cookie (httpOnly, 7d)
     Note over B: access token expires
     B->>A: POST /auth/refresh (cookie)
-    A->>M: validate + ROTATE token (same family)
-    alt token already used (theft)
+    A->>M: validate + ROTATE token (same family; at most once a minute)
+    alt token given up before the previous one (theft)
         A->>M: revoke entire family
         A->>R: denylist sessionIds
         A-->>B: 401 AUTH_SESSION_REVOKED (+ audit + alert)
@@ -29,6 +29,11 @@ sequenceDiagram
         A-->>B: new access JWT + new refresh cookie
     end
 ```
+
+The token before the current one is still taken, at most ten times in ten minutes, until the current
+one is itself exchanged: a phone that is closed before it has written the new cookie down comes back
+with the old one (ADR-006, amended 2026-12-23, with what this costs). An older token, or one time
+more, closes the session and is reported once.
 
 Controls: argon2id hashing · configurable password policy (settings) · per-IP and per-account
 login rate limits · lockout with backoff · session list & revocation UI · **inactivity timeout**

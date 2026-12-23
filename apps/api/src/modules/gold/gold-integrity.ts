@@ -65,7 +65,7 @@ import { GoldDrawerModel } from './vaults/drawer.model';
 import { GoldVaultModel } from './vaults/vault.model';
 
 /** The longest any one read may run. The collections are small; a stalled read is not. */
-const READ_TIME_LIMIT_MS = 60_000;
+export const READ_TIME_LIMIT_MS = 60_000;
 const READ = { maxTimeMS: READ_TIME_LIMIT_MS, allowDiskUse: true } as const;
 /** As the deploy step: at most five groups named, five rows each. The counts beside them are exact. */
 const EXAMPLE_GROUPS = 5;
@@ -75,7 +75,7 @@ const CREATION_SECONDS = 20;
 const FIELD_NAMES = 20;
 /** References are counted over at most this many rows (string values: distinct values); the report
  *  says when it stopped short. */
-const REFERENCE_ROWS = 20_000;
+export const REFERENCE_ROWS = 20_000;
 
 /** How a reference that is a string but not shaped like an id is shown: never by its value. */
 export const NOT_AN_ID = '(a string that is not an id)';
@@ -194,14 +194,14 @@ export interface GoldIntegrityReport {
 
 type Raw = Record<string, unknown>;
 
-const NOT_AN_OBJECT_ID = { $not: { $type: 'objectId' } };
+export const NOT_AN_OBJECT_ID = { $not: { $type: 'objectId' } };
 /** A reference the rule could mean: the ObjectId the index covers, or a string that may hold one. */
 const AN_OBJECT_ID_OR_A_STRING = { $type: ['objectId', 'string'] };
-const KEY_OUT = { status: 'active', isDeleted: false };
-const HEX_ID = /^[0-9a-f]{24}$/i;
+export const KEY_OUT = { status: 'active', isDeleted: false };
+export const HEX_ID = /^[0-9a-f]{24}$/i;
 
 /** When the id was minted, from the id itself; null for an id that is not an ObjectId. */
-const mintedAt = (id: unknown): string | null =>
+export const mintedAt = (id: unknown): string | null =>
   id instanceof Types.ObjectId ? id.getTimestamp().toISOString() : null;
 
 /** A reference as it may be logged: an id (lower-case hex), or `NOT_AN_ID`. Never another value. */
@@ -247,9 +247,9 @@ const createdInSeconds = async <T>(model: Model<T>, match: Raw): Promise<Created
 };
 
 /** A field name fit for a log line: an identifier, nothing that could be somebody's data. */
-const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+export const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
-const undeclaredFields = async <T>(
+export const undeclaredFields = async <T>(
   model: Model<T>,
   match: Raw,
 ): Promise<Record<string, number>> => {

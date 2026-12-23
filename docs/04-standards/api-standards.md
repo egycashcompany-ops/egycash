@@ -135,11 +135,12 @@ feature, e.g. `WORKFLOW_TRANSITION_NOT_ALLOWED`, `SEQUENCE_EXHAUSTED`), `RATE_LI
   spraying while successful sign-ins are not counted. Once an address has used it up, every
   sign-in from it is refused until the window ends, correct passwords included, so anyone sharing
   the address can block it for up to five minutes on purpose. A per-IP limit on every request
-  alone is shared by everyone behind one office address. Replays of a used refresh token are
-  refused every time but reported (audit row, alert) only for the first five per session per
-  window. The client address is read from a header the edge in front of the api writes itself
-  (`CLIENT_IP_HEADER`: Railway's `X-Real-IP` by default, or the subpath proxy's own header), not
-  from the left-most `X-Forwarded-For`, which the caller can write.
+  alone is shared by everyone behind one office address. The refresh token before the current one is
+  still taken, at most ten times per session per ten minutes. An older one, or one time more, closes
+  the session and is reported (audit row, alert) once per session; replays after that are only
+  refused (ADR-006, amended 2026-12-23). The client address is read from a header the edge in front of the api writes
+  itself (`CLIENT_IP_HEADER`: Railway's `X-Real-IP` by default, or the subpath proxy's own header),
+  not from the left-most `X-Forwarded-For`, which the caller can write.
 - A renewal the server did not refuse (429, 5xx, a dropped connection) never signs the person
   out: the web client retries it and keeps the session. Only a 4xx refusal does.
 - Helmet-managed security headers; CORS locked to known web origins; request body size capped

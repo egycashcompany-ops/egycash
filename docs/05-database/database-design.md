@@ -161,7 +161,10 @@ used backup code only `$pull`s its hash: neither touches either copy of the secr
 ```jsonc
 { "userId": "…", "family": "uuid",                       // rotation family (ADR-006)
   "currentTokenHash": "…",                               // unique; hashed refresh token
-  "usedTokenHashes": ["…"],                              // bounded; a replay of one revokes the family
+  "usedTokenHashes": ["…"],                              // bounded; the last is the previous token, still
+                                                         // good; a replay of an older one revokes the family
+  "rotatedAt": "…",           // when the current token was issued; exchanged at most once a minute
+  "reuseReportedAt": "…",     // optional: a replay was reported after something else closed the session
   "device": { "userAgent": "…", "ip": "…" },
   "method": "password | passkey | portalChallenge",      // how it was opened (ADR-035)
   "createdAt": "…",
@@ -721,6 +724,20 @@ drawn onto the card in that session. No signature on file means the card prints 
 signer the cards printed until 2026-12 was copied in once by a one-off step of that month's deploy
 (`hr_go_live_runs`, counts only), never over a value HR had set; the step was removed once
 production had run it.
+
+### hr_inquiry_notes  *(«استعلام عن أشخاص» — what a reader wrote about a person)*
+```jsonc
+{ "applicantId": "…",                    // exactly ONE of the three: the record it was written from
+  "employeeId": null, "pastApplicationId": null,
+  "text": "…",                           // up to 2000 characters
+  "editedAt": null }                     // when its writer last changed the text; + base fields
+```
+Indexes: `ix_applicantId`, `ix_employeeId`, `ix_pastApplicationId`. `createdBy` is the writer, and the
+only one who changes or deletes it (soft delete); their name is read from the directory. A note shows
+on every record that is certainly the same person (`inquiry-people.ts`): the employee made from the
+application, the same national ID, an old record HR confirmed. It is read by whoever may read the
+record it is filed on, so it carries no branch of its own. Writes are audited as `hr.inquiryNote`.
+The permanent delete of a person removes the notes filed on them (`workforce-reset/targets.ts`).
 
 ### hr_hiring_paper_settings
 ```jsonc

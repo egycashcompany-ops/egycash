@@ -26,8 +26,11 @@ its entry here in the same PR.
   ([design](docs/12-planning/gold-module-port.md)).
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
-  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
-    each with who wrote it and when.
+  - On a person's page, «ملاحظات» is always open beside the phases: a box to write one and the ones there
+    are, each with who wrote it and when. The phases have two thirds of the room and the notes one, up to
+    a quarter on a wide screen; on a phone the notes come under the phases (the owner, 2026-12-23: «نطلع
+    الملاحظات جنبه يبقي تلتين وتلت مثلاً ! أو 3/4 و ربع»). «السبب» has a column in the phases only when a reason
+    was written.
   - On the list, a person with notes has a mark with how many, and the newest three show while the
     mouse rests on them. On a phone, a tap on the mark shows them.
   - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the

@@ -813,6 +813,15 @@ class LeaveRequestService {
     };
   }
 
+  /** Who a request on the chain waits on now, or null once it waits on nobody (`leave-request.desk.ts`). */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const request = await leaveRequestRepository.findRawById(id);
+    if (request?.status !== 'pendingApproval') return null;
+    const employee = await employeeRepository.findById(String(request.employeeId));
+    if (employee === null) return [];
+    return approvalService.currentApprovers(this.subjectOf(request, await this.unitOf(employee)));
+  }
+
   /** Whoever is standing on the rung the request now waits for — read live, never stored. */
   private async notifyChainApprovers(request: LeaveRequestDoc, unit: Unit): Promise<void> {
     const userIds = await approvalService.currentApprovers(this.subjectOf(request, unit));

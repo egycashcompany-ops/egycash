@@ -444,6 +444,18 @@ class AdministrationPurchaseRequestService {
   }
 
   /**
+   * Who the request waits on now — the live rung's approvers its requester's pairs leave — or null
+   * once it waits on nobody (`purchase-request-desk.ts`).
+   */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const doc = await repository.findById(id);
+    if (doc === null || !APPROVAL_PENDING[doc.status]) return null;
+    const unit = await approvalUnitIfFiled(doc);
+    if (unit === null) return [];
+    return eligibleApproversOf(approvalSubjectOf(requestTypeOf(doc), unit, doc), pairA1Of(doc));
+  }
+
+  /**
    * The awaiting-sourcing queue (P3 plan §7.7; P3.1): the approved requests within the reader's
    * `.view` reach that orders have not claimed in full, oldest approval first. Derived, never stored
    * (design §4.2.3): a request leaves it once every line is ordered, or once it is cancelled. The

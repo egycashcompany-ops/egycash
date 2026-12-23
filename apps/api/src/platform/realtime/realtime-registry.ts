@@ -318,6 +318,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
 
+  // ── Senior management ──────────────────────────────────────────────────────
+  // The two registers and the notes (docs/12-planning/executive-module-design.md §6). The figures
+  // have no entry: they are every module's own, and the screens read them again on a clock.
+  'executive.executiveAppointment': { permission: 'executiveDiary.view' },
+  'executive.executiveFollowUp': { permission: 'executiveDiary.view' },
+  'executive.decision': { permission: 'executiveDecision.view' },
+
   // ── Security Administration ────────────────────────────────────────────────
   // «رخص السلاح» (SEC-3, ADR-042): a licence filed, corrected or withdrawn refreshes the register
   // for whoever may read it. Its audit row announces itself with no branch — the organization-wide

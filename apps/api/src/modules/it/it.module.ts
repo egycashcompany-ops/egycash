@@ -65,6 +65,7 @@ import {
   seedItEmployeeTasks,
 } from './employee-tasks';
 import { expirySweep } from './shared/expiry-sweeps';
+import { registerItCompanyFigures } from './company-figures';
 import { registerItSettings } from './it.settings';
 import {
   buildItTicketPrioritiesRouter,
@@ -76,6 +77,8 @@ import {
 
 // Declared at module load, before boot resolves any value (the Fleet precedent).
 registerItSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerItCompanyFigures();
 
 const assetPermissions = declarePermissions(
   'it',

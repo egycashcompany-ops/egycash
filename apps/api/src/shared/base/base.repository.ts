@@ -388,6 +388,37 @@ export class BaseRepository<T extends BaseDocFields> {
     return out;
   }
 
+  /**
+   * How many live documents hold each value of `field` — a figure split by branch in ONE
+   * aggregation, so twenty branches cost one read rather than twenty counts. `null` holds the
+   * documents with no value there. `aggregate` casts nothing: ids and dates in `filter` come as
+   * ObjectIds and Dates.
+   */
+  async countBy(
+    field: string,
+    filter: QueryFilter<T> = {},
+    scope?: ScopeSelector,
+  ): Promise<{ id: string | null; count: number }[]> {
+    const rows = await this.model
+      .aggregate<{ _id: unknown; count: number }>([
+        { $match: this.baseFilter(scope, filter) },
+        { $group: { _id: { $ifNull: [`$${field}`, null] }, count: { $sum: 1 } } },
+      ])
+      .exec();
+    return rows.map((row) => ({ id: row._id === null ? null : String(row._id), count: row.count }));
+  }
+
+  /** A numeric field added up over the live documents `filter` matches. Casts nothing (`countBy`). */
+  async sumOf(field: string, filter: QueryFilter<T> = {}, scope?: ScopeSelector): Promise<number> {
+    const [row] = await this.model
+      .aggregate<{ total: number }>([
+        { $match: this.baseFilter(scope, filter) },
+        { $group: { _id: null, total: { $sum: `$${field}` } } },
+      ])
+      .exec();
+    return row?.total ?? 0;
+  }
+
   async list(params: ListParams<T>): Promise<Paginated<T>> {
     const pageSize = Math.min(params.pageSize, MAX_PAGE_SIZE);
     const page = Math.max(1, params.page);

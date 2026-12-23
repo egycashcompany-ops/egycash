@@ -53,6 +53,8 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
+  // The secretariat's note on a waiting request: the page that shows the note beside the request.
+  'executive/decision': () => '/executive/decisions',
 };
 
 /**

@@ -52,6 +52,12 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // Senior management. The branch and the department read are remembered, one memory a page; the
+  // period opens on «اليوم» every time, and so does the diary's day.
+  ['modules/executive/pages/ExecutiveOverviewPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveBranchesPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveDepartmentsPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveFollowUpsPage.tsx', ['day']],
   // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
   // is excluded everywhere.
   ['modules/security/pages/SecurityEmployeesPage.tsx', []],
@@ -285,6 +291,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/executive/pages/ExecutiveDecisionsPage.tsx',
+    '`tab` is the half of the page being read \u2014 a remembered \u00abالتنبيهات\u00bb would open the page on the half that hides the requests awaiting a decision',
+  ],
+  [
     'modules/hr/inquiry/pages/InquiryPage.tsx',
     '`q`, `group` and `state` look somebody up now — the page opens on everybody, and a remembered pick would hide people the reader never asked to hide',
   ],
@@ -351,6 +361,7 @@ const MIGRATION_PENDING: readonly string[] = [];
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
+  ['modules/executive/pages/ExecutiveBriefPage.tsx'],
   ['modules/administration/pages/AdministrationHomePage.tsx'],
   [
     'modules/administration/pages/AwaitingDecisionPage.tsx',

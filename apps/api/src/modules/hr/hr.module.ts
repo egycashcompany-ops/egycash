@@ -181,11 +181,13 @@ import {
   buildLeaveRequestsRouter,
   leaveRequestFileAuthorizer,
   leaveRequestService,
+  registerLeaveRequestDesk,
 } from './leave-management/leave-requests';
 import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
+import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
 // Business-calendar + leave settings enter the registry at module load, before boot resolves
@@ -195,6 +197,10 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerHrCompanyFigures();
+// The leave requests that wait on management, on its own page (§5 of the same design).
+registerLeaveRequestDesk();
 // Auth design 4.3/4.4 — employee-code login + NID temp-password source (platform seams).
 registerHrIdentitySeams();
 // P-HR-22 / D-JOB-6 C — the platform Job catalog renders shift NAMES without an HR grant.

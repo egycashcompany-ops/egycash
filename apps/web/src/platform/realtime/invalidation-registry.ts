@@ -764,6 +764,14 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],
   'compliance.document': [['compliance', 'folders']],
+  // Senior management (executive-module-design.md §6): the diary subtree is the two registers and
+  // their summary; a follow-up also marks the alert it was made from.
+  'executive.executiveAppointment': [['executive', 'diary']],
+  'executive.executiveFollowUp': [
+    ['executive', 'diary'],
+    ['executive', 'figures'],
+  ],
+  'executive.decision': [['executive', 'decisions']],
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': [['automation']],

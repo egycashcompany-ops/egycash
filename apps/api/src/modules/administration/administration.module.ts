@@ -23,6 +23,7 @@ import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/cont
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
 import { registerAdministrationSettings } from './administration.settings';
+import { registerAdministrationCompanyFigures } from './company-figures';
 import { buildAdministrationCatalogItemsRouter } from './catalog/catalog-items';
 import { buildAdministrationItemCategoriesRouter } from './catalog/item-categories';
 import { buildAdministrationItemsRouter } from './catalog/items';
@@ -32,6 +33,7 @@ import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
+  registerPurchaseRequestDesk,
 } from './procurement/purchase-requests/index';
 import {
   buildAdministrationRfqsRouter,
@@ -48,6 +50,10 @@ import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/ind
 import './shared/approvals';
 
 registerAdministrationSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerAdministrationCompanyFigures();
+// The requests that wait on management, on its own page (§5 of the same design).
+registerPurchaseRequestDesk();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).

@@ -111,7 +111,8 @@ describe('the seeded navigation catalog', () => {
     // 172 → 173: «استعلام عن أشخاص», before «المتقدمون» in HR (/inquiry).
     // 173 → 174: Administrative Affairs' register of requests for quotation, «طلبات عروض الأسعار»
     //   (P3.W1).
-    expect(rows).toHaveLength(174);
+    // 174 → 180: Senior management's six screens, first in the catalog (executive-module-design.md §3).
+    expect(rows).toHaveLength(180);
   });
 
   /**

@@ -61,6 +61,12 @@ const boardFilter = (
   };
 };
 
+/** What a count over many days' boards reads of a shipment. */
+export type OperationsShipmentFacts = Pick<
+  OperationsShipmentDoc,
+  '_id' | 'shipmentType' | 'status' | 'collectionDate' | 'deliveryDate'
+>;
+
 /** Every status a secured shipment can hold before the desk closes it — the open backlog. */
 const OPEN_SECURED_STATUSES = OPERATIONS_SHIPMENT_STATUSES.filter((s) => s !== 'completed');
 
@@ -190,6 +196,18 @@ class OperationsShipmentRepository extends BaseRepository<OperationsShipmentDoc>
       .find(boardFilter(from, toExclusive, union, false, type))
       .sort({ createdAt: -1 })
       .lean<OperationsShipmentDoc[]>()
+      .exec();
+  }
+
+  /**
+   * The day boards' own set over a range of days, with only the fields a count reads — the company
+   * figures, which walk a month of boards and must not load every shipment's lines for it.
+   */
+  async boardFactsInRange(from: Date, toExclusive: Date): Promise<OperationsShipmentFacts[]> {
+    return this.model
+      .find(boardFilter(from, toExclusive, 'day'))
+      .select({ shipmentType: 1, status: 1, collectionDate: 1, deliveryDate: 1 })
+      .lean<OperationsShipmentFacts[]>()
       .exec();
   }
 

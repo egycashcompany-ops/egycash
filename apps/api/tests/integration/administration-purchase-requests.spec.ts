@@ -47,6 +47,7 @@ import { FileCategoryModel } from '../../src/platform/files/file-category.model'
 import { FileModel } from '../../src/platform/files/file.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
+import { NotificationTemplateModel } from '../../src/platform/notifications/notification-template.model';
 import { DepartmentModel } from '../../src/platform/organization';
 import { BranchModel } from '../../src/platform/organization/branches/branch.model';
 import { sourceableLines } from '../../src/modules/administration/procurement/purchase-requests';
@@ -77,6 +78,7 @@ const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const CANCEL = 'administrationPurchaseRequest.cancel';
+const RFQ_CREATE = 'administrationRfq.create';
 /** The department requester bundle's keys (P2 plan §9.3). */
 const REQUESTER_KEYS = [VIEW, CREATE, EDIT];
 
@@ -2299,11 +2301,12 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     who: { id: string; email: string },
     branchId: string,
     copyId: string,
+    permissionKeys = [APPROVE],
   ): Promise<string> => {
     const res = await request(world.app)
       .put(`/api/v1/platform/delegations/users/${who.id}/grants`)
       .set('Authorization', `Bearer ${world.adminToken}`)
-      .send({ branchId, departmentId: copyId, permissionKeys: [APPROVE] });
+      .send({ branchId, departmentId: copyId, permissionKeys });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return world.login(who.email);
   };
@@ -2406,19 +2409,34 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     let at: { catalogId: string; copyId: string };
     let focalTwo: Requester;
     let rungZero: { id: string; email: string; token: string };
-    /** Procurement, as PRQ-2 (a) names it: a holder of `.cancel` at organization scope (P2.5). */
+    /** Procurement, as PRQ-2 (a) names it since P3.8: the RFQ's create key at organization scope. */
     let procurement: { id: string; email: string; token: string };
-    /** A holder of `.cancel` over branch A alone: not the audience PRQ-2 (a) names. */
-    let branchCanceller: { id: string; email: string; token: string };
+    /** The same key at organization scope with none that opens a request: not told of one. */
+    let blindBuyer: { id: string; email: string; token: string };
+    /** The same key over branch A, over every branch or by delegation; and `.cancel`, the audience
+     *  until P3.8: none is told. */
+    let notTold: { id: string; email: string; token: string }[];
 
     beforeAll(async () => {
       at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
-      procurement = await world.person('pr4-procurement', [VIEW, CANCEL], 'organization');
-      branchCanceller = await world.person('pr4-branch-cancel', [], 'own', {
-        branchId: world.branchAId,
-      });
-      branchCanceller.token = await grant(branchCanceller, [VIEW, CANCEL], 'branch');
+      procurement = await world.person('pr4-procurement', [VIEW, RFQ_CREATE], 'organization');
+      // Held through a second role as well: still told once.
+      await grant(procurement, [RFQ_CREATE], 'organization');
+      // The last to decide buys as well, and opens a request under `.approve`, with no `.view`.
+      companyApprover.token = await grant(companyApprover, [RFQ_CREATE], 'organization');
+      blindBuyer = await world.person('pr4-blind-buyer', [RFQ_CREATE], 'organization');
+      const inA = { branchId: world.branchAId };
+      const [branchBuyer, everyBranch, deputy, canceller] = [
+        await world.person('pr4-branch-buyer', [], 'own', inA),
+        await world.person('pr4-every-branch', [], 'own', inA),
+        await world.person('pr4-buying-deputy', [], 'own', inA),
+        await world.person('pr4-cancel', [VIEW, CANCEL], 'organization'),
+      ];
+      await grant(branchBuyer, [VIEW, RFQ_CREATE], 'branch');
+      await grant(everyBranch, [VIEW, RFQ_CREATE], 'branch', { allBranches: true });
+      await delegate(deputy, world.branchAId, at.copyId, [VIEW, RFQ_CREATE]);
+      notTold = [branchBuyer, everyBranch, deputy, canceller];
       focalTwo = await requester('two-focal', 'department', {
         branchId: world.branchAId,
         departmentId: at.copyId,
@@ -2526,17 +2544,19 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ]);
       expect(await engineRows()).toBe(0);
 
-      // The requester is told, and procurement: every holder of `.cancel` at organization scope
-      // (PRQ-2 (a)) — the key P2.5 declared, which the super-admin holds too — each once.
-      const cancelHolders = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
-      expect(cancelHolders).toEqual(expect.arrayContaining([procurement.id, world.adminId]));
-      expect(await told(AdministrationTemplates.PurchaseRequestApproved, sent.id)).toEqual(
-        [...new Set([focalTwo.id, ...cancelHolders])].sort(),
+      // The requester is told, and procurement: every holder of the RFQ's create key at organization
+      // scope who may open the request (PRQ-2 (a); P3 plan §11), which the super-admin holds too —
+      // each once, whoever decided it among them.
+      const buyers = await rbacService.listUserIdsWithPermission(RFQ_CREATE, 'organization');
+      expect(buyers).toEqual(
+        expect.arrayContaining([procurement.id, companyApprover.id, blindBuyer.id, world.adminId]),
       );
-      // A holder of the approve key, or of `.cancel` over a branch alone, is no part of it.
       const toldApproved = await told(AdministrationTemplates.PurchaseRequestApproved, sent.id);
-      expect(toldApproved).not.toContain(companyApprover.id);
-      expect(toldApproved).not.toContain(branchCanceller.id);
+      expect(toldApproved).toEqual(
+        [...new Set([focalTwo.id, ...buyers])].filter((id) => id !== blindBuyer.id).sort(),
+      );
+      refused(await as(blindBuyer.token).get(`/purchase-requests/${sent.id}`), 403, 'FORBIDDEN');
+      for (const other of [rungZero, ...notTold]) expect(toldApproved).not.toContain(other.id);
       const event = heard.find(
         (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === sent.id,
       );
@@ -2568,6 +2588,29 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         'ADMINISTRATION_APPROVAL_NOT_PENDING',
         ['status:approved'],
       );
+    });
+
+    it('an approval whose notice cannot be sent stands, and is still announced', async () => {
+      const first = await decided(rungZero.token, await pending(focalTwo));
+      const template = (status: 'active' | 'inactive') =>
+        NotificationTemplateModel.updateOne(
+          { key: AdministrationTemplates.PurchaseRequestApproved, isLatest: true },
+          { status },
+        ).exec();
+      await template('inactive');
+      try {
+        expect(await decided(companyApprover.token, first)).toMatchObject({ status: 'approved' });
+      } finally {
+        await template('active');
+      }
+      expect(await told(AdministrationTemplates.PurchaseRequestApproved, first.id)).toEqual([]);
+      expect(
+        heard
+          .filter(
+            (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === first.id,
+          )
+          .map((e) => e.name),
+      ).toEqual(['administration.purchaseRequest.approved']);
     });
 
     it('rung 0 rejects: the request is rejected, rung 1 unreached and never told, one host row, `.rejected` announced', async () => {

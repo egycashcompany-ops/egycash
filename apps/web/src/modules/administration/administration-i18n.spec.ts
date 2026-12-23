@@ -185,14 +185,19 @@ describe('a toast’s title is read whole on a phone', () => {
   // the description (P3.W1).
   it.each(
     [
-      'rfqs.created',
-      'rfqs.updated',
-      'rfqs.createFailed',
-      'rfqs.createUnanswered',
-      'rfqs.outcomes.issued',
-      'rfqs.outcomes.biddingClosed',
-      'rfqs.outcomes.cancelled',
-      'rfqs.paper.failed',
+      ...[
+        'created',
+        'updated',
+        'createFailed',
+        'createUnanswered',
+        'outcomes.issued',
+        'outcomes.biddingClosed',
+        'outcomes.cancelled',
+        'paper.failed',
+      ].map((key) => `rfqs.${key}`),
+      ...['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
+        (key) => `purchaseRequests.outcomes.${key}`,
+      ),
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -206,9 +211,12 @@ describe('a toast’s title is read whole on a phone', () => {
 });
 
 describe('a sentence that sends the reader to the top bar’s branches', () => {
-  it('names the choice of all of them by the words the list has for it (P3.W1)', () => {
+  it.each([
+    { key: 'administration.rfqs.refusals.branchOutOfReach' },
+    { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+  ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {
-      const words = translate(locale, 'administration.rfqs.refusals.branchOutOfReach');
+      const words = translate(locale, key);
       // One for who sees the whole company, the other for who holds several branches.
       for (const choice of ['all', 'mine']) {
         expect(words, locale).toContain(translate(locale, `nav.branchSwitcher.${choice}`));

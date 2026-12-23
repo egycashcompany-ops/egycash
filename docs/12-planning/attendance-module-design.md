@@ -737,7 +737,10 @@ when a punch made now belongs to another — the card was read before a cut-over
 it, last night's check-out at 16:01 once tonight's window opened at 16:00 — nothing is written and
 the answer is `stale`, with the new day; so is a check-out for a day with no check-in, which the
 card never offers (a page loaded before the field sends none). The card re-reads its day every
-minute while a punch can be made. **The phone's clock is not the server's**: a fix's time and a
+minute while a punch can be made. **One challenge at a time**: the server holds the newest for this
+session and kind, so from the tap to the punch's answer the card asks for no other
+(`shouldAskAhead`), and a tap that finds one on its way waits for it instead of asking beside it.
+**The phone's clock is not the server's**: a fix's time and a
 challenge's expiry are read on the server's clock, the card moving the fix's time by the two
 clocks' difference (from the server's last answer) before it signs it — a phone set by hand a
 minute fast had every punch refused as «location unavailable».
@@ -949,6 +952,10 @@ the phone wrote a punch the engine could not count, or could not write one it sh
 - **A card out of date writes nothing** (`stale`): the request names the work date the card offered,
   and a check-out for a day with no check-in is never written.
 - **The phone's clock is moved onto the server's** for the fix it signs and the challenge it holds.
+- **No new challenge while the fingerprint prompt is open** (2026-12-23). The card asked for one at
+  its next five-second reading, the server dropped the one being answered, and any finger slower
+  than that was refused as `fingerprintFailed`: 923 refusals against 213 punches in the first day
+  of wide use.
 
 Open with the owner, not changed: whether a presence-only reader's exit scan closes the day for the
 phone. Today the card keeps offering «تسجيل الانصراف» over any scan that is not a check-out (a

@@ -1,25 +1,33 @@
 // An RFQ's pure rules (P3 plan §4.2, §4.4): whether its creator has a place to draft it from, what
 // its lines may cite, which items and suppliers a draft may name, what its issue still lacks, when
-// its bidding may close, when its cancel needs a reason, which paper prints, and what its record
-// offers each reader. No database and no clock: the service reads the facts — the caller's
-// placement, the purchase-request lines the sources name, the items, the suppliers, the caller's
-// grants, the instant of the act — and these decide.
+// its bidding may close, which offers may be awarded and what an award stores, when its cancel needs
+// a reason, which paper prints, and what its record offers each reader. No database and no clock:
+// the service reads the facts — the caller's placement, the purchase-request lines the sources name,
+// the items, the suppliers, the offers compared, the policy, the caller's grants, the instant of the
+// act — and these decide.
 import {
+  ADMINISTRATION_QUOTATION_CURRENCY,
   ErrorCodes,
+  QUOTATION_EDITABLE,
+  sumMinorUnits,
   type AdministrationAvailableActionDto,
   type AdministrationRfqAction,
   type AdministrationRfqActionReason,
+  type AdministrationRfqAwardProblem,
   type AdministrationRfqCloseProblem,
   type AdministrationRfqIssueProblem,
   type AdministrationRfqPrintProblem,
   type AdministrationRfqSourceProblem,
   type AdministrationRfqStatus,
+  type AwardAdministrationRfq,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
 import type { PlacementProblem } from '../../people/index';
 import { availableActions, findTransition } from '../../shared/lifecycle';
 import type { SourceableLine } from '../purchase-requests/index';
+import { INVALIDITIES, type RfqComparison } from './rfq-comparison';
 import { RFQ_ACTS, RFQ_ACT_KEYS, RFQ_TRANSITIONS } from './rfq-lifecycle';
+import type { AdministrationRfqAwardSub, AdministrationRfqDoc } from './rfq.model';
 
 /**
  * 422 `ADMINISTRATION_INVALID_TRANSITION`: the act is not defined from the RFQ's status — a draft's
@@ -145,6 +153,125 @@ export const closeRefusal = (rfq: { responseDueAt: Date | null }, at: Date): App
     code: 'notReached',
   };
   return blocked('bidding closes once the response time has come', [problem]);
+};
+
+/** The policy's bands as they are stored: ascending, the last one open. */
+type QuotationBands = readonly { upToMinor: number | null; minimumQuotations: number }[];
+
+/** The minimum of the first band that reaches `totalMinor`, its limit included (OD-23 A). */
+export const minimumFor = (bands: QuotationBands, totalMinor: number): number => {
+  const band = bands.find(({ upToMinor }) => upToMinor === null || totalMinor <= upToMinor);
+  if (band === undefined) throw new Error('the procurement policy has no open band');
+  return band.minimumQuotations;
+};
+
+/** What an award writes on its RFQ beside its stamps (P3 plan §6.1): what it chose and why. */
+export type RfqAward = Required<
+  Pick<
+    AdministrationRfqDoc,
+    | 'awards'
+    | 'awardedTotalMinor'
+    | 'currency'
+    | 'requiredQuotations'
+    | 'validQuotationIds'
+    | 'invalidQuotations'
+    | 'shortfallReason'
+  >
+>;
+
+/**
+ * The award rules (P3 plan §7.5): why these choices are refused, every failed rule at once, or what
+ * the award stores. A choice is judged by its line — one of the RFQ's, chosen once, whose sources may
+ * all still be bought — and by its quotation, which must be in hand, offer that line and be valid. A
+ * choice other than the line's lowest offer gives its justification; an expired offer is in no
+ * ranking, so its expiry alone is said. The minimum is judged at the total of the chosen offers, so
+ * only once each choice names one. A reason given where none is needed is kept as it was given.
+ */
+export const judgeAward = (
+  input: AwardAdministrationRfq,
+  facts: {
+    comparison: RfqComparison;
+    /** The RFQ's lines' sources as they are now, in the lines' order. */
+    sources: readonly (readonly SourceFacts[])[];
+    bands: QuotationBands;
+  },
+): { refusal: AppError; award: null } | { refusal: null; award: RfqAward } => {
+  const problems: Problem<AdministrationRfqAwardProblem>[] = [];
+  const chosen: { award: AdministrationRfqAwardSub; lineTotalMinor: number }[] = [];
+  const { lines, quotations } = facts.comparison;
+  if (input.selections.length === 0) problems.push({ field: 'selections', code: 'empty' });
+
+  const taken = new Set<number>();
+  input.selections.forEach(({ lineId, quotationId, justification }, i) => {
+    const refuse = (field: string, code: AdministrationRfqAwardProblem): void => {
+      problems.push({ field: `selections.${String(i)}.${field}`, code });
+    };
+    const at = lines.findIndex(({ line }) => line._id.equals(lineId));
+    const repeated = taken.has(at);
+    if (at === -1) refuse('lineId', 'unknownLine');
+    else if (repeated) refuse('lineId', 'duplicateLine');
+    else if (facts.sources[at]?.some(({ found }) => found?.sourceable !== true)) {
+      refuse('lineId', 'notSourceable');
+    }
+    taken.add(at);
+
+    const by = quotations.find(({ quotation }) => quotation._id.equals(quotationId));
+    if (by === undefined || !QUOTATION_EDITABLE[by.quotation.status]) {
+      refuse('quotationId', 'notReceived');
+      return;
+    }
+    for (const code of INVALIDITIES) if (by[code]) refuse('quotationId', code);
+    const line = lines[at];
+    if (line === undefined || repeated) return;
+    const offered = line.offers.find((one) => one.by === by);
+    if (offered === undefined) {
+      refuse('quotationId', 'noOffer');
+      return;
+    }
+    if (!offered.lowest && !by.expired && justification === undefined) {
+      refuse('justification', 'required');
+    }
+    chosen.push({
+      award: {
+        rfqLineId: line.line._id,
+        quotationId: by.quotation._id,
+        quotationLineId: offered.offer._id,
+        supplierId: by.quotation.supplierId,
+        justification: justification ?? null,
+      },
+      lineTotalMinor: offered.offer.lineTotalMinor,
+    });
+  });
+
+  const valid = quotations.filter((one) => one.valid === true);
+  const awardedTotalMinor = sumMinorUnits(chosen.map(({ lineTotalMinor }) => lineTotalMinor));
+  const requiredQuotations = minimumFor(facts.bands, awardedTotalMinor);
+  const whole = chosen.length > 0 && chosen.length === input.selections.length;
+  if (whole && valid.length < requiredQuotations && input.shortfallReason === undefined) {
+    problems.push({ field: 'shortfallReason', code: 'required' });
+  }
+  if (problems.length > 0) {
+    const message =
+      'an award chooses valid offers for lines still to buy, with a reason where one is needed';
+    return { refusal: blocked(message, problems), award: null };
+  }
+  return {
+    refusal: null,
+    award: {
+      awards: chosen.map(({ award }) => award),
+      awardedTotalMinor,
+      currency: ADMINISTRATION_QUOTATION_CURRENCY,
+      requiredQuotations,
+      validQuotationIds: valid.map(({ quotation }) => quotation._id),
+      invalidQuotations: quotations
+        .filter((one) => one.valid === false)
+        .map((one) => ({
+          quotationId: one.quotation._id,
+          reasons: INVALIDITIES.filter((code) => one[code]),
+        })),
+      shortfallReason: input.shortfallReason ?? null,
+    },
+  };
 };
 
 /**

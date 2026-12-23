@@ -19,7 +19,8 @@
 // and what the RFQ registers with the items and the purchase requests as its index loads; P3.4: the
 // quotations' collection and topic, their files' authorizer, and seven routes on the RFQs' router;
 // P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
-// the master-data administrator's bundle.
+// the master-data administrator's bundle; P3.8: the second scheduled task, the RFQs' daily sweep
+// `administration.rfqBiddingDue`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +31,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
-import { rfqFileAuthorizer } from './procurement/rfqs/index';
+import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -69,8 +70,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationPurchaseRequest.create',
       'administrationPurchaseRequest.edit',
       'administrationPurchaseRequest.view',
+      'administrationRfq.award',
       'administrationRfq.create',
       'administrationRfq.edit',
+      'administrationRfq.export',
       'administrationRfq.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
@@ -116,9 +119,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_warehouses',
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
-    // P2.7: the module's first scheduled task, the purchase requests' daily sweep (P2 plan §11.2).
+    // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
+      'administration.rfqBiddingDue',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -152,6 +156,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
     expect(task?.retry).toBeUndefined();
     const run = vi.spyOn(purchaseRequestSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
+  });
+
+  it('schedules the RFQs’ daily sweep beside it: its key, owner and hour, retried by default, run by the sweep (P3.8; P3 plan §11)', async () => {
+    const [, task] = administrationModule.scheduledTasks ?? [];
+    expect(task).toMatchObject({
+      key: 'administration.rfqBiddingDue',
+      description:
+        'Remind whoever issued a request for quotation, once, when its response day is over and bidding is still open',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(rfqSweeps, 'run').mockResolvedValue();
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();
@@ -244,6 +264,14 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.edit': {
         en: 'Edit Requests for quotation',
         ar: 'تعديل طلبات عروض الأسعار',
+      },
+      'administrationRfq.award': {
+        en: 'Award requests for quotation',
+        ar: 'ترسية طلبات عروض الأسعار',
+      },
+      'administrationRfq.export': {
+        en: 'Export Requests for quotation',
+        ar: 'تصدير طلبات عروض الأسعار',
       },
     });
   });
@@ -368,7 +396,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     ]);
   });
 
-  it('gives the procurement manager the officer’s keys and the request’s cancel, and no other bundle the cancel (P2.5, §9.3)', () => {
+  it('gives the procurement manager the officer’s keys, the request’s cancel and the RFQ’s award, and no other bundle either (P2.5, P3.6, §9.3)', () => {
     expect(bundle('administration-procurement-manager')?.permissionKeys).toEqual([
       'administrationItem.view',
       'administrationWarehouse.view',
@@ -378,12 +406,24 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationRfq.create',
       'administrationRfq.edit',
       'administrationPurchaseRequest.cancel',
+      'administrationRfq.award',
     ]);
-    expect(
-      ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
-        b.permissionKeys.includes('administrationPurchaseRequest.cancel'),
-      ).map((b) => b.key),
-    ).toEqual(['administration-procurement-manager']);
+    for (const key of ['administrationPurchaseRequest.cancel', 'administrationRfq.award']) {
+      const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key));
+      expect(
+        holders.map((b) => b.key),
+        key,
+      ).toEqual(['administration-procurement-manager']);
+    }
+  });
+
+  it('never gives one bundle the award and the policy: who sets the minimums does not choose (OD-21)', () => {
+    const both = ADMINISTRATION_ROLE_BUNDLES.filter(
+      ({ permissionKeys }) =>
+        permissionKeys.includes('administrationRfq.award') &&
+        permissionKeys.includes('administrationProcurementPolicy.manage'),
+    );
+    expect(both).toEqual([]);
   });
 
   it('raises a request in no other bundle, and approves one in the Administrative Affairs manager’s alone (§9.3)', () => {
@@ -467,9 +507,15 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
         expect.arrayContaining(viewKeys),
       );
     }
-    expect(bundle('administration-auditor')?.permissionKeys.every((k) => k.endsWith('.view'))).toBe(
-      true,
+  });
+
+  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7)', () => {
+    const auditor = bundle('administration-auditor')?.permissionKeys ?? [];
+    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual(['administrationRfq.export']);
+    const exporters = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+      b.permissionKeys.some((k) => k.endsWith('.export')),
     );
+    expect(exporters.map((b) => b.key)).toEqual(['administration-auditor']);
   });
 
   it('the Administrative Affairs manager holds every approve key that has shipped (§6.5)', () => {
@@ -746,7 +792,7 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P3.2’s five, P3.3’s three and P3.4’s seven, each under its one key and its schema, and no delete', () => {
+  it('serves P3.2’s five, P3.3’s three, P3.4’s seven, P3.6’s five and P3.7’s one, each under its one key and its schema, and deletes no RFQ and no quotation', () => {
     expect(
       routes.map((r) =>
         [
@@ -774,6 +820,14 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
       'GET /:id/quotations/:quotationId/file administrationRfq.view ',
       'POST /:id/quotations/:quotationId/file administrationRfq.edit ReplaceAdministrationQuotationFileSchema',
       'POST /:id/quotations/:quotationId/withdraw administrationRfq.edit WithdrawAdministrationQuotationSchema',
+      'GET /:id/comparison administrationRfq.view ',
+      // The comparison's file has a key of its own (OD-60 A).
+      'GET /:id/comparison/export administrationRfq.export ',
+      'POST /:id/award administrationRfq.award AwardAdministrationRfqSchema',
+      'GET /:id/award-signed-copy administrationRfq.view ',
+      'POST /:id/award-signed-copy administrationRfq.award AdministrationRfqSignedCopyVersionSchema',
+      // It withdraws the signed copy's link: the one DELETE of the feature (P3 plan §4.1).
+      'DELETE /:id/award-signed-copy administrationRfq.award AdministrationRfqSignedCopyVersionSchema',
     ]);
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
@@ -782,14 +836,19 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
     }
   });
 
-  it('takes a quotation’s file through the module’s one intake, capped by its category, and nothing else does', () => {
+  it('takes a quotation’s file and the signed copy through the module’s one intake, each capped by its category, and nothing else does', () => {
     const uploads = routes.filter((r) => r.body.includes('multipartUpload('));
-    expect(uploads.map((r) => `${r.method} ${r.path}`)).toEqual([
-      'post /:id/quotations/file',
-      'post /:id/quotations/:quotationId/file',
+    expect(
+      uploads.map(
+        (r) => `${r.method} ${r.path} ${/multipartUpload\((\w+)\)/.exec(r.body)?.[1] ?? ''}`,
+      ),
+    ).toEqual([
+      'post /:id/quotations/file ADMINISTRATION_QUOTATION_FILE_MAX_MB',
+      'post /:id/quotations/:quotationId/file ADMINISTRATION_QUOTATION_FILE_MAX_MB',
+      'post /:id/award-signed-copy ADMINISTRATION_SIGNED_PAPER_MAX_MB',
     ]);
     for (const { body } of uploads) {
-      const intake = body.indexOf('multipartUpload(ADMINISTRATION_QUOTATION_FILE_MAX_MB)');
+      const intake = body.indexOf('multipartUpload(');
       // After the key, so no stranger's bytes are buffered; before the schema, which reads the fields.
       expect(intake).toBeGreaterThan(body.indexOf('authorize('));
       expect(body.indexOf('validate(')).toBeGreaterThan(intake);

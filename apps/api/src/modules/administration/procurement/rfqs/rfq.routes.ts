@@ -2,12 +2,17 @@
 // and prints its papers, a POST that writes nothing; `.create` drafts one, on the caller's own
 // branch, and issues it; `.edit` changes a draft, closes the bidding and cancels. Its suppliers'
 // quotations are nested under it (P3.4) and have no key of their own: `.view` reads them, prices and
-// files included, and `.edit` records, corrects and withdraws them. There is no delete: an RFQ ends
-// in a terminal status, and a quotation is withdrawn.
+// files included, and `.edit` records, corrects and withdraws them. `.view` compares them too,
+// `.export` (P3.7) takes the comparison away as a file, and `.award` (P3.6) chooses among them and
+// files the signed award sheet. No RFQ is deleted, it ends in a terminal status, and no quotation, it
+// is withdrawn: the one DELETE removes the signed copy's link.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   ADMINISTRATION_QUOTATION_FILE_MAX_MB,
+  ADMINISTRATION_SIGNED_PAPER_MAX_MB,
+  AdministrationRfqSignedCopyVersionSchema,
+  AwardAdministrationRfqSchema,
   CancelAdministrationRfqSchema,
   CloseAdministrationRfqBiddingSchema,
   CreateAdministrationQuotationSchema,
@@ -27,11 +32,16 @@ import { authorize } from '../../../../platform/rbac';
 import { asyncHandler, validate } from '../../../../platform/web';
 import { multipartUpload } from '../../shared/file-upload';
 import {
+  awardAdministrationRfq,
   cancelAdministrationRfq,
   closeAdministrationRfqBidding,
+  compareAdministrationRfq,
   createAdministrationRfq,
+  exportAdministrationRfqComparison,
+  fileAdministrationRfqSignedCopy,
   getAdministrationQuotationFile,
   getAdministrationRfq,
+  getAdministrationRfqSignedCopy,
   issueAdministrationRfq,
   listAdministrationQuotations,
   listAdministrationRfqs,
@@ -42,6 +52,7 @@ import {
   updateAdministrationRfq,
   uploadAdministrationQuotationFile,
   withdrawAdministrationQuotation,
+  withdrawAdministrationRfqSignedCopy,
 } from './rfq.controller';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
@@ -156,6 +167,49 @@ export const buildAdministrationRfqsRouter = (): Router => {
     authorize('administrationRfq.edit'),
     validate({ params: QuotationParamSchema, body: WithdrawAdministrationQuotationSchema }),
     asyncHandler(withdrawAdministrationQuotation),
+  );
+  router.get(
+    '/:id/comparison',
+    authenticate,
+    authorize('administrationRfq.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(compareAdministrationRfq),
+  );
+  router.get(
+    '/:id/comparison/export',
+    authenticate,
+    authorize('administrationRfq.export'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(exportAdministrationRfqComparison),
+  );
+  router.post(
+    '/:id/award',
+    authenticate,
+    authorize('administrationRfq.award'),
+    validate({ params: IdParamSchema, body: AwardAdministrationRfqSchema }),
+    asyncHandler(awardAdministrationRfq),
+  );
+  router.get(
+    '/:id/award-signed-copy',
+    authenticate,
+    authorize('administrationRfq.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getAdministrationRfqSignedCopy),
+  );
+  router.post(
+    '/:id/award-signed-copy',
+    authenticate,
+    authorize('administrationRfq.award'),
+    multipartUpload(ADMINISTRATION_SIGNED_PAPER_MAX_MB),
+    validate({ params: IdParamSchema, body: AdministrationRfqSignedCopyVersionSchema }),
+    asyncHandler(fileAdministrationRfqSignedCopy),
+  );
+  router.delete(
+    '/:id/award-signed-copy',
+    authenticate,
+    authorize('administrationRfq.award'),
+    validate({ params: IdParamSchema, query: AdministrationRfqSignedCopyVersionSchema }),
+    asyncHandler(withdrawAdministrationRfqSignedCopy),
   );
   return router;
 };

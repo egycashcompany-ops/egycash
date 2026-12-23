@@ -59,11 +59,14 @@ describe('spec 9: one writer of a quotation’s status', () => {
     expect(service).not.toContain('AdministrationQuotationModel');
   });
 
-  it('writes a status in three places: the recording, the withdrawal and the cancel', () => {
-    // An edit and a file's link set none, nothing revives one, and `selected` is the award's (P3.6).
+  it('writes a status in four places: the recording, the withdrawal, the award and the cancel', () => {
+    // An edit and a file's link set none, and nothing revives one. The award settles every offer in
+    // hand in one of two ways (P3.6), and a cancel in the second of them.
     expect([...service.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'received',
       'withdrawn',
+      'selected',
+      'notSelected',
       'notSelected',
     ]);
     expect(service).not.toMatch(/set\.status/);
@@ -116,10 +119,30 @@ describe('spec 10: every write is version-checked, and joins the transaction its
     expect(settle).toContain('.session(session)');
     expect(settle).toContain('{ session },');
     expect(settle).toContain('$inc: { __v: 1 }');
+    // It counts instead: what it wrote is what it read, and every one it was asked for (P3.6).
+    expect(settle).toContain(
+      'if (matchedCount !== (ids ?? before).length) throw new StaleDocumentError();',
+    );
+  });
+
+  it('the award settles its choices first, by their ids, then whatever is left (P3.6)', () => {
+    const award = method(service, 'settleForAward');
+    const chosen = 'repository.settle(rfqId, chosen, by, session, selectedIds);';
+    expect(award.indexOf(chosen)).toBeGreaterThan(0);
+    expect(award.indexOf('repository.settle(rfqId, others, by, session);')).toBeGreaterThan(
+      award.indexOf(chosen),
+    );
   });
 
   it('the session is never optional: a quotation is written inside its RFQ’s transaction, or not at all', () => {
-    for (const write of ['insert', 'edit', 'linkFile', 'withdraw', 'settleForCancel']) {
+    for (const write of [
+      'insert',
+      'edit',
+      'linkFile',
+      'withdraw',
+      'settleForAward',
+      'settleForCancel',
+    ]) {
       expect(method(service, write), write).toContain('session: ClientSession,\n  )');
     }
     // It opens none of its own: that is the RFQ feature's, which writes the RFQ first.

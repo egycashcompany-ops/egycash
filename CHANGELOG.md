@@ -340,11 +340,89 @@ its entry here in the same PR.
     save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
     failure stays on the page.
   - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
-    holder at one branch sees the row, and the page says that they have no permission. No award reads
-    the bands before P3.6.
+    holder at one branch sees the row, and the page says that they have no permission.
   - Rollback (RK-30): revert the change. The bands and the names already saved stay and keep working
     through the API. The sidebar keeps the row, which then opens the page for an address that does not
     exist.
+
+- **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
+  P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
+  API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
+  - **An approved purchase request** is told, beside its requester, to whoever may start a request for
+    quotation across the company and may open the purchase request: the procurement officer now hears of
+    it, as the manager did. Whoever was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
+    told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
+    awaiting award", the person who closed it included when they may award too. When there is no offer
+    left to award, because none was recorded or each was withdrawn, has expired or had its file deleted,
+    nobody is told.
+  - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
+    06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
+    the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
+    "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
+    pause it or run it now. Its first run also reminds of requests already past their day.
+  - "Across the company" is a role granted with the data scope "Whole company" / «الشركة كلها», which is
+    how the procurement roles are to be given. Someone who holds one of these keys at the scope "Branch"
+    is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
+    delegation.
+  - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
+    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
+    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
+    "no handler registered for job" each morning; then revert the change. An approved purchase request
+    is then told to the holders of its cancel key again, and a notice already sent for a request for
+    quotation opens the inbox. The notices sent and the two templates stay.
+
+- **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
+  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
+  the comparison's screen (P3.W2).
+  - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
+    opens, in whatever status the request is: one row per offer, with its line, its supplier, the
+    quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
+    comparison gives it. The prices are before tax, and their headers say so. The headers and the names
+    are in the reader's language. A line nobody offered for has no row, and its number is missing. A
+    typed size such as `1/2` or «١/٢» stays text and does not open as a date. Each file taken is
+    audited, also when the download was cut short.
+  - A new permission, `administrationRfq.export`, which opens the file by itself. The ready-made
+    internal auditor's role gains it, and no other role does.
+  - An award now keeps why each offer that did not count did not. A file or a supplier that changes
+    later no longer changes what the comparison, its file or a reprinted award sheet says of an
+    awarded request. An award made before this kept no reasons: its offers no longer show the state of
+    their file or supplier, and one that did not count shows only whether it had expired by the day of
+    the award.
+  - An offer whose file was found infected and then archived is marked for both, and refused for both.
+  - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
+    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
+    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
+    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
+  - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
+    start takes the key off the ready-made role.
+
+- **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
+  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
+  No screen reads it yet (P3.W2).
+  - `GET /administration/rfqs/:id/comparison`, under `administrationRfq.view`, sets the offers side by
+    side, line by line, in whatever status the request is. It marks each line's lowest price, and says
+    which offers have expired, cover less than was asked for, or cannot be chosen because their file
+    or their supplier no longer stands. An offer that cannot be chosen is still the price to beat.
+  - `POST …/award`, once bidding is closed, gives each line chosen to one offer. A choice other than the
+    lowest needs its justification, and an award with fewer valid quotations than the procurement
+    policy asks for at that value needs a reason. Everything wrong is named at once. The award marks
+    every quotation chosen or not chosen in the same step, and is final.
+  - An award reads later as it was made. A change of the policy, a file or a supplier moves neither its
+    figures nor its lowest offers. The purchase requests it answers can be cancelled again.
+  - The award sheet, «محضر ترسية عروض الأسعار», prints through `POST …/print` from the close of bidding,
+    with the date of the award once there is one. Once signed it is filed on the request with
+    `POST …/award-signed-copy`: a PDF or an image of at most 10 MB, in a new category, «المستندات
+    الموقعة», kept without limit. It can be filed again or withdrawn.
+  - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
+    procurement manager's role gains it alone, so whoever holds that role has it from the first start.
+  - A new event for automation: `administration.rfq.awarded`. An award sends no notice.
+  - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
+    awarded, and the signed copies stay in Files, where no screen or route of the module opens them
+    until this is back. The next start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): the screens for requests for quotation.** This is
   P3.W1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web, and one
@@ -413,14 +491,14 @@ its entry here in the same PR.
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding tells nobody yet (P3.8).
+    Closing the bidding sends none: it is a notice, which comes with P3.8.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
 
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
   P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
-  the API. Its page is P3.W3's, above, and no award is judged by it before P3.6.
+  the API. Its page is P3.W3's, and P3.6's award is judged by it, both above.
   - One policy for the whole company says how many quotations a purchase needs before its supplier is
     chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
     last one with no limit. It starts as one band, three quotations for any amount. The first start
@@ -525,6 +603,48 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
+  accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the
+  server for a new challenge, which replaces the one the finger was answering, so a finger slower
+  than a few seconds was refused. The card now asks for none until the punch has its answer. The
+  message still shows when the prompt is closed or the finger does not match.
+
+- **HR: «ملفي» shows «تاريخ التعيين» as a date** (the owner, 2026-12-23). It showed the stored value,
+  «2021-11-08T00:00:00.000Z». It is now written in the reader's language and digits, as the other
+  dates on the page are.
+
+- **Administrative Affairs («الشئون الإدارية»): the purchase request's screens said what was not so,
+  and lost what was typed** (found while reviewing the requests for quotation, 2026-12-23). The
+  same faults had been fixed there; these are their fixes on the screens those were written after.
+  - **The editor.** After a refused line was taken off, the message above the form still named it by
+    its number, which the next line had taken. A line refused is now said until the reader answers
+    it, by taking it off or changing what was refused; once nothing is left, the message goes. What
+    is typed while a save is out is kept when the request had been changed elsewhere meanwhile, and
+    typing on one line no longer undoes what the other save did to the rest: a quantity changed there
+    stays changed, and a line removed there stays off, with what was typed on it here, as the message
+    now says (on a request for quotation too). When a save went through though the connection dropped
+    before the answer, the next one no longer adds its new lines a second time, and a value put back
+    in between stays as typed.
+  - **The dialogs.** When someone else had changed the request, a dialog said at once that the page
+    shows it as it is now, before it had been read again and even when that failed. It now waits,
+    its button too, and says so when the request could not be read again, and where on the page to
+    read it. The reason or comment typed is still there when the dialog is opened again; a decision
+    and its quantities are chosen anew. The dialogs that add and remove a file wait, and say so, in
+    the same way, also when the request had been sent for approval; the one that adds keeps the label
+    and the file. A later read that fails no longer makes a dialog say the page is out of date when
+    it is not, on a request for quotation too.
+  - **The record.** A re-read that failed replaced the open request, and the dialog on it, by the
+    error panel. The record stays, with a line above it that says so and a retry. A request the
+    reader may no longer open still goes.
+  - **Words.** A save refused for the branch sent the reader to «كل الفروع», which the top bar never
+    offers; it names «الشركة كلها» and «كل فروعي», as the bar does. After a decision or a return by
+    someone who may not open the request, the English message was cut before its end; its second
+    sentence now stands under the first, in both languages.
+  - **Layout.** On a supplier's record a document's name in the other script started on the far side
+    of its card, and a code on the far side of its cell; so did a code, a return's reason and an
+    earlier round's comment on a purchase request. Each now starts on the page's side.
+  - No route, key, contract or stored field changes. Rollback: revert the change.
 
 - **The National-ID OCR service loads its models once** (owner, 2026-12-22). `python -m
   nidocr.service`, the container's command, ran `service.py` as `__main__`, and `pool.py` imported it

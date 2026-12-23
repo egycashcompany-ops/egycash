@@ -1,0 +1,299 @@
+// What a purchase request's act dialogs do once a press is refused, or lands (P2 plan §9.5; design
+// §22), proven against what they render: a press refused for a moved version says nothing, and waits,
+// until the request has been read again; one that could not be is never called up to date; what was
+// typed for a return, a cancel or a decision is still there when the dialog opens again; and a 204 is
+// said as the outcome with what it means under it. What each dialog asks and sends is the record's
+// spec's (`purchase-request-detail-screen.spec.tsx`), the decision's cuts their own.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page: as in the RFQ dialogs' spec,
+// React's `useState` is replaced by one that keeps the dialog's own states in `held`, and the frame is
+// watched. A case runs the save as the confirm would, and draws the dialog again over what it left.
+// `useEffect` keeps what each drawing would run, for the case that opens a dialog again.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
+import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import * as requestsApi from '../api/purchase-requests-api';
+import { purchaseRequestDetail } from '../purchase-request-fixtures';
+import { ar, renderScreen, text } from '../screen-fixtures';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import {
+  CancelPurchaseRequestDialog,
+  DecidePurchaseRequestDialog,
+  ReturnPurchaseRequestDialog,
+  SubmitPurchaseRequestDialog,
+} from './PurchaseRequestActionDialogs';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+interface Held {
+  decision: string | null;
+  /** The reason, or the decision's comment. */
+  words: string;
+  cuts: Record<string, string>;
+  sentCuts: string[];
+  /** What the dialog holds of a refused press. */
+  failure: unknown;
+}
+const page = vi.hoisted(() => ({
+  held: {} as Record<string, unknown>,
+  /** The dialog's states the drawing has yet to ask for, in its order; the frame's come after. */
+  next: [] as string[],
+  /** The effects of the last drawing, the dialog's own first. */
+  effects: [] as (() => unknown)[],
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useEffect: (effect: () => unknown) => void page.effects.push(effect),
+    useState: (initial: unknown) => {
+      const key = page.next.shift();
+      if (key === undefined) return actual.useState(initial);
+      return [page.held[key], (value: unknown) => (page.held[key] = value)];
+    },
+  };
+});
+vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
+  const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
+  return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
+});
+vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof requestsApi>()),
+  submitPurchaseRequest: vi.fn(),
+  decidePurchaseRequest: vi.fn(),
+  returnPurchaseRequest: vi.fn(),
+  cancelPurchaseRequest: vi.fn(),
+}));
+
+const P = 'administration.purchaseRequests';
+const LIVE = purchaseRequestDetail({ version: 3 });
+const WORDS = 'خفّضوا الكمية';
+
+interface Read {
+  unread?: boolean;
+  rereading?: boolean;
+  onClose?: () => void;
+}
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  request: AdministrationPurchaseRequestDetailDto;
+  unread: boolean;
+  rereading: boolean;
+};
+/** Each dialog, the states it holds in the order it asks for them, and its route. */
+const DIALOGS = {
+  submit: {
+    draw: (props: Props) => <SubmitPurchaseRequestDialog {...props} />,
+    states: ['failure'],
+    call: 'submitPurchaseRequest',
+  },
+  decide: {
+    draw: (props: Props) => <DecidePurchaseRequestDialog {...props} />,
+    states: ['decision', 'words', 'cuts', 'sentCuts', 'failure'],
+    call: 'decidePurchaseRequest',
+  },
+  return: {
+    draw: (props: Props) => <ReturnPurchaseRequestDialog {...props} />,
+    states: ['words', 'failure'],
+    call: 'returnPurchaseRequest',
+  },
+  cancel: {
+    draw: (props: Props) => <CancelPurchaseRequestDialog {...props} act="cancel" />,
+    states: ['words', 'failure'],
+    call: 'cancelPurchaseRequest',
+  },
+  withdraw: {
+    draw: (props: Props) => <CancelPurchaseRequestDialog {...props} act="withdraw" />,
+    states: ['words', 'failure'],
+    call: 'cancelPurchaseRequest',
+  },
+} as const;
+type Act = keyof typeof DIALOGS;
+const ACTS = Object.keys(DIALOGS) as Act[];
+
+/** What the reader has chosen and typed, and nothing refused yet. */
+const held = (over: Partial<Held> = {}): void => {
+  page.held = {
+    decision: 'approved',
+    words: WORDS,
+    cuts: {},
+    sentCuts: [],
+    failure: null,
+    ...over,
+  } satisfies Held;
+};
+const drawn = (
+  act: Act,
+  request: AdministrationPurchaseRequestDetailDto = LIVE,
+  { unread = false, rereading = false, onClose = () => undefined }: Read = {},
+): string => {
+  page.next = [...DIALOGS[act].states];
+  page.effects = [];
+  const html = renderScreen({
+    element: DIALOGS[act].draw({ open: true, onClose, request, unread, rereading }),
+    route: '/',
+    path: '/',
+    keys: ['administrationPurchaseRequest.view'],
+  });
+  expect(page.next, `${act}: a state the dialog no longer asks for`).toEqual([]);
+  return html;
+};
+
+const frame = vi.mocked(AdministrationDialogFrame);
+/** Whether the dialog's confirm waits. */
+const waits = (): boolean | undefined => frame.mock.lastCall?.[0].busy;
+/** Presses the confirm of the dialog as it was last drawn. */
+const confirm = async (): Promise<void> => {
+  await frame.mock.lastCall?.[0].onSave();
+};
+/** What the frame draws in its alert box, or null while there is none. */
+const alertBox = (html: string): string | null => {
+  const box = /data-administration-refusal=""[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1];
+  return box === undefined ? null : text(box);
+};
+const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409);
+/** The dialog's press refused with `error`: it stays open. */
+const refused = async (act: Act, error: ApiError): Promise<void> => {
+  held();
+  vi.mocked(requestsApi[DIALOGS[act].call]).mockReset().mockRejectedValue(error);
+  const onClose = vi.fn();
+  expect(alertBox(drawn(act, LIVE, { onClose }))).toBeNull();
+  await confirm();
+  expect(onClose).not.toHaveBeenCalled();
+};
+
+beforeEach(() => held());
+afterEach(() => {
+  page.next = [];
+});
+
+describe('a press refused for a moved version', () => {
+  it('says nothing, and waits, until the request has been read again', async () => {
+    for (const act of ACTS) {
+      await refused(act, stale);
+      // The read before it may have failed: this one is still out.
+      for (const unread of [false, true]) {
+        expect(alertBox(drawn(act, LIVE, { rereading: true, unread })), act).toBeNull();
+        expect(waits(), act).toBe(true);
+      }
+      // It answered: a later read, for a signal, leaves the words where they are, though it fail.
+      const now = { ...LIVE, version: 4 };
+      for (const read of [{}, { rereading: true }, { unread: true }]) {
+        expect(alertBox(drawn(act, now, read)), act).toBe(ar(`${P}.refusals.stale`));
+        expect(waits(), act).toBe(false);
+      }
+      // The next press carries the version now on the page, and takes the words back.
+      const call = vi.mocked(requestsApi[DIALOGS[act].call]);
+      call.mockReturnValue(new Promise(() => undefined));
+      void confirm();
+      await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+      expect(call.mock.lastCall?.[1], act).toMatchObject({ version: 4 });
+      expect(page.held.failure, act).toBeNull();
+    }
+  });
+
+  it('never says the page shows the request as it is now while it could not be read again', async () => {
+    for (const act of ACTS) {
+      await refused(act, stale);
+      expect(alertBox(drawn(act, LIVE, { unread: true })), act).toBe(
+        ar(`${P}.refusals.staleUnread`),
+      );
+      expect(waits(), act).toBe(false);
+    }
+    // It names the retry by the button's own word, and says where it stands: above the record, out of
+    // sight on a phone for who pressed under the approval chain.
+    for (const [locale, where] of [
+      ['ar', `«${translate('ar', 'common.retry')}» أعلى الصفحة`],
+      ['en', `“${translate('en', 'common.retry')}” at the top of the page`],
+    ] as const) {
+      expect(translate(locale, `${P}.refusals.staleUnread`), locale).toContain(where);
+    }
+  });
+
+  it('is the only refusal that says anything of the page, or waits for it', async () => {
+    const blocked = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'approvalSteps', code: 'decided', message: 'x' },
+    ]);
+    for (const act of ACTS) {
+      await refused(act, blocked);
+      for (const read of [{ rereading: true }, { unread: true }]) {
+        expect(alertBox(drawn(act, LIVE, read)), act).toBe(ar(`${P}.reasons.decided`));
+        expect(waits(), act).toBe(false);
+      }
+    }
+  });
+});
+
+describe('a dialog opened again', () => {
+  const opened = (act: Act, error: ApiError | null): Held => {
+    held({
+      cuts: { [LIVE.lines[0]?.lineId ?? '']: '2' },
+      failure: error === null ? null : { error, request: LIVE },
+    });
+    drawn(act);
+    // The dialog's own effect on opening is its first.
+    page.effects[0]?.();
+    return page.held as unknown as Held;
+  };
+
+  it('still holds what was typed after a moved version, which sends the reader to the page and back', () => {
+    for (const act of ['decide', 'return', 'cancel', 'withdraw'] as const) {
+      expect(opened(act, stale), act).toMatchObject({ words: WORDS, failure: null });
+    }
+  });
+
+  it('is empty after any other refusal, and after none', () => {
+    for (const act of ['decide', 'return', 'cancel', 'withdraw'] as const) {
+      for (const error of [new ApiError(ErrorCodes.FORBIDDEN, 'x', 403), null]) {
+        expect(opened(act, error), act).toMatchObject({ words: '', failure: null });
+      }
+    }
+  });
+
+  it('asks the decision and its cuts anew: they are made on the request as it now stands', () => {
+    expect(opened('decide', stale)).toMatchObject({ decision: null, cuts: {} });
+  });
+});
+
+describe('what a press says once it lands', () => {
+  const said = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+  beforeEach(() => said.mockClear());
+
+  it('is the outcome, and on a 204 also, under it, that the request is out of reach', async () => {
+    for (const [act, outcome] of [
+      ['decide', 'decided'],
+      ['return', 'returned'],
+    ] as const) {
+      const words = ar(`${P}.outcomes.${outcome}`);
+      for (const [answer, toasted] of [
+        [LIVE, [words]],
+        // The toast cuts its title to one line and wraps its description.
+        [undefined, [words, ar(`${P}.outcomes.gone`)]],
+      ] as const) {
+        held();
+        vi.mocked(requestsApi[DIALOGS[act].call]).mockReset().mockResolvedValue(answer);
+        const onClose = vi.fn();
+        drawn(act, LIVE, { onClose });
+        await confirm();
+        expect(said.mock.lastCall, act).toEqual(toasted);
+        expect(onClose, act).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it('says that the request is out of reach as a sentence of its own', () => {
+    for (const [locale, start] of [
+      ['ar', /^لم /u],
+      ['en', /^You /u],
+    ] as const) {
+      expect(translate(locale, `${P}.outcomes.gone`), locale).toMatch(start);
+    }
+  });
+});

@@ -1100,6 +1100,24 @@ export const RFQ_QUOTATION_WITHDRAWABLE: AdministrationRfqGuardSet = {
   cancelled: false,
 };
 
+/** Once bidding is closed and until the RFQ ends: whose offers may be awarded (phase-3 §7.1, RF4). */
+export const RFQ_AWARDABLE: AdministrationRfqGuardSet = {
+  draft: false,
+  issued: false,
+  evaluating: true,
+  awarded: false,
+  cancelled: false,
+};
+
+/** Whose award sheet may be filed signed: an awarded RFQ's (design §11.4; phase-3 §4.2). */
+export const RFQ_TAKES_SIGNED_COPY: AdministrationRfqGuardSet = {
+  draft: false,
+  issued: false,
+  evaluating: false,
+  awarded: true,
+  cancelled: false,
+};
+
 /** Which RFQs may be cancelled (RF5 to RF7): every one not ended, so none is without a way out. */
 export const RFQ_CANCELLABLE: AdministrationRfqGuardSet = {
   draft: true,
@@ -1136,7 +1154,9 @@ export const ADMINISTRATION_RFQ_ACTIONS = [
   'issue',
   'recordQuotation',
   'closeBidding',
+  'award',
   'cancel',
+  'signedCopy',
 ] as const;
 export type AdministrationRfqAction = (typeof ADMINISTRATION_RFQ_ACTIONS)[number];
 
@@ -1347,8 +1367,8 @@ export interface AdministrationRfqSupplierDto {
 }
 
 /**
- * An RFQ's papers (phase-3 §8.2): the request, one per invited supplier, and the award sheet, which
- * comes with the award.
+ * An RFQ's papers (phase-3 §8.2): the request, one per invited supplier, and the award sheet, one per
+ * RFQ from the close of its bidding.
  */
 export const ADMINISTRATION_RFQ_PAPER_KINDS = ['request', 'awardSheet'] as const;
 export type AdministrationRfqPaperKind = (typeof ADMINISTRATION_RFQ_PAPER_KINDS)[number];
@@ -1360,7 +1380,7 @@ export const PrintAdministrationRfqSchema = z.discriminatedUnion('kind', [
 ]);
 export type PrintAdministrationRfq = z.infer<typeof PrintAdministrationRfqSchema>;
 
-/** The record (phase-3 §6.6). What the quotations and the award add joins with them. */
+/** The record (phase-3 §6.6). */
 export interface AdministrationRfqDetailDto extends AdministrationRfqDto {
   notes: string | null;
   lines: AdministrationRfqLineDto[];
@@ -1369,6 +1389,14 @@ export interface AdministrationRfqDetailDto extends AdministrationRfqDto {
   issuedByUserId: string | null;
   biddingClosedAt: string | null;
   biddingClosedByUserId: string | null;
+  /** The offers chosen, one per awarded line; empty until the award. */
+  awards: AdministrationRfqAwardDto[];
+  /** Null until the award. */
+  awardFigures: AdministrationRfqAwardFiguresDto | null;
+  awardedAt: string | null;
+  awardedByUserId: string | null;
+  /** The award sheet once it is signed and filed. */
+  awardSignedCopy: AdministrationRfqSignedCopyDto | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
@@ -1386,13 +1414,8 @@ export interface AdministrationRfqRequestPaperLineDto {
   notes: string | null;
 }
 
-/**
- * «طلب عروض أسعار», the paper one supplier is handed (phase-3 §8.2), as the RFQ stored it: a draft's
- * is unnumbered, and one cancelled after its issue is marked with the day it ended and no reason.
- * No price is on it.
- */
-export interface AdministrationRfqRequestPaperDto {
-  kind: 'request';
+/** What both papers say of their RFQ (phase-3 §6.6), as it stored it. */
+interface AdministrationRfqPaperFacts {
   number: string | null;
   /** The Cairo date of the issue, YYYY-MM-DD; null on a draft. */
   businessDate: string | null;
@@ -1403,6 +1426,15 @@ export interface AdministrationRfqRequestPaperDto {
   cancelledAt: string | null;
   /** Who signs this paper, in the order of its blocks. */
   signatories: AdministrationSignatoryDto[];
+}
+
+/**
+ * «طلب عروض أسعار», the paper one supplier is handed (phase-3 §8.2), as the RFQ stored it: a draft's
+ * is unnumbered, and one cancelled after its issue is marked with the day it ended and no reason.
+ * No price is on it.
+ */
+export interface AdministrationRfqRequestPaperDto extends AdministrationRfqPaperFacts {
+  kind: 'request';
   supplier: AdministrationRfqSupplierDto;
   notes: string | null;
   lines: AdministrationRfqRequestPaperLineDto[];
@@ -1721,3 +1753,194 @@ export interface AdministrationQuotationDto {
   version: number;
   availableActions: AdministrationAvailableActionDto[];
 }
+
+// ── The comparison and the award — «الترسية» (P3.6; phase-3 §7.5, §7.6) ─────
+//
+// Once bidding is closed the offers are set side by side, line by line, and each line goes to one
+// offer or to none (OD-24 A). The comparison is worked out at each read and never stored; the award
+// stores what it was judged on, so nothing later moves it. An offer may be awarded, and its
+// quotation counts toward the policy's minimum, only while it is VALID: not withdrawn, not expired
+// on the day it is judged, its file active in Files and not found infected, its supplier active.
+
+/**
+ * Why an award is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`, phase-3 §4.4):
+ * 'selections' with 'empty'. 'selections.<i>.lineId' with 'unknownLine', 'duplicateLine', or
+ * 'notSourceable' (a purchase-request line it cites can no longer be bought).
+ * 'selections.<i>.quotationId' with 'notReceived' (another RFQ's, or no longer in hand), 'noOffer'
+ * (it leaves the line out), 'expired', 'fileUnavailable', 'fileBlocked' or 'supplierInactive'.
+ * 'selections.<i>.justification' with 'required', a choice other than the line's lowest offer.
+ * 'shortfallReason' with 'required', fewer valid quotations than the policy asks.
+ */
+export const ADMINISTRATION_RFQ_AWARD_PROBLEMS = [
+  'empty',
+  'unknownLine',
+  'duplicateLine',
+  'notSourceable',
+  'notReceived',
+  'noOffer',
+  'expired',
+  'fileUnavailable',
+  'fileBlocked',
+  'supplierInactive',
+  'required',
+] as const;
+export type AdministrationRfqAwardProblem = (typeof ADMINISTRATION_RFQ_AWARD_PROBLEMS)[number];
+
+/** One line's choice: the quotation whose offer wins it. Its figures are the server's to read. */
+export const AdministrationRfqSelectionSchema = z
+  .object({ lineId: objectId(), quotationId: objectId(), justification: reason.optional() })
+  .strict();
+export type AdministrationRfqSelection = z.infer<typeof AdministrationRfqSelectionSchema>;
+
+/**
+ * An award: one choice per line, and a line left out goes to nobody. The reasons are asked by rule
+ * and answered 422, so the body may lack them.
+ */
+export const AwardAdministrationRfqSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    selections: z.array(AdministrationRfqSelectionSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+    shortfallReason: reason.optional(),
+  })
+  .strict();
+export type AwardAdministrationRfq = z.infer<typeof AwardAdministrationRfqSchema>;
+
+/** The offer the award chose for one line. */
+export interface AdministrationRfqAwardDto {
+  lineId: string;
+  quotationId: string;
+  quotationLineId: string;
+  supplierId: string;
+  /** Always there when the offer was not the lowest. */
+  justification: string | null;
+}
+
+/** What the award was judged on, as it stored it (phase-3 §6.1), its amount in pounds. */
+export interface AdministrationRfqAwardFiguresDto {
+  /** The chosen offers' line totals, before their quotations' adjustments and tax. */
+  awardedTotal: number;
+  currency: string;
+  /** The minimum the policy asked at that total. */
+  requiredQuotations: number;
+  /** How many quotations of the RFQ were valid. */
+  validQuotations: number;
+  /** Always there when fewer were valid than the policy asked. */
+  shortfallReason: string | null;
+}
+
+/** One quotation's offer for a line, beside the others. */
+export interface AdministrationRfqOfferDto {
+  quotationId: string;
+  quotationLineId: string;
+  supplier: AdministrationRfqSupplierDto;
+  offeredQty: number;
+  unitPrice: number;
+  lineTotal: number;
+  leadTimeDays: number | null;
+  /**
+   * This and the three below say why its quotation is not `valid`. Once awarded, they are what the
+   * award judged and stored; an award made before P3.7 stored no reason, so a quotation it did not
+   * count is `expired` or bears none. Once cancelled, expiry is judged on the date of the cancel, and
+   * the file and the supplier are as they are today.
+   */
+  expired: boolean;
+  fileBlocked: boolean;
+  fileUnavailable: boolean;
+  supplierInactive: boolean;
+  /** Less than the line asks for. */
+  partial: boolean;
+  /** The smallest unit price among the line's unexpired offers, valid or not; a tie marks each. */
+  lowest: boolean;
+  /** The award chose it. */
+  awarded: boolean;
+}
+
+/** An RFQ line, and what it was offered, in the order the quotations were recorded. */
+export interface AdministrationRfqComparisonLineDto {
+  lineId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  notes: string | null;
+  offers: AdministrationRfqOfferDto[];
+}
+
+/** What a quotation says of all its lines at once. */
+export interface AdministrationRfqComparisonQuotationDto {
+  quotationId: string;
+  supplier: AdministrationRfqSupplierDto;
+  supplierQuoteRef: string | null;
+  status: AdministrationQuotationStatus;
+  /**
+   * Whether it may be awarded and counts toward the minimum; as the award judged it, once awarded;
+   * null once cancelled, when nothing asks.
+   */
+  valid: boolean | null;
+  /** The last Cairo day the offer holds, YYYY-MM-DD. */
+  validUntil: string;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  currency: string;
+  /** The sum of its lines, before the adjustment and the tax. */
+  linesTotal: number;
+  adjustment: number;
+  tax: number;
+  total: number;
+}
+
+/** The offers side by side (phase-3 §7.6): a withdrawn quotation's are not among them. */
+export interface AdministrationRfqComparisonDto {
+  rfqId: string;
+  status: AdministrationRfqStatus;
+  /** The RFQ as it was compared: an award sends this, so a quotation changed since refuses it. */
+  version: number;
+  lines: AdministrationRfqComparisonLineDto[];
+  quotations: AdministrationRfqComparisonQuotationDto[];
+  /** How many of them are valid; null once the RFQ has ended, when `awardFigures` says it. */
+  validQuotations: number | null;
+  /** The policy's minimums by value, ascending; null once the RFQ has ended. */
+  quotationBands: AdministrationQuotationBand[] | null;
+  /** Null until the award. */
+  awardFigures: AdministrationRfqAwardFiguresDto | null;
+}
+
+/**
+ * «محضر ترسية عروض الأسعار», the sheet the award is signed on (phase-3 §8.2), printed from the close
+ * of bidding: before the award it holds the offers alone, and `awards` is empty.
+ */
+export interface AdministrationRfqAwardSheetPaperDto extends AdministrationRfqPaperFacts {
+  kind: 'awardSheet';
+  /** When it was awarded, on whose Cairo day the offers' expiry was judged; null until then. */
+  awardedAt: string | null;
+  comparison: AdministrationRfqComparisonDto;
+  awards: AdministrationRfqAwardDto[];
+}
+
+/** What a print answers, by the kind it asked for. */
+export type AdministrationRfqPaperDto =
+  AdministrationRfqRequestPaperDto | AdministrationRfqAwardSheetPaperDto;
+
+/** The file category the module's signed papers are filed in (design §11.2). */
+export const ADMINISTRATION_SIGNED_PAPERS_FILE_CATEGORY = 'administration-signed-papers';
+
+/** PDF and images only, as the quotations' (phase-3 §8.1). */
+export const ADMINISTRATION_SIGNED_PAPER_MIMES = ADMINISTRATION_QUOTATION_FILE_MIMES;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_SIGNED_PAPER_MAX_MB = 10;
+
+/**
+ * The RFQ's version, a string either way: the field beside the signed copy's file (multipart), and
+ * the query of its withdrawal, which has no body.
+ */
+export const AdministrationRfqSignedCopyVersionSchema = z
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
+  .strict();
+export type AdministrationRfqSignedCopyVersion = z.infer<
+  typeof AdministrationRfqSignedCopyVersionSchema
+>;
+
+/** The signed award sheet, as the RFQ links it: a quotation's file's shape. */
+export type AdministrationRfqSignedCopyDto = AdministrationQuotationFileDto;

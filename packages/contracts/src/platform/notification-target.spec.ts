@@ -38,6 +38,13 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/administration/purchase-requests/${ID}`);
   });
 
+  it('opens an RFQ on its record, the route the administration screens declare', () => {
+    // P3.8: its two notices, awaiting its award and past its response day, open the record.
+    expect(
+      notificationTargetPath({ moduleId: 'administration', entityType: 'rfq', entityId: ID }, 'n1'),
+    ).toBe(`/administration/rfqs/${ID}`);
+  });
+
   it('opens an employee task on its own page, the route the IT screens declare', () => {
     // FR-23: the four notices of a task — given, awaiting confirmation, returned, commented — open
     // the task, never the inbox.

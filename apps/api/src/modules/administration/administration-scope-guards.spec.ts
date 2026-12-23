@@ -338,15 +338,21 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const service = read(row.file.replace('.repository.ts', '.service.ts'));
       expect(service).not.toContain('widestScopeSelector');
       // Every load names a selector: the reads' under `.view`, the acts' under the key each names —
-      // the edit key's, and from P3.3 the create key's too, for the issue. A missed write is read
-      // again under the act's own.
+      // the edit key's, from P3.3 the create key's too, for the issue, from P3.6 the award's, and
+      // from P3.7 the comparison's file under the export key. A missed write is read again under the
+      // act's own.
       const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
-      expect(loads).toEqual(['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope']);
+      expect(loads).toEqual([
+        'id, scopeSelector(ctx, VIEW)',
+        'id, scopeSelector(ctx, EXPORT)',
+        'id, scope',
+        'id, scope',
+      ]);
       expect(service).toMatch(
         /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
       );
       const acts = [...service.matchAll(/this\.loadFor\((\w+), /g)].map((m) => m[1]);
-      expect(acts).toEqual(['EDIT', 'CREATE', 'EDIT', 'EDIT']);
+      expect(acts).toEqual(['EDIT', 'CREATE', 'EDIT', 'AWARD', 'EDIT']);
       expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
       // Every write asks the key's reach over the branch, and carries its version and its scope.
       expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
@@ -357,13 +363,18 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,6}\);/g)].map(
         (m) => m[0],
       );
-      // The cancel's runs in the transaction that settles the quotations too (P3.4).
-      expect(moves).toHaveLength(2);
+      // The award's and the cancel's run in the transaction that settles the quotations too (P3.4,
+      // P3.6).
+      expect(moves).toHaveLength(3);
       for (const move of moves) {
         expect(move).toMatch(
           /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\);$/,
         );
       }
+      // The signed copy's link is the files' own, loaded under the award's key and held to its scope.
+      const files = read(row.file.replace('.repository.ts', '-files.ts'));
+      expect(files).toContain('const target = await rfqUnder(ctx, AWARD, id);');
+      expect(files).toContain('repository.linkSignedCopy(id, read, link, ctx.userId, scope)');
       // The touch-write of a quotation's act is held to its scope too (P3 plan §4.2).
       const touches = [...service.matchAll(/repository\.touch\(([^;]*?)\)\)/g)].map((m) => m[1]);
       expect(touches).toHaveLength(3);
@@ -418,7 +429,11 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
   it('the RFQ’s feature alone calls it, after its own load', () => {
     const callers = sources().filter((file) => read(file).includes("'../quotations/index'"));
     expect(callers.sort()).toEqual([
+      // Pure: it is handed the quotations, and reads none (P3.6).
+      'procurement/rfqs/rfq-comparison.ts',
       'procurement/rfqs/rfq-files.ts',
+      // Of the RFQ its close has just written, for whether an offer waits for the award (P3.8).
+      'procurement/rfqs/rfq-notices.ts',
       'procurement/rfqs/rfq.controller.ts',
       'procurement/rfqs/rfq.service.ts',
     ]);

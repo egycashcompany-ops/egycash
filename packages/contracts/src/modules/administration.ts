@@ -326,6 +326,7 @@ export const AdministrationEvents = {
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
   RfqIssued: 'administration.rfq.issued',
+  RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
 } as const;
 export type AdministrationEventName =
@@ -410,6 +411,18 @@ export const AdministrationRfqIssuedPayloadV1 = z.object({
 export type AdministrationRfqIssuedPayload = z.infer<typeof AdministrationRfqIssuedPayloadV1>;
 
 /**
+ * An RFQ awarded (design §5.5 RF4): the quotations chosen for at least one line and their suppliers,
+ * by id. No amount and no justification: the record holds them.
+ */
+export const AdministrationRfqAwardedPayloadV1 = z.object({
+  ...rfqFacts,
+  quotationIds: z.array(objectId()),
+  supplierIds: z.array(objectId()),
+  status: z.literal('awarded'),
+});
+export type AdministrationRfqAwardedPayload = z.infer<typeof AdministrationRfqAwardedPayloadV1>;
+
+/**
  * An RFQ cancelled once it had been issued (RF6, RF7). A draft's cancel is no event, since no
  * supplier has seen it. The reason stays on the record, never here.
  */
@@ -419,14 +432,16 @@ export const AdministrationRfqCancelledPayloadV1 = z.object({
 });
 export type AdministrationRfqCancelledPayload = z.infer<typeof AdministrationRfqCancelledPayloadV1>;
 
-// ── Notices (phase-2 §11.1) ─────────────────────────────────────────────────
+// ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 
 /**
  * The module's notification templates, HR leave's shape: one key per notice, each ensured by the
  * module's seed, which a spec holds to every key a send names — a send whose template was never
  * seeded says nothing to anybody (RK-22). The approvers' notice ships with the submission (P2.3);
  * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
- * with its act (P2.5); the reminder with the daily sweep (P2.7); the rest join with their acts.
+ * with its act (P2.5); the reminder with the daily sweep (P2.7). The RFQ's two (P3.8; phase-3 §11):
+ * bidding closed, to whoever may award it, and a response day over with bidding still open, to
+ * whoever issued it.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -438,6 +453,9 @@ export const AdministrationTemplates = {
   PurchaseRequestStuck: 'administration.purchaseRequest.stuck',
   // P2.5: a cancel or a withdrawal of a request awaiting its approvers.
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+  // P3.8: the close of bidding's, and the RFQs' daily sweep's.
+  RfqAwaitingAward: 'administration.rfq.awaitingAward',
+  RfqBiddingDue: 'administration.rfq.biddingDue',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

@@ -338,6 +338,93 @@ describe('a band’s approval number', () => {
     expect(numbers(typing(back, 2, { minimum: '9' }))).toEqual([2, 3, 1]);
   });
 
+  it('stays with its limit when a band is put in the middle by typing over the limits after it', () => {
+    // 20,000 over the 50,000 there was, and 50,000 again in the new row.
+    const over = typing(withBand(opened()), 1, { upTo: '20000' });
+    expect(numbers(over)).toEqual([2, 3, null, 1]);
+    expect(numbers(typing(over, 2, { upTo: '50000' }))).toEqual([2, null, 3, 1]);
+    // Below two bands: each keeps its chain, and none is handed to the next one down.
+    const four = opened(
+      stored(1, [...THREE.slice(0, 2), { ...band(100_000, 2), approvalBand: 4 }, band(null, 3)]),
+    );
+    const inserted = [
+      { index: 1, upTo: '20000' },
+      { index: 2, upTo: '50000' },
+      { index: 3, upTo: '100000' },
+    ].reduce((held, { index, upTo }) => typing(held, index, { upTo }), withBand(four));
+    expect(numbers(inserted)).toEqual([2, null, 3, 4, 1]);
+    // Limits that only rise, with no row added, are the same bands.
+    const raised = typing(typing(four, 1, { upTo: '100000' }), 2, { upTo: '200000' });
+    expect(numbers(raised)).toEqual([2, 3, 4, 1]);
+  });
+
+  it('is kept by a band whose save was stored late and then met as a stale one', () => {
+    const added = typing(typing(withBand(opened()), 2, { upTo: '90000' }), 2, { minimum: '2' });
+    const sent = [band(5000, 1), band(50_000, 2), { ...band(90_000, 2), approvalBand: 4 }];
+    const late = stored(2, [...sent, band(null, 3)]);
+    // The read after the lost answer still said nothing was stored, so Save was pressed again.
+    const again = pressedBands(settledBands(losing(added), stored()));
+    const shown = readBands(again, late, true);
+    expect(bandsChanged(shown)).toBe(false);
+    expect(numbers(typing(shown, 2, { upTo: '95000' }))).toEqual([2, 3, 4, 1]);
+    // Typed over before that read came, it is the band that was sent all the same.
+    const over = typing(again, 2, { upTo: '95000' });
+    expect(numbers(readBands(over, late, true))).toEqual([2, 3, 4, 1]);
+    // A row added since was in no save, and its half-typed limit is nobody's band.
+    const since = typing(withBand(typing(again, 2, { upTo: '7000' })), 3, { upTo: '90000' });
+    expect(readBands(since, late, true).rows.map(({ approvalBand }) => approvalBand)).toEqual([
+      2,
+      3,
+      4,
+      null,
+      1,
+    ]);
+  });
+
+  it('is not taken by a limit on its way through a stored one', () => {
+    const base = opened(stored(1, [band(5000, 1), band(null, 3)]));
+    const fresh = withBand(withoutBand(base, keys(base)[0] ?? ''));
+    const through = ['5', '50', '500', '5000'].reduce(
+      (held, upTo) => editBands(held, (current) => typing(current, 0, { upTo })),
+      editBands(fresh, (current) => typing(current, 0, { minimum: '1' })),
+    );
+    expect(bandsChanged(through)).toBe(false);
+    expect(numbers(editBands(through, (current) => typing(current, 0, { upTo: '50000' })))).toEqual(
+      [null, 1],
+    );
+    // Left there, it is that band, and stays it whatever is typed in it next.
+    const left = typing(leftBands(through), 0, { upTo: '50000' });
+    expect(numbers(left)).toEqual([2, 1]);
+  });
+
+  it('is never sent for two bands, though rows changed places while a save was out', () => {
+    const held = opened();
+    const pressed = pressedBands(
+      typing(typing(withBand(withoutBand(held, keys(held)[0] ?? '')), 1, { upTo: '90000' }), 1, {
+        minimum: '2',
+      }),
+    );
+    const answer = stored(2, [
+      band(50_000, 2),
+      { ...band(90_000, 2), approvalBand: 4 },
+      band(null, 3),
+    ]);
+    const typedBack = [{ upTo: '5000' }, { minimum: '1' }].reduce<HeldBands>(
+      (current, text) => editBands(current, (now) => typing(now, 0, text)),
+      editBands(pressed, (current) => leftBands(withoutBand(current, keys(pressed)[1] ?? ''))),
+    );
+    const since = [{ upTo: '50000' }, { minimum: '2' }].reduce<HeldBands>(
+      (current, text) => editBands(current, (now) => typing(now, 1, text)),
+      editBands(leftBands(typedBack), withBand),
+    );
+    expect(numbers(savedBands(leftBands(since), answer))).toEqual([null, 3, 1]);
+    // Whichever of the two is at the band's own limit is the band.
+    const [, second, open] = opened().rows;
+    if (second === undefined || open === undefined) throw new Error('three bands were opened');
+    const two = [second, { ...second, key: 'other', upTo: '60000' }, open];
+    expect(numbers({ ...opened(), rows: two })).toEqual([3, null, 1]);
+  });
+
   it('is a new one for a band that someone else removed under what is typed', () => {
     const held = typing(opened(), 2, { minimum: '9' });
     // They took out the 5,000 band, and the open one is another number now.
@@ -416,7 +503,7 @@ describe('a policy read under the bands', () => {
   it('after a stale save is what the reader’s bands are judged against, and they stay whole', () => {
     const mine = typing(opened(), 0, { upTo: '7000' });
     const rebased = readBands(mine, theirs, true);
-    expect(rebased.rows).toBe(mine.rows);
+    expect(rebased.rows).toEqual(mine.rows);
     expect(bandsChanged(rebased)).toBe(true);
     expect(bandsBody(rebased)).toEqual({
       version: 2,
@@ -425,7 +512,7 @@ describe('a policy read under the bands', () => {
     // Both saved the same: nothing of the reader's is left to save, and no box is rebuilt.
     const same = readBands(mine, stored(2, [band(7000, 1), ...THREE.slice(1)]), true);
     expect(bandsChanged(same)).toBe(false);
-    expect(same.rows).toBe(mine.rows);
+    expect(same.rows).toEqual(mine.rows);
     // What was typed is gone since the press: the bands on the page are the stored ones.
     expect(texts(readBands(opened(), theirs, true))).toEqual(texts(opened(theirs)));
   });
@@ -592,7 +679,11 @@ describe('the bands once a Save failed, which may have stored them', () => {
       rows: failed.rows,
       unsure: [],
     });
-    expect(following(failed, theirs, true)).toMatchObject({ base: theirs, rows: failed.rows });
+    // Taken over it once Save asked: what is typed stays, but the numbers of the bands they removed.
+    expect(following(failed, theirs, true)).toMatchObject({
+      base: theirs,
+      rows: failed.rows.map((row) => (row.upTo === null ? row : { ...row, approvalBand: null })),
+    });
     const later = following(failed);
     expect(followBands(later, theirs, 2, { busy: false, refused: true }).base).toBe(theirs);
   });

@@ -1958,6 +1958,8 @@ words in «». An answer that changes this design is applied as a revision (§22
 | Delivery (Status, §18), the start of Phase 3 | P3 starts, its re-detail first, with P2's criteria 8 (the contention run on staging) and 15 (the owner's acceptance) and Phase 1's criterion 9 (the owner's acceptance) still owed | 2026-12-22 | «yes continue phase Three» |
 | P3Q-1 to P3Q-5 (P3 re-detail §2) | each its recommendation: P3Q-1 (a), three valid quotations for any amount and a written reason when fewer, editable on the policy page; P3Q-2 (a), one purchasing department for all branches; P3Q-3, the request signed by «مسؤول المشتريات» and «مدير المشتريات», the award sheet «محضر ترسية عروض الأسعار» signed by those two and «مدير الشئون الإدارية», and the names kept by whoever holds the procurement-policy page, in place of OD-59's (i); P3Q-4 (a), a PR may be cancelled after the award; P3Q-5 (a), no production use before P4 | 2026-12-22 | «yes work with your recommendations» |
 | P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
+| P3's three working defaults (P3 re-detail §16, criterion 15) | kept as built: an award stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other work; a close with no offer left to award tells nobody | 2026-12-23 | «اعمل مقترحاتك وكمل» |
+| Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 
 ---
 
@@ -5706,6 +5708,90 @@ Repository-wide findings outside this module are listed for the owner in
     above.
   - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs. Each
     slice's own entry says what reverting it does.
+- **P4 re-detailed** (2026-12-23). Phase 4, purchase orders, is re-detailed in
+  [administration-module-phase-4.md](administration-module-phase-4.md), as §18 and §21 ask, under the owner's adoption
+  of every recommended default (§16.12) and their answer to P3's closing report, «اعمل مقترحاتك وكمل». Its drift check
+  read `main` at `27e2cc50`. It plans fourteen code pull requests, P4.0 to P4.8, with P4.5 in two parts, and P4.W1 to
+  P4.W4. It raised nine business questions, P4Q-1 to P4Q-9; each is built as a working default, its own recommendation,
+  and put to the owner at the close, the first of them being that a real order cannot be received in ECMS before P5. The
+  details the adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the
+  cost of changing it later; two depart from the adopted words: an order records no channel (OD-31 A), as P3's request
+  does not, and it carries two company signatures and the supplier's, which OD-59 (i) keeps to other papers.
+  - *The design review*, Full preset, on 2026-12-23, had two rounds and a second run of its last stage: 118 findings, no
+    Blocker; one was dropped, since OD-28 decides it, and every other that was valid is fixed, none contested or left
+    open (the re-detail's §18).
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.4 or §8.3: nothing
+    closes in P4, since every close needs a receipt, so the route, both `.closed` events and their writers move to P5; a
+    policy's band stores the number that names its approval type, so that a band added in the middle moves no chain, and
+    a new band takes a number that has none; what a purchase request's chain and an RFQ's signed copy do is lifted to
+    shared code first, in a pull request that changes no behavior; an approver of an order reads the RFQ behind it under
+    the RFQ's own key, which is given with the order's `.approve`, and §11.3's reading through the order waits for the
+    first chain with a rung below the company's level; one award may feed several orders, and each submission writes its
+    RFQ's version before it sums them, so that two of them cannot both pass on what was offered; each purchase request
+    is claimed in one write per order, not in one per source; a request's remainder cancel is one conditional write, not
+    a transaction; a line may be split by store; `ix_delivery_receipt` waits for the phase that reads it; the register's
+    export has its own route and streams; a print that meets a cancelled order prints its «ملغى», where §11.6.6 answers
+    409; the order's topic also refreshes the RFQs and senior management's page, on which orders are listed, with their
+    amount only for whoever may open them.
+  - *Corrections to the frozen text.* P4 reads these as shown, and the re-detail cites them as C1 to C21; the design
+    files are not edited:
+    - C1: §18.2's and §18.3's rows, and the P3 re-detail's §1.3, give P4 the close, the short-close and both `.closed`
+      events; each needs a receipt, and they are P5's.
+    - C2: §18.2, §18.3, §6.4 and §6.7 keep the policy in settings, behind `asSettingsEditor`; it is a record of the
+      module since P3.5, and P4 adds a number to its bands.
+    - C3: §9.2 proposes no topic for the policy and §10.2 gives its save `settingChanged`; it has the topic
+      `administration.procurementPolicy` and an `update` row.
+    - C4: §9.4's row of `.purchaseOrder` also invalidates `rfqs`, whose record shows its orders.
+    - C5: §2.5's order line has a required `itemId` (OD-14 C).
+    - C6: §2.1's `approvalChainShape` is a list of the engine's steps, not `string[]`.
+    - C7: §2.5's order gains `adjustmentMinor`, `taxMinor` and `finalTotalMinor`; `totalMinor` stays the net sum of its
+      lines, and is what the band is judged on.
+    - C8: §5.6 row 6 records a channel, as OD-31 A does; P4 records none.
+    - C9: §2.5 and §4.2 allow an order with no RFQ and cite OD-23 and OD-27, neither of which names it; P4 has none.
+    - C10: §4.2.3's live set holds an awarded RFQ "without a PO yet"; the code's holds every awarded one, and stays, and
+      the queue's hint says which is ordered, and which only a draft names.
+    - C11: after a rejected or cancelled order, §5.5 names a new RFQ or a direct order; the same award may be ordered
+      again (P4Q-8), and the next approver sees the earlier order.
+    - C12: §5.6 row 12's "supplier notice" is the paper of a cancelled order, printed «ملغى».
+    - C13: §6.4's `band<N>` is the number stored on the band, not its place.
+    - C14: OD-18's split-purchase report is in no phase; it goes with P9's reports.
+    - C15: §10.2 puts `administrationPrint` after ATM's verb; it goes last in the list, which has grown since.
+    - C16: §9.3 sends `goodsReceipt` signals from an order's acts; the topic is P5's, which adds them.
+    - C17: §13.3 lists the policy's row before the orders'; the policy stays last.
+    - C18: §14.5 puts the register's export under `/reports`; it is on the orders' own route.
+    - C19: §14.3 says that the platform has no cross-module inbox; senior management's page of waiting decisions is one,
+      and no part of this design names it.
+    - C20: §13.6 brings the warehouse picker with P5; an order's lines need it in P4.
+    - C21: §6.6's pair B3 binds an approval; a return for amendment asks pair A1 alone.
+  - *Pins that moved.* §16.12's two new rows move every later line of this file by two, and this entry moves what
+    follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
+    file.
+- **P4.0 built** (2026-12-23). P4's first code pull request ships as the P4 re-detail's §3 row says: the audit verb
+  `administrationPrint`, last in `AUDIT_ACTIONS`, with its English and Arabic labels. Nothing writes it. P4.6 will, and
+  only once this is deployed (RK-29): the worker checks an audit job against the verbs it knows, so one that predates a
+  verb refuses the job. The verb stays out of `REALTIME_BROADCAST_ACTIONS`, since the order's own branch signal
+  refreshes its screens. A web spec pins that it is declared, and that its words are not an export's.
+- **P4.1 built** (2026-12-23). The lifts of the P4 re-detail's §1.4 item 7 and §13.1, with no change of behavior: the
+  same refusals in the same order, the same filters and writes, the same audit rows. Eight new files under
+  `apps/api/src/modules/administration/shared/` hold what the purchase request and the RFQ had each for itself, and
+  `document-number.ts` there and `people/placement.ts` take one function each. Where the code had to choose, or shows
+  more than the re-detail says:
+  - *The chain's writes are a repository base.* `ApprovalHostRepository` (`shared/approval-host.ts`) holds the one
+    conditional write of a trail, on the version read, the statuses that wait and the round as it was read, and its two
+    callers: the append of a decision and the archive of a round. The purchase request's repository extends it and says
+    which statuses wait. Each act takes an optional session for the order, whose decision gives quantities back to its
+    requests in one transaction; no caller passes one yet.
+  - *A signed copy is a flow with a host.* `SignedPapers` (`shared/signed-papers.ts`) files, withdraws and reads one
+    document's copy. The document gives it what is its own: how it is judged, its conditional write, the wait for its
+    collection, the upload under its literal entity pair, which the realtime scan still finds, and its audit row. The
+    RFQ's award sheet is the first.
+  - *The scans that read source text now read the shared files*, and pin what they pinned: one writer of a request's
+    status, the trail's filter, A1 before B1, the order of a signed copy's steps. One case is new, in
+    `administration-indexes.spec.ts`: a signed copy waits for its document's collection before a byte is stored. It
+    names the hosts, so an order that files its copy joins it.
+  - *No test was lost.* Thirteen cases of `purchase-request-rules.spec.ts` and three of
+    `purchase-request-sweeps.spec.ts` moved with their functions; `rfq-files.spec.ts` and `rfq-export.spec.ts` are as
+    they were, and run the shared flow through the RFQ. The review compared every function with the one it came from.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

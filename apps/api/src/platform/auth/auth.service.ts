@@ -63,17 +63,17 @@ import {
 import { userSnapshotKey } from './user-snapshot-cache';
 import { passkeyStore } from './passkey.store';
 import { offlineGrantService } from './offline-grant.service';
+import { exchanged, keepsItsToken, standingOf } from './refresh-rotation';
 import { SessionModel, type SessionDoc } from './session.model';
 import { proveItIsThem, type StepUpProof, type StepUpStep, type SteppedUp } from './step-up';
 
-const USED_HASHES_KEPT = 20;
 const CHALLENGE_TTL_SECONDS = 5 * 60;
 const PENDING_TOTP_TTL_SECONDS = 10 * 60;
 const USER_SNAPSHOT_TTL_SECONDS = 60;
 /** Renewals per session; see `refresh`. */
 const SESSION_RENEWAL_LIMIT = { name: 'auth-refresh-session', windowSeconds: 300, max: 60 };
-/** Replays of a used token that are reported per session; see `refresh`. */
-const REUSE_REPORT_LIMIT = { name: 'auth-refresh-reuse', windowSeconds: 300, max: 5 };
+/** Exchanges per session of its previous token; see `refresh`. */
+const PREVIOUS_TOKEN_LIMIT = { name: 'auth-refresh-previous', windowSeconds: 600, max: 10 };
 
 interface AccessClaims {
   sub: string;
@@ -247,6 +247,7 @@ class AuthService {
         family: randomUUID(),
         currentTokenHash: sha256(refreshToken),
         usedTokenHashes: [],
+        rotatedAt: now,
         device: {
           userAgent: context?.actor?.userAgent ?? null,
           ip: context?.actor?.ip ?? null,
@@ -840,58 +841,33 @@ class AuthService {
    *
    * `presence` says whether a person asked for it (the browser's activity renewal, «stay signed
    * in», a page load) or a request did (a background poll that met an expired access token). Both
-   * rotate the token and tell the browser the window. Only a person moves `lastUsedAt`, the clock
+   * exchange the token and tell the browser the window. Only a person moves `lastUsedAt`, the clock
    * the inactivity rule reads (`RefreshSessionSchema`, ADR-039).
+   *
+   * `attempt` is its own: above one, another renewal exchanged the token while this one was being
+   * answered.
    */
   async refresh(
     presentedToken: string,
-    { presence = true }: { presence?: boolean } = {},
+    { presence = true, attempt = 1 }: { presence?: boolean; attempt?: number } = {},
   ): Promise<IssuedTokens & { idleMinutes: number }> {
     const presentedHash = sha256(presentedToken);
     const now = new Date();
 
-    const session = await SessionModel.findOne({ currentTokenHash: presentedHash })
+    const session = await SessionModel.findOne({
+      $or: [{ currentTokenHash: presentedHash }, { usedTokenHashes: presentedHash }],
+    })
       .lean<SessionDoc>()
       .exec();
-
     if (session === null) {
-      // Not the current token — a match on a USED hash proves theft/replay.
-      const replayed = await SessionModel.findOne({ usedTokenHashes: presentedHash })
-        .lean<SessionDoc>()
-        .exec();
-      if (replayed !== null) {
-        // The first few replays in a window revoke the session and are reported: the audit row,
-        // the event and the SECURITY log line, which raise an alert. The same stolen cookie
-        // replayed over and over would only flood the audit trail and the alerts, so later replays
-        // are not reported. They still revoke the session if it is somehow not revoked yet (an
-        // earlier revocation that failed), so the cap never leaves a stolen session usable.
-        const report = await consumeRateLimit(REUSE_REPORT_LIMIT, String(replayed._id));
-        if (!report.allowed) {
-          if (replayed.revokedAt === null) await this.revokeSession(replayed, 'refresh-reuse');
-          throw new UnauthenticatedError(ErrorCodes.AUTH_SESSION_REVOKED, 'Session revoked');
-        }
-        await this.revokeSession(replayed, 'refresh-reuse');
-        const requestActor = actorOf(null);
-        await auditService.record({
-          entityRef: userEntityRef(String(replayed.userId)),
-          action: 'refreshReuse',
-          actor: {
-            userId: String(replayed.userId),
-            ip: requestActor.ip,
-            userAgent: requestActor.userAgent,
-          },
-        });
-        await emit(PlatformEvents.AuthRefreshReuseDetected, {
-          userId: String(replayed.userId),
-          sessionId: String(replayed._id),
-        });
-        logger.warn({ sessionId: String(replayed._id) }, 'SECURITY: refresh token reuse detected');
-        throw new UnauthenticatedError(ErrorCodes.AUTH_SESSION_REVOKED, 'Session revoked');
-      }
       throw new UnauthenticatedError(ErrorCodes.AUTH_TOKEN_INVALID, 'Refresh token invalid');
     }
 
-    if (session.revokedAt !== null) {
+    // A used token proves theft or replay, except the last one: its browser may have lost the answer
+    // (`refresh-rotation.ts`).
+    const standing = standingOf(session, presentedHash);
+    if (standing === 'reused') await this.closeForReuse(session, presentedHash);
+    if (standing === 'reused' || session.revokedAt !== null) {
       throw new UnauthenticatedError(ErrorCodes.AUTH_SESSION_REVOKED, 'Session revoked');
     }
     if (session.expiresAt <= now) {
@@ -947,36 +923,56 @@ class AuthService {
     }
 
     // At most 60 renewals per SESSION per five minutes. Counted here, by the session's id, because
-    // the cookie changes on every renewal, so a limit keyed on the cookie would never see the same
-    // session twice. An open tab renews every few minutes, so only a runaway client comes near
-    // this; it gets a 429 and the session stays as it is. Only renewals that would rotate count:
-    // the reuse check above must answer every replay, however busy the session is.
+    // the cookie changes, so a limit keyed on the cookie would never see the same session twice. An
+    // open tab renews every few minutes, so only a runaway client comes near this; it gets a 429
+    // and the session stays as it is. Only renewals that would succeed count: the reuse check above
+    // must answer every replay, however busy the session is.
     const renewals = await consumeRateLimit(SESSION_RENEWAL_LIMIT, String(session._id));
     if (!renewals.allowed) throw new RateLimitedError(renewals.retryAfter);
 
-    // Rotate: current → used (bounded), new token becomes current; sliding expiry. `lastUsedAt`
-    // moves only for a person (see the method's comment): a poll renewing the token must not
-    // reset the inactivity clock of a screen nobody is at.
-    const newRefreshToken = randomToken();
+    // Exchange the token, unless it is too young to be (`refresh-rotation.ts`); sliding expiry
+    // either way. `lastUsedAt` moves only for a person (see the method's comment): a poll renewing
+    // the token must not reset the inactivity clock of a screen nobody is at.
+    const kept = keepsItsToken(session, standing, { now, lostRace: attempt > 1 });
+    const refreshToken = kept ? presentedToken : randomToken();
     const refreshExpiresAt = new Date(now.getTime() + env.REFRESH_TTL_DAYS * 86_400_000);
-    const rotated = await SessionModel.findOneAndUpdate(
-      { _id: session._id, currentTokenHash: presentedHash },
+    const renewed = await SessionModel.updateOne(
+      { _id: session._id, currentTokenHash: session.currentTokenHash, revokedAt: null },
       {
         $set: {
-          currentTokenHash: sha256(newRefreshToken),
+          ...(kept ? {} : exchanged(session, presentedHash, sha256(refreshToken), now)),
           ...(presence ? { lastUsedAt: now } : {}),
           expiresAt: refreshExpiresAt,
           idleMinutesTold: tellMinutes,
         },
-        $push: { usedTokenHashes: { $each: [presentedHash], $slice: -USED_HASHES_KEPT } },
       },
-      { returnDocument: 'after' },
-    )
-      .lean<SessionDoc>()
-      .exec();
-    if (rotated === null) {
-      // Concurrent rotation race — treat like reuse to be safe.
+    ).exec();
+    if (renewed.matchedCount === 0) {
+      // Another renewal exchanged the token, or something closed the session, since it was read.
+      // Judged again as it is now: the loser of two renewals at once holds the previous token.
+      if (attempt < 3) return this.refresh(presentedToken, { presence, attempt: attempt + 1 });
       throw new UnauthenticatedError(ErrorCodes.AUTH_SESSION_REVOKED, 'Session revoked');
+    }
+
+    // At most ten exchanges in ten minutes of the previous token, which is exchanged however young
+    // the current one is. Twenty in a burst would push the owner's token off the bounded list of
+    // used ones, and a copy would keep the session with nobody told. One more closes the session: a
+    // 429 would let a copy use up the turns of an owner who holds the same token.
+    if (standing === 'previous' && !kept) {
+      // The only trace of a copy that is used once, and the count of the phones this takes back.
+      logger.info(
+        {
+          sessionId: String(session._id),
+          secondsSinceRotation:
+            session.rotatedAt && Math.round((now.getTime() - session.rotatedAt.getTime()) / 1000),
+        },
+        'refresh: the previous token was taken',
+      );
+      const returns = await consumeRateLimit(PREVIOUS_TOKEN_LIMIT, String(session._id));
+      if (!returns.allowed) {
+        await this.closeForReuse(session, presentedHash);
+        throw new UnauthenticatedError(ErrorCodes.AUTH_SESSION_REVOKED, 'Session revoked');
+      }
     }
 
     const accessToken = this.signAccessToken(
@@ -984,7 +980,51 @@ class AuthService {
       String(session._id),
       user.security.permissionVersion,
     );
-    return { accessToken, refreshToken: newRefreshToken, refreshExpiresAt, idleMinutes: tellMinutes };
+    return { accessToken, refreshToken, refreshExpiresAt, idleMinutes: tellMinutes };
+  }
+
+  /**
+   * A token that was given up long ago is back, or the previous one is back too often: a copy is in
+   * use. The session closes if it is still open, and it is reported once — the audit row, the event
+   * and the SECURITY log line, which raise an alert. Once, because a browser that keeps a dead
+   * cookie sends it at every page load, and used to raise an alert each time, for days. Also when
+   * the session was closed already: a thief who signs out when done must not go unreported.
+   */
+  private async closeForReuse(session: SessionDoc, presentedHash: string): Promise<void> {
+    // The denylist first: if it fails, the session is still open and the next replay does it all.
+    await this.denylistSession(String(session._id));
+    const closed = await SessionModel.updateOne(
+      { _id: session._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: 'refresh-reuse' } },
+    ).exec();
+    // Of several replays, only the one that closed the session reports it, or the first to come after
+    // something else did. That reason stays: the offline grants are judged by it.
+    if (closed.modifiedCount === 0) {
+      const claimed = await SessionModel.updateOne(
+        { _id: session._id, revokedReason: { $ne: 'refresh-reuse' }, reuseReportedAt: null },
+        { $set: { reuseReportedAt: new Date() } },
+      ).exec();
+      if (claimed.modifiedCount === 0) return;
+    }
+
+    const requestActor = actorOf(null);
+    const userId = String(session.userId);
+    await auditService.record({
+      entityRef: userEntityRef(userId),
+      action: 'refreshReuse',
+      actor: { userId, ip: requestActor.ip, userAgent: requestActor.userAgent },
+    });
+    await emit(PlatformEvents.AuthRefreshReuseDetected, { userId, sessionId: String(session._id) });
+    logger.warn(
+      {
+        sessionId: String(session._id),
+        // How far behind the current token the copy is: one jar that lost cookies is a few behind,
+        // two devices on one session drift apart.
+        tokensBehind:
+          session.usedTokenHashes.length - session.usedTokenHashes.indexOf(presentedHash),
+      },
+      'SECURITY: refresh token reuse detected',
+    );
   }
 
   /**

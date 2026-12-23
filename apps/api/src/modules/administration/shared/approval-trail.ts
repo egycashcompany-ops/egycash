@@ -3,7 +3,7 @@
 // appends, the DTO a record sends, who hears of a document nobody can decide, and when its current
 // wait began. Moved from the purchase request's files before a second document needed them (P4 plan
 // §1.4 item 7). The engine itself is reached through `shared/approvals.ts` alone, and the writes are
-// `shared/approval-host.repository.ts`'s.
+// `shared/approval-host.ts`'s.
 import {
   type AdministrationApprovalEntryDto,
   type ApprovalLevel,

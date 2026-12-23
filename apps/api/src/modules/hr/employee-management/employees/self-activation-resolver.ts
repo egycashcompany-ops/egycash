@@ -15,16 +15,18 @@
 // DIGITS ARE READ AS DIGITS. «٠١٠١٢٣٤٥٦٧٨», «0101234567 8», «+20 101 234 5678» and
 // «0020101234 5678» are the same mobile, and an employee typing their own number on an Arabic
 // keyboard must not be refused for it. The comparison is on normalized digits, never on the
-// stored string.
-import { EMPLOYED_STATUSES, type EmployeeStatus } from '@ecms/contracts';
+// stored string. The code is read as people know it too (`typedEmployeeCode`): without the zero a
+// fingerprint machine drops, and by its number alone, which the national ID then has to match.
+import { EMPLOYED_STATUSES, typedEmployeeCode, type EmployeeStatus } from '@ecms/contracts';
 import {
   type SelfActivationOutcome,
   type SelfActivationQuery,
+  type SelfActivationRefusal,
 } from '../../../../platform/auth';
 import { EmployeeModel } from './employee.model';
 import { employeeService } from './employee.service';
 
-const REFUSED: SelfActivationOutcome = { kind: 'refused' };
+const refused = (why: SelfActivationRefusal): SelfActivationOutcome => ({ kind: 'refused', why });
 
 /** Arabic-Indic and Eastern Arabic-Indic numerals to ASCII, everything else dropped. */
 export const digitsOf = (value: string): string => {
@@ -59,25 +61,43 @@ const samePhone = (typed: string, stored: string | null): boolean => {
   return a !== '' && a === b;
 };
 
+/**
+ * The codes a typed one may stand for. Case-insensitively, because a code is printed on a card and
+ * typed by a person («emp-0007»); a number alone under any branch.
+ */
+const codePattern = (typed: string): RegExp => {
+  const { code, number } = typedEmployeeCode(typed);
+  return code === undefined
+    ? new RegExp(`^\\d{3}${number}$`, 'u')
+    : new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'iu');
+};
+
 export const resolveEmployeeSelfActivation = async (
   query: SelfActivationQuery,
 ): Promise<SelfActivationOutcome> => {
-  const code = query.employeeCode.trim();
-  if (code === '') return REFUSED;
+  if (query.employeeCode.trim() === '') return refused('unknownCode');
 
-  // Case-insensitively, because a code is printed on a card and typed by a person («emp-0007»).
-  const employee = await EmployeeModel.findOne({
-    code: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}$`, 'iu'),
+  // One employee, as a rule. Several when only the number was typed and an old record kept one.
+  const named = await EmployeeModel.find({
+    code: codePattern(query.employeeCode),
     isDeleted: false,
-  }).exec();
-  if (employee === null) return REFUSED;
-  if (!(EMPLOYED_STATUSES as readonly EmployeeStatus[]).includes(employee.status)) return REFUSED;
+  })
+    .limit(20)
+    .exec();
+  if (named.length === 0) return refused('unknownCode');
+  const employed = named.filter(({ status }) =>
+    (EMPLOYED_STATUSES as readonly EmployeeStatus[]).includes(status),
+  );
+  if (employed.length === 0) return refused('left');
 
   // The national ID is checked FIRST and on its own: the phone message below is only allowed to
   // appear once this has matched, so a wrong national ID can never be told apart from a wrong code.
-  const storedNationalId = digitsOf(employee.personal.nationalId ?? '');
   const typedNationalId = digitsOf(query.nationalId);
-  if (storedNationalId === '' || storedNationalId !== typedNationalId) return REFUSED;
+  const employee = employed.find(
+    ({ personal }) =>
+      typedNationalId !== '' && digitsOf(personal.nationalId ?? '') === typedNationalId,
+  );
+  if (employee === undefined) return refused('nationalId');
 
   // Either number the company holds for them. The secondary is as registered as the primary, and
   // an employee who gave the office two numbers should not be refused for picking the other one.
@@ -91,5 +111,5 @@ export const resolveEmployeeSelfActivation = async (
   // already has a password.
   await employeeService.ensureLoginFor(employee, null);
   const userId = employee.userId;
-  return userId === null ? REFUSED : { kind: 'ready', userId: String(userId) };
+  return userId === null ? refused('noLogin') : { kind: 'ready', userId: String(userId) };
 };

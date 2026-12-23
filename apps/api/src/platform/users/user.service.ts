@@ -1016,25 +1016,17 @@ class UserService {
    * The test is `passwordHash`, never the derived `accountStatus`, which answers `locked` first
    * for a temporary lockout and would read an activated-but-locked account as something else.
    *
-   * Returns null on every refusal rather than throwing, so the caller can answer the screen with
-   * one undistinguishing message. The refusal is still audited: it is attributable, and somebody
-   * trying it against an activated account is worth seeing.
+   * A refusal is returned rather than thrown, and only the one the person can act on is named: they
+   * have a password already. It is still audited: it is attributable, and somebody trying it against
+   * an activated account is worth seeing.
    */
   async issueSelfActivationToken(
     userId: string,
-  ): Promise<{ token: string; expiresAt: Date } | null> {
+  ): Promise<{ token: string; expiresAt: Date } | 'alreadyActivated' | null> {
     // `.catch`: an id that no longer names a user is one more refusal, not a 500 on a route
     // anybody on the internet can call.
     const user = await userRepository.getById(userId).catch(() => null);
     if (user === null) return null;
-    if (user.passwordHash !== null) {
-      await auditService.record({
-        entityRef: entityRef(userId),
-        action: 'invitationAttemptInvalid',
-        changes: [{ field: 'reason', old: null, new: 'self-activation-already-activated' }],
-      });
-      return null;
-    }
     if (user.status === 'suspended' || user.status === 'archived') {
       await auditService.record({
         entityRef: entityRef(userId),
@@ -1042,6 +1034,14 @@ class UserService {
         changes: [{ field: 'reason', old: null, new: 'self-activation-account-retired' }],
       });
       return null;
+    }
+    if (user.passwordHash !== null) {
+      await auditService.record({
+        entityRef: entityRef(userId),
+        action: 'invitationAttemptInvalid',
+        changes: [{ field: 'reason', old: null, new: 'self-activation-already-activated' }],
+      });
+      return 'alreadyActivated';
     }
 
     const token = this.generateActivationToken();

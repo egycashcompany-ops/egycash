@@ -146,6 +146,49 @@ describe('«تفعيل الحساب» — the happy path and what it creates', (
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
+  it.each([
+    ['102041', 'without the zero a fingerprint machine drops'],
+    ['٠١٠٢٠٤٢', 'on an Arabic keyboard'],
+    ['01-02043', 'with a dash, as the sign-in page used to show it'],
+    ['2044', 'by the number alone'],
+  ])('reads a code typed %s: %s', async (typed) => {
+    const code = `010${String(2041 + ['102041', '٠١٠٢٠٤٢', '01-02043', '2044'].indexOf(typed))}`;
+    await plantEmployee(code);
+    const res = await activateSelf({ employeeCode: typed, phone: PHONE, nationalId: NID });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await EmployeeModel.findOne({ code }).lean().exec())?.userId ?? null).not.toBeNull();
+  });
+
+  it('a number alone activates only the one whose national ID was typed', async () => {
+    // The same number under two branches: an old record kept it.
+    await plantEmployee('0102045', { nationalId: '29001011209999' });
+    await plantEmployee('0202045');
+    const res = await activateSelf({ employeeCode: '2045', phone: PHONE, nationalId: NID });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const [other, theirs] = await Promise.all(
+      ['0102045', '0202045'].map((code) => EmployeeModel.findOne({ code }).lean().exec()),
+    );
+    expect(other?.userId ?? null).toBeNull();
+    expect(theirs?.userId ?? null).not.toBeNull();
+  });
+
+  it('and the sign-in page reads the code the same way, but not a number alone', async () => {
+    await plantEmployee('0102046');
+    const res = await activateSelf({ employeeCode: '102046', phone: PHONE, nationalId: NID });
+    const { token } = (res.body as { data: { token: string } }).data;
+    await request(app)
+      .post('/api/v1/auth/activate')
+      .send({ token, password: 'Str0ng#Pass!' })
+      .expect(204);
+    const signIn = (identifier: string) =>
+      request(app).post('/api/v1/auth/login').send({ identifier, password: 'Str0ng#Pass!' });
+    for (const typed of ['0102046', '102046', '٠١٠٢٠٤٦', '01-02046']) {
+      expect((await signIn(typed)).status, typed).toBe(200);
+    }
+    // Four digits name a person too loosely for a page where a wrong password locks an account.
+    expect(codeOf(await signIn('2046'))).toBe('AUTH_IDENTIFIER_UNKNOWN');
+  });
+
   it('accepts the second number the company holds for them', async () => {
     await plantEmployee('SA-0003', { primaryPhone: '01199998888', secondaryPhone: PHONE });
     const res = await activateSelf({ employeeCode: 'SA-0003', phone: PHONE, nationalId: NID });
@@ -168,15 +211,42 @@ describe('«تفعيل الحساب» — the one message that says more', () =>
     expect(employee?.userId ?? null).toBeNull();
   });
 
-  it('stops saying it once the attempts on that code are spent', async () => {
+  it('stops saying it once the attempts on that code are spent, and says to wait', async () => {
     await plantEmployee('SA-0011');
     const wrong = { employeeCode: 'SA-0011', phone: '01155554444', nationalId: NID };
     const codes: string[] = [];
-    for (let i = 0; i < 7; i += 1) codes.push(codeOf(await activateSelf(wrong)));
-    // The budget is five failures per code per window: the helpful message first, then the flat
-    // refusal — so the message cannot be used as an unlimited "does this person exist" oracle.
+    for (let i = 0; i < 6; i += 1) codes.push(codeOf(await activateSelf(wrong)));
+    // The budget is five failures per code per window: the helpful message first, then «wait» — so
+    // the message cannot be used as an unlimited "does this person exist" oracle.
     expect(codes.slice(0, 5)).toEqual(Array(5).fill('AUTH_SELF_ACTIVATION_PHONE_MISMATCH'));
-    expect(codes.slice(5)).toEqual(['AUTH_SELF_ACTIVATION_REFUSED', 'AUTH_SELF_ACTIVATION_REFUSED']);
+    expect(codes[5]).toBe('RATE_LIMITED');
+
+    // The right details wait too, and are not told they are wrong.
+    const right = await activateSelf({ ...wrong, phone: PHONE });
+    expect(right.status).toBe(429);
+    expect(Number(right.headers['retry-after'])).toBeGreaterThan(0);
+    const employee = await EmployeeModel.findOne({ code: 'SA-0011' }).lean().exec();
+    expect(employee?.userId ?? null).toBeNull();
+  });
+
+  it('says to wait for a code nobody has just as soon, so the wait confirms nothing', async () => {
+    const unknown = { employeeCode: 'SA-9911', phone: PHONE, nationalId: NID };
+    const codes: string[] = [];
+    for (let i = 0; i < 6; i += 1) codes.push(codeOf(await activateSelf(unknown)));
+    expect(codes.slice(0, 5)).toEqual(Array(5).fill('AUTH_SELF_ACTIVATION_REFUSED'));
+    expect(codes[5]).toBe('RATE_LIMITED');
+  });
+
+  it('counts every spelling of one code together', async () => {
+    await plantEmployee('0102012');
+    const spellings = ['0102012', '102012', '2012', '٠١٠٢٠١٢', '01-02012', '010 2012'];
+    const wrong = { phone: '01155554444', nationalId: NID };
+    const codes: string[] = [];
+    for (const employeeCode of spellings) {
+      codes.push(codeOf(await activateSelf({ employeeCode, ...wrong })));
+    }
+    expect(codes.slice(0, 5)).toEqual(Array(5).fill('AUTH_SELF_ACTIVATION_PHONE_MISMATCH'));
+    expect(codes[5]).toBe('RATE_LIMITED');
   });
 });
 
@@ -223,7 +293,16 @@ describe('«تفعيل الحساب» — it can create a login, never replace o
 
     const again = await activateSelf({ employeeCode: 'SA-0030', phone: PHONE, nationalId: NID });
     expect(again.status).toBe(422);
-    expect(codeOf(again)).toBe('AUTH_SELF_ACTIVATION_REFUSED');
+    // Told to sign in with the password they have, and handed nothing.
+    expect(codeOf(again)).toBe('AUTH_SELF_ACTIVATION_ALREADY_ACTIVE');
+    expect(JSON.stringify(again.body)).not.toContain('token');
+
+    // Only to somebody who gave all three: with a wrong mobile or national ID, the answer is the one
+    // an account nobody has activated gets.
+    const wrongPhone = { employeeCode: 'SA-0030', phone: '01155554444', nationalId: NID };
+    expect(codeOf(await activateSelf(wrongPhone))).toBe('AUTH_SELF_ACTIVATION_PHONE_MISMATCH');
+    const wrongId = { employeeCode: 'SA-0030', phone: PHONE, nationalId: '29001011209999' };
+    expect(codeOf(await activateSelf(wrongId))).toBe('AUTH_SELF_ACTIVATION_REFUSED');
 
     // The original password still signs in, and no fresh setup token was minted.
     const login = await request(app)
@@ -233,5 +312,10 @@ describe('«تفعيل الحساب» — it can create a login, never replace o
     const employee = await EmployeeModel.findOne({ code: 'SA-0030' }).lean().exec();
     const user = await UserModel.findById(employee?.userId).lean().exec();
     expect(user?.activation?.tokenHash ?? null).toBeNull();
+
+    // A suspended one is not told it has a password to sign in with.
+    await UserModel.updateOne({ _id: String(user?._id) }, { $set: { status: 'suspended' } }).exec();
+    const retired = await activateSelf({ employeeCode: 'SA-0030', phone: PHONE, nationalId: NID });
+    expect(codeOf(retired)).toBe('AUTH_SELF_ACTIVATION_REFUSED');
   });
 });

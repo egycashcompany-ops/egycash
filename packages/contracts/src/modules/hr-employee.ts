@@ -21,6 +21,7 @@ import {
   type PayrollAdjustmentStatus,
 } from './hr-payroll.js';
 import {
+  asciiDigits,
   booleanQuery,
   objectId,
   AddressSchema,
@@ -279,6 +280,47 @@ export const employeeCodeSerial = (code: string): number => Number(code.slice(3)
 
 /** A code with its branch hidden, the way the register screen states the last one: `xxx2862`. */
 export const maskEmployeeCodeBranch = (code: string): string => `xxx${code.slice(3)}`;
+
+/** The parts of the shortest employee code (`EMPLOYEE_CODE_PATTERN`). */
+const BRANCH_DIGITS = 3;
+const NUMBER_DIGITS = 4;
+
+/**
+ * What a person TYPED for their employee code, read the way they know it. When the whole staff
+ * activated their accounts (2026-12-22), one in three was refused first, mostly over how the code
+ * was written.
+ *
+ * - A whole `code`. Any keyboard's digits count, and what is written between them does not:
+ *   «٠١٠٢٨١٥» and `01-02815` are `0102815`. Five or six digits are a code that lost its leading
+ *   zeros, which is how a fingerprint machine shows it: `102815` is `0102815`.
+ * - Only the `number`, when there are four digits or fewer: `2815`, without the branch in front. No
+ *   two employees share one (`employeeCodeSerial`), but it names a person less exactly than a code
+ *   does, so the caller decides whether it is enough.
+ *
+ * Text with a Latin letter in it is an external person's code or not a code at all, and is given
+ * back as it was typed.
+ */
+export type TypedEmployeeCode =
+  { code: string; number?: undefined } | { number: string; code?: undefined };
+
+export const typedEmployeeCode = (typed: string): TypedEmployeeCode => {
+  const digits = asciiDigits(typed).replace(/[^0-9]/g, '');
+  if (digits === '' || /[a-z]/i.test(typed)) return { code: typed.trim() };
+  return digits.length > NUMBER_DIGITS
+    ? { code: digits.padStart(BRANCH_DIGITS + NUMBER_DIGITS, '0') }
+    : { number: digits.padStart(NUMBER_DIGITS, '0') };
+};
+
+/**
+ * One name for every way of typing one employee's code, for a limit counted per employee: were the
+ * spellings counted apart, each would give a guesser another set of attempts. By number, because
+ * that is what the shortest spelling holds.
+ */
+export const employeeCodeKey = (typed: string): string => {
+  const { code, number } = typedEmployeeCode(typed);
+  if (code === undefined) return number;
+  return EMPLOYEE_CODE_PATTERN.test(code) ? code.slice(BRANCH_DIGITS) : code.toLowerCase();
+};
 
 /**
  * The code an employee may be given by hand: the company's digits for everybody, and an external

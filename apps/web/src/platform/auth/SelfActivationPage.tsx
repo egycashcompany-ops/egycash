@@ -8,19 +8,19 @@
 // the first password is chosen under the same policy and the same requirements list as everybody
 // else's. Nothing about choosing a password is reimplemented here.
 //
-// ONE MESSAGE FOR ALMOST EVERYTHING. An unknown code, a national ID that does not match and
-// somebody who has left all read the same, so the screen cannot be used to ask whether a person
-// works here. The single exception is the mobile: when the code and the national ID matched and
-// only the number did not, the employee is told their registered number is different and sent to
-// HR — the owner asked for that by name, and the server spends an attempt budget to say it.
+// ONE MESSAGE FOR WHAT MUST NOT BE TOLD APART. An unknown code, a national ID that does not match
+// and somebody who has left all read the same, so the screen cannot be used to ask whether a person
+// works here. The rest have their own (`self-activation-failure.ts`): among them the mobile, when
+// the code and the national ID matched and only the number did not. The owner asked for that by
+// name, and the server spends an attempt budget to say it.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ErrorCodes } from '@ecms/contracts';
 import { useT } from '../localization/useT';
 import { Button } from '../../shared/ui';
 import { Field, Form, Input } from '../../shared/ui/form';
+import { useRequiredFields } from '../../shared/ui/required-fields';
 import { selfActivationRequest } from './api';
-import { ApiError } from '../../shared/lib/api-client';
+import { selfActivationFailure } from './self-activation-failure';
 
 export const SelfActivationPage = (): JSX.Element => {
   const t = useT();
@@ -31,6 +31,17 @@ export const SelfActivationPage = (): JSX.Element => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const filled = (key: string, value: string): { key: string; label: string; ok: boolean } => ({
+    key,
+    label: t(`platform.auth.selfActivation.${key}`),
+    ok: value.trim() !== '',
+  });
+  const required = useRequiredFields([
+    filled('employeeCode', employeeCode),
+    filled('phone', phone),
+    filled('nationalId', nationalId),
+  ]);
+
   const submit = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
@@ -40,16 +51,8 @@ export const SelfActivationPage = (): JSX.Element => {
       // The existing setup screen takes it from here: same password policy, same requirements.
       navigate(`/activate?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (caught: unknown) {
-      const mismatch =
-        caught instanceof ApiError &&
-        caught.code === ErrorCodes.AUTH_SELF_ACTIVATION_PHONE_MISMATCH;
-      setError(
-        t(
-          mismatch
-            ? 'platform.auth.selfActivation.phoneMismatch'
-            : 'platform.auth.selfActivation.refused',
-        ),
-      );
+      const failure = selfActivationFailure(caught, navigator.onLine);
+      setError(t(failure.key, failure.params));
     } finally {
       setBusy(false);
     }
@@ -64,7 +67,7 @@ export const SelfActivationPage = (): JSX.Element => {
         {t('platform.auth.selfActivation.intro')}
       </p>
 
-      <Form onSubmit={() => void submit()} className="mt-6">
+      <Form onSubmit={required.guard(submit)} className="mt-6">
         {error !== null && (
           <p
             role="alert"
@@ -73,17 +76,27 @@ export const SelfActivationPage = (): JSX.Element => {
             {error}
           </p>
         )}
-        <Field label={t('platform.auth.selfActivation.employeeCode')} htmlFor="sa-code">
+        <Field
+          label={t('platform.auth.selfActivation.employeeCode')}
+          htmlFor="sa-code"
+          hint={t('platform.auth.selfActivation.employeeCodeHint')}
+          missing={required.isMissing('employeeCode')}
+        >
           <Input
             id="sa-code"
             required
             autoComplete="username"
-            inputMode="text"
+            inputMode="numeric"
+            dir="ltr"
             value={employeeCode}
             onChange={(e) => setEmployeeCode(e.target.value)}
           />
         </Field>
-        <Field label={t('platform.auth.selfActivation.phone')} htmlFor="sa-phone">
+        <Field
+          label={t('platform.auth.selfActivation.phone')}
+          htmlFor="sa-phone"
+          missing={required.isMissing('phone')}
+        >
           <Input
             id="sa-phone"
             required
@@ -94,7 +107,12 @@ export const SelfActivationPage = (): JSX.Element => {
             onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
-        <Field label={t('platform.auth.selfActivation.nationalId')} htmlFor="sa-nid">
+        <Field
+          label={t('platform.auth.selfActivation.nationalId')}
+          htmlFor="sa-nid"
+          hint={t('platform.auth.selfActivation.nationalIdHint')}
+          missing={required.isMissing('nationalId')}
+        >
           <Input
             id="sa-nid"
             required

@@ -19,8 +19,9 @@
 // and once they are, or the choices are others, the figures say it alone. A refusal answered by what was
 // read again, not by the reader, still leaves the alert that nothing was recorded.
 //
-// AN AWARD WHOSE ANSWER WAS LOST may have been recorded. Once the record shows an award, the dialog closes
-// saying whose it is, never as an act that was refused.
+// AN AWARD WHOSE ANSWER WAS LOST, or was the server's own error, may have been recorded. It reads the RFQ
+// again, and once the record shows an award the dialog closes saying whose it is, never as an act that was
+// refused.
 import { memo, useCallback, useEffect, useState } from 'react';
 import {
   ADMINISTRATION_QUOTATION_CURRENCY,

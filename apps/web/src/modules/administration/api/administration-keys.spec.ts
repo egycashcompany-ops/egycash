@@ -312,10 +312,14 @@ describe('an RFQ write’s refusal', () => {
     }
   });
 
-  it('re-reads the queue when a create’s answer was lost, which may have saved its draft', async () => {
+  /** What the server answers when it breaks, which it may do once the write is stored. */
+  const broken = new ApiError(ErrorCodes.INTERNAL, 'server english', 500);
+
+  it('re-reads the queue when a create’s answer was lost, or was the server’s own error: either may have saved its draft', async () => {
     const lost = await unanswered(true);
     expect(unansweredAs(lost)).toBe('outcomeUnknown');
     expect(rereadAfterCreate(lost)).toEqual(both);
+    expect(rereadAfterCreate(broken)).toEqual(both);
     // One that never left the browser saved nothing.
     const kept = await unanswered(false);
     expect(unansweredAs(kept)).toBe('notSent');
@@ -368,6 +372,7 @@ describe('an RFQ write’s refusal', () => {
         expect(rereadAfterCreate(new ApiError(still, 'refused', 422), callbacks), name).toEqual([]);
       }
       expect(rereadAfterCreate(lost, callbacks), name).toEqual(both);
+      expect(rereadAfterCreate(broken, callbacks), name).toEqual(both);
       expect(rereadAfterCreate(kept, callbacks), name).toEqual([]);
     }
   });

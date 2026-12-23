@@ -358,12 +358,17 @@ its entry here in the same PR.
     where one can be chosen, and leaves a tie, and a lowest that cannot be chosen, to the reader. It
     asks for «مبررات الاختيار» when another offer is chosen and for a reason when fewer quotations count
     than the policy asks. If a quotation changes meanwhile, the choices stay and the line says what
-    changed.
+    changed. If the server fails or its answer is lost, the request is read again, and when it is found
+    awarded the page says by whom: the reader, or another user.
   - The award sheet prints from the close of bidding, on the department's letterhead, with three
     signature blocks. Its signed copy, «محضر الترسية الموقّع», is filed on the record, replaced or
     taken off. Until an award it says which offers have expired, beside the lowest it marks.
   - Unit prices, line totals, their sum and a quotation's discount or addition are before tax and say
     so. A quotation's own total includes its tax.
+  - When a request for quotation or a purchase request is not found while one branch is chosen in the top
+    bar, its page says that it may belong to another branch, and to choose «الشركة كلها» / "The whole
+    company" there, or «كل فروعي» / "All my sites". Choosing it opens the record. The page that records or
+    edits a quotation says the same.
   - The comparison's file is taken by a button that only a holder of `administrationRfq.export` sees:
     among the ready-made roles, the internal auditor's alone.
   - Rollback (RK-30): revert the change. It adds no key, collection or migration. Quotations, awards and
@@ -412,8 +417,9 @@ its entry here in the same PR.
     is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
     delegation.
   - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
-    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
-    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
+    branch, the page says that it may, and what to choose there: «الشركة كلها» / "The whole company", or
+    «كل فروعي» / "All my sites" for an account of several branches. Choosing it opens the record. The
+    sentence is P3.W2's, above.
   - Rollback (RK-30): first pause the task
     (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
     "no handler registered for job" each morning; then revert the change. An approved purchase request

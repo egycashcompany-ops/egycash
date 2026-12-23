@@ -311,6 +311,8 @@ const lostAnswer = async (): Promise<Error> => {
   throw new Error('it was answered');
 };
 const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409);
+/** The server's own error, which may answer an award it had already stored. */
+const broken = new ApiError(ErrorCodes.INTERNAL, 'server english', 500);
 const money = (amount: number): string => formatMoney(amount, 'EGP', 'ar');
 const mark = (name: string): string => ar(`${C}.marks.${name}`);
 
@@ -866,10 +868,12 @@ describe('a refused award', () => {
   it.each([
     { by: 'its own author', who: 'u-1', press: 'lost', says: 'landed' },
     { by: 'somebody else', who: 'u-lead', press: 'lost', says: 'overtaken' },
+    { by: 'somebody else', who: 'u-lead', press: 'broken', says: 'overtaken' },
     { by: 'its own author, pressed twice', who: 'u-1', press: 'refused', says: 'landed' },
     { by: 'somebody who was first', who: 'u-lead', press: 'refused', says: null },
   ] as const)('over an RFQ awarded by $by ($press) says so and closes', async (one) => {
-    await pressed(one.press === 'lost' ? await lostAnswer() : stale);
+    const failures = { lost: await lostAnswer(), broken, refused: stale };
+    await pressed(failures[one.press]);
     awardedBy(one.who);
     drawn();
     expect(onClose).toHaveBeenCalledTimes(1);

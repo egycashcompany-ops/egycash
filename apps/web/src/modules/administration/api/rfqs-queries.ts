@@ -9,20 +9,21 @@
 // A refusal re-reads them only where it means the page behind is out of date, and which codes mean
 // that differs by write (`rereadOn` replaces the default of `useAdministrationWrite`):
 //   • a create holds no version; a line no longer sourceable, a quantity over what is left or a
-//     retired item says the queue it was picked from has moved. One that left and met no answer may
-//     have saved its draft (ADR-044 decision 2), so it re-reads them too: the queue then shows the
-//     draft beside its lines, before anyone makes a second;
+//     retired item says the queue it was picked from has moved. One that left and met no answer, or
+//     the server's own error, may have saved its draft (ADR-044 decision 2; `maybeStored`), so it
+//     re-reads them too: the queue then shows the draft beside its lines, before anyone makes a
+//     second;
 //   • an edit's stale version (409 `STALE_DOCUMENT`) says the record has;
 //   • an act's says so too, and so does a status that no longer allows it (422
 //     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ;
 //   • a recorded quotation holds no version either: a bidding closed since, a supplier or a file
 //     already taken (409 `ADMINISTRATION_DUPLICATE`), or a line, a supplier or a file that does not
 //     stand (422 `ADMINISTRATION_TRANSITION_BLOCKED`) each say the record or its list is behind, and
-//     so may an answer that was lost;
+//     so may a recording that failed as that create did;
 //   • a file's replacement and an award add `ADMINISTRATION_TRANSITION_BLOCKED` to an act's two: a
 //     file archived or blocked, an offer that expired, a supplier retired or a band saved can refuse
-//     them without the RFQ's version having moved. An award re-reads on a lost answer too, since it
-//     cannot be undone and must not be pressed again on a guess;
+//     them without the RFQ's version having moved. An award re-reads when it may have been stored
+//     too, since it cannot be undone and must not be pressed again on a guess;
 //   • the signed copy adds `NOT_FOUND`: another reader may have taken it off already.
 //
 // Two answers come with no signal: a file's scan, which its open list asks for on the module's
@@ -49,7 +50,7 @@ import {
   type UpdateAdministrationQuotation,
   type UpdateAdministrationRfq,
 } from '@ecms/contracts';
-import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
+import { ApiError } from '../../../shared/lib/api-client';
 import {
   administrationKeys,
   rfqComparisonKey,
@@ -59,6 +60,7 @@ import {
 } from './administration-keys';
 import { useAdministrationWrite, writeCallbacks } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
+import { maybeStored } from '../lib/refusals';
 import { dueCameUnread, dueRecheckDelay, scanAnswered } from '../lib/rfq-view';
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
 import * as api from './rfqs-api';
@@ -252,26 +254,29 @@ export const RFQ_SIGNED_COPY_REREADS = [...RFQ_ACT_REREADS, ErrorCodes.NOT_FOUND
 
 type WriteCallbacks = ReturnType<typeof writeCallbacks>;
 
-/** A write whose lost answer may have been stored re-reads as a stored one does. */
-const orUnanswered = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
+/**
+ * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
+ * was lost, or the server broke while it answered.
+ */
+const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
   onSuccess,
   onError: (error) => {
-    if (unansweredAs(error) === 'outcomeUnknown') onSuccess();
+    if (maybeStored(error)) onSuccess();
     else onError(error);
   },
 });
 
-/** What a create does once it is answered; one whose answer was lost re-reads as a saved one does. */
+/** What a create does once it is answered; one that may have saved its draft re-reads as if it had. */
 export const createRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
-  orUnanswered(writeCallbacks(qc, RFQ_SUBTREES, RFQ_CREATE_REREADS));
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_CREATE_REREADS));
 
 /** The same of a recorded quotation, by its own refusals (P3.W2). */
 export const recordQuotationCallbacks = (qc: QueryClient): WriteCallbacks =>
-  orUnanswered(writeCallbacks(qc, RFQ_SUBTREES, QUOTATION_RECORD_REREADS));
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, QUOTATION_RECORD_REREADS));
 
 /** The same of the award (P3.W2). */
 export const awardRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
-  orUnanswered(writeCallbacks(qc, RFQ_SUBTREES, RFQ_JUDGED_REREADS));
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_JUDGED_REREADS));
 
 export const useCreateRfq = () => {
   const qc = useQueryClient();

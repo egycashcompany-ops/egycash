@@ -5601,22 +5601,32 @@ Repository-wide findings outside this module are listed for the owner in
     154 in all, and 23 more changes were made by hand to words, digits and order: three passed unseen and have a case
     now, and four that still pass change nothing a reader meets.
     Not changed: the editors of a purchase request and of an RFQ's draft keep the plain sentence when theirs is not
-    found, for no notice opens them; and an award answered by a server's own error, rather than by none, is not read
-    again at once, as no write of the module is, but at the next signal or the reader's return.
+    found, for no notice opens them.
+  - *After the recheck* (2026-12-23). An award answered by the server's own error may be stored all the same: once the
+    award is made, the server reads the RFQ for its answer, and that read may fail. The page read the RFQ again only at
+    a signal or when a second press was refused; coming back to the tab reads one only when its response time came, or a
+    signal was missed, while the tab was hidden. With no signal, the dialog went on saying that the server had failed,
+    over an award already made. It is read again at once now, as after no answer at all, and so are a recorded quotation
+    and the create of an RFQ, whose callbacks are the same (`maybeStored`). The RFQ's other acts are not: a second press
+    of one is refused, for the version or the status, and reads the RFQ then. Looked at in Chromium over a mocked API:
+    an award stored in the reader's own name, one in another's, one not stored, and one after which nothing could be
+    read.
   - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
     eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
     `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
     acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic and its
     saves read two subtrees. In the review the unawarded and the cancelled sheet gained the expired offer's mark, which
-    their pins had held to nothing, and an act gone after a lost answer is an RFQ that was cancelled, no longer an
-    award. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
+    their pins had held to nothing; an act gone after a lost answer is an RFQ that was cancelled, no longer an award;
+    and the RFQ's record hands a first read that failed to `RecordErrorState`, no longer to the shared `ErrorState`
+    itself. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
     `formal-arabic.spec.ts` did not move.
   - *Left for others, as found:* the purchase request's and the supplier's viewers call a blocked file one still being
-    scanned; no editor of the app warns before it is left; a disabled button's reason is a tooltip, which a phone and a
-    keyboard do not show (the quotation's editor says its Save's in the open since the review); the focus is lost when a
-    button is disabled while it waits; the supplier's note on a line is not in the exported file; and the foot, or the
-    signatures, can still stand alone on the last page of the RFQ's request and of the papers other modules print on the
-    same frame.
+    scanned; a create of an RFQ that the server's own error answered is titled «لم يُنشأ طلب عروض الأسعار», though the
+    queue, read again behind it, may show its draft; no editor of the app warns before it is left; a disabled button's
+    reason is a tooltip, which a phone and a keyboard do not show (the quotation's editor says its Save's in the open
+    since the review); the focus is lost when a button is disabled while it waits; the supplier's note on a line is not
+    in the exported file; and the foot, or the signatures, can still stand alone on the last page of the RFQ's request
+    and of the papers other modules print on the same frame.
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.

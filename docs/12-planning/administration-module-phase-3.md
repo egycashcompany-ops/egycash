@@ -1082,7 +1082,8 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   splits lines, so a need to be priced apart goes on another RFQ. Every line has a source, so the bound of a hundred
   sources is always met before that of a hundred lines, and the screens name the sources' alone (P3.W1, 2026-12-22).
   A create whose answer was lost may have saved its draft: the page never calls it "not created", says the outcome is
-  unknown, and reads the queue again, which shows the draft beside its lines (added in review, 2026-12-22).
+  unknown, and reads the queue again, which shows the draft beside its lines (added in review, 2026-12-22). The server's
+  own error reads the queue again too (P3.W2's recheck, 2026-12-23).
 - **RFQ register.** §6.6's row; filters for status and search, remembered as the module's registers remember theirs.
 - **RFQ record.** The header with its acts; the lines and where each came from; the invited suppliers and a print per
   supplier; from P3.W2 the quotations, the comparison, the award and the signed copy. It draws the acts it has a dialog
@@ -1158,10 +1159,11 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   those of a valid quotation can be chosen (this item said "every unexpired offer" as well). Each line is answered, with
   an offer or with no award: a tie, or a lowest that cannot be chosen, stays open for the user, since a line sent out
   unanswered goes without an award for good; a line with no valid offer opens on no award. The dialog stands on the
-  comparison it read at its opening and sends that one's version. A comparison read again under it keeps the choices
-  and the words, says on the line that an offer moved, and lets go only a choice that can no longer be awarded. An
-  award whose answer was lost reads the RFQ again. A refusal of the award or of a file's replacement can come without
-  the RFQ's version having moved, a policy saved or a file blocked meanwhile, so both read the record again after one.
+  comparison it read at its opening and sends that one's version. A comparison read again under it keeps the choices and
+  the words, says on the line that an offer moved, and lets go only a choice that can no longer be awarded. An award
+  whose answer was lost, or was the server's own error, reads the RFQ again (the second: P3.W2's recheck, 2026-12-23). A
+  refusal of the award or of a file's replacement can come without the RFQ's version having moved, a policy saved or a
+  file blocked meanwhile, so both read the record again after one.
   *Added in review* (2026-12-23). A line whose one valid offer is gone goes without an award and says so, for nothing is
   left there to choose. The reason for a shortfall is asked by a refusal only over the choices and the figures it was
   made on; after that the figures alone ask, so none is typed that is not true. A refusal answered by what was read
@@ -1452,7 +1454,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | — | three topics mapped | P3.2, P3.4, P3.5 |
 | Web module `administration-realtime.spec.ts`, the policy's row and the title on what reaches the RFQs; there and in `api/administration-keys.spec.ts`, what the policy's saves re-read, which P3.W3 pinned (left out of this table until 2026-12-23) | the policy's own page alone | `rfqs` too | P3.W2 |
 | the same, the hooks that write (left out of this table until 2026-12-23) | 5, each with `RFQ_SUBTREES`; the record waits for the response time | 13, three with callbacks of their own; it waits for a scan first | P3.W2 |
-| Web module `lib/rfq-view.spec.ts` and `pages/rfq-detail-screen.spec.tsx`, the acts drawn, the retry of a failed read and the drawings of the record (left out of this table until 2026-12-23) | `recordQuotation`, `award` and `signedCopy` draw nothing; the retry reads the record | `signedCopy` alone draws none in the header; the retry reads what failed, of three | P3.W2 |
+| Web module `lib/rfq-view.spec.ts` and `pages/rfq-detail-screen.spec.tsx`, the acts drawn, the panel of a first read that failed, the retry of a failed read and the drawings of the record (left out of this table until 2026-12-23) | `recordQuotation`, `award` and `signedCopy` draw nothing; the panel is the shared `ErrorState`; the retry reads the record | `signedCopy` alone draws none in the header; the panel is the module's `RecordErrorState` (§11); the retry reads what failed, of three | P3.W2 |
 | Web module `lib/refusals.spec.ts`, `api/administration-keys.spec.ts` and `administration-i18n.spec.ts`, their closed lists (left out of this table until 2026-12-23) | the RFQ's family; two keys under an RFQ; 8 toast titles | and the quotation's, the award's and the files'; four; 16 | P3.W2 |
 | Web module `pages/purchase-request-detail-screen.spec.tsx` and `pages/supplier-detail-screen.spec.tsx`, the viewer's source (left out of this table until 2026-12-23) | each file's own | `ModuleFileViewer.tsx` and what each hands it | P3.W2 |
 | Web module `administration-routes.spec.ts:74-131, :228-239, :306-327` | 11 paths; editors for the PR alone | 15, then 16 with P3.W3, which came before P3.W2, then 18 ("15, 17, then 18" until 2026-12-23); editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |

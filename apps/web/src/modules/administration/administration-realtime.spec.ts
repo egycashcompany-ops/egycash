@@ -172,9 +172,9 @@ describe('the RFQ’s realtime row', () => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
       return RFQ_QUERIES.slice(at, RFQ_QUERIES.indexOf(');\n', at));
     };
-    // Which refusals re-read them too: a create's say the queue moved, or that its answer was lost
-    // (`createRfqCallbacks`, run in administration-keys.spec.ts); an act's say the RFQ did; and an
-    // edit's stale one is the default.
+    // Which failures re-read them too: a create's say the queue moved, or that it may have been
+    // stored (`createRfqCallbacks`, run in administration-keys.spec.ts); an act's say the RFQ did;
+    // and an edit's stale one is the default.
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );

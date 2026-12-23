@@ -252,6 +252,16 @@ export const AUDIT_ACTIONS = [
   'batchManualEntryAdded',
   'batchManualEntryRemoved',
   'batchManualEntryCardViewed',
+  // A print of record of one of Administrative Affairs' papers (OD-59 A;
+  // docs/12-planning/administration-module-phase-4.md §8.3, §10.2): the purchase order first, then
+  // the receipts and issues of the later phases. Its own verb, never `export`: the audit's
+  // `exportSpike` signal counts `export` rows, and a day of printing orders is no leak. The row
+  // names the paper and the copy's number, so «who printed the third copy, and when» is answered by
+  // filtering on the act; a preview writes none. Not in `REALTIME_BROADCAST_ACTIONS`: the
+  // document's own branch signal refreshes its screens.
+  //
+  // Same deployment rule as `approvalDecision`: it ships ahead of its first writer (RK-29).
+  'administrationPrint',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;

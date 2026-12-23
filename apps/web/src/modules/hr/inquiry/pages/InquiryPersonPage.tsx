@@ -1,6 +1,6 @@
 // One person's whole story: where they stand now and why, the road they walked in each chapter of
-// it, and their details — with links to the files the records live in. Read only, but for the notes at
-// its end.
+// it, and their details — with links to the files the records live in. Read only, but for the notes
+// beside the road.
 import { Link, useParams } from 'react-router-dom';
 import { InquiryGroupSchema, type InquiryGroup, type InquiryPersonDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -20,7 +20,7 @@ import { GroupTag } from '../components/GroupTag';
 import { journeyOf } from '../components/journey';
 import { JourneyRing } from '../components/JourneyRing';
 import { InquiryFloor } from '../components/look';
-import { NotesButton } from '../components/NotesButton';
+import { NotesPanel } from '../components/NotesPanel';
 import { PastStory } from '../components/PastStory';
 import { chaptersOf, nameOf, newestOf } from '../components/person';
 import { useStandingWords } from '../components/standing-words';
@@ -112,33 +112,39 @@ const Person = ({
   return (
     <InquiryFloor title={name} back="/inquiry" cards="path">
       <Hero person={person} />
-      {person.employees.map((e) => (
-        <EmployeeStory key={e.id} employee={e} />
-      ))}
-      {person.applications.map((a, index) => (
-        <ApplicationStory
-          key={a.applicant.id}
-          application={a}
-          reasonSaid={index === 0 && employee === undefined}
-        />
-      ))}
-      {person.past.map((record) => (
-        <PastStory key={record.id} record={record} />
-      ))}
-      {person.unconfirmedPast > 0 && latest !== undefined && (
-        <section className="iq-panel iq-body flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-semibold">{t('inquiry.unconfirmed')}</p>
-          <Link to={`/applicants/${latest.applicant.id}`} className="iq-link">
-            {t('inquiry.review')}
-          </Link>
-        </section>
-      )}
+      <div className="iq-story">
+        <div className="iq-beside">
+          <div className="iq-chapters">
+            {person.employees.map((e) => (
+              <EmployeeStory key={e.id} employee={e} />
+            ))}
+            {person.applications.map((a, index) => (
+              <ApplicationStory
+                key={a.applicant.id}
+                application={a}
+                reasonSaid={index === 0 && employee === undefined}
+              />
+            ))}
+            {person.past.map((record) => (
+              <PastStory key={record.id} record={record} />
+            ))}
+            {person.unconfirmedPast > 0 && latest !== undefined && (
+              <section className="iq-panel iq-body flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-semibold">{t('inquiry.unconfirmed')}</p>
+                <Link to={`/applicants/${latest.applicant.id}`} className="iq-link">
+                  {t('inquiry.review')}
+                </Link>
+              </section>
+            )}
+          </div>
+          <NotesPanel group={group} id={id} notes={person.notes} />
+        </div>
+      </div>
       {employee !== undefined ? (
         <PersonalView personal={employee.personal} />
       ) : (
         latest !== undefined && <ApplicantFacts applicant={latest.applicant} />
       )}
-      <NotesButton group={group} id={id} name={name} notes={person.notes} />
     </InquiryFloor>
   );
 };

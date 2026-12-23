@@ -155,6 +155,21 @@ const CSS = `
 .iq-body{padding:18px 20px}
 .iq-body+.iq-body{border-top:1px solid var(--ln)}
 
+/* What they went through, and the notes beside it: a quarter to a third of the room, never wider than
+   a note reads well. Measured on the room itself, which the menu open or closed changes. */
+.iq-story{container-type:inline-size;min-width:0}
+.iq-beside,.iq-chapters{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.iq-chapters{container:iq-chapters/inline-size}
+.iq-notes{display:flex;flex-direction:column}
+.iq-count{min-width:24px;padding:0 7px;border-radius:6px;background:var(--tint2);color:var(--br-ink);font-size:13px;font-weight:600;line-height:24px;text-align:center;font-variant-numeric:tabular-nums}
+.iq-said{padding-inline:20px;border-top:1px solid var(--ln)}
+@container (min-width:980px){
+  .iq-beside{grid-template-columns:minmax(0,1fr) clamp(320px,33%,460px)}
+  /* As tall as what is beside it, however many there are: the notes scroll inside. */
+  .iq-notes{position:sticky;top:16px;contain:size;min-height:320px;max-height:calc(100dvh - 7rem)}
+  .iq-said{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+}
+
 /* The road: one stop per phase, joined by the line they walked. */
 /* Always one row: the stops draw closer together, and past that the row scrolls. */
 .iq-road{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(94px,240px);padding:20px;overflow-x:auto;scrollbar-width:thin}
@@ -172,13 +187,20 @@ const CSS = `
 .iq-stop .why{color:var(--ink);font-weight:500;white-space:pre-line}
 @media (min-width:641px){
   .iq[data-layout=lines] .iq-road{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);padding:12px 20px}
-  .iq[data-layout=lines]{--stop:40px minmax(140px,1.1fr) minmax(110px,.8fr) minmax(110px,.9fr) 100px minmax(0,1.6fr)}
+  .iq-way{--stop:40px minmax(140px,1.1fr) minmax(110px,.8fr) minmax(110px,.9fr) 100px}
+  .iq-way[data-why=true]{--stop:40px minmax(140px,1.1fr) minmax(110px,.8fr) minmax(110px,.9fr) 100px minmax(0,1.6fr)}
   .iq[data-layout=lines] .iq-stops{display:grid;grid-template-columns:var(--stop);gap:0 16px;margin-top:14px;padding:10px 20px;border-bottom:1px solid var(--ln)}
   .iq[data-layout=lines] .iq-stop{display:grid;grid-template-columns:var(--stop);align-items:center;gap:0 16px;padding:9px 0}
   .iq[data-layout=lines] .iq-stop:not(:last-child)::before{top:49px;bottom:-9px;height:auto;width:3px;inset-inline:18.5px auto}
   .iq[data-layout=lines] .iq-stop h3{margin:0;font-size:15px}
   .iq[data-layout=lines] .iq-stop p:empty{display:block}
   .iq[data-layout=lines] .iq-stop p{font-size:15px}
+}
+/* No room for a column of reasons: each is read under its own stop. */
+@container iq-chapters (max-width:1000px){
+  .iq .iq-way{--stop:40px minmax(140px,1.1fr) minmax(110px,.8fr) minmax(110px,.9fr) 100px}
+  .iq-why-col{display:none}
+  .iq[data-layout=lines] .iq-stop .why{grid-column:2/-1}
 }
 @media (max-width:640px){
   .iq-search input{font-size:14px}

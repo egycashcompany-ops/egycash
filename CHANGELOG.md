@@ -95,6 +95,24 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Attendance is a check-in and a check-out, with no working times in force** (the owner, 2026-12-23:
+  «مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط»;
+  [attendance-module-design.md §19](docs/12-planning/attendance-module-design.md)).
+  - One new setting, «احتساب الحضور وفق مواعيد العمل» (`hr.attendance.workingTimesEnabled`), **off by
+    default**. Off, shifts, the departments' hours and the default 09:00–17:00 measure nobody: no
+    lateness, early leave, shortfall or new overtime. They stay stored, and apply again when it is
+    switched on.
+  - «مواعيد العمل · 09:00–17:00» left the home page's punch card. The attendance screens show no late
+    or overtime counters, columns or marks, except on a day that still carries one, and the correction
+    and decision dialogs no longer propose nine to five. «الورديات», «إسناد الورديات» and «ساعات العمل»
+    say that they are not in force.
+  - A working day with no scan reads «لم يحضر بعد», and «لا يوجد تسجيل» from midnight, never «لا يوجد
+    جدول». It reaches the status officers' list from midnight, not at the end of the shift.
+  - A check-out after midnight closes the evening's check-in, on the phone and at a reader that sends
+    the direction, with no shift assigned.
+  - **Payroll:** late, early-leave and new overtime minutes are 0 for every day not frozen yet, the
+    days already worked this month included. Overtime already approved is kept, and a frozen month does
+    not move.
 - **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
   linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,

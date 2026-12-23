@@ -25,6 +25,11 @@
 >
 > HR order: Attendance → Payroll → Training → Performance → Medical → Termination.
 
+> **Working times are off (v1.7, owner ruling of 2026-12-23).** For now a day is a check-in and a
+> check-out: shifts, department hours and the default pattern are kept and measure nobody. §19 says
+> what that changes. Read every «expected», «late» and «shift» below as describing the module with
+> `hr.attendance.workingTimesEnabled` switched **on**.
+
 Attendance answers one question per employee per day: **were they where they were meant to be, for
 as long as they were meant to be?** Everything else here — devices, shifts, grace periods, overtime,
 corrections — exists to make that answer defensible enough to pay someone from.
@@ -402,7 +407,8 @@ Names follow the existing convention and are auto-catalogued.
 - **Settings** (4, keyed `hr.attendance.*` per the platform convention — D-PR-01):
   `hr.attendance.autoComputeHour` · `hr.attendance.absenceNotify` ·
   `hr.attendance.selfPunchEnabled` (D1, default `false`) ·
-  `hr.attendance.overtimeRequiresApproval` (D5, default `true`).
+  `hr.attendance.overtimeRequiresApproval` (D5, default `true`). Later work added more; the one
+  over them all is `hr.attendance.workingTimesEnabled` (D14, default `false`, §19).
 - **Scheduler** (3, all idempotent via the unique day key, keyed like the existing HR tasks):
   `hr.attendance.computeDaily` (nightly compute for the previous day) ·
   `hr.attendance.missingCheckoutSweep` · `hr.attendance.absenceNotifySweep`.
@@ -813,6 +819,38 @@ on their screen's read key; a refused attempt is not audited — it is itself th
 
 ---
 
+## 19. D14 — working times are off. **SETTLED (owner ruling, 2026-12-23).**
+
+> «مهم جداً دلوقتى مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط ..
+> مش عايزها مرتبطه بالدوريات والشيفتات», and «هنشيل جمله مواعيد العمل من 9 لـ 5 دى».
+
+**One switch, `hr.attendance.workingTimesEnabled`: boolean, organization scope, default `false`.** It
+stands over all three sources of an expectation (a shift assignment, the department's hours, the
+default pattern): off, `expectationsForDate` answers null for everybody. What is stored stays, so
+switching it on brings all three back as they were left. A screen reads it at
+`GET /hr/attendance/working-times`, open to any signed-in person.
+
+| While it is off | |
+|---|---|
+| **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
+| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
+| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. |
+| **The phone card** | No hours line. Its work date comes from the same pairing, and a night's check-out stays on the card for 30 minutes before the new day replaces it. |
+| **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
+| **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+
+**Rows derived while it was on, and not frozen, are read without their hours at once**
+(`day-record.service.ts`): the sheet and the employee's month do not wait for a recompute. A frozen
+row is shown as it was paid.
+
+**The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
+overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
+while the switch is on, or where a day still carries such a figure. The correction and decision
+dialogs open with no times, where they proposed 09:00–17:00. «الورديات», «إسناد الورديات» and «ساعات
+العمل» stay editable and say that what is set there is not in force.
+
+---
+
 ## Review trail
 
 v1.0 — initial draft for owner review. §0 carried eleven open decisions.
@@ -955,3 +993,6 @@ phone. Today the card keeps offering «تسجيل الانصراف» over any sc
 lunch break reaches ECMS as one), so a phone check-out pressed after a reader's exit — the car
 park at 17:20 after the reader's 17:00 — is the first check-out and becomes the departure, where
 «لو بصم على الموبايل وبصم على البصمة احسب الاولى» would keep the 17:00.
+
+v1.7 (2026-12-23) — **D14: working times are off (§19).** The owner's ruling, one switch over the
+shifts, the departments' hours and the default pattern, off by default. Nothing stored is removed.

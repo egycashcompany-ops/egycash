@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
+  فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
+  250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
+  vault they name is one of today's, the cells and numbers already taken in it, what each key names,
+  and every field, under any name, that still holds one of their ids. Ids and counts only; nothing is
+  changed, and the choice between linking and archiving them is the owner's
+  ([design](docs/12-planning/gold-module-port.md)).
 - **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
   الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
   from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its

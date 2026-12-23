@@ -11,6 +11,12 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
 - **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
   فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
   250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
@@ -20,8 +26,11 @@ its entry here in the same PR.
   ([design](docs/12-planning/gold-module-port.md)).
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
-  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
-    each with who wrote it and when.
+  - On a person's page, «ملاحظات» is always open beside the phases: a box to write one and the ones there
+    are, each with who wrote it and when. The phases have two thirds of the room and the notes one, up to
+    a quarter on a wide screen; on a phone the notes come under the phases (the owner, 2026-12-23: «نطلع
+    الملاحظات جنبه يبقي تلتين وتلت مثلاً ! أو 3/4 و ربع»). «السبب» has a column in the phases only when a reason
+    was written.
   - On the list, a person with notes has a mark with how many, and the newest three show while the
     mouse rests on them. On a phone, a tap on the mark shows them.
   - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the

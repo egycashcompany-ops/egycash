@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { INQUIRY_NOTE_MAX, type InquiryGroup, type InquiryNoteDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
+import { formatNumber } from '../../../../shared/lib/format';
 import { Button } from '../../../../shared/ui/Button';
-import { Dialog } from '../../../../shared/ui/Dialog';
 import { Textarea } from '../../../../shared/ui/form';
 import { useAddNote, useEditNote, useRemoveNote } from '../api/inquiry-queries';
 import { NoteText } from './NoteText';
@@ -34,7 +35,7 @@ const NoteForm = ({
       }}
     >
       <Textarea
-        rows={3}
+        rows={2}
         value={text}
         maxLength={INQUIRY_NOTE_MAX}
         // By what is typed; an empty box stays the page's way round, and its hint with it.
@@ -122,52 +123,49 @@ const Note = ({ note }: { note: InquiryNoteDto }): JSX.Element => {
   );
 };
 
-export const NotesDialog = ({
-  open,
-  onClose,
+/** «ملاحظات», beside the phases: always open, so nobody has to press anything to read them. */
+export const NotesPanel = ({
   group,
   id,
-  name,
   notes,
 }: {
-  open: boolean;
-  onClose: () => void;
   /** The record whose page is open: a new note is filed on it. */
   group: InquiryGroup;
   id: string;
-  name: string;
   notes: readonly InquiryNoteDto[];
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((s) => s.locale.locale);
   const add = useAddNote(group, id);
   /** Counts the notes saved, so the box under the last one starts empty. */
   const [saved, setSaved] = useState(0);
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={t('inquiry.notes')}
-      description={name}
-      // A click outside would throw away what is typed.
-      dismissOnOutsideClick={false}
-    >
-      <NoteForm
-        key={saved}
-        save={t('inquiry.notes.save')}
-        saving={add.isPending}
-        onSave={(text) => add.mutate(text, { onSuccess: () => setSaved((n) => n + 1) })}
-      />
+    <aside className="iq-panel iq-notes" aria-labelledby="iq-notes">
+      <header className="iq-head">
+        <h2 id="iq-notes" className="iq-h2">
+          {t('inquiry.notes')}
+        </h2>
+        {notes.length > 0 && <span className="iq-count">{formatNumber(notes.length, locale)}</span>}
+      </header>
+      <div className="px-5 pb-4 pt-3">
+        <NoteForm
+          key={saved}
+          save={t('inquiry.notes.save')}
+          saving={add.isPending}
+          onSave={(text) => add.mutate(text, { onSuccess: () => setSaved((n) => n + 1) })}
+        />
+      </div>
       {notes.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <p className="iq-said py-6 text-center text-sm text-slate-500 dark:text-slate-400">
           {t('inquiry.notes.none')}
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+        <ul className="iq-said divide-y divide-slate-100 dark:divide-slate-800">
           {notes.map((note) => (
             <Note key={note.id} note={note} />
           ))}
         </ul>
       )}
-    </Dialog>
+    </aside>
   );
 };

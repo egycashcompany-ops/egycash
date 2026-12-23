@@ -12,9 +12,9 @@
 // (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5); the RFQ's keys the
 // officer's and the manager's, its view the Affairs manager's and the auditor's (P3.2; P3 plan
 // §9.3), and the procurement policy's the master-data administrator's (P3.5); the RFQ's award the
-// procurement manager's (P3.6). The titles are the design's candidates: OD-67's fallback, A (B, the
-// owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role, so
-// a title changed later is renamed by hand.
+// procurement manager's (P3.6), and its comparison's export the auditor's (P3.7). The titles are the
+// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole`
+// writes a title only when it creates the role, so a title changed later is renamed by hand.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -121,13 +121,14 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
   {
     key: 'administration-auditor',
     name: { en: 'Internal auditor', ar: 'المراجع الداخلي' },
-    // Every view key, as each ships; nothing that writes.
+    // Every view key, and every export key (OD-60 A), as each ships; nothing that writes.
     permissionKeys: [
       'administrationItem.view',
       'administrationWarehouse.view',
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
       'administrationRfq.view',
+      'administrationRfq.export',
     ],
   },
 ];

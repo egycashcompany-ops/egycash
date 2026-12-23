@@ -564,6 +564,14 @@ describe('the scan states a list shows', () => {
     expect(mocks.statesOf).toHaveBeenCalledTimes(1);
     expect(mocks.statesOf).toHaveBeenCalledWith([FILE, NEWER, NEWEST]);
   });
+
+  it('a comparison is given each file’s whole state: an archived one keeps what its scan found', async () => {
+    const infected = state({ status: 'archived', scanStatus: 'blocked' });
+    answers({ [FILE]: infected });
+    const listed = [FILE, NEWER].map((fileId) => quotation('received', fileId));
+    expect([...(await files.states(listed))]).toEqual([[FILE, infected]]);
+    expect(mocks.statesOf).toHaveBeenCalledWith([FILE, NEWER]);
+  });
 });
 
 describe('the signed copy of the award sheet (P3 plan §4.2; design §11.4)', () => {

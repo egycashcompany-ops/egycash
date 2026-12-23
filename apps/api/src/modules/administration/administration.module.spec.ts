@@ -72,6 +72,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.award',
       'administrationRfq.create',
       'administrationRfq.edit',
+      'administrationRfq.export',
       'administrationRfq.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
@@ -249,6 +250,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.award': {
         en: 'Award requests for quotation',
         ar: 'ترسية طلبات عروض الأسعار',
+      },
+      'administrationRfq.export': {
+        en: 'Export Requests for quotation',
+        ar: 'تصدير طلبات عروض الأسعار',
       },
     });
   });
@@ -484,9 +489,15 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
         expect.arrayContaining(viewKeys),
       );
     }
-    expect(bundle('administration-auditor')?.permissionKeys.every((k) => k.endsWith('.view'))).toBe(
-      true,
+  });
+
+  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7)', () => {
+    const auditor = bundle('administration-auditor')?.permissionKeys ?? [];
+    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual(['administrationRfq.export']);
+    const exporters = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+      b.permissionKeys.some((k) => k.endsWith('.export')),
     );
+    expect(exporters.map((b) => b.key)).toEqual(['administration-auditor']);
   });
 
   it('the Administrative Affairs manager holds every approve key that has shipped (§6.5)', () => {
@@ -763,7 +774,7 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P3.2’s five, P3.3’s three, P3.4’s seven and P3.6’s five, each under its one key and its schema, and deletes no RFQ and no quotation', () => {
+  it('serves P3.2’s five, P3.3’s three, P3.4’s seven, P3.6’s five and P3.7’s one, each under its one key and its schema, and deletes no RFQ and no quotation', () => {
     expect(
       routes.map((r) =>
         [
@@ -792,6 +803,8 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
       'POST /:id/quotations/:quotationId/file administrationRfq.edit ReplaceAdministrationQuotationFileSchema',
       'POST /:id/quotations/:quotationId/withdraw administrationRfq.edit WithdrawAdministrationQuotationSchema',
       'GET /:id/comparison administrationRfq.view ',
+      // The comparison's file has a key of its own (OD-60 A).
+      'GET /:id/comparison/export administrationRfq.export ',
       'POST /:id/award administrationRfq.award AwardAdministrationRfqSchema',
       'GET /:id/award-signed-copy administrationRfq.view ',
       'POST /:id/award-signed-copy administrationRfq.award AdministrationRfqSignedCopyVersionSchema',

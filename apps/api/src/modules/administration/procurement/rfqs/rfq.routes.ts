@@ -2,9 +2,10 @@
 // and prints its papers, a POST that writes nothing; `.create` drafts one, on the caller's own
 // branch, and issues it; `.edit` changes a draft, closes the bidding and cancels. Its suppliers'
 // quotations are nested under it (P3.4) and have no key of their own: `.view` reads them, prices and
-// files included, and `.edit` records, corrects and withdraws them. `.view` compares them too, and
-// `.award` (P3.6) chooses among them and files the signed award sheet. No RFQ is deleted, it ends in
-// a terminal status, and no quotation, it is withdrawn: the one DELETE removes the signed copy's link.
+// files included, and `.edit` records, corrects and withdraws them. `.view` compares them too,
+// `.export` (P3.7) takes the comparison away as a file, and `.award` (P3.6) chooses among them and
+// files the signed award sheet. No RFQ is deleted, it ends in a terminal status, and no quotation, it
+// is withdrawn: the one DELETE removes the signed copy's link.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -36,6 +37,7 @@ import {
   closeAdministrationRfqBidding,
   compareAdministrationRfq,
   createAdministrationRfq,
+  exportAdministrationRfqComparison,
   fileAdministrationRfqSignedCopy,
   getAdministrationQuotationFile,
   getAdministrationRfq,
@@ -172,6 +174,13 @@ export const buildAdministrationRfqsRouter = (): Router => {
     authorize('administrationRfq.view'),
     validate({ params: IdParamSchema }),
     asyncHandler(compareAdministrationRfq),
+  );
+  router.get(
+    '/:id/comparison/export',
+    authenticate,
+    authorize('administrationRfq.export'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(exportAdministrationRfqComparison),
   );
   router.post(
     '/:id/award',

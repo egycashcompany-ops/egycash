@@ -30,6 +30,7 @@ import {
 // `import type`: the mappers read this model's document, so a runtime import here would load the
 // purchase requests' whole feature under everything that maps a document.
 import type { AdministrationPurchaseRequestBranchSnap } from '../purchase-requests/index';
+import type { RfqInvalidity } from './rfq-comparison';
 
 /** Where part of a line's quantity came from: one line of one purchase request. */
 export interface AdministrationRfqSourceSub {
@@ -75,6 +76,13 @@ export interface AdministrationRfqAwardSub {
   justification: string | null;
 }
 
+/** A live quotation the award did not count, and why, as it was judged then (P3 plan §7.6). */
+export interface AdministrationRfqInvalidQuotationSub {
+  quotationId: Types.ObjectId;
+  /** Never empty, in `INVALIDITIES`' order. */
+  reasons: RfqInvalidity[];
+}
+
 /** Who signs the paper, as the settings named them at the issue (P3 plan §8.3). */
 export interface AdministrationRfqSignatorySub {
   role: AdministrationSignatoryRole;
@@ -115,6 +123,11 @@ export interface AdministrationRfqDoc extends BaseDocFields {
   currency: string | null;
   requiredQuotations: number | null;
   validQuotationIds: Types.ObjectId[];
+  /**
+   * The live quotations that did not count. Absent on an RFQ stored before P3.7, whose comparison
+   * then names no file or supplier as the reason (P3 plan §7.6).
+   */
+  invalidQuotations?: AdministrationRfqInvalidQuotationSub[];
   shortfallReason: string | null;
   signatories: AdministrationRfqSignatorySub[];
   awardSignedCopy: AdministrationRfqFileLinkSub | null;
@@ -179,6 +192,14 @@ const awardSchema = new Schema<AdministrationRfqAwardSub>(
   { _id: false },
 );
 
+const invalidQuotationSchema = new Schema<AdministrationRfqInvalidQuotationSub>(
+  {
+    quotationId: { type: Schema.Types.ObjectId, required: true },
+    reasons: { type: [String], required: true },
+  },
+  { _id: false },
+);
+
 const signatorySchema = new Schema<AdministrationRfqSignatorySub>(
   {
     role: { type: String, required: true },
@@ -216,6 +237,7 @@ const rfqSchema = new Schema<AdministrationRfqDoc>(
     currency: { type: String, default: null },
     requiredQuotations: { type: Number, default: null },
     validQuotationIds: { type: [Schema.Types.ObjectId], required: true, default: [] },
+    invalidQuotations: { type: [invalidQuotationSchema], required: true, default: [] },
     shortfallReason: { type: String, default: null },
     signatories: { type: [signatorySchema], required: true, default: [] },
     awardSignedCopy: { type: fileLinkSchema, default: null },

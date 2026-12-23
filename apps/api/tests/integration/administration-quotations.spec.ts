@@ -2,7 +2,7 @@
 // database (P3 plan §12.2; P3.4): the paper's upload, the recording, its edit, its file's
 // replacement, its withdrawal, the list and the bytes; what the RFQ's cancel settles; and, once
 // bidding is closed, their comparison, the award that settles them, its sheet and the sheet's signed
-// copy (P3.6).
+// copy (P3.6), and the comparison taken away as a file (P3.7).
 //
 // What a mocked spec cannot see: a file read from Files itself, whose record, category, version,
 // state and scan decide; one live quotation per supplier and per file, held by the two unique
@@ -10,7 +10,11 @@
 // the platform's own file paths asking the RFQ's authorizer; each act on a quotation meeting an act
 // on its RFQ, whichever lands first, since both write the RFQ's one row; and an award that settles
 // every quotation with its RFQ, or none of them.
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
+import ExcelJS from 'exceljs';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import {
@@ -65,6 +69,7 @@ const VIEW = 'administrationRfq.view';
 const CREATE = 'administrationRfq.create';
 const EDIT = 'administrationRfq.edit';
 const AWARD = 'administrationRfq.award';
+const EXPORT = 'administrationRfq.export';
 const BUYER_KEYS = ['administrationPurchaseRequest.view', VIEW, CREATE, EDIT];
 const CATEGORY = 'administration-quotations';
 const SIGNED_PAPERS = 'administration-signed-papers';
@@ -87,6 +92,8 @@ interface Person {
 let officer: Person;
 /** A holder of the seeded manager bundle, organization-wide: the one who awards. */
 let manager: Person;
+/** A holder of the seeded auditor bundle, organization-wide: the one who exports. */
+let auditor: Person;
 /** Whose approved requests the RFQs cite. */
 let focal: Person;
 
@@ -347,6 +354,20 @@ const compare = async (
   who: { token: string } = officer,
 ): Promise<AdministrationRfqComparisonDto> =>
   answered(await as(who.token).get(`/rfqs/${id}/comparison`), 200);
+const exported = (rfq: { id: string }, who: { token: string } = auditor, activeBranchId?: string) =>
+  as(who.token, activeBranchId).get(`/rfqs/${rfq.id}/comparison/export`);
+/** The trail's rows of an RFQ's exports, once `n` have landed: each does after its file has gone. */
+const exportsOf = async (rfq: { id: string }, n: number) => {
+  const rows = async () =>
+    (await trail('rfq', 'export')).filter(({ changes }) =>
+      changes.some(({ field, new: said }) => field === 'filter' && String(said).includes(rfq.id)),
+    );
+  await vi.waitFor(async () => expect(await rows()).toHaveLength(n), {
+    timeout: 10_000,
+    interval: 20,
+  });
+  return rows();
+};
 /** A line of an RFQ — the reams first, the cartridges second — and the quotation it goes to. */
 const choice = (
   rfq: AdministrationRfqDetailDto,
@@ -488,6 +509,7 @@ beforeAll(async () => {
   };
   officer = await bundled('officer', 'administration-procurement-officer');
   manager = await bundled('head-buyer', 'administration-procurement-manager');
+  auditor = await bundled('auditor', 'administration-auditor');
   for (const name of [AdministrationEvents.RfqIssued, AdministrationEvents.RfqAwarded]) {
     subscribe(name, 'p3.6-integration', (envelope) => {
       heard.push(envelope);
@@ -1990,9 +2012,9 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
       manager.id,
       manager.id,
     ]);
-    expect((await storedRfq(rfq.id))?.validQuotationIds.map(String)).toEqual(
-      all.map((one) => one.id),
-    );
+    const kept = await storedRfq(rfq.id);
+    expect(kept?.validQuotationIds.map(String)).toEqual(all.map((one) => one.id));
+    expect(kept?.invalidQuotations).toEqual([]);
 
     expect((await trail('rfq', rfq.id)).at(-1)).toMatchObject({
       action: 'statusChange',
@@ -2299,52 +2321,115 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
   });
 
   it('once awarded reads as it was judged, whatever the policy, a file, a supplier or the day says since', async () => {
-    const [mine, other] = [await supplier(), await supplier()];
-    const rfq = await issued([mine.id, other.id]);
+    const [mine, other, infected, late] = [
+      await supplier(),
+      await supplier(),
+      await supplier(),
+      await supplier(),
+    ];
+    const rfq = await issued([mine.id, other.id, infected.id, late.id]);
     const cheap = await quoted(rfq, 0, [100, 900], { supplierId: mine.id });
     await quoted(rfq, 0, [110, 850], { supplierId: other.id });
+    const third = await quoted(rfq, 0, [90, null], { supplierId: infected.id });
+    const fourth = await quoted(rfq, 0, [80, null], { supplierId: late.id });
+    const retire = async (one: AdministrationSupplierDetailDto, isActive: boolean) => {
+      const { version } = answered<AdministrationSupplierDetailDto>(
+        await as(world.adminToken).get(`/suppliers/${one.id}`),
+        200,
+      );
+      answered(
+        await as(world.adminToken).patch(`/suppliers/${one.id}`, { version, isActive }),
+        200,
+      );
+    };
+    // The third found infected, then archived, and its supplier retired beside it; the fourth past
+    // its day.
+    await setFile(third.quotationFile.fileId, { scanStatus: 'blocked', status: 'archived' });
+    await retire(infected, false);
+    await plantQuotation(fourth.id, { validUntil: yesterday() });
     await closed(rfq);
-    const after = await awarded(rfq, [choice(rfq, 0, cheap)]);
-    const before = await compare(rfq);
-    expect(before.lines[0]?.offers.map((one) => [one.lowest, one.awarded])).toEqual([
-      [true, true],
-      [false, false],
+    const after = await awarded(rfq, [choice(rfq, 0, cheap, 'الأرخص ملفه مصاب')]);
+    expect((await storedRfq(rfq.id))?.invalidQuotations).toEqual([
+      {
+        quotationId: new Types.ObjectId(third.id),
+        reasons: ['fileUnavailable', 'fileBlocked', 'supplierInactive'],
+      },
+      { quotationId: new Types.ObjectId(fourth.id), reasons: ['expired'] },
     ]);
+    const sheet = async () =>
+      answered<AdministrationRfqAwardSheetPaperDto>(
+        await as(officer.token).post(`/rfqs/${rfq.id}/print`, { kind: 'awardSheet' }),
+        200,
+      );
+    const [before, printed] = [await compare(rfq), await sheet()];
+    const said = ({ lines }: AdministrationRfqComparisonDto) =>
+      lines[0]?.offers.map((one) => [
+        one.expired,
+        one.fileUnavailable,
+        one.fileBlocked,
+        one.supplierInactive,
+        one.lowest,
+        one.awarded,
+      ]);
+    expect(said(before)).toEqual([
+      [false, false, false, false, false, true],
+      [false, false, false, false, false, false],
+      [false, true, true, true, true, false],
+      [true, false, false, false, false, false],
+    ]);
+    expect(before.quotations.map((one) => one.valid)).toEqual([true, true, false, false]);
 
+    // Since: the chosen file found infected and the other's supplier retired; the third's file made
+    // good and its supplier taken back; and the minimum raised.
     await setBands([null, 9]);
     await setFile(cheap.quotationFile.fileId, { scanStatus: 'blocked' });
-    answered(
-      await as(world.adminToken).patch(`/suppliers/${other.id}`, {
-        version: other.version,
-        isActive: false,
-      }),
-      200,
-    );
-    // Awarded on the offers' last day, long ago.
+    await retire(other, false);
+    await setFile(third.quotationFile.fileId, { scanStatus: 'clean', status: 'active' });
+    await retire(infected, true);
+    // Awarded on the first two offers' last day, long ago.
     const day = new Date('2020-01-31T00:00:00.000Z');
     await plantRfq(rfq.id, { awardedAt: new Date('2020-01-31T21:30:00.000Z') });
     await AdministrationQuotationModel.collection.updateMany(
-      { rfqId: new Types.ObjectId(rfq.id) },
+      { rfqId: new Types.ObjectId(rfq.id), _id: { $ne: new Types.ObjectId(fourth.id) } },
       { $set: { validUntil: day } },
     );
+    await plantQuotation(fourth.id, { validUntil: new Date('2020-01-30T00:00:00.000Z') });
     try {
-      const now = await compare(rfq);
       const asItWas = {
         ...before,
-        lines: before.lines.map((line) => ({
-          ...line,
-          offers: line.offers.map((one) => ({
-            ...one,
-            // Today's, as information.
-            fileBlocked: one.quotationId === cheap.id,
-            supplierInactive: one.quotationId !== cheap.id,
-          })),
+        quotations: before.quotations.map((one) => ({
+          ...one,
+          validUntil: one.quotationId === fourth.id ? '2020-01-30' : '2020-01-31',
         })),
-        quotations: before.quotations.map((one) => ({ ...one, validUntil: '2020-01-31' })),
       };
-      expect(now).toEqual(asItWas);
+      expect(await compare(rfq)).toEqual(asItWas);
+      // The sheet printed again is the sheet that was signed.
+      expect(await sheet()).toEqual({
+        ...printed,
+        awardedAt: '2020-01-31T21:30:00.000Z',
+        comparison: asItWas,
+      });
       const read = await readRfq(rfq.id);
       expect([read.awards, read.awardFigures]).toEqual([after.awards, after.awardFigures]);
+
+      // Awarded before the reasons were stored (P3.7): the row has no such field, and needs none. The
+      // valid ones still read as they were, and the day still tells which of the others had expired.
+      // A supplier retired since the award is not why the third did not count, and is not said to be.
+      await retire(infected, false);
+      await AdministrationRfqModel.collection.updateOne(
+        { _id: new Types.ObjectId(rfq.id) },
+        { $unset: { invalidQuotations: '' } },
+      );
+      const old = await compare(rfq);
+      expect(old.quotations.map((one) => one.valid)).toEqual([true, true, false, false]);
+      expect(said(old)).toEqual([
+        [false, false, false, false, false, true],
+        [false, false, false, false, false, false],
+        [false, false, false, false, true, false],
+        [true, false, false, false, false, false],
+      ]);
+      expect((await readRfq(rfq.id)).awardFigures).toEqual(after.awardFigures);
+      expect((await exported(rfq)).status).toBe(200);
     } finally {
       await setBands([null, 2]);
     }
@@ -2399,6 +2484,367 @@ describe('the award sheet (P3 plan §8.2)', () => {
       awardedAt: null,
       awards: [],
       comparison: { quotationBands: null, awardFigures: null },
+    });
+  });
+});
+
+describe('the comparison taken away as a file (P3 plan §8.4)', () => {
+  /** What Excel would hold: the headers, then a row per offer, each cell the text it was sent as. */
+  const sheetOf = async (res: Answer): Promise<Record<string, string>[]> => {
+    expect(res.status, res.text).toBe(200);
+    const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]), {
+      map: (cell: string) => cell,
+    });
+    const [headers = [], ...rows] = sheet
+      .getSheetValues()
+      .slice(1)
+      .map((row) => (row as string[]).slice(1));
+    return rows.map((row) => Object.fromEntries(headers.map((name, at) => [name, row[at] ?? ''])));
+  };
+  /** The same file, each cell read as a spreadsheet does: a number is a number, a date a date. */
+  const valuesOf = async (res: Answer, column: string): Promise<unknown[]> => {
+    const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]));
+    const [headers = [], ...rows] = sheet
+      .getSheetValues()
+      .slice(1)
+      .map((row) => (row as unknown[]).slice(1));
+    return rows.map((row) => row[headers.indexOf(column)]);
+  };
+
+  it('holds what the comparison answers, a row per offer, in the reader’s language, and says who took it', async () => {
+    const typed = '=HYPERLINK("https://example.com","عرض")';
+    const named = await supplier({ name: { ar: typed, en: typed } });
+    const rfq = await issued([...suppliers.map((one) => one.id), named.id]);
+    await quoted(rfq, 0, [100, 900], {
+      adjustment: -50.25,
+      notes: '-50.25, خصم "تقريب"',
+      total: 4549.75,
+    });
+    await quoted(rfq, 0, [90.5, null], { supplierId: named.id, notes: '+2 أيام\nبعد الإجازة' });
+    await closed(rfq);
+    const stored = [await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)];
+
+    const res = await exported(rfq);
+    expect(res.headers).toMatchObject({
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="rfq-comparison-${rfq.number ?? ''}.csv"`,
+      'cache-control': 'private, no-store',
+    });
+    expect(res.text.startsWith('\uFEFF')).toBe(true);
+    const rows = await sheetOf(res);
+    const comparison = await compare(rfq);
+    const yes = (flag: boolean | null | undefined) => (flag === true ? 'yes' : 'no');
+    expect(rows).toEqual(
+      comparison.lines.flatMap((line, at) =>
+        line.offers.map((one) => {
+          const by = comparison.quotations.find((q) => q.quotationId === one.quotationId);
+          const guarded = (text: string | null | undefined) =>
+            text === null || text === undefined ? '' : `'${text}`;
+          return {
+            'Line number': String(at + 1),
+            'Item code': line.itemCode,
+            Item: line.itemName.en,
+            Unit: 'Ream',
+            'Line notes': '',
+            'Supplier code': one.supplier.code,
+            Supplier: one.supplier.supplierId === named.id ? `'${typed}` : one.supplier.name.en,
+            'Requested quantity': String(line.qty),
+            'Offered quantity': String(one.offeredQty),
+            'Unit price before tax (EGP)': one.unitPrice.toFixed(2),
+            'Line total before tax (EGP)': one.lineTotal.toFixed(2),
+            'Adjustment to the whole quotation before tax (EGP)': by?.adjustment.toFixed(2),
+            'Quotation notes': guarded(by?.notes),
+            'Lead time (days)': '',
+            'Valid until': '2099-06-30',
+            Valid: yes(by?.valid),
+            Expired: yes(one.expired),
+            'File unavailable': yes(one.fileUnavailable),
+            'File blocked': yes(one.fileBlocked),
+            'Supplier retired': yes(one.supplierInactive),
+            'Partial quantity': yes(one.partial),
+            'Lowest price': yes(one.lowest),
+            Awarded: yes(one.awarded),
+          };
+        }),
+      ),
+    );
+    expect(rows.map((row) => [row['Line number'], row['Unit price before tax (EGP)']])).toEqual([
+      ['1', '100.00'],
+      ['1', '90.50'],
+      ['2', '900.00'],
+    ]);
+    // A spreadsheet adds the discount up, minus and all; the note that starts as it does is text.
+    expect(await valuesOf(res, 'Adjustment to the whole quotation before tax (EGP)')).toEqual([
+      -50.25, 0, -50.25,
+    ]);
+    expect(await valuesOf(res, 'Quotation notes')).toEqual([
+      `'-50.25, خصم "تقريب"`,
+      `'+2 أيام\nبعد الإجازة`,
+      `'-50.25, خصم "تقريب"`,
+    ]);
+
+    // One row of the trail for the download, on the module's exports and not on the RFQ, which it
+    // leaves as it was.
+    const [taken] = await exportsOf(rfq, 1);
+    expect(taken).toMatchObject({
+      entityRef: { moduleId: 'administration', entityType: 'rfq', entityId: 'export' },
+      action: 'export',
+      changes: [
+        { field: 'rowCount', old: null, new: 3 },
+        { field: 'completed', old: null, new: true },
+        {
+          field: 'filter',
+          old: null,
+          new: JSON.stringify({ rfqId: rfq.id, number: rfq.number }),
+        },
+      ],
+    });
+    expect(String(taken?.actor.userId)).toBe(auditor.id);
+    expect([await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)]).toEqual(
+      stored,
+    );
+
+    // The same file, once the reader turns their account to Arabic.
+    const speak = async (locale: 'ar' | 'en'): Promise<void> => {
+      const turned = await request(world.app)
+        .patch('/api/v1/auth/me/preferences')
+        .set('Authorization', `Bearer ${auditor.token}`)
+        .send({ locale });
+      expect(turned.status, JSON.stringify(turned.body)).toBe(200);
+    };
+    await speak('ar');
+    try {
+      const [first] = await sheetOf(await exported(rfq));
+      expect(first).toMatchObject({
+        'رقم البند': '1',
+        الصنف: 'ورق تصوير',
+        الوحدة: 'رزمة',
+        المورد: suppliers[0]?.name.ar,
+        'سعر الوحدة قبل الضريبة (بالجنيه)': '100.00',
+        'صالح حتى': '2099-06-30',
+        'عرض صالح': 'نعم',
+        'تمت الترسية': 'لا',
+      });
+    } finally {
+      await speak('en');
+    }
+  });
+
+  it('answers in every status, a draft’s named by the word, and nothing recorded is the headers alone', async () => {
+    const empty = await issued();
+    const none = await exported(empty);
+    expect(none.status).toBe(200);
+    expect(none.text.split('\n')).toEqual([expect.stringContaining('Line number'), '']);
+    expect((await exportsOf(empty, 1))[0]?.changes).toMatchObject([
+      { field: 'rowCount', new: 0 },
+      { field: 'completed', new: true },
+      {},
+    ]);
+
+    const rfq = await issued();
+    const quotation = await quoted(rfq, 0, [100, null]);
+    await quoted(rfq, 1, [120, 900]);
+    const seen: unknown[] = [];
+    const look = async (): Promise<void> => {
+      const res = await exported(rfq);
+      seen.push([
+        /filename="(.*)"/.exec(res.headers['content-disposition'] as string)?.[1],
+        ...(await sheetOf(res)).map((row) =>
+          ['Line number', 'Valid', 'Lowest price', 'Awarded'].map((name) => row[name]).join(' '),
+        ),
+      ]);
+    };
+    await plantRfq(rfq.id, { status: 'draft', number: null });
+    await look();
+    await plantRfq(rfq.id, { status: 'issued', number: rfq.number });
+    await look();
+    await closed(rfq);
+    await look();
+    await awarded(rfq, [choice(rfq, 0, quotation)], { shortfallReason: 'لم يصل غيرهما' });
+    await look();
+    await plantRfq(rfq.id, { status: 'cancelled', awards: [], cancelledAt: new Date() });
+    await look();
+    const named = `rfq-comparison-${rfq.number ?? ''}.csv`;
+    const undecided = ['1 yes yes no', '1 yes no no', '2 yes yes no'];
+    expect(seen).toEqual([
+      ['rfq-comparison-draft.csv', ...undecided],
+      [named, ...undecided],
+      [named, ...undecided],
+      [named, '1 yes yes yes', '1 yes no no', '2 yes yes no'],
+      // Nobody judged a cancelled RFQ's offers: the cell is empty, as the comparison's null.
+      [named, '1  yes no', '1  no no', '2  yes no'],
+    ]);
+  });
+
+  it('writes the largest amounts to the piaster, and shows what older rows may hold as text', async () => {
+    const rfq = await issued();
+    const quotation = await quoted(rfq, 0, [MONEY_MAX_AMOUNT / 10, null]);
+    // The contracts trim what is typed; a row planted or brought in another way may begin with these.
+    const starts = [
+      ['=1+1', "'=1+1"],
+      ['+1+1', "'+1+1"],
+      ['-1+1', "'-1+1"],
+      ['@SUM(A1)', "'@SUM(A1)"],
+      ['\t=1+1', `"'\t'=1+1"`],
+      ['\r=1+1', `"'\r'=1+1"`],
+      ['\n=1+1', `"'\n'=1+1"`],
+      // Nor does it begin a cell where the semicolon separates them.
+      ['x;=1+1', `"x;'=1+1"`],
+    ] as const;
+    for (const [typed, cell] of starts) {
+      await plantQuotation(quotation.id, {
+        notes: typed,
+        'supplier.name': { ar: typed, en: typed },
+        adjustmentMinor: -100 * MONEY_MAX_AMOUNT,
+      });
+      const res = await exported(rfq);
+      expect(res.text, JSON.stringify(typed)).toContain(`,${cell},10,10,`);
+      expect(res.text, JSON.stringify(typed)).toContain(`,-1000000000000.00,${cell},`);
+      expect(await valuesOf(res, 'Line total before tax (EGP)')).toEqual([MONEY_MAX_AMOUNT]);
+      expect(await valuesOf(res, 'Adjustment to the whole quotation before tax (EGP)')).toEqual([
+        -MONEY_MAX_AMOUNT,
+      ]);
+    }
+  });
+
+  it('HEAD answers the headers, reads no less strictly, and leaves no row in the trail', async () => {
+    const { rfq } = await evaluated([100, 900]);
+    const head = (who: { token: string }) =>
+      request(world.app)
+        .head(`/api/v1/administration/rfqs/${rfq.id}/comparison/export`)
+        .set('Authorization', `Bearer ${who.token}`);
+    const res = await head(auditor);
+    expect(res.status).toBe(200);
+    expect(res.headers).toMatchObject({
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="rfq-comparison-${rfq.number ?? ''}.csv"`,
+      'cache-control': 'private, no-store',
+    });
+    expect(res.text ?? '').toBe('');
+    expect((await head(officer)).status).toBe(403);
+    // The one row is the file's that was then taken.
+    expect((await exported(rfq)).status).toBe(200);
+    await exportsOf(rfq, 1);
+  });
+
+  it('a refusal and a read that fails are answered as such, before any of the file’s headers, and audited as no export', async () => {
+    const { rfq } = await evaluated([100, 900]);
+    const answers: [Answer, number][] = [
+      [await exported({ id: String(new Types.ObjectId()) }), 404],
+      [await exported({ id: 'not-an-id' }), 400],
+    ];
+    vi.spyOn(administrationQuotationRepository, 'ofRfq').mockRejectedValueOnce(new Error('gone'));
+    answers.push([await exported(rfq), 500]);
+    for (const [res, status] of answers) {
+      expect(res.status).toBe(status);
+      expect(res.headers['content-type']).toContain('application/json');
+      expect(res.headers['content-disposition']).toBeUndefined();
+    }
+    expect((await exported(rfq)).status).toBe(200);
+    await exportsOf(rfq, 1);
+  });
+
+  it('a client that leaves is audited all the same, as a download that did not complete', async () => {
+    const { rfq } = await evaluated([100, 900]);
+    const server = world.app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const answering = new Promise<http.ServerResponse>((resolve) => {
+        server.once('request', (_req, res: http.ServerResponse) => {
+          resolve(res);
+        });
+      });
+      // The offers are read after the client has gone.
+      const read = administrationQuotationRepository.ofRfq.bind(administrationQuotationRepository);
+      vi.spyOn(administrationQuotationRepository, 'ofRfq').mockImplementationOnce(async (id) => {
+        const res = await answering;
+        const left = new Promise((resolve) => res.once('close', resolve));
+        client.destroy();
+        await left;
+        return read(id);
+      });
+      const client = http.get({
+        port,
+        path: `/api/v1/administration/rfqs/${rfq.id}/comparison/export`,
+        headers: { Authorization: `Bearer ${auditor.token}` },
+      });
+      client.on('error', () => undefined);
+      expect((await exportsOf(rfq, 1))[0]?.changes).toMatchObject([
+        { field: 'rowCount', new: 0 },
+        { field: 'completed', new: false },
+        { field: 'filter', new: JSON.stringify({ rfqId: rfq.id, number: rfq.number }) },
+      ]);
+    } finally {
+      server.close();
+    }
+  });
+
+  describe('who may take it (P3 plan §9.3; OD-60 A)', () => {
+    let rfq: AdministrationRfqDetailDto;
+    const atA = (): Placement => ({ branchId: world.branchAId, departmentId: deptA });
+    beforeEach(async () => {
+      ({ rfq } = await evaluated([100, 900]));
+    });
+
+    it('the internal auditor, who opens the RFQ too and writes nothing', async () => {
+      expect((await exported(rfq)).status).toBe(200);
+      const seen = answered<AdministrationRfqDetailDto>(
+        await as(auditor.token).get(`/rfqs/${rfq.id}`),
+        200,
+      );
+      expect(actsOf(seen)).toEqual([]);
+      refused(await award(auditor, rfq, []), 403, 'FORBIDDEN');
+    });
+
+    it('not `.view` alone, nor the buyers who hold every other key, nor anyone without one: 403; signed out, 401', async () => {
+      const reader = await world.person('export-reader', [VIEW], 'organization');
+      expect((await as(reader.token).get(`/rfqs/${rfq.id}/comparison`)).status).toBe(200);
+      const outsider = { token: world.outsiderToken };
+      for (const who of [reader, officer, manager, outsider]) {
+        refused(await exported(rfq, who), 403, 'FORBIDDEN');
+      }
+      const nobody = await request(world.app).get(
+        `/api/v1/administration/rfqs/${rfq.id}/comparison/export`,
+      );
+      expect(nobody.status).toBe(401);
+      await exportsOf(rfq, 0);
+    });
+
+    it('a branch’s holder on their own branch alone: 404 on another’s, as under another’s top bar', async () => {
+      const near = await world.person('export-a', [EXPORT], 'branch', atA());
+      // The key needs no other: the file is all it opens.
+      expect((await exported(rfq, near)).status).toBe(200);
+      refused(await as(near.token).get(`/rfqs/${rfq.id}/comparison`), 403, 'FORBIDDEN');
+      const far = await world.person('export-b', [VIEW, EXPORT], 'branch', {
+        branchId: world.branchBId,
+        departmentId: deptB,
+      });
+      refused(await exported(rfq, far), 404, 'NOT_FOUND');
+      refused(await exported(rfq, auditor, world.branchBId), 404, 'NOT_FOUND');
+      expect((await exported(rfq, auditor, world.branchAId)).status).toBe(200);
+      // An `own` grant reaches no RFQ (design §7.2).
+      const own = await world.person('export-own', [EXPORT], 'own', atA());
+      refused(await exported(rfq, own), 404, 'NOT_FOUND');
+    });
+
+    it('a department’s grant, held or handed to a delegate, on its branch’s, as it reads them', async () => {
+      const clerk = await world.person('export-clerk', [EXPORT], 'department', atA());
+      const deputy = await world.person('export-deputy', [], 'own', atA());
+      const handed = await request(world.app)
+        .put(`/api/v1/platform/delegations/users/${deputy.id}/grants`)
+        .set('Authorization', `Bearer ${world.adminToken}`)
+        .send({ ...atA(), permissionKeys: [EXPORT] });
+      expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+      const delegate = { id: deputy.id, token: await world.login(deputy.email) };
+      for (const [i, who] of [clerk, delegate].entries()) {
+        expect((await exported(rfq, who)).status).toBe(200);
+        expect(String((await exportsOf(rfq, i + 1)).at(-1)?.actor.userId)).toBe(who.id);
+      }
+      const elsewhere = await world.person('export-clerk-b', [EXPORT], 'department', {
+        branchId: world.branchBId,
+        departmentId: deptB,
+      });
+      refused(await exported(rfq, elsewhere), 404, 'NOT_FOUND');
     });
   });
 });
@@ -2589,6 +3035,17 @@ describe('the path from an approved request to a signed award (P3 plan §12.2)',
       awardFigures: { awardedTotal: 4400, requiredQuotations: 3, validQuotations: 3 },
       awardSignedCopy: { mime: 'application/pdf' },
     });
+    // The comparison leaves as a file, with the auditor who asked for it in the trail (P3.7).
+    const taken = await exported(rfq);
+    expect(taken.status).toBe(200);
+    expect(taken.headers['content-disposition']).toContain(`${rfq.number ?? ''}.csv`);
+    const [download] = await exportsOf(rfq, 1);
+    expect(String(download?.actor.userId)).toBe(auditor.id);
+    expect(download?.changes).toMatchObject([
+      { field: 'rowCount', new: 6 },
+      { field: 'completed', new: true },
+      { field: 'filter', new: JSON.stringify({ rfqId: rfq.id, number: rfq.number }) },
+    ]);
     expect((await list(rfq)).map((one) => [one.id, one.status])).toEqual([
       [first.id, 'selected'],
       [second.id, 'selected'],

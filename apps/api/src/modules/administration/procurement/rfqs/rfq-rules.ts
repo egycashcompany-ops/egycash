@@ -166,14 +166,17 @@ export const minimumFor = (bands: QuotationBands, totalMinor: number): number =>
 };
 
 /** What an award writes on its RFQ beside its stamps (P3 plan §6.1): what it chose and why. */
-export type RfqAward = Pick<
-  AdministrationRfqDoc,
-  | 'awards'
-  | 'awardedTotalMinor'
-  | 'currency'
-  | 'requiredQuotations'
-  | 'validQuotationIds'
-  | 'shortfallReason'
+export type RfqAward = Required<
+  Pick<
+    AdministrationRfqDoc,
+    | 'awards'
+    | 'awardedTotalMinor'
+    | 'currency'
+    | 'requiredQuotations'
+    | 'validQuotationIds'
+    | 'invalidQuotations'
+    | 'shortfallReason'
+  >
 >;
 
 /**
@@ -260,6 +263,12 @@ export const judgeAward = (
       currency: ADMINISTRATION_QUOTATION_CURRENCY,
       requiredQuotations,
       validQuotationIds: valid.map(({ quotation }) => quotation._id),
+      invalidQuotations: quotations
+        .filter((one) => one.valid === false)
+        .map((one) => ({
+          quotationId: one.quotation._id,
+          reasons: INVALIDITIES.filter((code) => one[code]),
+        })),
       shortfallReason: input.shortfallReason ?? null,
     },
   };

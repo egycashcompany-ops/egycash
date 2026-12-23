@@ -32,6 +32,7 @@ import {
 } from '../../administration.mappers';
 import { uploadedFileName } from '../../shared/file-upload';
 import { type AdministrationQuotationDoc } from '../quotations/index';
+import { sendRfqExport } from './rfq-export';
 import { administrationRfqFiles as files, type RfqFileContent } from './rfq-files';
 import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
@@ -224,11 +225,21 @@ export const withdrawAdministrationQuotation = async (
   await answerQuotation(res, ctx, doc);
 };
 
-// ── The comparison and the award (P3.6) ─────────────────────────────────────
+// ── The comparison, its file (P3.7) and the award (P3.6) ─────────────────────────────────────
 
 export const compareAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   ok(res, await service.comparison(params.id, authContext(req)));
+};
+
+/** The comparison is read whole before a header is sent, so a refusal is still answered as one. */
+export const exportAdministrationRfqComparison = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  await sendRfqExport(res, await service.comparisonToExport(params.id, ctx), ctx.locale);
 };
 
 export const awardAdministrationRfq = async (req: Request, res: Response): Promise<void> => {

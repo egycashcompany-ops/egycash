@@ -364,14 +364,22 @@ class AdministrationRfqFiles {
   }
 
   /**
-   * The scan state of each quotation's file, by file id, never stored: null for one archived or
-   * deleted. For a caller already let through to the RFQ (P3 plan §1.4 item 18).
+   * The state of each quotation's file, by file id, never stored: one archived is there with its
+   * scan's result, one deleted is missing. For a caller already let through to the RFQ (P3 plan
+   * §1.4 item 18).
    */
+  async states(
+    listed: readonly AdministrationQuotationDoc[],
+  ): Promise<ReadonlyMap<string, FileState>> {
+    return fileService.statesOf(listed.map(({ quotationFile }) => String(quotationFile.fileId)));
+  }
+
+  /** The same as the record shows them: the scan state, null for one archived or deleted. */
   async scanStates(
     listed: readonly AdministrationQuotationDoc[],
   ): Promise<ReadonlyMap<string, ScanStatus | null>> {
-    const ids = listed.map((quotation) => String(quotation.quotationFile.fileId));
-    const states = await fileService.statesOf(ids);
+    const states = await this.states(listed);
+    const ids = listed.map(({ quotationFile }) => String(quotationFile.fileId));
     return new Map(ids.map((fileId) => [fileId, shownScan(states.get(fileId))]));
   }
 

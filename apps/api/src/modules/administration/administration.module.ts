@@ -127,12 +127,13 @@ const purchaseRequestPermissions = declarePermissions(
 // ask the key's reach over the branch, as a warehouse's do. The suppliers' quotations have no key of
 // their own (P3.4): `view` reads them, prices and files included (P3Q-6), and `edit` records,
 // corrects and withdraws them. `award` (P3.6) chooses their offers and files the signed award sheet:
-// the procurement manager's key, never beside the policy's below (OD-21).
+// the procurement manager's key, never beside the policy's below (OD-21). `export` (P3.7) takes the
+// comparison of those offers away as a file: the internal auditor's key (OD-60 A).
 const rfqPermissions = declarePermissions(
   'administration',
   'administrationRfq',
   { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
-  ['view', 'create', 'edit'],
+  ['view', 'create', 'edit', 'export'],
   [
     {
       action: 'award',

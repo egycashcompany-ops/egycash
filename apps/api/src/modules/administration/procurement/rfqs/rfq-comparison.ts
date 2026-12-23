@@ -4,11 +4,13 @@
 // sheet and the award's own rules are all read from it, so a valid offer and a line's lowest are
 // defined here and nowhere else.
 //
-// AN ENDED RFQ READS AS IT ENDED. No quotation changes any more and expiry is judged on the Cairo day
-// the RFQ was awarded or cancelled, so its lowest offers do not move, and its valid quotations are
-// the ones the award stored. What Files and the register say of a file or a supplier is today's, as
-// information.
-import { QUOTATION_LIVE, type ScanStatus } from '@ecms/contracts';
+// AN ENDED RFQ READS AS IT ENDED. No quotation changes any more. An award stored which quotations
+// counted and why each other one did not, so nothing said of an awarded RFQ's offers moves after it.
+// A cancel judges no offer and stores nothing: expiry is judged on the Cairo day it was cancelled, so
+// its lowest offers do not move, and what Files and the register say of a file or a supplier is
+// today's, as information.
+import { QUOTATION_LIVE } from '@ecms/contracts';
+import type { FileState } from '../../../../platform/files';
 import { cairoYmd } from '../../shared/cairo-day';
 import {
   isExpired,
@@ -25,7 +27,9 @@ export const INVALIDITIES = [
   'supplierInactive',
 ] as const;
 
-type Invalidity = Record<(typeof INVALIDITIES)[number], boolean>;
+export type RfqInvalidity = (typeof INVALIDITIES)[number];
+
+type Invalidity = Record<RfqInvalidity, boolean>;
 
 /** A live quotation as the RFQ's comparison judges it. */
 export interface ComparedQuotation extends Invalidity {
@@ -65,13 +69,37 @@ export interface RfqComparison {
 /** What the comparison is worked out from. */
 export interface ComparisonFacts {
   quotations: readonly AdministrationQuotationDoc[];
-  /** Each file's scan state, by file id; null for one archived or deleted. */
-  scans: ReadonlyMap<string, ScanStatus | null>;
+  /** Each file's state in Files, by file id; one deleted has none. */
+  files: ReadonlyMap<string, Pick<FileState, 'status' | 'scanStatus'>>;
   /** The suppliers a new document may still name, by id. */
   activeSuppliers: ReadonlySet<string>;
   /** The instant an RFQ that has not ended is judged at. */
   now: Date;
 }
+
+const flagsOf = (reasons: readonly RfqInvalidity[]): Invalidity => ({
+  expired: reasons.includes('expired'),
+  fileUnavailable: reasons.includes('fileUnavailable'),
+  fileBlocked: reasons.includes('fileBlocked'),
+  supplierInactive: reasons.includes('supplierInactive'),
+});
+
+/**
+ * What the award judged a quotation by, or null while the RFQ has none: the reasons it stored, and
+ * none for one that counted. An award made before they were stored (P3.7) kept nothing of the others.
+ * Such a one is `expired` or not on the award's day, which its own date still tells, and bears no flag
+ * of its file or its supplier: nobody kept what they were, and what they are today is not why it did
+ * not count.
+ */
+const judgedAtAward = (
+  rfq: AdministrationRfqDoc,
+  { _id }: AdministrationQuotationDoc,
+  expired: boolean,
+): Invalidity | null => {
+  if (rfq.status !== 'awarded') return null;
+  const kept = rfq.invalidQuotations?.find(({ quotationId }) => quotationId.equals(_id));
+  return flagsOf(kept?.reasons ?? (expired ? ['expired'] : []));
+};
 
 /** Whether a quotation is valid: judged now, read from the award once awarded, asked of no cancel. */
 const validity = (
@@ -117,11 +145,13 @@ export const compareOffers = (rfq: AdministrationRfqDoc, facts: ComparisonFacts)
   const quotations = facts.quotations
     .filter(({ status }) => QUOTATION_LIVE[status])
     .map((quotation): ComparedQuotation => {
-      const scan = facts.scans.get(String(quotation.quotationFile.fileId)) ?? null;
-      const found = {
-        expired: isExpired(quotation.validUntil, day),
-        fileUnavailable: scan === null,
-        fileBlocked: scan === 'blocked',
+      const expired = isExpired(quotation.validUntil, day);
+      // An infected file that someone then archived is both, and an award stores both.
+      const file = facts.files.get(String(quotation.quotationFile.fileId));
+      const found = judgedAtAward(rfq, quotation, expired) ?? {
+        expired,
+        fileUnavailable: file?.status !== 'active',
+        fileBlocked: file?.scanStatus === 'blocked',
         supplierInactive: !facts.activeSuppliers.has(String(quotation.supplierId)),
       };
       return { quotation, ...found, valid: validity(rfq, quotation, found) };

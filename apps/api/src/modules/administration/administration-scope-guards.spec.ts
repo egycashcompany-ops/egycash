@@ -338,10 +338,16 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const service = read(row.file.replace('.repository.ts', '.service.ts'));
       expect(service).not.toContain('widestScopeSelector');
       // Every load names a selector: the reads' under `.view`, the acts' under the key each names —
-      // the edit key's, from P3.3 the create key's too, for the issue, and from P3.6 the award's. A
-      // missed write is read again under the act's own.
+      // the edit key's, from P3.3 the create key's too, for the issue, from P3.6 the award's, and
+      // from P3.7 the comparison's file under the export key. A missed write is read again under the
+      // act's own.
       const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
-      expect(loads).toEqual(['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope']);
+      expect(loads).toEqual([
+        'id, scopeSelector(ctx, VIEW)',
+        'id, scopeSelector(ctx, EXPORT)',
+        'id, scope',
+        'id, scope',
+      ]);
       expect(service).toMatch(
         /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
       );

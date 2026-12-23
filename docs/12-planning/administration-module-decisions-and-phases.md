@@ -5325,6 +5325,92 @@ Repository-wide findings outside this module are listed for the owner in
     pinned as today's, are the stored ones. The page registry's report goes from 496 of 526 keys to 497 of 527.
   - *Rollback* (RK-30): revert the change. Awards made since keep their reasons, which P3.6 does not read: their file
     and supplier flags show today's state again. The next start takes the key off the auditor's ready-made role.
+- **P3.W2 built** (2026-12-23). An RFQ's quotations, their comparison, the award and its signed copy have their screens,
+  as the P3 re-detail's §3 row says ([administration-module-phase-3.md](administration-module-phase-3.md) §9.4), from
+  the slice's UI plan: on the record, the cards «عروض الأسعار», «مقارنة العروض», the award's and «محضر الترسية الموقّع»;
+  the quotation's editor on two routes; the withdrawal, the replacement of a file and the award as dialogs; the award
+  sheet; the export's button; and what the policy asks, in the issue and close dialogs. No route, key, contract or
+  stored field changes. Where the code had to choose what the re-detail leaves open:
+  - *The figures are the paper's.* The editor sums them as they are typed, by the contracts' own function, says the
+    difference and never fills it in, and stops a save over a difference before the file is uploaded. The file goes up
+    once, however many presses follow. What is typed stays when the act goes away, and a stale save rebases the form
+    field by field on the quotation as it now is.
+  - *The comparison draws and the server judges.* The offers of a line stand in the order they were recorded, whatever
+    their price: the lowest is a mark, and it may stand on an offer nobody can choose. The lines nobody offered for are
+    named under the table, which is shared and has no row for a group without rows. The table's name column stays in
+    place while it scrolls, so on a phone 360 pixels wide the supplier, the price and its mark are seen first. With a
+    hundred lines and twenty suppliers it draws two thousand offers in one table, not in pages.
+  - *A choice is asked where nobody can make it for the reader.* The award opens on the one lowest valid offer. A tie,
+    or a lowest that cannot be chosen, is a missing value until it is answered, for a line sent out unanswered goes
+    without an award for good; the module's rule is unchanged. The confirm waits while no line is awarded.
+  - *The dialogs read the comparison again at each opening,* since the policy's bands move without the RFQ's version and
+    their signal reaches only the holders of the policy's key. The award waits for that read; the issue and the close do
+    not, and say when it failed. An award refused for a moved version waits for the comparison, keeps the choices and
+    the words, says which line changed, and lets go only a choice that can no longer be awarded.
+  - *What came back.* A refusal of the award is found by the order the choices were sent in and stands beside the choice
+    while that is still the choice; one about a line with no box is said by its item. A lost answer reads the RFQ again,
+    since it may have been awarded.
+  - *The award's card* gives the figures the award stored and who won each line, by the winner's whole name, with its
+    justification. Its one amount is the total, for the comparison above it has the prices.
+  - *The sheet* (§8.2) prints a discount in words, repeats a line's head on each page it runs over, and keeps the
+    signatures with the figures. The request's and the sheet's prints share one flow, `printRfqPaper`.
+  - *The signed copy* is filed, filed again or taken off by one act. After each the focus goes to the button that files,
+    since the button pressed is gone.
+  - *The export's button* asks for `administrationRfq.export` itself, as no document lists that act. Among the
+    ready-made roles only the internal auditor's holds the key, so nobody else sees the button.
+  - *One viewer of a stored file,* `components/ModuleFileViewer.tsx`, for the purchase request's files, the supplier's
+    papers, a quotation's file and the signed copy, by the answer to the UI plan's one question. The first two keep
+    their words and behaviour; each still says "being scanned" of a blocked file, which the two new ones tell apart.
+  - *The policy's signal* reads the RFQs again too (§10 of the re-detail). The policy's own save is P3.W3's, which is
+    not merged: whichever of the two merges second adds `administrationKeys.rfqs` to `PROCUREMENT_POLICY_SUBTREES`.
+  - *Words.* Drafts under OD-67 for the owner to read on staging: «ترسية طلب العروض», «تسجيل الترسية», «دون ترسية», «عرض
+    صالح واحد», «مبررات الاختيار», «أرساه», «الحد الأدنى لعدد العروض الصالحة» and «محضر الترسية الموقّع» first. Every
+    price's heading says «قبل الضريبة», also six that the plan's wording had left without it.
+  - *Corrected or stated in the re-detail:* a deleted file has no way back on the web (§4.3); what a refusal's index
+    counts, and whose act each is (§4.4); what the flags mean and where a line's note is (§7.6); the sheet (§8.2); the
+    record, the dialogs, the editor, the signed copy, the viewer and the digits of money (§9.4); the policy's topic
+    (§10); the specs (§12.1), the pins (§12.3) and the files (§13.2) this slice adds.
+  - *Files outside §13.2's list,* each with its row there now: `api/administration-keys.ts`, `lib/rfq-view.ts`,
+    `pages/RfqDetailPage.tsx`, `rfq-fixtures.ts` and `invalidation-registry.ts`, whose rows named other slices;
+    `QuotationLineFields.tsx` and `ReplaceQuotationFileDialog.tsx`, split from the listed components; the viewer with
+    the two components it serves; and `lib/purchase-request-view.ts` with the purchase request's page, for one function
+    that would have had a third copy. `errors.ts` is on the list and did not change.
+  - *Looked at in Chromium,* on invented data behind a mocked API: each card, dialog and page in Arabic and in English,
+    at 1280 by 720, 390 and 360 pixels, in the dark theme and with Arabic-Indic digits chosen; a hundred lines of twenty
+    suppliers; a quotation changed and an RFQ ended under an open award; the keyboard alone; and the sheet before, after
+    and without an award, from two lines to a hundred. It changed these: on a phone the cards' buttons had left their
+    title one letter; a price was drawn away from its mark, and a chip broke over two lines; the winner's name was cut;
+    the signatures could stand alone on the sheet's last page, and its foot could make a page of its own; and with a
+    hundred lines the award's radios answered slowly, for every key drew every line again. Not looked at: a screen
+    reader, another browser, a device, and an open comparison that follows a saved policy, which needs P3.W3.
+  - *Tests.* Eight new specs, in §12.1, without a DOM, as P3.W1's: a case runs what a press would run, then draws the
+    page again over the state it left. So run the paper from an empty form to its recording, a stale save's merge, the
+    lost answers, the award's choices over a comparison read again, each refusal at its place, and each dialog's wait
+    for its re-read. What needs a real element, or a request under way, is held by pins on the source, and was pressed
+    in the browser, above.
+  - *Teeth.* A script took out or turned round each condition, statement and attribute of the code this slice wrote in
+    fifteen files, one at a time, 1,829 in all, and ran their specs. 500 passed unseen at first: most were a box's name,
+    direction, limit or red mark, and all of those have a case now. Of the rest, these had nothing to hold them and
+    gained it: four of the fields an edit sends; how long a read waits for a scan; the reads kept off a draft; a code
+    the server may gain later, which is no other rule's words; an edit's refusal placed by the stored lines; what an
+    unanswered save sent, forgotten once merged, and what a refused one sent, never counted; and the way to the
+    quotations, offered beside no other refusal. One was a fault: the replacement of a file said twice, in its alert and
+    at its box, that the file could not be read; the box alone says it now. About a hundred still pass, and change
+    nothing a reader meets: a check for the type's sake, two values that are empty together, an icon.
+  - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from fifteen to
+    seventeen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
+    `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
+    acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic reads two
+    subtrees. The navigation keeps its 174 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
+    `formal-arabic.spec.ts` did not move.
+  - *Left for others, as found:* the purchase request's and the supplier's viewers call a blocked file one still being
+    scanned; no editor of the app warns before it is left; a disabled button's reason is a tooltip, which a phone and a
+    keyboard do not show; the focus is lost when a button is disabled while it waits; the supplier's note on a line is
+    not in the exported file; and the foot, or the signatures, can still stand alone on the last page of the RFQ's
+    request and of the papers other modules print on the same frame.
+  - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
+    copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
+    them.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

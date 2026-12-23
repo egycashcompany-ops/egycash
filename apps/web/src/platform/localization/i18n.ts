@@ -593,6 +593,19 @@ const en: Record<string, string> = {
     'This phone holds a saved copy for another account. Signing in with another account deletes it.',
   'platform.offline.signOutOffline':
     'No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection.',
+  // The offer to install ECMS on a phone with it open in a browser tab (`platform/app/install-offer.ts`).
+  'platform.install.title': 'Install the ECMS app',
+  'platform.install.body':
+    'Open it from an icon on your Home Screen, full screen without the browser bar, like any other app.',
+  'platform.install.install': 'Install',
+  'platform.install.notNow': 'Not now',
+  'platform.install.ios.share':
+    'Tap the Share button (a square with an arrow pointing up). If you do not see it, tap «⋯» first.',
+  'platform.install.ios.addToHome':
+    'Choose «Add to Home Screen». You may need to scroll down the list to find it.',
+  'platform.install.ios.add': 'Tap «Add». ECMS appears on your Home Screen: open it from there.',
+  'platform.install.ios.safariOnly':
+    'These are Safari’s steps. If the link opened inside another app, open it in Safari first.',
   // Slice S3a.4: the offer, turning offline use on and off, and the phones that hold a copy.
   'platform.offline.offer.title': 'Use the app without internet',
   'platform.offline.offer.body':
@@ -20855,6 +20868,18 @@ const ar: Record<string, string> = {
     'على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها.',
   'platform.offline.signOutOffline':
     'لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال.',
+  'platform.install.title': 'ثبّت تطبيق ECMS',
+  'platform.install.body':
+    'افتحه من أيقونة على الشاشة الرئيسية، بملء الشاشة ودون شريط المتصفح، مثل أي تطبيق آخر.',
+  'platform.install.install': 'تثبيت',
+  'platform.install.notNow': 'ليس الآن',
+  'platform.install.ios.share':
+    'اضغط زر المشاركة (مربع يخرج منه سهم لأعلى). إن لم تجده، اضغط «⋯» أولًا.',
+  'platform.install.ios.addToHome':
+    'اختر «إضافة إلى الشاشة الرئيسية». قد تحتاج إلى التمرير لأسفل في القائمة.',
+  'platform.install.ios.add': 'اضغط «إضافة». سيظهر ECMS على الشاشة الرئيسية؛ افتحه من هناك.',
+  'platform.install.ios.safariOnly':
+    'هذه خطوات Safari. إن فُتح الرابط داخل تطبيق آخر، افتحه في Safari أولًا.',
   'platform.offline.offer.title': 'استخدم التطبيق دون إنترنت',
   'platform.offline.offer.body':
     'يمكنك فتح التطبيق على هذا الهاتف ورؤية آخر بياناتك المحفوظة عند انقطاع الإنترنت، لمدة تصل إلى 72 ساعة من آخر دخول لك وأنت متصل. تسجيل الحضور والموافقات وكل ما يتعلق بالمال يحتاج دائمًا إلى اتصال.',

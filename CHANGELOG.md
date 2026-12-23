@@ -681,6 +681,9 @@ its entry here in the same PR.
   ([attendance design §7](docs/12-planning/attendance-module-design.md)).
   - A night left on «حضور» in the morning is put right on both dates: the press that showed as a
     check-in on the next one goes with the night.
+  - A corrected day shows the two times that were approved, whatever scans the branch sends after.
+  - The correction is applied to the day of the check-in typed. A request opened on one day and typed
+    for another changed the wrong one. A check-out two dates after the check-in is refused.
   - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
     correction.
 

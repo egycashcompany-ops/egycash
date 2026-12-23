@@ -20,12 +20,12 @@
 //
 // AN APPROVED CORRECTION IS ITS OWN DATE'S TOO, and it says for certain when that day was left. So
 // the scans of the leaving go with it, whatever button they carry (`scansOfDeclaredLeaving`), and it
-// says nothing of the evening before, whose check-out stays where it was.
+// says nothing of the evening before, whose arrival and check-out stay as they were.
 //
 // PURE — no I/O — and used by every path that draws a day's punches: the screens, the stored row
 // and the phone card, so the three cannot disagree about a night.
 import { cairoCalendarDate } from '../../shared/business-date';
-import { cairoInstant, namesItsDate, type EnginePunch } from './derive-day';
+import { cairoInstant, isCorrection, namesItsDate, type EnginePunch } from './derive-day';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -144,9 +144,6 @@ export const scanDayWindow = (workDate: Date): { from: Date; to: Date } => ({
 
 const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
 
-/** An approved correction's punch, written for its work date. Older ones are read as scans. */
-const isCorrection = (p: EnginePunch): boolean => p.source === 'regularization' && namesItsDate(p);
-
 /**
  * How a date's scans end, re-taps folded: on a check-in nobody closed (`openSince`, the first one
  * after the last check-out), or on a check-out (`closedAt`). Of presses less than the gap apart the
@@ -210,11 +207,13 @@ const scansOfLeaving = <P extends EnginePunch>(
   // nobody was, so it was the leaving. With nothing after it, it is the leaving only if it came
   // first, at the end of an ordinary night: a check-in after a check-out may be a morning worked.
   // Up to midnight: a phone check-out made after it is beyond the scans `closedAt`'s date is read from.
+  // Nor does a correction's check-out count: it closes the check-in the same correction states.
   const over = cairoMidnight(nextDate, 1).getTime();
   const later = next.filter(
-    ({ at, direction }) =>
-      at.getTime() < over &&
-      at.getTime() - closedAt >= (direction === 'out' ? CHECK_OUT_REPEAT_MS : gap),
+    (p) =>
+      !(isCorrection(p) && p.direction === 'out') &&
+      p.at.getTime() < over &&
+      p.at.getTime() - closedAt >= (p.direction === 'out' ? CHECK_OUT_REPEAT_MS : gap),
   );
   const nextPress = later.find((p) => p.direction !== 'unknown')?.direction ?? null;
   const ordinaryNight = openSince === null || closedAt - openSince <= PHONE_OPEN_CHECK_IN_MS;
@@ -255,9 +254,10 @@ const scansOfLeaving = <P extends EnginePunch>(
  * `next`'s scans that belong to the day before when an approved correction says it was left at
  * `closedAt`: all of them until two hours after it. That the person was still at work, and then
  * left, is settled, so neither the wrong button nor a reader that sends none makes an arrival of
- * them. Only a check-in with a check-out after those two hours is one: somebody stayed on, or came
- * back. A 24-hour guard's next duty begins as this one ends, so from two hours before it what is
- * not a check-out is the new duty's.
+ * them. A check-in is one only when the next press that date is a check-out after those two hours:
+ * somebody stayed on, or came back — so while they are still at work it is read as the leaving, and
+ * as the arrival once they check out. A 24-hour guard's next duty begins as this one ends, so from
+ * two hours before it what is not a check-out is the new duty's.
  */
 const scansOfDeclaredLeaving = <P extends EnginePunch>(
   closedAt: number,
@@ -268,17 +268,13 @@ const scansOfDeclaredLeaving = <P extends EnginePunch>(
   const over = cairoMidnight(nextDate, 1).getTime();
   const left = closedAt + CHECK_OUT_REPEAT_MS;
   const guard = isRoundTheClock(departmentHours);
-  const pressAfter = (p: P): P | undefined =>
-    next.find(
-      ({ at, direction }) =>
-        direction !== 'unknown' &&
-        at.getTime() < over &&
-        at.getTime() - p.at.getTime() >= minPunchGapMinutes * 60_000 &&
-        at.getTime() > p.at.getTime(),
-    );
+  const gap = Math.max(1, minPunchGapMinutes * 60_000);
   const arrives = (p: P): boolean => {
     if (p.direction !== 'in' || isCorrection(p)) return false;
-    const after = pressAfter(p);
+    const since = (other: P): number => other.at.getTime() - p.at.getTime();
+    const after = next.find(
+      (other) => other.direction !== 'unknown' && other.at.getTime() < over && since(other) >= gap,
+    );
     return after?.direction === 'out' && after.at.getTime() >= left;
   };
   const arrivedAt = next.find(arrives)?.at.getTime() ?? Infinity;

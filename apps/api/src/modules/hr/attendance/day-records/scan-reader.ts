@@ -6,18 +6,38 @@
 // date expects of the person is resolved once, and the reading is then pure.
 import { HrAttendanceSettingKeys } from '@ecms/contracts';
 import { settingsService } from '../../../../platform/settings';
-import { dateOnlyIso } from '../../shared/business-date';
+import { addDays, cairoCalendarDate, dateOnlyIso } from '../../shared/business-date';
 import { type EmployeeDoc } from '../../employee-management/employees';
 import { attributePunches, punchWindowFor, type EnginePunch, type EngineShift } from './derive-day';
 import { departmentHoursMap, expectationsForDate } from './expectations';
-import { punchesByScan, scanWindowFor } from './scan-pairing';
+import { beforeArrivals, punchesByScan, scanWindowFor } from './scan-pairing';
 
 export interface ScanReader {
   /** Every instant any of the dates reads a scan from, inclusive. */
   window: { from: Date; to: Date };
+  /** What is expected on one of the dates; null when nothing is. */
+  shiftOn: (date: Date) => EngineShift | null;
   /** The scans of one of the dates, by the rule `computeDay` counts them with; any order in. */
   read: <P extends EnginePunch>(date: Date, punches: readonly P[]) => P[];
 }
+
+/**
+ * The date a proposed check-in is for: the one its request names, unless the check-in is plainly
+ * another's — a request opened on one day and typed for a different one, since the form has no box
+ * for the date. With hours expected on the named date that is the engine's own test, half a day of
+ * their start (`attributePunches`); with none, its Cairo date, or the night of it until 03:00.
+ */
+export const dateOfCheckIn = (named: Date, at: Date, shift: EngineShift | null): Date => {
+  const scannedOn = cairoCalendarDate(at);
+  const checkIn: EnginePunch = { at, direction: 'in', source: 'manual', branchIdAtPunch: null };
+  const stands =
+    shift !== null
+      ? attributePunches(named, shift, [checkIn]).length === 1
+      : dateOnlyIso(scannedOn) === dateOnlyIso(named) ||
+        (dateOnlyIso(addDays(scannedOn, -1)) === dateOnlyIso(named) &&
+          beforeArrivals(at, scannedOn));
+  return stands ? named : scannedOn;
+};
 
 export const scanReaderFor = async (
   employee: EmployeeDoc,
@@ -58,6 +78,7 @@ export const scanReaderFor = async (
       from: new Date(Math.min(...windows.map((w) => w.from.getTime()))),
       to: new Date(Math.max(...windows.map((w) => w.to.getTime()))),
     },
+    shiftOn,
     read: (date, punches) => {
       const { from, to } = windowOf(date);
       const inWindow = punches.filter((p) => p.at >= from && p.at <= to);

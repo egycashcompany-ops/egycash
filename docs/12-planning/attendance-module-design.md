@@ -361,16 +361,22 @@ day's. It replaced every scan from twelve hours before the proposed check-in to 
 proposed check-out, and for somebody on 20:00–08:00 those are the check-out of the night before and
 the check-in of the night after: correcting one night cut both its neighbours in half.
 
-- The day is read as the day engine reads it (`scanReaderFor`), before the correction and with the
-  correction in place, and what it reads either time is superseded (`correction-scans.ts`). A scan a
-  neighbouring day reads too is left.
-- The two punches a correction writes carry its `workDate`, and count on that date alone, as a
-  phone's do. Those approved before 23 December 2026 have none and are read as scans.
-- An approved check-out says for certain when the day was left. So whatever was pressed the next
-  morning up to two hours after it goes with it — a check-in on the wrong button, a reader that sends
-  no direction — unless it is a check-in with a check-out later that date. A 24-hour guard's check-in
-  beside it stays: the next duty starts then.
-- A neighbouring day that loses a scan this way is derived again, unless payroll froze it.
+- What the day counted until then, as the day engine reads it (`scanReaderFor`), is superseded
+  (`correction-scans.ts`). A scan a neighbouring day reads too is left.
+- The two punches a correction writes carry its `workDate`, and the day is derived from them alone
+  (`evidenceOf`). A scan the branch sends later, or one that was left, is kept in the log and does not
+  move the day. Corrections approved before 23 December 2026 carry no `workDate` and are read as scans.
+- An approved check-out says for certain when the day was left. So what was pressed the next morning
+  up to two hours after it is read with that day: a check-in on the wrong button, a reader that sends
+  no direction. A check-in whose next press that date is a check-out after those two hours is an
+  arrival and stays; while the person is still at work nothing says so yet, and the date shows no
+  arrival until they check out. A 24-hour guard's check-in beside it stays: the next duty starts then.
+- A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
+- **The day is the one the check-in typed belongs to** (`dateOfCheckIn`): the `workDate` sent, unless
+  the check-in is plainly another date's. The form has no box for the date, so a request opened on
+  one day and typed for another named the wrong one. It is settled when a request is filed, and again
+  at the last approval for one filed before. Times the day cannot hold (a check-out two dates later)
+  are refused with 422 at either.
 
 Scans that earlier approvals superseded stay superseded.
 

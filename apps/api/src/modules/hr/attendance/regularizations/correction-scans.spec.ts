@@ -1,8 +1,17 @@
 // An approved correction replaces its own date's scans and leaves every other date as it was. The
 // owner, 2026-12-23: «صلّح طلبات التصحيح».
 import { describe, expect, it } from 'vitest';
-import { cairoInstant, type EnginePunch, punchesByScan, scanWindowFor } from '../day-records';
-import { attributePunches, punchWindowFor, type EngineShift } from '../day-records/derive-day';
+import {
+  attributePunches,
+  cairoInstant,
+  countedPair,
+  dateOfCheckIn,
+  type EnginePunch,
+  type EngineShift,
+  punchesByScan,
+  punchWindowFor,
+  scanWindowFor,
+} from '../day-records';
 import { type ScanPairing } from '../day-records/scan-pairing';
 import { correctionEffect } from './correction-scans';
 
@@ -33,19 +42,28 @@ const byScan =
     );
   };
 
-/** Corrects a date, and says what each date reads then. */
+type Read = (date: Date, punches: readonly EnginePunch[]) => EnginePunch[];
+/** The arrival and the departure a date shows. */
+const shows = (read: Read, d: number, punches: readonly EnginePunch[], gap = 10) => {
+  const { arrival, departure } = countedPair(read(day(d), punches), gap);
+  return [arrival, departure];
+};
+
+/** Corrects a date, and says what each date reads then, and what it shows. */
 const corrected = (
   d: number,
   pair: EnginePunch[],
   scans: EnginePunch[],
-  read: (date: Date, punches: readonly EnginePunch[]) => EnginePunch[] = byScan(ANYBODY),
+  read: Read = byScan(ANYBODY),
 ) => {
   const { replaced, changed } = correctionEffect(day(d), scans, pair, read);
   const after = [...scans.filter((p) => !replaced.includes(p)), ...pair];
   return {
     replaced,
     changed: changed.map((date) => date.getUTCDate()),
+    after,
     on: (other: number): EnginePunch[] => read(day(other), after),
+    shows: (other: number) => shows(read, other, after),
   };
 };
 
@@ -67,19 +85,25 @@ describe('the neighbours of a corrected night', () => {
   it('no check-in: the morning’s check-out goes with the night, and the next date is told', () => {
     const lone = scan(at(21, 8, 5), 'out');
     const out = corrected(20, pair, [...nights.first, lone, ...nights.last]);
-    expect(out.replaced).toEqual([lone]);
+    expect(out.replaced).toEqual([]);
     expect(out.changed).toEqual([21]);
-    expect([19, 20, 21].map(out.on)).toEqual([nights.first, pair, nights.last]);
+    expect(out.shows(20)).toEqual(pair);
+    expect([19, 21].map(out.on)).toEqual([nights.first, nights.last]);
   });
 
-  it('left on Check-in in the morning: that press goes too, with a rest day after it or a night', () => {
+  it('left on Check-in in the morning: that press goes with the night, a rest day after it or another', () => {
     const open = scan(at(20, 20), 'in');
     for (const minutesOff of [-25, -1, 0, 1, 25, 90]) {
       const wrong = scan(new Date(at(21, 8).getTime() + minutesOff * 60_000), 'in');
       for (const next of [nights.last, []]) {
         const out = corrected(20, pair, [...nights.first, open, wrong, ...next]);
-        expect(out.replaced).toEqual([open, wrong]);
-        expect([19, 20, 21].map(out.on)).toEqual([nights.first, pair, next]);
+        // Drawn to the night, and kept: only a later press could say that it was an arrival.
+        expect(out.replaced).toEqual([open]);
+        expect([19, 21].map(out.on)).toEqual([nights.first, next]);
+        expect(out.on(20)).toContain(wrong);
+        expect(out.shows(20)).toEqual(pair);
+        // The press had also kept the night after it from its check-out, a day away from it.
+        expect(out.changed).toEqual(next.length === 0 ? [21] : [21, 22]);
       }
     }
   });
@@ -89,8 +113,9 @@ describe('the neighbours of a corrected night', () => {
     const left = scan(at(21, 8, 2), 'unknown');
     const evening = scan(at(21, 20), 'unknown');
     const out = corrected(20, pair, [open, left, evening]);
-    expect(out.replaced).toEqual([open, left]);
-    expect([20, 21].map(out.on)).toEqual([pair, [evening]]);
+    expect(out.replaced).toEqual([open]);
+    expect(out.shows(20)).toEqual(pair);
+    expect(out.on(21)).toEqual([evening]);
   });
 
   it('stayed on into the morning and checked out in the afternoon: that is the next date’s', () => {
@@ -99,6 +124,39 @@ describe('the neighbours of a corrected night', () => {
     const out = corrected(20, pair, [open, ...morning]);
     expect(out.replaced).toEqual([open]);
     expect(out.on(21)).toEqual(morning);
+  });
+
+  it('approved while they are still at work: the check-out they make later gives the day its arrival back', () => {
+    const open = scan(at(20, 20), 'in');
+    const arrival = scan(at(21, 8, 10), 'in');
+    const early = corrected(20, pair, [open, arrival]);
+    expect(early.on(21)).toEqual([]);
+    const leaving = scan(at(21, 15), 'out');
+    const since = [...early.after, leaving];
+    expect(shows(byScan(ANYBODY), 21, since)).toEqual([arrival, leaving]);
+    expect(shows(byScan(ANYBODY), 20, since)).toEqual(pair);
+  });
+
+  it('a morning corrected right after a night left on the wrong button: the night keeps its leaving', () => {
+    const night = [scan(at(20, 20), 'in'), scan(at(21, 7, 58), 'in'), scan(at(21, 8, 3), 'out')];
+    for (const from of [at(21, 7, 50), at(21, 8), at(21, 8, 10), at(21, 8, 30)]) {
+      const morning = correction(21, from, at(21, 16));
+      const out = corrected(21, morning, night);
+      expect(out.replaced).toEqual([]);
+      expect(out.on(20)).toEqual(night);
+      expect(out.shows(21)).toEqual(morning);
+    }
+  });
+
+  it('scans the branch sends after the approval do not argue with it', () => {
+    const out = corrected(20, correction(20, at(20, 9), at(20, 17)), [scan(at(20, 9), 'in')]);
+    for (const late of [
+      scan(at(20, 13), 'out'),
+      scan(at(20, 8, 55), 'out'),
+      scan(at(20, 7), 'in'),
+    ]) {
+      expect(shows(byScan(ANYBODY), 20, [...out.after, late])).toEqual(out.shows(20));
+    }
   });
 
   it('corrected to an earlier leaving: the check-out it replaces does not fall on the next date', () => {
@@ -142,8 +200,8 @@ describe('a 24-hour guard', () => {
     const own = [scan(at(20, 8, 6), 'in'), scan(at(21, 8, 3), 'out')];
     for (const scans of [own, own.slice(0, 1), own.slice(1), []]) {
       const out = corrected(20, pair, [...before, ...scans, ...after], byScan(GUARD));
-      expect(out.replaced).toEqual(scans);
-      expect([19, 20, 21].map(out.on)).toEqual([before, pair, after]);
+      expect([19, 21].map(out.on)).toEqual([before, after]);
+      expect(out.shows(20)).toEqual(pair);
     }
   });
 });
@@ -157,22 +215,77 @@ describe('with working times in force', () => {
     graceInMinutes: 0,
     graceOutMinutes: 0,
   };
-  const rostered = (date: Date, punches: readonly EnginePunch[]): EnginePunch[] => {
-    const { from, to } = punchWindowFor(date, NIGHT);
-    return attributePunches(
-      date,
-      NIGHT,
-      punches.filter((p) => p.at >= from && p.at <= to),
-    );
-  };
+  const rostered =
+    (shift: EngineShift): Read =>
+    (date, punches) => {
+      const { from, to } = punchWindowFor(date, shift);
+      return attributePunches(
+        date,
+        shift,
+        punches.filter((p) => p.at >= from && p.at <= to),
+      );
+    };
 
   it('a scan the next night reads too is not taken from it', () => {
     const pair = correction(20, at(20, 20), at(21, 8));
     const open = scan(at(20, 20, 5), 'unknown');
     const evening = scan(at(21, 19, 55), 'unknown');
-    const out = corrected(20, pair, [open, evening], rostered);
+    const out = corrected(20, pair, [open, evening], rostered(NIGHT));
     expect(out.replaced).toEqual([open]);
     expect(out.on(21)).toEqual([evening]);
+    expect(out.shows(20)).toEqual(pair);
+  });
+
+  it('and one that is left does not stand in the way of the times approved', () => {
+    const NOON: EngineShift = {
+      ...NIGHT,
+      startTime: '14:00',
+      endTime: '22:00',
+      crossesMidnight: false,
+    };
+    const LATE: EngineShift = { ...NIGHT, startTime: '22:00', endTime: '06:00' };
+    const read: Read = (date, punches) =>
+      rostered(date.getUTCDate() === 19 ? LATE : NOON)(date, punches);
+    const pair = correction(20, at(20, 14), at(20, 22));
+    for (const scans of [
+      [scan(at(20, 14), 'in'), scan(at(20, 17), 'out')],
+      [scan(at(20, 13, 55), 'out')],
+    ]) {
+      expect(corrected(20, pair, scans, read).shows(20)).toEqual(pair);
+    }
+  });
+});
+
+describe('the date a proposed check-in is for', () => {
+  const NINE: EngineShift = {
+    startTime: '09:00',
+    endTime: '17:00',
+    crossesMidnight: false,
+    breakMinutes: 0,
+    graceInMinutes: 0,
+    graceOutMinutes: 0,
+  };
+  const NIGHT: EngineShift = {
+    ...NINE,
+    startTime: '20:00',
+    endTime: '08:00',
+    crossesMidnight: true,
+  };
+
+  it('the one its request names', () => {
+    expect(dateOfCheckIn(day(20), at(20, 9), null)).toEqual(day(20));
+    expect(dateOfCheckIn(day(20), at(21, 1), null)).toEqual(day(20));
+    expect(dateOfCheckIn(day(20), at(20, 7), NINE)).toEqual(day(20));
+    expect(dateOfCheckIn(day(20), at(21, 1), NIGHT)).toEqual(day(20));
+  });
+
+  it('unless the times typed are another date’s', () => {
+    for (const shift of [null, NINE]) {
+      expect(dateOfCheckIn(day(22), at(10, 9), shift)).toEqual(day(10));
+      expect(dateOfCheckIn(day(22), at(21, 9), shift)).toEqual(day(21));
+      expect(dateOfCheckIn(day(20), at(21, 9), shift)).toEqual(day(21));
+    }
+    expect(dateOfCheckIn(day(20), at(21, 20), NIGHT)).toEqual(day(21));
   });
 });
 
@@ -194,31 +307,47 @@ describe('whatever was pressed', () => {
     [at(21, 8), at(22, 8)],
   ] as [Date, Date][];
 
-  it('the date reads the correction alone, the evening before is untouched, one date per scan', () => {
-    for (let round = 0; round < 400; round += 1) {
+  /** A correction beside the one tested: of the same date or a neighbour's, pinned or older. */
+  const another = (): EnginePunch[] => {
+    const d = 20 + next(3);
+    const pinned = correction(d, at(d, 9 + next(3)), at(d, 17 + next(3)));
+    return next(2) === 0 ? pinned : pinned.map((p) => ({ ...p, workDate: null }));
+  };
+
+  it('the date shows what was approved, the date before what it showed, and no scan is on two dates', () => {
+    for (let round = 0; round < 1500; round += 1) {
       const scans = Array.from({ length: 3 + next(12) }, () => {
         const minute = (instants[next(instants.length)] ?? 0) + next(3);
-        return scan(
-          at(19 + next(5), Math.floor(minute / 60) % 24, minute % 60),
-          directions[next(directions.length)] ?? 'in',
-        );
+        const instant = at(19 + next(5), Math.floor(minute / 60) % 24, minute % 60);
+        const direction = directions[next(directions.length)] ?? 'in';
+        if (direction === 'unknown' || next(4) > 0) return scan(instant, direction);
+        const own = new Date(Math.floor((instant.getTime() + 7200_000) / 86400_000) * 86400_000);
+        const back = direction === 'out' && next(2) === 0 ? 86400_000 : 0;
+        return scan(instant, direction, {
+          source: 'mobile',
+          workDate: new Date(own.getTime() - back),
+        });
       });
+      if (next(3) === 0) scans.push(...another());
       const [from, to] = duties[next(duties.length)] as [Date, Date];
       const pair = correction(21, from, to);
-      for (const who of [ANYBODY, GUARD]) {
-        const read = byScan(who);
+      const gap = [0, 10, 60][next(3)] as number;
+      for (const hours of [null, 24]) {
+        const read = byScan({ departmentHours: hours, minPunchGapMinutes: gap });
         const out = corrected(21, pair, scans, read);
         const name = `round ${String(round)}`;
-        expect(out.on(21), name).toEqual(pair);
-        for (const d of [18, 19, 20]) expect(out.on(d), name).toEqual(read(day(d), scans));
+        expect(shows(read, 21, out.after, gap), name).toEqual(pair);
+        for (const d of [18, 19, 20]) {
+          expect(shows(read, d, out.after, gap), name).toEqual(shows(read, d, scans, gap));
+        }
         const counted = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].flatMap(out.on);
         expect(new Set(counted).size, name).toBe(counted.length);
-        expect(counted.length, name).toBe(scans.length - out.replaced.length + pair.length);
-        // Nothing far from the duty is touched.
-        for (const p of out.replaced) {
-          const own = read(day(21), scans).includes(p);
-          expect(own || p.at.getTime() < to.getTime() + 2 * 3600_000, name).toBe(true);
-        }
+        expect(counted.length, name).toBe(out.after.length);
+        const own = read(day(21), scans);
+        expect(
+          out.replaced.every((p) => own.includes(p)),
+          name,
+        ).toBe(true);
       }
     }
   });

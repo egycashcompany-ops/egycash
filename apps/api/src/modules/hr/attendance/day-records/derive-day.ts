@@ -277,9 +277,13 @@ const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
 const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
 
+/** An approved correction's punch, written for its work date. Older ones have none: plain scans. */
+export const isCorrection = (p: EnginePunch): boolean =>
+  p.source === 'regularization' && p.workDate != null;
+
 /** A punch written FOR a work date — on the phone, or by an approved correction — is that date's. */
 export const namesItsDate = (p: EnginePunch): boolean =>
-  (p.source === 'mobile' || p.source === 'regularization') && p.workDate != null;
+  isCorrection(p) || (p.source === 'mobile' && p.workDate != null);
 
 /**
  * WHICH DAY A DIRECTIONAL SCAN BELONGS TO, when the days' windows overlap — which they do for a
@@ -356,6 +360,16 @@ const byTime = (punches: readonly EnginePunch[]): EnginePunch[] =>
   [...punches].sort((a, b) => a.at.getTime() - b.at.getTime());
 
 /**
+ * What a date is derived from, in time order: its scans — or, once a correction was approved for it,
+ * the two times it states AND NOTHING ELSE. A scan that reaches the date beside it (a neighbouring
+ * date's too, one the branch sends days later) is kept, and does not argue with what HR approved.
+ */
+const evidenceOf = (punches: readonly EnginePunch[]): EnginePunch[] => {
+  const corrected = punches.filter(isCorrection);
+  return byTime(corrected.length === 0 ? punches : corrected);
+};
+
+/**
  * ONE EVENT PER VISIT TO THE READER: a punch within `minutes` of the one before it is the same
  * presentation of the same finger, not a second event.
  *
@@ -377,7 +391,7 @@ const collapseRetaps = (punches: readonly EnginePunch[], minutes: number): Engin
   const kept: EnginePunch[] = [punches[0] as EnginePunch];
   for (const punch of punches.slice(1)) {
     const previous = kept[kept.length - 1] as EnginePunch;
-    if (punch.at.getTime() - previous.at.getTime() >= gap) kept.push(punch);
+    if (isCorrection(punch) || punch.at.getTime() - previous.at.getTime() >= gap) kept.push(punch);
   }
   return kept;
 };
@@ -474,7 +488,7 @@ export const countedPair = <P extends EnginePunch>(
   minPunchGapMinutes: number,
 ): { arrival: P | null; departure: P | null } => {
   const { arrival, departure } = countedPunches(
-    collapseRetaps(byTime(punches), minPunchGapMinutes),
+    collapseRetaps(evidenceOf(punches), minPunchGapMinutes),
   );
   return { arrival: arrival as P | null, departure: departure as P | null };
 };
@@ -488,7 +502,7 @@ export const countedPair = <P extends EnginePunch>(
 export const keptScans = <P extends EnginePunch>(
   punches: readonly P[],
   minPunchGapMinutes: number,
-): P[] => collapseRetaps(byTime(punches), minPunchGapMinutes) as P[];
+): P[] => collapseRetaps(evidenceOf(punches), minPunchGapMinutes) as P[];
 
 /** Per scan: counted as the arrival, the departure, or a repeat — the scan log's tags. */
 export const scanRoles = (
@@ -496,7 +510,7 @@ export const scanRoles = (
   minPunchGapMinutes: number,
 ): Map<EnginePunch, 'arrival' | 'departure' | 'repeat'> => {
   const observed = byTime(punches);
-  const { arrival, departure } = countedPunches(collapseRetaps(observed, minPunchGapMinutes));
+  const { arrival, departure } = countedPair(punches, minPunchGapMinutes);
   return new Map(
     observed.map((p) => [p, p === arrival ? 'arrival' : p === departure ? 'departure' : 'repeat']),
   );
@@ -525,7 +539,7 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
 
   // What the DEVICES saw. Kept under its own name because a decision may replace what the day is
   // derived FROM without changing what was observed — the flags below still describe the evidence.
-  const observed = byTime(attributePunches(input.workDate, input.shift, input.punches));
+  const observed = evidenceOf(attributePunches(input.workDate, input.shift, input.punches));
   // THE FLAGS DESCRIBE EVERYTHING THE DEVICES SAW, so they are taken before the re-tap collapse:
   // a manual punch or a punch recorded at another branch must still be flagged even when it is the
   // second tap of a cluster and so plays no part in the pairing below.

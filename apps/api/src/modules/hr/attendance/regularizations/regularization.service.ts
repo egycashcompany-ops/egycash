@@ -35,7 +35,14 @@ import { notificationsService } from '../../../../platform/notifications';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { AttendancePunchModel, punchRepository } from '../punches';
-import { AttendanceDayModel, dayRecordService, scanReaderFor } from '../day-records';
+import {
+  AttendanceDayModel,
+  dateOfCheckIn,
+  dayRecordService,
+  scanReaderFor,
+  type EnginePunch,
+  type ScanReader,
+} from '../day-records';
 import {
   AttendanceRegularizationModel,
   byClientRequestId,
@@ -94,6 +101,18 @@ export const toRegularizationDto = (
   updatedAt: doc.updatedAt.toISOString(),
 });
 
+type Proposal = Pick<AttendanceRegularizationDoc, 'workDate' | 'proposedInAt' | 'proposedOutAt'>;
+
+/** The two punches an approval writes, as the day engine will read them. */
+const declaredPunches = (proposal: Proposal): (EnginePunch & { workDate: Date | null })[] =>
+  (['in', 'out'] as const).map((direction) => ({
+    at: direction === 'in' ? proposal.proposedInAt : proposal.proposedOutAt,
+    direction,
+    source: 'regularization',
+    branchIdAtPunch: null,
+    workDate: proposal.workDate,
+  }));
+
 class RegularizationService {
   /**
    * File a request. Self-service: the subject is the caller's own linked employee, gated on
@@ -144,7 +163,7 @@ class RegularizationService {
       subject = own;
     }
 
-    const workDate = toDateOnly(input.workDate);
+    const { workDate } = await this.dayOf(subject, input);
     const open = await AttendanceRegularizationModel.findOne({
       employeeId: subject._id,
       workDate,
@@ -340,9 +359,18 @@ class RegularizationService {
             hrDecidedAt: new Date(),
             hrComment: input.comment ?? null,
           };
+    // Asked again at the last step: a request filed before the date was checked may name another.
+    const day = target === 'approved' ? await this.dayOf(subject, doc) : null;
     const updated = await AttendanceRegularizationModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
-      { $set: { status: target, ...decidedFields }, $inc: { __v: 1 } },
+      {
+        $set: {
+          status: target,
+          ...decidedFields,
+          ...(day === null ? {} : { workDate: day.workDate }),
+        },
+        $inc: { __v: 1 },
+      },
       { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
@@ -350,8 +378,8 @@ class RegularizationService {
     }
 
     let postFreeze = false;
-    if (target === 'approved') {
-      postFreeze = await this.apply(ctx, updated, subject);
+    if (day !== null) {
+      postFreeze = await this.apply(ctx, updated, day.reader);
       if (postFreeze) {
         await AttendanceRegularizationModel.updateOne(
           { _id: updated._id },
@@ -368,6 +396,15 @@ class RegularizationService {
         { field: 'step', old: null, new: step },
         { field: 'verdict', old: null, new: input.verdict },
         { field: 'status', old: doc.status, new: updated.status },
+        ...(dateOnlyIso(updated.workDate) === dateOnlyIso(doc.workDate)
+          ? []
+          : [
+              {
+                field: 'workDate',
+                old: dateOnlyIso(doc.workDate),
+                new: dateOnlyIso(updated.workDate),
+              },
+            ]),
         ...(postFreeze ? [{ field: 'postFreeze', old: 'false', new: 'true' }] : []),
       ],
     });
@@ -415,22 +452,41 @@ class RegularizationService {
   }
 
   /**
+   * The day a proposal is for (`dateOfCheckIn`), and how that day and its neighbours are read.
+   * Refused when the day could not hold both times: approved, it would show neither, or half.
+   */
+  private async dayOf(
+    subject: EmployeeDoc,
+    { workDate: filedFor, proposedInAt, proposedOutAt }: Proposal,
+  ): Promise<{ workDate: Date; reader: ScanReader }> {
+    const around = (date: Date): Promise<ScanReader> =>
+      scanReaderFor(subject, [date, ...CORRECTION_NEIGHBOURS.map((n) => addDays(date, n))]);
+    const named = toDateOnly(filedFor);
+    const asNamed = await around(named);
+    const workDate = dateOfCheckIn(named, proposedInAt, asNamed.shiftOn(named));
+    const reader = workDate.getTime() === named.getTime() ? asNamed : await around(workDate);
+    const declared = declaredPunches({ workDate, proposedInAt, proposedOutAt });
+    if (reader.read(workDate, declared).length !== 2) {
+      throw new BusinessRuleError(
+        'the proposed times do not fit in one day — check the dates of both',
+      );
+    }
+    return { workDate, reader };
+  }
+
+  /**
    * Apply an approved proposal, the ADR-027 way. Returns true when the day was frozen — evidence
    * recorded, row untouched, correction flows forward.
    */
   private async apply(
     ctx: AuthContext,
     doc: AttendanceRegularizationDoc,
-    subject: EmployeeDoc,
+    { window, read }: ScanReader,
   ): Promise<boolean> {
     const by = new Types.ObjectId(ctx.userId);
     // The proposal declares the day's punch truth: the scans that are this day's, as the engine
     // reads them, are superseded by the new in-punch. The night before and the night after end and
     // begin hours away and keep theirs.
-    const { window, read } = await scanReaderFor(subject, [
-      doc.workDate,
-      ...CORRECTION_NEIGHBOURS.map((offset) => addDays(doc.workDate, offset)),
-    ]);
     const active = await punchRepository.listForWindow(doc.employeeId, window.from, window.to);
     const scans = active.map((p) => ({
       id: p._id as Types.ObjectId | null,
@@ -440,18 +496,10 @@ class RegularizationService {
       branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
       workDate: p.workDate ?? null,
     }));
-    const declared = (at: Date, direction: 'in' | 'out'): (typeof scans)[number] => ({
-      id: null,
-      at,
-      direction,
-      source: 'regularization',
-      branchIdAtPunch: null,
-      workDate: doc.workDate,
-    });
     const { replaced, changed } = correctionEffect(
       doc.workDate,
       scans,
-      [declared(doc.proposedInAt, 'in'), declared(doc.proposedOutAt, 'out')],
+      declaredPunches(doc).map((p) => ({ ...p, id: null })),
       read,
     );
 

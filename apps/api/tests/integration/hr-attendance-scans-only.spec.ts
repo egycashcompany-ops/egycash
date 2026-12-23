@@ -21,6 +21,7 @@ import {
   type AttendanceDayDto,
   type AttendanceDecisionDto,
   type AttendanceEmployeeSummaryDto,
+  type AttendanceRegularizationDto,
   type AttendanceSheetRowDto,
   type AttendanceSheetSummaryDto,
   type EmployeeDto,
@@ -39,6 +40,7 @@ import { getCache } from '../../src/infrastructure/redis/cache';
 import { addDays, cairoToday, dateOnlyIso } from '../../src/modules/hr/shared/business-date';
 import { HolidayModel } from '../../src/modules/hr/work-calendar/holiday.model';
 import { AttendanceDayModel, cairoInstant } from '../../src/modules/hr/attendance';
+import { AttendanceRegularizationModel } from '../../src/modules/hr/attendance/regularizations/regularization.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -493,6 +495,106 @@ describe('a correction is its own day’s, and its neighbours keep their scans',
     await correct(who, B, cairoInstant(B, '18:00'), cairoInstant(C, '01:00'));
     await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
     for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+  });
+
+  it('a check-out the branch sends after the approval does not move the day', async () => {
+    const who = await employee();
+    await scan(who, { on: DAY, time: '09:00', direction: 'in' });
+    await correct(who, DAY, cairoInstant(DAY, '09:00'), cairoInstant(DAY, '17:00'));
+    await scan(who, { on: DAY, time: '13:00', direction: 'out' });
+    await recompute(who, DAY);
+    const whole = {
+      firstInAt: cairoInstant(DAY, '09:00').toISOString(),
+      lastOutAt: cairoInstant(DAY, '17:00').toISOString(),
+    };
+    expect(await reads(who, DAY)).toEqual([
+      expect.objectContaining(whole),
+      expect.objectContaining(whole),
+    ]);
+  });
+
+  it('typed for another date than the one it was opened on: it is that date’s, and the other stands', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: A, time: '09:03', direction: 'in' },
+      { on: C, time: '08:55', direction: 'in' },
+      { on: C, time: '17:02', direction: 'out' },
+    );
+    await recompute(who, A, C);
+    const filed = await post<AttendanceRegularizationDto>('/hr/attendance/regularizations', {
+      employeeId: who.id,
+      workDate: dateOnlyIso(C),
+      proposedInAt: cairoInstant(A, '09:00').toISOString(),
+      proposedOutAt: cairoInstant(A, '17:00').toISOString(),
+      reason: 'نسي البصمة',
+    });
+    expect(filed.workDate).toBe(dateOnlyIso(A));
+    expect(await storedDay(who, A)).toMatchObject({
+      status: 'present',
+      lastOutAt: cairoInstant(A, '17:00').toISOString(),
+    });
+    expect(await storedDay(who, C)).toMatchObject({
+      status: 'present',
+      firstInAt: cairoInstant(C, '08:55').toISOString(),
+      lastOutAt: cairoInstant(C, '17:02').toISOString(),
+    });
+  });
+
+  it('and so is one filed before the date was checked, at its approval', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: C, time: '09:00', direction: 'in' },
+      { on: C, time: '17:00', direction: 'out' },
+    );
+    await recompute(who, A, C);
+    const pending = await AttendanceRegularizationModel.create({
+      employeeId: new Types.ObjectId(who.id),
+      workDate: C,
+      proposedInAt: cairoInstant(A, '09:00'),
+      proposedOutAt: cairoInstant(A, '17:00'),
+      reason: 'نسي البصمة',
+      status: 'pendingHr',
+      direct: false,
+      branchId: new Types.ObjectId(BRANCH_ID),
+      createdBy: new Types.ObjectId(who.id),
+      updatedBy: new Types.ObjectId(who.id),
+    });
+    const decided = await post<AttendanceRegularizationDto>(
+      `/hr/attendance/regularizations/${String(pending._id)}/decide`,
+      { verdict: 'approve', version: pending.__v },
+      200,
+    );
+    expect(decided).toMatchObject({ status: 'approved', workDate: dateOnlyIso(A) });
+    expect((await storedDay(who, A))?.status).toBe('present');
+    expect(await storedDay(who, C)).toMatchObject({ status: 'present', workedMinutes: 480 });
+  });
+
+  it('a check-out two dates later is refused, and nothing is written', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: B, time: '09:00', direction: 'in' },
+      { on: B, time: '17:00', direction: 'out' },
+    );
+    await post(
+      '/hr/attendance/regularizations',
+      {
+        employeeId: who.id,
+        workDate: dateOnlyIso(A),
+        proposedInAt: cairoInstant(A, '09:00').toISOString(),
+        proposedOutAt: cairoInstant(C, '17:00').toISOString(),
+        reason: 'نسي البصمة',
+      },
+      422,
+    );
+    expect(
+      await AttendanceRegularizationModel.countDocuments({
+        employeeId: new Types.ObjectId(who.id),
+      }).exec(),
+    ).toBe(0);
+    expect(await sheetRow(who, B)).toMatchObject({ status: 'present' });
   });
 
   it('with working times in force, on a night shift, the same', async () => {

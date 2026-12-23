@@ -8,7 +8,12 @@
 // - `PasskeyCreationOptionsDto.extensions` asks for PRF at registration, and nothing more: an empty
 //   `prf` object, never an evaluation (that runs on the phone, with its own salt).
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { type DigitSystem, type MeDto, type PasskeyCreationOptionsDto } from './auth.js';
+import {
+  PasskeyRegistrationResponseSchema,
+  type DigitSystem,
+  type MeDto,
+  type PasskeyCreationOptionsDto,
+} from './auth.js';
 
 const ME: MeDto = {
   id: '64b000000000000000000001',
@@ -85,5 +90,30 @@ describe('PasskeyCreationOptionsDto.extensions', () => {
     // @ts-expect-error — registration never evaluates PRF: the phone does that at unlock, locally.
     const evaluated: PasskeyCreationOptionsDto = { ...CREATION, extensions: { prf: { eval: {} } } };
     expect(evaluated.extensions).toBeDefined();
+  });
+});
+
+describe('PasskeyRegistrationResponseSchema', () => {
+  const answer = (members: Record<string, unknown>) => ({
+    id: 'Y3JlZA',
+    rawId: 'Y3JlZA',
+    type: 'public-key',
+    response: { clientDataJSON: 'e30', attestationObject: 'o2NmbXQ', ...members },
+    clientExtensionResults: {},
+    authenticatorAttachment: 'platform',
+  });
+  const accepts = (members: Record<string, unknown>): boolean =>
+    PasskeyRegistrationResponseSchema.safeParse(answer(members)).success;
+
+  it('takes an empty copy of what the attestation already carries (Huawei Browser)', () => {
+    expect(accepts({ authenticatorData: '' })).toBe(true);
+    expect(accepts({ authenticatorData: '', publicKey: '', publicKeyAlgorithm: 0 })).toBe(true);
+  });
+
+  it('still refuses a copy that is not base64url, and an empty member the server verifies', () => {
+    expect(accepts({ authenticatorData: 'not base64url!' })).toBe(false);
+    expect(accepts({ publicKey: 'a'.repeat(4097) })).toBe(false);
+    expect(accepts({ attestationObject: '' })).toBe(false);
+    expect(accepts({ clientDataJSON: '' })).toBe(false);
   });
 });

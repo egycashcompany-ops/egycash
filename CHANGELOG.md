@@ -703,6 +703,17 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The server no longer refuses Huawei Browser's fingerprint** (the owner, 2026-12-23: «فشل بسبب
+  إن مفيش خدمات جوجل عليها»). On those phones, with or without Google services, the fingerprint was
+  made and the registration sent, and every one was refused for a member the browser sends empty
+  (`authenticatorData`), a copy the server never reads. It is now taken, for sign-in and for phone
+  check-in alike. Origin, challenge, the fingerprint and the attestation are checked as before.
+  - The log names the fields a refused request failed on, and the check a refused fingerprint
+    registration failed, never a value.
+- **The sign-in page says what to do when a device has no fingerprint set up yet** (the owner,
+  2026-12-23). The message after a prompt that ended with nothing now tells a first-time user to sign
+  in with the password and turn it on from the Security page. Adding a device has its own sentence.
+
 - **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
   one marked it paused and left it firing, because the call that takes it off its schedule named it
   wrongly and removed nothing. A task paused before this release stops at the worker's next start;

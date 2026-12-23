@@ -41,6 +41,7 @@ import {
   acceptableAttestation,
   forLibraryAuthentication,
   forLibraryRegistration,
+  logRegistrationRefused,
   relyingParty,
   toBytes,
 } from './webauthn-shared';
@@ -238,6 +239,7 @@ export const attendanceCredentials = {
     if (held === null) return { ok: false, reason: 'expired' };
     if (!sameOwner(held, input.owner)) return { ok: false, reason: 'invalid' };
     if (!acceptableAttestation(input.response.response.attestationObject)) {
+      logRegistrationRefused('attendance', input.response);
       return { ok: false, reason: 'invalid' };
     }
     const { rpID, origin } = relyingParty();
@@ -251,7 +253,8 @@ export const attendanceCredentials = {
         requireUserVerification: true,
         supportedAlgorithmIDs: ALGORITHMS,
       });
-    } catch {
+    } catch (error) {
+      logRegistrationRefused('attendance', input.response, error);
       return { ok: false, reason: 'invalid' };
     }
     if (!verified.verified) return { ok: false, reason: 'invalid' };

@@ -506,7 +506,7 @@ export const PasskeyOffer = ({
         onDone();
         return;
       }
-      const failure = passkeyFailure(e, navigator.onLine);
+      const failure = passkeyFailure(e, navigator.onLine, 'add');
       if (failure !== null) setError(t(failure.key, failure.params));
     } finally {
       setBusy(false);

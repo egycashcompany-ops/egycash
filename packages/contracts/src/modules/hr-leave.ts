@@ -382,9 +382,17 @@ export const AnswerLeaveSubstituteSchema = z
   .strict();
 export type AnswerLeaveSubstitute = z.infer<typeof AnswerLeaveSubstituteSchema>;
 
-/** The manager names the substitute, or another one, while the request is pending. */
+/**
+ * The manager names the substitute, or another one, while the request is pending. `state` is where
+ * the substitute stood on the page they read: the colleague's answer does not move the version, and
+ * a refusal nobody has seen is not written over.
+ */
 export const AssignLeaveSubstituteSchema = z
-  .object({ employeeId: objectId(), version: zod3Number().check(integer()).min(0) })
+  .object({
+    employeeId: objectId(),
+    state: z.enum(LEAVE_SUBSTITUTE_STATES),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type AssignLeaveSubstitute = z.infer<typeof AssignLeaveSubstituteSchema>;
 

@@ -124,14 +124,14 @@ describe('the request form', () => {
   const step = (
     substitute: LeaveEligibilityDto['substitute'] | undefined,
     over: Partial<Parameters<typeof substituteStep>[0]> = {},
-    state: { isLoading?: boolean; isError?: boolean } = {},
+    state: { isLoading?: boolean; errorUpdateCount?: number } = {},
   ) =>
     substituteStep({
       type: REGULAR,
       preflight: {
         data: substitute === undefined ? undefined : answered(substitute),
         isLoading: false,
-        isError: false,
+        errorUpdateCount: 0,
         ...state,
       },
       chosenId: '',
@@ -162,13 +162,15 @@ describe('the request form', () => {
 
   it('waits for the check, and says when it failed, on the leaves that may ask', () => {
     expect(step(undefined, {}, { isLoading: true })).toMatchObject({ blocks: true, failed: false });
-    expect(step(undefined, {}, { isError: true })).toMatchObject({ blocks: true, failed: true });
-    expect(step(undefined, { onBehalf: true }, { isError: true })).toMatchObject({
-      blocks: false,
-      failed: false,
+    expect(step(undefined, {}, { errorUpdateCount: 1 })).toMatchObject({
+      blocks: true,
+      failed: true,
     });
+    // Still said while the retry runs, and to HR filing for somebody too.
+    expect(step(undefined, {}, { isLoading: true, errorUpdateCount: 1 }).failed).toBe(true);
+    expect(step(undefined, { onBehalf: true }, { errorUpdateCount: 1 }).blocks).toBe(true);
     const sick = { type: { code: 'SICK' } };
     expect(step(undefined, sick, { isLoading: true }).blocks).toBe(false);
-    expect(step(undefined, sick, { isError: true }).blocks).toBe(false);
+    expect(step(undefined, sick, { errorUpdateCount: 1 }).blocks).toBe(false);
   });
 });

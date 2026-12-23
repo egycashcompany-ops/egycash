@@ -23306,8 +23306,8 @@ const ar: Record<string, string> = {
   'leave.actions.cancel': 'إلغاء الطلب',
   'leave.actions.return': 'تسجيل العودة',
   'leave.actions.attach': 'إرفاق مستند',
-  'leave.actions.acceptSubstitute': 'الموافقة كبديل',
-  'leave.actions.declineSubstitute': 'الاعتذار',
+  'leave.actions.acceptSubstitute': 'موافقة كبديل',
+  'leave.actions.declineSubstitute': 'اعتذار',
   'leave.actions.assignSubstitute': 'تعيين بديل',
   'leave.actions.changeSubstitute': 'تغيير البديل',
   'leave.status.pendingManager': 'بانتظار المدير',
@@ -23481,7 +23481,7 @@ const ar: Record<string, string> = {
   'leave.substitute.managerNames': 'يعيّن المدير البديل.',
   'leave.substitute.nobodyFree':
     'لا يوجد زميل متاح في الفرع خلال هذه الأيام، ويمكن اعتماد الإجازة دون بديل.',
-  'leave.substitutes.subtitle': 'من يختار بديلًا في الإجازة الاعتيادي والعارضة',
+  'leave.substitutes.subtitle': 'من يختار بديلًا في الإجازات الاعتيادية والعارضة',
   'leave.substitutes.hint':
     'يختار الموظف زميلًا من إدارته في فرعه، ويوافق الزميل أو يعيّن المدير غيره. ومن لم يُحدَّد هنا لا يُطلب منه بديل.',
   'leave.substitutes.department': 'الإدارة',

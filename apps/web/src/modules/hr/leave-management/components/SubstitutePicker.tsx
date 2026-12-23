@@ -8,6 +8,7 @@ import { Field } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
+import { leaveRefusalText } from '../lib/leave-refusal';
 import { candidateHeading, candidateOptions } from '../lib/leave-substitute';
 
 export const SubstitutePicker = ({
@@ -27,10 +28,16 @@ export const SubstitutePicker = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data } = candidates;
-  if (candidates.isError) {
-    return <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} />;
+  if (data === undefined) {
+    return candidates.isError ? (
+      <ErrorState
+        description={leaveRefusalText(candidates.error, locale)}
+        onRetry={() => void candidates.refetch()}
+      />
+    ) : (
+      <LoadingState />
+    );
   }
-  if (data === undefined) return <LoadingState />;
   if (data.length === 0) {
     return (
       <p className="text-sm text-amber-700 dark:text-amber-400">

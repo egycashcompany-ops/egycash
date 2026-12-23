@@ -55,9 +55,11 @@ class LeaveSubstituteDepartmentService {
   async asks(departmentCatalogId: string | null, jobTitleId: string): Promise<boolean> {
     if (departmentCatalogId === null) return false;
     const choice = await this.choiceOf(departmentCatalogId);
+    if (choice.choosers === 'nobody') return false;
+    // A department or a job since stopped is off the screen, so nobody is asked on its account.
+    if ((await departmentCatalogService.findActive(departmentCatalogId)) === null) return false;
     if (choice.choosers !== 'jobs') return choice.choosers === 'everybody';
     if (!choice.jobTitleIds.includes(jobTitleId)) return false;
-    // A job since stopped is off the screen (`choiceAmong`), so nobody is asked on its account.
     const [job] = await jobTitleRepository.findByIdsSystem([jobTitleId]);
     return job?.status === 'active';
   }

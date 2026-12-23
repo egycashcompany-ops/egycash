@@ -105,6 +105,8 @@ export const RequestLeaveDialog = ({
     !ready || hard.length > 0 || (!onBehalf && soft.length > 0) || substitute.blocks;
   const supportingFile = type?.requiresAttachment === true ? file : null;
   const busy = submit.isPending || attach.isPending;
+  // Held while the request is sent: a refusal is said by this dialog alone.
+  const close = busy ? () => undefined : onClose;
 
   const doSubmit = (): void => {
     if (blocked || busy) return;
@@ -147,7 +149,7 @@ export const RequestLeaveDialog = ({
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} title={t('leave.request.title')} size="lg">
+    <Dialog open={open} onClose={close} title={t('leave.request.title')} size="lg">
       <div className="space-y-4">
         <Field label={t('leave.request.type')}>
           <SearchableSelect
@@ -184,13 +186,20 @@ export const RequestLeaveDialog = ({
           </div>
         )}
         {substitute.failed && (
-          <Field
-            label={t('leave.request.substitute')}
-            error={leaveRefusalText(preflight.error, locale)}
-          >
-            <Button size="sm" variant="secondary" onClick={() => void preflight.refetch()}>
-              {t('common.retry')}
-            </Button>
+          <Field label={t('leave.request.substitute')}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="alert" className="text-sm text-red-600">
+                {preflight.error === null ? '' : leaveRefusalText(preflight.error, locale)}
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={preflight.isFetching}
+                onClick={() => void preflight.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
           </Field>
         )}
         {substitute.candidates !== null && (
@@ -213,7 +222,11 @@ export const RequestLeaveDialog = ({
             ) : (
               <SearchableSelect
                 value={substitute.chosen?.employeeId ?? ''}
-                onChange={setSubstituteId}
+                onChange={(id) => {
+                  setSubstituteId(id);
+                  // A refusal answers the colleague that was sent; this is another one.
+                  if (submit.isError) submit.reset();
+                }}
                 options={candidateOptions(substitute.candidates, locale)}
                 placeholder={t('leave.request.selectSubstitute')}
               />
@@ -286,10 +299,12 @@ export const RequestLeaveDialog = ({
         )}
         {activeTypes.length === 0 && <EmptyState title={t('leave.request.noTypes')} />}
         {submit.isError && (
-          <p className="text-sm text-red-600">{leaveRefusalText(submit.error, locale)}</p>
+          <p role="alert" className="text-sm text-red-600">
+            {leaveRefusalText(submit.error, locale)}
+          </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={close} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button onClick={doSubmit} disabled={blocked} loading={busy}>

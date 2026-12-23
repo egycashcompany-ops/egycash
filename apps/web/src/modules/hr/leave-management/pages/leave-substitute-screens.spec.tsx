@@ -9,11 +9,13 @@ import {
 } from '@ecms/contracts';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type * as ReactModule from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../../../platform/localization/i18n';
+import { ApiError } from '../../../../shared/lib/api-client';
 import { localeSlice } from '../../../../store/localeSlice';
 import { SubstitutePicker } from '../components/SubstitutePicker';
 import { ApprovalsInboxPage } from './ApprovalsInboxPage';
@@ -25,9 +27,28 @@ vi.mock('react-dom', async () => {
   return { ...actual, createPortal: (node: unknown) => node };
 });
 
+/** The action whose dialog is open: the page's first `useState(null)`. */
+const seed = vi.hoisted(() => ({ act: null as string | null }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (initial === null && seed.act !== null) {
+        const act = seed.act;
+        seed.act = null;
+        return actual.useState(act);
+      }
+      return actual.useState(initial);
+    },
+  };
+});
+
 const answers = vi.hoisted(() => ({
   request: undefined as LeaveRequestDto | undefined,
   asks: { data: [] as LeaveRequestDto[] | undefined, isError: false },
+  /** Why the substitute's last action was refused. */
+  refusal: null as unknown,
 }));
 const mutation = vi.hoisted(() => ({
   mutate: () => undefined,
@@ -51,7 +72,8 @@ vi.mock('../api/leave-queries', () => {
     useLeaveSubstituteAsks: () => query({ ...answers.asks, error: new Error('x') }),
     usePendingApprovals: () => query({ data: [] }),
     useLeaveAttachments: () => query({ data: [] }),
-    useAnswerLeaveSubstitute: () => mutation,
+    useLeaveInvalidation: () => () => undefined,
+    useAnswerLeaveSubstitute: () => ({ ...mutation, error: answers.refusal }),
     useAssignLeaveSubstitute: () => mutation,
     useAttachToLeaveRequest: () => mutation,
     useCancelLeaveRequest: () => mutation,
@@ -115,6 +137,8 @@ const request = (
 beforeEach(() => {
   answers.request = undefined;
   answers.asks = { data: [], isError: false };
+  answers.refusal = null;
+  seed.act = null;
 });
 
 describe('the request’s page', () => {
@@ -150,6 +174,21 @@ describe('the request’s page', () => {
     const name = page(none, { mayAssignSubstitute: true });
     expect(name).toContain(ar('leave.actions.assignSubstitute'));
     expect(name).toContain(ar('leave.substitute.managerNames'));
+  });
+
+  it('says a refused answer in the dialog, in the reader’s language', () => {
+    const said = (refusal: ApiError): string => {
+      seed.act = 'acceptSubstitute';
+      answers.refusal = refusal;
+      return page(samir, { as: 'substitute', mayAnswerSubstitute: true });
+    };
+    const closed = new ApiError('BUSINESS_RULE_VIOLATION', 'leave request violates', 422, [
+      { code: 'substituteClosed', message: 'x' },
+    ]);
+    expect(said(closed)).toContain(ar('leave.rule.substituteClosed'));
+    const stale = said(new ApiError('STALE_DOCUMENT', 'modified by someone else', 409));
+    expect(stale).toContain('role="alert"');
+    expect(stale).not.toContain('modified by someone else');
   });
 
   it('says nothing about a substitute where HR asks for none', () => {

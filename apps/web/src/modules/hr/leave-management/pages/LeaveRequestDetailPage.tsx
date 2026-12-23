@@ -25,6 +25,7 @@ import {
   useAttachToLeaveRequest,
   useCancelLeaveRequest,
   useDecideLeaveRequest,
+  useLeaveInvalidation,
   useLeaveRequest,
   useLeaveSubstituteCandidates,
   useLeaveTypes,
@@ -67,6 +68,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
   const attach = useAttachToLeaveRequest();
   const answer = useAnswerLeaveSubstitute();
   const assign = useAssignLeaveSubstitute();
+  const refresh = useLeaveInvalidation();
   const candidates = useLeaveSubstituteCandidates(id, act === 'assignSubstitute');
   const { data: types } = useLeaveTypes();
 
@@ -114,7 +116,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     (cancel.isError ? cancel.error : null) ??
     (doReturn.isError ? doReturn.error : null) ??
     (attach.isError ? attach.error : null);
-  // The substitute's two actions are refused in their dialog, which stays open over the page.
+  // The substitute's two actions are refused in their dialog; the page is read again as it closes.
   const substituteRefusal = answer.error ?? assign.error;
 
   const close = (): void => {
@@ -122,6 +124,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     setComment('');
     setReturnDate('');
     setSubstituteId('');
+    if (substituteRefusal !== null || candidates.isError) refresh();
     answer.reset();
     assign.reset();
   };
@@ -156,9 +159,12 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
         },
         { onSuccess: close },
       );
-    } else if (act === 'assignSubstitute' && chosen) {
+    } else if (act === 'assignSubstitute' && chosen && substitute !== null) {
       assign.mutate(
-        { id, body: { employeeId: substituteId, version: request.version } },
+        {
+          id,
+          body: { employeeId: substituteId, state: substitute.state, version: request.version },
+        },
         { onSuccess: close },
       );
     }
@@ -380,9 +386,10 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
 
       <Dialog
         open={act !== null}
-        onClose={close}
+        // Held while the action runs: its refusal is said here.
+        onClose={busy ? () => undefined : close}
         // Room for the open list of colleagues, which the dialog's edge would cut.
-        tall={act === 'assignSubstitute'}
+        tall={act === 'assignSubstitute' && (candidates.data?.length ?? 0) > 0}
         title={
           act === null
             ? ''
@@ -394,7 +401,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
         }
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
+            <Button variant="secondary" onClick={close} disabled={busy}>{t('common.cancel')}</Button>
             <Button
               onClick={run}
               loading={busy}
@@ -422,7 +429,11 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
             <SubstitutePicker
               candidates={candidates}
               value={substituteId}
-              onChange={setSubstituteId}
+              onChange={(employeeId) => {
+                setSubstituteId(employeeId);
+                // A refusal answers the colleague that was sent; this is another one.
+                if (assign.isError) assign.reset();
+              }}
             />
           ) : (
             <Field label={t('leave.detail.comment')}>
@@ -430,7 +441,9 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
             </Field>
           )}
           {substituteRefusal !== null && (
-            <p className="text-sm text-red-600">{leaveRefusalText(substituteRefusal, locale)}</p>
+            <p role="alert" className="text-sm text-red-600">
+              {leaveRefusalText(substituteRefusal, locale)}
+            </p>
           )}
         </div>
       </Dialog>

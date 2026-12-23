@@ -34,6 +34,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  StaleDocumentError,
 } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
@@ -618,8 +619,8 @@ class LeaveRequestService {
   ): Promise<void> {
     const target = await this.substituteTarget(ctx, id, flags);
     const { request, employee, substitute: before } = target;
-    if (input.version !== request.__v) {
-      throw new ConflictError('the request was modified — reload and retry');
+    if (input.version !== request.__v || input.state !== before.state) {
+      throw new StaleDocumentError();
     }
     const chosen = this.candidateIn(
       await substituteCandidates(employee, this.spanOf(request), 'branch'),
@@ -633,14 +634,14 @@ class LeaveRequestService {
         _id: request._id,
         status: request.status,
         __v: input.version,
-        // An answer given meanwhile leaves the version as it was, and is not written over unseen.
+        // An answer leaves the version as it was, so one given since the read above is caught here.
         'substitute.state': before.state,
         isDeleted: false,
       },
       { $set: { substitute: namedSubstitute(chosen, 'assigned') }, $inc: { __v: 1 } },
       { returnDocument: 'after' },
     ).exec();
-    if (updated === null) throw new ConflictError('the request was modified — reload and retry');
+    if (updated === null) throw new StaleDocumentError();
 
     await auditService.record({
       entityRef: requestRef(id),
@@ -694,7 +695,7 @@ class LeaveRequestService {
       },
       { returnDocument: 'after' },
     ).exec();
-    if (updated === null) throw new ConflictError('the request was modified — reload and retry');
+    if (updated === null) throw new StaleDocumentError();
 
     await auditService.record({
       entityRef: requestRef(id),

@@ -74,6 +74,8 @@ export const useLeaveSubstituteCandidates = (id: string, enabled: boolean) =>
     queryKey: [...detailKey(MODULE, FEATURE, id), 'substituteCandidates'],
     queryFn: () => api.leaveSubstituteCandidates(id),
     enabled,
+    // Its dialog says why, a request decided meanwhile included: no toast says it again.
+    meta: { pageShows: () => true },
   });
 
 /** «البديل في الإجازات»: every department beside who names a substitute in it. */
@@ -125,7 +127,8 @@ export const useLeaveEligibility = (employeeId: string, params: LeaveListParams,
     retry: false,
   });
 
-const useLeaveInvalidation = () => {
+/** Every HR read again. A dialog that shows a refusal calls it as it closes, not over the refusal. */
+export const useLeaveInvalidation = () => {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: [MODULE] });
@@ -160,8 +163,9 @@ export const useAnswerLeaveSubstitute = () => {
     mutationFn: (vars: { id: string; body: AnswerLeaveSubstitute }) =>
       api.answerLeaveSubstitute(vars.id, vars.body),
     onSuccess: invalidate,
-    // Said in the dialog, once, in place of the toast; the request is read again.
-    onError: invalidate,
+    // Said in the dialog, in place of the toast. The page is read again when the dialog closes: a
+    // colleague replaced meanwhile can open it no longer, and would lose the answer with it.
+    onError: () => undefined,
   });
 };
 
@@ -171,8 +175,8 @@ export const useAssignLeaveSubstitute = () => {
     mutationFn: (vars: { id: string; body: AssignLeaveSubstitute }) =>
       api.assignLeaveSubstitute(vars.id, vars.body),
     onSuccess: invalidate,
-    // Said in the dialog, once, in place of the toast; who is free is asked again.
-    onError: invalidate,
+    // Said in the dialog, in place of the toast; the page is read again when the dialog closes.
+    onError: () => undefined,
   });
 };
 

@@ -1174,8 +1174,8 @@ gives the colleague no permission and moves no work.
   nobody, the whole department, or particular jobs.
 - The department is the catalogue's (`departmentCatalogId`), so one choice holds in every branch that
   has it. The jobs offered are the active ones placed in that department and the ones its people hold,
-  in any branch, with the ones already chosen. A job that is stopped leaves the screen and names
-  nobody any more.
+  in any branch, with the ones already chosen. A department or a job that is stopped leaves the
+  screen and names nobody any more.
 - A department with no choice, or a job not chosen, names nobody: the form asks for no substitute and
   the request carries `substitute: null`. That is every department on the first day.
 - The key is `leave.manageTypes`, the one that sets the leave types. It has no row of its own in the
@@ -1213,7 +1213,9 @@ gives the colleague no permission and moves no work.
   that the leave can be approved without a substitute.
 - **Who names or changes one**, until the leave is decided: the employee's current manager, a holder
   of `leave.approve` over the employee, or whoever may decide the rung the request waits on. Never the
-  employee. Naming carries the request's `version`, so a screen that is out of date is refused.
+  employee. Naming carries the request's `version` and the substitute's `state` as the page showed
+  them, so a screen that is out of date is refused, one that never showed the colleague's answer
+  included.
 - **The colleague answers once**, while the request is pending and they are still the one named. The
   answer does not move the request's `version`: it holds nothing back, so a manager with the request
   open can still decide it from that page. An answer or a name that comes after the decision is

@@ -64,20 +64,25 @@ export interface SubstituteStep {
   candidates: readonly LeaveSubstituteCandidateDto[] | null;
   /** The colleague chosen, while they are still among them: other dates may have taken them off. */
   chosen: LeaveSubstituteCandidateDto | undefined;
-  /** The check that lists the colleagues failed, so the form cannot say who may be chosen. */
+  /** The check that lists the colleagues failed: the form says so with a retry, and through it. */
   failed: boolean;
   /** The request cannot be sent yet on the substitute's account. */
   blocks: boolean;
 }
 
 /**
- * What the request form does about the substitute, from what the preflight answered. The employee
- * chooses before sending, so an answer still on its way, or failed, holds the form; HR filing for
- * somebody may leave the name to the manager, and only waits for the answer.
+ * What the request form does about the substitute, from what the preflight answered. An answer still
+ * on its way, or failed, holds the form. The employee then chooses before sending; HR filing for
+ * somebody may leave the name to the manager.
  */
 export const substituteStep = (p: {
   type: Pick<LeaveTypeDto, 'code'> | undefined;
-  preflight: { data: LeaveEligibilityDto | undefined; isLoading: boolean; isError: boolean };
+  preflight: {
+    data: LeaveEligibilityDto | undefined;
+    isLoading: boolean;
+    /** Failures so far: a retry clears the error itself while it runs. */
+    errorUpdateCount: number;
+  };
   chosenId: string;
   onBehalf: boolean;
 }): SubstituteStep => {
@@ -85,7 +90,7 @@ export const substituteStep = (p: {
   const chosen = candidates?.find((c) => c.employeeId === p.chosenId);
   const unanswered =
     p.type !== undefined && leaveTypeNamesSubstitute(p.type) && p.preflight.data === undefined;
-  const failed = unanswered && p.preflight.isError && !p.onBehalf;
+  const failed = unanswered && p.preflight.errorUpdateCount > 0;
   const unchosen = !p.onBehalf && (candidates?.length ?? 0) > 0 && chosen === undefined;
   return {
     candidates,

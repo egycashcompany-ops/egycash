@@ -15,6 +15,7 @@ import {
   type LeaveRequestDto,
   type LeaveSubstituteCandidateDto,
   type LeaveSubstituteDepartmentsDto,
+  type LeaveSubstituteState,
   type LeaveTypeDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -30,6 +31,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { addDays, cairoToday } from '../../src/modules/hr/shared/business-date';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { DepartmentCatalogModel } from '../../src/platform/organization/department-catalog/department-catalog.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -209,8 +211,17 @@ const answer = (id: string, who: Person, accept: boolean, comment?: string) =>
     ...(comment === undefined ? {} : { comment }),
   });
 
-const assign = (id: string, employeeId: string, version: number, token: string) =>
-  call('put', `/hr/leave-requests/${id}/substitute`, token, { employeeId, version });
+/** Names a substitute from a page that showed the last one in `state`; one just filed waits. */
+const assign = (
+  id: string,
+  employeeId: string,
+  version: number,
+  token: string,
+  state: LeaveSubstituteState = 'pending',
+) => call('put', `/hr/leave-requests/${id}/substitute`, token, { employeeId, state, version });
+
+const errorCode = (res: request.Response): string =>
+  (res.body as { error: { code: string } }).error.code;
 
 const approve = (id: string, version: number, token: string) =>
   call('post', `/hr/leave-requests/${id}/approve`, token, { version });
@@ -392,7 +403,7 @@ describe('«البديل في الإجازات» — the departments and jobs HR
     expect(await offered(alexandrian, workday(2))).toEqual([]);
   });
 
-  it('asks nobody on account of a job that was stopped, and forgets it at the next save', async () => {
+  it('asks nobody on account of a job that was stopped', async () => {
     const stop = async (status: 'active' | 'inactive'): Promise<void> => {
       const path = `/platform/job-titles/${OTHER_JOB_ID}`;
       const { version } = data<{ version: number }>(await call('get', path));
@@ -413,6 +424,18 @@ describe('«البديل في الإجازات» — the departments and jobs HR
       await stop('active');
     }
     expect((await choose({ choosers: 'everybody' })).status).toBe(200);
+  });
+
+  it('asks nobody of a department that the company list has stopped', async () => {
+    const mark = (status: 'active' | 'inactive') =>
+      DepartmentCatalogModel.updateOne({ _id: CATALOG_ID }, { $set: { status } });
+    await mark('inactive');
+    try {
+      expect(await offered(mona, workday(2))).toBeNull();
+    } finally {
+      await mark('active');
+    }
+    expect(await offered(mona, workday(2))).not.toBeNull();
   });
 
   it('writes a change to the audit log, and a save that changes nothing does not', async () => {
@@ -575,11 +598,15 @@ describe('the manager names or changes the substitute', () => {
         .status,
     ).toBe(403);
 
+    const name = (who: Person, state: LeaveSubstituteState) =>
+      assign(sent.id, who.employee.id, refused.version, manager.token, state);
+    // The answer left the version as it was; a page that never showed it does not write over it.
+    expect(refused.version).toBe(sent.version);
+    const unseen = await name(samir, 'pending');
+    expect([unseen.status, errorCode(unseen)]).toEqual([409, 'STALE_DOCUMENT']);
     // Somebody of another branch is not on that list.
-    expect(
-      refusedRules(await assign(sent.id, alexandrian.employee.id, refused.version, manager.token)),
-    ).toEqual(['substituteUnavailable']);
-    const named = await assign(sent.id, hoda.employee.id, refused.version, manager.token);
+    expect(refusedRules(await name(alexandrian, 'declined'))).toEqual(['substituteUnavailable']);
+    const named = await name(hoda, 'declined');
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     expect(data<LeaveRequestDto>(named).substitute).toMatchObject({
       state: 'assigned',
@@ -588,9 +615,7 @@ describe('the manager names or changes the substitute', () => {
     });
     expect(await told(sent.id, HrLeaveTemplates.SubstituteAssigned)).toEqual([hoda.userId]);
     // A page opened before that name does not write over it unseen.
-    expect((await assign(sent.id, samir.employee.id, sent.version, manager.token)).status).toBe(
-      409,
-    );
+    expect((await name(samir, 'assigned')).status).toBe(409);
     // سمير had already refused: there is nothing to tell him.
     expect(await told(sent.id, HrLeaveTemplates.SubstituteReleased)).toEqual([]);
     expect((await open(sent.id, samir.token)).status).toBe(404);
@@ -665,7 +690,13 @@ describe('the manager names or changes the substitute', () => {
       'المدير',
       'زميل من إدارة أخرى',
     ]);
-    const named = await assign(alone.id, operator.employee.id, alone.version, manager.token);
+    const named = await assign(
+      alone.id,
+      operator.employee.id,
+      alone.version,
+      manager.token,
+      'missing',
+    );
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     expect(await told(alone.id, HrLeaveTemplates.SubstituteAssigned)).toEqual([operator.userId]);
     // With nobody named at all, the leave is approved as it is (its day is over: so is the leave).
@@ -766,7 +797,7 @@ describe('the manager names or changes the substitute', () => {
     // The refusal reaches whoever holds the rung, and the direct manager may still name one.
     expect(await told(sent.id, HrLeaveTemplates.SubstituteDeclined)).toContain(approver);
     expect((await opened(sent.id, manager.token)).viewer?.mayAssignSubstitute).toBe(true);
-    const named = await assign(sent.id, hoda.employee.id, sent.version, token);
+    const named = await assign(sent.id, hoda.employee.id, sent.version, token, 'declined');
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     const approved = await approve(sent.id, data<LeaveRequestDto>(named).version, token);
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);

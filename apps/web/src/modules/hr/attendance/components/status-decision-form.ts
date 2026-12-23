@@ -13,10 +13,13 @@
 import {
   RecordStatusOfficerOutcomeSchema,
   STATUS_OFFICER_OUTCOMES,
+  type Locale,
   type RecordStatusOfficerOutcome,
   type StatusOfficerDayDto,
   type StatusOfficerOutcome,
 } from '@ecms/contracts';
+import { errorMessage } from '../../../../shared/lib/errors';
+import { leaveRuleWords } from '../../leave-management/lib/leave-refusal';
 import { cairoInstant } from './cairo-instant';
 import { addDays } from './period';
 
@@ -198,5 +201,13 @@ export const formProblems = (
   return order.filter((problem) => found.has(problem));
 };
 
-/** A refusal in the officer's words: a leave rule broken is worded as the leave form words it. */
-export { leaveRefusalText as refusalText } from '../../leave-management/lib/leave-refusal';
+/**
+ * A refusal in the officer's words.
+ *
+ *  · A leave rule broken (`BUSINESS_RULE_VIOLATION`) names each rule in its details, worded as the
+ *    leave form words them (`leaveRuleWords`).
+ *  · Every other refusal — the officer's own codes among them, `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED`
+ *    whose details are reasons rather than leave rules — through the shared `errorMessage`.
+ */
+export const refusalText = (error: unknown, locale: Locale): string =>
+  leaveRuleWords(error, locale) ?? errorMessage(error, locale);

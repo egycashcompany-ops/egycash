@@ -63,7 +63,8 @@ const TYPES = [
 const preflight = vi.hoisted(() => ({
   data: undefined as LeaveEligibilityDto | undefined,
   isLoading: false,
-  isError: false,
+  errorUpdateCount: 0,
+  isFetching: false,
   error: null as unknown,
   refetch: () => undefined,
 }));
@@ -92,7 +93,7 @@ const ar = (key: string): string => translate('ar', key);
 beforeEach(() => {
   seed.typeId = null;
   preflight.data = undefined;
-  preflight.isError = false;
+  preflight.errorUpdateCount = 0;
 });
 
 describe('RequestLeaveDialog — «البديل»', () => {
@@ -128,7 +129,7 @@ describe('RequestLeaveDialog — «البديل»', () => {
   });
 
   it('offers the check again when it fails, on a leave that may ask for one alone', () => {
-    preflight.isError = true;
+    preflight.errorUpdateCount = 1;
     preflight.error = new Error('x');
     expect(render('t-regular')).toContain(ar('common.retry'));
     expect(render('t-sick')).not.toContain(ar('common.retry'));

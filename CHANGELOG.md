@@ -552,6 +552,10 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **HR: «ملفي» shows «تاريخ التعيين» as a date** (the owner, 2026-12-23). It showed the stored value,
+  «2021-11-08T00:00:00.000Z». It is now written in the reader's language and digits, as the other
+  dates on the page are.
+
 - **Administrative Affairs («الشئون الإدارية»): the purchase request's screens said what was not so,
   and lost what was typed** (found while reviewing the requests for quotation, 2026-12-23). The
   same faults had been fixed there; these are their fixes on the screens those were written after.

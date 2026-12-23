@@ -79,7 +79,13 @@ describe('the supplier’s record', () => {
 
   it('shows the facts — the phone whole here, the numbers left to right, the categories by name', () => {
     const html = render();
-    expect(fact(html, ar('administration.suppliers.columns.code'))).toContain('dir="ltr"');
+    // A code too: its cell keeps the page's side, and only the code reads left to right.
+    for (const label of ['columns.code', 'fields.taxNumber', 'fields.commercialRegistry']) {
+      const dd = fact(html, ar(`administration.suppliers.${label}`));
+      expect(dd, label).toMatch(
+        /^<dd class="[^"]*font-mono"><span dir="ltr">[^<]+<\/span><\/dd>$/u,
+      );
+    }
     expect(text(fact(html, ar('administration.suppliers.fields.phone')))).toBe('01012345678');
     // The phone is isolated left to right inside a cell that keeps the page's side.
     expect(fact(html, ar('administration.suppliers.fields.phone'))).toMatch(
@@ -89,7 +95,6 @@ describe('the supplier’s record', () => {
       'sales@alnour.example',
     );
     expect(text(fact(html, ar('administration.suppliers.fields.taxNumber')))).toBe('123-456-789');
-    expect(fact(html, ar('administration.suppliers.fields.taxNumber'))).toContain('dir="ltr"');
     expect(text(fact(html, ar('administration.suppliers.fields.commercialRegistry')))).toBe(
       '98765',
     );
@@ -195,8 +200,12 @@ describe('the documents card (OD-11 A)', () => {
     expect(html).toContain(ar('administration.suppliers.papers.caption', { size: '10' }));
     const row = paperRow(html, 'a-1');
     expect(row).toContain('السجل التجاري');
-    // The label takes its own direction, so a truncated Arabic label loses its end, not its start.
-    expect(row).toMatch(/<p class="truncate[^"]*" dir="auto">السجل التجاري<\/p>/u);
+    // The label takes its own direction, so a truncated Arabic label loses its end, not its start —
+    // on a child that cuts itself, so the line keeps the page's side, above the file's name.
+    expect(row).toMatch(
+      /<p class="flex [^"]*"><span dir="auto" class="min-w-0 truncate">السجل التجاري<\/span><\/p>/u,
+    );
+    expect(row).not.toMatch(/<p [^>]*dir=/u);
     expect(row).toContain('registry.pdf');
     expect(text(row)).toContain(ar('administration.suppliers.papers.size.kb', { size: '240' }));
   });

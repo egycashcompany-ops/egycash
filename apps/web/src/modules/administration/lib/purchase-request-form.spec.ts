@@ -3,8 +3,8 @@
 // sends only what changed, `lines` whole once any line differs, each kept line with its `lineId` —
 // also when its item is changed; a quantity is a whole number from 1 to 1,000,000; a decision's
 // cuts lower a line by 0 to what is left of it, are sent only above 0, and never leave nothing; a
-// stale save rebases on the request as it now is; and each act on the record sends what its
-// contract takes, at the version the dialog holds.
+// stale save rebases on the request as it now is, its lines merged one by one; and each act on the
+// record sends what its contract takes, at the version the dialog holds.
 import { describe, expect, it } from 'vitest';
 import {
   CancelAdministrationPurchaseRequestSchema,
@@ -29,6 +29,7 @@ import {
   newLine,
   qtyOk,
   rebaseAfterStale,
+  refusalStands,
   requestChanges,
   requestCreateBody,
   requestFormFrom,
@@ -252,6 +253,301 @@ describe('a stale save’s rebase', () => {
     const next = { ...requestChanges(rebased.form, rebased.base), version: rebased.base.version };
     expect(next).toEqual({ justification: 'نفاد المخزون قبل الجرد', version: DRAFT.version + 1 });
     expect(UpdateAdministrationPurchaseRequestSchema.safeParse(next).success).toBe(true);
+  });
+
+  describe('over the lines', () => {
+    const TONER = requestLine({
+      lineId: '6500000000000000000000a3',
+      itemId: '6500000000000000000000b3',
+      itemCode: 'ITM-00003',
+      qty: 2,
+    });
+    const opened = requestFormFrom(DRAFT);
+    const [paper, pens] = [opened.lines[0]!, opened.lines[1]!];
+    const mine = { ...newLine(1), itemId: '6500000000000000000000b8', qty: '4' };
+    /** What the form holds once the other save left `theirs` and this reader had typed `typed`. */
+    const merged = (typed: typeof opened.lines, theirs: AdministrationPurchaseRequestLineDto[]) =>
+      rebaseAfterStale(
+        DRAFT,
+        { ...opened, lines: typed },
+        purchaseRequestDetail({ ...DRAFT, version: DRAFT.version + 1, lines: theirs }),
+      ).form.lines;
+    const held = (lines: typeof opened.lines) =>
+      lines.map(({ key, itemId, qty, notes }) => [key, itemId, qty, notes]);
+
+    it('lays each box the reader changed on the line as the other save left it', () => {
+      // A note typed on the pens; meanwhile the paper's quantity went up, and the pens' too.
+      const lines = merged(
+        [paper, { ...pens, notes: 'أزرق' }],
+        [
+          { ...PAPER, qty: 50 },
+          { ...PENS, qty: 8 },
+        ],
+      );
+      expect(held(lines)).toEqual([
+        [PAPER.lineId, PAPER.itemId, '50', 'A4'],
+        [PENS.lineId, PENS.itemId, '8', 'أزرق'],
+      ]);
+      // A box both changed keeps the reader's, and one they emptied stays empty.
+      const both = merged(
+        [{ ...paper, qty: '12', notes: '' }, pens],
+        [{ ...PAPER, qty: 50 }, PENS],
+      );
+      expect(held(both)[0]).toEqual([PAPER.lineId, PAPER.itemId, '12', '']);
+    });
+
+    it('takes an item whole from one side: its name, its unit and its kind with it', () => {
+      const other = {
+        itemId: '6500000000000000000000b9',
+        itemCode: 'ITM-00009',
+        itemName: { ar: 'كرسي مكتب', en: 'Office chair' },
+        unitName: { ar: 'قطعة', en: 'Piece' },
+      };
+      const theirs = {
+        ...PAPER,
+        itemId: '6500000000000000000000b7',
+        itemCode: 'ITM-00007',
+        unitName: { ar: 'علبة', en: 'Box' },
+        stockTracked: false,
+        qty: 3,
+      };
+      // Of the same kind as the item before it, so the kind alone does not say it was changed.
+      const picked = { ...paper, ...other, stockTracked: PAPER.stockTracked };
+      expect(merged([picked, pens], [theirs, PENS])[0]).toEqual({ ...picked, qty: '3' });
+      expect(merged([{ ...paper, qty: '12' }, pens], [theirs, PENS])[0]).toEqual({
+        ...requestFormFrom(purchaseRequestDetail({ lines: [theirs] })).lines[0],
+        qty: '12',
+      });
+    });
+
+    it('keeps off a line either side took off, and keeps on what each added, the reader’s last', () => {
+      // The other save took the paper off and added toner; a note was typed on the paper here.
+      const theirs = merged([{ ...paper, notes: 'A3' }, pens, mine], [PENS, TONER]);
+      expect(theirs.map((line) => line.key)).toEqual([PENS.lineId, TONER.lineId, mine.key]);
+      expect(theirs[2]).toBe(mine);
+      // The reader took the paper off; the other save changed it.
+      const ours = merged([pens], [{ ...PAPER, qty: 50 }, PENS]);
+      expect(ours.map((line) => line.key)).toEqual([PENS.lineId]);
+    });
+
+    describe('after a save of this reader’s whose answer never came', () => {
+      const chairs = {
+        ...newLine(2),
+        itemId: '6500000000000000000000b9',
+        qty: ' 6 ',
+        notes: 'أسود ',
+      };
+      /** The request as that save left it: `mine` and the chairs under ids the form never learned. */
+      const [asMine, asChairs] = [
+        requestLine({ lineId: 'c1', itemId: mine.itemId, qty: 4, notes: null }),
+        requestLine({ lineId: 'c2', itemId: chairs.itemId, qty: 6, notes: 'أسود' }),
+      ];
+      const after = (
+        typed: typeof opened.lines,
+        theirs: AdministrationPurchaseRequestLineDto[],
+        unanswered = [mine, chairs],
+      ) =>
+        rebaseAfterStale(
+          DRAFT,
+          { ...opened, lines: typed },
+          purchaseRequestDetail({ ...DRAFT, version: DRAFT.version + 1, lines: theirs }),
+          [{ ...opened, lines: unanswered }],
+        ).form.lines.map(({ lineId, qty }) => [lineId, qty.trim()]);
+
+      it('takes its new lines for the ones it stored, and never asks for them twice', () => {
+        const all = [PAPER, PENS, asMine, asChairs];
+        const once = [
+          [PAPER.lineId, '10'],
+          [PENS.lineId, '5'],
+          ['c1', '4'],
+          ['c2', '6'],
+        ];
+        expect(after([paper, pens, mine, chairs], all)).toEqual(once);
+        // Told nothing of such a save, it takes them for another window's, and keeps both.
+        expect(after([paper, pens, mine, chairs], all, [])).toHaveLength(6);
+      });
+
+      it('lays on the stored line what was changed on it since, and takes it off if it was taken off', () => {
+        const all = [PAPER, PENS, asMine, asChairs];
+        expect(after([paper, pens, { ...mine, qty: '9' }, chairs], all).slice(2)).toEqual([
+          ['c1', '9'],
+          ['c2', '6'],
+        ]);
+        expect(after([paper, pens, chairs], all).slice(2)).toEqual([['c2', '6']]);
+        const other = { ...mine, itemId: '6500000000000000000000b7' };
+        expect(after([paper, pens, other, chairs], all)[2]).toEqual(['c1', '4']);
+      });
+
+      it('answers for one stored line each: another like it, or one that says otherwise, is not its own', () => {
+        const twin = { ...mine, key: 'new-3' };
+        const alike = { ...asMine, lineId: 'c3' };
+        // Two alike were sent and two stored; of one sent, the second is another window's.
+        expect(after([paper, pens, mine, twin], [asMine, alike], [mine, twin])).toHaveLength(2);
+        expect(after([mine, twin], [asMine], [mine])).toEqual([
+          ['c1', '4'],
+          [null, '4'],
+        ]);
+        expect(after([mine], [{ ...asMine, qty: 5 }], [mine])).toEqual([
+          ['c1', '5'],
+          [null, '4'],
+        ]);
+      });
+
+      it('keeps a value put back since, on a line and in the request’s own fields', () => {
+        const [own, line] = [
+          { neededBy: '2026-12-20', justification: 'لجرد آخر العام', notes: 'عاجل' },
+          { qty: 6, notes: 'أزرق' },
+        ];
+        const sent = {
+          ...opened,
+          ...own,
+          notes: ' عاجل',
+          lines: [{ ...paper, ...line, qty: '6' }, pens, mine],
+        };
+        const stored = { ...DRAFT, ...own, lines: [{ ...PAPER, ...line }, PENS, asMine] };
+        const [fresh, typed] = [
+          purchaseRequestDetail(stored),
+          { ...opened, lines: [paper, pens, mine] },
+        ];
+        const next = rebaseAfterStale(DRAFT, typed, fresh, [sent]).form;
+        expect({ ...next, lines: [] }).toEqual({ ...opened, lines: [] });
+        expect(next.lines[0]).toEqual(paper);
+        expect(next.lines.map(({ lineId, qty }) => [lineId, qty])).toEqual([
+          [PAPER.lineId, '10'],
+          [PENS.lineId, '5'],
+          ['c1', '4'],
+        ]);
+        // Changed again in another window since, a value left as it was opened is theirs.
+        const raised = { ...stored, notes: 'لاحقًا', lines: [{ ...PAPER, qty: 7 }, PENS, asMine] };
+        const later = rebaseAfterStale(DRAFT, typed, purchaseRequestDetail(raised), [sent]).form;
+        expect([later.notes, later.lines[0]?.qty]).toEqual(['لاحقًا', '7']);
+        // A box of the line that window changed says nothing of the line's other boxes.
+        const other = { ...mine, itemId: '6500000000000000000000b7' };
+        const both = {
+          ...sent,
+          lines: [
+            { ...paper, qty: '06' },
+            { ...pens, itemId: other.itemId },
+          ],
+        };
+        const noted = purchaseRequestDetail({
+          ...stored,
+          lines: [
+            { ...PAPER, qty: 6, notes: 'مستعجل' },
+            { ...PENS, itemId: other.itemId, qty: 8 },
+          ],
+        });
+        const back = { ...opened, lines: [paper, pens] };
+        expect(rebaseAfterStale(DRAFT, back, noted, [both]).form.lines).toMatchObject([
+          { qty: '10', notes: 'مستعجل' },
+          { itemId: PENS.itemId, itemCode: PENS.itemCode, qty: '8' },
+        ]);
+        // Nor does what was sent on another line.
+        const fives = [{ ...PAPER, qty: PENS.qty }, PENS];
+        expect(after([paper, pens], fives, [paper, pens])[0]).toEqual([PAPER.lineId, '5']);
+      });
+
+      it('never takes a stored line for a new one that says the same as it', () => {
+        const like = { ...paper, key: 'new-1', lineId: null };
+        const all = [PAPER, { ...PAPER, lineId: 'c1' }];
+        expect(after([paper, like], all, [paper, like])).toEqual([
+          [PAPER.lineId, '10'],
+          ['c1', '10'],
+        ]);
+        // The stored one taken off since: it goes, and the new one stays under its own id.
+        expect(after([like], all, [like, paper])).toEqual([['c1', '10']]);
+        // The stored one changed by both, a line like it from another window is not it either.
+        const theirs = [
+          { ...PAPER, qty: 12 },
+          { ...PAPER, lineId: 'c1' },
+        ];
+        expect(after([{ ...paper, qty: '11' }], theirs, [paper])).toEqual([
+          [PAPER.lineId, '11'],
+          ['c1', '10'],
+        ]);
+        // Stored without it, the new one is still to be sent.
+        expect(after([paper, like], [PAPER], [paper, like])).toEqual([
+          [PAPER.lineId, '10'],
+          [null, '10'],
+        ]);
+      });
+
+      it('keeps the card of a line it finds stored, and finds it by its id the next time', () => {
+        const fresh = purchaseRequestDetail({ ...DRAFT, lines: [asMine] });
+        const form = { ...opened, lines: [mine] };
+        const once = rebaseAfterStale(DRAFT, form, fresh, [form]);
+        expect(once.form.lines).toMatchObject([{ key: mine.key, lineId: 'c1' }]);
+        const raised = { ...fresh, lines: [{ ...asMine, qty: 30 }] };
+        const twice = rebaseAfterStale(once.base, once.form, raised).form.lines;
+        expect(twice).toMatchObject([{ key: mine.key, lineId: 'c1', qty: '30' }]);
+        // Its own next save, unanswered too, names it by both.
+        const sent = { ...once.form, lines: twice };
+        const again = rebaseAfterStale(once.base, sent, raised, [sent]).form.lines;
+        expect(again).toEqual(twice);
+      });
+    });
+
+    it('is sent as the contract takes it, naming only lines the request still has', () => {
+      const fresh = purchaseRequestDetail({
+        ...DRAFT,
+        version: DRAFT.version + 1,
+        lines: [PENS, TONER],
+      });
+      const typed = { ...opened, lines: [{ ...paper, notes: 'A3' }, { ...pens, qty: '6' }, mine] };
+      const next = requestChanges(rebaseAfterStale(DRAFT, typed, fresh).form, fresh);
+      expect(next.lines).toMatchObject([
+        { lineId: PENS.lineId, qty: 6 },
+        { lineId: TONER.lineId, qty: 2 },
+        { itemId: mine.itemId, qty: 4 },
+      ]);
+      expect(
+        UpdateAdministrationPurchaseRequestSchema.safeParse({ ...next, version: 4 }).success,
+      ).toBe(true);
+    });
+  });
+});
+
+describe('whether a refused line’s words still stand', () => {
+  const form = requestFormFrom(DRAFT);
+  const [paper, pens] = form.lines;
+  const asSent = refusalStands(form.lines, form);
+  /** The rule once line 0 — the paper — holds something else. */
+  const withPaper = (over: Partial<(typeof form.lines)[number]>) =>
+    refusalStands(form.lines, {
+      ...form,
+      lines: form.lines.map((line) => (line === paper ? { ...line, ...over } : line)),
+    });
+
+  it('finds the line by what was sent, wherever it stands now, and gives it up once it is taken off', () => {
+    const moved = refusalStands(form.lines, { ...form, lines: [...form.lines].reverse() });
+    for (const part of ['itemId', 'lineId', 'qty'] as const) {
+      expect(asSent({ line: 0, part }), part).toBe(true);
+      expect(moved({ line: 0, part }), part).toBe(true);
+      const removed = refusalStands(form.lines, { ...form, lines: form.lines.slice(1) });
+      expect(removed({ line: 0, part }), part).toBe(false);
+      expect(removed({ line: 1, part }), part).toBe(true);
+    }
+    expect(pens?.key).toBe(PENS.lineId);
+    // An index nothing was sent at.
+    expect(asSent({ line: 9, part: 'itemId' })).toBe(false);
+  });
+
+  it('is answered by a change to what was refused, and by no other', () => {
+    const item = withPaper({ itemId: 'b-9' });
+    expect(item({ line: 0, part: 'itemId' })).toBe(false);
+    expect(item({ line: 0, part: 'qty' })).toBe(true);
+    const qty = withPaper({ qty: '7' });
+    expect(qty({ line: 0, part: 'qty' })).toBe(false);
+    expect(qty({ line: 0, part: 'itemId' })).toBe(true);
+    // A line the request no longer has is answered by taking it off alone.
+    expect(withPaper({ itemId: 'b-9', qty: '7' })({ line: 0, part: 'lineId' })).toBe(true);
+    // Typed back, the refused value is refused again.
+    expect(withPaper({ qty: '10' })({ line: 0, part: 'qty' })).toBe(true);
+  });
+
+  it('is never answered on this form where it names none of its lines', () => {
+    expect(asSent(null)).toBe(true);
+    expect(asSent({ cut: 0 })).toBe(true);
   });
 });
 

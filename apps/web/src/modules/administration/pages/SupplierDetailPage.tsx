@@ -36,9 +36,8 @@ import { supplierCategoryNames } from '../lib/supplier-view';
 
 /**
  * One label/value row. `value` is already formatted — this only lays it out. An empty value is a
- * dash in the page's own direction; a code reads left to right as IT's `Fact` writes it, and a
- * phone, an e-mail or an English name is isolated left to right inside a cell that keeps the
- * page's side, as the contact people's rows write theirs.
+ * dash in the page's own direction; a code, a phone, an e-mail or an English name is isolated left
+ * to right inside a cell that keeps the page's side, as the contact people's rows write theirs.
  */
 const Fact = ({
   label,
@@ -58,9 +57,8 @@ const Fact = ({
       <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
       <dd
         className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'font-mono' : ''}`}
-        {...(mono && !empty ? { dir: 'ltr' as const } : {})}
       >
-        {empty ? '—' : ltr ? <span dir="ltr">{value}</span> : value}
+        {empty ? '—' : mono || ltr ? <span dir="ltr">{value}</span> : value}
       </dd>
     </div>
   );

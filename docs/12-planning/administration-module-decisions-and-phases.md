@@ -4273,10 +4273,11 @@ Repository-wide findings outside this module are listed for the owner in
     line lost the label's beginning (measured live at 390 px with 84-character labels: the line clips in the page's
     direction, the span lays out in its own), and `dir="auto"` on the line itself sends it to the label's side (the
     checklist's RTL rule; `SupplierDocuments.tsx:411-416` puts it on the block, which is pre-existing and left as it
-    is). The file's name, on the line below, is its own `dir="ltr"` flex child that cuts itself, with the size and the
-    date after it, `shrink-0`, so a long name keeps its beginning and the size and date always show
-    (`SupplierDocuments.tsx:417-423` keeps the older cut line, pre-existing). The viewer is titled by its act,
-    «فتح المرفق», as the removal is, with the label as the description, which wraps, and the file's name above the file.
+    is, until 2026-12-23: the entry after P3.W1's). The file's name, on the line below, is its own `dir="ltr"` flex
+    child that cuts itself, with the size and the date after it, `shrink-0`, so a long name keeps its beginning and the
+    size and date always show (`SupplierDocuments.tsx:417-423` keeps the older cut line, pre-existing). The viewer is
+    titled by its act, «فتح المرفق», as the removal is, with the label as the description, which wraps, and the file's
+    name above the file.
     In both, the description takes the label between First Strong Isolate and Pop Directional Isolate (`isolatedLabel`,
     the recheck), after Fleet's `VehicleContractLinesEditor.tsx:498`: the shared `Dialog`'s description is a string on a
     line with no direction of its own, so «Quote (v2).» read «.Quote (v2)» on an Arabic page, and an Arabic label ending
@@ -5124,8 +5125,9 @@ Repository-wide findings outside this module are listed for the owner in
     line's key in the queue, which draws none, and a guard the lookup after it repeats. Undoing each fix below, by hand,
     fails a spec too. The fixes: a failed re-read is said above the record; a merge past an RFQ's bounds is stopped
     before it is sent; a refusal's names stand still under a re-read; and what is typed while a stale save is out is
-    kept. The purchase request's editor loses the last as this one did; it is outside this slice. The four were looked
-    at in Chromium, at 1280 by 720 and 390 by 844, in Arabic and in English, but the names, which the specs alone show.
+    kept. The purchase request's editor lost the last as this one did; it was outside this slice, and is fixed in the
+    entry after this one. The four were looked at in Chromium, at 1280 by 720 and 390 by 844, in Arabic and in English,
+    but the names, which the specs alone show.
   - *After the last look* (2026-12-23). Nine points, each fixed, and each fix undone in turn to see a spec fail. In the
     editor: a line both buyers hold keeps its key through a stale save's merge, or its card was drawn anew and the box
     being typed in lost the focus; and a refusal the reader has answered, by taking off what it names or typing another
@@ -5138,19 +5140,86 @@ Repository-wide findings outside this module are listed for the owner in
     And the record writes its four stamps as days, as the purchase request's does; the response time keeps its minute.
     Looked at in Chromium, on invented data behind a mocked API: the layout and the stamps at 1280 by 900 and 390 by
     844, in Arabic and in English, and the editor and the dialogs in use at 1280, in Arabic. The purchase request's
-    screens have four of these too, left for their own change: a removed line's number, the words before the re-read has
-    answered, the reason lost, and «كل الفروع».
+    screens had four of these too, a removed line's number, the words before the re-read has answered, the reason lost,
+    and «كل الفروع»; the next entry fixes them.
   - *Pins that moved* (RK-17): §12.3's P3.W1 rows. The navigation goes from 173 to 174, since main had brought a row of
     HR's, and the module's rows from six to seven; the module's routes from eleven paths to fifteen, with a third
     editor guard; the client's routers from seven to eight; the home's untiled screens gain three; the lists of printed
     papers, of Latin-digit files (both) and of remembered filters gain theirs. The cases of `actGoneAfterRefusal` move
     with it to `act-dialogs.spec.ts`. The re-detail's own pins into these files are set to the lines they quote.
   - *Left for others, as found:* the tick boxes of every selectable table are named in English to a screen reader; a
-    failed search in a picker reads as no result; no editor of the app warns before it is left; and the purchase
-    request's toast after a decision answered 204 is cut in its title.
+    failed search in a picker reads as no result; and no editor of the app warns before it is left. The purchase
+    request's toast after a decision answered 204, cut in its title, is fixed in the next entry.
   - *Rollback* (RK-30): revert the change. It adds no key, collection or migration. RFQs already made stay as they are,
     reached through the API alone until the screens are back. The seed adds rows and removes none, so the sidebar keeps
     the register's row, which then opens the page for an address that does not exist.
+- **The purchase request's screens take the fixes found in the RFQ's** (2026-12-23). P3.W1's screens were written after
+  P2's, and its reviews found faults that P2's had too. Each was found in the code before it was fixed. No route, key,
+  contract or stored field changes, and no sentence but those below.
+  - *The editor.* A refusal the reader has answered is said nowhere, and once none is left the alert goes. A line is
+    looked up by its key among those the press sent (`refusalStands`, `lib/purchase-request-form.ts`), and its refusal
+    goes with the line or with a change to what was refused: the item's by another item, the quantity's by another
+    quantity. A detail's place therefore names that part (`lib/refusals.ts`). A cut's refusal is the decision dialog's,
+    and stands as it did. A stale save's merge goes over the form as it is when the re-read answers, and takes the lines
+    one by one ("After a check", below). A line both sides hold already kept its key, which is its stored id; a spec
+    holds that now.
+  - *The act dialogs.* The wait for the re-read is one rule, `awaitsReread`, in `components/act-dialogs.ts`, for both
+    documents. A dialog refused for a moved version says nothing until the re-read has answered, and its confirm waits;
+    one that failed is said as such, naming the retry at the top of the page. The reason or the comment typed is there
+    when the dialog opens again. The decision and its cuts are not: they are made on the lines and the rung as they now
+    stand, so they are chosen anew.
+  - *The record.* A failed re-read leaves it, and the dialog on it, with a line above it and a retry; a 403 or a 404
+    takes both away. `readRefused` in `lib/refusals.ts` tells the two apart, for the RFQ's record too. The files' two
+    dialogs had been closed by the error panel and now outlive a failed re-read, so they wait and say so as the acts do.
+  - *Words.* The save refused for the branch names «الشركة كلها» and «كل فروعي», the top bar's own choices. No other
+    sentence of the module names a choice the bar lacks; the warehouses' «كل الفروع» is that page's own filter. A 204's
+    second sentence is the toast's description, which wraps, and no longer opens with the «و» that joined it to the
+    first.
+  - *Layout.* A direction set on a block sends its text to the far side when the script is the other one. It sits on an
+    inner span now for a supplier document's label, which P2.W2 had left on the block, for the codes on the
+    supplier's record and the employee's code on the request's, and for a return's reason and an earlier round's
+    comment. No other block of text in the module's screens carries a direction.
+  - *Specs.* `purchase-request-action-dialogs.spec.tsx` and `purchase-request-file-dialogs.spec.tsx` are new; the
+    editor's and the record's are watched as the RFQ's are, a press run and the page drawn again. The fixes and the
+    rules under them were undone one at a time, 48 changes in all, and a spec failed each time.
+  - *Looked at in Chromium,* before and after, on invented data behind a mocked API: the editor, the dialogs, the
+    record, the toast and the supplier's record, in Arabic and in English, at 1280 by 720 and 390 by 844. The toast's
+    title was cut in English at both widths; the Arabic one fitted. No other browser and no device was looked at.
+  - *After a check* (2026-12-23). Five points, each fixed.
+    - *The lines of a stale save.* They were merged as one value, so a note typed on one line put back every other line
+      as it had been opened: a quantity raised in the requester's other window went back down, and a line taken off
+      there came back under an id the request no longer had, which refused every save after it. They are merged by the
+      id each keeps (`mergedLines`, `lib/purchase-request-form.ts`). The other save's lines stand, each with the item,
+      the quantity or the note this reader changed on it, and this reader's new lines come last. A line either side took
+      off stays off, as an RFQ's source does. An item is taken whole from one side, with its name, its unit and its
+      kind. The two sides together can now pass a hundred lines: the sentence that gives the cap turns red, takes the
+      focus, and no save is sent. The stale sentence says that a change typed on a line removed there is not kept, on
+      the RFQ's editor too, whose merge has the same rule.
+    - *A save stored though its answer was lost.* The next Save is then refused as stale by the reader's own, and the
+      merge just described would have added its new lines a second time: the request asked for double. Found in a second
+      check, before this was merged. The page keeps the form of a save that no answer came to, or that the server broke
+      on (`maybeStored`, `lib/refusals.ts`), and each new line of it answers for one stored line that says the same,
+      whose id it takes. A line changed or removed since is changed or removed on the stored one. A value stored as that
+      save sent it is the reader's own, so one put back since stays as typed. A refused save stored nothing, so nothing
+      is compared with it. *Known limit:* a new line that another window changed before the next Save says otherwise by
+      then, so both lines are on the form, for the reader to remove one; one that window removed is sent again.
+    - *A file on a request sent meanwhile.* The server asks the status before the version, so it answers 422
+      `ADMINISTRATION_INVALID_TRANSITION`, and the two file dialogs said that the page shows where the request stands
+      while it still showed a draft. They wait for that refusal's re-read too.
+    - *A later read that fails.* Once the re-read has answered, a scan's or a signal's read that failed made the dialog
+      say that the page still shows the request as it was. It says so now only while the page shows the version that was
+      refused (`rereadFailed`, `components/act-dialogs.ts`): for the request's acts, its files and the RFQ's three acts.
+    - *The retry on a phone.* The approver's buttons stand under the approval chain, and with them in view the retry was
+      about 500 pixels above the screen at 390 by 844, so the sentence says that it is at the top of the page. The
+      RFQ's acts stand in its header, its retry in view with them, and its sentence is as it was.
+    - *«إرفاق ملف» opened again* after a moved version keeps the label and the file, as the acts keep their reason. The
+      shared dialog takes its body away as it closes, and the picker's own list with it, so the shared `FileUpload`
+      takes the files it starts from (`initialFiles`): a file kept and not listed would be sent unseen.
+    - *Looked at in Chromium,* on invented data behind a mocked API: the merge, the file sent meanwhile, the later read
+      and the attach dialog, on the request's screens before and after; the cap and the retry's place after only. The
+      later read on the RFQ's dialogs and the save whose answer was lost are held by specs. The fixes were undone one at
+      a time, 59 changes, and a spec failed each time.
+  - *Rollback* (RK-30): revert the change.
 - **P3.7 built** (2026-12-23). The comparison of an RFQ's offers leaves as a CSV file, as the P3 re-detail's §3 row says
   ([administration-module-phase-3.md](administration-module-phase-3.md) §8.4): `GET /rfqs/:id/comparison/export` under
   the new key `administrationRfq.export`, which the internal auditor's bundle alone gains, and

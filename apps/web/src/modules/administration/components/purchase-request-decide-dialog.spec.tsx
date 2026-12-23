@@ -60,7 +60,15 @@ const approvingWith = (cuts: Record<string, string>): string => {
     },
   ];
   const html = renderScreen({
-    element: <DecidePurchaseRequestDialog open onClose={() => undefined} request={LIVE} />,
+    element: (
+      <DecidePurchaseRequestDialog
+        open
+        onClose={() => undefined}
+        request={LIVE}
+        unread={false}
+        rereading={false}
+      />
+    ),
     route: '/',
     path: '/',
     keys: ['administrationPurchaseRequest.approve'],

@@ -47,6 +47,7 @@ import {
   newLine,
   qtyOk,
   rebaseAfterStale,
+  refusalStands,
   requestChanges,
   requestCreateBody,
   requestFormFrom,
@@ -56,7 +57,7 @@ import {
 import { actOf, unnumberedKey } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
-  linesShownOnForm,
+  maybeStored,
   requestRefusalAlert,
   requestRefusalAt,
   requestRefusalWords,
@@ -64,6 +65,10 @@ import {
 
 const P = 'administration.purchaseRequests';
 const REGISTER = '/administration/purchase-requests';
+
+/** The cap on the lines, said once they are full; in the refusals' red once they are past it. */
+const CAP = 'text-sm text-slate-500 dark:text-slate-400';
+const OVER = 'text-sm text-red-600 focus:outline-none dark:text-red-400';
 
 /** The form, over the request it edits (`null` for a new one). */
 const EditorForm = ({
@@ -82,10 +87,14 @@ const EditorForm = ({
   /** A stale save's re-read failed: the form still stands on the request it was opened on. */
   const [rereadFailed, setRereadFailed] = useState(false);
   const [rereading, setRereading] = useState(false);
-  /** The lines the refused save sent, by key: a line's refusal names its index there. */
-  const [sentKeys, setSentKeys] = useState<string[]>([]);
+  /** The lines the refused save sent: a line's refusal names its index there. */
+  const [sent, setSent] = useState<readonly RequestLineForm[]>([]);
+  /** The forms of saves that may have been stored though no answer said so. */
+  const [unanswered, setUnanswered] = useState<readonly RequestForm[]>([]);
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
+  /** What says how many lines a request takes: a Save stopped for more sends the focus there. */
+  const capRef = useRef<HTMLParagraphElement | null>(null);
   const create = useCreatePurchaseRequest();
   const update = useUpdatePurchaseRequest();
   const reread = useRereadPurchaseRequest();
@@ -128,41 +137,53 @@ const EditorForm = ({
     }),
   );
 
-  const words = requestRefusalWords(failure);
+  // What the last save was refused for, less what has been answered since: a line taken off, or its
+  // refused item or quantity changed. Once none is left, the alert goes too.
+  const stands = refusalStands(sent, form);
+  const refused = requestRefusalWords(failure);
+  const words = refused.filter(({ place }) => stands(place));
+  const answered = refused.length > 0 && words.length === 0;
   const lineWord = (key: string): string | undefined => {
-    const index = sentKeys.indexOf(key);
+    const index = sent.findIndex((line) => line.key === key);
     const word = index === -1 ? undefined : requestRefusalAt(words, { line: index });
     return word === undefined ? undefined : t(word);
   };
-  // A stale save says the form was rebased only once it was; a re-read that failed says that.
+  // A stale save says the form was rebased only once it was; a re-read that failed says that. Every
+  // line's words stand beside the line, so the alert never says one.
   const alert =
-    failure === null
+    failure === null || answered
       ? null
       : isStaleRefusal(failure)
         ? t(rereadFailed ? `${P}.editor.staleUnread` : `${P}.editor.stale`)
-        : requestRefusalAlert(failure, locale, t, linesShownOnForm(sentKeys, form.lines));
+        : requestRefusalAlert(failure, locale, t, () => true);
 
   // Someone saved the request since it was opened: lay the reader's own changes over it as it now
-  // is, so the next Save carries its version and never undoes the other save. A re-read that fails
-  // leaves the form as it stands, and the alert offers it again.
-  const rebase = async (
-    judged: AdministrationPurchaseRequestDetailDto,
-    typed: RequestForm,
-  ): Promise<void> => {
+  // is, so the next Save carries its version and never undoes the other save. They are read when the
+  // re-read answers, so what was typed while it was out is one of them. "Someone" may be this reader,
+  // by a save whose answer never came: what it stored is compared with what it sent. A re-read that
+  // fails leaves the form as it stands, and the alert offers it again.
+  const rebase = async (judged: AdministrationPurchaseRequestDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judged.id).catch(() => null);
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
-    const rebased = rebaseAfterStale(judged, typed, fresh);
-    setBase(rebased.base);
-    setForm(rebased.form);
+    setBase(fresh);
+    setForm((current) => rebaseAfterStale(judged, current, fresh, unanswered).form);
+    setUnanswered([]);
   };
 
+  // No press adds a line past the most a request takes, but a stale save's merge can hold more, what
+  // each side added. The contract refuses such a save whole, with no word to say why, so none is sent.
+  const over = form.lines.length > MAX_LINES;
   const save = async (): Promise<void> => {
+    if (over) {
+      capRef.current?.focus();
+      return;
+    }
     setFailure(null);
     setRereadFailed(false);
-    setSentKeys(form.lines.map((line) => line.key));
+    setSent(form.lines);
     try {
       if (base === null) {
         const made = await create.mutateAsync(requestCreateBody(form));
@@ -178,7 +199,8 @@ const EditorForm = ({
       }
     } catch (error) {
       // The stale sentence is said once the re-read has answered, rebased or not.
-      if (base !== null && isStaleRefusal(error)) await rebase(base, form);
+      if (base !== null && isStaleRefusal(error)) await rebase(base);
+      if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
       setFailure(error);
     }
   };
@@ -215,7 +237,7 @@ const EditorForm = ({
                 size="sm"
                 variant="secondary"
                 loading={rereading}
-                onClick={() => void rebase(base, form)}
+                onClick={() => void rebase(base)}
               >
                 {t('common.retry')}
               </Button>
@@ -380,7 +402,7 @@ const EditorForm = ({
                 {t(`${P}.editor.addLine`)}
               </Button>
               {full && (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p ref={capRef} tabIndex={-1} className={over ? OVER : CAP}>
                   {t(`${P}.editor.linesFull`)}
                 </p>
               )}

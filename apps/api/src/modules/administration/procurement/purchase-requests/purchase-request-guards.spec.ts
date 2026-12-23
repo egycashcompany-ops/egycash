@@ -147,18 +147,38 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(moved).not.toMatch(/\$set/);
     const stored = slice('async storeOrderStatus(', 'async appendDecision(');
     expect(stored).toMatch(/\{ \$set: \{ orderStatus \} \}, \{ session \}/);
+    // Under whatever name a file imports it: the desk's is the repository's own.
     const callersOf = (write: RegExp) =>
       sources()
-        .filter((file) => file.startsWith(FEATURE))
+        .filter((file) => file.startsWith('procurement/'))
         .filter((file) => write.test(read(file)));
-    expect(callersOf(/\brepository\.cancelRemainderWrite\(/)).toEqual([SERVICE]);
-    expect(callersOf(/\brepository\.(moveOrdered|storeOrderStatus)\(/)).toEqual([PROGRESS]);
+    expect(callersOf(/[rR]epository\.cancelRemainderWrite\(/)).toEqual([SERVICE]);
+    expect(callersOf(/[rR]epository\.(moveOrdered|storeOrderStatus)\(/)).toEqual([PROGRESS]);
   });
 
   it('one file moves what is ordered of a line: nowhere else is `orderedQty` written but on a draft’s line, as it was or at 0 (P4 plan §7.5)', () => {
-    // A write names the counter in a quoted path or as a key with a value; a read names it after a
-    // dot, or as the key of a query (`$gt`, `$gte`).
-    const writes = /'orderedQty'|orderedQty: (?!\{ \$|number|line\.orderedQty)[^,}\n]+/g;
+    // A write names the counter whole in quotes, as the helper's argument; at the end of a path, as
+    // a key; or as a key with a value. A read names it after a dot, or as the key of a query (`$gt`,
+    // `$gte`), or copies a line's as it is.
+    const writes =
+      /'orderedQty'|\.orderedQty['"`]\]?: [^,}\n]+|orderedQty: (?!\{ \$|number|line\.orderedQty\s*[,}\n])[^,}\n]+/g;
+    for (const write of [
+      "{ $inc: { 'lines.$[line].orderedQty': 1 } }",
+      '{ $inc: { [`lines.${i}.orderedQty`]: qty } }',
+      '{ ...line, orderedQty: line.orderedQty + 1 }',
+      '{ ...line, orderedQty: 4 }',
+    ]) {
+      expect(write.match(writes), write).toHaveLength(1);
+    }
+    for (const read of [
+      'line.orderedQty > 0',
+      '{ orderedQty: { $gt: 0 } }',
+      '{ qty: line.qty, orderedQty: line.orderedQty }',
+      'orderedQty: line.orderedQty,',
+      'orderedQty: number;',
+    ]) {
+      expect(read.match(writes), read).toBeNull();
+    }
     const found = sources()
       .filter((file) => file.startsWith('procurement/'))
       .flatMap((file) => (read(file).match(writes) ?? []).map((text) => `${file}: ${text}`))
@@ -386,15 +406,14 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
     expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
   });
 
-  it('a remainder’s cancel answers its load, the key’s cover, the status, the version, its rules, what an RFQ holds, then its write (P4 plan §4.3)', () => {
+  it('a remainder’s cancel answers its load, the key’s cover, the status, the version, its rules with what an RFQ holds, then its write (P4 plan §4.2)', () => {
     inOrder(method('cancelRemainder'), [
       'scopeSelector(ctx, CANCEL)',
       'keyCoversUnit(ctx, CANCEL,',
       'PR_SOURCEABLE[before.status]',
       'assertCurrentVersion(before, input.version)',
-      'remainderRefusal(',
       'rfqCitationsOf(',
-      'citedRefusal(',
+      'remainderRefusal(',
       'repository.ensureCollection()',
       "runAdministrationHook('purchaseRequest.cancelRemainder.beforeWrite')",
       'repository.cancelRemainderWrite(',

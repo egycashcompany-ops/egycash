@@ -911,7 +911,7 @@ class AdministrationPurchaseRequestService {
    * plan §4.2, §7.7): the chosen lines' open quantity, or every line's, moves to `cancelledQty`, and
    * the request stays approved, since its orders are still to be received. The request is loaded
    * under the cancel key's scope (404), which must cover its Unit (403); then its status (422), its
-   * version (409) and the act's rules (422), what an RFQ still holds of a chosen line last
+   * version (409) and the act's rules (422), what an RFQ still holds of a chosen line among them
    * (OD-28.3). One conditional write (C); its miss is answered from the request as it stands. After
    * it, the `cancel` row and the signal.
    */
@@ -928,12 +928,11 @@ class AdministrationPurchaseRequestService {
     }
     if (!PR_SOURCEABLE[before.status]) throw invalidTransition(before.status);
     assertCurrentVersion(before, input.version);
-    refuseIf(remainderRefusal(before.lines, input.lines));
+    const citations = await rfqCitationsOf([String(before._id)]);
+    refuseIf(remainderRefusal(before.lines, input.lines, citations));
     const cancelled = new Map(
       remainderOf(before.lines, input.lines).map(({ lineId, qty }) => [lineId, qty]),
     );
-    const citations = await rfqCitationsOf([String(before._id)]);
-    refuseIf(citedRefusal(citations.filter(({ prLineId }) => cancelled.has(prLineId))));
 
     const cuts = before.lines.flatMap((line) => {
       const qty = cancelled.get(String(line._id));
@@ -978,7 +977,7 @@ class AdministrationPurchaseRequestService {
     const current = await repository.findById(id, scope);
     if (current === null) return new NotFoundError('purchase request not found');
     if (!PR_SOURCEABLE[current.status]) return invalidTransition(current.status);
-    return remainderRefusal(current.lines, input.lines) ?? new StaleDocumentError();
+    return remainderRefusal(current.lines, input.lines, []) ?? new StaleDocumentError();
   }
 
   /**

@@ -2400,6 +2400,13 @@ describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', ()
     ]) {
       refused(res, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [`rfqs.${held.id}:cited`]);
     }
+    // More asked than is open of a line that is also held: one answer says both (P4 plan §4.2).
+    refused(
+      await cancelLeft(pr.version, [{ lineId: papers?.lineId, qty: 5 }]),
+      422,
+      'ADMINISTRATION_TRANSITION_BLOCKED',
+      ['lines.0.qty:qtyTooLarge', `rfqs.${held.id}:cited`],
+    );
     const passed = await cancelLeft(pr.version, [{ lineId: penLine?.lineId, qty: 4 }]);
     expect(passed.status, JSON.stringify(passed.body)).toBe(200);
     // Awarded, it holds nothing: what the award did not choose may go.

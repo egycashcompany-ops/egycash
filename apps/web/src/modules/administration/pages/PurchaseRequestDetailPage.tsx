@@ -1,14 +1,14 @@
 // One purchase request's record (P2 plan §9.5): what was asked for, by whom, for when and why; the
-// lines with what approvers lowered; the approval chain as it stands; the rounds a return archived;
-// and how it ended; and its files (P2.W2). Written after the module's supplier record, with the
-// platform's approval panel standing where HR leave's record puts it: in the grid's third column,
-// beside what it decides.
+// lines with what was cut or cancelled of them; the approval chain as it stands; the rounds a return
+// archived; and how it ended; and its files (P2.W2). Written after the module's supplier record,
+// with the platform's approval panel standing where HR leave's record puts it: in the grid's third
+// column, beside what it decides.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`, P2 plan §4.4): enabled, or disabled
 // and titled with its reason's words — never derived here from the status or the reader's keys. A
 // decision and a return stand in the approval panel while it offers them; otherwise a listed one
-// comes up to the header, so every act listed is drawn once (`requestActs`). Each act but the edit,
-// which is a route (P2 plan §9.2), is a dialog here, handed the live record.
+// comes up to the header, so every listed act that has a button is drawn once (`requestActs`). Each
+// act but the edit, which is a route (P2 plan §9.2), is a dialog here, handed the live record.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve` (design §13.4 note ³): an approver who holds the
 // approve key alone opens it from a notice, so the register's crumb is a link only for a `.view`

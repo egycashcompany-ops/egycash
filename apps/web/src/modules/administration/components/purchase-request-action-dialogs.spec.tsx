@@ -262,6 +262,40 @@ describe('a dialog opened again', () => {
   });
 });
 
+describe('a refused cancel that the request no longer offers', () => {
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  beforeEach(() => failed.mockClear());
+  /** The dialog drawn over the re-read request, and what that drawing would run. */
+  const closes = async (
+    act: 'cancel' | 'withdraw',
+    request: AdministrationPurchaseRequestDetailDto,
+  ): Promise<string | undefined> => {
+    await refused(act, stale);
+    const onClose = vi.fn();
+    drawn(act, request, { onClose });
+    // Its own effect on opening is the first, and would empty the dialog; the frame's come last, and
+    // want a page.
+    for (const effect of page.effects.slice(1)) {
+      if (onClose.mock.calls.length > 0) break;
+      effect();
+    }
+    expect(onClose, act).toHaveBeenCalledTimes(1);
+    expect(failed.mock.lastCall?.[0], act).toBe(ar(`${P}.refusals.movedTitle`));
+    return failed.mock.lastCall?.[1];
+  };
+
+  it('closes saying that an order holds it, where that is why, and else that the request moved', async () => {
+    const now = { ...LIVE, version: 4, availableActions: [] };
+    const lines = LIVE.lines.map((line) => ({ ...line, orderedQty: 1 }));
+    const ordered = { ...now, status: 'approved' as const, lines };
+    expect(await closes('cancel', ordered)).toBe(ar(`${P}.refusals.ordered`));
+    expect(await closes('cancel', { ...now, status: 'rejected' })).toBe(ar(`${P}.refusals.moved`));
+    expect(await closes('withdraw', { ...now, status: 'approved' })).toBe(
+      ar(`${P}.refusals.moved`),
+    );
+  });
+});
+
 describe('what a press says once it lands', () => {
   const said = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
   beforeEach(() => said.mockClear());

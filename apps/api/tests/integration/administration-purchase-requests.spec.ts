@@ -4069,7 +4069,7 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         expect((await trail(pr.id)).filter((row) => row.action === 'cancel')).toHaveLength(2);
       });
 
-      it('answers the load, the status, the version, then its rules (P4 plan §4.3)', async () => {
+      it('answers the load, the status, the version, then its rules (P4 plan §4.2)', async () => {
         const pr = await approved();
         const strange = { id: String(new Types.ObjectId()), version: 0 };
         refused(await cancelRemainder(holder.token, strange), 404, 'NOT_FOUND');
@@ -4122,6 +4122,24 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
           ],
           version: ordered.version,
         });
+      });
+
+      it('a cancel key that finds the request and does not cover its Unit: listed out of reach, and 403', async () => {
+        // An `own` grant finds what its holder raised, and is no authority over the department.
+        const owner = await requester('p43-own-cancel', 'department', {
+          branchId: world.branchAId,
+          departmentId: at.copyId,
+        });
+        owner.token = await grant(owner, [CANCEL], 'own');
+        const pr = await decided(rung.token, await pending(owner));
+        await claim(of(pr, 1));
+        const seen = await detailOf(owner.token, pr.id);
+        expect(actsOf(seen)).toEqual([`cancelRemainder:${CANCEL}:outOfReach`]);
+        // Before its version is looked at (P4 plan §4.2).
+        for (const version of [seen.version, 99]) {
+          refused(await cancelRemainder(owner.token, { id: pr.id, version }), 403, 'FORBIDDEN');
+        }
+        expect(await progress(pr)).toMatchObject({ version: seen.version });
       });
 
       it('a holder who may not open the request is answered 204, with no body', async () => {
@@ -4191,6 +4209,28 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
         const now = await detailOf(holder.token, pr.id);
         expect((await cancelRemainder(holder.token, now)).status).toBe(200);
         await expect(claim(of(pr, 1))).rejects.toBeInstanceOf(PurchaseRequestClaimMissed);
+      });
+
+      it('a request that ended meanwhile is answered by its status, before what its lines have left', async () => {
+        const pr = await approved();
+        await claim(of(pr, 6));
+        const seen = await detailOf(holder.token, pr.id);
+        // The last order of it gives back, and the whole request is then cancelled.
+        setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
+          await giveBack(of(pr, 6));
+          const free = await detailOf(holder.token, pr.id);
+          const res = await as(holder.token).post(`/purchase-requests/${pr.id}/cancel`, {
+            version: free.version,
+            reason: 'لم يعد مطلوبًا',
+          });
+          expect(res.status, JSON.stringify(res.body)).toBe(200);
+        });
+        refused(
+          await cancelRemainder(holder.token, seen),
+          422,
+          'ADMINISTRATION_INVALID_TRANSITION',
+          ['status:cancelled'],
+        );
       });
     });
 

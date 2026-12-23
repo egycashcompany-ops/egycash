@@ -71,7 +71,7 @@ export interface LineMove {
 }
 
 /**
- * A counter raised on some of a request's lines, each found by its id through an array filter of its
+ * A counter moved on some of a request's lines, each found by its id through an array filter of its
  * own, so no line is written by its place. `moves` names a line once.
  */
 const counterMoves = (counter: 'orderedQty' | 'cancelledQty', moves: readonly LineMove[]) => ({

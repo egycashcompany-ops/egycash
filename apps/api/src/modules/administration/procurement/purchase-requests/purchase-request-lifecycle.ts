@@ -3,10 +3,10 @@
 // after it reads one table, and the record's `availableActions` is computed from all of it: from
 // P2.2 to P2.4 a record can list an act whose route a later slice mounts, which no screen reads
 // before P2.W1. Beside the table, its guards: `submitProblem`, `cancelProblem`, `closeCondition`
-// and `orderStatusOf`. An approved request something on is ordered is not cancelled, only what is
-// left of it is (OD-28 A): an act in place, which moves no status in P4 (P4 plan §7.7).
+// and `orderStatusOf`. Once something on an approved request is ordered, it is no longer cancelled:
+// only what is left of it is (OD-28 A), an act in place, which moves no status in P4 (P4 plan §7.7).
 //
-//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(P4, system)──▶ closed
+//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(P5, system)──▶ closed
 //        ▲  │                  │  │                      │
 //        │  └──cancel─▶ cancelled ◀──cancel───────────────┘
 //        └────return───────────┘  └──decide──▶ rejected
@@ -110,7 +110,7 @@ export const PURCHASE_REQUEST_TRANSITIONS: TransitionTable<
     stamps: 'cancelled',
     requiresReason: true,
   },
-  // 9. Inside the act that completes `closeCondition` — from P5, for no order ends before a receipt
+  // 9. Inside the act that completes `closeCondition` — from P5, for no order closes before a receipt
   // (P4 plan §1.4 item 1).
   { action: 'close', from: 'approved', to: 'closed', permission: null, system: true },
 ];

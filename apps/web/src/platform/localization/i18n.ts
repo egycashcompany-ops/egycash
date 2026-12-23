@@ -19631,7 +19631,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.nothingLeft':
     'These reductions leave nothing on any line — reject the request instead.',
   'administration.purchaseRequests.refusals.ordered':
-    'Part of this request is already ordered, so the request cannot be cancelled. Only what is left of it can be.',
+    'Some or all of this request is already ordered, so it cannot be cancelled — only what has not been ordered yet can be.',
   'administration.purchaseRequests.refusals.cited':
     'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
   'administration.purchaseRequests.refusals.citedDrafts.one':
@@ -40003,7 +40003,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.nothingLeft':
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
   'administration.purchaseRequests.refusals.ordered':
-    'طُلب جزء من هذا الطلب بأمر شراء بالفعل، فلا يمكن إلغاء الطلب. ويمكن إلغاء المتبقي منه فقط.',
+    'هذا الطلب مدرج كله أو بعضه في أمر شراء، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
   'administration.purchaseRequests.refusals.cited':
     'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
   'administration.purchaseRequests.refusals.citedDrafts.one':

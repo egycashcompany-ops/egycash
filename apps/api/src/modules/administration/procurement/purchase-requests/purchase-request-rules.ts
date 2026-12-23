@@ -298,6 +298,34 @@ export const cancelRuleRefusal = (facts: {
   return null;
 };
 
+// ── What RFQs still hold ─────────────────────────────────────────────────────
+
+/** An RFQ that cites a request, as a cancel's refusal names it. */
+type CitingRfq = Pick<RfqCitation, 'rfqId' | 'number' | 'status'>;
+/** The same, with the line of the request it cites. */
+type HoldingCitation = CitingRfq & Pick<RfqCitation, 'prLineId'>;
+
+/**
+ * What still holds a request, or some of its lines (OD-28.3; P3 plan §7.8): `rfqs.<rfqId>` · `cited`,
+ * once per RFQ in `RFQ_HOLDS_PR` among `citations`. `message` names the RFQ — its number, or `draft`
+ * for one that has none — so whoever cancels knows which to end first. An awarded RFQ holds nothing:
+ * what its award left unselected is free.
+ */
+const citedDetails = (
+  citations: readonly CitingRfq[],
+): { field: string; code: 'cited'; message: string }[] => {
+  const holding = new Map(
+    citations
+      .filter((citation) => RFQ_HOLDS_PR[citation.status])
+      .map((citation) => [citation.rfqId, citation.number ?? 'draft']),
+  );
+  return [...holding].map(([rfqId, name]) => ({
+    field: `rfqs.${rfqId}`,
+    code: 'cited',
+    message: name,
+  }));
+};
+
 // ── The cancel of what is left (OD-28 A; P4 plan §4.4, §7.7) ─────────────────
 
 /**
@@ -315,12 +343,15 @@ export const remainderOf = (lines: readonly CutLine[], sent: readonly Cut[] | un
  * Why what is left may not be cancelled as sent (P4 plan §4.4), or null: 422
  * `ADMINISTRATION_TRANSITION_BLOCKED`. First the request as a whole — `lines` · `nothingOrdered`
  * while nothing on it is ordered, for the act is then the cancel, and `lines` · `nothingOpen` once
- * every line is ordered or cancelled in full. Then every line sent that fails: `lines.<i>.lineId` ·
- * `unknownLine` or `duplicateLine`, and `lines.<i>.qty` · `qtyTooLarge`, `message` what is open.
+ * every line is ordered or cancelled in full. Then, in one answer, every line sent that fails —
+ * `lines.<i>.lineId` · `unknownLine` or `duplicateLine`, and `lines.<i>.qty` · `qtyTooLarge`,
+ * `message` what is open — and every RFQ among `citations` that holds a line it takes
+ * (`citedDetails`; OD-28.3).
  */
 export const remainderRefusal = (
   lines: readonly CutLine[],
   sent: readonly Cut[] | undefined,
+  citations: readonly HoldingCitation[],
 ): AppError | null => {
   const details: {
     field: string;
@@ -334,7 +365,8 @@ export const remainderRefusal = (
   } else {
     const byId = new Map(lines.map((line) => [String(line._id), line]));
     const seen = new Set<string>();
-    remainderOf(lines, sent).forEach((entry, i) => {
+    const taken = remainderOf(lines, sent);
+    taken.forEach((entry, i) => {
       const line = byId.get(entry.lineId);
       const at = `lines.${String(i)}`;
       if (line === undefined) details.push({ field: `${at}.lineId`, code: 'unknownLine' });
@@ -346,6 +378,7 @@ export const remainderRefusal = (
       }
       seen.add(entry.lineId);
     });
+    details.push(...citedDetails(citations.filter(({ prLineId }) => seen.has(prLineId))));
   }
   if (details.length === 0) return null;
   const message = 'what is left of this purchase request cannot be cancelled as sent';
@@ -479,27 +512,11 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
 
 /**
  * 422 `ADMINISTRATION_TRANSITION_BLOCKED` for a request RFQs still hold, or null (OD-28.3; P3 plan
- * §7.8): `rfqs.<rfqId>` · `cited`, once per RFQ in `RFQ_HOLDS_PR` among `citations`, which are the
- * request's for its cancel and the chosen lines' for its remainder's; `message` names the RFQ — its
- * number, or `draft` for one that has none — so whoever cancels knows which to end first. An awarded
- * RFQ holds nothing: what its award left unselected is free.
+ * §7.8): one detail per RFQ that holds it (`citedDetails`).
  */
-export const citedRefusal = (
-  citations: readonly Pick<RfqCitation, 'rfqId' | 'number' | 'status'>[],
-): AppError | null => {
-  const code: AdministrationPurchaseRequestCancelProblem = 'cited';
-  const holding = new Map(
-    citations
-      .filter((citation) => RFQ_HOLDS_PR[citation.status])
-      .map((citation) => [citation.rfqId, citation.number ?? 'draft']),
-  );
-  if (holding.size === 0) return null;
-  const message = 'what an RFQ still cites of a purchase request cannot be cancelled';
-  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
-    details: [...holding].map(([rfqId, name]) => ({
-      field: `rfqs.${rfqId}`,
-      code,
-      message: name,
-    })),
-  });
+export const citedRefusal = (citations: readonly CitingRfq[]): AppError | null => {
+  const details = citedDetails(citations);
+  if (details.length === 0) return null;
+  const message = 'a purchase request an RFQ still cites cannot be cancelled';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };

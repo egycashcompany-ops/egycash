@@ -666,19 +666,19 @@ describe('what is left of a request, and its cancel (OD-28 A; P4 plan §4.4, §7
       { lineId: ONE, qty: 3 },
       { lineId: THREE, qty: 4 },
     ]);
-    expect(remainderRefusal(lines, undefined)).toBeNull();
+    expect(remainderRefusal(lines, undefined, [])).toBeNull();
   });
 
   it('or the lines named, up to what each has open, its id as the database spells it', () => {
     const sent = [{ lineId: THREE.toUpperCase(), qty: 4 }];
     expect(remainderOf(lines, sent)).toEqual([{ lineId: THREE, qty: 4 }]);
-    expect(remainderRefusal(lines, sent)).toBeNull();
+    expect(remainderRefusal(lines, sent, [])).toBeNull();
   });
 
   it('while nothing is ordered it is refused, for that is the cancel: lines · nothingOrdered', () => {
     const untouched = [line(ONE, 5, 0), line(TWO, 5, 0, 5)];
     for (const sent of [undefined, [{ lineId: ONE, qty: 1 }]]) {
-      expect(answer(remainderRefusal(untouched, sent))).toEqual({
+      expect(answer(remainderRefusal(untouched, sent, []))).toEqual({
         code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
         status: 422,
         details: ['lines:nothingOrdered'],
@@ -689,18 +689,19 @@ describe('what is left of a request, and its cancel (OD-28 A; P4 plan §4.4, §7
   it('with every line ordered or cancelled in full there is nothing to cancel: lines · nothingOpen', () => {
     const full = [line(ONE, 5, 5), line(TWO, 6, 4, 2), line(THREE, 5, 0, 5)];
     for (const sent of [undefined, [{ lineId: ONE, qty: 1 }]]) {
-      expect(answer(remainderRefusal(full, sent))?.details).toEqual(['lines:nothingOpen']);
+      expect(answer(remainderRefusal(full, sent, []))?.details).toEqual(['lines:nothingOpen']);
     }
   });
 
   it('names every line sent that fails, by its place in what was sent, and how much is open', () => {
-    const refusal = remainderRefusal(lines, [
+    const sent = [
       { lineId: ONE, qty: 4 },
       { lineId: '64a0000000000000000000d9', qty: 1 },
       { lineId: THREE, qty: 4 },
       { lineId: THREE, qty: 1 },
       { lineId: TWO, qty: 1 },
-    ]);
+    ];
+    const refusal = remainderRefusal(lines, sent, []);
     expect(answer(refusal)).toEqual({
       code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
       status: 422,
@@ -713,5 +714,33 @@ describe('what is left of a request, and its cancel (OD-28 A; P4 plan §4.4, §7
     });
     expect(refusal?.details?.[0]?.message).toBe('3');
     expect(refusal?.details?.[3]?.message).toBe('0');
+  });
+
+  it('in the same answer, the RFQs that hold a line it takes, and none that holds another (OD-28.3)', () => {
+    const cites = (rfqId: string, prLineId: string, status: AdministrationRfqStatus = 'draft') => ({
+      rfqId,
+      prLineId,
+      status,
+      number: status === 'draft' ? null : 'RFQ-2026-000004',
+    });
+    const citations = [
+      cites('r1', THREE),
+      cites('r2', ONE, 'issued'),
+      cites('r3', ONE, 'awarded'),
+      cites('r4', TWO),
+    ];
+    const both = remainderRefusal(lines, [{ lineId: ONE, qty: 4 }], citations);
+    expect(answer(both)?.details).toEqual(['lines.0.qty:qtyTooLarge', 'rfqs.r2:cited']);
+    expect(both?.details?.map((detail) => detail.message)).toEqual(['3', 'RFQ-2026-000004']);
+    // With no line named it takes what is open: nothing of the second.
+    expect(answer(remainderRefusal(lines, undefined, citations))?.details).toEqual([
+      'rfqs.r1:cited',
+      'rfqs.r2:cited',
+    ]);
+    // What the request itself refuses is said alone.
+    const untouched = [line(ONE, 5, 0)];
+    expect(answer(remainderRefusal(untouched, undefined, citations))?.details).toEqual([
+      'lines:nothingOrdered',
+    ]);
   });
 });

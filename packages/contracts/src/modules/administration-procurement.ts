@@ -293,12 +293,12 @@ export type ListAdministrationSuppliersQuery = z.infer<
 //
 // A department's focal point raises a request for items (OD-16 A); it is numbered when it first
 // leaves draft (OD-58 A), approved on the platform engine at the requester's Unit (OD-17 A), and
-// returned, rejected, cancelled or, from P4, closed. Every line names an item (OD-14 C: a service
+// returned, rejected, cancelled or, from P5, closed. Every line names an item (OD-14 C: a service
 // or an uncataloged good is a non-stock item), so a line has no free text. No schema takes the
 // requester: it is always the caller (design §7.3), and the branch and department are the
 // requester's department copy, never a body field (design §7.5).
 
-/** The six statuses of design §5.4, in its order; `closed` is reached only from P4. */
+/** The six statuses of design §5.4, in its order; `closed` is reached only from P5. */
 export const ADMINISTRATION_PURCHASE_REQUEST_STATUSES = [
   'draft',
   'pendingApproval',
@@ -844,8 +844,8 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
 
 /**
  * A row of the awaiting-sourcing queue (phase-3 §7.7): an approved request, named by its own
- * snapshots as a register row is, with its lines still to buy — a line ordered or cut in full is
- * left out.
+ * snapshots as a register row is, with its lines still to buy — a line ordered, cut or
+ * cancelled in full is left out.
  */
 export interface AdministrationPurchaseRequestAwaitingSourcingDto extends Pick<
   AdministrationPurchaseRequestDto,

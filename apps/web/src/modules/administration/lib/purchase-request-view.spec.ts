@@ -1,10 +1,10 @@
 // How the request screens read a request (P2 plan §4.4, §8.6, §9.4, §9.5): every act the record
 // draws is one the server listed — in the header, or in the approval panel while it offers the
-// decision — and none is added or dropped here but a withdrawal beside an enabled cancel; the
-// department filter offers each company department once and sends every copy behind it, and a
-// key that resolves to nothing narrows to nobody; an archived rung is named by its caption, else by
-// its position; a day prints as itself; and ending a request asks a reason but on a draft that never
-// took a number. From P2.W2, the register's figures: a company department's copies counted as one,
+// decision — and none is added here, nor dropped but a withdrawal beside an enabled cancel and an act
+// that has no button; the department filter offers each company department once and sends every copy
+// behind it, and a key that resolves to nothing narrows to nobody; an archived rung is named by its
+// caption, else by its position; a day prints as itself; and ending a request asks a reason but on a
+// draft that never took a number. From P2.W2, the register's figures: a company department's copies counted as one,
 // named as the filter names it, and a month in the reader's words.
 import { describe, expect, it } from 'vitest';
 import { ADMINISTRATION_PURCHASE_REQUEST_STATUSES, type OrgUnitOptionDto } from '@ecms/contracts';
@@ -12,6 +12,7 @@ import { act, pendingTrail, purchaseRequestDetail } from '../purchase-request-fi
 import {
   NO_DEPARTMENT_MATCH,
   PURCHASE_REQUEST_STATUS_TONE,
+  cancelGoneFor,
   cancelNeedsReason,
   departmentChoices,
   departmentCounts,
@@ -129,6 +130,17 @@ describe('the record’s acts, from the server’s list alone', () => {
       purchaseRequestDetail({ status: 'approved', availableActions: [act('cancelRemainder', X)] }),
     );
     expect([...partly.header, ...partly.panel]).toEqual([]);
+  });
+
+  it('a cancel is gone for what is ordered only while the request is approved, and a withdrawal never is (P4 plan §7.7)', () => {
+    const [first, ...rest] = purchaseRequestDetail().lines;
+    if (first === undefined) throw new Error('the fixture has no line');
+    const approved = (orderedQty: number) =>
+      purchaseRequestDetail({ status: 'approved', lines: [...rest, { ...first, orderedQty }] });
+    expect(cancelGoneFor(approved(1), 'cancel')).toBe('ordered');
+    expect(cancelGoneFor(approved(0), 'cancel')).toBe('moved');
+    expect(cancelGoneFor({ ...approved(1), status: 'closed' }, 'cancel')).toBe('moved');
+    expect(cancelGoneFor(approved(1), 'withdraw')).toBe('moved');
   });
 });
 

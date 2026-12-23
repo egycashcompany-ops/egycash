@@ -11,7 +11,7 @@
 // outside the transaction, which line was taken and what is left of it (`sourceableLines`).
 //
 // ONE UPDATE PER REQUEST, in ascending id, so two orders that claim the same two requests meet on the
-// first. The database retries the one that loses, and its filter is then judged again.
+// first. `unitOfWork` runs the one that loses again from its start, and its filter is judged anew.
 import { PR_SOURCEABLE } from '@ecms/contracts';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { InternalError, StaleDocumentError } from '../../../../shared/errors';
@@ -148,8 +148,8 @@ export const claimPurchaseRequestLines = async (
 };
 
 /**
- * What an order held, given back to its sources as it ends without buying, whatever their requests'
- * status: what an order holds is its own to return. A miss means that the invariant is broken, which
+ * What an order held, given back to its sources as it is rejected, returned or cancelled, whatever
+ * their requests' status: what an order holds is its own to return. A miss means that the invariant is broken, which
  * no caller can mend, so it is an internal error and the order stays as it was.
  */
 export const giveBackPurchaseRequestLines = async (

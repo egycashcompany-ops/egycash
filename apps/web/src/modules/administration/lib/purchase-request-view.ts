@@ -3,10 +3,11 @@
 //
 //   • THE ACTS COME FROM THE RECORD (P2 plan §4.4; design §13.4 rule 1): one button per act the
 //     server lists in `availableActions`, enabled or disabled with its reason, never derived here
-//     from the status or the reader's keys. Where each one stands is the only choice made here:
-//     a decision and a return sit in the approval panel while it offers them (a trail flag holds),
-//     else in the header; a withdrawal is not drawn while the same reader's cancel is enabled, since
-//     the one route then cancels as the key's holder (design §22, P2.5 built).
+//     from the status or the reader's keys. Two choices are made here. Which acts have a button: all
+//     but the cancel of what is left (`REQUEST_RECORD_ACTS`). And where each one stands: a decision
+//     and a return sit in the approval panel while it offers them (a trail flag holds), else in the
+//     header; a withdrawal is not drawn while the same reader's cancel is enabled, since the one
+//     route then cancels as the key's holder (design §22, P2.5 built).
 //   • THE DEPARTMENT FILTER offers each company department once (P2 plan §9.4), every branch copy
 //     behind it, folded by the contracts' `orgUnitGroupKeys` over every copy, retired ones too —
 //     System Administration's `user-list-filters.ts` way, rebuilt here (no module imports another).
@@ -143,7 +144,7 @@ const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct 
 /**
  * The record's buttons, from what the server listed and nothing else. The panel draws its
  * `actions` only while `viewerMayDecide || viewerMayOverride`; otherwise a listed decision or
- * return comes up to the header, so every listed act is drawn exactly once. A key that is not in
+ * return comes up to the header, so every listed act that has a button is drawn exactly once. A key that is not in
  * `REQUEST_RECORD_ACTS` is no act this screen has a dialog for, so it draws no button.
  */
 export const requestActs = (
@@ -166,6 +167,21 @@ export const requestActs = (
   }
   return { header, panel };
 };
+
+/**
+ * Why the record no longer lists a cancel its dialog was refused for: something on the request is
+ * ordered, which the page does not show in words, or it moved in some other way. A withdrawal ends
+ * with the round's first decision, long before an order.
+ */
+export const cancelGoneFor = (
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'status' | 'lines'>,
+  act: 'cancel' | 'withdraw',
+): 'ordered' | 'moved' =>
+  act === 'cancel' &&
+  request.status === 'approved' &&
+  request.lines.some((line) => line.orderedQty > 0)
+    ? 'ordered'
+    : 'moved';
 
 /** The listed act of `key`, if the server listed it. */
 export const actOf = (

@@ -4,11 +4,13 @@
 //     changed, a kept person who is away today, a kept archived sector or type); a person moved to
 //     another row or another slot is newly placed there;
 //   · each refusal names its row and box, and its detail code says why;
-//   · another branch's row holding the van in that slot, or the person in a clashing shift, is named.
+//   · another branch's row holding the van in that slot, or the person in a clashing shift, is named;
+//   · a van's slot goes from one row of a save to another whatever the order they are written in.
 // Facts are passed in; nothing is read. Every id is invented.
 import { type SaveAtmCrewRow } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import {
+  AtmVanSlots,
   catalogRefusalDetails,
   newlyChosen,
   newlyPlacedPeople,
@@ -409,5 +411,29 @@ describe('step 9 — another branch’s rows of the date (DA-18)', () => {
     expect(
       takenElsewhereDetails([row({ shift: 'morning', leaderEmployeeId: P2 })], others, code),
     ).toEqual({ vans: [], people: [] });
+  });
+});
+
+describe('step 10 — a van’s slot handed from one row of the save to another (2026-12-23)', () => {
+  it('names the row still in the slot a row takes — once, and never itself', () => {
+    const slots = new AtmVanSlots([
+      saved({ id: R1, vehicleId: V1, shift: 'morning' }),
+      saved({ id: R2, vehicleId: V1, shift: 'evening' }),
+    ]);
+    // The two exchange their shifts: the first written finds the other, which then finds nobody.
+    expect(slots.take(R1, { vehicleId: V1, shift: 'evening' })).toBe(R2);
+    expect(slots.take(R2, { vehicleId: V1, shift: 'both' })).toBeNull();
+  });
+
+  it('a row that keeps its slot, or takes a free one, or has no van, finds nobody', () => {
+    const slots = new AtmVanSlots([
+      saved({ id: R1, vehicleId: V1, shift: 'morning' }),
+      saved({ id: R2, vehicleId: null, shift: 'morning' }),
+    ]);
+    expect(slots.take(R1, { vehicleId: V1, shift: 'both' })).toBeNull();
+    expect(slots.take(R2, { vehicleId: V2, shift: 'morning' })).toBeNull();
+    expect(slots.take(R1, { vehicleId: null, shift: 'evening' })).toBeNull();
+    // V1's slot was left: the next row to take it finds nobody.
+    expect(slots.take(R2, { vehicleId: V1, shift: 'morning' })).toBeNull();
   });
 });

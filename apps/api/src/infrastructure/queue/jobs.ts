@@ -2,13 +2,7 @@
 // the originating requestId for log correlation. In tests the driver runs jobs
 // inline so suites stay hermetic (no Redis).
 import { createHash } from 'node:crypto';
-import {
-  Queue,
-  Worker,
-  type BulkJobOptions,
-  type JobSchedulerJson,
-  type JobsOptions,
-} from 'bullmq';
+import { Queue, Worker, type BulkJobOptions, type JobsOptions } from 'bullmq';
 import { z } from 'zod';
 import { integer, zod3Number } from '@ecms/contracts';
 import { env, isTest } from '../config/env';
@@ -341,9 +335,8 @@ export const syncRepeatables = async (
 
   const target = getQueue(queue);
   const wantedIds = new Set(wanted.map((job) => repeatSchedulerId(job.jobName, job.cron)));
-  for (const entry of (await target.getJobSchedulers()) as (JobSchedulerJson | undefined)[]) {
-    // BullMQ gives undefined for an id whose details are missing, whatever its type says.
-    if (entry === undefined || wantedIds.has(entry.key)) continue;
+  for (const entry of await target.getJobSchedulers()) {
+    if (wantedIds.has(entry.key)) continue;
     await settle(entry.name, async () => {
       await target.removeJobScheduler(entry.key);
       logger.info({ queue, job: entry.name, cron: entry.pattern }, 'recurring job disarmed');

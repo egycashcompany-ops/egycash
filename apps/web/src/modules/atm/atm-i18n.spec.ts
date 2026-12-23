@@ -406,6 +406,7 @@ const CREW_BOARD_KEYS = [
   'atm.crew.shift.eveningExists',
   'atm.crew.shift.personClash',
   'atm.crew.row.addEvening',
+  'atm.crew.row.addMorning',
   'atm.crew.row.removeEvening',
   'atm.crew.row.removeBoth',
   'atm.crew.sector.choose',
@@ -433,6 +434,7 @@ const CREW_BOARD_KEYS = [
   'atm.crew.placedTwice',
   'atm.crew.short.leader',
   'atm.crew.undo.kind.addEvening',
+  'atm.crew.undo.kind.addMorning',
   'atm.crew.undo.kind.removeEvening',
   'atm.crew.undo.kind.shift',
   'atm.crew.undo.kind.sector',
@@ -609,7 +611,10 @@ describe('atm i18n catalog', () => {
   it.each(LOCALES)('the crew board’s words name what they say, in %s', (locale) => {
     const filled = (key: string, params: Record<string, string>): string =>
       translate(locale, key, params);
-    expect(filled('atm.crew.row.addEvening', { van: 'ATM-T01' })).toContain('ATM-T01');
+    for (const added of ['Evening', 'Morning']) {
+      expect(filled(`atm.crew.row.add${added}`, { van: 'ATM-T01' })).toContain('ATM-T01');
+      expect(filled(`atm.crew.undo.kind.add${added}`, { row: 'ATM-T01' })).toContain('ATM-T01');
+    }
     expect(filled('atm.crew.placedTwice', { morning: 'ATM-T01', evening: 'ATM-T02' })).toMatch(
       /ATM-T01.*ATM-T02/u,
     );
@@ -890,6 +895,29 @@ describe('atm i18n catalog', () => {
       );
     },
   );
+
+  // §24.2 — «تحميل الطاقم الثابت»: the act, its tip, and what it says it did — never a raw key.
+  it.each(LOCALES)('the words of loading the standing crew, in %s', (locale) => {
+    const said = (key: string, vars?: Record<string, string>): string =>
+      translate(locale, `atm.crew.standing.load.${key}`, vars);
+    for (const key of [
+      'act',
+      'hint',
+      'done',
+      'review',
+      'nothing',
+      'same',
+      'none',
+      'noneHint',
+      'markHint',
+    ]) {
+      expect(said(key), key).not.toContain('atm.crew.');
+    }
+    for (const key of ['filled', 'kept', 'left']) {
+      expect(said(key, { count: '7' }), key).toContain('7');
+    }
+    expect(said('seated', { name: 'N' })).toContain('N');
+  });
 
   // §22 S14.6 (§22.11, §22.7.4) — «الطاقم الثابت للصراف الآلي»: the page's words, its card and nav
   // name, and the standing save's stale refusal.

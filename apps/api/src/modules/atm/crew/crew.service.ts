@@ -37,6 +37,8 @@ import {
   type AtmCrewFreeVanDto,
   type AtmCrewPlanResultDto,
   type AtmCrewProjectionDto,
+  type AtmCrewStandingDto,
+  type AtmCrewStandingQuery,
   type AtmCrewVanDto,
   type OperationsCrewAvailability,
   type SaveAtmCrewPlan,
@@ -91,6 +93,7 @@ import {
 } from './crew-branch';
 import { atmCrewPeople, type AtmCrewPersonFacts } from './crew-people';
 import {
+  AtmVanSlots,
   catalogRefusalDetails,
   newlyChosen,
   newlyPlacedPeople,
@@ -333,6 +336,21 @@ const projectionOf = async (
   });
 };
 
+/** Fleet's drivers on each van that day, by NAME only (as on the CIT board). */
+const driversOn = async (
+  duty: Awaited<ReturnType<typeof dutyRowsOn>>,
+): Promise<(vehicleId: string) => AtmCrewVanDto['drivers']> => {
+  const onVan = new Map(duty.map((row) => [row.vehicleId, row.driverEmployeeIds]));
+  const ids = [...new Set(duty.flatMap((row) => row.driverEmployeeIds))];
+  const names =
+    ids.length === 0 ? new Map<string, DirectoryEmployee>() : await getDirectoryEmployees(ids);
+  return (vehicleId) =>
+    (onVan.get(vehicleId) ?? []).map((employeeId) => ({
+      employeeId,
+      fullNameAr: names.get(employeeId)?.fullNameAr ?? null,
+    }));
+};
+
 class AtmCrewService {
   /**
    * `GET /atm/crew-board/context` (§8.5): the branches the board and «القادة والأخصائيون» may be
@@ -365,6 +383,71 @@ class AtmCrewService {
   ): Promise<AtmCrewBoardDto> {
     const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
     return this.read(branch, query.date ?? addDaysYmd(cairoYmd(now), 1), ctx, now);
+  }
+
+  /**
+   * `GET /atm/crew-board/standing?date=&branchId=` (§24.2) — «عاوز زرار ادوس عليه يحمل الطاقم الثابت
+   * تلققائى فى اليومى»: the standing crew projected onto the day whether or not it was saved. The
+   * board itself shows it by itself on an unsaved day only (SC-8); this is asked by the press of the
+   * button, and the desk lays it over its draft. The projection asks the day's facts and the OTHER
+   * branches' rows; a clash with this board's own rows is the draft's to tell, which alone holds them.
+   */
+  async standing(query: AtmCrewStandingQuery, ctx: AuthContext): Promise<AtmCrewStandingDto> {
+    const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
+    const { date } = query;
+    const day = ymdToUtcDate(date);
+    const operationIds = await atmOperationIds();
+    const vans = await atmVans([branch.branchId], operationIds);
+    const standing = await atmStandingCrewRepository.liveForVehicles(
+      vans.map((car) => car.vehicleId),
+    );
+    if (standing.length === 0) return { date, projection: null, vans: [], people: [] };
+
+    const seated = new Set(standing.flatMap(seatsOf));
+    const [lists, typeNames, duty, crew] = await Promise.all([
+      readAtmCrewLists(),
+      vehicleTypeNames(),
+      dutyRowsOn(day),
+      atmCrewPeople(branch.branchId, [...seated]),
+    ]);
+    const people = crew.people.filter((person) => seated.has(person.employeeId));
+    const onRoster = new Set(duty.map((row) => row.vehicleId));
+    const [away, driversOf] = await Promise.all([
+      atmCrewAvailabilityOn([...seated], day),
+      driversOn(duty),
+    ]);
+    const projection = await projectionOf(standing, {
+      date,
+      day,
+      branchId: branch.branchId,
+      operationIds,
+      vans,
+      onRoster,
+      people,
+      away,
+      lists,
+    });
+    const held = new Set(projection.rows.map((row) => row.vehicleId));
+    return {
+      date,
+      projection,
+      vans: vans
+        .filter((car) => held.has(car.vehicleId))
+        .map((car) => ({
+          vehicleId: car.vehicleId,
+          vehicleCode: car.code,
+          uncoded: uncodedOf(vanName(car), typeNames),
+          onRoster: onRoster.has(car.vehicleId),
+          drivers: driversOf(car.vehicleId),
+          isAtmVan: true,
+          main: null,
+          evening: null,
+        })),
+      people: people.map((person) => ({
+        ...person,
+        availability: away.get(person.employeeId) ?? null,
+      })),
+    };
   }
 
   /** The board of a branch already resolved and checked (§8.6 steps 2–9). */
@@ -451,18 +534,7 @@ class AtmCrewService {
       return found === undefined ? null : toAtmCrewRowDto(found);
     };
 
-    // Fleet's drivers that day, by NAME only (as on the CIT board).
-    const driverIds = [...new Set(duty.flatMap((row) => row.driverEmployeeIds))];
-    const drivers =
-      driverIds.length === 0
-        ? new Map<string, DirectoryEmployee>()
-        : await getDirectoryEmployees(driverIds);
-    const driversOf = (vehicleId: string) =>
-      (dutyById.get(vehicleId)?.driverEmployeeIds ?? []).map((employeeId) => ({
-        employeeId,
-        fullNameAr: drivers.get(employeeId)?.fullNameAr ?? null,
-      }));
-
+    const driversOf = await driversOn(duty);
     const toVan = (vehicleId: string, car: FleetKindVehicle | undefined): AtmCrewVanDto => ({
       vehicleId,
       vehicleCode: car?.code ?? vehicleId,
@@ -752,8 +824,9 @@ class AtmCrewService {
       }
 
       // Step 10 — deletes first, then updates, then creates: a van moving from a removed row to
-      // another row of this board never meets its old row in `ux_date_vehicle_slot`. An E11000
-      // left after that is a concurrent save of another branch.
+      // another row of this board never meets its old row in `ux_date_vehicle_slot`, and a kept row
+      // still in a slot another one takes is moved aside first (`AtmVanSlots`). An E11000 left after
+      // that is a concurrent save of another branch.
       const pending: PendingAudit[] = [];
       for (const doc of removed) {
         await atmCrewAssignmentRepository.softDeleteRow(doc._id, by, session);
@@ -774,12 +847,15 @@ class AtmCrewService {
           throw vanTaken(index, code);
         }
       };
+      const slots = new AtmVanSlots([...saved.values()].filter((one) => named.has(one.id)));
       for (const [index, row] of rows.entries()) {
         const facts = next[index];
         if (row.id === undefined || facts === undefined) continue;
         const before = savedById.get(row.id);
         if (before === undefined) continue;
         if (JSON.stringify(atmCrewRowFacts(before)) === JSON.stringify(facts)) continue;
+        const inTheWay = slots.take(row.id, facts);
+        if (inTheWay !== null) await atmCrewAssignmentRepository.leaveVanSlot(inTheWay, session);
         const after = await writeOrRefuse(index, () =>
           atmCrewAssignmentRepository.writeRow(before._id, toStored(facts), by, session),
         );

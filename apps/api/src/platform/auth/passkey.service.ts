@@ -67,6 +67,7 @@ import {
   challengeOf,
   forLibraryAuthentication,
   forLibraryRegistration,
+  logRegistrationRefused,
   relyingParty,
   toBytes,
 } from './webauthn-shared';
@@ -391,7 +392,10 @@ class PasskeyService {
       throw new BusinessRuleError('Challenge expired or used', ErrorCodes.AUTH_PASSKEY_EXPIRED);
     }
     if (pending.userId !== ctx.userId) throw invalid();
-    if (!acceptableAttestation(response.response.attestationObject)) throw invalid();
+    if (!acceptableAttestation(response.response.attestationObject)) {
+      logRegistrationRefused('passkey', response);
+      throw invalid();
+    }
 
     const { rpID, origin } = relyingParty();
     let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
@@ -404,7 +408,8 @@ class PasskeyService {
         requireUserVerification: true,
         supportedAlgorithmIDs: ALGORITHMS,
       });
-    } catch {
+    } catch (error) {
+      logRegistrationRefused('passkey', response, error);
       throw invalid();
     }
     if (!verified.verified) throw invalid();

@@ -11,6 +11,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **«تحميل الطاقم الثابت» on the ATM crew board** (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل
+  الطاقم الثابت تلققائى فى اليومى»; [atm-crew-board.md §24.2](docs/12-planning/atm-crew-board.md)). A day
+  nobody saved shows the standing crew by itself, as before; a day once saved could only be filled by
+  hand. The button puts it there, on the table and on the phone's cards.
+  - It fills only the vans with nothing on them; a van that already has something keeps it.
+  - What that day does not allow is left off and listed on the «الطاقم الثابت» mark: somebody away or
+    already on another row in the same shift, a van in the workshop, another branch's plan.
+  - One press of «تراجع» takes it back, and nothing is written until «حفظ».
+  - `GET /atm/crew-board/standing?date=&branchId=`, read with `atmCrew.view` within the caller's branches.
+
+- **A van's row on the ATM crew board takes any of the three shifts** (the owner, 2026-12-23: «لما اجدد
+  العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى»;
+  [atm-crew-board.md §24.1](docs/12-planning/atm-crew-board.md)). «صباحي», «مسائي» or «صباحي ومسائي», as on
+  a row without a van, on the board and on the standing crew.
+  - A van planned for the evening alone is one row. «+» adds the shift it does not have. Where an empty
+    morning row stood over a saved evening row, that empty row is gone.
+  - While a van has an evening row, its other row stays «صباحي» until the evening row is deleted. The bin
+    takes one of a van's two rows off and leaves the other.
+  - Two desks on one van: a crew the other desk saved in its other shift is shown beside yours, never
+    written over or dropped. Two rows of one van may exchange their shifts in one save.
+
 - **The ATM crew board and its standing crew, drawn for a phone and a tablet** (the owner, 2026-12-23:
   «عايز ديزاين أحسن من ده … ينفع للموبايل والتابلت», then, on the sample he was shown, «نفّذ التصميم»;
   [atm-crew-board.md §23](docs/12-planning/atm-crew-board.md)). Below 1280px, `/atm/crew-board` and
@@ -151,6 +172,15 @@ its entry here in the same PR.
   - The exported file leaves out its required, late, shortfall, early-leave and calculated-overtime
     columns, unless payroll has closed a day in its range. A correction is filed for the day of the
     check-in typed in it.
+
+- **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
+  runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
+  - **It closes the last three advisories in production**, all moderate and all through `bullmq`:
+    `npm audit --omit=dev` finds none now. BullMQ and the API share one `ioredis` (5.11.1) from here.
+  - **Before the deploy**, the worker's last `scheduler armed` line must show `busy` 0 and `failed` 0
+    ([Railway deployment §4e](docs/09-guides/railway-deployment.md)). Rolling back to the release
+    before is safe.
+
 - **The recurring tasks are armed as BullMQ job schedulers** (2026-12-23), the first of the two
   deploys that take BullMQ to 6, which no longer has the API they were armed with. The package stays
   on 5 here.
@@ -688,6 +718,17 @@ its entry here in the same PR.
     check-out two dates after the check-in is refused.
   - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
     correction.
+
+- **The server no longer refuses Huawei Browser's fingerprint** (the owner, 2026-12-23: «فشل بسبب
+  إن مفيش خدمات جوجل عليها»). On those phones, with or without Google services, the fingerprint was
+  made and the registration sent, and every one was refused for a member the browser sends empty
+  (`authenticatorData`), a copy the server never reads. It is now taken, for sign-in and for phone
+  check-in alike. Origin, challenge, the fingerprint and the attestation are checked as before.
+  - The log names the fields a refused request failed on, and the check a refused fingerprint
+    registration failed, never a value.
+- **The sign-in page says what to do when a device has no fingerprint set up yet** (the owner,
+  2026-12-23). The message after a prompt that ended with nothing now tells a first-time user to sign
+  in with the password and turn it on from the Security page. Adding a device has its own sentence.
 
 - **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
   one marked it paused and left it firing, because the call that takes it off its schedule named it

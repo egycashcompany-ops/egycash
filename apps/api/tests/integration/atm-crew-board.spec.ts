@@ -81,6 +81,7 @@ const D_COLOUR = shift(51); // case 11c
 const D_PAIR = shift(52); // case 11d
 const D_PAIR_SHIFT = shift(53); // case 11d, a tab from before switching a pair's shift
 const D_RESERVE = shift(54); // case 15b (§21)
+const D_SLOTS = shift(55); // case 13b
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -693,6 +694,21 @@ describe('AuthZ per branch (R-1, R-2)', () => {
     expect(mine.people.map((p) => p.employeeId)).not.toContain(specB);
   });
 
+  it('2b — the standing crew of a day is read within the same reach as the board', async () => {
+    const standing = (branchId: string, as: string | null) =>
+      call('get', `/atm/crew-board/standing?date=${D_READ}&branchId=${branchId}`, as);
+    expect((await standing(A, null)).status).toBe(401);
+    expect((await standing(A, token.noKey)).status).toBe(403);
+    expect((await standing(A, token.aViewer)).status).toBe(200);
+    const out = await standing(B, token.aViewer);
+    expect(out.status).toBe(400);
+    expect(errorOf(out).details?.[0]).toMatchObject({
+      field: 'query.branchId',
+      code: 'OUT_OF_REACH',
+    });
+    expect((await standing(A, token.ownViewer)).status).toBe(400);
+  });
+
   it('3 — an organization-wide reader opens on his branch, else the first; the top bar narrows; a read names its branch', async () => {
     for (const as of [token.org, token.orgPlacedA, token.viewOrgPlanB]) {
       const ctx = await context(as);
@@ -1172,6 +1188,59 @@ describe('D6 rules (POST)', () => {
       field: 'body.rows.0.id',
       code: 'UNKNOWN_ROW',
     });
+  });
+
+  // The owner, 2026-12-23: «عاوز اجيب ال3 توقيتات عادى» — a van's row takes any of the three shifts.
+  it('13b — a van’s row changes its shift under its own id; two saved rows may exchange the van’s two shifts', async () => {
+    const first = await saved(D_SLOTS, A, [
+      row({ vehicleId: t01, specialist1EmployeeId: specA1 }),
+      row({ specialist1EmployeeId: specA2 }),
+    ]);
+    const day = first.vans.find((v) => v.vehicleId === t01)?.main;
+    const loose = first.vehiclelessRows[0];
+    if (day == null || loose === undefined) throw new Error('both rows are saved');
+
+    // «مسائي» alone: the same row, and the van has no main row.
+    const night = await saved(D_SLOTS, A, [kept(day, { shift: 'evening' }), kept(loose)]);
+    expect(night.changedCount).toBe(1);
+    expect(night.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: null,
+      evening: { id: day.id, specialist1EmployeeId: specA1 },
+    });
+    expect((await auditsOf(day.id, 2)).find((a) => a.action === 'update')?.changes).toEqual([
+      { field: 'shift', old: 'morning', new: 'evening' },
+    ]);
+    // Back to «صباحي ومسائي», then in ONE save it leaves the main slot and a saved row without a van
+    // takes it — sent first, as the board draws a main row above its evening row.
+    await saved(D_SLOTS, A, [kept(day, { shift: 'both' }), kept(loose)]);
+    const beside = await saved(D_SLOTS, A, [
+      kept(loose, { vehicleId: t01 }),
+      kept(day, { shift: 'evening' }),
+    ]);
+    expect(beside.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { id: loose.id, specialist1EmployeeId: specA2 },
+      evening: { id: day.id, specialist1EmployeeId: specA1 },
+    });
+    // The two exchange their shifts.
+    const swapped = await saved(D_SLOTS, A, [
+      kept(day, { vehicleId: t01, shift: 'morning' }),
+      kept(loose, { vehicleId: t01, shift: 'evening' }),
+    ]);
+    expect(swapped.changedCount).toBe(2);
+    expect(swapped.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { id: day.id, specialist1EmployeeId: specA1 },
+      evening: { id: loose.id, specialist1EmployeeId: specA2 },
+    });
+    // The evening row alone stays, and a new morning row joins it.
+    const again = await saved(D_SLOTS, A, [
+      kept(loose, { vehicleId: t01, shift: 'evening' }),
+      row({ vehicleId: t01, specialist2EmployeeId: specA1 }),
+    ]);
+    expect(again.vans.find((v) => v.vehicleId === t01)).toMatchObject({
+      main: { specialist2EmployeeId: specA1 },
+      evening: { id: loose.id },
+    });
+    expect(again.vans.find((v) => v.vehicleId === t01)?.main?.id).not.toBe(day.id);
   });
 
   it('14 — two saves from one version: the second is 409 stale, and writes nothing', async () => {

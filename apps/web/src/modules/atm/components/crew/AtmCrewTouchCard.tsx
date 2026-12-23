@@ -26,7 +26,7 @@ import {
   shiftTypeName,
 } from '../../../operations/components/shift-type-look';
 import { CREW_SLOTS, type CrewSlot } from '../../../operations/lib/crew-plan';
-import { ATM_SLOT_OF, isEveningRow, type AtmPlanRow } from '../../lib/atm-crew-plan';
+import { ATM_SLOT_OF, isTiedEvening, type AtmPlanRow } from '../../lib/atm-crew-plan';
 import { atmMissing } from '../../lib/atm-crew-touch';
 import { listSeparator } from '../../lib/register-import-view';
 import { SHIFT_CHIP_TONE } from './atm-crew-look';
@@ -362,7 +362,7 @@ export const AtmCrewTouchCard = ({
               {t('atm.crew.vehicles.notAtm')}
             </span>
           )}
-          {ownMarks && !row.onRoster && !isEveningRow(row) && (
+          {ownMarks && !row.onRoster && !isTiedEvening(m.rows, row) && (
             <span
               data-off-roster="true"
               className={cn(

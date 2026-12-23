@@ -6,12 +6,12 @@
 // page of its own, like Fleet's; «صباحي ومسائي» — each van's main row and, after «+», its evening
 // row; «كل حاجة في الصف» and «يحفظ اللون كمان» — every field of the row, its colour included.
 //
-// EVERY ROW HAS A VAN, AND IS A LISTED VAN'S. Every active ATM van of the branch is a row (SC-4):
-// its standing main row, else a blank «صباحي» one, then its standing evening row. `onRoster` is
+// EVERY ROW HAS A VAN, AND IS A LISTED VAN'S. Every active ATM van of the branch is on the page (SC-4):
+// its standing main row, then its standing evening row — with neither, a blank «صباحي» one. `onRoster` is
 // TRUE on every row — the shared `PlanRow`'s field, kept and not renamed (cash transfer's code reads
 // it): the page lists every van by itself, as Fleet's roster lists a roster van on the board, so the
-// board's rules decide as for a roster van — the bin empties a main row and deletes an evening row,
-// a blank main row is not content, «+» asks no workshop, and no off-roster mark is drawn. No row
+// board's rules decide as for a roster van — the bin empties a van's only row and deletes one of its two,
+// a blank «صباحي» row is not content, «+» asks no workshop, and no off-roster mark is drawn. No row
 // carries a pair token (SC-2) and no drivers (a day's fact). The one row that is no listed van's is
 // a row the desk changed whose van Fleet then took off the page (the rebase keeps it): it is sent
 // without its saved id (`toAtmStandingPlan`) and the bin takes it off the page (`discardStandingRow`).
@@ -63,9 +63,10 @@ const contentOf = (
 });
 
 /**
- * The page as the server answered → the rows the body edits: each van's main row — its standing
- * row, else a blank «صباحي» row — then its standing evening row, in Fleet's vehicle-code order (the
- * answer's). No answer yet → no rows.
+ * The page as the server answered → the rows the body edits, as the board's (`toAtmRows`): each van's
+ * standing main row, then its standing evening row — a van with neither, a blank «صباحي» row; one
+ * whose evening row alone is saved, that row alone — in Fleet's vehicle-code order (the answer's). No
+ * answer yet → no rows.
  */
 export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanRow[] => {
   if (dto === undefined) return [];
@@ -80,12 +81,14 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
       isAtmVan: true,
       shipments: 0,
     };
-    rows.push({
-      key: atmMainKey(van.vehicleId),
-      ...facts,
-      crewId: van.main?.id ?? null,
-      ...contentOf(van.main),
-    });
+    if (van.main !== null || van.evening === null) {
+      rows.push({
+        key: atmMainKey(van.vehicleId),
+        ...facts,
+        crewId: van.main?.id ?? null,
+        ...contentOf(van.main),
+      });
+    }
     if (van.evening !== null) {
       rows.push({
         key: atmEveningKey(van.vehicleId),
@@ -142,8 +145,8 @@ export const toAtmStandingPlan = (
 
 /**
  * The bin on this page (§22.8.2, §22.8.3): the board's (`discardAtmRow`) over `rows`, the draft,
- * with `listed` the rows of the answer it stands on. A listed van's main row is emptied — its saved
- * row deleted by the save — and an evening row goes. A row on a van the answer no longer lists — a
+ * with `listed` the rows of the answer it stands on. A listed van's only row is emptied — its saved
+ * row deleted by the save — and one of its two goes. A row on a van the answer no longer lists — a
  * row the desk changed whose van Fleet then took off the page; the rebase keeps a changed row — is
  * no listed van's: it is binned as the board bins an off-roster van's row, so it leaves the page, a
  * main row with its van's evening row. Emptied instead (second code review of §22), it stayed on the

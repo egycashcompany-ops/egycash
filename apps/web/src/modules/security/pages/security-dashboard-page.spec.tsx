@@ -130,6 +130,9 @@ describe('«لوحة المتابعة والتقارير»', () => {
     expect(html).toContain('data-attention');
     expect(html).toContain('data-standing');
     expect(html).toContain('data-period');
+    // Apart on screen too: the page frame puts no gap between its children, so without a holder that
+    // spaces them each heading touches the cards of the block above it.
+    expect(html).toMatch(/<div class="space-y-8"><section/);
   });
 
   it('prints the owner’s four standing figures', () => {

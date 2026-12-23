@@ -71,9 +71,11 @@ Inferred from the manifest and the review of 2026-12-14, not from a check agains
 - **Pillow 11.1.0** (until 2026-12-15): PyPI lists many records against it, merged into one
   advisory per flaw and all unrated, so «يجب التحديث لسد ثغرة» in the OCR group (R10), drawn
   neutral where this deployment does not use the OCR sidecar. Since 2026-12-15 the OCR pins
-  **Pillow 13.0.0**, which PyPI lists no record against, and since 2026-12-22 **numpy 2.3.5** (it
-  was 2.2.4), which has no record either. The numpy row still offers 2.5.x, but every paddlex
-  release caps numpy below 2.4, and 2.5 needs Python 3.12
+  **Pillow 13.0.0**, still the latest on 2026-12-23. PyPI lists one record against it,
+  GHSA-rr9w-vmjp-9cg9, with no fixed release: a crash in `ImageMath`, which neither the service,
+  paddleocr 3.7.0 nor paddlex (3.7.0, 3.8.0) calls. The row says so until Pillow releases a fix.
+  Since 2026-12-22 the OCR pins **numpy 2.3.5** (it was 2.2.4), which has no record. The numpy row
+  still offers 2.5.x, but every paddlex release caps numpy below 2.4, and 2.5 needs Python 3.12
   (`spikes/national-id-ocr/requirements.txt` says why).
 - **React 18**: endoflife.date may list it as ended (R13).
 
@@ -770,6 +772,9 @@ error copy for `SOFTWARE_STACK_CHECK_BUSY` and `SOFTWARE_STACK_CHECK_PAUSED` is 
   few weeks, so the owner approved (2026-12-15) a path entry in
   `scripts/check-secrets.allowlist.json` for this one generated file and the `mobile` rule only.
   The file holds package names and versions, nothing else; every other rule still judges it.
+  Since 2026-12-23 three fingerprints cover the same package's lines in `package-lock.json`, which
+  had held `autoprefixer` back: a fingerprint is the shape of a line with its digits blanked, so on
+  those lines it does hold from one version to the next.
 - **R13 — the React row.** `react` is tracked on endoflife.date by major. If the site lists React 18
   as ended, the row reads «انتهى الدعم» and «يجب الترقية: انتهى الدعم», which ranks above its other
   facts. If that is not the reading wanted, removing `eol` from the `react` row makes support

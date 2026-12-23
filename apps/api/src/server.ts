@@ -33,6 +33,7 @@ import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
 import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
+import { startHrReportingLineGrantsGoLive } from './modules/hr/go-live/reporting-line-grants';
 import { startHrStatusOfficerGrantsGoLive } from './modules/hr/go-live/status-officer-grants';
 import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
 import { startGoldIntegrityReport } from './modules/gold/gold-integrity';
@@ -141,6 +142,9 @@ const main = async (): Promise<void> => {
   // «مسؤولو المواقف» to every role that already approves old-day attendance decisions (owner,
   // 13 December, D-SO-6), once — the api only, like the two copies above (see the file).
   startHrStatusOfficerGrantsGoLive();
+  // «يتبع» on the org chart to every role that names the status officers (P-ORG-4, E-9), once — the
+  // api only, like the copies above (see the file).
+  startHrReportingLineGrantsGoLive();
   // «حدد السائق» to the one branch role that reads the odometer (owner, 14 December, B6), once —
   // the api only, like the copies above. More than one such role: it holds and grants nothing;
   // counts only on its run row (`go-live:violation-name-driver-grants:v1`; see the file).

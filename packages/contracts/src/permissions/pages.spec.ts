@@ -142,10 +142,11 @@ describe('the platform registry as it actually stands', () => {
   // `branch.changeCode` («عايزك تسمحلى أغير كود الفرع»), on the branches page. The active users
   // page («المستخدمين النشطين») added one page and its one key, `activeUser.view`. The software
   // and versions page («البرمجيات والإصدارات») added one page and two keys, `softwareStack.view`
-  // and `softwareStack.check`.
-  it('declares 19 pages for 71 permissions', () => {
+  // and `softwareStack.check`. Reporting lines (P-ORG-4) added `jobTitle.manageReporting`, on the job
+  // titles page.
+  it('declares 19 pages for 72 permissions', () => {
     expect(platformPages).toHaveLength(19);
-    expect(platformPermissions).toHaveLength(71);
+    expect(platformPermissions).toHaveLength(72);
     expect(platformPermissions.find((p) => p.key === 'branch.changeCode')?.pageId).toBe('platform.branches');
   });
 

@@ -2,18 +2,16 @@
 // owner, 2026-12-23: «صلّح طلبات التصحيح».
 import { describe, expect, it } from 'vitest';
 import {
-  attributePunches,
   cairoInstant,
   countedPair,
-  dateOfCheckIn,
   type EnginePunch,
   type EngineShift,
   punchesByScan,
-  punchWindowFor,
+  punchesOfDate,
   scanWindowFor,
 } from '../day-records';
 import { type ScanPairing } from '../day-records/scan-pairing';
-import { correctionEffect } from './correction-scans';
+import { correctionEffect, dateOfCorrection } from './correction-scans';
 
 const day = (d: number): Date => new Date(Date.UTC(2026, 11, d));
 const at = (d: number, h: number, m = 0): Date =>
@@ -217,14 +215,8 @@ describe('with working times in force', () => {
   };
   const rostered =
     (shift: EngineShift): Read =>
-    (date, punches) => {
-      const { from, to } = punchWindowFor(date, shift);
-      return attributePunches(
-        date,
-        shift,
-        punches.filter((p) => p.at >= from && p.at <= to),
-      );
-    };
+    (date, punches) =>
+      punchesOfDate(date, shift, punches, ANYBODY);
 
   it('a scan the next night reads too is not taken from it', () => {
     const pair = correction(20, at(20, 20), at(21, 8));
@@ -256,36 +248,106 @@ describe('with working times in force', () => {
   });
 });
 
-describe('the date a proposed check-in is for', () => {
-  const NINE: EngineShift = {
-    startTime: '09:00',
-    endTime: '17:00',
-    crossesMidnight: false,
+describe('hours far from the shift expected', () => {
+  it('are what the date shows all the same', () => {
+    const NINE: EngineShift = {
+      startTime: '09:00',
+      endTime: '17:00',
+      crossesMidnight: false,
+      breakMinutes: 0,
+      graceInMinutes: 0,
+      graceOutMinutes: 0,
+    };
+    const read: Read = (date, punches) => punchesOfDate(date, NINE, punches, ANYBODY);
+    for (const [from, to] of [
+      [at(20, 20), at(21, 8)],
+      [at(20, 18), at(21, 3, 30)],
+    ] as const) {
+      const pair = correction(20, from, to);
+      expect(corrected(20, pair, [scan(at(20, 9), 'in')], read).shows(20)).toEqual(pair);
+    }
+  });
+});
+
+describe('the date a correction is for', () => {
+  const hours = (startTime: string, endTime: string): EngineShift => ({
+    startTime,
+    endTime,
+    crossesMidnight: endTime <= startTime,
     breakMinutes: 0,
     graceInMinutes: 0,
     graceOutMinutes: 0,
-  };
-  const NIGHT: EngineShift = {
-    ...NINE,
-    startTime: '20:00',
-    endTime: '08:00',
-    crossesMidnight: true,
-  };
+  });
+  const dateFor = (
+    named: number,
+    from: Date,
+    to: Date,
+    {
+      scans = [],
+      shift = () => null,
+    }: { scans?: EnginePunch[]; shift?: (d: number) => EngineShift | null } = {},
+  ): number =>
+    dateOfCorrection(
+      day(named),
+      { from, to },
+      (date) => shift(date.getUTCDate()),
+      (date) => countedPair(byScan(ANYBODY)(date, scans), 10),
+    ).getUTCDate();
 
-  it('the one its request names', () => {
-    expect(dateOfCheckIn(day(20), at(20, 9), null)).toEqual(day(20));
-    expect(dateOfCheckIn(day(20), at(21, 1), null)).toEqual(day(20));
-    expect(dateOfCheckIn(day(20), at(20, 7), NINE)).toEqual(day(20));
-    expect(dateOfCheckIn(day(20), at(21, 1), NIGHT)).toEqual(day(20));
+  it('the check-in’s own, whatever date the form was opened on', () => {
+    for (const named of [10, 19, 20, 21, 23]) {
+      expect(dateFor(named, at(20, 9), at(20, 17))).toBe(20);
+      expect(dateFor(named, at(20, 20), at(21, 8))).toBe(20);
+      expect(dateFor(named, at(20, 20), at(21, 8), { shift: () => hours('09:00', '17:00') })).toBe(
+        20,
+      );
+    }
   });
 
-  it('unless the times typed are another date’s', () => {
-    for (const shift of [null, NINE]) {
-      expect(dateOfCheckIn(day(22), at(10, 9), shift)).toEqual(day(10));
-      expect(dateOfCheckIn(day(22), at(21, 9), shift)).toEqual(day(21));
-      expect(dateOfCheckIn(day(20), at(21, 9), shift)).toEqual(day(21));
+  it('before 03:00, the night of it when that is the one named', () => {
+    expect(dateFor(20, at(21, 0, 30), at(21, 8))).toBe(20);
+    expect(dateFor(21, at(21, 0, 30), at(21, 8))).toBe(21);
+    expect(dateFor(20, at(21, 4), at(21, 8))).toBe(21);
+  });
+
+  it('with hours expected, the date whose hours hold most of the time typed', () => {
+    const cases: [EngineShift, Date, Date][] = [
+      [hours('00:00', '08:00'), at(19, 23, 50), at(20, 8)],
+      [hours('00:30', '08:30'), at(19, 23, 55), at(20, 8, 30)],
+      [hours('20:00', '08:00'), at(21, 0, 30), at(21, 8)],
+      [hours('08:00', '08:00'), at(20, 20), at(21, 8)],
+      [hours('20:00', '08:00'), at(20, 8), at(20, 16)],
+      [hours('06:00', '14:00'), at(20, 6), at(21, 0, 30)],
+    ];
+    for (const [shift, from, to] of cases) {
+      for (const named of [19, 20, 21, 22, 23]) {
+        expect(dateFor(named, from, to, { shift: () => shift })).toBe(20);
+      }
     }
-    expect(dateOfCheckIn(day(20), at(21, 20), NIGHT)).toEqual(day(21));
+    const rota = (d: number): EngineShift =>
+      d === 21 ? hours('22:00', '06:00') : hours('09:00', '17:00');
+    expect(dateFor(22, at(21, 22), at(22, 6), { shift: rota })).toBe(21);
+  });
+
+  it('begun just before midnight, on a date that already shows the night before: the next one', () => {
+    const scans = [scan(at(19, 0, 2), 'in'), scan(at(19, 8), 'out'), scan(at(20, 8, 1), 'out')];
+    expect(dateFor(19, at(19, 23, 50), at(20, 8), { scans })).toBe(20);
+    // Nothing else on the date, or a duty it writes over: the date itself.
+    expect(dateFor(19, at(19, 23, 50), at(20, 8))).toBe(19);
+    const same = [scan(at(19, 23, 55), 'in'), scan(at(20, 8, 1), 'out')];
+    expect(dateFor(19, at(19, 23, 50), at(20, 8), { scans: same })).toBe(19);
+  });
+
+  it('begun just after midnight, on a date that already shows its own evening: the one before', () => {
+    const scans = [scan(at(21, 8), 'out'), scan(at(21, 20, 5), 'in'), scan(at(22, 8), 'out')];
+    expect(dateFor(21, at(21, 0, 30), at(21, 8), { scans })).toBe(20);
+  });
+
+  it('never a date beside it that shows a duty of its own, nor one far from midnight', () => {
+    const own = [scan(at(20, 8), 'in'), scan(at(20, 16), 'out')];
+    const next = [scan(at(21, 22, 30), 'in')];
+    expect(dateFor(20, at(20, 22, 30), at(21, 6), { scans: [...own, ...next] })).toBe(20);
+    expect(dateFor(20, at(20, 20), at(21, 6), { scans: own })).toBe(20);
   });
 });
 
@@ -305,6 +367,7 @@ describe('whatever was pressed', () => {
     [at(21, 20), at(22, 8)],
     [at(21, 16), at(22, 0, 30)],
     [at(21, 8), at(22, 8)],
+    [at(20, 23, 50), at(21, 8)],
   ] as [Date, Date][];
 
   /** A correction beside the one tested: of the same date or a neighbour's, pinned or older. */

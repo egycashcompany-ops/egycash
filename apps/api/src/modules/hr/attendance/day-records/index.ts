@@ -34,11 +34,14 @@ export {
 } from './expectations';
 export {
   arrivalOn,
+  beforeArrivals,
   isRoundTheClock,
+  loadWindowFor,
   phoneCheckInOpen,
   punchesByScan,
+  punchesOfDate,
   scanDayWindow,
   scanWindowFor,
 } from './scan-pairing';
-export { dateOfCheckIn, scanReaderFor, type ScanReader } from './scan-reader';
+export { scanReaderFor, type ScanReader } from './scan-reader';
 export { patternFrom, type DefaultPatternSettings } from './default-pattern';

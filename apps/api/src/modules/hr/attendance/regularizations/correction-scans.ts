@@ -12,9 +12,18 @@
 // draws to its date — a leaving on the wrong button the next morning — stays as it was recorded, and
 // is the next date's again if a later press says it was an arrival after all.
 //
+// And it settles which date that is (`dateOfCorrection`), because the form has no box for it.
+//
 // PURE — no I/O. `read` is the engine's own reading of a date (`scanReaderFor`).
-import { addDays } from '../../shared/business-date';
-import { type EnginePunch } from '../day-records';
+import { addDays, cairoCalendarDate, dateOnlyIso } from '../../shared/business-date';
+import {
+  beforeArrivals,
+  cairoInstant,
+  type EnginePunch,
+  type EngineShift,
+  type ScanReader,
+  shiftWindow,
+} from '../day-records';
 
 /** The dates around a corrected one whose reading its scans can change. */
 export const CORRECTION_NEIGHBOURS = [-1, 1, 2] as const;
@@ -45,4 +54,60 @@ export const correctionEffect = <P extends EnginePunch>(
       return was.length !== is.size || was.some((p) => !is.has(p));
     }),
   };
+};
+
+const BESIDE_MS = 2 * 60 * 60 * 1000;
+
+/** The dates `dateOfCorrection` chooses from: the check-in's own, and the one either side of it. */
+export const datesAround = (checkIn: Date): [Date, Date, Date] => {
+  const own = cairoCalendarDate(checkIn);
+  return [addDays(own, -1), own, addDays(own, 1)];
+};
+
+/**
+ * THE DATE A CORRECTION IS FOR, from the two times typed. The request names one, but the form only
+ * knows the date it was opened on, and a person can type another's.
+ *
+ * With hours expected, it is the date whose hours hold more than half of the time typed. Otherwise
+ * it is the check-in's own date, or the night of it before 03:00 if that is the one named.
+ *
+ * Around midnight that leaves two dates it could be, and the scans say which. If the date already
+ * shows another duty, whole and at other times, the correction is not of that duty: it is the date
+ * beside it, if all that one shows is the duty typed. So a night begun at 23:50 is not written over
+ * the night before it, begun at 00:02 of the same date.
+ */
+export const dateOfCorrection = (
+  named: Date,
+  { from, to }: { from: Date; to: Date },
+  shiftOn: (date: Date) => EngineShift | null,
+  shows: (date: Date) => ReturnType<ScanReader['shows']>,
+): Date => {
+  const [before, own, after] = datesAround(from);
+  const held = [before, own, after].find((date) => {
+    const shift = shiftOn(date);
+    if (shift === null) return false;
+    const { start, end } = shiftWindow(date, shift);
+    const shared =
+      Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), from.getTime());
+    return shared * 2 > to.getTime() - from.getTime();
+  });
+  if (held !== undefined) return held;
+
+  const night = beforeArrivals(from, own);
+  const midnight = cairoInstant(after, '00:00').getTime();
+  const beside = night ? before : midnight - from.getTime() <= BESIDE_MS ? after : null;
+  const [date, other] =
+    night && dateOnlyIso(named) === dateOnlyIso(before) ? [before, own] : [own, beside];
+  if (other === null) return date;
+
+  const { arrival, departure } = shows(date);
+  const another =
+    arrival !== null && departure !== null && (departure.at <= from || arrival.at >= to);
+  const there = shows(other);
+  const free = [there.arrival, there.departure].every(
+    (p) =>
+      p === null ||
+      (p.at.getTime() >= from.getTime() - BESIDE_MS && p.at.getTime() <= to.getTime() + BESIDE_MS),
+  );
+  return another && free ? other : date;
 };

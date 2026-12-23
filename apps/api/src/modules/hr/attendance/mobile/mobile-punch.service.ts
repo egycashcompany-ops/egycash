@@ -84,15 +84,13 @@ import { employeeRepository, type EmployeeDoc } from '../../employee-management/
 import { dateOnlyIso } from '../../shared/business-date';
 import { shiftAssignmentService } from '../assignments';
 import {
-  attributePunches,
   countedPair,
   dayRecordService,
   defaultPatternFor,
   departmentHoursMap,
   arrivalOn,
-  punchesByScan,
-  punchWindowFor,
-  scanWindowFor,
+  loadWindowFor,
+  punchesOfDate,
   workingTimesEnabled,
   type EnginePunch,
   type EngineShift,
@@ -324,7 +322,7 @@ class MobilePunchService {
 
   /**
    * Every punch the day row counts on the work date — read from the engine's window for the date
-   * (`punchWindowFor`) and attributed by the engine's rule (`attributePunches`: by direction, and a
+   * (`loadWindowFor`) and attributed by the engine's rule (`punchesOfDate`: by direction, and a
    * phone punch only on the work date it was written for). With no expectation, by the scans
    * themselves (`punchesByScan`), as the day row does.
    */
@@ -333,15 +331,13 @@ class MobilePunchService {
     workDate: Date,
     shift: EngineShift | null,
   ): Promise<CountedRow[]> {
-    const { from, to } = shift === null ? scanWindowFor(workDate) : punchWindowFor(workDate, shift);
+    const { from, to } = loadWindowFor(workDate, shift);
     const rows = await punchRepository.listForWindow(employee._id, from, to);
     const punches = rows.map(toCountedRow);
-    return shift === null
-      ? punchesByScan(workDate, punches, {
-          departmentHours: await this.departmentHours(employee),
-          minPunchGapMinutes: await this.minPunchGapMinutes(),
-        })
-      : attributePunches(workDate, shift, punches);
+    return punchesOfDate(workDate, shift, punches, {
+      departmentHours: await this.departmentHours(employee),
+      minPunchGapMinutes: await this.minPunchGapMinutes(),
+    });
   }
 
   /** The hours stored for the person's department: how long a check-in of theirs can stay open. */

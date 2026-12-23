@@ -34,10 +34,9 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { AttendancePunchModel, punchRepository } from '../punches';
+import { AttendancePunchModel, punchRepository, type AttendancePunchDoc } from '../punches';
 import {
   AttendanceDayModel,
-  dateOfCheckIn,
   dayRecordService,
   scanReaderFor,
   type EnginePunch,
@@ -51,7 +50,12 @@ import {
 } from './regularization.model';
 import { regularizationRepository } from './regularization.repository';
 import { decisionProblem, nextStatus, stepOf } from './regularization-rules';
-import { CORRECTION_NEIGHBOURS, correctionEffect } from './correction-scans';
+import {
+  CORRECTION_NEIGHBOURS,
+  correctionEffect,
+  dateOfCorrection,
+  datesAround,
+} from './correction-scans';
 
 const entityRef = (id: string) => ({
   moduleId: 'hr',
@@ -112,6 +116,16 @@ const declaredPunches = (proposal: Proposal): (EnginePunch & { workDate: Date | 
     branchIdAtPunch: null,
     workDate: proposal.workDate,
   }));
+
+/** A stored punch as the day engine reads it, with its id. */
+const asScan = (p: AttendancePunchDoc): EnginePunch & { id: Types.ObjectId | null } => ({
+  id: p._id,
+  at: p.at,
+  direction: p.direction,
+  source: p.source,
+  branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
+  workDate: p.workDate ?? null,
+});
 
 class RegularizationService {
   /**
@@ -452,19 +466,29 @@ class RegularizationService {
   }
 
   /**
-   * The day a proposal is for (`dateOfCheckIn`), and how that day and its neighbours are read.
+   * The day a proposal is for (`dateOfCorrection`), and how that day and its neighbours are read.
    * Refused when the day could not hold both times: approved, it would show neither, or half.
    */
   private async dayOf(
     subject: EmployeeDoc,
     { workDate: filedFor, proposedInAt, proposedOutAt }: Proposal,
   ): Promise<{ workDate: Date; reader: ScanReader }> {
-    const around = (date: Date): Promise<ScanReader> =>
-      scanReaderFor(subject, [date, ...CORRECTION_NEIGHBOURS.map((n) => addDays(date, n))]);
-    const named = toDateOnly(filedFor);
-    const asNamed = await around(named);
-    const workDate = dateOfCheckIn(named, proposedInAt, asNamed.shiftOn(named));
-    const reader = workDate.getTime() === named.getTime() ? asNamed : await around(workDate);
+    const reader = await scanReaderFor(
+      subject,
+      datesAround(proposedInAt).flatMap((date) => [
+        date,
+        ...CORRECTION_NEIGHBOURS.map((offset) => addDays(date, offset)),
+      ]),
+    );
+    const scans = (
+      await punchRepository.listForWindow(subject._id, reader.window.from, reader.window.to)
+    ).map(asScan);
+    const workDate = dateOfCorrection(
+      toDateOnly(filedFor),
+      { from: proposedInAt, to: proposedOutAt },
+      reader.shiftOn,
+      (date) => reader.shows(date, scans),
+    );
     const declared = declaredPunches({ workDate, proposedInAt, proposedOutAt });
     if (reader.read(workDate, declared).length !== 2) {
       throw new BusinessRuleError(
@@ -488,14 +512,7 @@ class RegularizationService {
     // reads them, are superseded by the new in-punch. The night before and the night after end and
     // begin hours away and keep theirs.
     const active = await punchRepository.listForWindow(doc.employeeId, window.from, window.to);
-    const scans = active.map((p) => ({
-      id: p._id as Types.ObjectId | null,
-      at: p.at,
-      direction: p.direction,
-      source: p.source,
-      branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
-      workDate: p.workDate ?? null,
-    }));
+    const scans = active.map(asScan);
     const { replaced, changed } = correctionEffect(
       doc.workDate,
       scans,

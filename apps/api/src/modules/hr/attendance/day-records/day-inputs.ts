@@ -24,9 +24,7 @@ import { AttendanceDecisionModel } from '../decisions/decision.model';
 import { LIVE_DECISION_TYPES, type LiveDecision } from '../decisions/live-decision';
 import { AttendancePunchModel, type AttendancePunchDoc } from '../punches/punch.model';
 import {
-  attributePunches,
   cairoInstant,
-  punchWindowFor,
   shiftWindow,
   type DeriveDayInput,
   type EngineShift,
@@ -35,7 +33,7 @@ import {
 import { HrAttendanceSettingKeys } from '@ecms/contracts';
 import { settingsService } from '../../../../platform/settings';
 import { defaultPatternFor, departmentHoursMap, workingTimesEnabled } from './expectations';
-import { punchesByScan, scanWindowFor } from './scan-pairing';
+import { loadWindowFor, punchesOfDate, scanWindowFor } from './scan-pairing';
 
 /**
  * The leave statuses that COVER a date, so the derivation reports «إجازة» for it. Exported because
@@ -279,7 +277,7 @@ export const loadDayInputs = async (
 
   const punchesFor = (employee: EmployeeDoc, workDate: Date, expectation: ResolvedExpectation | null): EnginePunch[] => {
     const shift = expectation === null ? null : expectation.shift;
-    const window = shift === null ? scanWindowFor(workDate) : punchWindowFor(workDate, shift);
+    const window = loadWindowFor(workDate, shift);
     const inWindow = (punchesByEmployee.get(String(employee._id)) ?? [])
       .filter((p) => p.at.getTime() >= window.from.getTime() && p.at.getTime() <= window.to.getTime())
       .map((p) => ({
@@ -291,15 +289,12 @@ export const loadDayInputs = async (
         // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
         workDate: p.workDate ?? null,
       }));
-    if (shift === null) {
-      const { departmentId } = employee.employment;
-      const hours = departmentId == null ? undefined : hoursMap[String(departmentId)]?.hours;
-      return punchesByScan(workDate, inWindow, {
-        departmentHours: hours ?? null,
-        minPunchGapMinutes,
-      });
-    }
-    return attributePunches(workDate, shift, inWindow);
+    const { departmentId } = employee.employment;
+    const hours = departmentId == null ? undefined : hoursMap[String(departmentId)]?.hours;
+    return punchesOfDate(workDate, shift, inWindow, {
+      departmentHours: hours ?? null,
+      minPunchGapMinutes,
+    });
   };
 
   return {

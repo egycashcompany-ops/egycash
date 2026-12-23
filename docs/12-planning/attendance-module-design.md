@@ -369,14 +369,21 @@ the check-in of the night after: correcting one night cut both its neighbours in
 - An approved check-out says for certain when the day was left. So what was pressed the next morning
   up to two hours after it is read with that day: a check-in on the wrong button, a reader that sends
   no direction. A check-in whose next press that date is a check-out after those two hours is an
-  arrival and stays; while the person is still at work nothing says so yet, and the date shows no
-  arrival until they check out. A 24-hour guard's check-in beside it stays: the next duty starts then.
+  arrival and stays. A 24-hour guard's check-in beside it stays: the next duty starts then.
+- Two limits, both from what a scan cannot say. Last night approved while the person is already at
+  work on the next date: that date shows no arrival until they check out at the reader, and the phone
+  card offers them a check-in and no check-out. And an evening never checked out of, before a
+  corrected day: a check-out the branch sends after the approval can be read as that evening's.
 - A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
-- **The day is the one the check-in typed belongs to** (`dateOfCheckIn`): the `workDate` sent, unless
-  the check-in is plainly another date's. The form has no box for the date, so a request opened on
-  one day and typed for another named the wrong one. It is settled when a request is filed, and again
-  at the last approval for one filed before. Times the day cannot hold (a check-out two dates later)
-  are refused with 422 at either.
+- **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
+  box for it and a request opened on one day and typed for another named the wrong one. With hours
+  expected it is the date whose hours hold more than half of the time typed. Otherwise it is the
+  check-in's own date, or the night of it when the check-in is before 03:00 and that is the
+  `workDate` sent. Up to two hours before midnight, or before 03:00, the scans decide between two
+  dates: if the check-in's own date already shows another whole duty at other times, it is the date
+  beside it, provided that one shows no other duty. It is settled when a request is filed, and again
+  at the last approval. Times one day cannot hold (a check-out two dates later) are refused with 422.
+- With working times in force a correction counts however far it is from the shift expected.
 
 Scans that earlier approvals superseded stay superseded.
 

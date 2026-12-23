@@ -20,12 +20,20 @@
 //
 // AN APPROVED CORRECTION IS ITS OWN DATE'S TOO, and it says for certain when that day was left. So
 // the scans of the leaving go with it, whatever button they carry (`scansOfDeclaredLeaving`), and it
-// says nothing of the evening before, whose arrival and check-out stay as they were.
+// says nothing of the evening before: approving it leaves that one's arrival and check-out alone.
 //
 // PURE — no I/O — and used by every path that draws a day's punches: the screens, the stored row
 // and the phone card, so the three cannot disagree about a night.
 import { cairoCalendarDate } from '../../shared/business-date';
-import { cairoInstant, isCorrection, namesItsDate, type EnginePunch } from './derive-day';
+import {
+  attributePunches,
+  cairoInstant,
+  isCorrection,
+  namesItsDate,
+  punchWindowFor,
+  type EnginePunch,
+  type EngineShift,
+} from './derive-day';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -135,6 +143,20 @@ export const scanWindowFor = (workDate: Date): { from: Date; to: Date } => ({
   from: cairoMidnight(workDate, -CHAIN_DAYS),
   to: new Date(cairoMidnight(workDate, 2).getTime() - 1),
 });
+
+/**
+ * What to load to read a date: all that its scans are told by, and with a shift the shift's own
+ * window too. The wider of the two, because a correction may be far from the shift it replaces.
+ */
+export const loadWindowFor = (
+  workDate: Date,
+  shift: EngineShift | null,
+): { from: Date; to: Date } => {
+  const scans = scanWindowFor(workDate);
+  if (shift === null) return scans;
+  const { from, to } = punchWindowFor(workDate, shift);
+  return { from: from < scans.from ? from : scans.from, to: to > scans.to ? to : scans.to };
+};
 
 /** When a punch written for `workDate` can still be counted on it: that date and the one after. */
 export const scanDayWindow = (workDate: Date): { from: Date; to: Date } => ({
@@ -387,5 +409,25 @@ export const punchesByScan = <P extends EnginePunch>(
   }
   return [...kept, ...scansOfDayBefore(kept, onDay(1), dateAt(1), pairing)].sort(
     (a, b) => a.at.getTime() - b.at.getTime(),
+  );
+};
+
+/**
+ * THE PUNCHES OF A DATE, from those `loadWindowFor` loads: with a shift, what its window holds and
+ * `attributePunches` gives it; with none, what the scans say. An approved correction counts however
+ * far from the shift it is, because HR said when the person worked.
+ */
+export const punchesOfDate = <P extends EnginePunch>(
+  workDate: Date,
+  shift: EngineShift | null,
+  punches: readonly P[],
+  pairing: ScanPairing,
+): P[] => {
+  if (shift === null) return punchesByScan(workDate, punches, pairing);
+  const { from, to } = punchWindowFor(workDate, shift);
+  return attributePunches(
+    workDate,
+    shift,
+    punches.filter((p) => isCorrection(p) || (p.at >= from && p.at <= to)),
   );
 };

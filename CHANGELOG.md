@@ -682,8 +682,9 @@ its entry here in the same PR.
   - A night left on «حضور» in the morning is put right on both dates: the press that showed as a
     check-in on the next one goes with the night.
   - A corrected day shows the two times that were approved, whatever scans the branch sends after.
-  - The correction is applied to the day of the check-in typed. A request opened on one day and typed
-    for another changed the wrong one. A check-out two dates after the check-in is refused.
+  - The correction is applied to the day its times are for. A request opened on one day and typed for
+    another changed the wrong one. A night begun just before or after midnight is not written over
+    another night of the same date. A check-out two dates after the check-in is refused.
   - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
     correction.
 

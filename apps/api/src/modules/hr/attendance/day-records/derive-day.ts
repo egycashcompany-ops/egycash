@@ -497,7 +497,7 @@ export const countedPair = <P extends EnginePunch>(
  * The scans left once re-taps are collapsed, in time order — the evidence `countedPunches` pairs,
  * as the caller's own references. A scan less than `minPunchGapMinutes` after the last of these is
  * folded into it whatever its direction or source, so it counts as nothing: the phone card waits
- * that long before it offers a punch (D13.4).
+ * that long before it offers a punch (D13.4). An approved correction's two are never folded.
  */
 export const keptScans = <P extends EnginePunch>(
   punches: readonly P[],
@@ -537,17 +537,18 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // 1 — not employed on that date: no row at all.
   if (!input.employed) return null;
 
-  // What the DEVICES saw. Kept under its own name because a decision may replace what the day is
-  // derived FROM without changing what was observed — the flags below still describe the evidence.
+  // What the DEVICES saw — or, on a corrected date, the correction alone (`evidenceOf`). Kept under
+  // its own name because a decision may replace what the day is derived FROM without changing what
+  // was observed — the flags below still describe the evidence.
   const observed = evidenceOf(attributePunches(input.workDate, input.shift, input.punches));
-  // THE FLAGS DESCRIBE EVERYTHING THE DEVICES SAW, so they are taken before the re-tap collapse:
+  // THE FLAGS DESCRIBE ALL OF THAT EVIDENCE, so they are taken before the re-tap collapse:
   // a manual punch or a punch recorded at another branch must still be flagged even when it is the
   // second tap of a cluster and so plays no part in the pairing below.
   const flags = flagsOf(observed, input.employeeBranchId);
   // ONE EVENT PER VISIT TO THE READER. Everything downstream pairs positionally, so this is the
   // only place the difference between «two taps» and «an arrival and a departure» can be drawn.
   const evidence = collapseRetaps(observed, input.minPunchGapMinutes);
-  // EXTRA PRESSES. Everything the devices saw beyond the counted arrival and departure is a repeat;
+  // EXTRA PRESSES. Everything in that evidence beyond the counted arrival and departure is a repeat;
   // the flag lets HR filter for it, and the screens show it only in the employee's scan log.
   const evidencePair = countedPunches(evidence);
   const countedCount = (evidencePair.arrival ? 1 : 0) + (evidencePair.departure ? 1 : 0);

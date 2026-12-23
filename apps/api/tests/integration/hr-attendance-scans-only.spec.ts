@@ -571,6 +571,29 @@ describe('a correction is its own day’s, and its neighbours keep their scans',
     expect(await storedDay(who, C)).toMatchObject({ status: 'present', workedMinutes: 480 });
   });
 
+  it('a night begun just before midnight is not written over the one before it', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: B, time: '00:02', direction: 'in' },
+      { on: B, time: '08:00', direction: 'out' },
+      { on: C, time: '08:01', direction: 'out' },
+    );
+    await recompute(who, B, C);
+    const before = await reads(who, B);
+    // The form sends the check-in's own date: it has no box for another.
+    await correct(who, B, cairoInstant(B, '23:50'), cairoInstant(C, '08:00'));
+    expect(await reads(who, B)).toEqual(before);
+    const night = {
+      firstInAt: cairoInstant(B, '23:50').toISOString(),
+      lastOutAt: cairoInstant(C, '08:00').toISOString(),
+    };
+    expect(await reads(who, C)).toEqual([
+      expect.objectContaining(night),
+      expect.objectContaining(night),
+    ]);
+  });
+
   it('a check-out two dates later is refused, and nothing is written', async () => {
     const who = await employee();
     await scan(
@@ -628,6 +651,17 @@ describe('a correction is its own day’s, and its neighbours keep their scans',
       await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
       await recompute(who, A, C);
       for (const date of [A, B, C]) expect(await reads(who, date)).toEqual(night(date));
+
+      // Worked by day for once: twelve hours from the shift, and still what the date shows.
+      await correct(who, B, cairoInstant(B, '07:00'), cairoInstant(B, '15:00'));
+      const byDay = {
+        firstInAt: cairoInstant(B, '07:00').toISOString(),
+        lastOutAt: cairoInstant(B, '15:00').toISOString(),
+      };
+      expect(await reads(who, B)).toEqual([
+        expect.objectContaining(byDay),
+        expect.objectContaining(byDay),
+      ]);
     } finally {
       await workingTimes(false);
     }

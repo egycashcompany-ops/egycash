@@ -561,8 +561,8 @@ export const workDateFor = (input: WorkDateInput): Date => {
  * it is still ahead; null otherwise (the gap switched off, or nothing scanned yet).
  *
  * The engine keeps the first scan of every cluster and drops whatever comes less than
- * `minPunchGapMinutes` after the previous KEPT scan, whatever its direction or source
- * (`keptScans`, strictly less — exactly the gap apart is a second visit). So the hold is measured
+ * `minPunchGapMinutes` after the previous KEPT scan, whatever its direction or source —
+ * an approved correction aside, which is never folded (`keptScans`, strictly less — exactly the gap apart is a second visit). So the hold is measured
  * from the last kept scan, not only from the counted check-in: a reader's check-out pressed by
  * mistake at 08:50 swallows a phone check-in at 08:55, and a reader scan with no direction at
  * 16:58 swallows a phone check-out at 17:03.

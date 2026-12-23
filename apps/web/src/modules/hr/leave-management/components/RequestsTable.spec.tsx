@@ -21,15 +21,16 @@ const row = {
   endDate: '2026-12-20',
   days: 2,
   status: 'pendingManager',
+  createdAt: '2026-12-10T08:00:00.000Z',
 } as unknown as LeaveRequestDto;
 
-const render = (locale: 'ar' | 'en'): string => {
+const render = (locale: 'ar' | 'en', over: Partial<LeaveRequestDto> = {}): string => {
   const store = configureStore({ reducer: { locale: localeSlice.reducer } });
   store.dispatch(localeSlice.actions.setLocale(locale));
   return renderToStaticMarkup(
     <Provider store={store}>
       <MemoryRouter>
-        <RequestsTable rows={[row]} />
+        <RequestsTable rows={[{ ...row, ...over }]} />
       </MemoryRouter>
     </Provider>,
   );
@@ -48,5 +49,12 @@ describe('RequestsTable — the dates', () => {
   it('writes the English range with «→»', () => {
     const html = render('en');
     expect(html).toContain(`${formatDate(row.startDate, 'en')} → ${formatDate(row.endDate, 'en')}`);
+  });
+
+  // «يقدر يقدم على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)» (owner, 2026-12-23).
+  it('notes a request filed after its first day as «فترة سابقة», and no other', () => {
+    expect(render('ar', { createdAt: '2026-12-23T08:00:00.000Z' })).toContain('فترة سابقة');
+    expect(render('ar', { createdAt: '2026-12-19T08:00:00.000Z' })).not.toContain('فترة سابقة');
+    expect(render('ar')).not.toContain('فترة سابقة');
   });
 });

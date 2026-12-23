@@ -15,6 +15,7 @@ import {
 import { type ApprovalTrailDto } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import { booleanQuery, listQuery, objectId } from '../common/index.js';
+import { cairoYmd } from '../common/cairo-date.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 
 // ── Leave Types (the policy catalog, §2 of the frozen design) ───────────────
@@ -83,14 +84,7 @@ const leaveTypeConfigFields = {
   /** Lifetime cap across the whole service (Hajj 1, maternity 3); null = unlimited. */
   maxPerService: zod3Number().check(integer()).min(1).max(20).nullable().default(null),
   allowedDuringProbation: z.boolean().default(true),
-  minNoticeDays: zod3Number().check(integer()).min(0).max(90).default(0),
   maxConsecutiveDays: zod3Number().check(integer()).min(1).max(730).nullable().default(null),
-  /** Yearly usage cap in days (casual 6); independent of the balance gate. */
-  maxPerYearDays: zod3Number().min(0).max(365).nullable().default(null),
-  /** Per-occasion cap in days (casual 2). */
-  maxPerOccasionDays: zod3Number().min(0).max(365).nullable().default(null),
-  /** How many days in the past a request may start (sick/casual call-ins). */
-  backdateDays: zod3Number().check(integer()).min(0).max(90).default(0),
   requiresAttachment: z.boolean().default(false),
   attachmentStage: LeaveAttachmentStageSchema.default('beforeApproval'),
   allowHalfDay: z.boolean().default(false),
@@ -166,11 +160,7 @@ export interface LeaveTypeDto {
   gender: 'male' | 'female' | null;
   maxPerService: number | null;
   allowedDuringProbation: boolean;
-  minNoticeDays: number;
   maxConsecutiveDays: number | null;
-  maxPerYearDays: number | null;
-  maxPerOccasionDays: number | null;
-  backdateDays: number;
   requiresAttachment: boolean;
   attachmentStage: LeaveAttachmentStage;
   allowHalfDay: boolean;
@@ -188,6 +178,26 @@ export interface LeaveTypeDto {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * «إجازة سنوية» is the balance «اعتيادي» and «عارضة» are taken from, never a leave somebody asks
+ * for (owner, 2026-12-23: «لأن السنوية هما (الإعتيادي + العارضة) معاً»). The type stays active: the
+ * yearly grant and the carryover run on it, and requests filed as «سنوية» before that keep it.
+ */
+export const ANNUAL_LEAVE_CODE = 'ANNUAL';
+export const isRequestableLeaveType = (type: Pick<LeaveTypeDto, 'code'>): boolean =>
+  type.code !== ANNUAL_LEAVE_CODE;
+
+// ── The leave year ──────────────────────────────────────────────────────────
+
+/**
+ * Leave year N runs from 25 December N−1 to 24 December N (owner, 2026-12-23: «رصيد السنة بيبدأ من
+ * يوم ٢٥/١٢»). These take and return UTC-midnight date-only values, as leave stores them.
+ */
+export const leaveYearOf = (dateOnly: Date): number =>
+  dateOnly.getUTCFullYear() + (dateOnly.getUTCMonth() === 11 && dateOnly.getUTCDate() >= 25 ? 1 : 0);
+export const leaveYearStart = (year: number): Date => new Date(Date.UTC(year - 1, 11, 25));
+export const leaveYearEnd = (year: number): Date => new Date(Date.UTC(year, 11, 24));
 
 // ── Work calendar (shared with future Attendance) ───────────────────────────
 
@@ -405,6 +415,13 @@ export interface LeaveRequestDto {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * A request filed after its first day, which carries a note saying so (owner, 2026-12-23: «يقدر يقدم
+ * على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)»). Read from the two dates; nothing is stored.
+ */
+export const isPastPeriodLeave = (span: { startDate: string; filedAt: string }): boolean =>
+  span.startDate < cairoYmd(new Date(span.filedAt));
 
 // ── Balances & ledger (§4) ──────────────────────────────────────────────────
 

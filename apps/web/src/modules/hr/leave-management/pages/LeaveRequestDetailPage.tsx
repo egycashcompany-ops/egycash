@@ -3,7 +3,7 @@
 // cancel, early return, attachments. Visibility itself is server-enforced.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { LEAVE_ATTACHMENT_MIMES, type Locale } from '@ecms/contracts';
+import { isPastPeriodLeave, LEAVE_ATTACHMENT_MIMES, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { ApprovalChainPanel } from '../../../../platform/approvals/ApprovalChainPanel';
 import { useAppSelector } from '../../../../store';
@@ -150,6 +150,14 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               </dd>
               <dt className="text-slate-500">{t('leave.columns.days')}</dt>
               <dd><strong>{toReaderNumeral(request.days, locale)}</strong></dd>
+              {isPastPeriodLeave({ startDate: request.startDate, filedAt: request.createdAt }) && (
+                <>
+                  <dt className="text-slate-500">{t('leave.detail.note')}</dt>
+                  <dd className="text-amber-700 dark:text-amber-400">
+                    {t('leave.detail.pastPeriod', { date: formatDate(request.createdAt, locale) })}
+                  </dd>
+                </>
+              )}
               {request.reason !== null && (
                 <>
                   <dt className="text-slate-500">{t('leave.detail.reason')}</dt>

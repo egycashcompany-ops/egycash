@@ -46,6 +46,12 @@ describe('a request awaiting a decision', () => {
     expect(meta).not.toContain('Sami');
     expect(meta).toContain('days: 3');
   });
+
+  it('notes a leave filed for a past period, as its own page does', () => {
+    const past = { ...leave, waitingSince: '2026-12-28T09:00:00.000Z' };
+    expect(decisionMeta(t, 'en', past, null)).toContain('Past period');
+    expect(decisionMeta(t, 'en', leave, null)).not.toContain('Past period');
+  });
 });
 
 describe('waitedFor', () => {

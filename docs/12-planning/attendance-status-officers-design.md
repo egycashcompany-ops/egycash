@@ -107,7 +107,7 @@ says what changing it later touches.
 | E-2 | **An officer's outcome never replaces another outcome or a decision.** An officer is refused a day that already has one (§4.5 step 6). Two outcomes saved in the same instant both land, and the newer one is in force, as for two managers today; both are audited. HR and managers keep the existing rule, in which the newest decision wins, so HR can still overrule an officer. | Several officers can cover one employee (E-3). Without the re-check, the second of them would silently overwrite the first. HR keeping the last word is the approved «HR keeps deciding days from the daily sheet». | The step-6 re-check in §4.5. |
 | E-3 | **One employee can be in several groups.** Any officer of any of those groups may settle the day. | Groups by department and groups by manager overlap. Refusing overlap would make HR design groups around the software. | The group save; nothing stored. |
 | E-4 | **An officer must be a serving employee** (§0), which also refuses a suspended employee whose login was kept. Saving a group refuses anyone else. Every officer request checks again that the caller is an active employee login (§4.2). Since 2026-12-14 the save accepts an employee with no active account: the owner asked for every employee (Status). | A user with no employee record cannot be told apart from a service account, and an officer is accountable by name. | The two checks. |
-| E-5 | **An officer may settle any unsettled day in the listing range, but «إجازة» only inside the direct window.** Inside the window every outcome takes effect at once. On an older day the five decision outcomes wait for HR, as any decision does today; «إجازة» is not offered, and HR or the employee files that leave on the leave form (§4.5, §4.6). | This is the approved «a day older than the window waits for HR». Refusing older days would leave them visible to nobody. A leave filed on the normal route for an older day is refused by most leave types' backdate limit (`backdateDays`, 0 for annual leave), so offering it would only produce refusals. | The listing range; older-day leave needs a backdate rule for the normal route. |
+| E-5 | **An officer may settle any unsettled day in the listing range, but «إجازة» only inside the direct window.** Inside the window every outcome takes effect at once. On an older day the five decision outcomes wait for HR, as any decision does today; «إجازة» is not offered, and HR or the employee files that leave on the leave form (§4.5, §4.6). | This is the approved «a day older than the window waits for HR». Refusing older days would leave them visible to nobody. A leave filed on the normal route for an older day was refused by most leave types' backdate limit when this was decided. The owner took that limit out on 2026-12-23 (leave design L13), so the leave form takes an older day; what the officer is offered is unchanged. | The listing range. |
 | E-6 | **People with no working hours set («لا يوجد جدول») are not listed.** The group card says how many members have none (§4.8, §4.9). | No hours means nobody expected them, so "did not punch" says nothing. HR closes that gap on «ساعات العمل». | The unsettled rule (§4.3). |
 | E-7 | **«بدل» needs the date it replaces, and that date must differ from the day itself.** It is not checked against the calendar or any balance. | D-SO-3 says no balance yet. Checking that the replaced day was really worked would require that balance. | The outcome schema. |
 | E-8 | **An officer's «إجازة» is final once recorded**, as any approved leave on a past day is today (§2). Early return refuses it, the leave for today that stays `active` until the nightly job included (§4.6 step 7). A wrong one is corrected by HR with the existing balance adjustment; the day stays a leave day. | Undoing it would need a reversal that payroll reads: the leave ledger is append-only, and payroll reads only its `consume` entries when a month is frozen. Building that is a change to leave and payroll, not to this feature. | The leave module and payroll's leave read, designed with them (§9). |
@@ -169,16 +169,15 @@ All paths are from the repository root.
 - **Leave** (`apps/api/src/modules/hr/leave-management/leave-requests/leave-request.service.ts`).
   - A request filed for someone else needs `leave.requestForOthers`. It starts at the approval chain
     when one is configured, else at the manager, else at HR (`leave-request.routing.ts`).
-  - It is refused when it starts more than the type's `backdateDays` in the past (0 for annual leave).
+  - Since 2026-12-23 a past day is filed like any other, back to the hire date (leave design L13).
   - `submit` inserts the request in a pending status (`LEAVE_PENDING_STATUSES`; none covers a day),
-    reserves the balance atomically (`leaveBalanceService.reserveForRequest`), then re-checks overlap
-    and the yearly maximum. A row whose reservation throws is deleted, as no ledger entry exists yet. A
+    reserves the balance atomically (`leaveBalanceService.reserveForRequest`), then re-checks
+    overlap. A row whose reservation throws is deleted, as no ledger entry exists yet. A
     row that loses the re-check releases its reservation, stays as `rejected` with the `cancelReason`
     "conflicting concurrent request", and the call answers 409.
   - Both overlap checks, `validate`'s and the re-check, count `LEAVE_BLOCKING_STATUSES` (the pending
-    ones, `approved` and `active`) and not `completed`. A day that a completed leave already took can
-    therefore be filed again, and approved, which takes the balance twice; a type that may be
-    backdated (`CASUAL`, three days) reaches such a day on the leave form.
+    ones, `approved` and `active`) and, since 2026-12-23, `completed` up to an early return, so a day
+    a leave already took cannot be filed again.
   - The team calendar (`findSpansInRange`) and the platform's leave seam (`isOnApprovedLeave`, which
     fleet's driver availability reads) also count `approved` and `active` only.
   - `submit` also chooses the route (`initialStatusFor`) and pins the approval chain on
@@ -687,9 +686,8 @@ only for a date inside the direct window (E-5). It reuses `submit` through three
 extracted from it, so the two paths cannot drift:
 
 - `insertReserved(...)`: today's insert, atomic balance reservation (whose failure now carries the
-  detail `balance`) and post-insert re-check of overlap
-  and the yearly maximum, taking the initial status, the chain pin, `recordedBy` and the statuses the
-  re-check counts. On a failed reservation the row is hard-deleted and the 422 'insufficient leave
+  detail `balance`) and post-insert re-check of overlap, taking the initial status, the chain pin and
+  `recordedBy`. On a failed reservation the row is hard-deleted and the 422 'insufficient leave
   balance for the requested span' is rethrown. A request that loses the re-check has its reservation released with the note
   'conflicting concurrent request' and is kept as `rejected` with that `cancelReason`, and the call
   answers 409; the row stays visible to HR as a trace of the race, and to the employee in their own
@@ -709,18 +707,14 @@ extracted from it, so the two paths cannot drift:
    does not match the employee's gender (`genderAllows`, which `validate`'s gender check also uses).
 2. Computes the one-day span `[date, date]`, full day, and its countable days.
 3. Runs `validate`. Every hard violation refuses, with a `BusinessRuleError` whose details list the
-   rules broken (`submit` today throws without details; its message stays the same), except `backdate`
-   (`OFFICER_WAIVED_RULES`): the officer
-   settles past days by design, and the direct window replaces that limit. Balance, overlap, countable
-   days, probation, gender, the yearly maximum and a pending exit all still apply. Soft rules do not
-   block, as for HR filing on someone's behalf. The overlap check counts `completed` leaves too (below).
+   rules broken (`submit` today throws without details; its message stays the same). Balance, overlap,
+   countable days, probation, gender and a pending exit all apply. Soft rules do not block, as for HR
+   filing on someone's behalf. The overlap check counts `completed` leaves too (below).
 4. Calls `insertReserved` with status `pendingHr` and no chain pin. `pendingHr` covers no day, and only a
    holder of `leave.approve` could decide it; `submit`'s own routing would pin an approval chain that
    never decides this request, so `recordOnBehalf` never calls `chainFor`, `initialStatusFor` or `pinOf`.
-   The re-check counts `OFFICER_OVERLAP_STATUSES` (`LEAVE_BLOCKING_STATUSES` plus `completed`, declared in
-   `officer-leave-types.ts`; no such list exists today): the winner of a race for a past day completes
-   in the same call, so without `completed` the loser would not see it. `findOverlapping` gains the
-   statuses as a parameter that defaults to `LEAVE_BLOCKING_STATUSES`.
+   The re-check counts `completed` besides `LEAVE_BLOCKING_STATUSES`: the winner of a race for a past
+   day completes in the same call, so without `completed` the loser would not see it.
 5. Calls `recordFiled`, with an extra audited change `recordedBy: 'statusOfficer'`, so every leave on the
    bus still reads requested → decided → started → ended for rule and automation consumers.
 6. Approves with a guarded update, as `decide` does: `pendingHr` → `approved`, pushing one approval
@@ -733,9 +727,8 @@ extracted from it, so the two paths cannot drift:
    day to `onLeave`), and for a past day → `completed` at once (the reserved day moves to consumed,
    `hr.leave.ended`). A leave for today stays `active` until the 01:00 UTC job completes it, as any
    leave approved for today does. Completing it at once would hide it from every reader that counts
-   `approved` and `active` but not `completed` (§2): the leave form's overlap check would let the
-   employee or HR file the same day again and take the balance twice, and the team calendar and
-   fleet's driver availability would not show the leave. Instead, `earlyReturn` refuses a leave whose
+   `approved` and `active` but not `completed` (§2): the team calendar and fleet's driver availability
+   would not show the leave. Instead, `earlyReturn` refuses a leave whose
    `recordedBy` is `statusOfficer`, because attendance ignores a return date and a return would give
    the day back while the day still reads as leave (E-8); the leave detail page does not offer it.
    Until the nightly job, payroll refuses to freeze the month that holds today, as for any leave
@@ -969,7 +962,7 @@ status column.
 | A manager or HR decides a day an officer already settled | The newer decision wins, as today (E-2). | §4.5 |
 | A leave is approved through the normal flow after an officer's «راحة» | Leave comes before decisions in `deriveDay`, so the day becomes `onLeave`. The decision stays recorded and has no effect, as for any decision on a leave day. | existing order |
 | An officer records «إجازة» by mistake | It stands, as any approved past-day leave does, and early return refuses it; HR corrects the balance with the existing adjustment. | E-8 |
-| The employee, or HR on the leave form, files a leave for a day an officer already recorded | For today the officer's leave is `active`, so the form's overlap check refuses it. For a past day it is `completed`, which the form's check does not count (§2): a type that may be backdated that far is accepted and takes the day from the balance again. This holds for any completed leave today; HR corrects the balance with the adjustment. Counting `completed` in the form's own check changes `submit` for every leave and is outside this feature. | §4.6 step 7; accepted for a past day |
+| The employee, or HR on the leave form, files a leave for a day an officer already recorded | The form's overlap check refuses it: it counts a leave that is `active`, as the officer's is for today, and one that is `completed`, as it is for a past day (leave design L13). | §4.6 step 7 |
 | The leave write fails between filing and approval (a database error) | The request stays `pendingHr` with its day reserved, waiting for HR like any other request: it is in HR's leave queue and in its approval reminder (`remindPendingApprovals`), and HR approves or rejects it. The day reads as settled (a pending leave, §4.3 rule 3), so the officer's retry is answered 409. A failure after the approval is finished by the nightly activate and complete jobs. | accepted |
 | An officer's leave loses the race of §4.6 | Its request stays `rejected`, its reservation released, as a trace for HR. The employee sees it too, in their own leave list: a rejected request they never filed, whose detail shows the leave form's English `cancelReason` "conflicting concurrent request". Only two saves in the same instant produce it. | accepted |
 | A day older than the direct window | A decision outcome is stored waiting for HR; «إجازة» is not offered. | §4.5, E-5 |
@@ -999,8 +992,7 @@ status column.
   section and job title; the date, the day status and the expected hours. They do not see punch times,
   locations or photos, pay, balance figures, or the employee file (gender, national id, contact details
   and the like). A leave refusal names the leave rules the leave breaks (§4.5, §4.6), as the leave form
-  names them, with no figure from the file: that the balance is not enough, that the yearly maximum is
-  reached, and also that the employee is suspended, on probation, short of the type's service months or
+  names them, with no figure from the file: that the balance is not enough, and also that the employee is suspended, on probation, short of the type's service months or
   has an exit scheduled by that day. The officer is told because they are this leave's approver, as a
   manager approving one is. Whether those last four may reach an officer is put to the owner (§12).
 - As its creator, the officer can open a leave they recorded by its id through the leave module's
@@ -1312,13 +1304,11 @@ request's reason and again as the step's comment, so the `officer` step now carr
 - api:
   - `apps/api/src/modules/hr/leave-management/leave-requests/leave-request.service.ts`: the three
     extracted helpers, `recordOnBehalf`, `typesRecordableFor(employee)`, and `validate` calling
-    `genderAllows` and taking the statuses the overlap check counts; the hard-violation refusal and the
-    reservation failure carry the rules broken as details, with their messages unchanged; and
-    `earlyReturn` refusing a leave whose `recordedBy` is `statusOfficer`;
-  - `apps/api/src/modules/hr/leave-management/leave-requests/leave-request.repository.ts`:
-    `findOverlapping` takes the statuses, defaulting to `LEAVE_BLOCKING_STATUSES`;
+    `genderAllows`; the hard-violation refusal and the reservation failure carry the rules broken as
+    details, with their messages unchanged; and `earlyReturn` refusing a leave whose `recordedBy` is
+    `statusOfficer`;
   - new `apps/api/src/modules/hr/leave-management/leave-requests/officer-leave-types.ts`:
-    `officerLeaveTypeProblem`, `genderAllows`, `OFFICER_WAIVED_RULES` and `OFFICER_OVERLAP_STATUSES`;
+    `officerLeaveTypeProblem` and `genderAllows`;
   - `leave-request.model.ts` and `leave-request.mapper.ts` in the same folder: `recordedBy`, and the
     step type from the shared constant;
   - `status-officers/officer.service.ts`, `officer.controller.ts` and `officer.routes.ts`: the `leave`

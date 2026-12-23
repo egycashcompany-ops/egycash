@@ -12,14 +12,17 @@
 |---|---|
 | **L1** | Approval chain per type, configurable. Defaults: annual/casual/sick → **manager only**; unpaid/maternity/Hajj → **manager then HR** |
 | **L2** | Only types marked `affectsEmployeeStatus` move the employee to `onLeave` (maternity, Hajj, unpaid > threshold). Short leaves never touch status |
-| **L3** | Calendar-year entitlement grant, pro-rated in the hire year (monthly accrual is a config mode, off by default) |
+| **L3** | Yearly entitlement grant (the year is L12's), pro-rated in the hire year (monthly accrual is a config mode, off by default) |
 | **L4** | Egyptian Labor Law amounts are **seeded editable configuration**. ⚠️ HR MUST verify the legal values before production go-live — the seed is a starting point, not legal advice |
 | **L5** | Negative balances disabled (per-type cap, default 0) |
 | **L6** | Annual carryover: carry ALL remaining days, no expiry, by default; cap and expiry are per-type configuration |
 | **L7** | Employee Self-Service role ships in this phase: `leave.view` + `leave.request` at `own` scope, granted to employees with logins |
-| **L8** | HR on-behalf may override **soft** rules only (notice period, max-per-occasion); never balance-gate or eligibility rules |
+| **L8** | HR on-behalf may override **soft** rules only; never balance-gate or eligibility rules. No rule is soft since L13 took out the notice period and the per-occasion maximum; the mechanism stays |
 | **L9** | (owner, 2026-12-20) A seeded type «إجازة اعتيادي» (`REGULAR`): «نوع منفصل بيخصم من رصيد السنوية زي العارضة، بأجر كامل واعتماد المدير» — its own type, drawn from the annual balance as casual leave is, fully paid, manager approval |
 | **L10** | (owner, 2026-12-20) «إضافة إمكانية إرفاق شهادة أو تقرير طبي عند تسجيل الإجازة المرضية»: the request dialog takes the document for a type that needs one, and the request page lists its files for whoever may open the request |
+| **L11** | (owner, 2026-12-23) «تشيل إجازة سنوية لأن السنوية هما (الإعتيادي + العارضة) معاً»: annual leave is a balance and no longer a leave somebody files. Regular and casual leave are taken from it. New seeded types عمرة (`UMRAH`), امتحانات (`EXAMS`), زواج (`MARRIAGE`) and وفاة (`DEATH`): «الباقى ملهوش علاقة بالسنوية», so they draw on no balance; fully paid, manager approval |
+| **L12** | (owner, 2026-12-23) «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»: leave year N runs from 25 December N−1 to 24 December N. Supersedes the calendar year of L3 |
+| **L13** | (owner, 2026-12-23) The notice days, past days, yearly maximum and per-time maximum leave the types («مش محتاجينهم»): «يقدر يقدم على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)». A request filed after its first day is shown with a note that it is for a past period |
 
 Guiding principle: **law and policy are data, not code**. Entitlements, chains, counting modes,
 pay tiers — all admin-editable configuration with seeded defaults.
@@ -60,8 +63,8 @@ Per-type configuration: `code`, localized `name`, pay model (`paid` | `unpaid` |
 (`self` = own banked entitlement · another type's balance (casual → annual) · `none` = untracked),
 entitlement rules (base days; service-year steps; age step), eligibility (min service months,
 gender, `oncePerService` | `maxPerService`, `allowedDuringProbation`), request rules
-(`minNoticeDays`, `maxConsecutiveDays`, `maxPerYear`, `maxPerOccasion`, `backdateDays`,
-`requiresAttachment` + `attachmentStage` (beforeApproval default | atSubmission), `allowHalfDay`),
+(`maxConsecutiveDays`, `requiresAttachment` + `attachmentStage` (beforeApproval default |
+atSubmission), `allowHalfDay`),
 counting mode (`workdays` | `calendarDays`), `affectsEmployeeStatus` (+ `statusThresholdDays` for
 unpaid), approval shape (`managerOnly` | `managerThenHr`), carryover (`carryAll` default |
 `capDays` | `none`, `expiryMonths` nullable), `negativeCapDays` (default 0), `active`, `sortOrder`.
@@ -69,12 +72,12 @@ Constraint (R13): `affectsEmployeeStatus` types cannot enable `allowHalfDay` (va
 
 **Seeded defaults (editable; L4 verification note applies)**: Annual — banked; 15 days year 1
 (after 6 months service, pro-rated), 21 from year 2, 30 after 10 service years OR age 50;
-workdays; notice 3 days. Regular «إجازة اعتيادي» (L9) — deducts from annual; fully paid; manager
-only; after 6 months service; notice 3 days; no yearly or per-occasion cap of its own (the annual
-balance bounds it). Casual — deducts from annual; max 6/year, 2/occasion; backdatable.
-Sick — untracked; tiers 90 @ 75% then 90 @ 85%; certificate before approval; calendar days;
-backdatable 3 days. Maternity — untracked; 90 calendar days; female; 10 months service;
-max 3 per service; affects status. Pilgrimage (Hajj) — untracked; 30 calendar days; once per
+workdays; never filed, and never switched off, which would stop the yearly grant (L11). Regular
+«إجازة اعتيادي» (L9) — deducts from annual; fully paid; manager only; after 6 months service.
+Casual — deducts from annual. The annual balance is what bounds the two (L13).
+Sick — untracked; tiers 90 @ 75% then 90 @ 85%; certificate before approval; calendar days.
+Umrah, exams, marriage and death (L11) — untracked; fully paid; manager only.
+Maternity — untracked; 90 calendar days; female; 10 months service; max 3 per service; affects status. Pilgrimage (Hajj) — untracked; 30 calendar days; once per
 service; 5 service years; affects status. Unpaid — untracked; manager+HR; affects status > 14 days.
 
 Only **banked** types (balance source `self`) have balance rows; deducting types hit their target
@@ -90,13 +93,14 @@ request starts on the chain only when a rung of it is staffed; otherwise it take
 HR path (§16).
 
 - **Submit** (self via ESS, or HR on-behalf with `leave.requestForOthers`): validates
-  eligibility, notice (soft, L8), overlap, per-year/occasion caps, attachment-at-submission when
-  configured, probation rule, pending-exit rule (no leave crossing a scheduled exit), and — for
+  eligibility, not before the hire date, overlap (a completed leave counts, up to its early return:
+  a past day can be filed, L13, and one already taken would be deducted twice),
+  attachment-at-submission when configured, probation rule, pending-exit rule (no leave crossing a scheduled exit), and — for
   banked sources — **reserves atomically** (R1, §4). Day count is computed from the work calendar
   and **frozen on the request** (R7); later calendar/type edits never recompute.
 - **Concurrency** (R1/R2/C6): reservation is a conditional `findOneAndUpdate` on the balance row
-  (`available ≥ days` → `$inc reserved`), then the ledger entry is appended. Overlap and cap
-  checks re-run after insert; on conflict the newcomer with the larger `_id` self-rejects with a
+  (`available ≥ days` → `$inc reserved`), then the ledger entry is appended. The overlap
+  check re-runs after insert; on conflict the newcomer with the larger `_id` self-rejects with a
   system comment and releases its reservation.
 - **Decide**: step 1 = the employee's **current** manager (dynamic binding, R9b — a manager
   change re-routes the pending step; the daily reminder re-notifies the current holder); step 2
@@ -109,19 +113,17 @@ HR path (§16).
   comment, at}` — the ADR-011 workflow-instance history shape. `step` is `manager`, `hr` or
   `officer` (`LEAVE_APPROVAL_STEP_NAMES`).
 - **Approval catch-up** (R4): on approval, start ≤ today → `active` immediately; end < today →
-  `completed` immediately with consumption (covers backdated sick leave and late approvals).
+  `completed` immediately with consumption (covers past periods and late approvals).
   The scheduler is the forward-looking safety net. A status officer's leave is caught up the same
   way (below).
 - **Recorded by a status officer** ([status officers design](attendance-status-officers-design.md)
   §4.6): `recordOnBehalf` files a one-day leave for a day nobody punched, inside attendance's direct
   window, of a type that draws on a balance, does not change the employee's status, needs no
-  attachment and matches the employee's gender. It runs Submit's validation with `backdate`
-  waived, then the same reservation and re-check, whose overlap also counts `completed` leaves. It
-  inserts `pendingHr` with no chain pin, approves at once with one `officer` step, notifies the
+  attachment and matches the employee's gender. It runs Submit's validation, then the same
+  reservation and re-check. It inserts `pendingHr` with no chain pin, approves at once with one `officer` step, notifies the
   employee and no approver, and is caught up as above: a past day completes at once, and a leave
-  for today stays `active` until the scheduler completes it, so the overlap check, the team
-  calendar and the platform's leave seam, which count `active` and not `completed`, see the day as
-  taken. Early return refuses it, so it cannot be undone. The request stores
+  for today stays `active` until the scheduler completes it, so the team calendar and the platform's
+  leave seam, which count `active` and not `completed`, see the day as taken. Early return refuses it, so it cannot be undone. The request stores
   `recordedBy: 'statusOfficer'`.
 - **Active/complete**: at start (scheduler or catch-up) the request activates; for
   `affectsEmployeeStatus` types the module drives `leaveStart` (§1.2). Day after end →
@@ -152,10 +154,18 @@ HR path (§16).
   available = granted + carriedOver + adjusted − reserved − consumed. The conditional-update
   reservation (R1) is the ONLY way days are reserved. Rebuildable from the ledger
   (admin maintenance routine reconciles cache ↔ ledger).
-- Grants: calendar-year, pro-rated by hire date in the hire year (L3); service-year steps count
+- Grants: per leave year, 25 December to 24 December (L12), pro-rated by hire date in the hire year
+  (L3) by the months left, the month of the hire counted whole; the year's months run from the 25th; service-year steps count
   **total employed service across employment periods** (config `serviceAcrossPeriods`, default
-  on); Hajj/maternity per-service counts read the ledger across periods (R12). Requests spanning
-  Dec 31 split consumption entries across years. Manual adjustments (`leave.adjustBalances`)
+  on); Hajj/maternity per-service counts read the ledger across periods (R12). A request spanning
+  25 December is split between the two years. Closing a year moves what is left to the next (L6),
+  so a day of a closed year is taken from its own year only while that year still covers it, and
+  otherwise from the current one; days given back to a closed year are carried to the current one.
+  A year's balance is granted on its first day, so its days cannot be requested before 25 December:
+  the form says so (`yearNotOpen`). A leave filed for a month whose payroll run is already frozen
+  does not change that run; payroll takes it by an adjustment in a later month.
+  A filed request is released and consumed in the years its `reserve` entries name, so one filed
+  for 25–31 December before L12 stays in the year it was reserved in. Manual adjustments (`leave.adjustBalances`)
   require a reason and audit + notify. Exit expires remaining balances; rehire grants fresh
   pro-rata in the new period (R12).
 
@@ -269,7 +279,7 @@ All scope-aware (own/section/department/branch/organization).
 | `hr.leave.activateStarted` | `*/30 * * * *` | approved → active at Cairo start date; drive `leaveStart` for affecting types |
 | `hr.leave.completeEnded` | `0 1 * * *` | active → completed after Cairo end date; reserve → consume (+`paidBreakdown`); drive `leaveEnd` |
 | `hr.leave.approvalReminder` | `0 6 * * *` | nudge current approvers on requests pending > `hr.leave.approvalReminderDays` (setting, default 3) |
-| `hr.leave.yearEnd` | `30 0 1 1 *` + boot catch-up | close year, carryover per type config, grant new-year entitlements pro-rata |
+| `hr.leave.yearEnd` | `30 0 25 12 *` + boot catch-up | close year, carryover per type config, grant new-year entitlements pro-rata |
 
 ## 11. UI/UX
 

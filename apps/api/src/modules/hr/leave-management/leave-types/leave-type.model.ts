@@ -32,11 +32,7 @@ export interface LeaveTypeDoc extends BaseDocFields {
   gender: 'male' | 'female' | null;
   maxPerService: number | null;
   allowedDuringProbation: boolean;
-  minNoticeDays: number;
   maxConsecutiveDays: number | null;
-  maxPerYearDays: number | null;
-  maxPerOccasionDays: number | null;
-  backdateDays: number;
   requiresAttachment: boolean;
   attachmentStage: LeaveAttachmentStage;
   allowHalfDay: boolean;
@@ -74,11 +70,7 @@ const leaveTypeSchema = new Schema<LeaveTypeDoc>(
     gender: { type: String, default: null },
     maxPerService: { type: Number, default: null },
     allowedDuringProbation: { type: Boolean, required: true, default: true },
-    minNoticeDays: { type: Number, required: true, default: 0 },
     maxConsecutiveDays: { type: Number, default: null },
-    maxPerYearDays: { type: Number, default: null },
-    maxPerOccasionDays: { type: Number, default: null },
-    backdateDays: { type: Number, required: true, default: 0 },
     requiresAttachment: { type: Boolean, required: true, default: false },
     attachmentStage: { type: String, required: true, default: 'beforeApproval' },
     allowHalfDay: { type: Boolean, required: true, default: false },

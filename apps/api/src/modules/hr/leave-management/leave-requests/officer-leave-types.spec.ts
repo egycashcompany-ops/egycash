@@ -1,27 +1,20 @@
-// The leave a status officer may record (status officers design §4.6, E-5, E-9): which types the
-// officer is offered, the gender rule the leave form shares, and the two rules that differ on the
-// officer's path.
+// The leave a status officer may record (status officers design §4.6, E-9): which types the officer
+// is offered, and the gender rule the leave form shares.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { LEAVE_BLOCKING_STATUSES, LEAVE_REQUEST_STATUSES } from '@ecms/contracts';
 import { type LeaveTypeDoc } from '../leave-types';
-import {
-  genderAllows,
-  OFFICER_OVERLAP_STATUSES,
-  OFFICER_WAIVED_RULES,
-  officerLeaveTypeProblem,
-} from './officer-leave-types';
+import { genderAllows, officerLeaveTypeProblem } from './officer-leave-types';
 
 const ANNUAL_ID = new Types.ObjectId();
 
-/** The seeded ANNUAL shape: active, banked on itself, no certificate, no status change, any gender. */
+/** The seeded REGULAR shape: active, drawn from the annual balance, no certificate, any gender. */
 const leaveType = (over: Partial<LeaveTypeDoc> = {}): LeaveTypeDoc =>
   ({
-    _id: ANNUAL_ID,
-    code: 'ANNUAL',
+    _id: new Types.ObjectId(),
+    code: 'REGULAR',
     active: true,
-    balanceSource: 'self',
-    balanceTypeId: null,
+    balanceSource: 'otherType',
+    balanceTypeId: ANNUAL_ID,
     requiresAttachment: false,
     affectsEmployeeStatus: false,
     gender: null,
@@ -29,18 +22,19 @@ const leaveType = (over: Partial<LeaveTypeDoc> = {}): LeaveTypeDoc =>
   }) as LeaveTypeDoc;
 
 describe('officerLeaveTypeProblem (E-9)', () => {
-  it('offers a plain day off from the type’s own balance', () => {
+  it('offers a plain day off drawn from the annual balance', () => {
     expect(officerLeaveTypeProblem(leaveType(), 'male')).toBeNull();
+    expect(officerLeaveTypeProblem(leaveType({ code: 'CASUAL' }), 'female')).toBeNull();
   });
 
-  it('offers a type that draws on another type’s balance (the CASUAL shape)', () => {
-    const casual = leaveType({
-      _id: new Types.ObjectId(),
-      code: 'CASUAL',
-      balanceSource: 'otherType',
-      balanceTypeId: ANNUAL_ID,
-    });
-    expect(officerLeaveTypeProblem(casual, 'female')).toBeNull();
+  it('offers a type that keeps its own balance', () => {
+    const own = leaveType({ code: 'STUDY', balanceSource: 'self', balanceTypeId: null });
+    expect(officerLeaveTypeProblem(own, 'male')).toBeNull();
+  });
+
+  it('refuses the annual balance itself, which is not a leave (L11)', () => {
+    const annual = leaveType({ code: 'ANNUAL', balanceSource: 'self', balanceTypeId: null });
+    expect(officerLeaveTypeProblem(annual, 'male')).toBe('balanceOnly');
   });
 
   it('refuses an inactive type', () => {
@@ -83,29 +77,5 @@ describe('genderAllows (the leave form’s gender rule)', () => {
       }
     }
     expect(refused).toEqual(['male/female', 'female/male']);
-  });
-});
-
-describe('the rules that differ on the officer’s path', () => {
-  it('waives the backdate limit and no other rule', () => {
-    expect(OFFICER_WAIVED_RULES).toEqual(['backdate']);
-    for (const rule of [
-      'balance',
-      'overlap',
-      'countableDays',
-      'probation',
-      'gender',
-      'maxPerYear',
-    ]) {
-      expect(OFFICER_WAIVED_RULES).not.toContain(rule);
-    }
-  });
-
-  it('counts completed leaves as overlapping, besides the blocking statuses', () => {
-    expect([...OFFICER_OVERLAP_STATUSES].sort()).toEqual(
-      [...LEAVE_BLOCKING_STATUSES, 'completed'].sort(),
-    );
-    const notCounted = LEAVE_REQUEST_STATUSES.filter((s) => !OFFICER_OVERLAP_STATUSES.includes(s));
-    expect(notCounted.sort()).toEqual(['cancelled', 'rejected']);
   });
 });

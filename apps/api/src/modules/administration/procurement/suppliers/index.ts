@@ -3,6 +3,10 @@ export { administrationSupplierService, ensureSupplierCodeCounter } from './supp
 // The seed ensures the papers' category; the manifest registers their authorizer (ADR-023).
 export { ensureSupplierDocumentsCategory, supplierFileAuthorizer } from './supplier-files';
 // What an RFQ reads of the suppliers it invites (P3.2): whether a retired one may be named — no —
-// and the snapshot the RFQ copies.
+// and the snapshot the RFQ copies; and the fuller one a quotation copies (P3.4).
 export { activeFor as supplierActiveFor } from './supplier-rules';
-export { supplierSnapsOf } from './supplier-snapshots';
+export {
+  supplierPartySnapOf,
+  supplierSnapsOf,
+  type AdministrationSupplierPartySnap,
+} from './supplier-snapshots';

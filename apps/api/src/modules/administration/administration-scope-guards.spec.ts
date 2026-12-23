@@ -24,6 +24,11 @@
 // A branch's documents (the RFQ, P3.2) are read with the warehouses' fail-closed rule: no
 // department and no owner of their own, so a department grant reads its branch's and `own` nothing
 // (P3 plan §6.7).
+//
+// A document's children (the quotation, P3.4) have no reach of their own. Their branch is their
+// parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
+// for one. So their reads name the parent and take no selector, and no other feature calls them. The
+// fail-closed rule still stands in the repository, for the day somebody hands it one.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +40,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * §7.1, one row per repository as each slice ships it. `master`, options `{}`: read whole;
  * `branch`, options `{ branchField: 'branchId' }`: a branch record, read fail-closed (§7.2);
  * `document`: a document of a department copy, read over its branch, its copy and its requester;
- * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2).
+ * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2);
+ * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7).
  */
 const REPOSITORIES = [
   {
@@ -67,6 +73,13 @@ const REPOSITORIES = [
     options: '{}',
   },
   {
+    file: 'procurement/procurement-policy/procurement-policy.repository.ts',
+    collection: 'administration_procurement_policies',
+    model: 'AdministrationProcurementPolicyModel',
+    kind: 'master',
+    options: '{}',
+  },
+  {
     file: 'procurement/purchase-requests/purchase-request.repository.ts',
     collection: 'administration_purchase_requests',
     model: 'AdministrationPurchaseRequestModel',
@@ -79,6 +92,13 @@ const REPOSITORIES = [
     collection: 'administration_rfqs',
     model: 'AdministrationRfqModel',
     kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'procurement/quotations/quotation.repository.ts',
+    collection: 'administration_quotations',
+    model: 'AdministrationQuotationModel',
+    kind: 'child',
     options: "{ branchField: 'branchId' }",
   },
   {
@@ -110,14 +130,19 @@ const DEPARTMENT_AXES = [
   },
 ] as const;
 
-const walk = (dir: string, out: string[] = []): string[] => {
+/** Every non-spec source file of the module, relative to its folder. */
+const sources = (dir = HERE, out: string[] = []): string[] => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.name.endsWith('.repository.ts')) out.push(relative(HERE, full));
+    if (entry.isDirectory()) sources(full, out);
+    else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.spec.ts')) {
+      out.push(relative(HERE, full));
+    }
   }
   return out;
 };
+
+const repositories = (): string[] => sources().filter((file) => file.endsWith('.repository.ts'));
 
 const read = (file: string): string => readFileSync(join(HERE, file), 'utf8');
 
@@ -135,11 +160,11 @@ const superCall = (source: string) => {
 
 describe('every repository of the module is listed here, with its scope', () => {
   it('finds the repositories at all — a scan that matched nothing would pass', () => {
-    expect(walk(HERE).length).toBeGreaterThan(0);
+    expect(repositories().length).toBeGreaterThan(0);
   });
 
   it('lists exactly the repositories the module has', () => {
-    expect(walk(HERE).sort()).toEqual(REPOSITORIES.map((row) => row.file).sort());
+    expect(repositories().sort()).toEqual(REPOSITORIES.map((row) => row.file).sort());
   });
 
   it.each(REPOSITORIES)('$file declares §7.1’s options, with a reason', (row) => {
@@ -329,13 +354,20 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
-      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4}\);/g)].map(
+      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,6}\);/g)].map(
         (m) => m[0],
       );
+      // The cancel's runs in the transaction that settles the quotations too (P3.4).
       expect(moves).toHaveLength(2);
       for (const move of moves) {
-        expect(move).toMatch(/version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*\);$/);
+        expect(move).toMatch(
+          /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\);$/,
+        );
       }
+      // The touch-write of a quotation's act is held to its scope too (P3 plan §4.2).
+      const touches = [...service.matchAll(/repository\.touch\(([^;]*?)\)\)/g)].map((m) => m[1]);
+      expect(touches).toHaveLength(3);
+      for (const touch of touches) expect(touch).toMatch(/^id, .+, scope, session$/);
       // The create files under the top bar's choice, or not at all.
       expect(service).toContain(
         "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",
@@ -347,6 +379,57 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     const service = read(row.file.replace('.repository.ts', '.service.ts'));
     expect(service.match(/branchId: new Types\.ObjectId\(/g)).toHaveLength(1);
     expect(service).not.toMatch(/set\.branchId/);
+  });
+});
+
+describe('a document’s children are read under their parent (P3 plan §6.7)', () => {
+  const children = REPOSITORIES.filter((row) => row.kind === 'child');
+
+  it('there is one — the quotation, an RFQ’s, which stores no department', () => {
+    expect(children.map((row) => row.collection)).toEqual(['administration_quotations']);
+    for (const row of children) {
+      expect(read(row.file.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
+    }
+  });
+
+  it.each(children)('$file reads by the RFQ alone, and answers a selector fail-closed', (row) => {
+    const source = read(row.file);
+    expect(source).toContain('protected override scopeFilter(');
+    expect(source).toContain('return branchScopeMatch(selector)');
+    // Each read of its own names the RFQ: `ofRfq`'s and `inRfq`'s, and what `settle` reads.
+    const reads = source.split(/\n {2}async /).slice(1);
+    expect(reads.map((method) => method.slice(0, method.indexOf('(')))).toEqual([
+      'ofRfq',
+      'inRfq',
+      'settle',
+    ]);
+    for (const method of reads) {
+      expect(method).toMatch(/^\w+\(\s*rfqId: string[,)]/);
+      expect(method).toContain('rfqId: new Types.ObjectId(rfqId)');
+    }
+    // Its service adds none: a read by the quotation's id alone would find another RFQ's.
+    const service = read(row.file.replace('.repository.ts', '.service.ts'));
+    expect(service).not.toMatch(/scopeSelector\(|repository\.(findById|findOne|list|exists)\(/);
+    const asked = [...service.matchAll(/repository\.(ofRfq|inRfq)\((\w+)/g)].map((m) => m[2]);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(new Set(asked)).toEqual(new Set(['rfqId']));
+  });
+
+  it('the RFQ’s feature alone calls it, after its own load', () => {
+    const callers = sources().filter((file) => read(file).includes("'../quotations/index'"));
+    expect(callers.sort()).toEqual([
+      'procurement/rfqs/rfq-files.ts',
+      'procurement/rfqs/rfq.controller.ts',
+      'procurement/rfqs/rfq.service.ts',
+    ]);
+    // Each file asks for the RFQ under the act's key first, and hands its quotations the id it read.
+    for (const file of callers) {
+      for (const [, asked] of read(file).matchAll(
+        /quotations\.(?:ofRfq|inRfq|taken)\(([^),]*\)?)/g,
+      )) {
+        expect(asked, file).toBe('String(rfq._id)');
+      }
+    }
   });
 });
 

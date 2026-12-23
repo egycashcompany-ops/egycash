@@ -30,3 +30,23 @@ export const supplierSnapsOf = async (
     ]),
   );
 };
+
+/** The supplier as a quotation names them (P3.4; design §2.1, `SupplierSnap`): never bank data. */
+export interface AdministrationSupplierPartySnap extends AdministrationSupplierSnap {
+  taxNumber: string | null;
+  commercialRegistry: string | null;
+  address: string | null;
+}
+
+/**
+ * The supplier `supplierId` names, as a quotation copies them when it is recorded, or null where the
+ * id names none. A retired one is copied all the same: the RFQ invited them, and they answered.
+ */
+export const supplierPartySnapOf = async (
+  supplierId: string,
+): Promise<AdministrationSupplierPartySnap | null> => {
+  const named = [...(await supplierSnapsOf([supplierId])).values()][0];
+  if (named === undefined) return null;
+  const { taxNumber, commercialRegistry, address } = named.supplier;
+  return { ...named.snap, taxNumber, commercialRegistry, address };
+};

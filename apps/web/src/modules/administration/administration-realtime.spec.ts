@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { keysForTopic } from '../../platform/realtime/invalidation-registry';
+import { INVALIDATION_REGISTRY, keysForTopic } from '../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -62,6 +62,21 @@ describe('the supplier screens’ realtime rows', () => {
   });
 });
 
+// P3.5: the policy's topic moves its own page alone (P3 plan §10), which joins with P3.W3.
+describe('the procurement policy’s realtime row', () => {
+  const policy = [...administrationKeys.procurementPolicy];
+
+  it('refetches the policy on its own signal, and on no other of the module’s', () => {
+    expect(keysForTopic('administration.procurementPolicy')).toEqual([policy]);
+    const others = Object.keys(INVALIDATION_REGISTRY).filter(
+      (topic) =>
+        topic.startsWith('administration.') && topic !== 'administration.procurementPolicy',
+    );
+    expect(others.length).toBeGreaterThan(5);
+    for (const topic of others) expect(keysForTopic(topic), topic).not.toContainEqual(policy);
+  });
+});
+
 // P3.2: the RFQ topic, and the two subtrees it moves (P3 plan §10): its own, the RFQ screens' (P3.W1),
 // and the purchase requests', whose awaiting-sourcing queue shows the RFQs citing each line.
 describe('the RFQ’s realtime row', () => {
@@ -74,7 +89,12 @@ describe('the RFQ’s realtime row', () => {
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no other topic', () => {
+  // P3.4: a quotation is read under its RFQ, whose version its acts raise and whose cancel settles it.
+  it('is what a quotation’s signal refetches too', () => {
+    expect(keysForTopic('administration.quotation')).toEqual(keysForTopic('administration.rfq'));
+  });
+
+  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no topic but these', () => {
     expect(keysForTopic('administration.supplier')).toContainEqual(rfqs);
     for (const topic of [
       'administration.item',

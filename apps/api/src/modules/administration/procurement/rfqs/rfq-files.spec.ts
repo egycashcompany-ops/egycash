@@ -1,0 +1,533 @@
+// An RFQ's files (P3 plan §4.3, §12.1; design §11.3–§11.5; ADR-023). The authorizer: a read is the
+// record's own; a write asks `.edit` over the RFQ's branch while the RFQ is `issued` or
+// `evaluating`, with the exposure P3 plan §1.4 item 15 accepts pinned as accepted; another branch and
+// a missing RFQ are denied. The check of the file a recording names, one case per problem, on
+// states read in the system's name: a lookup that fails fails the request, and an id it does not
+// answer is unavailable. The replacement: judged before a byte is stored, from the latest of the
+// file's group, and judged again when the RFQ overtook it. A refusal by Files itself, on either way
+// in, is answered from the RFQ as it then stands. A file read only through its RFQ. Files, the
+// quotations and the repository mocked: no database.
+import {
+  ErrorCodes,
+  type AdministrationQuotationStatus,
+  type AdministrationRfqStatus,
+  type DataScope,
+} from '@ecms/contracts';
+import { Types } from 'mongoose';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AppError,
+  ForbiddenError,
+  NotFoundError,
+  StaleDocumentError,
+} from '../../../../shared/errors';
+import { type AuthContext } from '../../../../shared/types';
+import type * as quotationsFeature from '../quotations/index';
+import { type AdministrationRfqDoc } from './rfq.model';
+
+const mocks = vi.hoisted(() => ({
+  findById: vi.fn(),
+  touch: vi.fn(),
+  inRfq: vi.fn(),
+  linkFile: vi.fn(),
+  edited: vi.fn(),
+  statesOf: vi.fn(),
+  listVersions: vi.fn(),
+  upload: vi.fn(),
+  replace: vi.fn(),
+  readBuffer: vi.fn(),
+  ensure: vi.fn(),
+  session: { id: 'the transaction' },
+}));
+
+vi.mock('./rfq.repository', () => ({
+  administrationRfqRepository: {
+    findById: mocks.findById,
+    touch: mocks.touch,
+    ensureCollection: async () => undefined,
+  },
+}));
+// The rules are the feature's own; its writes and its trail are not.
+vi.mock('../quotations/index', async (original) => ({
+  ...(await original<typeof quotationsFeature>()),
+  administrationQuotationService: {
+    inRfq: mocks.inRfq,
+    linkFile: mocks.linkFile,
+    ready: async () => undefined,
+  },
+  auditQuotationEdited: mocks.edited,
+}));
+vi.mock('../../../../platform/files', () => ({
+  fileService: {
+    statesOf: mocks.statesOf,
+    listVersions: mocks.listVersions,
+    upload: mocks.upload,
+    replace: mocks.replace,
+    readEntityOwnedBuffer: mocks.readBuffer,
+  },
+  fileCategoryService: { ensure: mocks.ensure },
+}));
+vi.mock('../../../../platform/kernel/unit-of-work', () => ({
+  unitOfWork: async (work: (session: unknown) => Promise<unknown>) => work(mocks.session),
+}));
+
+const { administrationRfqFiles: files, rfqFileAuthorizer } = await import('./rfq-files');
+
+type AdministrationQuotationDoc = quotationsFeature.AdministrationQuotationDoc;
+
+const VIEW = 'administrationRfq.view';
+const EDIT = 'administrationRfq.edit';
+
+const BUYER = '64a0000000000000000000aa';
+const BRANCH = '64a000000000000000000001';
+const OTHER_BRANCH = '64a000000000000000000002';
+const RFQ = '64a0000000000000000000f1';
+const QUOTATION = '64a0000000000000000000d1';
+const CATEGORY = '64a0000000000000000000c0';
+const FILE = '64a0000000000000000000e1';
+const NEWER = '64a0000000000000000000e2';
+const NEWEST = '64a0000000000000000000e3';
+const UPLOADED_AT = new Date('2026-12-22T08:00:00.000Z');
+
+/** Someone signed in at a branch, holding `permissions`. */
+const ctx = (permissions: Record<string, DataScope>, branchId = BRANCH): AuthContext => ({
+  userId: BUYER,
+  sessionId: 's',
+  branchId,
+  departmentId: null,
+  sectionId: null,
+  locale: 'ar',
+  permissions,
+  permissionVersion: 1,
+  isPrivileged: false,
+});
+const buyer = (): AuthContext => ctx({ [VIEW]: 'branch', [EDIT]: 'branch' });
+
+/** The RFQ carries only what the files read: its place, its status and its version. */
+const rfq = (status: AdministrationRfqStatus = 'issued'): AdministrationRfqDoc =>
+  ({
+    _id: new Types.ObjectId(RFQ),
+    branchId: new Types.ObjectId(BRANCH),
+    status,
+    __v: 7,
+  }) as unknown as AdministrationRfqDoc;
+
+const quotation = (
+  status: AdministrationQuotationStatus = 'received',
+  fileId = FILE,
+): AdministrationQuotationDoc =>
+  ({
+    _id: new Types.ObjectId(QUOTATION),
+    status,
+    __v: 3,
+    quotationFile: { fileId: new Types.ObjectId(fileId), fileName: 'عرض السعر.pdf' },
+  }) as unknown as AdministrationQuotationDoc;
+
+/** A healthy file of the RFQ, in the quotations' category, as Files answers its state. */
+const state = (over: Record<string, unknown> = {}) => ({
+  entityRef: { moduleId: 'administration', entityType: 'rfq', entityId: RFQ },
+  categoryId: CATEGORY,
+  isLatest: true,
+  status: 'active',
+  scanStatus: 'clean',
+  originalName: 'عرض السعر.pdf',
+  mime: 'application/pdf',
+  size: 12,
+  uploadedAt: UPLOADED_AT,
+  ...over,
+});
+const answers = (states: Record<string, ReturnType<typeof state>>) =>
+  mocks.statesOf.mockResolvedValue(new Map(Object.entries(states)));
+
+const binary = {
+  originalName: 'عرض معدل.pdf',
+  mime: 'application/pdf',
+  size: 3,
+  buffer: Buffer.from('pdf'),
+};
+/** What Files answers for a stored version. */
+const storedFile = (id: string) => ({
+  _id: new Types.ObjectId(id),
+  originalName: binary.originalName,
+  mime: binary.mime,
+  size: binary.size,
+  uploadedAt: UPLOADED_AT,
+});
+
+/** An error's code and its first detail, as the caller reads them. */
+const said = async (work: Promise<unknown>): Promise<string> => {
+  try {
+    await work;
+    return 'no refusal';
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    const [detail] = error.details ?? [];
+    return detail === undefined ? error.code : `${error.code} ${detail.field ?? ''}:${detail.code}`;
+  }
+};
+const INVALID = ErrorCodes.ADMINISTRATION_INVALID_TRANSITION;
+const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.findById.mockResolvedValue(rfq());
+  mocks.inRfq.mockResolvedValue(quotation());
+  mocks.touch.mockResolvedValue(true);
+  mocks.ensure.mockResolvedValue({ _id: new Types.ObjectId(CATEGORY) });
+  answers({ [FILE]: state() });
+});
+
+describe('the authorizer (P3 plan §4.3)', () => {
+  const ask = (who: AuthContext, intent: 'read' | 'write') =>
+    rfqFileAuthorizer.authorize({ ctx: who, entityId: RFQ, intent });
+  /** The selector each `findById` was asked under. */
+  const asked = () => mocks.findById.mock.calls.map((call) => call[1] as { scope: DataScope });
+
+  it('a read is the record’s own read: under `.view`’s scope, in every status', async () => {
+    for (const status of ['draft', 'issued', 'evaluating', 'awarded', 'cancelled'] as const) {
+      mocks.findById.mockResolvedValue(rfq(status));
+      expect(await ask(ctx({ [VIEW]: 'department' }), 'read'), status).toBe(true);
+    }
+    expect(new Set(asked().map((selector) => selector.scope))).toEqual(new Set(['department']));
+  });
+
+  it('a write asks `.edit` over the RFQ’s branch, while it is issued or evaluating', async () => {
+    const allowed: string[] = [];
+    for (const status of ['draft', 'issued', 'evaluating', 'awarded', 'cancelled'] as const) {
+      mocks.findById.mockResolvedValue(rfq(status));
+      if (await ask(ctx({ [EDIT]: 'branch' }), 'write')) allowed.push(status);
+    }
+    expect(allowed).toEqual(['issued', 'evaluating']);
+    expect(new Set(asked().map((selector) => selector.scope))).toEqual(new Set(['branch']));
+  });
+
+  it('accepted, and pinned as such: while evaluating it allows a write on a healthy file too (§1.4 item 15)', async () => {
+    // It is asked about the RFQ and never told which file, so it cannot see what the module's own
+    // route refuses (`quotationFile` · `frozen`, below). Only `.edit` beside the platform's own
+    // file keys gets here, which no bundle of the module holds, and Files audits the act.
+    mocks.findById.mockResolvedValue(rfq('evaluating'));
+    expect(await ask(buyer(), 'write')).toBe(true);
+    expect(mocks.statesOf, 'no file is looked at').not.toHaveBeenCalled();
+  });
+
+  it('denies a write key that only reads there, and a read key', async () => {
+    // A department grant finds its branch's RFQ and writes none (design §7.2).
+    expect(await ask(ctx({ [EDIT]: 'department' }), 'write')).toBe(false);
+    mocks.findById.mockImplementation(async (_id, selector: { scope: DataScope }) =>
+      selector.scope === 'own' ? null : rfq(),
+    );
+    expect(await ask(ctx({ [VIEW]: 'organization' }), 'write')).toBe(false);
+  });
+
+  it('denies another branch’s caller and a missing RFQ, rather than throwing', async () => {
+    mocks.findById.mockResolvedValue(null);
+    const elsewhere = ctx({ [VIEW]: 'branch', [EDIT]: 'branch' }, OTHER_BRANCH);
+    expect(await ask(elsewhere, 'read')).toBe(false);
+    expect(await ask(elsewhere, 'write')).toBe(false);
+    expect(asked().map((selector) => selector.scope)).toEqual(['branch', 'branch']);
+  });
+
+  it('claims `rfq`, and does not opt into the delete intent: a removal is asked as a write', () => {
+    expect(rfqFileAuthorizer.entityType).toBe('rfq');
+    expect(rfqFileAuthorizer.understandsDelete).toBeUndefined();
+  });
+});
+
+describe('the file a recording names (P3 plan §4.3)', () => {
+  it('links a healthy one with Files’ own facts, never the body’s', async () => {
+    expect(await files.check(RFQ, FILE.toUpperCase())).toEqual({
+      problem: null,
+      link: {
+        fileId: new Types.ObjectId(FILE),
+        fileName: 'عرض السعر.pdf',
+        mime: 'application/pdf',
+        size: 12,
+        uploadedAt: UPLOADED_AT,
+      },
+    });
+    expect(mocks.statesOf).toHaveBeenCalledWith([FILE]);
+  });
+
+  it('passes one still being scanned (OD-76 A)', async () => {
+    answers({ [FILE]: state({ scanStatus: 'pending' }) });
+    expect((await files.check(RFQ, FILE)).problem).toBeNull();
+  });
+
+  it.each([
+    [
+      'another RFQ’s',
+      { entityRef: { moduleId: 'administration', entityType: 'rfq', entityId: QUOTATION } },
+      'wrongFile',
+    ],
+    [
+      'another kind of record’s, under the same id',
+      { entityRef: { moduleId: 'administration', entityType: 'supplier', entityId: RFQ } },
+      'wrongFile',
+    ],
+    [
+      'another module’s, under the same id',
+      { entityRef: { moduleId: 'fleet', entityType: 'rfq', entityId: RFQ } },
+      'wrongFile',
+    ],
+    ['another category’s', { categoryId: '64a0000000000000000000c9' }, 'wrongFile'],
+    ['a version since replaced', { isLatest: false }, 'wrongFile'],
+    ['archived', { status: 'archived' }, 'fileUnavailable'],
+    ['found infected', { scanStatus: 'blocked' }, 'fileBlocked'],
+  ] as const)('refuses one %s', async (_case, over, problem) => {
+    answers({ [FILE]: state(over) });
+    expect(await files.check(RFQ, FILE)).toEqual({ link: null, problem });
+  });
+
+  it('an id Files does not answer is unavailable: deleted, or never there', async () => {
+    answers({});
+    expect(await files.check(RFQ, FILE)).toEqual({ link: null, problem: 'fileUnavailable' });
+  });
+
+  it('a lookup that fails fails the request: an offer is never refused, or dropped, for a slow moment', async () => {
+    const slow = new Error('files did not answer');
+    mocks.statesOf.mockRejectedValue(slow);
+    await expect(files.check(RFQ, FILE)).rejects.toBe(slow);
+    await expect(files.scanStates([quotation()])).rejects.toBe(slow);
+    await expect(files.replace(buyer(), RFQ, QUOTATION, { version: 3 }, binary)).rejects.toBe(slow);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploading a quotation’s file', () => {
+  it('files it under the RFQ, in the quotations’ category, and answers what a recording may name', async () => {
+    mocks.upload.mockResolvedValue(storedFile(FILE));
+    expect(await files.upload(buyer(), RFQ, binary)).toEqual({
+      fileId: FILE,
+      fileName: 'عرض معدل.pdf',
+      mime: 'application/pdf',
+      size: 3,
+    });
+    expect(mocks.upload.mock.calls[0]?.slice(1)).toEqual([
+      {
+        moduleId: 'administration',
+        entityType: 'rfq',
+        entityId: RFQ,
+        categoryId: CATEGORY,
+        visibility: 'private',
+        tags: [],
+      },
+      binary,
+    ]);
+    expect(mocks.edited, 'no row of the module’s: Files writes its own').not.toHaveBeenCalled();
+  });
+
+  it('answers every refusal of the RFQ before a byte is stored', async () => {
+    mocks.findById.mockResolvedValueOnce(null);
+    await expect(files.upload(buyer(), RFQ, binary)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(files.upload(ctx({ [EDIT]: 'department' }), RFQ, binary)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    for (const status of ['draft', 'evaluating', 'awarded', 'cancelled'] as const) {
+      mocks.findById.mockResolvedValue(rfq(status));
+      expect(await said(files.upload(buyer(), RFQ, binary))).toBe(`${INVALID} status:${status}`);
+    }
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it('ensures the category again, once, when an operator removed it since', async () => {
+    mocks.upload
+      .mockRejectedValueOnce(new NotFoundError('file category not found'))
+      .mockResolvedValueOnce(storedFile(FILE));
+    await files.upload(buyer(), RFQ, binary);
+    expect(mocks.ensure).toHaveBeenCalledTimes(1);
+    expect(mocks.upload).toHaveBeenCalledTimes(2);
+    // Any other refusal is the upload's own answer.
+    const refused = new AppError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, 422, 'not a PDF');
+    mocks.upload.mockRejectedValue(refused);
+    await expect(files.upload(buyer(), RFQ, binary)).rejects.toBe(refused);
+  });
+
+  it('a cancel that lands before Files is asked answers its status, not Files’ bare 403', async () => {
+    const forbidden = new ForbiddenError();
+    mocks.upload.mockRejectedValue(forbidden);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    expect(await said(files.upload(buyer(), RFQ, binary))).toBe(`${INVALID} status:cancelled`);
+    // Still open when judged again: the refusal is Files' own, as when its authorizer is slow.
+    mocks.findById.mockResolvedValue(rfq());
+    await expect(files.upload(buyer(), RFQ, binary)).rejects.toBe(forbidden);
+  });
+});
+
+describe('replacing a quotation’s file (P3 plan §4.2)', () => {
+  const replace = (version = 3) => files.replace(buyer(), RFQ, QUOTATION, { version }, binary);
+  const replaced = quotation('received', NEWER);
+
+  beforeEach(() => {
+    mocks.replace.mockResolvedValue(storedFile(NEWER));
+    mocks.linkFile.mockResolvedValue(replaced);
+  });
+
+  it('stores the new version, then links it behind the RFQ, in the status it was judged in', async () => {
+    expect(await replace()).toBe(replaced);
+    expect(mocks.replace.mock.calls[0]?.slice(1)).toEqual([FILE, binary]);
+    const touch = mocks.touch.mock.calls[0];
+    expect(touch?.[0]).toBe(RFQ);
+    expect(touch?.[1]).toEqual(['issued']);
+    expect((touch?.[2] as { scope: DataScope }).scope).toBe('branch');
+    expect(touch?.[3]).toBe(mocks.session);
+    expect(mocks.linkFile).toHaveBeenCalledWith(
+      quotation(),
+      {
+        fileId: new Types.ObjectId(NEWER),
+        fileName: 'عرض معدل.pdf',
+        mime: 'application/pdf',
+        size: 3,
+        uploadedAt: UPLOADED_AT,
+      },
+      BUYER,
+      mocks.session,
+    );
+    expect(mocks.edited).toHaveBeenCalledWith(quotation(), replaced);
+  });
+
+  it('while evaluating, a healthy file is frozen and one found infected is replaced', async () => {
+    mocks.findById.mockResolvedValue(rfq('evaluating'));
+    expect(await said(replace())).toBe(`${BLOCKED} quotationFile:frozen`);
+    answers({ [FILE]: state({ scanStatus: 'pending' }) });
+    expect(await said(replace())).toBe(`${BLOCKED} quotationFile:frozen`);
+    // An archived one is restored in Files, or its quotation withdrawn (P3 plan §4.3).
+    answers({ [FILE]: state({ status: 'archived', scanStatus: 'blocked' }) });
+    expect(await said(replace())).toBe(`${BLOCKED} quotationFile:frozen`);
+    expect(mocks.replace).not.toHaveBeenCalled();
+
+    answers({ [FILE]: state({ scanStatus: 'blocked' }) });
+    expect(await replace()).toBe(replaced);
+    expect(mocks.touch.mock.calls[0]?.[1]).toEqual(['evaluating']);
+  });
+
+  it('is refused in the plan’s order, each before a byte is stored', async () => {
+    mocks.inRfq.mockRejectedValueOnce(new NotFoundError('this RFQ has no such quotation'));
+    await expect(replace()).rejects.toBeInstanceOf(NotFoundError);
+    // The RFQ's status first, then the quotation's, then the version.
+    mocks.findById.mockResolvedValue(rfq('cancelled'));
+    mocks.inRfq.mockResolvedValue(quotation('withdrawn'));
+    expect(await said(replace(9))).toBe(`${INVALID} status:cancelled`);
+    mocks.findById.mockResolvedValue(rfq());
+    expect(await said(replace(9))).toBe(`${INVALID} status:withdrawn`);
+    mocks.inRfq.mockResolvedValue(quotation());
+    await expect(replace(9)).rejects.toBeInstanceOf(StaleDocumentError);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('starts from the group’s latest when the linked one is not: after a replacement that missed', async () => {
+    answers({ [FILE]: state({ isLatest: false }) });
+    mocks.listVersions.mockResolvedValue([
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'active' },
+      { _id: new Types.ObjectId(FILE), isLatest: false, status: 'active' },
+    ]);
+    await replace();
+    expect(mocks.replace.mock.calls[0]?.[1]).toBe(NEWEST);
+  });
+
+  it('a file archived or deleted since, or whose group’s latest is, takes no new version: fileUnavailable', async () => {
+    const unavailable = `${BLOCKED} quotationFile:fileUnavailable`;
+    answers({ [FILE]: state({ status: 'archived' }) });
+    expect(await said(replace())).toBe(unavailable);
+    answers({});
+    expect(await said(replace())).toBe(unavailable);
+
+    answers({ [FILE]: state({ isLatest: false }) });
+    const older = { _id: new Types.ObjectId(FILE), isLatest: false, status: 'active' };
+    mocks.listVersions.mockResolvedValue([
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'archived' },
+      older,
+    ]);
+    expect(await said(replace())).toBe(unavailable);
+    // Files lists no deleted version, so nothing it answers is the latest.
+    mocks.listVersions.mockResolvedValue([older]);
+    expect(await said(replace())).toBe(unavailable);
+    expect(mocks.replace, 'nothing reaches Files').not.toHaveBeenCalled();
+  });
+
+  it('a refusal by Files is answered from the act judged again, and stands when it is still allowed', async () => {
+    const forbidden = new ForbiddenError();
+    mocks.replace.mockRejectedValue(forbidden);
+    // A cancel landed first: its authorizer refused, and the buyer lacks no key.
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    expect(await said(replace())).toBe(`${INVALID} status:cancelled`);
+    // A withdrawal did, or another replacement.
+    mocks.findById.mockResolvedValue(rfq());
+    mocks.inRfq.mockResolvedValueOnce(quotation()).mockResolvedValue(quotation('withdrawn'));
+    expect(await said(replace())).toBe(`${INVALID} status:withdrawn`);
+    mocks.inRfq.mockResolvedValue(quotation());
+    await expect(replace()).rejects.toBe(forbidden);
+    // A fault is no refusal, and is not judged.
+    const fault = new Error('the store is down');
+    mocks.replace.mockRejectedValue(fault);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    await expect(replace()).rejects.toBe(fault);
+    expect(mocks.touch).not.toHaveBeenCalled();
+  });
+
+  it('a close that lands after the file is stored freezes a healthy one: nothing linked, no row', async () => {
+    mocks.touch.mockResolvedValue(false);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('evaluating'));
+    expect(await said(replace())).toBe(`${BLOCKED} quotationFile:frozen`);
+    expect(mocks.replace, 'the version stays in Files as history').toHaveBeenCalledTimes(1);
+    expect(mocks.linkFile).not.toHaveBeenCalled();
+    expect(mocks.edited).not.toHaveBeenCalled();
+  });
+
+  it('a blocked file whose RFQ moved on is asked again (409)', async () => {
+    answers({ [FILE]: state({ scanStatus: 'blocked' }) });
+    mocks.touch.mockResolvedValue(false);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('evaluating'));
+    await expect(replace()).rejects.toBeInstanceOf(StaleDocumentError);
+  });
+});
+
+describe('reading a quotation’s file', () => {
+  it('sends its bytes to whoever may open the RFQ, through the scan-gated read', async () => {
+    const buffer = Buffer.from('pdf');
+    mocks.readBuffer.mockResolvedValue({
+      doc: { status: 'active', mime: 'application/pdf' },
+      buffer,
+    });
+    const reader = ctx({ [VIEW]: 'branch' });
+    expect(await files.read(reader, RFQ, QUOTATION)).toEqual({
+      buffer,
+      mime: 'application/pdf',
+      fileName: 'عرض السعر.pdf',
+    });
+    expect(mocks.readBuffer).toHaveBeenCalledWith(reader, FILE);
+    // Asked under `.view`'s own selector, and not left to Files' authorizer, which would leave a
+    // `permissionDenied` row, or say that a file is still being scanned, about an RFQ they never see.
+    expect(mocks.findById.mock.calls).toEqual([
+      [RFQ, expect.objectContaining({ scope: 'branch' })],
+    ]);
+  });
+
+  it('a file archived since is 404, as the record names it unavailable', async () => {
+    mocks.readBuffer.mockResolvedValue({ doc: { status: 'archived' }, buffer: Buffer.alloc(0) });
+    await expect(files.read(buyer(), RFQ, QUOTATION)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('an RFQ the caller cannot open is 404, and no quotation or file is read', async () => {
+    mocks.findById.mockResolvedValue(null);
+    await expect(files.read(buyer(), RFQ, QUOTATION)).rejects.toBeInstanceOf(NotFoundError);
+    expect(mocks.inRfq).not.toHaveBeenCalled();
+    expect(mocks.readBuffer).not.toHaveBeenCalled();
+  });
+});
+
+describe('the scan states a list shows', () => {
+  it('reads them once, in the system’s name: null for one archived, deleted or never there', async () => {
+    answers({
+      [FILE]: state({ scanStatus: 'pending' }),
+      [NEWER]: state({ status: 'archived' }),
+    });
+    const listed = [FILE, NEWER, NEWEST].map((fileId) => quotation('received', fileId));
+    expect([...(await files.scanStates(listed))]).toEqual([
+      [FILE, 'pending'],
+      [NEWER, null],
+      [NEWEST, null],
+    ]);
+    expect(mocks.statesOf).toHaveBeenCalledTimes(1);
+    expect(mocks.statesOf).toHaveBeenCalledWith([FILE, NEWER, NEWEST]);
+  });
+});

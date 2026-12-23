@@ -10,8 +10,8 @@ import {
 } from '@ecms/contracts';
 import { settingsService } from '../../../platform/settings';
 
-/** The two settings of each role. */
-const SETTINGS: Readonly<
+/** The two settings of each role, which the policy page's save writes by (`procurement-policy`). */
+export const SIGNATORY_SETTINGS: Readonly<
   Record<
     AdministrationSignatoryRole,
     { title: AdministrationSettingKey; name: AdministrationSettingKey }
@@ -40,8 +40,8 @@ export const signatoriesInForce = (): Promise<AdministrationSignatoryDto[]> =>
   Promise.all(
     ADMINISTRATION_SIGNATORY_ROLES.map(async (role) => {
       const [title, name] = await Promise.all([
-        valueOf(SETTINGS[role].title),
-        valueOf(SETTINGS[role].name),
+        valueOf(SIGNATORY_SETTINGS[role].title),
+        valueOf(SIGNATORY_SETTINGS[role].name),
       ]);
       return { role, title, name: name === '' ? null : name };
     }),

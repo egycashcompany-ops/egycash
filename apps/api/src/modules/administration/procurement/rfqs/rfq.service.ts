@@ -1,6 +1,6 @@
 // Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create and
-// its edit (P3.2), then its issue, the close of its bidding, its cancel and its paper (P3.3).
-// Nothing is deleted: an RFQ ends in a terminal status.
+// its edit (P3.2), then its issue, the close of its bidding, its cancel and its paper (P3.3), and the
+// quotations its suppliers answer with (P3.4). Nothing is deleted: an RFQ ends in a terminal status.
 //
 // THE RFQ IS ITS CREATOR'S BRANCH'S (OD-22 A; design §7.5): the branch of the department copy the
 // caller's own employee works in, never a body field. It is a branch's document, not a person's:
@@ -21,9 +21,16 @@
 // THE NUMBER (OD-57 A, OD-58 A; P3 plan §6.5). The issue takes it, as the first write of its one
 // transaction, so an issue that fails gives it back and the year's series has no gap. The year is
 // the Cairo year of the instant the issue is stamped with.
+//
+// THE QUOTATIONS ARE WRITTEN THROUGH THEIR RFQ (P3 plan §7.3). Each act on one is a transaction that
+// opens with the RFQ's touch-write, its version raised while its status still allows the act; then
+// the quotation's own write, held to the version its caller saw. So the act and whatever moves the
+// RFQ meet on one row, and whichever lands second is answered from what the first left. A cancel
+// ends the RFQ and settles the quotations still in hand together, or does neither.
 import {
   RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
+  RFQ_QUOTATION_WITHDRAWABLE,
   RFQ_TAKES_QUOTATIONS,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
@@ -32,12 +39,16 @@ import {
   type AdministrationRfqRequestPaperDto,
   type CancelAdministrationRfq,
   type CloseAdministrationRfqBidding,
+  type CreateAdministrationQuotation,
   type CreateAdministrationRfq,
   type IssueAdministrationRfq,
   type ListAdministrationRfqsQuery,
   type Paginated,
   type PrintAdministrationRfq,
+  type ScanStatus,
+  type UpdateAdministrationQuotation,
   type UpdateAdministrationRfq,
+  type WithdrawAdministrationQuotation,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
@@ -59,10 +70,28 @@ import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
 import { ensureCounter, nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
-import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
+import { statusesWhere } from '../../shared/lifecycle';
+import {
+  assertCurrentVersion,
+  assertNotTaken,
+  escapeRegExp,
+  explainDuplicate,
+} from '../../shared/master-data';
 import { signatoriesInForce } from '../../shared/signatories';
+import { runAdministrationHook } from '../../shared/test-hooks';
 import { branchSnap, sourceableLines, type SourceableLine } from '../purchase-requests/index';
-import { supplierActiveFor, supplierSnapsOf } from '../suppliers/index';
+import {
+  administrationQuotationService as quotations,
+  auditQuotationEdited,
+  auditQuotationRecorded,
+  auditQuotationStatusChanged,
+  editRefusal,
+  quotationActions,
+  recordingRefusal,
+  withdrawReasonRefusal,
+  type AdministrationQuotationDoc,
+} from '../quotations/index';
+import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
 import {
   auditRfqCancelled,
   auditRfqCreated,
@@ -70,6 +99,11 @@ import {
   auditRfqStatusChanged,
 } from './rfq-audit';
 import { announceRfqCancelled, announceRfqIssued } from './rfq-events';
+import {
+  administrationRfqFiles as files,
+  quotationToChange,
+  rfqTakingQuotations,
+} from './rfq-files';
 import { papersOf, requestPaper } from './rfq-papers';
 import {
   biddingDue,
@@ -105,6 +139,24 @@ const refuseIf = (refusal: AppError | null): void => {
 /** A source by what it cites — the request and its line — however the ids were typed. */
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
   `${canonicalId(String(source.purchaseRequestId))}:${canonicalId(String(source.prLineId))}`;
+
+/**
+ * What a reader's keys do on a document of `branchId`. A key reaches it when its write would find
+ * the RFQ and be let through: the key covers the branch, and its selector, which the top bar narrows
+ * (ADR-028), loads the row — the warehouse's `canEdit`.
+ */
+const grantsOver = (
+  ctx: AuthContext,
+  branchId: string,
+): { holds: (key: string) => boolean; reaches: (key: string) => boolean } => ({
+  holds: (key) => hasPermission(ctx, key),
+  reaches: (key) => {
+    const loadable = branchScopeBranches(scopeSelector(ctx, key));
+    return (
+      keyReachesBranch(ctx, key, branchId) && (loadable === 'all' || loadable.includes(branchId))
+    );
+  },
+});
 
 /** A list as the RFQ will hold it, and which of its entries name something retired. */
 interface Named<T> {
@@ -164,24 +216,27 @@ class AdministrationRfqService {
     return repository.findById(id, scopeSelector(ctx, VIEW));
   }
 
-  /**
-   * What this reader may do with the RFQ now (P3 plan §4.4). An act is enabled when its write would
-   * find the RFQ and be let through: its key reaches the branch, and its selector, which the top bar
-   * narrows (ADR-028), loads the row — the warehouse's `canEdit`.
-   */
+  /** What this reader may do with the RFQ now (P3 plan §4.4). */
   actionsFor(doc: AdministrationRfqDoc, ctx: AuthContext): AdministrationAvailableActionDto[] {
-    const branchId = String(doc.branchId);
     return rfqActions({
       status: doc.status,
       due: biddingDue(doc, new Date()),
-      holds: (key) => hasPermission(ctx, key),
-      reaches: (key) => {
-        const loadable = branchScopeBranches(scopeSelector(ctx, key));
-        return (
-          keyReachesBranch(ctx, key, branchId) &&
-          (loadable === 'all' || loadable.includes(branchId))
-        );
-      },
+      ...grantsOver(ctx, String(doc.branchId)),
+    });
+  }
+
+  /** What they may do with one of its quotations, whose file's scan state is `scanStatus`. */
+  quotationActionsFor(
+    rfq: AdministrationRfqDoc,
+    quotation: AdministrationQuotationDoc,
+    scanStatus: ScanStatus | null,
+    ctx: AuthContext,
+  ): AdministrationAvailableActionDto[] {
+    return quotationActions({
+      status: quotation.status,
+      rfqStatus: rfq.status,
+      scanStatus,
+      ...grantsOver(ctx, String(rfq.branchId)),
     });
   }
 
@@ -334,6 +389,7 @@ class AdministrationRfqService {
     refuseIf(closeRefusal(before, biddingClosedAt));
 
     await repository.ensureCollection();
+    await runAdministrationHook('rfq.closeBidding.beforeWrite');
     const after = await repository.moveStatus(
       id,
       { version: input.version, from: RFQ_TAKES_QUOTATIONS },
@@ -353,7 +409,8 @@ class AdministrationRfqService {
   /**
    * The cancel (RF5 to RF7), from any status that has not ended. A draft's needs no reason and tells
    * nobody: no supplier has seen it and it never took a number. Once issued it gives its reason, it
-   * keeps its number, and it is announced.
+   * keeps its number, every quotation still in hand is settled as not selected in the same
+   * transaction, and it is announced.
    */
   async cancel(
     id: string,
@@ -362,22 +419,39 @@ class AdministrationRfqService {
   ): Promise<AdministrationRfqDoc> {
     const { before, scope } = await this.loadFor(EDIT, RFQ_CANCELLABLE, id, input, ctx);
     refuseIf(cancelReasonRefusal(before.status, input.reason));
+    const cancelledAt = new Date();
 
     await repository.ensureCollection();
-    const after = await repository.moveStatus(
-      id,
-      { version: input.version, from: RFQ_CANCELLABLE },
-      {
-        status: 'cancelled',
-        cancelledAt: new Date(),
-        cancelledByUserId: new Types.ObjectId(ctx.userId),
-        cancelReason: input.reason ?? null,
-      },
-      ctx.userId,
-      scope,
-    );
-    if (after === null) throw await this.moveMiss(id, RFQ_CANCELLABLE, scope);
+    await quotations.ready();
+    await runAdministrationHook('rfq.cancel.beforeWrite');
+    // A draft has no quotation, so its cancel is the same transaction and settles none.
+    const ended = await unitOfWork(async (session) => {
+      const after = await repository.moveStatus(
+        id,
+        { version: input.version, from: RFQ_CANCELLABLE },
+        {
+          status: 'cancelled',
+          cancelledAt,
+          cancelledByUserId: new Types.ObjectId(ctx.userId),
+          cancelReason: input.reason ?? null,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (after === null) return null;
+      const settled = await quotations.settleForCancel(id, cancelledAt, ctx.userId, session);
+      return { after, settled };
+    });
+    if (ended === null) throw await this.moveMiss(id, RFQ_CANCELLABLE, scope);
+    const { after, settled } = ended;
     await auditRfqCancelled(before, after);
+    for (const quotation of settled) {
+      await auditQuotationStatusChanged(quotation, {
+        status: 'notSelected',
+        withdrawReason: null,
+      });
+    }
     // Nothing that happens to a draft is an event (design §8.1).
     if (!RFQ_CONTENT_EDITABLE[before.status]) await announceRfqCancelled(after);
     return after;
@@ -404,6 +478,106 @@ class AdministrationRfqService {
       ? await signatoriesInForce()
       : doc.signatories;
     return requestPaper(doc, supplier, signatories);
+  }
+
+  // ── Its suppliers' quotations (P3.4) ──────────────────────────────────────
+
+  /** An RFQ's quotations, the withdrawn ones included, to whoever may open the RFQ. */
+  async quotationsOf(
+    id: string,
+    ctx: AuthContext,
+  ): Promise<{ rfq: AdministrationRfqDoc; quotations: AdministrationQuotationDoc[] }> {
+    const rfq = await this.get(id, ctx);
+    return { rfq, quotations: await quotations.ofRfq(String(rfq._id)) };
+  }
+
+  /**
+   * Record what an invited supplier answered (Q1), while the RFQ takes quotations. The supplier is
+   * copied from the register, the file's facts from Files, and every total is counted here. A
+   * supplier the register has retired since the issue is recorded all the same, and so is a paper
+   * whose validity is already over or whose file is still being scanned: the record says what came
+   * in, and the award judges it (P3 plan §4.3, §6.2).
+   */
+  async recordQuotation(
+    id: string,
+    input: CreateAdministrationQuotation,
+    ctx: AuthContext,
+  ): Promise<AdministrationQuotationDoc> {
+    const { rfq, scope } = await rfqTakingQuotations(ctx, id);
+    const file = await files.check(String(rfq._id), input.fileId);
+    refuseIf(recordingRefusal(rfq, input, file.problem));
+    const taken = quotations.taken(String(rfq._id), input);
+    await assertNotTaken(taken);
+    const supplier = await supplierPartySnapOf(input.supplierId);
+    // The RFQ invites them and nothing deletes a supplier; a file without a link was refused above.
+    if (supplier === null || file.link === null) throw new NotFoundError('supplier not found');
+    const read = { supplier, file: file.link };
+
+    await repository.ensureCollection();
+    await quotations.ready();
+    await runAdministrationHook('quotation.record.beforeWrite');
+    let recorded: AdministrationQuotationDoc | null;
+    try {
+      recorded = await unitOfWork(async (session) => {
+        const from = statusesWhere(RFQ_TAKES_QUOTATIONS);
+        if (!(await repository.touch(id, from, scope, session))) return null;
+        return quotations.insert(rfq, input, read, ctx.userId, session);
+      });
+    } catch (error) {
+      // Another recording for the same supplier, or of the same file, landed since the check.
+      throw await explainDuplicate(error, taken);
+    }
+    if (recorded === null) throw await this.moveMiss(id, RFQ_TAKES_QUOTATIONS, scope);
+    await auditQuotationRecorded(recorded);
+    return recorded;
+  }
+
+  /** Correct a quotation while the RFQ still takes them. Its supplier and its file stay. */
+  async updateQuotation(
+    id: string,
+    quotationId: string,
+    input: UpdateAdministrationQuotation,
+    ctx: AuthContext,
+  ): Promise<AdministrationQuotationDoc> {
+    const from = RFQ_TAKES_QUOTATIONS;
+    const { rfq, scope, quotation } = await quotationToChange(ctx, id, quotationId, input, from);
+    refuseIf(editRefusal(rfq, quotation, input));
+
+    await repository.ensureCollection();
+    await quotations.ready();
+    const after = await unitOfWork(async (session) => {
+      if (!(await repository.touch(id, statusesWhere(from), scope, session))) return null;
+      return quotations.edit(quotation, input, ctx.userId, session);
+    });
+    if (after === null) throw await this.moveMiss(id, from, scope);
+    await auditQuotationEdited(quotation, after);
+    return after;
+  }
+
+  /**
+   * Withdraw a quotation (Q2), with its reason, until the RFQ ends. It keeps what it said, and its
+   * supplier may be recorded again while the RFQ takes quotations.
+   */
+  async withdrawQuotation(
+    id: string,
+    quotationId: string,
+    input: WithdrawAdministrationQuotation,
+    ctx: AuthContext,
+  ): Promise<AdministrationQuotationDoc> {
+    const from = RFQ_QUOTATION_WITHDRAWABLE;
+    const { scope, quotation } = await quotationToChange(ctx, id, quotationId, input, from);
+    refuseIf(withdrawReasonRefusal(input.reason));
+    const reason = input.reason ?? null;
+
+    await repository.ensureCollection();
+    await quotations.ready();
+    const after = await unitOfWork(async (session) => {
+      if (!(await repository.touch(id, statusesWhere(from), scope, session))) return null;
+      return quotations.withdraw(quotation, reason, ctx.userId, session);
+    });
+    if (after === null) throw await this.moveMiss(id, from, scope);
+    await auditQuotationStatusChanged(quotation, after);
+    return after;
   }
 
   /**

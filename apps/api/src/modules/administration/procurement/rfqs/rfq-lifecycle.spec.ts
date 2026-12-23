@@ -134,11 +134,15 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
     expect(from).toEqual({
       edit: statusesWhere(RFQ_CONTENT_EDITABLE),
       issue: statusesWhere(RFQ_CONTENT_EDITABLE),
+      recordQuotation: statusesWhere(RFQ_TAKES_QUOTATIONS),
       closeBidding: statusesWhere(RFQ_TAKES_QUOTATIONS),
       cancel: statusesWhere(RFQ_CANCELLABLE),
     });
-    // An edit is no row: it moves no status. Every other act starts exactly where its rows do.
-    for (const { key, from: starts } of RFQ_ACTS.filter((act) => act.key !== 'edit')) {
+    // An edit is no row, and neither is a quotation's recording (P3.4): the RFQ stays where it is.
+    // Every other act starts exactly where its rows do.
+    const inState = ['edit', 'recordQuotation'];
+    for (const row of TABLE) expect(inState, row.action).not.toContain(row.action);
+    for (const { key, from: starts } of RFQ_ACTS.filter((act) => !inState.includes(act.key))) {
       expect(
         STATUSES.filter((status) =>
           transitionsFrom(TABLE, status).some((row) => row.action === key),
@@ -152,6 +156,7 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
     expect(RFQ_ACT_KEYS).toEqual({
       edit: 'administrationRfq.edit',
       issue: 'administrationRfq.create',
+      recordQuotation: 'administrationRfq.edit',
       closeBidding: 'administrationRfq.edit',
       cancel: 'administrationRfq.edit',
     });
@@ -174,7 +179,7 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
     );
     expect(offered).toEqual({
       draft: ['edit', 'issue', 'cancel'],
-      issued: ['closeBidding', 'cancel'],
+      issued: ['recordQuotation', 'closeBidding', 'cancel'],
       evaluating: ['cancel'],
       awarded: [],
       cancelled: [],

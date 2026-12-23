@@ -1,8 +1,9 @@
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   RFQ_CITES_LINES,
   RFQ_CONTENT_EDITABLE,
   type AdministrationRfqGuardSet,
+  type AdministrationRfqStatus,
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
@@ -62,7 +63,7 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
    * An act that only moves the status — the close of bidding, a cancel (design §5.1.3, C): ONE write
    * whose filter holds the version the act was judged at and the guard set it starts from, so an act
    * that lands first makes it miss. The status it sets is the service's. Null when it matched
-   * nothing; the caller re-reads to say why.
+   * nothing; the caller re-reads to say why. In `session` when the move settles the quotations too.
    */
   async moveStatus(
     id: string,
@@ -70,6 +71,7 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
     set: Partial<AdministrationRfqDoc>,
     by: string,
     scope: ScopeSelector,
+    session?: ClientSession,
   ): Promise<AdministrationRfqDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -79,10 +81,34 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
           status: { $in: statusesWhere(read.from) },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after' },
+        { returnDocument: 'after', session: session ?? null },
       )
       .lean<AdministrationRfqDoc>()
       .exec();
+  }
+
+  /**
+   * The first write of every quotation's act, the plan's touch-write (P3 plan §4.2): the RFQ's
+   * version raised and nothing else, while the RFQ is in one of `from`. It is what makes a
+   * quotation's act and its RFQ's meet on one row: no quotation lands on an RFQ that has moved on,
+   * and a close or a cancel judged before the quotation came in misses its version. The version is
+   * raised and never asked, so two officers may record two suppliers' offers at once. False when it
+   * matched nothing.
+   */
+  async touch(
+    id: string,
+    from: readonly AdministrationRfqStatus[],
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const { matchedCount } = await this.model
+      .updateOne(
+        this.baseFilter(scope, { _id: new Types.ObjectId(id), status: { $in: [...from] } }),
+        { $inc: { __v: 1 } },
+        { session },
+      )
+      .exec();
+    return matchedCount === 1;
   }
 
   /**

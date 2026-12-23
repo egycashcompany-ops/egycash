@@ -743,12 +743,20 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'suppliers'],
     ['administration', 'rfqs'],
   ],
+  // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories'.
+  'administration.procurementPolicy': [['administration', 'procurementPolicy']],
   // A purchase request moves the request screens — its register and its record (P2.W1). The
   // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
   'administration.purchaseRequest': [['administration', 'purchaseRequests']],
   // An RFQ moves its own screens, and the awaiting-sourcing queue, which shows beside each line the
   // RFQs that cite it (P3 plan §7.7, §10).
   'administration.rfq': [
+    ['administration', 'rfqs'],
+    ['administration', 'purchaseRequests'],
+  ],
+  // A quotation is read under its RFQ, whose version its acts raise and whose cancel settles it, so
+  // it moves the RFQ's own screens and the queue beside them (P3 plan §10).
+  'administration.quotation': [
     ['administration', 'rfqs'],
     ['administration', 'purchaseRequests'],
   ],

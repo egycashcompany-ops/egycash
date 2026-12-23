@@ -271,8 +271,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
   });
 
   it('requests for quotation: the register, one, a draft’s create and edit, each act and the print — none deleted (P3.W1)', () => {
-    // Asked one by one, never as the router's whole list: the quotations' routes join the same
-    // address with their own slice, and what this client does not call is not its concern.
+    // Asked one by one, never as the router's whole list: the quotations' routes are at the same
+    // address (P3.4), and this client calls none of them before P3.W2.
     const served = declared(read('procurement/rfqs/rfq.routes.ts'));
     for (const route of [
       'get /',

@@ -155,6 +155,7 @@ describe('the module’s query keys', () => {
       items: ['administration', 'items'],
       warehouses: ['administration', 'warehouses'],
       suppliers: ['administration', 'suppliers'],
+      procurementPolicy: ['administration', 'procurementPolicy'],
       purchaseRequests: ['administration', 'purchaseRequests'],
       rfqs: ['administration', 'rfqs'],
     });

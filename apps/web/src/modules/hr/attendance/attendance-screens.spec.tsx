@@ -36,7 +36,9 @@ import { uiSlice } from '../../../store/uiSlice';
 import { formatDate } from '../../../shared/lib/format';
 import { digitsSlice } from '../../../store/digitsSlice';
 import { listKey } from '../../../shared/lib/query-keys';
+import { SETTINGS_KEY } from '../../../platform/settings/settings-api';
 import { DayDecisionDialog } from './components/DayDecisionDialog';
+import { WorkingTimesNotice } from './components/WorkingTimesNotice';
 import { DailySheetPage } from './pages/DailySheetPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
@@ -283,11 +285,26 @@ const seedSheet =
 
 /** Working times switched on: off is how the product ships, and what an unseeded screen reads. */
 const inForce = (qc: QueryClient): void => {
-  qc.setQueryData(['hr', 'workingTimes'], { enabled: true });
+  qc.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled: true });
 };
 
 const sheet = (options: Parameters<typeof render>[1] = {}): string =>
   render(<DailySheetPage />, { seed: seedSheet([sheetRow()]), ...options });
+
+describe('the notice on the pages that set hours', () => {
+  const notice = (enabled?: boolean): string =>
+    render(<WorkingTimesNotice />, {
+      seed: (qc) => {
+        if (enabled !== undefined) qc.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled });
+      },
+    });
+
+  it('says working times are off once the server has said so, and not before', () => {
+    expect(notice(false)).toContain('Working times are switched off for now');
+    expect(notice()).toBe('');
+    expect(notice(true)).toBe('');
+  });
+});
 
 describe('the daily sheet names both ends of a short day', () => {
   /**
@@ -399,6 +416,19 @@ describe('the daily sheet while working times are off', () => {
     });
     expect(text(html)).toContain('Late');
     expect(text(html)).toContain('Overtime');
+  });
+
+  it('still shows overtime approved before the switch, on a day nothing is derived for', () => {
+    const kept = { ...scans, approvedOvertimeMinutes: 45 };
+    const html = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([{ ...scanRow, day: kept, figures: figuresOf(kept) }])(qc);
+        counted({ present: 1 })(qc);
+      },
+    });
+    expect(text(html)).toContain('Overtime');
+    expect(text(html)).toContain('0:45');
   });
 
   it('does not open on an empty board for a «late» filter remembered from before', () => {
@@ -1104,12 +1134,21 @@ describe('the employee period', () => {
     const html = month([resolved()], { figures, workingTimes: false });
     const text = html.replace(/<[^>]+>/g, '|');
     expect(text).toContain('9:20 AM');
-    // The hours worked keep their place on the calendar with no expected hours to fill a bar against.
-    expect(text).toContain('7:30');
+    // The hours worked keep their place on the calendar with no expected hours to fill a bar against,
+    // written as a duration: «7:30» under two clock times would read as a third.
+    expect(text).toContain('7h 30m');
     for (const word of ['On time', 'Late', 'late', 'Left early', 'Expected', 'working hours'])
       expect(text, word).not.toContain(word);
     // A month closed before the switch still says how late it was.
     expect(month([resolved()], { figures: summary(), workingTimes: false })).toContain('On time');
+  });
+
+  it('keeps the legend of a day closed as an early leave, though nobody was late that month', () => {
+    const early = month([resolved({ status: 'earlyLeave' })], {
+      figures: summary({ lateDays: 0, lateMinutesTotal: 0 }),
+      workingTimes: false,
+    });
+    expect(early.replace(/<[^>]+>/g, '|')).toMatch(/\|Late\|+1\|/);
   });
 
   it('shows no money, anywhere', () => {

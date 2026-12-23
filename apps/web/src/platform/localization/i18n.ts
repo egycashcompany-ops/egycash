@@ -13135,7 +13135,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'When on, an employee is notified the next morning when a day is recorded as an absence, so a mistake can be corrected early. The attendance record itself is not affected.',
   'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
-    'When off, which is the default, a day is its check-in and its check-out: shifts, the departments\u2019 working hours and the default hours below are kept but measure nobody, so no lateness, early leave, shortfall or overtime is calculated. When on, all of them apply again as they were left.',
+    'When off, which is the default, a day is its check-in and its check-out: shifts, the departments\u2019 working hours and the default hours below are kept but measure nobody, so no lateness, early leave, shortfall or overtime is calculated. When on, all of them apply again as they were left, to every day payroll has not closed yet, the days worked while it was off included.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'When on, employees who have no shift assigned are measured against the default hours below, so lateness, early leave and absence are calculated for them. An employee who does have a shift assigned always follows that shift instead. Leave this off until the hours below are correct.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -33079,7 +33079,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'عند التفعيل، يصل إلى الموظف إشعار في صباح اليوم التالي إذا سُجّل يومه غيابًا، ليتمكن من تصحيح الخطأ مبكرًا. لا يغيّر هذا الإعداد سجل الحضور نفسه.',
   'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
-    'عند الإيقاف، وهو الوضع الافتراضي، يقتصر اليوم على بصمة الحضور وبصمة الانصراف: تبقى الورديات وساعات عمل الإدارات والمواعيد الافتراضية أدناه محفوظة ولا يُقاس عليها أحد، فلا يُحتسب تأخير ولا انصراف مبكر ولا نقص ولا إضافي. وعند التفعيل تسري جميعها كما تُركت.',
+    'عند الإيقاف، وهو الوضع الافتراضي، يقتصر اليوم على بصمة الحضور وبصمة الانصراف: تبقى الورديات وساعات عمل الإدارات والمواعيد الافتراضية أدناه محفوظة ولا يُقاس عليها أحد، فلا يُحتسب تأخير ولا انصراف مبكر ولا نقص ولا إضافي. وعند التفعيل تسري جميعها كما تُركت، على كل يوم لم تُغلقه الرواتب بعد، بما فيها الأيام التي مرّت أثناء الإيقاف.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'عند التفعيل، تُقاس مواعيد الموظفين غير المسندة إليهم ورديات على المواعيد الافتراضية الموضحة أدناه، فيُحتسب لهم التأخير والانصراف المبكر والغياب. أما الموظف المسندة إليه وردية فتظل ورديته هي المرجع دائمًا. يُفضَّل إبقاء هذا الإعداد متوقفًا حتى يتم ضبط المواعيد أدناه.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':

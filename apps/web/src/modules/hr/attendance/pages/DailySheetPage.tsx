@@ -141,11 +141,6 @@ export const DailySheetPage = (): JSX.Element => {
   )
     ? (sp.get('sort') as SheetSortKey)
     : 'checkIn';
-  // A remembered «التأخير» or «النقص» order is not offered while working times are off, and orders
-  // nothing: the board opens on its default instead.
-  const unmeasured = !workingTimes && (askedSort === 'late' || askedSort === 'shortfall');
-  const sortBy: SheetSortKey = unmeasured ? 'checkIn' : askedSort;
-  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !unmeasured ? 'desc' : 'asc';
   const onSort = (by: SheetSortKey, dir: 'asc' | 'desc'): void =>
     patch({
       // The default order is left OUT of the URL rather than written into it, so the address stays
@@ -187,6 +182,16 @@ export const DailySheetPage = (): JSX.Element => {
     counts === undefined
       ? 0
       : FILTER_STATUSES[key].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0);
+
+  // A remembered «التأخير» or «النقص» order is not offered while working times are off and nobody on
+  // the date was late (a date payroll closed keeps its lateness): the board opens on its default.
+  const unmeasured =
+    !workingTimes &&
+    (askedSort === 'late' || askedSort === 'shortfall') &&
+    counts !== undefined &&
+    countOf('late') === 0;
+  const sortBy: SheetSortKey = unmeasured ? 'checkIn' : askedSort;
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !unmeasured ? 'desc' : 'asc';
 
   // A remembered «المتأخرون» (or «لا يوجد جدول») has no counter to clear it by while working times
   // are off and nobody on this date is one: it would open an empty board every morning.
@@ -279,12 +284,13 @@ export const DailySheetPage = (): JSX.Element => {
         </Button>,
       );
     }
-    // The approval is offered only where it can succeed: a derived surplus, an unfrozen row, and
-    // the key in hand. A line with no day row has nothing to approve — no version, no overtime.
+    // The approval is offered only where it can succeed: a derived surplus (or minutes approved
+    // before working times were switched off, to be lowered), an unfrozen row, and the key in hand.
+    // A line with no day row has nothing to approve — no version, no overtime.
     if (
       can('attendance.approveOvertime') &&
       row.day !== null &&
-      row.day.overtimeMinutes > 0 &&
+      (row.day.overtimeMinutes > 0 || row.day.approvedOvertimeMinutes > 0) &&
       row.day.frozenAt === null
     ) {
       const day = row.day;

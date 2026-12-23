@@ -53,6 +53,15 @@ export const formOf = (
   clientRequestId: newId(),
 });
 
+/**
+ * The form as it is filed. While working times are off the dialog opens on empty times, so nothing on
+ * it says which day it was opened for (My Attendance opens it for the period's last): the day filed is
+ * the one the person's check-in names, which is the day its scans are counted on. The form itself
+ * keeps the day it was opened for, whose draft it is.
+ */
+export const filedForm = (form: RegularizationForm, workingTimes: boolean): RegularizationForm =>
+  workingTimes || form.inAt === '' ? form : { ...form, workDate: form.inAt.slice(0, 10) };
+
 /** Whether the form can be filed: a reason, both instants, and the out after the in. */
 export const formInvalid = (form: RegularizationForm): boolean =>
   form.reason.trim().length < 3 || form.inAt === '' || form.outAt === '' || form.outAt <= form.inAt;

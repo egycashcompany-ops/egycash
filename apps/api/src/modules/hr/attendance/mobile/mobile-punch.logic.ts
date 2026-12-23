@@ -49,7 +49,7 @@ import {
   type EnginePunch,
   type EngineShift,
 } from '../day-records/derive-day';
-import { openCheckInMs, scanDayWindow } from '../day-records/scan-pairing';
+import { isRoundTheClock, phoneCheckInOpen, scanDayWindow } from '../day-records/scan-pairing';
 
 // ── «From the phone only» ───────────────────────────────────────────────────
 
@@ -439,11 +439,12 @@ export interface WorkDateInput {
     phoneRecorded?: { in: boolean; out: boolean };
   } | null;
   /**
-   * How long after a check-in its check-out still closes it (`openCheckInMs`) — read only when
-   * yesterday has no expectation to say when it ended. Absent: the limit of a person whose
-   * department works no long duty.
+   * The hours stored for the person's department, for how long a duty of theirs can run
+   * (`phoneCheckInOpen`) — read only when yesterday has no expectation to say when it ended.
    */
-  openCheckInMs?: number;
+  departmentHours?: number | null;
+  /** Today already holds a check-in, at a reader or on the phone: the card has moved on to it. */
+  todayCheckedIn?: boolean;
 }
 
 /**
@@ -484,10 +485,12 @@ const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): bo
  *        half day of its start: a check-in after midnight (late) is that night's check-in.
  *      WITH NO EXPECTATION on yesterday — everybody's case while working times are switched off —
  *      the scans say it instead: yesterday has a counted check-in, no check-out, and the check-in is
- *      not older than a duty can run. The punch is its check-out, whatever the hour: a night's at
- *      08:00, a late evening's at 00:30. Older than that the check-out was forgotten and the punch is
- *      today's, so nobody arriving in the morning is asked to check out of yesterday. A night
- *      checked out of within the last half hour is still shown, as done (`CLOSED_NIGHT_SHOWN_MS`).
+ *      not older than a duty can run (`phoneCheckInOpen`). The punch is its check-out: a night's at
+ *      08:00, a late evening's at 00:30. Older than that, or with a check-in already made today,
+ *      the check-out was forgotten and the punch is today's, so somebody in yesterday afternoon is
+ *      not asked this morning to check out of it. A night checked out of within the last half hour
+ *      is still shown, as done (`CLOSED_NIGHT_SHOWN_MS`) — not to a 24-hour guard, whose next duty
+ *      starts as this one ends.
  *   2. TOMORROW, once today's window is over — only an early-morning shift's is over before
  *      midnight (00:00–08:00: the engine hands everything from 18:00 to the next day), and a
  *      check-in at 23:50 is the next day's shift starting. (Held like 3 if tomorrow's own
@@ -506,13 +509,13 @@ export const workDateFor = (input: WorkDateInput): Date => {
   const now = input.now.getTime();
   if (yesterdayShift === null) {
     const counted = input.yesterdayCounted;
-    if (counted !== null && counted.arrival !== null) {
+    const departmentHours = input.departmentHours ?? null;
+    if (counted !== null && counted.arrival !== null && input.todayCheckedIn !== true) {
       const { arrival, departure } = counted;
       if (!checkedOut(counted)) {
-        if (now - arrival.at.getTime() <= (input.openCheckInMs ?? openCheckInMs(null))) {
-          return yesterday;
-        }
+        if (phoneCheckInOpen(arrival.at, input.now, today, departmentHours)) return yesterday;
       } else if (
+        !isRoundTheClock(departmentHours) &&
         departure?.at !== undefined &&
         cairoCalendarDate(departure.at).getTime() === today.getTime() &&
         now - departure.at.getTime() < CLOSED_NIGHT_SHOWN_MS

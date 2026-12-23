@@ -44,6 +44,7 @@ import {
   formFromDraft,
   formFromQueued,
   formInvalid,
+  filedForm,
   formOf,
   pendingSameDay,
   requestIdAfterEdit,
@@ -208,7 +209,7 @@ describe('the dialog’s own hand-offs', () => {
     // The direct edit's done-when below runs `fileRegularization`; this pins that the dialog gives it
     // the employee it was opened for (omitted, the filing would be the caller's own, and queueable).
     expect(source()).toMatch(
-      /fileRegularization\(\s*\{ form, employeeId, online, status, userId \},\s*\{ queue: addQueuedItem, send: \(body\) => create\.mutateAsync\(body\) \},?\s*\)/,
+      /fileRegularization\(\s*\{ form: toFile, employeeId, online, status, userId \},\s*\{ queue: addQueuedItem, send: \(body\) => create\.mutateAsync\(body\) \},?\s*\)/,
     );
   });
 
@@ -439,6 +440,14 @@ describe('the request id', () => {
     const form = formOf(DAY, newId, false);
     expect(form).toMatchObject({ workDate: DAY, inAt: '', outAt: '' });
     expect(formInvalid({ ...form, reason: 'forgot to scan' })).toBe(true);
+  });
+
+  it('is filed for the day of the check-in typed, while working times are off', () => {
+    const typed = { ...formOf(DAY, newId, false), inAt: '2026-08-14T08:10' };
+    expect(filedForm(typed, false)).toEqual({ ...typed, workDate: '2026-08-14' });
+    // Nothing typed yet, or hours in force: the day the dialog was opened for.
+    expect(filedForm(formOf(DAY, newId, false), false).workDate).toBe(DAY);
+    expect(filedForm(typed, true)).toBe(typed);
   });
 
   it('is kept across a send whose answer was lost, and replaced once the server answered', () => {

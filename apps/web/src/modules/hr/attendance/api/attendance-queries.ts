@@ -26,6 +26,7 @@ import {
 } from '@ecms/contracts';
 import { ApiError } from '../../../../shared/lib/api-client';
 import { listKey } from '../../../../shared/lib/query-keys';
+import { SETTINGS_KEY } from '../../../../platform/settings/settings-api';
 import { type PeriodRange } from '../components/period';
 import * as api from './attendance-api';
 
@@ -560,15 +561,17 @@ export const useResumeAttendanceBackfill = () => {
 export const useWorkingHours = () =>
   useQuery({ queryKey: [MODULE, 'workingHours'], queryFn: api.getWorkingHours, staleTime: 30_000 });
 
+/** The answer to «are working times in force?», kept with the settings: a saved setting asks again. */
+export const useWorkingTimes = () =>
+  useQuery({ queryKey: [...SETTINGS_KEY, 'workingTimes'], queryFn: api.getWorkingTimes, staleTime: 60_000 });
+
 /**
  * Are working times in force (`hr.attendance.workingTimesEnabled`)? Off, a day is a check-in and a
  * check-out, and no screen speaks of lateness, a shortfall or an expected hour. FALSE until it is
  * known, and when it cannot be asked: off is how the product ships, and the figures of a day that
  * was measured are drawn either way.
  */
-export const useWorkingTimesInForce = (): boolean =>
-  useQuery({ queryKey: [MODULE, 'workingTimes'], queryFn: api.getWorkingTimes, staleTime: 60_000 })
-    .data?.enabled ?? false;
+export const useWorkingTimesInForce = (): boolean => useWorkingTimes().data?.enabled ?? false;
 
 export const useWorkingHoursHistory = () =>
   useQuery({ queryKey: [MODULE, 'workingHoursHistory'], queryFn: api.getWorkingHoursHistory, staleTime: 30_000 });

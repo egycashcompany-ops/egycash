@@ -145,6 +145,36 @@ describe('the phone — written for a work date, and it stays there', () => {
     expect(split(scans, [20, 21])).toEqual([[scans[0]], [scans[1]]]);
   });
 
+  it('checked out on the phone and at the reader, minutes apart: one leaving, either way round', () => {
+    const phoneFirst = [
+      phone(at(20, 20), 'in', day(20)),
+      phone(at(21, 8), 'out', day(20)),
+      scan(at(21, 8, 4), 'out'),
+    ];
+    expect(split(phoneFirst, [20, 21])).toEqual([phoneFirst, []]);
+    expect(derive(21, phoneFirst)?.status).toBe('noRecord');
+
+    const readerFirst = [
+      phone(at(20, 20), 'in', day(20)),
+      scan(at(21, 8), 'out'),
+      phone(at(21, 8, 3), 'out', day(20)),
+    ];
+    expect(split(readerFirst, [20, 21])).toEqual([readerFirst, []]);
+    // «احسب الأولى»: the first of the two is the departure.
+    expect(derive(20, readerFirst)?.lastOutAt).toEqual(at(21, 8));
+    expect(derive(21, readerFirst)?.status).toBe('noRecord');
+  });
+
+  it('but the evening’s own check-out, after a morning check-in, stays on its date', () => {
+    const scans = [
+      phone(at(20, 20), 'in', day(20)),
+      phone(at(21, 8), 'out', day(20)),
+      scan(at(21, 9), 'in'),
+      scan(at(21, 9, 30), 'out'),
+    ];
+    expect(split(scans, [20, 21])).toEqual([scans.slice(0, 2), scans.slice(2)]);
+  });
+
   it('a phone check-in is closed by the reader’s check-out the next morning', () => {
     const night = [phone(at(20, 20), 'in', day(20)), scan(at(21, 8), 'out')];
     expect(split(night, [20, 21])).toEqual([night, []]);

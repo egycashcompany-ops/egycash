@@ -337,15 +337,15 @@ class MobilePunchService {
     const rows = await punchRepository.listForWindow(employee._id, from, to);
     const punches = rows.map(toCountedRow);
     return shift === null
-      ? punchesByScan(workDate, punches, await this.openCheckInMs(employee))
+      ? punchesByScan(workDate, punches, openCheckInMs(await this.departmentHours(employee)))
       : attributePunches(workDate, shift, punches);
   }
 
-  /** How long the person's check-in stays open with no expectation to say when the day ended. */
-  private async openCheckInMs(employee: EmployeeDoc): Promise<number> {
+  /** The hours stored for the person's department: how long a check-in of theirs can stay open. */
+  private async departmentHours(employee: EmployeeDoc): Promise<number | null> {
     const { departmentId } = employee.employment;
-    if (departmentId == null) return openCheckInMs(null);
-    return openCheckInMs((await departmentHoursMap())[String(departmentId)]?.hours ?? null);
+    if (departmentId == null) return null;
+    return (await departmentHoursMap())[String(departmentId)]?.hours ?? null;
   }
 
   /**
@@ -364,6 +364,12 @@ class MobilePunchService {
     const yesterdayPunches = yesterdayStillOpen(now, yesterdayExpected.shift, todayExpected.shift)
       ? await this.punchesFor(employee, yesterday, yesterdayExpected.shift)
       : null;
+    // With no hours to end yesterday by, a check-in already made today ends it.
+    const todayCheckedIn =
+      yesterdayExpected.shift === null &&
+      (await this.punchesFor(employee, today, todayExpected.shift)).some(
+        (punch) => punch.direction === 'in',
+      );
     const workDate = workDateFor({
       now,
       yesterdayShift: yesterdayExpected.shift,
@@ -375,7 +381,8 @@ class MobilePunchService {
               ...countedPair(yesterdayPunches, minPunchGapMinutes),
               phoneRecorded: phoneRecordedOf(yesterdayPunches),
             },
-      openCheckInMs: await this.openCheckInMs(employee),
+      departmentHours: await this.departmentHours(employee),
+      todayCheckedIn,
     });
     if (workDate.getTime() === yesterday.getTime()) {
       return {

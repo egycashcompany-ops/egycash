@@ -111,8 +111,12 @@ its entry here in the same PR.
   - A check-out after midnight closes the evening's check-in, on the phone and at a reader that sends
     the direction, with no shift assigned.
   - **Payroll:** late, early-leave and new overtime minutes are 0 for every day not frozen yet, the
-    days already worked this month included. Overtime already approved is kept, and a frozen month does
-    not move.
+    days already worked this month included. Overtime already approved is kept (it can be lowered, not
+    raised), and a frozen month does not move. Switched back on, the hours apply to every day not
+    frozen yet, the days worked while it was off included.
+  - The exported file leaves out its required, late, shortfall, early-leave and calculated-overtime
+    columns, unless payroll has closed a day in its range. A correction is filed for the day of the
+    check-in typed in it.
 - **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
   linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,

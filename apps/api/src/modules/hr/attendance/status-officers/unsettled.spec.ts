@@ -125,6 +125,18 @@ describe('storedRowSettles — step 2', () => {
     }
   });
 
+  it('while working times are off, keeps what only a recompute has not caught up with', () => {
+    // «انصراف فقط» of a night’s morning, and «لا يوجد جدول»: the sheet reads both live.
+    for (const status of ['checkedOut', 'noSchedule'] as const) {
+      expect(storedRowSettles(row(status), false), status).toBe(false);
+      expect(storedRowSettles(row(status), true), status).toBe(true);
+      expect(storedRowSettles(row(status, new Date()), false), status).toBe(true);
+    }
+    for (const status of ['checkedIn', 'present', 'late', 'onLeave', 'mission'] as const) {
+      expect(storedRowSettles(row(status), false), status).toBe(true);
+    }
+  });
+
   it('drops a frozen day whatever it says', () => {
     expect(storedRowSettles(row('noRecord', new Date()))).toBe(true);
     expect(storedRowSettles(row('absent', new Date()))).toBe(true);

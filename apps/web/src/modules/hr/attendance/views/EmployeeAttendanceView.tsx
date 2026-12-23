@@ -74,11 +74,13 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
   const showLate = p.workingTimes || kpis.lateDays > 0;
 
   const legend: CalendarLegendItem[] = [
-    ...LEGEND_GROUPS.filter((g) => showLate || g.key !== 'late').map((g) => ({
+    // «متأخر» names early leaves too, so it stays wherever a day is coloured by it.
+    ...LEGEND_GROUPS.map((g) => ({
+      key: g.key,
       tone: g.tone,
       label: g.key === 'incomplete' ? status('incomplete') : t(g.key),
       count: days.filter((d) => g.statuses.includes(d.status)).length,
-    })),
+    })).filter((g) => showLate || g.key !== 'late' || g.count > 0),
     {
       tone: 'muted' as const,
       label: t('legendOther'),

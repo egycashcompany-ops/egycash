@@ -7,7 +7,9 @@
 //
 // The ceiling is absolute — never above the derived minutes — and it is maintained from BOTH
 // sides: this service refuses to grant above the derivation, and the engine clamps a previously
-// approved value down when a recompute lowers the derived number. A frozen day refuses approval
+// approved value down when a recompute lowers the derived number. While working times are off
+// nothing is derived and what was approved is kept, so it can still be LOWERED, never raised: the
+// ceiling is then the approved figure itself. A frozen day refuses approval
 // outright: changing `approvedOvertimeMinutes` after a freeze would change the feed, and the
 // feed of a frozen period never moves (corrections flow forward as adjustments).
 import { type ApproveOvertime, HrAttendanceEvents } from '@ecms/contracts';
@@ -33,9 +35,10 @@ class OvertimeService {
         'this day is frozen — an overtime correction flows forward as a payroll adjustment',
       );
     }
-    if (input.approvedMinutes > day.overtimeMinutes) {
+    const ceiling = Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes);
+    if (input.approvedMinutes > ceiling) {
       throw new BusinessRuleError(
-        `approved overtime may not exceed the derived ${String(day.overtimeMinutes)} minutes`,
+        `approved overtime may not exceed the derived ${String(ceiling)} minutes`,
       );
     }
 

@@ -32,6 +32,17 @@ const OPEN_CHECK_IN_MS = 18 * HOUR_MS;
 /** How long after the full duty a guard may still check out of it. */
 const LONG_DUTY_MARGIN_MS = 2 * HOUR_MS;
 
+/**
+ * How long the PHONE CARD goes on offering a check-out: a twelve-hour night and the same two hours.
+ * Shorter than the limit above, because the card has one button. A reader is told «out» by the
+ * person; the card, still offering last night's check-out at 08:00 to somebody in at 16:00 who
+ * forgot it, would leave them no way to check in this morning.
+ */
+const PHONE_OPEN_CHECK_IN_MS = 14 * HOUR_MS;
+
+/** Before this hour (Cairo) a punch is a late leaving, never an arrival: the longer limit stands. */
+const FIRST_ARRIVAL = '03:00';
+
 /** A second press of Check-out this soon after the first is the same leaving. */
 const CHECK_OUT_REPEAT_MS = 2 * HOUR_MS;
 
@@ -46,6 +57,29 @@ export const openCheckInMs = (departmentHours: number | null): number =>
     OPEN_CHECK_IN_MS,
     departmentHours === null ? 0 : departmentHours * HOUR_MS + LONG_DUTY_MARGIN_MS,
   );
+
+/** Does the phone card still offer the check-out of a check-in made the day before `today`? */
+export const phoneCheckInOpen = (
+  checkInAt: Date,
+  now: Date,
+  today: Date,
+  departmentHours: number | null,
+): boolean => {
+  const since = now.getTime() - checkInAt.getTime();
+  if (since > openCheckInMs(departmentHours)) return false;
+  return (
+    now.getTime() < cairoInstant(today, FIRST_ARRIVAL).getTime() ||
+    since <=
+      Math.max(
+        PHONE_OPEN_CHECK_IN_MS,
+        departmentHours === null ? 0 : departmentHours * HOUR_MS + LONG_DUTY_MARGIN_MS,
+      )
+  );
+};
+
+/** A duty that runs into the next one: a 24-hour guard is due again as this one ends. */
+export const isRoundTheClock = (departmentHours: number | null): boolean =>
+  departmentHours !== null && departmentHours * HOUR_MS > OPEN_CHECK_IN_MS;
 
 const cairoMidnight = (workDate: Date, days: number): Date =>
   cairoInstant(new Date(workDate.getTime() + days * DAY_MS), '00:00');
@@ -66,27 +100,40 @@ const dateOnlyText = (date: Date): string => date.toISOString().slice(0, 10);
 
 const isPinned = (p: EnginePunch): boolean => p.source === 'mobile' && p.workDate != null;
 
-/** `next`'s scans that close `day`'s open check-in. Both sorted; empty when nothing is open. */
+/**
+ * `next`'s scans that close `day`, both sorted: empty when nothing of `day` is open past midnight.
+ * What closes it is the reader's first check-out of `next` — or a phone check-out already written
+ * for `day` and made on `next`, whose reader scan at the door, a minute before or after it, is the
+ * same leaving and not a «checked out only» of the date it was made on.
+ */
 const closingScans = <P extends EnginePunch>(
   day: readonly P[],
   next: readonly P[],
   openMs: number,
+  midnight: number,
 ): P[] => {
   // The check-in still open: the first one after the day's last check-out.
   const lastOut = day.reduce((at, p) => (p.direction === 'out' ? p.at.getTime() : at), -Infinity);
   const open = day.find((p) => p.direction === 'in' && p.at.getTime() > lastOut);
-  if (open === undefined) return [];
   const free = next.filter((p) => !isPinned(p));
-  const out = free.find((p) => p.direction === 'out');
-  if (out === undefined || out.at.getTime() - open.at.getTime() > openMs) return [];
+  let closedAt: number;
+  if (open !== undefined) {
+    const out = free.find((p) => p.direction === 'out');
+    if (out === undefined || out.at.getTime() - open.at.getTime() > openMs) return [];
+    closedAt = out.at.getTime();
+  } else if (lastOut >= midnight) {
+    closedAt = lastOut;
+  } else {
+    return [];
+  }
   const nextIn = next.find((p) => p.direction === 'in')?.at.getTime() ?? Infinity;
-  if (nextIn < out.at.getTime()) return [];
+  if (nextIn < closedAt) return [];
   return free.filter(
     (p) =>
-      p.at.getTime() <= out.at.getTime() ||
+      p.at.getTime() <= closedAt ||
       (p.direction === 'out' &&
         p.at.getTime() < nextIn &&
-        p.at.getTime() - out.at.getTime() < CHECK_OUT_REPEAT_MS),
+        p.at.getTime() - closedAt < CHECK_OUT_REPEAT_MS),
   );
 };
 
@@ -111,7 +158,10 @@ export const punchesByScan = <P extends EnginePunch>(
     );
   };
   const own = onDay(0);
-  const taken = new Set(closingScans(onDay(-1), own, openMs));
+  const midnight = (offset: number): number => cairoMidnight(workDate, offset).getTime();
+  const taken = new Set(closingScans(onDay(-1), own, openMs, midnight(0)));
   const kept = own.filter((p) => !taken.has(p));
-  return [...kept, ...closingScans(kept, onDay(1), openMs)];
+  return [...kept, ...closingScans(kept, onDay(1), openMs, midnight(1))].sort(
+    (a, b) => a.at.getTime() - b.at.getTime(),
+  );
 };

@@ -834,19 +834,30 @@ switching it on brings all three back as they were left. A screen reads it at
 |---|---|
 | **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
 | **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
-| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. |
-| **The phone card** | No hours line. Its work date comes from the same pairing, and a night's check-out stays on the card for 30 minutes before the new day replaces it. |
+| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first. |
+| **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), and moves to today at once when today already has a check-in: somebody who forgot yesterday's check-out is offered this morning's check-in. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
 | **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
-| **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+| **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
 
 **Rows derived while it was on, and not frozen, are read without their hours at once**
-(`day-record.service.ts`): the sheet and the employee's month do not wait for a recompute. A frozen
-row is shown as it was paid.
+(`day-record.service.ts`): the sheet, the employee's month and what Operations asks through the
+directory («حضور الطاقم», the crew boards) do not wait for a recompute. A frozen row is shown as it
+was paid.
+
+**Switching it back on** measures every day payroll has not closed, the days worked while it was off
+included: the freeze computes the whole unfrozen month with the hours then in force. The setting says
+so. **One case is on the pairing whatever the switch says:** somebody with no hours at all (no shift,
+no department hours, a branch whose default pattern is off) has their scans paired as above.
+
+**Accepted limit:** a check-out that closes an evening payroll has already closed is counted on
+neither date. The closed row does not move, and the scan is still in its log.
 
 **The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
 overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
-while the switch is on, or where a day still carries such a figure. The correction and decision
-dialogs open with no times, where they proposed 09:00–17:00. «الورديات», «إسناد الورديات» and «ساعات
+while the switch is on, or where a day still carries such a figure. The exported file follows the same
+rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when
+the switch is on or a day in its range is closed. The correction and decision dialogs open with no
+times, where they proposed 09:00–17:00, and a correction is filed for the day of the check-in typed. «الورديات», «إسناد الورديات» and «ساعات
 العمل» stay editable and say that what is set there is not in force.
 
 ---

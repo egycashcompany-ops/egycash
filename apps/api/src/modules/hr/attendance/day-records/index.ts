@@ -33,7 +33,9 @@ export {
   type ExpectationSubject,
 } from './expectations';
 export {
+  isRoundTheClock,
   openCheckInMs,
+  phoneCheckInOpen,
   punchesByScan,
   scanDayWindow,
   scanWindowFor,

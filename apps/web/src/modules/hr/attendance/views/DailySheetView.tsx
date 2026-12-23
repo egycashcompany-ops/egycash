@@ -77,8 +77,12 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
     { key: 'offDay', label: t('offDay'), value: s.offDay, tone: 'muted' },
   ];
   const tabs = allTabs.filter((x) => p.workingTimes || x.value > 0 || !measured.includes(x.key));
-  const sorts = SORTS.filter(([key]) => p.workingTimes || (key !== 'late' && key !== 'shortfall'));
-  const showOvertime = p.workingTimes || p.rows.some((r) => r.overtimeDerived > 0);
+  const sorts = SORTS.filter(
+    ([key]) => p.workingTimes || s.late > 0 || (key !== 'late' && key !== 'shortfall'),
+  );
+  // Minutes approved before working times were switched off are still paid, so they still show.
+  const showOvertime =
+    p.workingTimes || p.rows.some((r) => r.overtimeDerived > 0 || r.overtimeApproved > 0);
   const [showFilters, setShowFilters] = useState((p.filterCount ?? 0) > 0);
 
   return (
@@ -247,12 +251,12 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
                     </td>
                     {showOvertime && (
                       <td className="whitespace-nowrap">
-                        {r.overtimeDerived > 0 ? (
+                        {r.overtimeDerived > 0 || r.overtimeApproved > 0 ? (
                           <bdi
                             className={cn('text-[13px]', FIG, r.overtimeApproved > 0 ? 'text-[color:var(--att-ok)]' : INK)}
                             title={`${t('overtime')}: ${shortDuration(r.overtimeApproved)} / ${shortDuration(r.overtimeDerived)}`}
                           >
-                            {shortDuration(r.overtimeDerived)}
+                            {shortDuration(r.overtimeDerived > 0 ? r.overtimeDerived : r.overtimeApproved)}
                           </bdi>
                         ) : (
                           <span className={INK3}>—</span>

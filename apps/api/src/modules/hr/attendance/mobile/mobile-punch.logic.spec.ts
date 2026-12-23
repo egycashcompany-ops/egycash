@@ -39,7 +39,6 @@ import {
   type WorkDateShift,
 } from './mobile-punch.logic';
 import { punchWindowFor, shiftWindow } from '../day-records/derive-day';
-import { openCheckInMs } from '../day-records/scan-pairing';
 
 // ── The signed text ─────────────────────────────────────────────────────────
 
@@ -915,14 +914,11 @@ describe('the window the card reads is the engine’s — punchWindowFor', () =>
 
 describe('no expectation at all — working times switched off, the scans say which day it is', () => {
   /** What the card is asked at `now`, nobody having any hours. */
-  const asked = (now: Date, yesterdayCounted: WorkDateInput['yesterdayCounted'], open?: number) =>
-    workDateFor({
-      now,
-      yesterdayShift: null,
-      todayShift: null,
-      yesterdayCounted,
-      ...(open === undefined ? {} : { openCheckInMs: open }),
-    });
+  const asked = (
+    now: Date,
+    yesterdayCounted: WorkDateInput['yesterdayCounted'],
+    more: Pick<WorkDateInput, 'departmentHours' | 'todayCheckedIn'> = {},
+  ) => workDateFor({ now, yesterdayShift: null, todayShift: null, yesterdayCounted, ...more });
   const inAt = (at: Date) => ({ arrival: { at }, departure: null });
   const inAndOut = (at: Date, out: Date) => ({
     arrival: { at },
@@ -946,6 +942,21 @@ describe('no expectation at all — working times switched off, the scans say wh
     expect(asked(cairo(30, 8, 55), inAt(cairo(29, 9, 0)))).toEqual(date(30));
   });
 
+  it('nor one forgotten in the afternoon or the evening', () => {
+    expect(asked(cairo(30, 7, 55), inAt(cairo(29, 14, 30)))).toEqual(date(30));
+    expect(asked(cairo(30, 8, 0), inAt(cairo(29, 16, 0)))).toEqual(date(30));
+    // Fourteen hours is still a duty; and until three in the morning nobody is arriving.
+    expect(asked(cairo(30, 6, 0), inAt(cairo(29, 16, 0)))).toEqual(date(29));
+    expect(asked(cairo(30, 2, 59), inAt(cairo(29, 9, 0)))).toEqual(date(29));
+    expect(asked(cairo(30, 3, 0), inAt(cairo(29, 9, 0)))).toEqual(date(30));
+  });
+
+  it('a check-in already made today moves the card to today, whatever yesterday lacks', () => {
+    const forgotten = inAt(cairo(29, 20, 0));
+    expect(asked(cairo(30, 9, 30), forgotten)).toEqual(date(29));
+    expect(asked(cairo(30, 9, 30), forgotten, { todayCheckedIn: true })).toEqual(date(30));
+  });
+
   it('yesterday already checked out, or with nothing on it, leaves the card on today', () => {
     expect(asked(cairo(30, 0, 5), inAndOut(cairo(29, 9, 0), cairo(29, 23, 58)))).toEqual(date(30));
     expect(asked(cairo(30, 8, 10), NONE)).toEqual(date(30));
@@ -958,9 +969,15 @@ describe('no expectation at all — working times switched off, the scans say wh
   });
 
   it('a guard whose department works 24 hours checks out after all of them', () => {
-    const open = openCheckInMs(24);
-    expect(asked(cairo(30, 8, 10), inAt(cairo(29, 8, 0)), open)).toEqual(date(29));
-    expect(asked(cairo(30, 10, 10), inAt(cairo(29, 8, 0)), open)).toEqual(date(30));
+    const guard = { departmentHours: 24 };
+    expect(asked(cairo(30, 8, 10), inAt(cairo(29, 8, 0)), guard)).toEqual(date(29));
+    expect(asked(cairo(30, 10, 10), inAt(cairo(29, 8, 0)), guard)).toEqual(date(30));
+  });
+
+  it('and is offered the next duty’s check-in at once, with no half hour of «done»', () => {
+    const duty = inAndOut(cairo(29, 8, 0), cairo(30, 8, 0));
+    expect(asked(cairo(30, 8, 1), duty, { departmentHours: 24 })).toEqual(date(30));
+    expect(asked(cairo(30, 8, 1), duty, { departmentHours: 8 })).toEqual(date(29));
   });
 
   it('holds no button: the day is open from its first minute', () => {

@@ -19,6 +19,7 @@ import {
   platformPermissions,
   SettingKeys,
   type AttendanceDayDto,
+  type AttendanceDecisionDto,
   type AttendanceEmployeeSummaryDto,
   type AttendanceSheetRowDto,
   type AttendanceSheetSummaryDto,
@@ -32,6 +33,7 @@ import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
+import { getDirectoryAttendanceDay } from '../../src/platform/directory';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { addDays, cairoToday, dateOnlyIso } from '../../src/modules/hr/shared/business-date';
@@ -189,6 +191,24 @@ const storedDay = async (who: EmployeeDto, date: Date): Promise<AttendanceDayDto
   );
   return rows[0] ?? null;
 };
+/** Approves `minutes` of a stored day's overtime, at its own version; answers the HTTP status. */
+const approve = async (day: AttendanceDayDto | null, minutes: number): Promise<number> =>
+  (
+    await request(app)
+      .post(`/api/v1/hr/attendance/overtime/${day?.id ?? ''}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ approvedMinutes: minutes, version: day?.version ?? 0 })
+  ).status;
+/** The exported file's header row for one person and date. */
+const exportedHeaders = async (who: EmployeeDto, date: Date): Promise<string> => {
+  const iso = dateOnlyIso(date);
+  const res = await request(app)
+    .get(`/api/v1/hr/attendance/export?from=${iso}&to=${iso}&search=${who.code}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, res.text).toBe(200);
+  expect(res.text).toContain(who.code);
+  return res.text.split('\n')[0] ?? '';
+};
 const summaryOf = (who: EmployeeDto, date: Date): Promise<AttendanceEmployeeSummaryDto> =>
   get(
     `/hr/attendance/days/employee-summary?employeeId=${who.id}&from=${dateOnlyIso(date)}&to=${dateOnlyIso(date)}`,
@@ -338,6 +358,21 @@ describe('a night, with nobody having said it is one', () => {
     // …and is not the next day's scan as well.
     expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
   });
+
+  it('a rest day given after it is no decision against the reader', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+    const decide = (workDate: Date) =>
+      post<AttendanceDecisionDto>('/hr/attendance/decisions', {
+        employeeId: emp.id,
+        workDate: dateOnlyIso(workDate),
+        type: 'markAbsent',
+        reason: 'لم يكن على رأس العمل في هذا اليوم',
+      });
+    expect((await decide(NEXT)).overrodePunch).toBe(false);
+    expect((await decide(DAY)).overrodePunch).toBe(true);
+  });
 });
 
 describe('rows written while working times were in force', () => {
@@ -374,6 +409,57 @@ describe('rows written while working times were in force', () => {
       `/hr/attendance/days/sheet/summary?date=${dateOnlyIso(DAY)}&branchId=${BRANCH_ID}&search=${emp.code}`,
     );
     expect(summary.byStatus.late ?? 0).toBe(0);
+  });
+
+  it('nor does Operations’ crew list, which asks through the directory', async () => {
+    const emp = await lateBefore();
+    const nobody = await employee();
+    const answer = await getDirectoryAttendanceDay([emp.id, nobody.id], DAY);
+    expect(answer.get(emp.id)).toMatchObject({ status: 'present', onLeave: false });
+    // Somebody with no row is still «no record» there: absent from the answer, never invented.
+    expect(answer.has(nobody.id)).toBe(false);
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: DAY },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    expect((await getDirectoryAttendanceDay([emp.id], DAY)).get(emp.id)?.status).toBe('late');
+  });
+
+  it('overtime approved before can be lowered, and never raised', async () => {
+    const emp = await employee();
+    await workingTimes(true);
+    try {
+      await scan(
+        emp,
+        { on: DAY, time: '09:00', direction: 'in' },
+        { on: DAY, time: '19:00', direction: 'out' },
+      );
+      const derived = await storedDay(emp, DAY);
+      expect(derived?.overtimeMinutes).toBe(120);
+      expect(await approve(derived, 120)).toBe(200);
+    } finally {
+      await workingTimes(false);
+    }
+    await recompute(emp, DAY);
+    const kept = await storedDay(emp, DAY);
+    expect(kept).toMatchObject({ overtimeMinutes: 0, approvedOvertimeMinutes: 120 });
+    expect(await approve(kept, 121)).toBe(422);
+    expect(await approve(kept, 60)).toBe(200);
+    expect(await storedDay(emp, DAY)).toMatchObject({ approvedOvertimeMinutes: 60 });
+  });
+
+  it('the file has no lateness column, unless a closed day in it carries one', async () => {
+    const emp = await lateBefore();
+    // Payroll closes a month for everybody, so any closed row of the date counts: reopen the others'.
+    await AttendanceDayModel.updateMany({ workDate: DAY }, { $set: { frozenAt: null } }).exec();
+    const open = await exportedHeaders(emp, DAY);
+    for (const column of ['Late', 'Shortfall', 'Required', 'التأخير', 'النقص', 'المطلوب'])
+      expect(open, column).not.toContain(column);
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: DAY },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    expect(await exportedHeaders(emp, DAY)).toMatch(/Late|التأخير/);
   });
 
   it('a day payroll froze is shown as it was paid', async () => {

@@ -44,6 +44,7 @@ import {
 } from '../api/attendance-queries';
 import {
   fileRegularization,
+  filedForm,
   formFromQueued,
   formInvalid,
   formOf,
@@ -130,6 +131,18 @@ export const RegularizationDialog = ({
     });
   }, [direct]);
 
+  // The home page's punch card opens this before anything asked whether working times are in force:
+  // when the answer is yes, the day's ordinary span is filled in, unless something was typed.
+  useEffect(() => {
+    if (!workingTimes) return;
+    setForm((before) =>
+      before.inAt === '' && before.outAt === ''
+        ? { ...before, inAt: `${before.workDate}T09:00`, outAt: `${before.workDate}T17:00` }
+        : before,
+    );
+  }, [workingTimes]);
+
+  const toFile = filedForm(form, workingTimes);
   const queued = useQueuedItems(REGULARIZATION_QUEUE_KIND);
   const cached = queryClient.getQueryData<Paginated<AttendanceRegularizationDto>>(
     myRegularizationsQuery(MY_FIRST_PAGE).queryKey,
@@ -137,7 +150,7 @@ export const RegularizationDialog = ({
   const sameDay =
     !direct &&
     pendingSameDay(
-      form.workDate,
+      toFile.workDate,
       cached?.items ?? [],
       queued
         .filter((item) => item.id !== resendId)
@@ -170,7 +183,7 @@ export const RegularizationDialog = ({
     setQueueing(true);
     if (!direct) sent.current = form;
     void fileRegularization(
-      { form, employeeId, online, status, userId },
+      { form: toFile, employeeId, online, status, userId },
       { queue: addQueuedItem, send: (body) => create.mutateAsync(body) },
     ).then(
       async (outcome) => {

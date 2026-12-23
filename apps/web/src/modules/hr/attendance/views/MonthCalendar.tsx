@@ -5,7 +5,7 @@
 import { cn } from '../../../../shared/lib/cn';
 import { readerDateTimeFormat } from '../../../../shared/lib/format';
 import { DOT, FIG, INK, INK2, INK3, StatusIcon, statusTone, type Tone } from './view-parts';
-import { arrow, clock, numeral, shortDuration } from './view-format';
+import { arrow, clock, hm, numeral, shortDuration } from './view-format';
 import type { EmployeeDay, ViewStatus } from './view-types';
 
 // «بدل» is drawn like a rest day: a day nobody owed work. «مأمورية» is not here — it is a worked day.
@@ -156,9 +156,10 @@ export const MonthCalendar = ({
                           <span className={cn('text-[10px]', FIG, INK3)}>{shortDuration(d.worked ?? 0)}</span>
                         </span>
                       )}
-                      {/* No expected hours to fill a bar against: the hours worked, on their own. */}
+                      {/* No expected hours to fill a bar against: the hours worked, on their own, in the
+                          form that does not read as a third time of day under the two above it. */}
                       {fill === null && d.worked !== null && d.worked > 0 && (
-                        <span className={cn('mt-1 hidden text-[10px] sm:block', FIG, INK3)}>{shortDuration(d.worked)}</span>
+                        <span className={cn('mt-1 hidden text-[10px] sm:block', FIG, INK3)}>{hm(d.worked, locale)}</span>
                       )}
                     </>
                   );

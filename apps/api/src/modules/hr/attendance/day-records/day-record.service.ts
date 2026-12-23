@@ -211,6 +211,19 @@ export const toAttendanceDayDto = (doc: AttendanceDayDoc): AttendanceDayDto => (
 const readsLive = (stored: AttendanceDayDoc | null, workingTimes: boolean): boolean =>
   !workingTimes && (stored === null || stored.frozenAt === null);
 
+/**
+ * The stored statuses only expected hours produce, and the one a night's check-out leaves on the
+ * date it was made. While working times are off these are the rows a live reading can change;
+ * `statusesOn` reads the others as they stand.
+ */
+const MEASURED_STATUSES: readonly AttendanceDayStatus[] = [
+  'late',
+  'earlyLeave',
+  'lateAndEarly',
+  'noSchedule',
+  'checkedOut',
+];
+
 /** A stored row as a recompute would now write it: the derivation's answer, the row's identity. */
 const withDerived = (dto: AttendanceDayDto, derived: DerivedDay): AttendanceDayDto => ({
   ...dto,
@@ -630,6 +643,49 @@ class DayRecordService {
    * the day list and the CSV export remain the record for people who are no longer employed, and
    * they are unchanged.
    */
+  /**
+   * The status of one date's STORED rows, for the modules that ask through the platform directory
+   * (Operations' «حضور الطاقم», the crew boards): somebody with no row is not in the answer. While
+   * working times are off a row that still says «متأخر» is read live, as the sheet reads it, so the
+   * same person and date do not read «متأخر» there and «حاضر» here.
+   */
+  async statusesOn(
+    employeeIds: readonly string[],
+    date: Date,
+  ): Promise<Map<string, AttendanceDayStatus>> {
+    const workDate = toDateOnly(date);
+    const rows = await AttendanceDayModel.find({
+      employeeId: { $in: [...employeeIds] },
+      workDate,
+      isDeleted: false,
+    })
+      .select({ employeeId: 1, status: 1, frozenAt: 1 })
+      .lean<Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt'>[]>()
+      .exec();
+    const statuses = new Map(rows.map((row) => [String(row.employeeId), row.status]));
+    const measured = rows.filter(
+      (row) => row.frozenAt === null && MEASURED_STATUSES.includes(row.status),
+    );
+    if (measured.length === 0 || (await workingTimesEnabled())) return statuses;
+    const employees = await employeeRepository.findByIdsSystem(
+      measured.map((row) => String(row.employeeId)),
+    );
+    const inputs = await loadDayInputs(employees, workDate, workDate);
+    const now = new Date();
+    for (const employee of employees) {
+      const assembled = inputs.assemble(employee, workDate, now);
+      if (assembled === null) continue;
+      const derived = deriveDay(assembled.input);
+      const status = resolveDayStatus({
+        stored: statuses.get(String(employee._id)) ?? null,
+        derived: derived === null ? null : derived.status,
+        live: true,
+      });
+      if (status !== null) statuses.set(String(employee._id), status);
+    }
+    return statuses;
+  }
+
   /**
    * EVERY line of one branch-day, resolved — the single pass both the page and the counts are
    * built from.

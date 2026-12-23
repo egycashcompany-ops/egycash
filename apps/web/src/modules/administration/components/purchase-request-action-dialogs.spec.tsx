@@ -183,10 +183,10 @@ describe('a press refused for a moved version', () => {
         expect(alertBox(drawn(act, LIVE, { rereading: true, unread })), act).toBeNull();
         expect(waits(), act).toBe(true);
       }
-      // It answered: a later read, for a signal, leaves the words where they are.
+      // It answered: a later read, for a signal, leaves the words where they are, though it fail.
       const now = { ...LIVE, version: 4 };
-      for (const rereading of [false, true]) {
-        expect(alertBox(drawn(act, now, { rereading })), act).toBe(ar(`${P}.refusals.stale`));
+      for (const read of [{}, { rereading: true }, { unread: true }]) {
+        expect(alertBox(drawn(act, now, read)), act).toBe(ar(`${P}.refusals.stale`));
         expect(waits(), act).toBe(false);
       }
       // The next press carries the version now on the page, and takes the words back.
@@ -202,11 +202,18 @@ describe('a press refused for a moved version', () => {
   it('never says the page shows the request as it is now while it could not be read again', async () => {
     for (const act of ACTS) {
       await refused(act, stale);
-      const alert = alertBox(drawn(act, LIVE, { unread: true }));
-      expect(alert, act).toBe(ar(`${P}.refusals.staleUnread`));
+      expect(alertBox(drawn(act, LIVE, { unread: true })), act).toBe(
+        ar(`${P}.refusals.staleUnread`),
+      );
       expect(waits(), act).toBe(false);
-      // It names the retry that stands above the record, by the button's own word.
-      expect(alert, act).toContain(`«${ar('common.retry')}»`);
+    }
+    // It names the retry by the button's own word, and says where it stands: above the record, out of
+    // sight on a phone for who pressed under the approval chain.
+    for (const [locale, where] of [
+      ['ar', `«${translate('ar', 'common.retry')}» أعلى الصفحة`],
+      ['en', `“${translate('en', 'common.retry')}” at the top of the page`],
+    ] as const) {
+      expect(translate(locale, `${P}.refusals.staleUnread`), locale).toContain(where);
     }
   });
 

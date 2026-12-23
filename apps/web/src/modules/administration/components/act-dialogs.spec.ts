@@ -1,12 +1,12 @@
 // What the dialogs of a document's acts share (P2.W1, one home since P3.W1): the alert's words, a
-// moved version in the document's own, the wait for the re-read that a moved version asks for, and an
-// act the re-read record no longer lists enabled, whose dialog has nothing left to send — for a
-// purchase request and for an RFQ, by one rule.
+// moved version in the document's own, the wait for the re-read that a moved version asks for, what
+// that re-read came to, and an act the re-read record no longer lists enabled, whose dialog has
+// nothing left to send — for a purchase request and for an RFQ, by one rule.
 import { describe, expect, it } from 'vitest';
 import { act, purchaseRequestDetail } from '../purchase-request-fixtures';
 import { rfqDetail } from '../rfq-fixtures';
 import { ApiError } from '../../../shared/lib/api-client';
-import { actGoneAfterRefusal, alertOf, awaitsReread } from './act-dialogs';
+import { actGoneAfterRefusal, alertOf, awaitsReread, rereadFailed } from './act-dialogs';
 
 const V = 'administrationPurchaseRequest.view';
 const A = 'administrationPurchaseRequest.approve';
@@ -69,5 +69,14 @@ describe('the wait for a re-read', () => {
     const blocked = new ApiError('ADMINISTRATION_TRANSITION_BLOCKED', 'x', 422);
     expect(awaitsReread(blocked, pressedOn, { version: 3 }, true)).toBe(false);
     expect(awaitsReread(undefined, undefined, { version: 3 }, true)).toBe(false);
+    // Unless the dialog says of the page what another refusal means too.
+    expect(awaitsReread(blocked, pressedOn, { version: 3 }, true, () => true)).toBe(true);
+  });
+
+  it('came to nothing only while the page still shows the version that was refused', () => {
+    expect(rereadFailed(true, pressedOn, { version: 3 })).toBe(true);
+    expect(rereadFailed(false, pressedOn, { version: 3 })).toBe(false);
+    // The re-read answered, and a later read failed: the page still shows the newer version.
+    expect(rereadFailed(true, pressedOn, { version: 4 })).toBe(false);
   });
 });

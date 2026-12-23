@@ -16,9 +16,11 @@
 //
 // A REFUSED WRITE is said in the record's own words, as its acts' are: a moved version, that the
 // page now shows the request as it is; a request that moved on, that it no longer allows this;
-// either, once the record could not be read again, that the page still shows it as it was. Once
-// the re-read record no longer offers the write — the draft sent meanwhile, the file removed in
-// another tab — the dialog closes and says so, as an act's dialog does (P2 plan §9.5).
+// either, once the record could not be read again, that the page still shows it as it was. Until the
+// re-read answers, either says nothing, and the confirm waits. Once the re-read record no longer
+// offers the write — the draft sent meanwhile, the file removed in another tab — the dialog closes
+// and says so, as an act's dialog does (P2 plan §9.5). After a moved version, the label and the file
+// are still there when «إرفاق ملف» is opened again.
 //
 // A file still being scanned waits («قيد الفحص»), the record reading itself again with backoff; a
 // blocked file never opens («محظور»); a file gone or archived says «الملف غير متاح». The shared
@@ -56,7 +58,7 @@ import { actOf } from '../lib/purchase-request-view';
 import { isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull, type PaperChip } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
-import { awaitsReread } from './act-dialogs';
+import { awaitsReread, rereadFailed } from './act-dialogs';
 
 const P = 'administration.purchaseRequests.attachments';
 const REFUSALS = 'administration.purchaseRequests.refusals';
@@ -100,6 +102,14 @@ export const fileWriteGoneAfterRefusal = (
       : !request.attachments.some((f) => f.attachmentId === attachmentId)));
 
 /**
+ * Whether a file write was refused for a request that has moved: to a newer version, or past a draft,
+ * which the server asks first. Both are said of the page, so both wait for it to be read again.
+ */
+const requestMoved = (failure: unknown): boolean =>
+  isStaleRefusal(failure) ||
+  (failure instanceof ApiError && failure.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION);
+
+/**
  * A refused file write in the record's own words, as its act dialogs word them: a moved version
  * (the record already re-read, so a retry carries the new one), or a request that moved on — or,
  * where that re-read failed (`unread`), that the page still shows the request as it was; any other
@@ -111,11 +121,8 @@ export const fileRefusal = (
   locale: Locale,
   t: (key: string) => string,
 ): string => {
-  const stale = isStaleRefusal(failure);
-  const moved =
-    failure instanceof ApiError && failure.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION;
-  if (!stale && !moved) return errorMessage(failure, locale);
-  return t(`${REFUSALS}.${unread ? 'staleUnread' : stale ? 'stale' : 'moved'}`);
+  if (!requestMoved(failure)) return errorMessage(failure, locale);
+  return t(`${REFUSALS}.${unread ? 'staleUnread' : isStaleRefusal(failure) ? 'stale' : 'moved'}`);
 };
 
 /** A refused file write: what refused it, and the record it was made on. */
@@ -317,19 +324,22 @@ const AddFileDialog = ({
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   const [failure, setFailure] = useState<RefusedWrite | null>(null);
-  // The picker keeps its own list: a fresh one per opening, so a closed dialog forgets its file —
-  // and a fresh one after a refused file, so the picker never lists what will not be attached.
+  // The picker keeps its own list, which starts from the file held here: a fresh one per opening,
+  // so a closed dialog forgets its file — and a fresh one after a refused file, so the picker never
+  // lists what will not be attached.
   const [opening, setOpening] = useState(0);
   useEffect(() => {
     if (!open) return;
-    setLabel('');
-    setFile(null);
     setWrongType(false);
     setFailure(null);
+    // A moved version sends the reader to the page and back here: what they entered waits for them.
+    if (isStaleRefusal(failure?.error)) return;
+    setLabel('');
+    setFile(null);
     setOpening((n) => n + 1);
   }, [open]);
   useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);
-  const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
+  const waits = awaitsReread(failure?.error, failure?.request, request, rereading, requestMoved);
   const pick = (files: File[]): void => {
     const picked = files[0] ?? null;
     if (picked !== null && !requestFileAllowed(picked)) {
@@ -374,7 +384,11 @@ const AddFileDialog = ({
       required={required}
       onSave={save}
       busy={add.isPending || waits}
-      error={failure === null || waits ? null : fileRefusal(failure.error, unread, locale, t)}
+      error={
+        failure === null || waits
+          ? null
+          : fileRefusal(failure.error, rereadFailed(unread, failure.request, request), locale, t)
+      }
     >
       <Field
         label={t(`${P}.label`)}
@@ -395,6 +409,7 @@ const AddFileDialog = ({
           key={opening}
           accept={REQUEST_ATTACHMENT_ACCEPT}
           maxSizeMb={ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB}
+          initialFiles={file === null ? [] : [file]}
           onFiles={pick}
           disabled={add.isPending}
         />
@@ -434,7 +449,7 @@ const RemoveFileDialog = ({
     fileWriteGoneAfterRefusal(file !== null, failure, request, file?.attachmentId),
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
+  const waits = awaitsReread(failure?.error, failure?.request, request, rereading, requestMoved);
   const confirm = async (): Promise<void> => {
     if (file === null) return;
     setFailure(null);
@@ -479,7 +494,7 @@ const RemoveFileDialog = ({
             role="alert"
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {fileRefusal(failure.error, unread, locale, t)}
+            {fileRefusal(failure.error, rereadFailed(unread, failure.request, request), locale, t)}
           </p>
         )}
         <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.removeBody`)}</p>

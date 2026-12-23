@@ -68,7 +68,7 @@ import {
   type RefusalSentence,
 } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
-import { alertOf, awaitsReread, useClosedWhenActGone } from './act-dialogs';
+import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.purchaseRequests';
 
@@ -91,7 +91,10 @@ interface RefusedPress {
   request: Pick<AdministrationPurchaseRequestDetailDto, 'version'>;
 }
 
-/** What a press refused for a moved version says: whether the page shows the request as it now is. */
+/**
+ * What a press refused for a moved version says: whether the page shows the request as it now is, or,
+ * its re-read having failed (`rereadFailed`), still as it was.
+ */
 const staleWords = (unread: boolean, t: Translate): string =>
   t(`${P}.refusals.${unread ? 'staleUnread' : 'stale'}`);
 
@@ -204,7 +207,11 @@ export const SubmitPurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={submit.isPending || waits}
-      error={waits ? null : requestAlert(failure, unread, locale, t)}
+      error={
+        waits
+          ? null
+          : requestAlert(failure, rereadFailed(unread, failure?.request, request), locale, t)
+      }
       saveLabel={t(`${P}.dialogs.submit.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -292,7 +299,13 @@ export const DecidePurchaseRequestDialog = ({
       error={
         waits
           ? null
-          : requestAlert(failure, unread, locale, t, (place) => 'cut' in place && approving)
+          : requestAlert(
+              failure,
+              rereadFailed(unread, failure?.request, request),
+              locale,
+              t,
+              (place) => 'cut' in place && approving,
+            )
       }
       saveLabel={
         decision === null
@@ -474,7 +487,11 @@ export const ReturnPurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={ret.isPending || waits}
-      error={waits ? null : requestAlert(failure, unread, locale, t)}
+      error={
+        waits
+          ? null
+          : requestAlert(failure, rereadFailed(unread, failure?.request, request), locale, t)
+      }
       saveLabel={t(`${P}.dialogs.return.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
@@ -530,7 +547,7 @@ export const CancelPurchaseRequestDialog = ({
     ? null
     : alertOf<RefusalSentence[]>(
         failure?.error ?? null,
-        [{ text: staleWords(unread, t) }],
+        [{ text: staleWords(rereadFailed(unread, failure?.request, request), t) }],
         (error) => requestRefusalSentences(error, locale, t),
       );
 

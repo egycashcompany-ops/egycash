@@ -6,7 +6,8 @@
 //     server keeps the line it already has; a line added here has none and is new. Lines keep the
 //     order entered.
 //   • AN EDIT SENDS WHAT CHANGED (design §13.6 E): a field the reader did not touch is not sent,
-//     and `lines` goes whole once any line differs, since it replaces the list.
+//     and `lines` goes whole once any line differs, since it replaces the list. A stale save
+//     therefore merges the two lists line by line, by the id each keeps, and never as one value.
 //   • A QUANTITY IS A WHOLE NUMBER from 1 to 1,000,000, in the item's base unit (design §2.1).
 //   • A DECISION'S CUTS (OD-17 (ii); P2 plan §7.3) lower a line by 0 to what is left of it; only
 //     those above 0 are sent, and none on a rejection. Cuts that would leave nothing on any line
@@ -166,18 +167,52 @@ export const requestChanges = (
 };
 
 /**
+ * The lines after a stale save: the other save's, each with what the reader changed on it — its
+ * item, its quantity, its notes — then the lines the reader added. A line either side took off stays
+ * off, whatever the other had typed on it: sent again by its old id, it would be refused.
+ */
+const mergedLines = (
+  opened: readonly RequestLineForm[],
+  typed: readonly RequestLineForm[],
+  fresh: readonly RequestLineForm[],
+): RequestLineForm[] => {
+  const was = new Map(opened.map((line) => [line.key, line]));
+  const mine = new Map(typed.map((line) => [line.key, line]));
+  return [
+    ...fresh.flatMap((line) => {
+      const before = was.get(line.key);
+      if (before === undefined) return [line];
+      const held = mine.get(line.key);
+      if (held === undefined) return [];
+      const { qty, notes } = carryEdits(before, held, line);
+      // An item comes with its name, unit and kind in one pick, so all of it is one side's.
+      return [{ ...(held.itemId === before.itemId ? line : held), qty, notes }];
+    }),
+    ...typed.filter((line) => line.lineId === null),
+  ];
+};
+
+/**
  * What a stale save leaves the editor holding: the request as it now is for the next Save to be
  * judged against, and the form with the reader's own changes since `base` laid over it — a box
- * the reader did not touch takes the other save's value, so the next Save never undoes it.
+ * the reader did not touch takes the other save's value, and the lines are merged one by one, so the
+ * next Save never undoes it.
  */
 export const rebaseAfterStale = (
   base: AdministrationPurchaseRequestDetailDto,
   form: RequestForm,
   fresh: AdministrationPurchaseRequestDetailDto,
-): { base: AdministrationPurchaseRequestDetailDto; form: RequestForm } => ({
-  base: fresh,
-  form: carryEdits(requestFormFrom(base), form, requestFormFrom(fresh)),
-});
+): { base: AdministrationPurchaseRequestDetailDto; form: RequestForm } => {
+  const opened = requestFormFrom(base);
+  const now = requestFormFrom(fresh);
+  return {
+    base: fresh,
+    form: {
+      ...carryEdits(opened, form, now),
+      lines: mergedLines(opened.lines, form.lines, now.lines),
+    },
+  };
+};
 
 /**
  * Whether the form still holds what a refusal's detail is about: the line the refused save sent at

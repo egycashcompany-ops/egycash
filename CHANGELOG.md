@@ -508,12 +508,17 @@ its entry here in the same PR.
   - **The editor.** After a refused line was taken off, the message above the form still named it by
     its number, which the next line had taken. A line refused is now said until the reader answers
     it, by taking it off or changing what was refused; once nothing is left, the message goes. What
-    is typed while a save is out is kept when someone else had changed the request meanwhile.
+    is typed while a save is out is kept when the request had been changed elsewhere meanwhile, and
+    typing on one line no longer undoes what the other save did to the rest: a quantity changed there
+    stays changed, and a line taken off there stays off.
   - **The dialogs.** When someone else had changed the request, a dialog said at once that the page
     shows it as it is now, before it had been read again and even when that failed. It now waits,
-    its button too, and says so when the request could not be read again. The reason or comment
-    typed is still there when the dialog is opened again; a decision and its quantities are chosen
-    anew. The dialogs that add and remove a file wait, and say so, in the same way.
+    its button too, and says so when the request could not be read again, and where on the page to
+    read it. The reason or comment typed is still there when the dialog is opened again; a decision
+    and its quantities are chosen anew. The dialogs that add and remove a file wait, and say so, in
+    the same way, also when the request had been sent for approval; the one that adds keeps the label
+    and the file. A later read that fails no longer makes a dialog say the page is out of date when
+    it is not, on a request for quotation too.
   - **The record.** A re-read that failed replaced the open request, and the dialog on it, by the
     error panel. The record stays, with a line above it that says so and a retry. A request the
     reader may no longer open still goes.

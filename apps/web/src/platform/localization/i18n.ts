@@ -19528,7 +19528,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.purchaseRequests.refusals.staleUnread':
-    'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+    'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
@@ -39233,7 +39233,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
   'administration.purchaseRequests.refusals.staleUnread':
-    'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+    'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',

@@ -65,6 +65,10 @@ import {
 const P = 'administration.purchaseRequests';
 const REGISTER = '/administration/purchase-requests';
 
+/** The cap on the lines, said once they are full; in the refusals' red once they are past it. */
+const CAP = 'text-sm text-slate-500 dark:text-slate-400';
+const OVER = 'text-sm text-red-600 focus:outline-none dark:text-red-400';
+
 /** The form, over the request it edits (`null` for a new one). */
 const EditorForm = ({
   opened,
@@ -86,6 +90,8 @@ const EditorForm = ({
   const [sent, setSent] = useState<readonly RequestLineForm[]>([]);
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
+  /** What says how many lines a request takes: a Save stopped for more sends the focus there. */
+  const capRef = useRef<HTMLParagraphElement | null>(null);
   const create = useCreatePurchaseRequest();
   const update = useUpdatePurchaseRequest();
   const reread = useRereadPurchaseRequest();
@@ -162,7 +168,14 @@ const EditorForm = ({
     setForm((current) => rebaseAfterStale(judged, current, fresh).form);
   };
 
+  // No press adds a line past the most a request takes, but a stale save's merge can hold more, what
+  // each side added. The contract refuses such a save whole, with no word to say why, so none is sent.
+  const over = form.lines.length > MAX_LINES;
   const save = async (): Promise<void> => {
+    if (over) {
+      capRef.current?.focus();
+      return;
+    }
     setFailure(null);
     setRereadFailed(false);
     setSent(form.lines);
@@ -383,7 +396,7 @@ const EditorForm = ({
                 {t(`${P}.editor.addLine`)}
               </Button>
               {full && (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p ref={capRef} tabIndex={-1} className={over ? OVER : CAP}>
                   {t(`${P}.editor.linesFull`)}
                 </p>
               )}

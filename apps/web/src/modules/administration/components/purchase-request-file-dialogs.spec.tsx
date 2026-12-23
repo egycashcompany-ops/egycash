@@ -1,15 +1,18 @@
 // The two dialogs of a draft's files — «إرفاق ملف» and a file's removal — once their write is refused
 // (P2 plan §4.3, §9.5), proven against what they render: as the act dialogs, each says nothing of a
-// moved version, and waits, until the request has been read again, and never says that the page shows
-// the request as it now is while it could not be. What each asks and sends is the record's spec's.
+// request that moved, and waits, until it has been read again, and never says that the page shows the
+// request as it now is while it could not be; and «إرفاق ملف» opened again after a moved version still
+// holds the label and the file. What each asks and sends is the record's spec's.
 //
 // The suite runs in node with no DOM, so nothing is pressed: React's `useState` is replaced by one
-// that starts the card with a dialog open, and that dialog with its refusal. Each state is known by
-// the component that asks for it, which the call's own stack names.
+// that starts the card with a dialog open, and that dialog with its refusal, and keeps what is set.
+// Each state is known by the component that asks for it, which the call's own stack names; so is each
+// effect, which a case runs itself.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { PurchaseRequestAttachments } from './PurchaseRequestAttachments';
@@ -19,18 +22,37 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
-/** What each component's states start at, in the order it asks for them. */
-const starts = vi.hoisted(() => ({ of: {} as Record<string, unknown[]> }));
+const page = vi.hoisted(() => ({
+  /** What each component's states start at, in the order it asks for them. */
+  starts: {} as Record<string, unknown[]>,
+  /** What those states were set to since, by the component and the order it asked for them in. */
+  set: {} as Record<string, Record<number, unknown>>,
+  /** The effects of the last drawing, by the component whose they are, in its order. */
+  effects: {} as Record<string, (() => unknown)[]>,
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
+  /** The component that called the hook of this name. */
+  const callerOf = (hook: string): string =>
+    /\n\s+at (\w+)/u.exec(
+      (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
+    )?.[1] ?? '';
   return {
     ...actual,
     useState: (initial: unknown) => {
-      const caller = /\n\s+at (\w+)/u.exec(
-        (new Error().stack ?? '').replace(/^[^]*?useState.*/u, ''),
-      );
-      const states = starts.of[caller?.[1] ?? ''] ?? [];
-      return actual.useState(states.length > 0 ? states.shift() : initial);
+      const caller = callerOf('useState');
+      const states = page.starts[caller] ?? [];
+      if (states.length === 0) return actual.useState(initial);
+      const at = -states.length;
+      const value = states.shift();
+      const set = (next: unknown): void => {
+        (page.set[caller] ??= {})[at] =
+          typeof next === 'function' ? (next as (was: unknown) => unknown)(value) : next;
+      };
+      return [value, set];
+    },
+    useEffect: (effect: () => unknown) => {
+      (page.effects[callerOf('useEffect')] ??= []).push(effect);
     },
   };
 });
@@ -46,31 +68,22 @@ const DRAFT = purchaseRequestDetail({
 });
 
 afterEach(() => {
-  starts.of = {};
+  page.starts = {};
 });
 
-/** The dialog open on `request`, its write refused with `error` when the request was `DRAFT`. */
-const refused = (
-  which: 'add' | 'remove',
-  error: ApiError,
-  {
-    request = DRAFT,
-    unread = false,
-    rereading = false,
-  }: {
-    request?: AdministrationPurchaseRequestDetailDto;
-    unread?: boolean;
-    rereading?: boolean;
-  } = {},
-): { alert: string | null; waits: boolean } => {
-  const failure = { error, request: DRAFT };
-  starts.of =
-    which === 'add'
-      ? {
-          PurchaseRequestAttachments: [true, null, null],
-          AddFileDialog: ['', null, false, failure],
-        }
-      : { PurchaseRequestAttachments: [false, null, FILE], RemoveFileDialog: [failure] };
+interface Read {
+  request?: AdministrationPurchaseRequestDetailDto;
+  unread?: boolean;
+  rereading?: boolean;
+}
+/** The files' card on `request`, its dialogs started from `starts`. */
+const drawn = (
+  starts: Record<string, unknown[]>,
+  { request = DRAFT, unread = false, rereading = false }: Read = {},
+): string => {
+  page.starts = starts;
+  page.set = {};
+  page.effects = {};
   const html = renderScreen({
     element: (
       <PurchaseRequestAttachments
@@ -84,8 +97,26 @@ const refused = (
     path: '/',
     keys: [EDIT],
   });
-  expect(Object.values(starts.of).flat(), 'a state nothing asked for').toEqual([]);
-  const dialog = html.slice(html.indexOf('role="dialog"'));
+  expect(Object.values(page.starts).flat(), 'a state nothing asked for').toEqual([]);
+  return html.slice(html.indexOf('role="dialog"'));
+};
+
+/** The dialog open on `request`, its write refused with `error` when the request was `DRAFT`. */
+const refused = (
+  which: 'add' | 'remove',
+  error: ApiError,
+  read: Read = {},
+): { alert: string | null; waits: boolean } => {
+  const failure = { error, request: DRAFT };
+  const dialog = drawn(
+    which === 'add'
+      ? {
+          PurchaseRequestAttachments: [true, null, null],
+          AddFileDialog: ['', null, false, failure],
+        }
+      : { PurchaseRequestAttachments: [false, null, FILE], RemoveFileDialog: [failure] },
+    read,
+  );
   const alert = /<p role="alert"[^>]*>([\s\S]*?)<\/p>/u.exec(dialog)?.[1];
   const word = which === 'add' ? ar('common.save') : ar('common.remove');
   const confirm = [...dialog.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gu)].find(
@@ -98,31 +129,80 @@ const refused = (
   };
 };
 
-describe('a file’s write refused for a moved version', () => {
-  const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
+const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
+/** The request sent meanwhile: the server asks its status before its version. */
+const sent = new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'x', 422);
 
+describe('a file’s write refused for a request that moved', () => {
   it.each(['add', 'remove'] as const)('waits for the request to be read again — %s', (which) => {
-    for (const unread of [false, true]) {
-      expect(refused(which, stale, { rereading: true, unread })).toEqual({
-        alert: null,
-        waits: true,
-      });
-    }
-    // It answered: the page does show the request as it now is, and the confirm carries its version.
-    for (const rereading of [false, true]) {
+    for (const [error, words] of [
+      [stale, 'stale'],
+      [sent, 'moved'],
+    ] as const) {
+      for (const unread of [false, true]) {
+        expect(refused(which, error, { rereading: true, unread }), words).toEqual({
+          alert: null,
+          waits: true,
+        });
+      }
+      // It answered: the page does show the request as it now is, and the confirm carries its
+      // version. A later read, for a file's scan, takes neither back, though it fail.
       const now = { ...DRAFT, version: 4 };
-      expect(refused(which, stale, { request: now, rereading })).toEqual({
-        alert: ar(`${P}.refusals.stale`),
-        waits: false,
-      });
+      for (const read of [{}, { rereading: true }, { unread: true }]) {
+        expect(refused(which, error, { request: now, ...read }), words).toEqual({
+          alert: ar(`${P}.refusals.${words}`),
+          waits: false,
+        });
+      }
     }
+    // Any other refusal says nothing of the page, so it waits for no read.
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    expect(refused(which, forbidden, { rereading: true })).toEqual({
+      alert: errorMessage(forbidden, 'ar'),
+      waits: false,
+    });
   });
 
   it.each(['add', 'remove'] as const)('says that it could not be read again — %s', (which) => {
     const words = { alert: ar(`${P}.refusals.staleUnread`), waits: false };
     expect(refused(which, stale, { unread: true })).toEqual(words);
-    const sent = new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'x', 422);
     expect(refused(which, sent, { unread: true })).toEqual(words);
     expect(refused(which, sent).alert).toBe(ar(`${P}.refusals.moved`));
+  });
+});
+
+describe('«إرفاق ملف» opened again', () => {
+  const LABEL = 'صورة العطل';
+  const PHOTO = new File([new Uint8Array(2048)], 'printer-fault.jpg', { type: 'image/jpeg' });
+  /** The dialog opened again over what its last opening left, a write refused with `error`. */
+  const opened = (error: ApiError | null) => {
+    const failure = error === null ? null : { error, request: DRAFT };
+    const html = drawn({
+      PurchaseRequestAttachments: [true, null, null],
+      AddFileDialog: [LABEL, PHOTO, false, failure, 1],
+    });
+    // The dialog's own effect on opening is its first.
+    page.effects.AddFileDialog?.[0]?.();
+    const [label, file, wrongType, failed, opening] = [-5, -4, -3, -2, -1].map(
+      (at) => page.set.AddFileDialog?.[at],
+    );
+    expect({ wrongType, failed }).toEqual({ wrongType: false, failed: null });
+    return { html, label, file, opening };
+  };
+
+  it('still holds the label and the file after a moved version, which sends the reader to the page', () => {
+    const { html, ...set } = opened(stale);
+    expect(set).toEqual({ label: undefined, file: undefined, opening: undefined });
+    // The picker lists the file: one held and not named would be sent unseen.
+    expect(html).toContain(`value="${LABEL}"`);
+    expect(html).toContain(PHOTO.name);
+  });
+
+  it('is empty after any other refusal, and after none', () => {
+    for (const error of [new ApiError(ErrorCodes.FORBIDDEN, 'x', 403), null]) {
+      const { label, file, opening } = opened(error);
+      // A fresh picker with them, or it would go on listing the file.
+      expect({ label, file, opening }).toEqual({ label: '', file: null, opening: 2 });
+    }
   });
 });

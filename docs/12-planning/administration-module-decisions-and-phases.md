@@ -5067,12 +5067,13 @@ Repository-wide findings outside this module are listed for the owner in
     looked up by its key among those the press sent (`refusalStands`, `lib/purchase-request-form.ts`), and its refusal
     goes with the line or with a change to what was refused: the item's by another item, the quantity's by another
     quantity. A detail's place therefore names that part (`lib/refusals.ts`). A cut's refusal is the decision dialog's,
-    and stands as it did. A stale save's merge goes over the form as it is when the re-read answers. A line both sides
-    hold already kept its key, which is its stored id; a spec holds that now.
+    and stands as it did. A stale save's merge goes over the form as it is when the re-read answers, and takes the lines
+    one by one ("After a check", below). A line both sides hold already kept its key, which is its stored id; a spec
+    holds that now.
   - *The act dialogs.* The wait for the re-read is one rule, `awaitsReread`, in `components/act-dialogs.ts`, for both
     documents. A dialog refused for a moved version says nothing until the re-read has answered, and its confirm waits;
-    one that failed is said as such, naming the retry above the record. The reason or the comment typed is there when
-    the dialog opens again. The decision and its cuts are not: they are made on the lines and the rung as they now
+    one that failed is said as such, naming the retry at the top of the page. The reason or the comment typed is there
+    when the dialog opens again. The decision and its cuts are not: they are made on the lines and the rung as they now
     stand, so they are chosen anew.
   - *The record.* A failed re-read leaves it, and the dialog on it, with a line above it and a retry; a 403 or a 404
     takes both away. `readRefused` in `lib/refusals.ts` tells the two apart, for the RFQ's record too. The files' two
@@ -5091,6 +5092,31 @@ Repository-wide findings outside this module are listed for the owner in
   - *Looked at in Chromium,* before and after, on invented data behind a mocked API: the editor, the dialogs, the
     record, the toast and the supplier's record, in Arabic and in English, at 1280 by 720 and 390 by 844. The toast's
     title was cut in English at both widths; the Arabic one fitted. No other browser and no device was looked at.
+  - *After a check* (2026-12-23). Five points, each fixed.
+    - *The lines of a stale save.* They were merged as one value, so a note typed on one line put back every other line
+      as it had been opened: a quantity raised in the requester's other window went back down, and a line taken off
+      there came back under an id the request no longer had, which refused every save after it. They are merged by the
+      id each keeps (`mergedLines`, `lib/purchase-request-form.ts`). The other save's lines stand, each with the item,
+      the quantity or the note this reader changed on it, and this reader's new lines come last. A line either side took
+      off stays off, as an RFQ's source does. An item is taken whole from one side, with its name, its unit and its
+      kind. The two sides together can now pass a hundred lines: the sentence that gives the cap turns red, takes the
+      focus, and no save is sent.
+    - *A file on a request sent meanwhile.* The server asks the status before the version, so it answers 422
+      `ADMINISTRATION_INVALID_TRANSITION`, and the two file dialogs said that the page shows where the request stands
+      while it still showed a draft. They wait for that refusal's re-read too.
+    - *A later read that fails.* Once the re-read has answered, a scan's or a signal's read that failed made the dialog
+      say that the page still shows the request as it was. It says so now only while the page shows the version that was
+      refused (`rereadFailed`, `components/act-dialogs.ts`): for the request's acts, its files and the RFQ's three acts.
+    - *The retry on a phone.* The approver's buttons stand under the approval chain, and with them in view the retry was
+      about 500 pixels above the screen at 390 by 844, so the sentence says that it is at the top of the page. The
+      RFQ's acts stand in its header, its retry in view with them, and its sentence is as it was.
+    - *«إرفاق ملف» opened again* after a moved version keeps the label and the file, as the acts keep their reason. The
+      shared dialog takes its body away as it closes, and the picker's own list with it, so the shared `FileUpload`
+      takes the files it starts from (`initialFiles`): a file kept and not listed would be sent unseen.
+    - *Looked at in Chromium,* on invented data behind a mocked API: the merge, the file sent meanwhile, the later read
+      and the attach dialog, on the request's screens before and after; the cap and the retry's place after only. The
+      later read on the RFQ's dialogs is held by specs. The fixes were undone one at a time, 32 changes, and a spec
+      failed each time.
   - *Rollback* (RK-30): revert the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in

@@ -23,17 +23,39 @@ export const alertOf = <T>(failure: unknown, stale: T, say: (failure: unknown) =
 };
 
 /**
- * Whether a press refused for a moved version still waits for the record to be read again:
- * `pressedOn` is the record it was made on, `record` the one on the page. Until that answers nothing
- * true can be said of the page, and the confirm would send the refused version once more: the dialog
- * says nothing, and its confirm waits.
+ * Whether the page still shows the version a press was refused on: `pressedOn` is the record it was
+ * made on, `record` the one on the page.
+ */
+const stillShown = (
+  pressedOn: { version: number } | undefined,
+  record: { version: number },
+): boolean => pressedOn?.version === record.version;
+
+/**
+ * Whether a press refused for a moved version still waits for the record to be read again. Until that
+ * answers nothing true can be said of the page, and the confirm would send the refused version once
+ * more: the dialog says nothing, and its confirm waits. `moved` says which refusals speak of the
+ * page: a moved version's alone, unless the dialog words others so too.
  */
 export const awaitsReread = (
   refused: unknown,
   pressedOn: { version: number } | undefined,
   record: { version: number },
   rereading: boolean,
-): boolean => rereading && isStaleRefusal(refused) && pressedOn?.version === record.version;
+  moved: (refused: unknown) => boolean = isStaleRefusal,
+): boolean => rereading && moved(refused) && stillShown(pressedOn, record);
+
+/**
+ * Whether the re-read a refused press asked for came to nothing, so the page still shows what was
+ * refused. The record's last read failing (`unread`) does not say so alone: once a newer version is
+ * on the page, a later read that fails — a scan's, a signal's — takes nothing back, and the next
+ * press carries that version.
+ */
+export const rereadFailed = (
+  unread: boolean,
+  pressedOn: { version: number } | undefined,
+  record: { version: number },
+): boolean => unread && stillShown(pressedOn, record);
 
 /**
  * Whether an act's dialog, refused while open, has nothing left to send: the record as its re-read

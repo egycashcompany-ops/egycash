@@ -556,6 +556,61 @@ describe('a stale save', () => {
     expect(state.form.lines[0]?.qty).toBe('7');
   });
 
+  it('undoes nothing the other save did to the lines, whatever is typed on one meanwhile', async () => {
+    // The first line's quantity raised in the other window, or the line taken off there; a note typed
+    // here on the second while this save is out.
+    const [paper, pens] = [DRAFT.lines[0]!, DRAFT.lines[1]!];
+    for (const [theirs, sent] of [
+      [
+        [{ ...paper, qty: 50 }, pens],
+        [{ lineId: FIRST, qty: 50 }, { lineId: SECOND }],
+      ],
+      [[pens], [{ lineId: SECOND }]],
+    ] as const) {
+      const fresh = { ...THEIRS, lines: [...theirs] };
+      update.mockReset().mockRejectedValue(stale);
+      reread.mockResolvedValue(fresh);
+      const state = changedHere();
+      page.submit?.();
+      type(translate('ar', `${P}.editor.lineNotes`, { n: '2' }), 'أحمر');
+      await vi.waitFor(() => expect(state.failure).toBe(stale));
+      expect(cardKeys(drawn(state))).toEqual(theirs.map((line) => line.lineId));
+      update.mockReset().mockResolvedValue(fresh);
+      page.submit?.();
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+      const lines = update.mock.lastCall?.[1].lines;
+      expect(lines).toHaveLength(sent.length);
+      expect(lines).toMatchObject(sent);
+      expect(lines?.at(-1)?.notes).toBe('أحمر');
+    }
+  });
+
+  it('is not sent again past a hundred lines, which only what each side added can reach', async () => {
+    const [line] = requestFormFrom(DRAFT).lines;
+    const lines = Array.from({ length: 101 }, (_, i) => ({
+      ...line!,
+      key: `l-${String(i)}`,
+      lineId: `l-${String(i)}`,
+    }));
+    /** The class of the cap's sentence on a form of this many lines, whose Save is then pressed. */
+    const pressedOn = (count: number): string | undefined => {
+      const form = { ...requestFormFrom(DRAFT), lines: lines.slice(0, count) };
+      const html = drawn(pageState({ form }));
+      page.submit?.();
+      return new RegExp(
+        `<p tabindex="-1" class="([^"]*)">${ar(`${P}.editor.linesFull`)}</p>`,
+        'u',
+      ).exec(html)?.[1];
+    };
+    expect(pressedOn(101)).toContain('text-red-600');
+    expect(pressedOn(100)).toContain('text-slate-500');
+    await vi.waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls.map(([, body]) => body.lines?.length)).toEqual([100]);
+    // The sentence takes the focus, which no drawing here holds.
+    expect(SOURCE).toMatch(/if \(over\) \{\s+capRef\.current\?\.focus\(\);\s+return;/u);
+    expect(SOURCE).toContain('<p ref={capRef} ');
+  });
+
   it('keeps the card of every line both sides hold, or the box being typed in is drawn anew', async () => {
     // Whichever side's lines stand: the other save's, or — a quantity typed here — this reader's.
     for (const qty of [null, '7']) {

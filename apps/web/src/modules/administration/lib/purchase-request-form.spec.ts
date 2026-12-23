@@ -3,8 +3,8 @@
 // sends only what changed, `lines` whole once any line differs, each kept line with its `lineId` —
 // also when its item is changed; a quantity is a whole number from 1 to 1,000,000; a decision's
 // cuts lower a line by 0 to what is left of it, are sent only above 0, and never leave nothing; a
-// stale save rebases on the request as it now is; and each act on the record sends what its
-// contract takes, at the version the dialog holds.
+// stale save rebases on the request as it now is, its lines merged one by one; and each act on the
+// record sends what its contract takes, at the version the dialog holds.
 import { describe, expect, it } from 'vitest';
 import {
   CancelAdministrationPurchaseRequestSchema,
@@ -253,6 +253,100 @@ describe('a stale save’s rebase', () => {
     const next = { ...requestChanges(rebased.form, rebased.base), version: rebased.base.version };
     expect(next).toEqual({ justification: 'نفاد المخزون قبل الجرد', version: DRAFT.version + 1 });
     expect(UpdateAdministrationPurchaseRequestSchema.safeParse(next).success).toBe(true);
+  });
+
+  describe('over the lines', () => {
+    const TONER = requestLine({
+      lineId: '6500000000000000000000a3',
+      itemId: '6500000000000000000000b3',
+      itemCode: 'ITM-00003',
+      qty: 2,
+    });
+    const opened = requestFormFrom(DRAFT);
+    const [paper, pens] = [opened.lines[0]!, opened.lines[1]!];
+    const mine = { ...newLine(1), itemId: '6500000000000000000000b8', qty: '4' };
+    /** What the form holds once the other save left `theirs` and this reader had typed `typed`. */
+    const merged = (typed: typeof opened.lines, theirs: AdministrationPurchaseRequestLineDto[]) =>
+      rebaseAfterStale(
+        DRAFT,
+        { ...opened, lines: typed },
+        purchaseRequestDetail({ ...DRAFT, version: DRAFT.version + 1, lines: theirs }),
+      ).form.lines;
+    const held = (lines: typeof opened.lines) =>
+      lines.map(({ key, itemId, qty, notes }) => [key, itemId, qty, notes]);
+
+    it('lays each box the reader changed on the line as the other save left it', () => {
+      // A note typed on the pens; meanwhile the paper's quantity went up, and the pens' too.
+      const lines = merged(
+        [paper, { ...pens, notes: 'أزرق' }],
+        [
+          { ...PAPER, qty: 50 },
+          { ...PENS, qty: 8 },
+        ],
+      );
+      expect(held(lines)).toEqual([
+        [PAPER.lineId, PAPER.itemId, '50', 'A4'],
+        [PENS.lineId, PENS.itemId, '8', 'أزرق'],
+      ]);
+      // A box both changed keeps the reader's, and one they emptied stays empty.
+      const both = merged(
+        [{ ...paper, qty: '12', notes: '' }, pens],
+        [{ ...PAPER, qty: 50 }, PENS],
+      );
+      expect(held(both)[0]).toEqual([PAPER.lineId, PAPER.itemId, '12', '']);
+    });
+
+    it('takes an item whole from one side: its name, its unit and its kind with it', () => {
+      const other = {
+        itemId: '6500000000000000000000b9',
+        itemCode: 'ITM-00009',
+        itemName: { ar: 'كرسي مكتب', en: 'Office chair' },
+        unitName: { ar: 'قطعة', en: 'Piece' },
+      };
+      const theirs = {
+        ...PAPER,
+        itemId: '6500000000000000000000b7',
+        itemCode: 'ITM-00007',
+        unitName: { ar: 'علبة', en: 'Box' },
+        stockTracked: false,
+        qty: 3,
+      };
+      // Of the same kind as the item before it, so the kind alone does not say it was changed.
+      const picked = { ...paper, ...other, stockTracked: PAPER.stockTracked };
+      expect(merged([picked, pens], [theirs, PENS])[0]).toEqual({ ...picked, qty: '3' });
+      expect(merged([{ ...paper, qty: '12' }, pens], [theirs, PENS])[0]).toEqual({
+        ...requestFormFrom(purchaseRequestDetail({ lines: [theirs] })).lines[0],
+        qty: '12',
+      });
+    });
+
+    it('keeps off a line either side took off, and keeps on what each added, the reader’s last', () => {
+      // The other save took the paper off and added toner; a note was typed on the paper here.
+      const theirs = merged([{ ...paper, notes: 'A3' }, pens, mine], [PENS, TONER]);
+      expect(theirs.map((line) => line.key)).toEqual([PENS.lineId, TONER.lineId, mine.key]);
+      expect(theirs[2]).toBe(mine);
+      // The reader took the paper off; the other save changed it.
+      const ours = merged([pens], [{ ...PAPER, qty: 50 }, PENS]);
+      expect(ours.map((line) => line.key)).toEqual([PENS.lineId]);
+    });
+
+    it('is sent as the contract takes it, naming only lines the request still has', () => {
+      const fresh = purchaseRequestDetail({
+        ...DRAFT,
+        version: DRAFT.version + 1,
+        lines: [PENS, TONER],
+      });
+      const typed = { ...opened, lines: [{ ...paper, notes: 'A3' }, { ...pens, qty: '6' }, mine] };
+      const next = requestChanges(rebaseAfterStale(DRAFT, typed, fresh).form, fresh);
+      expect(next.lines).toMatchObject([
+        { lineId: PENS.lineId, qty: 6 },
+        { lineId: TONER.lineId, qty: 2 },
+        { itemId: mine.itemId, qty: 4 },
+      ]);
+      expect(
+        UpdateAdministrationPurchaseRequestSchema.safeParse({ ...next, version: 4 }).success,
+      ).toBe(true);
+    });
   });
 });
 

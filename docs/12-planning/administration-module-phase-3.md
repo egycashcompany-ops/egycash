@@ -843,10 +843,10 @@ Ensured in the seed, each with its first endpoint (design §11.1; the plan's own
 | Title | «طلب عروض أسعار» | «محضر ترسية عروض الأسعار» (P3Q-3) |
 | One paper per | invited supplier | RFQ |
 | Prints from | the draft, as an unnumbered «مسودة»; then numbered | the close of bidding |
-| Shows | the supplier, the lines with quantity and unit, the response time, the notes; no price | the comparison with the lowest offers marked; once awarded, the awards, their justifications and the shortfall reason |
+| Shows | the supplier, the lines with quantity and unit, the response time, the notes; no price | the comparison with the lowest offers marked; once awarded, the award's date (`awardedAt`), the awards, their justifications and the shortfall reason, and the offers that did not count marked from `valid`, never from a file or supplier flag (§7.6) (the date and this mark added in P3.6's recheck, 2026-12-23) |
 | Signature blocks | the officer, the manager | those two and the Administrative Affairs manager |
 | Signed copy | none | `awardSignedCopy`, from `awarded` |
-| A cancelled RFQ | «ملغى» with the cancel's date, no reason: the notice a supplier is handed (C7) | «ملغى», if bidding had closed |
+| A cancelled RFQ | «ملغى» with the cancel's date, no reason: the notice a supplier is handed (C7) | «ملغى» with the cancel's date, on which its offers' expiry was judged (§7.6), if bidding had closed (the date added in P3.6's recheck, 2026-12-23) |
 | An RFQ cancelled as a draft | none | none |
 
 - **The data** comes from `POST /rfqs/:id/print` (design §11.6.6), built from what the RFQ stored; a draft's paper takes

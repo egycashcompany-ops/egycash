@@ -5008,6 +5008,10 @@ Repository-wide findings outside this module are listed for the owner in
     P3.6 out or named it where nothing changed, and are corrected. The eighth said that why an offer did not count is
     written nowhere after an award. In part it is: §7.6 now says where, and that `valid`, not a file or supplier flag,
     is what a reprinted sheet reads. The award keeps no reason of its own, which is left to the owner.
+  - *The recheck of those fixes* found one gap, in the re-detail alone. §8.2's table, from which P3.W2 will compose the
+    award sheet, named neither the award's date nor `valid` as the mark of the offers that did not count. It names both
+    now, and the cancel's date on a cancelled sheet, whose offers' expiry is judged on that day. The paper's data
+    already carried all three, so no code changed.
   - *Pins that moved* (RK-17): §12.3's P3.6 rows. The list of keys no role can hold yet is empty; the module has its new
     key, its bundle's pin and three event names; the lexicon has `awarded`; the RFQ router goes from fifteen routes to
     twenty; the seed's steps have the second category; the guard spec counts seven transactions, the award's among them;

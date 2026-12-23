@@ -104,6 +104,11 @@ export interface EnginePunch {
    * is attributed to that date and no other (`namesItsDate`).
    */
   workDate?: Date | null;
+  /**
+   * D13 — where the phone was, carried only so the scan log can show it (`deviceId`'s rule). Not
+   * used in arithmetic.
+   */
+  place?: { areaId: string | null; lat: number; lng: number; accuracyMeters: number } | null;
 }
 
 export interface DeriveDayInput {

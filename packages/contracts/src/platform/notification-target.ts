@@ -56,6 +56,8 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
+  // The secretariat's note on a waiting request: the page that shows the note beside the request.
+  'executive/decision': () => '/executive/decisions',
   // The ATM crew plan went out, or its reader's own row changed: «تشغيلتي» is a card of the home page,
   // the one page every account has, which scrolls to it (docs/12-planning/atm-crew-board.md §25).
   'atm/myCrew': () => `/#${MY_ATM_CREW_ANCHOR}`,

@@ -38,6 +38,8 @@ const SOURCES = [
   'mobile/pages/RefusedAttemptsPage.tsx',
   'mobile/components/MobilePunchCardView.tsx',
   'mobile/components/AttemptDetailDialog.tsx',
+  'mobile/components/PhonePosition.tsx',
+  'mobile/components/PunchPlaceDialog.tsx',
   'fingerprint/pages/FingerprintRegistrationPage.tsx',
   'fingerprint/components/BranchTiles.tsx',
   'fingerprint/components/FingerStep.tsx',

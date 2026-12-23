@@ -36,6 +36,7 @@ import {
   SettingKeys,
   type AttendanceAreaDto,
   type AttendanceDayDto,
+  type AttendanceEmployeeDayDto,
   type DevicePublicKey,
   type EmployeeDto,
   type MobileAttendanceDeviceDto,
@@ -676,6 +677,32 @@ describe('a day from the phone — one check-in and one check-out, the day row c
     // The phone's last punch, as HR's list shows it.
     const [listed] = await hrDevices(`employeeId=${worker.emp.id}`);
     expect(listed?.lastPunchAt).toBe(checkInAt);
+  });
+
+  it('shows where it was made, in the scan log a manager reads and in the employee’s own', async () => {
+    const today = dateOnlyIso(cairoToday());
+    const period = `from=${today}&to=${today}`;
+    const place = {
+      areaId: HQ_AREA.id,
+      areaName: 'المقر الرئيسي',
+      lat: HQ.lat,
+      lng: HQ.lng,
+      accuracyMeters: 10,
+    };
+    const read = ok<AttendanceEmployeeDayDto[]>(
+      await call(
+        'get',
+        `/hr/attendance/days/employee-period?${period}&employeeId=${worker.emp.id}`,
+        adminToken,
+      ),
+    );
+    expect(read[0]?.punches).toEqual([
+      expect.objectContaining({ at: checkInAt, source: 'mobile', role: 'arrival', place }),
+    ]);
+    const own = ok<AttendanceEmployeeDayDto[]>(
+      await call('get', `/hr/attendance/days/me/period?${period}`, worker.token),
+    );
+    expect(own[0]?.punches[0]?.place).toEqual(place);
   });
 
   it('a second check-in is the same check-in — the database holds one a work date', async () => {

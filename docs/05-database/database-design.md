@@ -816,6 +816,37 @@ Only the PIN's fields are described here (DB-6); the rest is in `fuel-card.model
   `sealedOnly`, `both`, `bothMismatch`, `kept`, `unopenable`, `byKeyId`); counts and ObjectIds only
   ([deployment guide](../09-guides/railway-deployment.md) §4d).
 
+## 4C. Senior management — appointments, follow-ups and decision notes
+
+Module `executive` ([design](../12-planning/executive-module-design.md) §5–§6). Three small
+collections; every figure on its pages is computed by the module that owns it and stored nowhere.
+Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in every environment.
+
+### executive_appointments
+```
+{ day: 'YYYY-MM-DD', time: 'HH:mm', title, detail: string|null, done: boolean, + base fields }
+```
+- `day` and `time` are Cairo's, kept as written: an appointment at ten is at ten whatever the offset.
+- `{ day: 1, time: 1 }` — the page reads one day in order.
+
+### executive_follow_ups
+```
+{ title, departmentId (department_catalog), responsible: string|null, dueOn: 'YYYY-MM-DD',
+  status: notStarted|inProgress|done, completedAt: Date|null,
+  source: { figure, branchId|null } | null, + base fields }
+```
+- `source` is set when the follow-up was made from a figure past its limit; while one is not done,
+  that figure reads «قيد المتابعة». Late is computed from `dueOn` and never stored.
+- `{ status: 1, dueOn: 1 }` — the open ones, nearest due first.
+
+### executive_decision_notes  *(written once)*
+```
+{ requestType, subjectId, note, byName, + base fields }
+```
+- What the secretariat wrote on a request that another module owns. `byName` is the writer's name on
+  the day it was written.
+- `{ subjectId: 1, createdAt: -1 }`.
+
 ## 5. Data lifecycle & operations
 
 - **Backups:** managed MongoDB provider with point-in-time recovery; restore drills quarterly.

@@ -288,6 +288,15 @@ export const loadDayInputs = async (
         deviceId: p.deviceId ?? null,
         // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
         workDate: p.workDate ?? null,
+        place:
+          p.geo == null
+            ? null
+            : {
+                areaId: p.areaId == null ? null : String(p.areaId),
+                lat: p.geo.lat,
+                lng: p.geo.lng,
+                accuracyMeters: p.geo.accuracyMeters,
+              },
       }));
     const { departmentId } = employee.employment;
     const hours = departmentId == null ? undefined : hoursMap[String(departmentId)]?.hours;

@@ -11,6 +11,34 @@ its entry here in the same PR.
 
 ### Added
 
+- **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
+  الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
+  from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its
+  accuracy and a Google Maps link. It is in the daily board's pop-up, the employee's attendance page,
+  the attendance tab of their file and «حضوري», for past phone punches as for new ones; a punch that
+  an approved correction replaced leaves the scan log, and its place with it. Whoever may read the
+  person's attendance sees it; the areas around the point are drawn for holders of
+  `attendanceArea.view`. Stepping to another employee no longer shows the previous one's days while
+  the new ones load.
+- **«الإدارة العليا», six pages for the general manager and the secretariat** (owner, 2026-12-23): the whole
+  company by branch and by department ([design](docs/12-planning/executive-module-design.md)).
+  - «نظرة عامة» opens on six figures, every branch against the same figures with only the problems
+    coloured, the three most urgent matters, and shipments over the last 14 days. «الفروع» and
+    «الإدارات» read one branch or one of eight departments at a time.
+  - A shipment counts under the branch of the car that carries it. One with no car yet stands under
+    «بدون فرع», so the rows add up to the company's line.
+  - «بانتظار القرار» gathers the purchase requests and leaves that wait on management. Whoever may
+    decide them approves or rejects from the page, by the owning module's own rules; the secretariat
+    sends the decision-maker a note instead.
+  - «المواعيد والمتابعات» keeps the general manager's appointments and what departments were asked to
+    do, by when. A figure past its limit can be made a follow-up in one press.
+  - «الموجز اليومي» is one printed A4 page of all of it.
+  - New permissions `executiveOverview.view`, `executiveOverview.viewMoney`, `executiveDecision.view`,
+    `executiveDecision.note` and `executiveDiary.view/create/edit/delete`, at organization scope only.
+    Three seeded roles carry them — المدير العام, السكرتارية, الاطلاع على مبالغ الشركة — and are given
+    to nobody. السكرتارية does not see the vault's amounts or the gold's weights; the third role
+    opens them.
+
 - **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
   2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
   عندهم فى الموبايل … بختاره مره واحده … يفضل موجود»;

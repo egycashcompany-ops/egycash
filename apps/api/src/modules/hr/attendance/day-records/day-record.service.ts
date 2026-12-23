@@ -55,6 +55,7 @@ import { shiftAssignmentService } from '../assignments';
 // straight keeps that dependency one-way.
 import { punchRepository } from '../punches/punch.repository';
 import { AttendanceDeviceModel } from '../devices/attendance-device.model';
+import { attendanceAreaRepository } from '../mobile/attendance-area.repository';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import {
   cairoInstant,
@@ -102,6 +103,13 @@ interface ResolvedSheetDay {
   /** Cairo minutes after midnight, or null when nobody on the sheet has a roster at all. */
   dayStart: number | null;
   graceMinutes: number;
+}
+
+/** What the scan log's ids are called: machines by serial, branches and attendance areas by id. */
+interface ScanLogNames {
+  devices: Map<string, string>;
+  branches: Map<string, LocalizedString>;
+  areas: Map<string, string>;
 }
 
 /** `HH:mm` → minutes after midnight. The shift stores Cairo wall-clock, which is what a reader reads. */
@@ -436,17 +444,19 @@ class DayRecordService {
   }
 
   /**
-   * The names the scan log prints beside each scan: the machine (by serial) and the branch it
-   * stands in. Two small queries for the whole period, never one per scan.
+   * The names the scan log prints beside each scan: the machine (by serial), the branch it stands
+   * in, and the area a phone punch was accepted in. Three small queries for the whole period, never
+   * one per scan.
    */
   private async scanLogNames(
     start: Date,
     end: Date,
     inputs: Awaited<ReturnType<typeof loadDayInputs>>,
     employee: EmployeeDoc,
-  ): Promise<{ devices: Map<string, string>; branches: Map<string, LocalizedString> }> {
+  ): Promise<ScanLogNames> {
     const deviceIds = new Set<string>();
     const branchIds = new Set<string>();
+    const areaIds = new Set<string>();
     const now = new Date();
     for (let d = start; d.getTime() <= end.getTime(); d = addDays(d, 1)) {
       const assembled = inputs.assemble(employee, d, now);
@@ -454,9 +464,10 @@ class DayRecordService {
       for (const p of assembled.punches) {
         if (p.deviceId) deviceIds.add(p.deviceId.toUpperCase());
         if (p.branchIdAtPunch) branchIds.add(p.branchIdAtPunch);
+        if (p.place?.areaId) areaIds.add(p.place.areaId);
       }
     }
-    const [devices, branches] = await Promise.all([
+    const [devices, branches, areas] = await Promise.all([
       deviceIds.size === 0
         ? Promise.resolve([] as { code: string; name: string }[])
         : AttendanceDeviceModel.find({ code: { $in: [...deviceIds] }, isDeleted: false })
@@ -469,10 +480,12 @@ class DayRecordService {
             .select({ name: 1 })
             .lean<{ _id: Types.ObjectId; name: LocalizedString }[]>()
             .exec(),
+      attendanceAreaRepository.namesByIdsSystem([...areaIds]),
     ]);
     return {
       devices: new Map(devices.map((d) => [d.code, d.name])),
       branches: new Map(branches.map((b) => [String(b._id), b.name])),
+      areas,
     };
   }
 
@@ -480,7 +493,7 @@ class DayRecordService {
   private scanLog(
     punches: readonly EnginePunch[],
     minPunchGapMinutes: number,
-    names: { devices: Map<string, string>; branches: Map<string, LocalizedString> },
+    names: ScanLogNames,
   ): Pick<AttendanceEmployeeDayDto, 'punches' | 'repeatCount' | 'checkInCount' | 'checkOutCount'> {
     const roles = scanRoles(punches, minPunchGapMinutes);
     const tally = punchTally(punches, minPunchGapMinutes);
@@ -495,6 +508,14 @@ class DayRecordService {
           punch.deviceId == null ? null : (names.devices.get(punch.deviceId.toUpperCase()) ?? null),
         branchName:
           punch.branchIdAtPunch === null ? null : (names.branches.get(punch.branchIdAtPunch) ?? null),
+        place:
+          punch.place == null
+            ? null
+            : {
+                ...punch.place,
+                areaName:
+                  punch.place.areaId === null ? null : (names.areas.get(punch.place.areaId) ?? null),
+              },
       })),
       repeatCount: tally.repeats,
       checkInCount: tally.checkIns,

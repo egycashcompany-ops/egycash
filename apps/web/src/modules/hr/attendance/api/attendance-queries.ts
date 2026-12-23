@@ -233,7 +233,12 @@ export const useAttendanceEmployeePeriod = (params: Params, enabled = true) =>
   useQuery({
     queryKey: listKey(MODULE, EMPLOYEE_PERIOD, params),
     queryFn: () => api.attendanceEmployeePeriod(params),
-    placeholderData: (prev) => prev,
+    // Another period of the same person keeps the old days while it loads. Another person's never
+    // do: the scan log carries where they were, and it would open under the wrong name.
+    placeholderData: (prev, prevQuery) =>
+      (prevQuery?.queryKey[3] as Params | undefined)?.employeeId === params.employeeId
+        ? prev
+        : undefined,
     enabled,
   });
 

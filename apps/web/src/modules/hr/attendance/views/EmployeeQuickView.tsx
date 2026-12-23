@@ -53,16 +53,21 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
   const { onClose } = p;
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      // A `Dialog` opened over this pop-up (a phone scan's map) answers its own Escape.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[data-dialog-root]') === null) onClose();
     };
     document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  // Once, not per `onClose`: run again under an open `Dialog`, it would save that dialog's lock.
+  useEffect(() => {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.body.style.overflow = overflow;
     };
-  }, [onClose]);
+  }, []);
 
   const k = p.kpis;
   // Working times off, two of the four figures would be a standing zero nobody measured.

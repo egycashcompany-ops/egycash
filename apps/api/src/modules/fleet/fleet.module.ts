@@ -47,10 +47,13 @@ import { buildFleetPeopleRouter } from './people/people.routes';
 import { buildFleetAccidentsRouter } from './accidents/accident.routes';
 import { buildFleetViolationsRouter } from './violations/violation.routes';
 import { licenseExpirySweep, maintenanceAlarmSweep } from './sweeps/fleet-sweeps';
+import { registerFleetCompanyFigures } from './company-figures';
 import { registerFleetSettings } from './fleet.settings';
 import { seedFleet } from './fleet.seed';
 
 registerFleetSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerFleetCompanyFigures();
 
 /**
  * «الرئيسية» — the module's home (/fleet, «لوحة تحكم الحركة») opens by its own key, as any screen

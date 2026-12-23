@@ -104,6 +104,61 @@ interface CategoryDef {
  */
 export const NAVIGATION_CATALOG: CategoryDef[] = [
   {
+    // Senior management — «الإدارة العليا» (docs/12-planning/executive-module-design.md): the whole
+    // company on one screen for the general manager and the secretariat. FIRST in the catalog, for
+    // whoever holds it: it is where their day starts, and nobody else is shown the tile.
+    en: 'Senior management',
+    ar: 'الإدارة العليا',
+    // Not the company's building: Organization wears that glyph.
+    icon: 'chart',
+    sortOrder: 5,
+    apps: [
+      {
+        en: 'Overview',
+        ar: 'نظرة عامة',
+        route: '/executive',
+        icon: 'gauge',
+        permission: 'executiveOverview.view',
+      },
+      // The two readings of the same figures: one branch at a time, one department at a time.
+      {
+        en: 'Branches',
+        ar: 'الفروع',
+        route: '/executive/branches',
+        icon: 'branch',
+        permission: 'executiveOverview.view',
+      },
+      {
+        en: 'Departments',
+        ar: 'الإدارات',
+        route: '/executive/departments',
+        icon: 'department',
+        permission: 'executiveOverview.view',
+      },
+      {
+        en: 'Awaiting decision',
+        ar: 'بانتظار القرار',
+        route: '/executive/decisions',
+        icon: 'clipboard',
+        permission: 'executiveDecision.view',
+      },
+      {
+        en: 'Appointments and follow-ups',
+        ar: 'المواعيد والمتابعات',
+        route: '/executive/follow-ups',
+        icon: 'calendar',
+        permission: 'executiveDiary.view',
+      },
+      {
+        en: 'Daily brief',
+        ar: 'الموجز اليومي',
+        route: '/executive/brief',
+        icon: 'file',
+        permission: 'executiveOverview.view',
+      },
+    ],
+  },
+  {
     en: 'HR',
     ar: 'الموارد البشرية',
     icon: 'users',

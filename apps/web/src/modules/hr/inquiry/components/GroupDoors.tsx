@@ -10,7 +10,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { formatNumber } from '../../../../shared/lib/format';
 import { Skeleton } from '../../../../shared/ui/Skeleton';
-import { Figure } from './figures';
+import { GroupTile } from './group-icons';
 
 /** Each state in the words its own page uses. */
 export const STATE_LABEL: Record<InquiryGroup, (state: string) => string> = {
@@ -40,7 +40,7 @@ const Door = ({
   const locale = useAppSelector((s) => s.locale.locale);
   return (
     <button type="button" className="iq-door" aria-pressed={pressed} onClick={onPress}>
-      <Figure of={of} />
+      <GroupTile of={of} />
       <span className="min-w-0">
         {count === undefined ? (
           <Skeleton className="h-8 w-14" />

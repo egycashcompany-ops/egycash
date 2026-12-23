@@ -3,13 +3,23 @@
 // mailbox poll, a per-minute task, was retried four more times over the next two minutes; the
 // retries met those minutes' runs in the mailbox and every request queued behind the others until
 // it timed out.
+//
+// And which of the tasks a worker's boot asks the queue to keep armed, what a pause and a resume ask.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (payload?: unknown) => Promise<void>>(),
   updateOne: vi.fn(),
+  rows: [] as { key: string; cron: string; status: string }[],
+  removeRepeatable: vi.fn(async (..._args: unknown[]) => undefined),
+  scheduleRepeatable: vi.fn(async (..._args: unknown[]) => undefined),
+  syncRepeatables: vi.fn(async (..._args: unknown[]) => ({ kept: 1, removed: 2 })),
+  info: vi.fn(),
 }));
 
+vi.mock('../../infrastructure/logging/logger', () => ({
+  logger: { info: mocks.info, error: vi.fn() },
+}));
 vi.mock('../../infrastructure/queue/jobs', () => ({
   registerJobHandler: (
     _queue: string,
@@ -19,8 +29,9 @@ vi.mock('../../infrastructure/queue/jobs', () => ({
     mocks.handlers.set(name, handler);
   },
   enqueue: vi.fn(),
-  removeRepeatable: vi.fn(),
-  scheduleRepeatable: vi.fn(),
+  removeRepeatable: mocks.removeRepeatable,
+  scheduleRepeatable: mocks.scheduleRepeatable,
+  syncRepeatables: mocks.syncRepeatables,
 }));
 vi.mock('./scheduled-task.model', () => ({
   ScheduledTaskModel: {
@@ -28,6 +39,10 @@ vi.mock('./scheduled-task.model', () => ({
       mocks.updateOne(...args);
       return { exec: async () => undefined };
     },
+    find: () => ({ lean: () => ({ exec: async () => mocks.rows }) }),
+    findOne: ({ key }: { key: string }) => ({
+      lean: () => ({ exec: async () => mocks.rows.find((row) => row.key === key) ?? null }),
+    }),
   },
 }));
 vi.mock('../audit', () => ({ auditService: { record: vi.fn() } }));
@@ -49,7 +64,7 @@ const lastResult = (key: string): unknown => {
 };
 
 beforeEach(() => {
-  mocks.updateOne.mockClear();
+  vi.clearAllMocks();
 });
 
 describe('a scheduled task that fails', () => {
@@ -119,5 +134,78 @@ describe('a scheduled task’s payload', () => {
     await queued('test.payload')({});
     expect(seen).toEqual([{ trigger: 'deploy' }, {}]);
     expect(lastResult('test.payload')).toBe('ok');
+  });
+});
+
+describe('the armed schedules', () => {
+  const declare = (key: string, cron: string) =>
+    schedulerService.declareTask({
+      key,
+      description: 'armed',
+      cron,
+      ownerService: 'test',
+      handler: async () => {},
+    });
+
+  it('at a worker’s boot are the active tasks the code declares, on the code’s cron', async () => {
+    declare('test.active', '0 5 * * *');
+    declare('test.paused', '0 6 * * *');
+    mocks.rows = [
+      { key: 'test.active', cron: '0 1 * * *', status: 'active' },
+      { key: 'test.paused', cron: '0 6 * * *', status: 'paused' },
+      // Another release's task: this one has no handler for it.
+      { key: 'test.undeclared', cron: '0 7 * * *', status: 'active' },
+    ];
+
+    await schedulerService.startSchedules();
+
+    // One call with the whole list, so the queue can disarm everything that is not on it.
+    expect(mocks.syncRepeatables.mock.calls).toEqual([
+      ['scheduled', [{ jobName: 'test.active', cron: '0 5 * * *', data: {} }]],
+    ]);
+    expect(mocks.info.mock.calls).toEqual([[{ count: 3, kept: 1, removed: 2 }, 'scheduler armed']]);
+  });
+
+  it('go by the registry again when a task was paused or resumed while they were being armed', async () => {
+    declare('test.paused-meanwhile', '0 5 * * *');
+    declare('test.resumed-meanwhile', '0 6 * * *');
+    const rows = (paused: string, active: string) => [
+      { key: paused, cron: '', status: 'paused' },
+      { key: active, cron: '', status: 'active' },
+    ];
+    mocks.rows = rows('test.resumed-meanwhile', 'test.paused-meanwhile');
+    mocks.syncRepeatables.mockImplementationOnce(async () => {
+      mocks.rows = rows('test.paused-meanwhile', 'test.resumed-meanwhile');
+      return { kept: 1, removed: 0 };
+    });
+
+    await schedulerService.startSchedules();
+
+    // The list that was read first, then the one the registry holds; and no third.
+    expect(mocks.syncRepeatables.mock.calls).toEqual([
+      ['scheduled', [{ jobName: 'test.paused-meanwhile', cron: '0 5 * * *', data: {} }]],
+      ['scheduled', [{ jobName: 'test.resumed-meanwhile', cron: '0 6 * * *', data: {} }]],
+    ]);
+    expect(mocks.info).toHaveBeenCalledTimes(2);
+  });
+
+  it('a pause disarms the task and a resume arms it again, and the registry says so', async () => {
+    mocks.rows = [{ key: 'test.active', cron: '0 5 * * *', status: 'active' }];
+
+    // The next boot arms by the registry's status, so a pause it does not hold would be undone.
+    await schedulerService.pause('test.active');
+    expect(mocks.updateOne.mock.calls).toEqual([
+      [{ key: 'test.active' }, { $set: { status: 'paused' } }],
+    ]);
+    expect(mocks.removeRepeatable.mock.calls).toEqual([['scheduled', 'test.active', '0 5 * * *']]);
+    expect(mocks.scheduleRepeatable).not.toHaveBeenCalled();
+
+    await schedulerService.resume('test.active');
+    expect(mocks.updateOne.mock.calls.slice(1)).toEqual([
+      [{ key: 'test.active' }, { $set: { status: 'active' } }],
+    ]);
+    expect(mocks.scheduleRepeatable.mock.calls).toEqual([
+      ['scheduled', 'test.active', '0 5 * * *', {}],
+    ]);
   });
 });

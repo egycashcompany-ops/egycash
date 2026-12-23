@@ -12,6 +12,7 @@ import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
+  procurementPolicyKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
@@ -25,6 +26,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
 const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
+const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -62,7 +64,7 @@ describe('the supplier screens’ realtime rows', () => {
   });
 });
 
-// P3.5: the policy's topic moves its own page alone (P3 plan §10), which joins with P3.W3.
+// P3.5: the policy's topic moves its own page alone (P3 plan §10), P3.W3's.
 describe('the procurement policy’s realtime row', () => {
   const policy = [...administrationKeys.procurementPolicy];
 
@@ -74,6 +76,27 @@ describe('the procurement policy’s realtime row', () => {
     );
     expect(others.length).toBeGreaterThan(5);
     for (const topic of others) expect(keysForTopic(topic), topic).not.toContainEqual(policy);
+  });
+
+  it('reaches the one read both cards of the page draw (P3.W3)', () => {
+    expect(procurementPolicyKey().slice(0, 2)).toEqual(policy);
+  });
+
+  it('says what the signal says: the bands’ save and the signatories’ re-read the policy (P3.W3)', () => {
+    const hooks = [
+      ...POLICY_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>\n\s*useAdm/gu),
+    ].map((m) => m[1] as string);
+    expect(hooks).toEqual(['useUpdateProcurementPolicy', 'useSaveSignatories']);
+    for (const hook of hooks) {
+      const at = POLICY_QUERIES.indexOf(`export const ${hook} = () =>`);
+      const body = POLICY_QUERIES.slice(at, POLICY_QUERIES.indexOf(');\n', at));
+      expect(body, hook).toContain('PROCUREMENT_POLICY_SUBTREES');
+      // The bands' stale refusal re-reads by the default; the signatories' save has no version.
+      expect(body, hook).not.toContain('_REREADS');
+    }
+    expect(POLICY_QUERIES).toMatch(
+      /const PROCUREMENT_POLICY_SUBTREES = \[administrationKeys\.procurementPolicy\] as const;/u,
+    );
   });
 });
 

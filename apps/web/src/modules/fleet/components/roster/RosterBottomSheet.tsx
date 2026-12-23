@@ -7,7 +7,9 @@
 // most 88% of the screen, and the home indicator's safe area under the last row. The handle is
 // real: dragging the handle or the header down moves the sheet with the finger, and it closes past
 // 80px or on a quick flick (else it springs back). The ✕ and the scrim close it too. From 768px it
-// keeps the shape but stops at 42rem wide, centred, as a tablet sheet does.
+// keeps the shape but stops at 42rem wide, centred, as a tablet sheet does. `centred` (opt-in — the
+// ATM crew boards, whose tablet draws two columns of cards) makes it a window in the middle of the
+// screen from 640px instead.
 //
 // Nothing is drawn while it is closed — no portal, no `document` — so the screen renders on the
 // server (the specs) exactly as in a browser.
@@ -26,6 +28,7 @@ export const BottomSheet = ({
   toolbar,
   name,
   tall = false,
+  centred = false,
   children,
 }: {
   open: boolean;
@@ -39,6 +42,8 @@ export const BottomSheet = ({
   name: string;
   /** A list sheet opens at its full height, so the list does not jump as it is searched. */
   tall?: boolean;
+  /** From 640px, a window in the middle of the screen (see the head of this file). */
+  centred?: boolean;
   children: ReactNode;
 }): JSX.Element | null => {
   const t = useT();
@@ -118,9 +123,11 @@ export const BottomSheet = ({
         tabIndex={-1}
         style={pull > 0 ? { transform: `translateY(${String(pull)}px)` } : undefined}
         className={cn(
-          'absolute inset-x-0 bottom-0 mx-auto flex w-full flex-col rounded-t-2xl bg-white shadow-2xl outline-none ring-1 ring-slate-900/5 ease-out md:max-w-2xl dark:bg-slate-900 dark:ring-white/10',
+          'absolute inset-x-0 bottom-0 mx-auto flex w-full flex-col rounded-t-2xl bg-white shadow-2xl outline-none ring-1 ring-slate-900/5 ease-out dark:bg-slate-900 dark:ring-white/10',
           pull > 0 ? 'transition-none' : 'transition-transform duration-300',
           tall ? 'h-[88dvh]' : 'max-h-[88dvh]',
+          centred ? 'sm:top-0 sm:my-auto sm:max-w-[35rem] sm:rounded-2xl' : 'md:max-w-2xl',
+          centred && (tall ? 'sm:h-[min(80dvh,42rem)]' : 'sm:h-fit sm:max-h-[80dvh]'),
           shown ? 'translate-y-0' : 'translate-y-full',
         )}
       >
@@ -132,7 +139,10 @@ export const BottomSheet = ({
         >
           <span
             aria-hidden="true"
-            className="mx-auto mb-1 mt-2 block h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-600"
+            className={cn(
+              'mx-auto mb-1 mt-2 block h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-600',
+              centred && 'sm:invisible',
+            )}
           />
           <div className="flex items-start gap-3 px-4 pb-3">
             <div className="min-w-0 flex-1 pt-1.5">

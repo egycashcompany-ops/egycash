@@ -173,7 +173,6 @@ describe('§22 "as built" anchors (the code review of §22)', () => {
       [BODY, 'const useBrowserLayoutEffect ='],
       [BODY, 'useBrowserLayoutEffect(() => {'],
       [BOARD, "throw new Error('No board to save')"],
-      [BODY, "export const WORD_ACT = 'max-[819px]:h-11';"],
       [BODY, '{top && vanless !== null ? ('],
       [BODY, 'vanless !== null &&'],
       [BODY, 'data-atm-crew-notice="unidentified"'],

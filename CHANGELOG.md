@@ -11,6 +11,40 @@ its entry here in the same PR.
 
 ### Added
 
+- **The ATM crew board and its standing crew, drawn for a phone and a tablet** (the owner, 2026-12-23:
+  «عايز ديزاين أحسن من ده … ينفع للموبايل والتابلت», then, on the sample he was shown, «نفّذ التصميم»;
+  [atm-crew-board.md §23](docs/12-planning/atm-crew-board.md)). Below 1280px, `/atm/crew-board` and
+  `/atm/standing-crew` are cards in place of a table that scrolled sideways under two lists of people:
+  - A card is one row: the van and its shift, the line's whole name, the time, the type and the three
+    seats. Each part opens a list of large lines from the bottom of a phone, or in the middle of a
+    tablet, and one tap picks.
+  - A full seat offers to take its person off, or somebody else in the same place at once. A line sets
+    its sector with it. What the table marks by an icon is said in words.
+  - One search box finds a van, a person or a line. «تراجع», «متاح» and «حفظ» stay at the foot, the
+    branch and the day at the top, and the two pages are two tabs. A tablet has two cards side by side,
+    and the people beside them where there is room.
+  - ⋮ holds the rest: the swap of two rows in two taps, the evening row, the shift, the colour, the bin.
+  - From 1280px both pages are as they were, and so are the cash-transfer boards at every width.
+
+- **«تصدير Excel» on the employees page** (the owner, 2026-12-23: «إمكانية استخراج البيانات Excel»). One
+  workbook of everybody the filters match, in the screen's order: the list's columns, the origin,
+  and what the owner chose beside them — the national ID whole, the phone, the address, the gender,
+  the birth date, the marital status, the education and the military service. No pay or insurance.
+  - Its own key, `employee.export`, which only the super admin holds until a role is given it. The
+    scope is the key's: a branch's exporter gets that branch.
+  - Each export leaves one audit row: who, when and how many people, never a number.
+  - `GET /hr/employees/export` takes the list's filters and sort, no page, and refuses past 10,000
+    people instead of cutting the file short.
+
+- **On a phone, ECMS offers to install itself** («ثبّت تطبيق ECMS»). A signed-in person
+  who opens ECMS in a phone's browser tab gets a popup. On Android, [تثبيت] opens the browser's own
+  install dialog (Chrome, Edge, Samsung Internet). On iPhone and iPad, which have no install
+  button, it shows the three steps: Share → «إضافة إلى الشاشة الرئيسية» → «إضافة». Nothing is
+  asked inside the installed app, on a desktop, or on the sign-in page, the portals and the public
+  application form. «ليس الآن» hides it for thirty days on that phone; the × until the tab is opened
+  again ([notifications service](docs/02-architecture/notifications-service.md),
+  `apps/web/src/platform/app/install-offer.ts`).
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
@@ -117,6 +151,19 @@ its entry here in the same PR.
   - The exported file leaves out its required, late, shortfall, early-leave and calculated-overtime
     columns, unless payroll has closed a day in its range. A correction is filed for the day of the
     check-in typed in it.
+- **The recurring tasks are armed as BullMQ job schedulers** (2026-12-23), the first of the two
+  deploys that take BullMQ to 6, which no longer has the API they were armed with. The package stays
+  on 5 here.
+  - What runs and when does not change. The worker's next start converts each task in place: no run
+    is lost or doubled, one already due goes first, and rolling this release back is safe.
+  - The worker's log line `scheduler armed` now also counts what it kept, armed, removed and could
+    not arm. How to read it, and when the second deploy may follow:
+    [Railway deployment §4e](docs/09-guides/railway-deployment.md),
+    [ADR-009, amended](docs/03-decisions/ADR-009-bullmq-jobs.md).
+  - **For developers.** The API's integration tests have one spec that needs a real Redis,
+    `queue-schedules.spec.ts`: `redis-server` on PATH, or `QUEUE_TEST_REDIS_URL`
+    ([CONTRIBUTING §3](CONTRIBUTING.md)). CI gives it a container of its own.
+
 - **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
   linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
@@ -344,6 +391,29 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy's page, «سياسة المشتريات».**
+  This is P3.W3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web,
+  and one row of the sidebar with its tile on the department's home. The API, the key and the data are
+  P3.5's.
+  - «شرائح القيمة» lists the value bands: up to which amount, and how many valid quotations before
+    an award. Bands are added and removed up to ten, the last one always for any higher amount. A
+    missing or wrong value is marked on its own band and nothing is sent.
+  - «توقيعات مستندات المشتريات» holds the title and the name of each of the three people who sign the
+    request for quotation and the award sheet, and has its own save. A name left blank prints a line
+    to sign by hand. Requests already issued keep the titles and names they were issued with.
+  - Two people may have the page open. When the bands were saved elsewhere meanwhile, the second to
+    save is told so, keeps what they typed, and chooses between saving over the other bands and
+    showing them. A save of the signatures sends only what was changed, so nobody's name is written
+    back by someone else's save.
+  - When a save fails or its answer is lost, the page says so and reads the policy again. If the last
+    save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
+    failure stays on the page.
+  - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
+    holder at one branch sees the row, and the page says that they have no permission.
+  - Rollback (RK-30): revert the change. The bands and the names already saved stay and keep working
+    through the API. The sidebar keeps the row, which then opens the page for an address that does not
+    exist.
+
 - **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
   P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
   API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
@@ -497,7 +567,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
   P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
-  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  the API. Its page is P3.W3's, and P3.6's award is judged by it, both above.
   - One policy for the whole company says how many quotations a purchase needs before its supplier is
     chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
     last one with no limit. It starts as one band, three quotations for any amount. The first start
@@ -602,6 +672,16 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
+  one marked it paused and left it firing, because the call that takes it off its schedule named it
+  wrongly and removed nothing. A task paused before this release stops at the worker's next start;
+  resume any that should still run. The same start clears two more that went on firing: the old time
+  of a task whose time was changed in the code, and a task the code no longer has.
+
+- **HR: «المنتهية خدمتهم» on the employees page listed the people still employed** (found while
+  building the Excel export, 2026-12-23). The screen sends the text «false», which the server read
+  as true. It now lists the people who have left, and the export follows it.
 
 - **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
   accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the

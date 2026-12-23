@@ -690,7 +690,7 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(BODY).toContain('const recordedOf = (employeeId: string): boolean =>');
     expect(BODY).toContain('personById.get(employeeId)?.roleRecorded !== false');
     expect(BODY).toMatch(
-      /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
     );
     expect(BODY).toContain('marked: recordedOf,');
   });

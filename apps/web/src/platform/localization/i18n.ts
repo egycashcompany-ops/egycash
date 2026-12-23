@@ -593,6 +593,19 @@ const en: Record<string, string> = {
     'This phone holds a saved copy for another account. Signing in with another account deletes it.',
   'platform.offline.signOutOffline':
     'No connection. Everything on this phone will be deleted now, and the server session is closed at the next connection.',
+  // The offer to install ECMS on a phone with it open in a browser tab (`platform/app/install-offer.ts`).
+  'platform.install.title': 'Install the ECMS app',
+  'platform.install.body':
+    'Open it from an icon on your Home Screen, full screen without the browser bar, like any other app.',
+  'platform.install.install': 'Install',
+  'platform.install.notNow': 'Not now',
+  'platform.install.ios.share':
+    'Tap the Share button (a square with an arrow pointing up). If you do not see it, tap «⋯» first.',
+  'platform.install.ios.addToHome':
+    'Choose «Add to Home Screen». You may need to scroll down the list to find it.',
+  'platform.install.ios.add': 'Tap «Add». ECMS appears on your Home Screen: open it from there.',
+  'platform.install.ios.safariOnly':
+    'These are Safari’s steps. If the link opened inside another app, open it in Safari first.',
   // Slice S3a.4: the offer, turning offline use on and off, and the phones that hold a copy.
   'platform.offline.offer.title': 'Use the app without internet',
   'platform.offline.offer.body':
@@ -4088,6 +4101,11 @@ const en: Record<string, string> = {
   'employees.view.exited': 'Exited',
   'employees.view.all': 'All',
   'employees.view.toSettle': 'Awaiting settlement',
+  'employees.export.action': 'Export Excel',
+  'employees.export.hint':
+    'Download everyone the filters match as an Excel workbook, with full national IDs',
+  'employees.export.serial': '#',
+  'employees.export.address': 'Address',
   'employees.roster.action': 'Import roster',
   'employees.photoBatch.action': 'Upload photos',
   'employees.photoBatch.title': 'Upload employee photos in bulk',
@@ -18836,6 +18854,31 @@ const en: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'In the workshop today',
   'atm.standingCrew.sheet': 'Standing crew',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── The ATM crew screens on a phone and a tablet (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'Day plan',
+  'atm.crew.touch.tab.standing': 'Standing crew',
+  'atm.crew.touch.prevDay': 'Previous day',
+  'atm.crew.touch.nextDay': 'Next day',
+  'atm.crew.touch.search': 'Search by vehicle, name or line',
+  'atm.crew.touch.searchHint': 'Vehicle, name or line',
+  'atm.crew.touch.noMatch': 'No vehicle matches the search',
+  'atm.crew.touch.missing': 'Missing: {{count}}',
+  'atm.crew.touch.missing.line': 'No line yet',
+  'atm.crew.touch.more': 'More — {{van}}',
+  'atm.crew.touch.line': 'Sector and line',
+  'atm.crew.touch.chooseLine': 'Choose the sector and line',
+  'atm.crew.touch.sectorOnly': 'Sector only',
+  'atm.crew.touch.clearLine': 'Remove the sector and line',
+  'atm.crew.touch.exactTime': 'Another time',
+  'atm.crew.touch.available': 'Available',
+  'atm.crew.touch.takeOff': 'Remove {{name}}',
+  'atm.crew.touch.seated': 'On other vehicles — choosing one moves them here',
+  'atm.crew.touch.placeHere': 'Put {{name}} here',
+  'atm.crew.touch.placing': 'Choose a place for {{name}}',
+  'atm.crew.touch.addEvening': 'Add an evening shift',
+  'atm.crew.touch.swapWith': 'Swap {{van}} with',
+  'atm.crew.touch.swapParts': 'Choose what to swap',
+  'atm.crew.touch.swapNone': 'No other vehicle in this shift',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'Sectors and lines',
@@ -19774,6 +19817,55 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'administration.rfqs.paper.failed': 'The paper was not printed',
+  // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
+  // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
+  'administration.nav.procurementPolicy': 'Procurement policy',
+  'administration.home.cards.procurementPolicy':
+    'How many quotations each value band needs, and who signs the purchasing papers.',
+  'administration.procurementPolicy.bands.title': 'Value bands',
+  'administration.procurementPolicy.bands.hint':
+    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason.',
+  'administration.procurementPolicy.bands.band': 'Band {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'Up to (EGP)',
+  'administration.procurementPolicy.bands.upToHint': 'This amount included.',
+  'administration.procurementPolicy.bands.anyHigher': 'Any higher amount',
+  'administration.procurementPolicy.bands.anyAmount': 'Any amount',
+  'administration.procurementPolicy.bands.minimum': 'Minimum quotations',
+  'administration.procurementPolicy.bands.bandUpTo': 'Band {{n}} — up to',
+  'administration.procurementPolicy.bands.bandMinimum': 'Band {{n}} — minimum quotations',
+  'administration.procurementPolicy.bands.add': 'Add band',
+  'administration.procurementPolicy.bands.remove': 'Remove band {{n}}',
+  'administration.procurementPolicy.bands.full': 'The policy takes at most 10 bands.',
+  'administration.procurementPolicy.bands.saved': 'Value bands saved',
+  'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
+  'administration.procurementPolicy.bands.stale':
+    'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: save again to put them in place of the saved ones, or show the saved ones instead.',
+  'administration.procurementPolicy.bands.staleShown':
+    'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'The saved value bands changed after they were opened here, and they could not be read again — the form still shows yours, and saving now would be refused again. Retry to read them again, or reload the page.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'A whole number from {{min}} to {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': 'At most {{amount}}.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'Must be more than the band before it ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'Purchasing paper signatures',
+  'administration.procurementPolicy.signatories.hint':
+    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'Procurement officer',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'Procurement manager',
+  'administration.procurementPolicy.signatories.roles.affairsManager':
+    'Administrative Affairs manager',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.affairsManager': 'Signs award sheets',
+  'administration.procurementPolicy.signatories.fields.title': 'Title',
+  'administration.procurementPolicy.signatories.fields.name': 'Name',
+  'administration.procurementPolicy.signatories.titleOf': "{{role}}'s title",
+  'administration.procurementPolicy.signatories.saved': 'Signatures saved',
 
   // ── Compliance and Risks — «الملفات» (docs/12-planning/compliance-files-design.md) ──────────
   'compliance.module.title': 'Compliance and Risks',
@@ -20816,6 +20908,18 @@ const ar: Record<string, string> = {
     'على هذا الهاتف نسخة محفوظة لحساب آخر. الدخول بحساب آخر يحذفها.',
   'platform.offline.signOutOffline':
     'لا يوجد اتصال. سيُحذف كل ما على هذا الهاتف الآن، ويُغلق الدخول على الخادم عند أول اتصال.',
+  'platform.install.title': 'ثبّت تطبيق ECMS',
+  'platform.install.body':
+    'افتحه من أيقونة على الشاشة الرئيسية، بملء الشاشة ودون شريط المتصفح، مثل أي تطبيق آخر.',
+  'platform.install.install': 'تثبيت',
+  'platform.install.notNow': 'ليس الآن',
+  'platform.install.ios.share':
+    'اضغط زر المشاركة (مربع يخرج منه سهم لأعلى). إن لم تجده، اضغط «⋯» أولًا.',
+  'platform.install.ios.addToHome':
+    'اختر «إضافة إلى الشاشة الرئيسية». قد تحتاج إلى التمرير لأسفل في القائمة.',
+  'platform.install.ios.add': 'اضغط «إضافة». سيظهر ECMS على الشاشة الرئيسية؛ افتحه من هناك.',
+  'platform.install.ios.safariOnly':
+    'هذه خطوات Safari. إن فُتح الرابط داخل تطبيق آخر، افتحه في Safari أولًا.',
   'platform.offline.offer.title': 'استخدم التطبيق دون إنترنت',
   'platform.offline.offer.body':
     'يمكنك فتح التطبيق على هذا الهاتف ورؤية آخر بياناتك المحفوظة عند انقطاع الإنترنت، لمدة تصل إلى 72 ساعة من آخر دخول لك وأنت متصل. تسجيل الحضور والموافقات وكل ما يتعلق بالمال يحتاج دائمًا إلى اتصال.',
@@ -24253,6 +24357,11 @@ const ar: Record<string, string> = {
   'employees.view.exited': 'منتهو الخدمة',
   'employees.view.all': 'الكل',
   'employees.view.toSettle': 'بانتظار التسوية',
+  'employees.export.action': 'تصدير Excel',
+  'employees.export.hint':
+    'تنزيل جميع الموظفين المطابقين لعوامل التصفية في ملف Excel، ومعهم الرقم القومي كاملًا',
+  'employees.export.serial': 'م',
+  'employees.export.address': 'العنوان',
   'employees.roster.action': 'استيراد ملف',
   'employees.photoBatch.action': 'رفع صور الموظفين',
   'employees.photoBatch.title': 'رفع صور الموظفين دفعة واحدة',
@@ -38584,6 +38693,31 @@ const ar: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
   'atm.standingCrew.sheet': 'الطاقم الثابت',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── شاشتا تشغيلة الصراف الآلي على الهاتف والجهاز اللوحي (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'التشغيلة',
+  'atm.crew.touch.tab.standing': 'الطاقم الثابت',
+  'atm.crew.touch.prevDay': 'اليوم السابق',
+  'atm.crew.touch.nextDay': 'اليوم التالي',
+  'atm.crew.touch.search': 'بحث بالسيارة أو الاسم أو الخط',
+  'atm.crew.touch.searchHint': 'السيارة أو الاسم أو الخط',
+  'atm.crew.touch.noMatch': 'لا توجد سيارة تطابق البحث',
+  'atm.crew.touch.missing': 'نواقص: {{count}}',
+  'atm.crew.touch.missing.line': 'لم يُحدَّد الخط بعد',
+  'atm.crew.touch.more': 'المزيد — {{van}}',
+  'atm.crew.touch.line': 'القطاع والخط',
+  'atm.crew.touch.chooseLine': 'اختيار القطاع والخط',
+  'atm.crew.touch.sectorOnly': 'القطاع فقط',
+  'atm.crew.touch.clearLine': 'إزالة القطاع والخط',
+  'atm.crew.touch.exactTime': 'توقيت آخر',
+  'atm.crew.touch.available': 'المتاحون',
+  'atm.crew.touch.takeOff': 'إزالة {{name}}',
+  'atm.crew.touch.seated': 'على سيارات أخرى — الاختيار ينقل إلى هنا',
+  'atm.crew.touch.placeHere': 'ضع {{name}} هنا',
+  'atm.crew.touch.placing': 'اختر مكان {{name}}',
+  'atm.crew.touch.addEvening': 'إضافة وردية مسائية',
+  'atm.crew.touch.swapWith': 'تبديل {{van}} مع',
+  'atm.crew.touch.swapParts': 'اختيار ما يُبدَّل',
+  'atm.crew.touch.swapNone': 'لا توجد سيارة أخرى في هذه الوردية',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'القطاعات والخطوط',
@@ -39479,6 +39613,54 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
+  // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
+  'administration.nav.procurementPolicy': 'سياسة المشتريات',
+  'administration.home.cards.procurementPolicy':
+    'عدد عروض الأسعار المطلوب لكل شريحة قيمة، ومن يوقّع مستندات المشتريات.',
+  'administration.procurementPolicy.bands.title': 'شرائح القيمة',
+  'administration.procurementPolicy.bands.hint':
+    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا.',
+  'administration.procurementPolicy.bands.band': 'الشريحة {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'حتى مبلغ (ج.م.)',
+  'administration.procurementPolicy.bands.upToHint': 'شاملًا هذا المبلغ.',
+  'administration.procurementPolicy.bands.anyHigher': 'أي مبلغ أعلى',
+  'administration.procurementPolicy.bands.anyAmount': 'أي مبلغ',
+  'administration.procurementPolicy.bands.minimum': 'الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.bandUpTo': 'الشريحة {{n}} — حتى مبلغ',
+  'administration.procurementPolicy.bands.bandMinimum': 'الشريحة {{n}} — الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.add': 'إضافة شريحة',
+  'administration.procurementPolicy.bands.remove': 'حذف الشريحة {{n}}',
+  'administration.procurementPolicy.bands.full': 'تتسع السياسة لعشر شرائح على الأكثر.',
+  'administration.procurementPolicy.bands.saved': 'حُفظت شرائح القيمة',
+  'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
+  'administration.procurementPolicy.bands.stale':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
+  'administration.procurementPolicy.bands.staleShown':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'تغيّرت شرائح القيمة المحفوظة بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرض شرائحك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'عدد صحيح من {{min}} إلى {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': '{{amount}} على الأكثر.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'يجب أن يزيد على مبلغ الشريحة السابقة ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'توقيعات مستندات المشتريات',
+  'administration.procurementPolicy.signatories.hint':
+    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'مسؤول المشتريات',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'مدير المشتريات',
+  'administration.procurementPolicy.signatories.roles.affairsManager': 'مدير الشئون الإدارية',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.affairsManager':
+    'يوقّع محاضر ترسية عروض الأسعار',
+  'administration.procurementPolicy.signatories.fields.title': 'الصفة',
+  'administration.procurementPolicy.signatories.fields.name': 'الاسم',
+  'administration.procurementPolicy.signatories.titleOf': 'صفة {{role}}',
+  'administration.procurementPolicy.signatories.saved': 'حُفظت التوقيعات',
 
   // ── الالتزام والمخاطر — «الملفات» ────────────────────────────────────────────────────────
   'compliance.module.title': 'الالتزام والمخاطر',

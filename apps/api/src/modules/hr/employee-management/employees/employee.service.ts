@@ -22,6 +22,7 @@ import {
   type DirectRegisterEmployee,
   type RegisterExternalEmployee,
   type EmployeeTimelineItemDto,
+  type ExportEmployeesQuery,
   type ListEmployeesQuery,
   type Paginated,
   type ChangeEmployeeCode,
@@ -1388,7 +1389,16 @@ class EmployeeService {
     });
   }
 
-  private toFilter(query: ListEmployeesQuery): EmployeeListFilter {
+  /** Every match of the list's filters, unpaged and in code order — the Excel export's read. */
+  async listAllForExport(
+    query: ExportEmployeesQuery,
+    cap: number,
+    scope: ScopeSelector,
+  ): Promise<EmployeeDoc[]> {
+    return employeeRepository.listAllForSheet(this.toFilter(query), cap, scope);
+  }
+
+  private toFilter(query: ExportEmployeesQuery): EmployeeListFilter {
     return {
       status: query.status,
       employed: query.employed,

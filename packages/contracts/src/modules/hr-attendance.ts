@@ -1054,6 +1054,18 @@ export interface AttendanceScanLogEntry {
   deviceId: string | null;
   deviceName: string | null;
   branchName: LocalizedString | null;
+  /** Where a phone punch was made (D13); null for every other source. */
+  place: AttendancePunchPlace | null;
+}
+
+/** The position a phone sent with its punch, and the attendance area the punch was accepted in. */
+export interface AttendancePunchPlace {
+  areaId: string | null;
+  /** The area's name, a removed area's included. */
+  areaName: string | null;
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
 }
 
 /**

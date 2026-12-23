@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
+  الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
+  from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its
+  accuracy and a Google Maps link. It is in the daily board's pop-up, the employee's attendance page,
+  the attendance tab of their file and «حضوري», for past phone punches as for new ones; a punch that
+  an approved correction replaced leaves the scan log, and its place with it. Whoever may read the
+  person's attendance sees it; the areas around the point are drawn for holders of
+  `attendanceArea.view`. Stepping to another employee no longer shows the previous one's days while
+  the new ones load.
 - **«الإدارة العليا», six pages for the general manager and the secretariat** (owner, 2026-12-23): the whole
   company by branch and by department ([design](docs/12-planning/executive-module-design.md)).
   - «نظرة عامة» opens on six figures, every branch against the same figures with only the problems

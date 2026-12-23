@@ -1,7 +1,7 @@
-// Where one refused phone punch was: the point, its accuracy circle, and the areas around it.
+// Where one phone punch was — a refused attempt, or an accepted punch: the point, its accuracy circle, and the areas around it.
 //
 // LAZY ON PURPOSE. This module pulls in Leaflet and its stylesheet, and Leaflet reads `window` the
-// moment it loads — `AttemptDetailDialog` mounts it through `React.lazy` inside a `Suspense`, and
+// moment it loads — `PhonePosition` mounts it through `React.lazy` inside a `Suspense`, and
 // only once it is running in a browser, so the bytes arrive when a reviewer opens an attempt and
 // never before (the `BranchMapPicker` precedent).
 //
@@ -26,13 +26,14 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { type AttendanceAreaDto } from '@ecms/contracts';
-import { useT } from '../../../../../platform/localization/useT';
 import { OSM_ATTRIBUTION, OSM_TILE_URL } from '../../../../../shared/lib/osm-tiles';
 
 export interface AttemptPointMapProps {
+  /** What the map is of, for a screen reader. */
+  label: string;
   point: { lat: number; lng: number; accuracyMeters: number };
   areas: readonly AttendanceAreaDto[];
-  /** The area the attempt was measured against — drawn heavier, and kept in the frame. */
+  /** The area the punch was accepted in, or the attempt measured against — drawn heavier, and kept in the frame. */
   nearestAreaId: string | null;
 }
 
@@ -82,8 +83,12 @@ const areaBox = (area: AttendanceAreaDto): L.LatLngBounds | null => {
     : L.latLngBounds(area.points.map((p): L.LatLngTuple => [p.lat, p.lng]));
 };
 
-const AttemptPointMap = ({ point, areas, nearestAreaId }: AttemptPointMapProps): JSX.Element => {
-  const t = useT();
+const AttemptPointMap = ({
+  label,
+  point,
+  areas,
+  nearestAreaId,
+}: AttemptPointMapProps): JSX.Element => {
   const host = useRef<HTMLDivElement | null>(null);
   const map = useRef<L.Map | null>(null);
   const drawn = useRef<L.LayerGroup | null>(null);
@@ -188,7 +193,7 @@ const AttemptPointMap = ({ point, areas, nearestAreaId }: AttemptPointMapProps):
       ref={host}
       dir="ltr"
       role="region"
-      aria-label={t('attendance.attempts.map.label')}
+      aria-label={label}
       className="isolate h-72 w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
     />
   );

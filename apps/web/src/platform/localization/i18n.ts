@@ -12166,6 +12166,8 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.batchManualEntryCardViewed': 'Opened the ID card of a person on a security check list',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'Approval decided',
+  // A print of record of an Administrative Affairs paper (OD-59 A).
+  'systemAdmin.users.audit.administrationPrint': 'Printed a paper of record',
   'systemAdmin.users.audit.unlock': 'Unlocked',
   'systemAdmin.users.audit.employeeLinked': 'Employee linked',
   'systemAdmin.users.audit.employeeUnlinked': 'Employee unlinked',
@@ -32779,6 +32781,8 @@ const ar: Record<string, string> = {
   'systemAdmin.users.audit.batchManualEntryCardViewed': 'فتح صورة بطاقة شخص في كشف فحص أمني',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'البت في اعتماد',
+  // A print of record of an Administrative Affairs paper (OD-59 A).
+  'systemAdmin.users.audit.administrationPrint': 'طباعة مستند رسمي',
   'systemAdmin.users.audit.unlock': 'إلغاء القفل',
   'systemAdmin.users.audit.employeeLinked': 'ربط موظف',
   'systemAdmin.users.audit.employeeUnlinked': 'فك ربط موظف',

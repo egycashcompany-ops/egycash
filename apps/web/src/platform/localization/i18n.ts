@@ -27,7 +27,7 @@ const en: Record<string, string> = {
   'platform.auth.login.title': 'Sign in to ECMS',
   'platform.auth.login.email': 'Email',
   'platform.auth.login.identifier': 'Email / username / employee code',
-  'platform.auth.login.identifierHint': 'e.g. 01-00001 or you@company.com',
+  'platform.auth.login.identifierHint': 'e.g. 0101234 or you@company.com',
   'platform.auth.gate.title': 'Set a new password',
   'platform.auth.gate.subtitle':
     'Your account uses a temporary password. Choose your own password to continue.',
@@ -380,7 +380,7 @@ const en: Record<string, string> = {
   // an unknown identifier and a wrong password are named separately by the owner's decision, and
   // the last-resort message carries the reference number. See `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'No account is registered under these details. Please check the email address, username or employee code, then try again.',
+    'No account is registered under these details. Please check the email address, username or employee code, then try again. If you have not activated your account yet, choose «Activate your account» below.',
   'platform.auth.login.wrongPassword':
     'The password is incorrect. Please re-enter it, and note that repeated failed attempts will lock the account temporarily.',
   'platform.auth.login.locked':
@@ -419,17 +419,31 @@ const en: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'Sign-in could not be completed due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.login.notActivated':
-    'This account is not activated yet. Open the setup link you received, or ask HR to resend it.',
+    'This account is not activated yet. Choose «Activate your account» below to set your password, or open the setup link if you received one.',
   'platform.auth.selfActivation.title': 'Activate your account',
   'platform.auth.selfActivation.intro':
     'For an employee who has not signed in before. Enter your employee code, the mobile number registered with the company and your national ID, and you will be asked to choose your password.',
   'platform.auth.selfActivation.employeeCode': 'Employee code',
+  'platform.auth.selfActivation.employeeCodeHint': 'Digits only, for example 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'A mobile number has 11 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'A national ID has 14 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'Your account could not be activated due to an unexpected error. Please try again, and contact technical support if the problem persists.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'Your account could not be activated due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.selfActivation.phone': 'Mobile number',
   'platform.auth.selfActivation.nationalId': 'National ID',
+  'platform.auth.selfActivation.nationalIdHint': 'The 14 digits on your national ID card',
   'platform.auth.selfActivation.submit': 'Continue',
   'platform.auth.selfActivation.backToLogin': 'Back to sign in',
   'platform.auth.selfActivation.refused':
-    'These details do not match an employee who can be activated. Check them, and if you already have an account use «Forgot password».',
+    'These details do not match an employee who can be activated. Check the employee code and the national ID, and contact Human Resources if they are correct.',
+  'platform.auth.selfActivation.alreadyActive':
+    'Your account is already activated. Sign in with your employee code and password. If you have forgotten the password, contact Human Resources to reset it.',
+  'platform.auth.selfActivation.tooMany':
+    'Too many attempts have been made. Please wait 15 minutes, then try again.',
   'platform.auth.selfActivation.phoneMismatch':
     'The mobile number registered for you with the company is different. Enter the registered number, or contact Human Resources to change it.',
   'platform.auth.activate.title': 'Activate your account',
@@ -20933,7 +20947,7 @@ const ar: Record<string, string> = {
   'platform.auth.login.title': 'تسجيل الدخول إلى ECMS',
   'platform.auth.login.email': 'البريد الإلكتروني',
   'platform.auth.login.identifier': 'البريد الإلكتروني / اسم المستخدم / الكود الوظيفي',
-  'platform.auth.login.identifierHint': 'مثال: 01-00001 أو you@company.com',
+  'platform.auth.login.identifierHint': '\u2067مثال: 0101234 أو you@company.com\u2069',
   'platform.auth.gate.title': 'تعيين كلمة مرور جديدة',
   'platform.auth.gate.subtitle': 'يستخدم حسابك كلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة.',
   'platform.auth.gate.current': 'كلمة المرور الحالية',
@@ -21275,7 +21289,7 @@ const ar: Record<string, string> = {
   // المرور غير الصحيحة رسالتان منفصلتان بقرار المالك، ورسالة الملاذ الأخير تحمل الرقم المرجعي.
   // الشرح في `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى.',
+    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى. وإذا لم تكن قد فعّلت حسابك من قبل، فاختر «تفعيل الحساب» أسفل الصفحة.',
   'platform.auth.login.wrongPassword':
     'كلمة المرور غير صحيحة. يُرجى إعادة إدخالها، مع العلم بأن تكرار المحاولات الخاطئة يؤدي إلى قفل الحساب مؤقتًا.',
   'platform.auth.login.locked':
@@ -21314,17 +21328,31 @@ const ar: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'تعذّر إتمام تسجيل الدخول بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وإبلاغ الدعم الفني بالرقم المرجعي {{requestId}} إذا استمرت المشكلة.',
   'platform.auth.login.notActivated':
-    'هذا الحساب غير مُفعّل بعد. افتح رابط التفعيل الذي وصلك، أو اطلب من الموارد البشرية إعادة إرساله.',
+    'هذا الحساب غير مُفعّل بعد. اختر «تفعيل الحساب» أسفل الصفحة لتعيين كلمة المرور، أو افتح رابط التفعيل إذا كان قد وصلك.',
   'platform.auth.selfActivation.title': 'تفعيل الحساب',
   'platform.auth.selfActivation.intro':
     'للموظف الذي لم يسجل الدخول من قبل. أدخل كود الموظف ورقم الموبايل المسجل لدى الشركة والرقم القومي، ثم اختر كلمة المرور الخاصة بك.',
   'platform.auth.selfActivation.employeeCode': 'كود الموظف',
+  'platform.auth.selfActivation.employeeCodeHint': 'أرقام فقط، مثال: 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'رقم الموبايل مكوَّن من 11 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'الرقم القومي مكوَّن من 14 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، والتواصل مع الدعم الفني إذا استمرت المشكلة.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وذكر الرقم المرجعي {{requestId}} للدعم الفني إذا استمرت المشكلة.',
   'platform.auth.selfActivation.phone': 'رقم الموبايل',
   'platform.auth.selfActivation.nationalId': 'الرقم القومي',
+  'platform.auth.selfActivation.nationalIdHint': 'الأرقام الأربعة عشر المدونة في بطاقة الرقم القومي',
   'platform.auth.selfActivation.submit': 'متابعة',
   'platform.auth.selfActivation.backToLogin': 'العودة إلى تسجيل الدخول',
   'platform.auth.selfActivation.refused':
-    'هذه البيانات لا تطابق موظفًا يمكن تفعيل حسابه. يرجى مراجعتها، وإذا كان لديك حساب بالفعل فاستخدم «نسيت كلمة المرور».',
+    'هذه البيانات لا تطابق موظفًا يمكن تفعيل حسابه. يرجى مراجعة كود الموظف والرقم القومي، وإذا كانا صحيحين فيرجى التواصل مع الموارد البشرية.',
+  'platform.auth.selfActivation.alreadyActive':
+    'حسابك مفعّل بالفعل. يرجى تسجيل الدخول بكود الموظف وكلمة المرور، وإذا نسيت كلمة المرور فيرجى التواصل مع الموارد البشرية لإعادة تعيينها.',
+  'platform.auth.selfActivation.tooMany':
+    'تم تجاوز عدد المحاولات المسموح به. يرجى الانتظار 15 دقيقة ثم المحاولة مرة أخرى.',
   'platform.auth.selfActivation.phoneMismatch':
     'رقم الموبايل المسجل لك لدى الشركة مختلف. يرجى إدخال الرقم المسجل، أو التوجه إلى الموارد البشرية لتغيير الرقم.',
   'platform.auth.activate.title': 'تفعيل حسابك',

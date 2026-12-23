@@ -18,6 +18,7 @@ export {
   registerSelfActivationResolver,
   type SelfActivationQuery,
   type SelfActivationOutcome,
+  type SelfActivationRefusal,
 } from './self-activation-identities';
 export { registerExternalSubjectLabel } from './identity-seams';
 export { userSnapshotKey } from './user-snapshot-cache';

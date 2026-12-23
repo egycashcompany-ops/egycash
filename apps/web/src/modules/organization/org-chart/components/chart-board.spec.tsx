@@ -60,21 +60,21 @@ const jobs: OrgChartJobDto[] = [
     code: 'J1',
     name: { ar: 'أمين خزينة', en: 'Cashier' },
     version: 1,
-    places: [{ departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
   },
   {
     id: 'j2',
     code: 'J2',
     name: { ar: 'مدير العمليات', en: 'Ops manager' },
     version: 1,
-    places: [{ departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
   },
   {
     id: 'j3',
     code: 'J3',
     name: { ar: 'سائق', en: 'Driver' },
     version: 1,
-    places: [{ departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
   },
 ];
 
@@ -184,7 +184,7 @@ describe('reordering a column', () => {
     sections: [],
   };
   const at = (position: number | null) => [
-    { departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
+    { id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
   ];
   const three: OrgChartJobDto[] = [
     { id: 'm1', code: 'M1', name: { ar: 'اخصائى اول تسويق', en: 'Senior' }, version: 1, places: at(1) },
@@ -243,7 +243,7 @@ describe('reordering a column', () => {
       code: id,
       name: { ar: name, en: name },
       version: 1,
-      places: [{ departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
+      places: [{ id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
     });
     const html = render(
       <ChartBoard

@@ -43,22 +43,20 @@ export const refreshAfterJobWrite = (qc: QueryClient, job?: JobTitleDto): void =
                     ...entry,
                     version: job.version,
                     places: job.places.map((place) => {
-                      const departmentCatalogId = place.department.departmentCatalogId;
                       const sectionCatalogId = place.section?.sectionCatalogId ?? null;
-                      // A place the job kept keeps its position (§5.7): the job's DTO does not
-                      // carry it, and dropping it here would shuffle the column until the refetch.
-                      const kept = entry.places.find(
-                        (old) =>
-                          old.departmentCatalogId.toLowerCase() ===
-                            departmentCatalogId.toLowerCase() &&
-                          (old.sectionCatalogId?.toLowerCase() ?? null) ===
-                            (sectionCatalogId?.toLowerCase() ?? null),
-                      );
+                      // The box is the same one (P-ORG-4 §4.1) even when it moved to another section:
+                      // the job's DTO carries neither its line nor its position, and dropping them
+                      // here would blank «يتبع» and shuffle the column until the refetch. A box that
+                      // moved goes to the end of its new column (§5.7).
+                      const kept = entry.places.find((old) => old.id === place.id);
                       return {
-                        departmentCatalogId,
+                        id: place.id,
+                        departmentCatalogId: place.department.departmentCatalogId,
                         sectionCatalogId,
                         shown: place.shown,
-                        position: kept?.position ?? null,
+                        position:
+                          kept?.sectionCatalogId === sectionCatalogId ? kept.position : null,
+                        reporting: kept?.reporting ?? null,
                       };
                     }),
                   },

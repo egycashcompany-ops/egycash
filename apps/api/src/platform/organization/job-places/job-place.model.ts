@@ -8,8 +8,22 @@
 // DESCRIPTIVE. Nothing checks a person's registration against these rows, and nothing here counts,
 // reserves or limits anything: no headcount, seat or vacancy (ADR-030). A job made inactive keeps its
 // places; they are hidden while their department or section is stopped, never deleted for it.
+//
+// ONE THING IS READ ELSEWHERE: `reporting`, the place this one answers to (P-ORG-4, ADR-047). HR works
+// out from it who manages whom (`modules/hr/reporting-lines`). It is why a place moved inside its
+// department keeps its row, and why one that others answer to is not removed.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
+
+/** Which place this one answers to, and where a branch differs. */
+export interface JobPlaceReportingSub {
+  toPlaceId: Types.ObjectId | null;
+  /** «أعلى الهيكل»: answers to nobody, on purpose. */
+  isTop: boolean;
+  exceptions: { branchId: Types.ObjectId; toPlaceId: Types.ObjectId }[];
+  /** 1 on the first save; a save names the one it was made on. */
+  version: number;
+}
 
 export interface JobPlaceDoc extends BaseDocFields {
   jobTitleId: Types.ObjectId;
@@ -23,7 +37,30 @@ export interface JobPlaceDoc extends BaseDocFields {
    * it: a place it keeps keeps its position.
    */
   position?: number | null;
+  /** Written only by `orgChartReporting.set`; absent or null until somebody sets it. */
+  reporting?: JobPlaceReportingSub | null;
 }
+
+const reportingSchema = new Schema<JobPlaceReportingSub>(
+  {
+    toPlaceId: { type: Schema.Types.ObjectId, default: null },
+    isTop: { type: Boolean, required: true, default: false },
+    exceptions: {
+      type: [
+        new Schema(
+          {
+            branchId: { type: Schema.Types.ObjectId, required: true },
+            toPlaceId: { type: Schema.Types.ObjectId, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    version: { type: Number, required: true },
+  },
+  { _id: false },
+);
 
 const jobPlaceSchema = new Schema<JobPlaceDoc>(
   {
@@ -31,6 +68,7 @@ const jobPlaceSchema = new Schema<JobPlaceDoc>(
     departmentCatalogId: { type: Schema.Types.ObjectId, required: true },
     sectionCatalogId: { type: Schema.Types.ObjectId, default: null },
     position: { type: Number, default: null },
+    reporting: { type: reportingSchema, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -47,5 +85,11 @@ jobPlaceSchema.index(
 );
 jobPlaceSchema.index({ departmentCatalogId: 1 }, { name: 'ix_departmentCatalogId' });
 jobPlaceSchema.index({ sectionCatalogId: 1 }, { name: 'ix_sectionCatalogId' });
+// «Does another place answer to this one?» — asked before a place is removed.
+jobPlaceSchema.index({ 'reporting.toPlaceId': 1 }, { name: 'ix_reporting_to', sparse: true });
+jobPlaceSchema.index(
+  { 'reporting.exceptions.toPlaceId': 1 },
+  { name: 'ix_reporting_exception_to', sparse: true },
+);
 
 export const JobPlaceModel = model<JobPlaceDoc>('JobPlace', jobPlaceSchema, 'job_title_places');

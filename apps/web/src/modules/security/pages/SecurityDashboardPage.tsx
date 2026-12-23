@@ -121,152 +121,159 @@ export const SecurityDashboardPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader title={t('security.dashboard.title')} />
 
-      {reports.error !== null && reports.error !== undefined ? (
-        <ErrorState error={reports.error} />
-      ) : null}
+      {/* The gap the module home pages keep between their titled sections. */}
+      <div className="space-y-8">
+        {reports.error !== null && reports.error !== undefined ? (
+          <ErrorState error={reports.error} />
+        ) : null}
 
-      {/* ── What needs doing today ─────────────────────────────────────────── */}
-      <section className="space-y-3" aria-busy={reports.isFetching}>
-        <SectionHeading>{t('security.dashboard.needsAttention')}</SectionHeading>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-attention="">
-          <StatCard
-            label={t('security.dashboard.expiringWeaponLicences')}
-            icon={CalendarIcon}
-            tone={(data?.expiringWeaponLicences ?? 0) > 0 ? 'warning' : 'neutral'}
-            {...kpi(data?.expiringWeaponLicences, t('security.dashboard.warnWindow'))}
-            to={link('/security/weapon-licenses', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.expiringPractisingLicences')}
-            icon={CalendarIcon}
-            tone={(data?.expiringPractisingLicences ?? 0) > 0 ? 'warning' : 'neutral'}
-            {...kpi(data?.expiringPractisingLicences, t('security.dashboard.warnWindow'))}
-            to={link('/security/professional-licences', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.visitorsInside')}
-            icon={BuildingIcon}
-            tone="brand"
-            {...kpi(data?.visitorsInside, t('security.dashboard.rightNow'))}
-            to={link('/security/visitors', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.unsettledIncidents')}
-            icon={AlertIcon}
-            tone={(data?.unsettledIncidents ?? 0) > 0 ? 'danger' : 'neutral'}
-            {...kpi(data?.unsettledIncidents, t('security.dashboard.rightNow'))}
-            to={link('/security/incidents', false)}
-          />
-        </div>
-      </section>
-
-      {/* ── The four that take no date ──────────────────────────────────────── */}
-      <section className="space-y-3">
-        <SectionHeading>{t('security.dashboard.standing')}</SectionHeading>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-standing="">
-          <StatCard
-            label={t('security.dashboard.companyWeaponLicences')}
-            icon={ShieldIcon}
-            {...kpi(data?.companyWeaponLicences)}
-            to={link('/security/weapon-licenses', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.personalWeaponLicences')}
-            icon={IdCardIcon}
-            {...kpi(data?.personalWeaponLicences)}
-            to={link('/security/weapon-licenses', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.temporaryPractisingLicences')}
-            icon={ClipboardIcon}
-            {...kpi(data?.temporaryPractisingLicences)}
-            to={link('/security/professional-licences', false)}
-          />
-          <StatCard
-            label={t('security.dashboard.securedPractisingLicences')}
-            icon={BadgeIcon}
-            {...kpi(data?.securedPractisingLicences)}
-            to={link('/security/professional-licences', false)}
-          />
-        </div>
-      </section>
-
-      {/* ── The three that need a period, and the period itself ─────────────── */}
-      <section className="space-y-3">
-        <SectionHeading>{t('security.dashboard.overPeriod')}</SectionHeading>
-        <FilterBar
-          onClear={() => patch({ from: '', to: '', branch: '' })}
-          hasActiveFilters={from !== '' || to !== '' || branchId !== ''}
-        >
-          <Field label={t('security.dashboard.from')}>
-            <Input
-              type="date"
-              value={from}
-              onChange={(event) => patch({ from: event.target.value })}
+        {/* ── What needs doing today ─────────────────────────────────────────── */}
+        <section className="space-y-3" aria-busy={reports.isFetching}>
+          <SectionHeading>{t('security.dashboard.needsAttention')}</SectionHeading>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-attention="">
+            <StatCard
+              label={t('security.dashboard.expiringWeaponLicences')}
+              icon={CalendarIcon}
+              tone={(data?.expiringWeaponLicences ?? 0) > 0 ? 'warning' : 'neutral'}
+              {...kpi(data?.expiringWeaponLicences, t('security.dashboard.warnWindow'))}
+              to={link('/security/weapon-licenses', false)}
             />
-          </Field>
-          <Field label={t('security.dashboard.to')}>
-            <Input type="date" value={to} onChange={(event) => patch({ to: event.target.value })} />
-          </Field>
-          <Select
-            value={branchId}
-            onChange={(event) => patch({ branch: event.target.value })}
-            aria-label={t('security.dashboard.branch')}
-          >
-            <option value="">{t('security.dashboard.allBranches')}</option>
-            {(branches.data ?? []).map((option) => (
-              <option key={option.id} value={option.id}>
-                {localized(option.name, locale)}
-              </option>
-            ))}
-          </Select>
-        </FilterBar>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" data-period="">
-          <StatCard
-            label={t('security.dashboard.incidents')}
-            icon={AlertIcon}
-            {...kpi(data?.incidents)}
-            to={link('/security/incidents', true)}
-          />
-          <StatCard
-            label={t('security.dashboard.visitors')}
-            icon={UsersIcon}
-            {...kpi(data?.visitors)}
-            to={link('/security/visitors', true)}
-          />
-          <StatCard
-            label={t('security.dashboard.equipmentArrivals')}
-            icon={InboxIcon}
-            tone="success"
-            {...kpi(data?.equipment.arrivals)}
-            to={link('/security/equipment', true)}
-          />
-          <StatCard
-            label={t('security.dashboard.equipmentExits')}
-            icon={UploadIcon}
-            tone="brand"
-            {...kpi(data?.equipment.exits)}
-            to={link('/security/equipment', true)}
-          />
-          <StatCard
-            label={t('security.dashboard.underRepair')}
-            icon={WrenchIcon}
-            tone="warning"
-            // The one tile that contradicts the heading above it, and says so: a machine still in a
-            // workshop is under repair today whatever period the reader chose (§9 Q5).
-            {...kpi(data?.equipment.underRepair, t('security.dashboard.countedNow'))}
-            to={link('/security/equipment', false)}
-          />
-        </div>
-      </section>
+            <StatCard
+              label={t('security.dashboard.expiringPractisingLicences')}
+              icon={CalendarIcon}
+              tone={(data?.expiringPractisingLicences ?? 0) > 0 ? 'warning' : 'neutral'}
+              {...kpi(data?.expiringPractisingLicences, t('security.dashboard.warnWindow'))}
+              to={link('/security/professional-licences', false)}
+            />
+            <StatCard
+              label={t('security.dashboard.visitorsInside')}
+              icon={BuildingIcon}
+              tone="brand"
+              {...kpi(data?.visitorsInside, t('security.dashboard.rightNow'))}
+              to={link('/security/visitors', false)}
+            />
+            <StatCard
+              label={t('security.dashboard.unsettledIncidents')}
+              icon={AlertIcon}
+              tone={(data?.unsettledIncidents ?? 0) > 0 ? 'danger' : 'neutral'}
+              {...kpi(data?.unsettledIncidents, t('security.dashboard.rightNow'))}
+              to={link('/security/incidents', false)}
+            />
+          </div>
+        </section>
 
-      <Card>
-        <CardBody>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t('security.dashboard.provenance')}
-          </p>
-        </CardBody>
-      </Card>
+        {/* ── The four that take no date ──────────────────────────────────────── */}
+        <section className="space-y-3">
+          <SectionHeading>{t('security.dashboard.standing')}</SectionHeading>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-standing="">
+            <StatCard
+              label={t('security.dashboard.companyWeaponLicences')}
+              icon={ShieldIcon}
+              {...kpi(data?.companyWeaponLicences)}
+              to={link('/security/weapon-licenses', false)}
+            />
+            <StatCard
+              label={t('security.dashboard.personalWeaponLicences')}
+              icon={IdCardIcon}
+              {...kpi(data?.personalWeaponLicences)}
+              to={link('/security/weapon-licenses', false)}
+            />
+            <StatCard
+              label={t('security.dashboard.temporaryPractisingLicences')}
+              icon={ClipboardIcon}
+              {...kpi(data?.temporaryPractisingLicences)}
+              to={link('/security/professional-licences', false)}
+            />
+            <StatCard
+              label={t('security.dashboard.securedPractisingLicences')}
+              icon={BadgeIcon}
+              {...kpi(data?.securedPractisingLicences)}
+              to={link('/security/professional-licences', false)}
+            />
+          </div>
+        </section>
+
+        {/* ── The three that need a period, and the period itself ─────────────── */}
+        <section className="space-y-3">
+          <SectionHeading>{t('security.dashboard.overPeriod')}</SectionHeading>
+          <FilterBar
+            onClear={() => patch({ from: '', to: '', branch: '' })}
+            hasActiveFilters={from !== '' || to !== '' || branchId !== ''}
+          >
+            <Field label={t('security.dashboard.from')}>
+              <Input
+                type="date"
+                value={from}
+                onChange={(event) => patch({ from: event.target.value })}
+              />
+            </Field>
+            <Field label={t('security.dashboard.to')}>
+              <Input
+                type="date"
+                value={to}
+                onChange={(event) => patch({ to: event.target.value })}
+              />
+            </Field>
+            <Select
+              value={branchId}
+              onChange={(event) => patch({ branch: event.target.value })}
+              aria-label={t('security.dashboard.branch')}
+            >
+              <option value="">{t('security.dashboard.allBranches')}</option>
+              {(branches.data ?? []).map((option) => (
+                <option key={option.id} value={option.id}>
+                  {localized(option.name, locale)}
+                </option>
+              ))}
+            </Select>
+          </FilterBar>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5" data-period="">
+            <StatCard
+              label={t('security.dashboard.incidents')}
+              icon={AlertIcon}
+              {...kpi(data?.incidents)}
+              to={link('/security/incidents', true)}
+            />
+            <StatCard
+              label={t('security.dashboard.visitors')}
+              icon={UsersIcon}
+              {...kpi(data?.visitors)}
+              to={link('/security/visitors', true)}
+            />
+            <StatCard
+              label={t('security.dashboard.equipmentArrivals')}
+              icon={InboxIcon}
+              tone="success"
+              {...kpi(data?.equipment.arrivals)}
+              to={link('/security/equipment', true)}
+            />
+            <StatCard
+              label={t('security.dashboard.equipmentExits')}
+              icon={UploadIcon}
+              tone="brand"
+              {...kpi(data?.equipment.exits)}
+              to={link('/security/equipment', true)}
+            />
+            <StatCard
+              label={t('security.dashboard.underRepair')}
+              icon={WrenchIcon}
+              tone="warning"
+              // The one tile that contradicts the heading above it, and says so: a machine still in a
+              // workshop is under repair today whatever period the reader chose (§9 Q5).
+              {...kpi(data?.equipment.underRepair, t('security.dashboard.countedNow'))}
+              to={link('/security/equipment', false)}
+            />
+          </div>
+        </section>
+
+        <Card>
+          <CardBody>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {t('security.dashboard.provenance')}
+            </p>
+          </CardBody>
+        </Card>
+      </div>
     </PageContainer>
   );
 };

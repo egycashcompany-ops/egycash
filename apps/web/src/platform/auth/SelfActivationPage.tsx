@@ -8,19 +8,26 @@
 // the first password is chosen under the same policy and the same requirements list as everybody
 // else's. Nothing about choosing a password is reimplemented here.
 //
-// ONE MESSAGE FOR ALMOST EVERYTHING. An unknown code, a national ID that does not match and
-// somebody who has left all read the same, so the screen cannot be used to ask whether a person
-// works here. The single exception is the mobile: when the code and the national ID matched and
-// only the number did not, the employee is told their registered number is different and sent to
-// HR — the owner asked for that by name, and the server spends an attempt budget to say it.
-import { useState } from 'react';
+// ONE MESSAGE FOR WHAT MUST NOT BE TOLD APART. An unknown code, a national ID that does not match
+// and somebody who has left all read the same, so the screen cannot be used to ask whether a person
+// works here. The rest have their own (`self-activation-failure.ts`): among them the mobile, when
+// the code and the national ID matched and only the number did not. The owner asked for that by
+// name, and the server spends an attempt budget to say it.
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ErrorCodes } from '@ecms/contracts';
 import { useT } from '../localization/useT';
 import { Button } from '../../shared/ui';
 import { Field, Form, Input } from '../../shared/ui/form';
+import { useRequiredFields } from '../../shared/ui/required-fields';
 import { selfActivationRequest } from './api';
-import { ApiError } from '../../shared/lib/api-client';
+import { selfActivationFailure } from './self-activation-failure';
+
+/** Every national ID the registry holds has these many digits, and every mobile eleven. */
+const NATIONAL_ID_DIGITS = 14;
+/** One fewer than a mobile has: the server takes one typed without its leading zero. */
+const SHORTEST_MOBILE = 10;
+
+const digitsIn = (value: string): number => value.replace(/\D/gu, '').length;
 
 export const SelfActivationPage = (): JSX.Element => {
   const t = useT();
@@ -29,27 +36,51 @@ export const SelfActivationPage = (): JSX.Element => {
   const [phone, setPhone] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReturnType<typeof selfActivationFailure> | null>(null);
+  // The answer is drawn above the boxes and the button is below them: on a small phone with its
+  // keyboard open, the press would look like nothing happened.
+  const answer = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (failure !== null) answer.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
+
+  // A digit short is caught here, where it costs nothing: sent, it uses up an attempt and comes back
+  // as the one answer that may not say which box was wrong.
+  const required = useRequiredFields([
+    {
+      key: 'employeeCode',
+      label: t('platform.auth.selfActivation.employeeCode'),
+      ok: digitsIn(employeeCode) > 0,
+    },
+    {
+      key: 'phone',
+      label: t('platform.auth.selfActivation.phone'),
+      ok: digitsIn(phone) >= SHORTEST_MOBILE,
+    },
+    {
+      key: 'nationalId',
+      label: t('platform.auth.selfActivation.nationalId'),
+      ok: digitsIn(nationalId) === NATIONAL_ID_DIGITS,
+    },
+  ]);
+  /** What a box marked for its length says; an empty one says «حقل مطلوب» by itself. */
+  const lengthNote = (key: 'phone' | 'nationalId', value: string): { error?: string } =>
+    required.isMissing(key) && digitsIn(value) > 0
+      ? {
+          error: t(`platform.auth.selfActivation.${key}Length`, { count: digitsIn(value) }),
+        }
+      : {};
 
   const submit = async (): Promise<void> => {
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
       const { token } = await selfActivationRequest({ employeeCode, phone, nationalId });
       // The existing setup screen takes it from here: same password policy, same requirements.
       navigate(`/activate?token=${encodeURIComponent(token)}`, { replace: true });
     } catch (caught: unknown) {
-      const mismatch =
-        caught instanceof ApiError &&
-        caught.code === ErrorCodes.AUTH_SELF_ACTIVATION_PHONE_MISMATCH;
-      setError(
-        t(
-          mismatch
-            ? 'platform.auth.selfActivation.phoneMismatch'
-            : 'platform.auth.selfActivation.refused',
-        ),
-      );
+      setFailure(selfActivationFailure(caught, navigator.onLine));
     } finally {
       setBusy(false);
     }
@@ -64,42 +95,62 @@ export const SelfActivationPage = (): JSX.Element => {
         {t('platform.auth.selfActivation.intro')}
       </p>
 
-      <Form onSubmit={() => void submit()} className="mt-6">
-        {error !== null && (
-          <p
+      <Form onSubmit={required.guard(submit)} className="mt-6">
+        {failure !== null && (
+          <div
+            ref={answer}
             role="alert"
             className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
           >
-            {error}
-          </p>
+            <p>{t(failure.key, failure.params)}</p>
+            {failure.key === 'platform.auth.selfActivation.alreadyActive' && (
+              <Link to="/login" className="mt-2 inline-flex font-semibold underline">
+                {t('platform.auth.login.submit')}
+              </Link>
+            )}
+          </div>
         )}
-        <Field label={t('platform.auth.selfActivation.employeeCode')} htmlFor="sa-code">
+        <Field
+          label={t('platform.auth.selfActivation.employeeCode')}
+          htmlFor="sa-code"
+          hint={t('platform.auth.selfActivation.employeeCodeHint')}
+          missing={required.isMissing('employeeCode')}
+        >
           <Input
             id="sa-code"
             required
             autoComplete="username"
-            inputMode="text"
+            rule="digits"
             value={employeeCode}
             onChange={(e) => setEmployeeCode(e.target.value)}
           />
         </Field>
-        <Field label={t('platform.auth.selfActivation.phone')} htmlFor="sa-phone">
+        <Field
+          label={t('platform.auth.selfActivation.phone')}
+          htmlFor="sa-phone"
+          missing={required.isMissing('phone')}
+          {...lengthNote('phone', phone)}
+        >
           <Input
             id="sa-phone"
             required
             autoComplete="tel"
-            inputMode="tel"
-            dir="ltr"
+            rule="phone"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
-        <Field label={t('platform.auth.selfActivation.nationalId')} htmlFor="sa-nid">
+        <Field
+          label={t('platform.auth.selfActivation.nationalId')}
+          htmlFor="sa-nid"
+          hint={t('platform.auth.selfActivation.nationalIdHint')}
+          missing={required.isMissing('nationalId')}
+          {...lengthNote('nationalId', nationalId)}
+        >
           <Input
             id="sa-nid"
             required
-            inputMode="numeric"
-            dir="ltr"
+            rule="digits"
             value={nationalId}
             onChange={(e) => setNationalId(e.target.value)}
           />

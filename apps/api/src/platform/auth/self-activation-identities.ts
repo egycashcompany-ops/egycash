@@ -12,8 +12,9 @@
 //
 //   · `ready`         — the three matched a current employee, and a login now exists for them.
 //   · `phoneMismatch` — the code and the national ID matched; the mobile did not.
-//   · `refused`       — everything else, and it does not say which: no such code, a national ID
-//                       that does not match, somebody who has left, a module that threw.
+//   · `refused`       — everything else: no such code, a national ID that does not match, somebody
+//                       who has left, a module that threw. It carries `why` for OUR log; the
+//                       person is never told.
 //
 // `phoneMismatch` is the one answer that says more than "no", and it exists because the owner
 // asked for it on 29 November: an employee whose number changed should be told to use the
@@ -26,6 +27,8 @@
 // new one would be a reset and a takeover — is a credential rule, and credential rules live here
 // (`userService.issueSelfActivationToken`).
 
+import { logger } from '../../infrastructure/logging/logger';
+
 /** What an employee typed. All three are theirs to know; none is a secret on its own. */
 export interface SelfActivationQuery {
   employeeCode: string;
@@ -36,7 +39,15 @@ export interface SelfActivationQuery {
 export type SelfActivationOutcome =
   | { kind: 'ready'; userId: string }
   | { kind: 'phoneMismatch' }
-  | { kind: 'refused' };
+  | { kind: 'refused'; why: SelfActivationRefusal };
+
+/**
+ * Why an attempt was refused, for the log alone (`self-activation.service.ts`). Without it a day of
+ * two thousand refusals could not be told apart: a wrong code, a wrong national ID, somebody who has
+ * left, or a fault of ours.
+ */
+export type SelfActivationRefusal =
+  'unknownCode' | 'nationalId' | 'left' | 'noLogin' | 'accountRetired' | 'failed';
 
 /**
  * The module's answer to "whose account is this, and does a login exist for it".
@@ -45,8 +56,6 @@ export type SelfActivationOutcome =
  * letting it change what the screen says.
  */
 export type SelfActivationResolver = (query: SelfActivationQuery) => Promise<SelfActivationOutcome>;
-
-const REFUSED: SelfActivationOutcome = { kind: 'refused' };
 
 let resolver: SelfActivationResolver | null = null;
 
@@ -63,8 +72,15 @@ export const registerSelfActivationResolver = (next: SelfActivationResolver): vo
 export const resolveSelfActivation = async (
   query: SelfActivationQuery,
 ): Promise<SelfActivationOutcome> => {
-  if (resolver === null) return REFUSED;
-  return resolver(query).catch(() => REFUSED);
+  if (resolver === null) return { kind: 'refused', why: 'failed' };
+  return resolver(query).catch((error: unknown) => {
+    // Its name alone: a message may quote what was typed.
+    logger.error(
+      { failure: error instanceof Error ? error.name : typeof error },
+      'self-activation resolver failed',
+    );
+    return { kind: 'refused', why: 'failed' };
+  });
 };
 
 /** Test seam — the registry is process-wide and boot-populated. */

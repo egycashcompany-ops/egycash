@@ -236,9 +236,9 @@ Each step that fails is a line in the log and is repeated where it is needed.
 ## 11. The page
 
 `/compliance/files` (`/compliance` lands on it), opened by either key — the sidebar row is a
-`SHARED_NAVIGATION_ROWS` entry. The module tile is **الالتزام والمخاطر** with a shield, last in the
-catalog (sortOrder 31; no whole number is free between Administrative Affairs and System
-Administration — an administrator can reorder tiles).
+`SHARED_NAVIGATION_ROWS` entry. The module tile is **الالتزام والمخاطر** with a clipboard, its tick
+and a warning sign (the owner's picture; a shield until 2026-12-23), at sortOrder 31 (no whole number
+is free between Administrative Affairs and System Administration — an administrator can reorder tiles).
 
 Built after HR's `/applicant-documents` shelf, with the module's **own copy** of its folder drawing
 (`folder-shell.tsx`) and file helpers, as the owner chose (§1):

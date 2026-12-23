@@ -230,6 +230,11 @@ const type = (state: Sitting, name: string, value: string): void => {
   if (disabled === true) throw new Error(`«${name}» is closed`);
   (onChange as (typed: unknown) => void)(money === true ? value : { target: { value } });
 };
+/** Draws the card, and types over the box of this name what it holds: no change of its text. */
+const retype = (state: Sitting, name: string): void => {
+  drawn(state);
+  (box(name).onInput as () => void)();
+};
 /** Draws the card, and leaves the box of this name. */
 const leave = (state: Sitting, name: string): void => {
   drawn(state);
@@ -643,6 +648,30 @@ describe('a policy saved elsewhere', async () => {
     });
     expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
   });
+
+  it.each([
+    ['limit', upTo(1), '5000', '50000'],
+    ['minimum', minimum(1), '1', '10'],
+  ])(
+    'waits from the first key over a %s, also one that leaves its text as it was',
+    (_box, name, stored, typed) => {
+      const theirs = policy(2, [band(8000, 4), band(null, 5)]);
+      const state = open(THREE);
+      retype(state, name);
+      readAgain(state, theirs);
+      expect(values(state)).toContain(stored);
+      type(state, name, typed);
+      leave(state, name);
+      expect(values(state)).toContain(typed);
+      expect(saveButton(state).asleep).toBe(false);
+      // Left with just that key, nothing was typed, and the newer policy is taken.
+      const same = open(THREE);
+      retype(same, name);
+      readAgain(same, theirs);
+      leave(same, name);
+      expect(values(same)).toEqual(['8000', '4', '5']);
+    },
+  );
 
   it('leaves a limit its row, and so its box, as it passes through the old one', () => {
     const state = open(THREE);

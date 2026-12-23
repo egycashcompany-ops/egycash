@@ -506,6 +506,17 @@ describe('the signatures someone else saved', () => {
     expect(saveButton(state).asleep).toBe(false);
   });
 
+  it('wait for a box whose text was put back over itself, for more may follow', () => {
+    const state = open();
+    drawn(state);
+    (box('procurementOfficerName').onInput as () => void)();
+    readAgain(state, after({ procurementOfficer: { name: 'اسم جديد' } }));
+    expect(values(state).procurementOfficerName).toBe('اسم أول');
+    expect(saveButton(state).asleep).toBe(true);
+    leave(state, 'procurementOfficerName');
+    expect(values(state).procurementOfficerName).toBe('اسم جديد');
+  });
+
   it('show in the box being typed in once it is left, with nothing typed after all', () => {
     const state = open();
     type(state, 'procurementOfficerName', 'اسم أول ');

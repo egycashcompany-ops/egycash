@@ -10,7 +10,8 @@
 //     whole — the rows have no ids, so two people's cannot be told apart — and only a save refused
 //     for a moved version puts it over the newer policy, for the next Save to be judged against.
 //   • NEVER IN THE MIDDLE OF A WORD: a `20` typed over a 2 is that 2 on its way, and has changed
-//     nothing for one key. So a policy read while a box is typed in waits until the box is left.
+//     nothing for one key. So a policy read while a box is typed in waits until the box is left. A 2
+//     typed over that 2 is no change of the text at all, and is the first key all the same.
 //   • A SAVE THAT FAILED MAY BE STORED, its answer lost: until a read tells, the bands are judged
 //     against what it sent too, and a newer policy that holds just that is the reader's own save. Any
 //     read tells, the same policy read again too, except one that came while a save was out.
@@ -197,6 +198,10 @@ export const readBands = (held: HeldBands, read: StoredBands, refused = false): 
   if (!held.typing && !bandsTyped(held)) return showStoredBands(under);
   return refused ? { ...under, round: held.round + 1 } : held;
 };
+
+/** The bands from a key in one of their boxes on, also a key that leaves its text as it was. */
+export const typingBands = (held: HeldBands): HeldBands =>
+  held.typing ? held : { ...held, typing: true };
 
 /** The bands once no box is being typed in: a policy that waited for that is then taken, or not. */
 export const leftBands = (held: HeldBands): HeldBands => ({ ...held, typing: false });

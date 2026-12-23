@@ -59,6 +59,7 @@ import {
   savedBands,
   settledBands,
   showStoredBands,
+  typingBands,
   withBand,
   withBandText,
   withoutBand,
@@ -231,6 +232,9 @@ export const QuotationBandsCard = ({
     return send(pressed);
   };
 
+  /** `onChange` says nothing of a 2 typed over a selected 2, which is the first key of a 20. */
+  const typedKey = (): void => setHeld(typingBands);
+
   const bandRow = (row: BandRow, index: number): JSX.Element => {
     const n = numberOf(index);
     const limitError = limitWords(index);
@@ -283,6 +287,7 @@ export const QuotationBandsCard = ({
                 value={row.upTo}
                 error={limitError !== undefined}
                 onChange={(upTo) => edit((current) => withBandText(current, row.key, { upTo }))}
+                onInput={typedKey}
                 onBlur={() => setHeld(leftBands)}
               />
             </Field>
@@ -303,6 +308,7 @@ export const QuotationBandsCard = ({
                 const minimum = e.target.value;
                 edit((current) => withBandText(current, row.key, { minimum }));
               }}
+              onInput={typedKey}
               onBlur={() => setHeld(leftBands)}
             />
           </Field>

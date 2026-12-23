@@ -109,6 +109,8 @@ export const SignatoriesCard = ({
         const typed = e.target.value;
         setHeld((current) => withSignatoryText(current, name, typed));
       }}
+      // `onChange` says nothing of a text put back over itself, which more may follow.
+      onInput={() => setHeld((current) => withSignatoryText(current, name, current.form[name]))}
       onBlur={() => setHeld(leftSignatories)}
     />
   );

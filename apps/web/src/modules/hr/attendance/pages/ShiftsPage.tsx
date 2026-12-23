@@ -8,6 +8,7 @@ import { Badge, Button, DataTable, Dialog, type Column } from '../../../../share
 import { Field, Input, Checkbox } from '../../../../shared/ui/form';
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { useCreateShift, useShifts, useUpdateShift } from '../api/attendance-queries';
+import { WorkingTimesNotice } from '../components/WorkingTimesNotice';
 import { numeral, readerDigits } from '../views/view-format';
 
 const EMPTY_FORM = {
@@ -125,6 +126,7 @@ export const ShiftsPage = (): JSX.Element => {
           </Button>
         }
       />
+      <WorkingTimesNotice />
       <DataTable
         columns={columns}
         rows={data ?? []}

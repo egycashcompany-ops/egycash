@@ -405,7 +405,8 @@ const en: Record<string, string> = {
   'platform.auth.passkey.notAllowed': 'This account cannot use fingerprint or face sign-in.',
   'platform.auth.passkey.limit': 'This account already has the maximum of ten devices. Remove one from the Security page first.',
   'platform.auth.passkey.alreadyAdded': 'This device is already set up for fingerprint or face sign-in.',
-  'platform.auth.passkey.cancelled': 'Fingerprint sign-in did not finish. Try again, or sign in with your password.',
+  'platform.auth.passkey.cancelled': 'Fingerprint sign-in did not finish. Try again. If this is the first time on this device, sign in with your password, then turn fingerprint sign-in on from the Security page.',
+  'platform.auth.passkey.addCancelled': 'This device was not added. Try again.',
   'platform.auth.passkey.deviceFailed': 'This device could not finish the request. Try again.',
   'platform.auth.passkey.offer.title': 'Sign in faster next time?',
   'platform.auth.passkey.offer.body': 'Use this device\'s fingerprint, face or screen lock instead of typing your password. Your fingerprint never leaves the device.',
@@ -2918,10 +2919,12 @@ const en: Record<string, string> = {
   'attendanceView.ofPresentDays': 'of days present',
   'attendanceView.calendarTitle': 'The month at a glance',
   'attendanceView.calendarNote': '{{a}} days absent and {{l}} days late in this period.',
+  'attendanceView.calendarNoteAbsent': '{{a}} days absent in this period.',
   'attendanceView.weekdays': 'Sat,Sun,Mon,Tue,Wed,Thu,Fri',
   'attendanceView.punctualityTitle': 'Arrival times',
   'attendanceView.punctualityNote': 'First check-in of each day. Usually arrives {{u}}; the day starts {{s}}; a higher line means a later arrival.',
   'attendanceView.punctualityNoteNoRoster': 'First check-in of each day. Usually arrives {{u}}. No working hours are set for this employee, so no lateness line is drawn.',
+  'attendanceView.punctualityNoteArrival': 'First check-in of each day. Usually arrives {{u}}.',
   'attendanceView.onTime': 'On time',
   'attendanceView.lateAfter': 'Late after',
   'attendanceView.weekN': 'Week {{n}}',
@@ -3603,6 +3606,9 @@ const en: Record<string, string> = {
   'attendance.overtime.minutes': 'Approved minutes',
   'attendance.overtime.derived': 'The engine derived {{minutes}} of overtime for this day',
   'attendance.overtime.ceiling': 'Approved overtime cannot exceed the derived overtime',
+  'attendance.overtime.lowerOnly':
+    '{{minutes}} of overtime is approved for this day. It can be lowered, not raised',
+  'attendance.overtime.lowerCeiling': 'The approved overtime of this day can be lowered, not raised',
   'attendance.profile.requests': 'Regularization requests',
   'attendance.profile.noRequests': 'No requests for this employee',
   'leave.balances.none': 'No banked balances',
@@ -12865,6 +12871,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.managed.count': '{{count}} configured',
   'systemAdmin.settings.managed.empty': 'Not configured yet',
   'systemAdmin.settings.managed.set': 'Configured',
+  'systemAdmin.settings.managed.perBranch': 'Set separately for each branch',
   'systemAdmin.settings.managed.open': 'Edit on «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'Open «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'Clear this list',
@@ -12939,6 +12946,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'ATM crew job titles',
+  'systemAdmin.settings.keys.atm.crewRelease': 'When the ATM crew plan goes out',
   'systemAdmin.settings.keys.atm.display': 'How the ATM pages read',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'Bank names in the Operations list',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'Branch codes in the register workbook',
@@ -12995,6 +13003,8 @@ const en: Record<string, string> = {
     'Block roster assignments with expired licences',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'Default branch for new vehicles',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'Notify employees of recorded absences',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'Measure attendance against working times',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'Apply the default working hours',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime': 'Default start time',
@@ -13058,6 +13068,8 @@ const en: Record<string, string> = {
     'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list\'s departments are listed.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'The time a branch\'s saved ATM crew plan reaches its leaders and specialists: one time a branch, on the day before the plan or on its own day. Set on the ATM crew board by whoever plans the branch.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -13148,6 +13160,8 @@ const en: Record<string, string> = {
     'The branch preselected when a new vehicle is added. Type the branch name as it is registered, in Arabic or English; if no active branch matches, none is preselected.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'When on, an employee is notified the next morning when a day is recorded as an absence, so a mistake can be corrected early. The attendance record itself is not affected.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'When off, which is the default, a day is its check-in and its check-out: shifts, the departments\u2019 working hours and the default hours below are kept but measure nobody, so no lateness, early leave, shortfall or overtime is calculated. When on, all of them apply again as they were left, to every day payroll has not closed yet, the days worked while it was off included.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'When on, employees who have no shift assigned are measured against the default hours below, so lateness, early leave and absence are calculated for them. An employee who does have a shift assigned always follows that shift instead. Leave this off until the hours below are correct.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -18727,11 +18741,11 @@ const en: Record<string, string> = {
   'atm.crew.shift.window.morning': 'From 06:00 to 16:00',
   'atm.crew.shift.window.evening': 'From 16:00 to 06:00 the next day',
   'atm.crew.shift.change': 'Change the shift',
-  'atm.crew.shift.eveningExists':
-    'Delete the evening row first to make this row morning and evening',
+  'atm.crew.shift.eveningExists': 'Delete the evening row first to change this row’s shift',
   'atm.crew.shift.personClash':
     '{{name}} is on another row in the same shift — take them off it first',
   'atm.crew.row.addEvening': 'Add an evening row — {{van}}',
+  'atm.crew.row.addMorning': 'Add a morning row — {{van}}',
   'atm.crew.row.removeEvening': 'Delete the evening row',
   'atm.crew.row.removeBoth': 'Delete the row and its evening row',
   'atm.crew.sector.choose': 'Choose the sector',
@@ -18764,6 +18778,7 @@ const en: Record<string, string> = {
   'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
   'atm.crew.undo.kind.removeEvening': 'Delete the evening row of vehicle {{row}}',
   'atm.crew.undo.kind.addEveningLoose': 'Add an evening row to {{row}}',
+  'atm.crew.undo.kind.addMorning': 'Add a morning row for vehicle {{row}}',
   'atm.crew.undo.kind.removeEveningLoose': 'Delete the evening row of {{row}}',
   'atm.crew.undo.kind.shift': 'Change the shift of row {{row}}',
   'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
@@ -18829,6 +18844,64 @@ const en: Record<string, string> = {
   'atm.crew.standing.why.notALine': 'the direction is not one of its sector’s lines',
   'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
   'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
+  'atm.crew.standing.load.act': 'Load the standing crew',
+  'atm.crew.standing.load.hint':
+    'Fills only the vehicles with nothing on them on this day. Review, then save.',
+  'atm.crew.standing.load.done': 'Standing crew loaded',
+  'atm.crew.standing.load.filled': 'Vehicles filled: {{count}}.',
+  'atm.crew.standing.load.kept':
+    'Vehicles that already hold something, left as they are: {{count}}.',
+  'atm.crew.standing.load.left': 'Not carried: {{count}} — see the top of the page.',
+  'atm.crew.standing.load.seated': '{{name}} is already on another row in the same shift',
+  'atm.crew.standing.load.review': 'Review, then save.',
+  'atm.crew.standing.load.nothing': 'Nothing was loaded from the standing crew',
+  'atm.crew.standing.load.same': 'The standing crew is already on this day',
+  'atm.crew.standing.load.none': 'This branch has no standing crew yet',
+  'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
+  'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'When the plan goes out',
+  'atm.crew.release.hint': 'when it reaches the leaders and specialists',
+  'atm.crew.release.state.unset': 'Set when the plan goes out',
+  'atm.crew.release.state.waiting': 'Goes to the crew {{when}}',
+  'atm.crew.release.state.going': 'Going to the crew now',
+  'atm.crew.release.state.late': 'Overdue: save the plan',
+  'atm.crew.release.state.out': 'Went to the crew {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'today',
+  'atm.crew.release.day.tomorrow': 'tomorrow',
+  'atm.crew.release.day.yesterday': 'yesterday',
+  'atm.crew.release.about':
+    'At this time each leader and specialist sees their own place on the plan on the home page of the system, on a phone or a computer, and gets a notification. It is set once and stays for every day until it is changed.',
+  'atm.crew.release.time': 'Time',
+  'atm.crew.release.timeFirst': 'Choose the time first',
+  'atm.crew.release.which': 'On which day?',
+  'atm.crew.release.dayBefore': 'The day before the plan',
+  'atm.crew.release.sameDay': 'The day of the plan',
+  'atm.crew.release.preview.waiting': 'The plan of {{day}} goes out {{when}}.',
+  'atm.crew.release.preview.now':
+    'The time has already come for the plan of {{day}}: it goes out once this time is saved.',
+  'atm.crew.release.preview.today':
+    'Today’s plan is shown to its crew now, without a notification. The days after it go out at this time.',
+  'atm.crew.release.preview.late':
+    'The time has already come for the plan of {{day}}, which is not saved: it goes out once it is saved.',
+  'atm.crew.release.preview.out':
+    'The plan of {{day}} has already gone out. This time is for the days after it.',
+  'atm.crew.release.preview.tomorrowToo':
+    'The time has already come for tomorrow’s plan too: if it is saved and not out yet, it goes to the crew once this time is saved.',
+  'atm.crew.release.onlySaved':
+    'Only a saved plan goes out. When the time comes and the plan is not saved, those who plan the branch are notified, and it goes out once it is saved.',
+  'atm.crew.release.stop': 'Stop sending the plan out',
+  'atm.crew.release.saved': 'The time was saved',
+  'atm.crew.release.stopped': 'The plan will not go to the crew until a time is set again',
+  'atm.myCrew.title': 'My crew plan',
+  'atm.myCrew.lastNight': 'Last night',
+  'atm.myCrew.waiting': 'The plan goes out {{when}}.',
+  'atm.myCrew.notYet': 'The plan is not out yet.',
+  'atm.myCrew.off': 'You are not on your branch’s plan for this day.',
+  'atm.myCrew.noVan': 'No vehicle yet',
+  'atm.myCrew.driver': 'Driver',
+  'atm.myCrew.you': 'you',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
@@ -18845,6 +18918,32 @@ const en: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'In the workshop today',
   'atm.standingCrew.sheet': 'Standing crew',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── The ATM crew screens on a phone and a tablet (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'Day plan',
+  'atm.crew.touch.tab.standing': 'Standing crew',
+  'atm.crew.touch.prevDay': 'Previous day',
+  'atm.crew.touch.nextDay': 'Next day',
+  'atm.crew.touch.search': 'Search by vehicle, name or line',
+  'atm.crew.touch.searchHint': 'Vehicle, name or line',
+  'atm.crew.touch.noMatch': 'No vehicle matches the search',
+  'atm.crew.touch.missing': 'Missing: {{count}}',
+  'atm.crew.touch.missing.line': 'No line yet',
+  'atm.crew.touch.more': 'More — {{van}}',
+  'atm.crew.touch.line': 'Sector and line',
+  'atm.crew.touch.chooseLine': 'Choose the sector and line',
+  'atm.crew.touch.sectorOnly': 'Sector only',
+  'atm.crew.touch.clearLine': 'Remove the sector and line',
+  'atm.crew.touch.exactTime': 'Another time',
+  'atm.crew.touch.available': 'Available',
+  'atm.crew.touch.takeOff': 'Remove {{name}}',
+  'atm.crew.touch.seated': 'On other vehicles — choosing one moves them here',
+  'atm.crew.touch.placeHere': 'Put {{name}} here',
+  'atm.crew.touch.placing': 'Choose a place for {{name}}',
+  'atm.crew.touch.addEvening': 'Add an evening shift',
+  'atm.crew.touch.addMorning': 'Add a morning shift',
+  'atm.crew.touch.swapWith': 'Swap {{van}} with',
+  'atm.crew.touch.swapParts': 'Choose what to swap',
+  'atm.crew.touch.swapNone': 'No other vehicle in this shift',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'Sectors and lines',
@@ -19080,6 +19179,7 @@ const en: Record<string, string> = {
   'attendanceView.peakArrivals': 'Busiest',
   'attendanceView.onTimeShare': 'Arrived on time',
   'attendance.workingHours.title': 'Working hours',
+  'attendance.workingTimes.off': 'Working times are switched off for now: attendance records the check-in and the check-out only. What is set here is kept, and applies when they are switched on in the system settings.',
   'attendance.workingHours.lead': 'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
   'attendance.workingHours.companyDefault': 'Company default',
   'attendance.workingHours.companyDefaultNote': 'From the default working pattern ({{start}}–{{end}}). Departments set to default follow it.',
@@ -19281,6 +19381,8 @@ const en: Record<string, string> = {
     'The warehouse still holds stock, so it cannot be retired.',
   'administration.refusals.deactivation.openDocument':
     'A document not yet ended names this warehouse, so it cannot be retired.',
+  'administration.refusals.otherBranch':
+    'It may belong to a branch other than the one chosen in the top bar — choose “The whole company” (or “All my sites”) there.',
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
@@ -19782,6 +19884,286 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'administration.rfqs.paper.failed': 'The paper was not printed',
+  // Quotations, their comparison, the award, its sheet and the signed copy (P3.W2). The column words
+  // are those of the comparison’s file (P3.7), so the screen, the sheet and the file say one word.
+  'administration.rfqs.sections.award': 'Award',
+  'administration.rfqs.fields.awardedAt': 'Awarded on',
+  'administration.rfqs.fields.awardedBy': 'Awarded by',
+  'administration.rfqs.acts.recordQuotation': 'Record a quotation',
+  'administration.rfqs.acts.award': 'Award request for quotation',
+  'administration.rfqs.outcomes.quotationRecorded': 'Quotation recorded',
+  'administration.rfqs.outcomes.quotationSaved': 'Quotation saved',
+  'administration.rfqs.outcomes.quotationFileReplaced': 'Quotation file replaced',
+  'administration.rfqs.outcomes.quotationWithdrawn': 'Quotation withdrawn',
+  'administration.rfqs.outcomes.awarded': 'Request for quotation awarded',
+  'administration.rfqs.quotations.title': 'Quotations',
+  'administration.rfqs.quotations.count': 'Recorded: {{count}}',
+  'administration.rfqs.quotations.countWithdrawn': 'Withdrawn: {{count}}',
+  'administration.rfqs.quotations.status.received': 'Received',
+  'administration.rfqs.quotations.status.selected': 'Selected',
+  'administration.rfqs.quotations.status.notSelected': 'Not selected',
+  'administration.rfqs.quotations.status.withdrawn': 'Withdrawn',
+  'administration.rfqs.quotations.empty': 'No quotation is recorded yet.',
+  'administration.rfqs.quotations.none': 'No quotation was recorded.',
+  'administration.rfqs.quotations.acts.edit': 'Edit quotation',
+  'administration.rfqs.quotations.acts.replaceFile': 'Replace the quotation file',
+  'administration.rfqs.quotations.acts.openFile': 'Open the quotation file',
+  'administration.rfqs.quotations.acts.withdraw': 'Withdraw quotation',
+  'administration.rfqs.quotations.reasons.fileUnavailable':
+    'The current file is archived or deleted, so it cannot be replaced.',
+  'administration.rfqs.quotations.fileWayOut':
+    'Withdraw the quotation; while bidding is open, it can be recorded again with another file.',
+  'administration.rfqs.quotations.fields.supplier': 'Supplier',
+  'administration.rfqs.quotations.fields.supplierNone': 'Choose the supplier',
+  'administration.rfqs.quotations.fields.supplierQuoted': '{{name}} — already quoted',
+  'administration.rfqs.quotations.fields.allQuoted':
+    'Every invited supplier already has a quotation on this request for quotation.',
+  'administration.rfqs.quotations.fields.reference': 'Supplier’s quotation number',
+  'administration.rfqs.quotations.fields.receivedAt': 'Recorded on',
+  'administration.rfqs.quotations.fields.receivedBy': 'Recorded by',
+  'administration.rfqs.quotations.fields.validUntil': 'Valid until',
+  'administration.rfqs.quotations.fields.validPast':
+    'This day has passed — the quotation is recorded as the paper has it, and counts as expired.',
+  'administration.rfqs.quotations.fields.deliveryTerms': 'Delivery terms',
+  'administration.rfqs.quotations.fields.notes': 'Quotation notes',
+  'administration.rfqs.quotations.fields.notesHint': 'Say what the adjustment is.',
+  'administration.rfqs.quotations.fields.total': 'Total including tax',
+  'administration.rfqs.quotations.fields.withdrawnAt': 'Withdrawn on',
+  'administration.rfqs.quotations.fields.withdrawnBy': 'Withdrawn by',
+  'administration.rfqs.quotations.fields.withdrawReason': 'Reason for withdrawal',
+  'administration.rfqs.quotations.file.label': 'The supplier’s quotation',
+  'administration.rfqs.quotations.file.uploadedOn': 'Uploaded on {{date}}',
+  'administration.rfqs.quotations.replace.file': 'New file',
+  'administration.rfqs.quotations.replace.body':
+    'The new file takes the place of the current one, which stays in the system’s records.',
+  'administration.rfqs.quotations.withdraw.body':
+    'A withdrawn quotation stays in the list with its reason, leaves the comparison, and cannot be brought back.',
+  'administration.rfqs.quotations.withdraw.again':
+    'Another quotation can be recorded for the same supplier while bidding is open.',
+  'administration.rfqs.quotations.recordUnknown':
+    'The server did not confirm the save, so this quotation may have been recorded. Look at the quotations of this request for quotation before saving again.',
+  'administration.rfqs.quotations.uploadFailed':
+    'The file could not be uploaded, so nothing was recorded. Try again.',
+  'administration.rfqs.quotations.sections.file': 'Quotation file',
+  'administration.rfqs.quotations.sections.details': 'Quotation details',
+  'administration.rfqs.quotations.sections.totals': 'Totals',
+  'administration.rfqs.quotations.editor.newTitle': 'Record a quotation',
+  'administration.rfqs.quotations.editor.editTitle': 'Edit quotation',
+  'administration.rfqs.quotations.editor.notRecordable':
+    'No quotation can be recorded on this request for quotation now',
+  'administration.rfqs.quotations.editor.notEditable': 'This quotation cannot be edited now',
+  'administration.rfqs.quotations.editor.notFound':
+    'This quotation is not on this request for quotation',
+  'administration.rfqs.quotations.editor.closedMeanwhile':
+    'This request for quotation stopped taking quotations while the form was open, so it cannot be saved. What you typed stays here until you leave the page.',
+  'administration.rfqs.quotations.editor.withdrawnMeanwhile':
+    'This quotation was withdrawn while the form was open, so it cannot be saved. What you typed stays here until you leave the page.',
+  'administration.rfqs.quotations.editor.stale':
+    'This quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.rfqs.quotations.editor.staleUnread':
+    'This quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.rfqs.quotations.lines.asked': 'Requested quantity',
+  'administration.rfqs.quotations.lines.offeredQty': 'Offered quantity',
+  'administration.rfqs.quotations.lines.unitPrice': 'Unit price before tax (EGP)',
+  'administration.rfqs.quotations.lines.leadTimeDays': 'Lead time (days)',
+  'administration.rfqs.quotations.lines.lineTotal': 'Line total before tax',
+  'administration.rfqs.quotations.lines.notOffered': 'Not offered',
+  'administration.rfqs.quotations.lines.offeredCount': 'Lines offered: {{offered}} of {{asked}}',
+  'administration.rfqs.quotations.lines.box': 'Line {{n}} — {{label}}',
+  'administration.rfqs.quotations.errors.qty': 'A whole number from {{min}} to {{max}}.',
+  'administration.rfqs.quotations.errors.leadTime': 'A whole number of days from 0 to 365.',
+  'administration.rfqs.quotations.errors.amount': 'This amount is above the largest one allowed.',
+  'administration.rfqs.quotations.errors.noLine':
+    'Enter the quantity and the price of one line at least.',
+  'administration.rfqs.quotations.totals.lines': 'Sum of the lines before tax',
+  'administration.rfqs.quotations.totals.computed': 'Computed total',
+  'administration.rfqs.quotations.totals.adjustment':
+    'Adjustment to the whole quotation before tax (EGP)',
+  'administration.rfqs.quotations.totals.direction': 'Adds or takes off',
+  'administration.rfqs.quotations.totals.adds': 'Adds to the total',
+  'administration.rfqs.quotations.totals.takesOff': 'Takes off the total',
+  'administration.rfqs.quotations.totals.tax': 'Tax (EGP)',
+  'administration.rfqs.quotations.totals.taxHint': 'Enter 0 when the quotation shows none.',
+  'administration.rfqs.quotations.totals.total': 'Total on the quotation (EGP)',
+  'administration.rfqs.quotations.totals.matches': 'The figures make the quotation’s total.',
+  'administration.rfqs.quotations.totals.above':
+    'The figures are {{difference}} above the quotation’s total. It is saved once they agree.',
+  'administration.rfqs.quotations.totals.below':
+    'The figures are {{difference}} below the quotation’s total. It is saved once they agree.',
+  'administration.rfqs.quotations.refusals.unknownLine':
+    'This line is not on the request for quotation.',
+  'administration.rfqs.quotations.refusals.duplicateLine':
+    'This line is offered twice — keep it once.',
+  'administration.rfqs.quotations.refusals.qtyTooLarge': 'More than was asked for.',
+  'administration.rfqs.quotations.refusals.lineTooLarge':
+    'This line’s total is above the largest amount allowed.',
+  'administration.rfqs.quotations.refusals.totalTooLarge':
+    'The figures come to more than the largest amount allowed.',
+  'administration.rfqs.quotations.refusals.mismatch':
+    'The lines, the adjustment and the tax do not make this total.',
+  'administration.rfqs.quotations.refusals.notesRequired':
+    'Say in the notes what the adjustment is.',
+  'administration.rfqs.quotations.refusals.wrongFile':
+    'This file does not belong to this request for quotation, or was replaced since — choose it again.',
+  'administration.rfqs.quotations.refusals.fileUnavailable':
+    'This file is archived or deleted — choose it again.',
+  'administration.rfqs.quotations.refusals.fileBlocked':
+    'The virus scan blocked this file — choose another.',
+  'administration.rfqs.quotations.refusals.supplierTaken':
+    'This supplier already has a quotation on this request for quotation.',
+  'administration.rfqs.quotations.refusals.fileTaken':
+    'This file already backs another quotation — choose another.',
+  'administration.rfqs.quotations.refusals.frozen':
+    'Bidding is closed, so the file stays as it is.',
+  'administration.rfqs.quotations.refusals.stale':
+    'The quotation changed after it was opened — the page now shows it as it is. Review it, then try again.',
+  'administration.rfqs.quotations.refusals.staleUnread':
+    'The quotation changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.rfqs.quotations.refusals.moved':
+    'The quotation changed after it was opened and no longer allows this action — the page now shows its state.',
+  'administration.rfqs.refusals.fileMissing':
+    'The file sent could not be read — choose one file, then try again.',
+  'administration.rfqs.comparison.title': 'Comparison of quotations',
+  'administration.rfqs.comparison.byLine': 'Offers by line',
+  'administration.rfqs.comparison.byQuotation': 'Quotation totals',
+  'administration.rfqs.comparison.minimums': 'Minimum of valid quotations',
+  'administration.rfqs.comparison.bandUpTo': 'Award of up to {{amount}}',
+  'administration.rfqs.comparison.bandHigher': 'Any higher amount',
+  'administration.rfqs.comparison.bandAny': 'Any amount',
+  'administration.rfqs.comparison.valueNote':
+    'The award’s value is the total of the chosen lines, before each quotation’s discount or addition and its tax.',
+  'administration.rfqs.comparison.valid': 'Valid quotations',
+  'administration.rfqs.comparison.recorded': 'Quotations recorded',
+  'administration.rfqs.comparison.awardedTotal': 'Awarded total',
+  'administration.rfqs.comparison.required': 'Minimum required',
+  'administration.rfqs.comparison.justification': 'Justification',
+  'administration.rfqs.comparison.shortfallReason': 'Reason for awarding below the minimum',
+  'administration.rfqs.comparison.linesWithoutOffers': 'Lines with no standing offer',
+  'administration.rfqs.comparison.none': 'There are no standing quotations to compare.',
+  'administration.rfqs.comparison.notesUnread':
+    'The suppliers’ notes on the lines could not be read.',
+  'administration.rfqs.comparison.judgedAtAward':
+    'The marks are as they were when the request for quotation was awarded.',
+  'administration.rfqs.comparison.columns.supplier': 'Supplier',
+  'administration.rfqs.comparison.columns.unitPrice': 'Unit price before tax',
+  'administration.rfqs.comparison.columns.offeredQty': 'Offered quantity',
+  'administration.rfqs.comparison.columns.lineTotal': 'Line total before tax',
+  'administration.rfqs.comparison.columns.leadTime': 'Lead time (days)',
+  'administration.rfqs.comparison.columns.notes': 'Notes',
+  'administration.rfqs.comparison.totals.validity': 'Validity',
+  'administration.rfqs.comparison.totals.lines': 'Sum of the lines before tax',
+  'administration.rfqs.comparison.totals.adjustment': 'Discount or addition before tax',
+  'administration.rfqs.comparison.totals.tax': 'Tax',
+  'administration.rfqs.comparison.totals.total': 'Total',
+  'administration.rfqs.comparison.discount': 'Discount: {{amount}}',
+  'administration.rfqs.comparison.addition': 'Addition: {{amount}}',
+  'administration.rfqs.comparison.isValid': 'Valid',
+  'administration.rfqs.comparison.notValid': 'Not valid',
+  'administration.rfqs.comparison.marks.awarded': 'Awarded',
+  'administration.rfqs.comparison.marks.lowest': 'Lowest price',
+  'administration.rfqs.comparison.marks.partial': 'Partial quantity',
+  'administration.rfqs.comparison.marks.expired': 'Expired',
+  'administration.rfqs.comparison.marks.fileBlocked': 'File blocked',
+  'administration.rfqs.comparison.marks.fileUnavailable': 'File unavailable',
+  'administration.rfqs.comparison.marks.supplierInactive': 'Supplier retired',
+  'administration.rfqs.comparison.export': 'Export CSV',
+  'administration.rfqs.comparison.exportFailed': 'The comparison was not exported',
+  'administration.rfqs.dialogs.minimum':
+    'Minimum of valid quotations in the procurement policy: {{count}}.',
+  'administration.rfqs.dialogs.minimumVaries':
+    'Smallest minimum of valid quotations in the procurement policy: {{count}}. It varies with the value of the award.',
+  'administration.rfqs.dialogs.issue.minimumUnread':
+    'The minimum in the procurement policy could not be read. The request for quotation can still be issued.',
+  'administration.rfqs.dialogs.closeBidding.valid': 'Valid quotations: {{count}}.',
+  'administration.rfqs.dialogs.closeBidding.recorded': 'Quotations recorded: {{count}}.',
+  'administration.rfqs.dialogs.closeBidding.countsUnread':
+    'The number of quotations could not be read. The bidding can still be closed.',
+  'administration.rfqs.dialogs.award.title': 'Award the request for quotation',
+  'administration.rfqs.dialogs.award.confirm': 'Record the award',
+  'administration.rfqs.dialogs.award.body':
+    'An award is final: once recorded it cannot be changed or undone, and the request for quotation can no longer be cancelled.',
+  'administration.rfqs.dialogs.award.asked': 'Requested quantity: {{qty}} {{unit}}',
+  'administration.rfqs.dialogs.award.leave': 'Not awarded',
+  'administration.rfqs.dialogs.award.oneValid': 'One valid offer',
+  'administration.rfqs.dialogs.award.noValid':
+    'No valid offer for this line, so it is not awarded.',
+  'administration.rfqs.dialogs.award.tie': 'More than one offer has the lowest price — choose one.',
+  'administration.rfqs.dialogs.award.lowestUnusable':
+    'The lowest offer cannot be chosen — choose another and say why, or leave the line without an award.',
+  'administration.rfqs.dialogs.award.nothing': 'Choose an offer for at least one line.',
+  'administration.rfqs.dialogs.award.lineChanged':
+    'This line’s offers changed after this window was opened — check your choice.',
+  'administration.rfqs.dialogs.award.pickLost':
+    'The offer you chose can no longer be awarded — choose another, or leave the line without an award.',
+  'administration.rfqs.dialogs.award.pickLostAlone':
+    'The offer you chose can no longer be awarded and no other offer is valid, so this line is not awarded.',
+  'administration.rfqs.dialogs.award.notRecorded':
+    'The award was not recorded: the offers changed after this window was opened. Check your choices, then try again.',
+  'administration.rfqs.dialogs.award.landed':
+    'This award is recorded in your name — check it on this page.',
+  'administration.rfqs.dialogs.award.overtaken':
+    'The server did not confirm your award. The one on this page was recorded by another user.',
+  'administration.rfqs.dialogs.award.stale':
+    'The offers changed after this window was opened — it now shows them as they are, with your choices kept. Check them, then try again.',
+  'administration.rfqs.dialogs.award.staleUnread':
+    'The offers changed after this window was opened, and they could not be read again — the window still shows them as they were, and trying again now would be refused too.',
+  'administration.rfqs.dialogs.award.band': 'Value band',
+  'administration.rfqs.refusals.award.duplicateLine': 'This line is chosen more than once.',
+  'administration.rfqs.refusals.award.notSourceable':
+    'A purchase request line this line is for can no longer be bought — leave the line without an award.',
+  'administration.rfqs.refusals.award.notReceived':
+    'This quotation is no longer in hand — choose another.',
+  'administration.rfqs.refusals.award.noOffer':
+    'This quotation makes no offer for this line — choose another.',
+  'administration.rfqs.refusals.award.expired': 'This quotation has expired — choose a valid one.',
+  'administration.rfqs.refusals.award.fileUnavailable':
+    'This quotation’s file is unavailable — choose a valid one.',
+  'administration.rfqs.refusals.award.fileBlocked':
+    'This quotation’s file is blocked — choose a valid one.',
+  'administration.rfqs.refusals.award.supplierInactive':
+    'This quotation’s supplier is retired — choose a valid one.',
+  'administration.rfqs.refusals.award.justification':
+    'Write why an offer other than the lowest is chosen.',
+  'administration.rfqs.refusals.award.shortfall':
+    'Fewer quotations are valid than the minimum — write the reason for awarding.',
+  'administration.rfqs.signedCopy.title': 'Signed award sheet',
+  'administration.rfqs.signedCopy.caption': 'PDF or a photo, up to {{size}} MB.',
+  'administration.rfqs.signedCopy.none': 'The signed copy has not been uploaded yet.',
+  'administration.rfqs.signedCopy.add': 'Upload the signed copy',
+  'administration.rfqs.signedCopy.replace': 'Replace the signed copy',
+  'administration.rfqs.signedCopy.replaceBody':
+    'The new file takes the place of the one filed now.',
+  'administration.rfqs.signedCopy.file': 'File',
+  'administration.rfqs.signedCopy.open': 'Open the signed copy',
+  'administration.rfqs.signedCopy.remove': 'Remove the signed copy',
+  'administration.rfqs.signedCopy.removeBody':
+    'The signed copy is taken off the request for quotation and can no longer be opened; another can be uploaded in its place.',
+  'administration.rfqs.signedCopy.saved': 'Signed copy saved',
+  'administration.rfqs.signedCopy.removed': 'Signed copy removed',
+  'administration.rfqs.paper.award.title': 'Award of quotations',
+  'administration.rfqs.paper.award.print': 'Print the award sheet',
+  'administration.rfqs.paper.award.awardedOn': 'Awarded on',
+  'administration.rfqs.paper.award.line': 'Line {{n}}',
+  'administration.rfqs.paper.award.asked': 'Requested quantity',
+  'administration.rfqs.paper.award.offers': 'Offers compared',
+  'administration.rfqs.paper.award.quotations': 'Quotations received',
+  'administration.rfqs.paper.award.award': 'Award',
+  'administration.rfqs.paper.award.noOffers': 'No offer stands for this line.',
+  'administration.rfqs.paper.award.noQuotations': 'No quotation stands.',
+  'administration.rfqs.paper.award.columns.supplier': 'Supplier',
+  'administration.rfqs.paper.award.columns.offeredQty': 'Offered quantity',
+  'administration.rfqs.paper.award.columns.unitPrice': 'Unit price before tax (EGP)',
+  'administration.rfqs.paper.award.columns.lineTotal': 'Line total before tax (EGP)',
+  'administration.rfqs.paper.award.columns.leadTime': 'Lead time (days)',
+  'administration.rfqs.paper.award.columns.remarks': 'Remarks',
+  'administration.rfqs.paper.award.columns.reference': 'Supplier’s quotation number',
+  'administration.rfqs.paper.award.columns.validUntil': 'Valid until',
+  'administration.rfqs.paper.award.columns.linesTotal': 'Sum of the lines before tax (EGP)',
+  'administration.rfqs.paper.award.columns.adjustment': 'Discount or addition before tax (EGP)',
+  'administration.rfqs.paper.award.columns.tax': 'Tax (EGP)',
+  'administration.rfqs.paper.award.columns.total': 'Total (EGP)',
+  'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
+  'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -20693,7 +21075,8 @@ const ar: Record<string, string> = {
   'platform.auth.passkey.notAllowed': 'لا يمكن لهذا الحساب استخدام الدخول بالبصمة أو الوجه.',
   'platform.auth.passkey.limit': 'بلغ هذا الحساب الحد الأقصى وهو عشرة أجهزة. احذف أحدها من صفحة الأمان أولًا.',
   'platform.auth.passkey.alreadyAdded': 'هذا الجهاز مُعَدّ مسبقًا للدخول بالبصمة أو الوجه.',
-  'platform.auth.passkey.cancelled': 'لم يكتمل الدخول بالبصمة. حاول مرة أخرى، أو ادخل بكلمة المرور.',
+  'platform.auth.passkey.cancelled': 'لم يكتمل الدخول بالبصمة. حاول مرة أخرى. وإن كانت هذه أول مرة على هذا الجهاز، فادخل بكلمة المرور ثم فعّل الدخول بالبصمة من صفحة الأمان.',
+  'platform.auth.passkey.addCancelled': 'لم تكتمل إضافة هذا الجهاز. حاول مرة أخرى.',
   'platform.auth.passkey.deviceFailed': 'تعذّر على هذا الجهاز إتمام الطلب. حاول مرة أخرى.',
   'platform.auth.passkey.offer.title': 'الدخول أسرع في المرة القادمة؟',
   'platform.auth.passkey.offer.body': 'استخدم بصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. لا تغادر بصمتك هذا الجهاز أبدًا.',
@@ -23167,10 +23550,12 @@ const ar: Record<string, string> = {
   'attendanceView.ofPresentDays': 'من أيام الحضور',
   'attendanceView.calendarTitle': 'الشهر في لمحة',
   'attendanceView.calendarNote': '{{a}} أيام غياب و{{l}} أيام تأخير في هذه الفترة.',
+  'attendanceView.calendarNoteAbsent': '{{a}} أيام غياب في هذه الفترة.',
   'attendanceView.weekdays': 'سبت,أحد,إثنين,ثلاثاء,أربعاء,خميس,جمعة',
   'attendanceView.punctualityTitle': 'مواعيد الحضور',
   'attendanceView.punctualityNote': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}، والدوام يبدأ {{s}}؛ كلما ارتفع الخط كان الوصول متأخرًا أكثر.',
   'attendanceView.punctualityNoteNoRoster': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}. لا توجد ساعات عمل محددة لهذا الموظف، فلا يظهر خط التأخير.',
+  'attendanceView.punctualityNoteArrival': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}.',
   'attendanceView.onTime': 'في الموعد',
   'attendanceView.lateAfter': 'تأخير بعد',
   'attendanceView.weekN': 'الأسبوع {{n}}',
@@ -23830,6 +24215,9 @@ const ar: Record<string, string> = {
   'attendance.overtime.minutes': 'الدقائق المعتمدة',
   'attendance.overtime.derived': 'اشتقّ المحرّك {{minutes}} عملًا إضافيًا لهذا اليوم',
   'attendance.overtime.ceiling': 'لا يمكن أن يتجاوز الإضافي المعتمد الإضافي المشتق',
+  'attendance.overtime.lowerOnly':
+    'الإضافي المعتمد لهذا اليوم {{minutes}}، ويمكن تخفيضه ولا يمكن زيادته',
+  'attendance.overtime.lowerCeiling': 'يمكن تخفيض الإضافي المعتمد لهذا اليوم ولا يمكن زيادته',
   'attendance.profile.requests': 'طلبات التسوية',
   'attendance.profile.noRequests': 'لا توجد طلبات لهذا الموظف',
   'leave.balances.none': 'لا توجد أرصدة',
@@ -32866,6 +33254,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.managed.count': 'مضبوط: {{count}}',
   'systemAdmin.settings.managed.empty': 'لم يُضبط بعد',
   'systemAdmin.settings.managed.set': 'مضبوط',
+  'systemAdmin.settings.managed.perBranch': 'يُحدَّد لكل فرع على حدة',
   'systemAdmin.settings.managed.open': 'يُعدَّل من شاشة «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'فتح شاشة «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'مسح هذه القائمة',
@@ -32939,6 +33328,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'وظائف طاقم الصراف الآلي',
+  'systemAdmin.settings.keys.atm.crewRelease': 'وقت نزول تشغيلة الصراف الآلي',
   'systemAdmin.settings.keys.atm.display': 'شكل صفحات الصراف الآلي',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'أسماء البنوك في قائمة التشغيل',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'أكواد الفروع في ملف سجل الماكينات',
@@ -32997,6 +33387,8 @@ const ar: Record<string, string> = {
     'منع تعيين السائق أو السيارة برخصة منتهية',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'الفرع الافتراضي للسيارات الجديدة',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'إشعار الموظف بتسجيل غيابه',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'احتساب الحضور وفق مواعيد العمل',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'تطبيق مواعيد العمل الافتراضية',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime':
@@ -33061,6 +33453,8 @@ const ar: Record<string, string> = {
     'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'الوقت الذي تصل فيه تشغيلة الصراف الآلي المحفوظة إلى القادة والأخصائيين: وقت واحد لكل فرع، في اليوم السابق للتشغيلة أو في يومها. يُضبط من لوحة تشغيلة الصراف الآلي، ويضبطه من يخطط لتشغيلة الفرع.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -33151,6 +33545,8 @@ const ar: Record<string, string> = {
     'الفرع الذي يُختار تلقائيًا عند إضافة سيارة جديدة. اكتب اسم الفرع كما هو مسجَّل بالعربية أو الإنجليزية، وإذا لم يطابق فرعًا نشطًا فلا يُختار أي فرع.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'عند التفعيل، يصل إلى الموظف إشعار في صباح اليوم التالي إذا سُجّل يومه غيابًا، ليتمكن من تصحيح الخطأ مبكرًا. لا يغيّر هذا الإعداد سجل الحضور نفسه.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'عند الإيقاف، وهو الوضع الافتراضي، يقتصر اليوم على بصمة الحضور وبصمة الانصراف: تبقى الورديات وساعات عمل الإدارات والمواعيد الافتراضية أدناه محفوظة ولا يُقاس عليها أحد، فلا يُحتسب تأخير ولا انصراف مبكر ولا نقص ولا إضافي. وعند التفعيل تسري جميعها كما تُركت، على كل يوم لم تُغلقه الرواتب بعد، بما فيها الأيام التي مرّت أثناء الإيقاف.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'عند التفعيل، تُقاس مواعيد الموظفين غير المسندة إليهم ورديات على المواعيد الافتراضية الموضحة أدناه، فيُحتسب لهم التأخير والانصراف المبكر والغياب. أما الموظف المسندة إليه وردية فتظل ورديته هي المرجع دائمًا. يُفضَّل إبقاء هذا الإعداد متوقفًا حتى يتم ضبط المواعيد أدناه.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -38540,9 +38936,10 @@ const ar: Record<string, string> = {
   'atm.crew.shift.window.morning': 'من 06:00 إلى 16:00',
   'atm.crew.shift.window.evening': 'من 16:00 إلى 06:00 من اليوم التالي',
   'atm.crew.shift.change': 'تغيير الوردية',
-  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لجعل الصف صباحيًا ومسائيًا',
+  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لتغيير وردية هذا الصف',
   'atm.crew.shift.personClash': '{{name}} معيَّن على صف آخر في الوردية نفسها — أخرجه منه أولًا',
   'atm.crew.row.addEvening': 'إضافة صف مسائي — {{van}}',
+  'atm.crew.row.addMorning': 'إضافة صف صباحي — {{van}}',
   'atm.crew.row.removeEvening': 'حذف الصف المسائي',
   'atm.crew.row.removeBoth': 'حذف الصف وصفه المسائي',
   'atm.crew.sector.choose': 'اختر القطاع',
@@ -38575,6 +38972,7 @@ const ar: Record<string, string> = {
   'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
   'atm.crew.undo.kind.removeEvening': 'حذف الصف المسائي للسيارة {{row}}',
   'atm.crew.undo.kind.addEveningLoose': 'إضافة صف مسائي إلى {{row}}',
+  'atm.crew.undo.kind.addMorning': 'إضافة صف صباحي للسيارة {{row}}',
   'atm.crew.undo.kind.removeEveningLoose': 'حذف الصف المسائي من {{row}}',
   'atm.crew.undo.kind.shift': 'تغيير وردية الصف {{row}}',
   'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
@@ -38633,6 +39031,61 @@ const ar: Record<string, string> = {
   'atm.crew.standing.why.notALine': 'الاتجاه ليس من خطوط قطاعه',
   'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
   'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
+  'atm.crew.standing.load.act': 'تحميل الطاقم الثابت',
+  'atm.crew.standing.load.hint':
+    'يملأ السيارات الخالية من أي بيانات في هذا اليوم فقط. راجِع ثم احفظ.',
+  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت',
+  'atm.crew.standing.load.filled': 'السيارات التي حُمِّل طاقمها: {{count}}.',
+  'atm.crew.standing.load.kept': 'سيارات عليها بيانات بالفعل وبقيت كما هي: {{count}}.',
+  'atm.crew.standing.load.left': 'لم يُنقل: {{count}} — التفاصيل أعلى الصفحة.',
+  'atm.crew.standing.load.seated': '{{name}} معيَّن بالفعل على صف آخر في الوردية نفسها',
+  'atm.crew.standing.load.review': 'راجِع ثم احفظ.',
+  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت',
+  'atm.crew.standing.load.same': 'الطاقم الثابت معروض بالفعل في هذا اليوم',
+  'atm.crew.standing.load.none': 'لا يوجد طاقم ثابت لهذا الفرع بعد',
+  'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
+  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'وقت نزول التشغيلة',
+  'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
+  'atm.crew.release.state.unset': 'تحديد وقت النزول',
+  'atm.crew.release.state.waiting': 'تنزل للطاقم {{when}}',
+  'atm.crew.release.state.going': 'تنزل للطاقم الآن',
+  'atm.crew.release.state.late': 'فات وقت النزول: احفظ التشغيلة',
+  'atm.crew.release.state.out': 'نزلت للطاقم {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'اليوم',
+  'atm.crew.release.day.tomorrow': 'غدًا',
+  'atm.crew.release.day.yesterday': 'أمس',
+  'atm.crew.release.about':
+    'في هذا الوقت يرى كل قائد وأخصائي مكانه في التشغيلة على الصفحة الرئيسية للنظام، من الهاتف أو الحاسب، ويصله إشعار. يُحدَّد الوقت مرة واحدة ويبقى لكل الأيام حتى يُعدَّل.',
+  'atm.crew.release.time': 'الساعة',
+  'atm.crew.release.timeFirst': 'اختر الساعة أولًا',
+  'atm.crew.release.which': 'في أي يوم؟',
+  'atm.crew.release.dayBefore': 'اليوم السابق للتشغيلة',
+  'atm.crew.release.sameDay': 'يوم التشغيلة نفسه',
+  'atm.crew.release.preview.waiting': 'تشغيلة {{day}} تنزل {{when}}.',
+  'atm.crew.release.preview.now': 'حان موعد تشغيلة {{day}} بالفعل، فتنزل بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.preview.today':
+    'تشغيلة اليوم تظهر لطاقمها الآن من دون إشعار، والأيام التالية تنزل في هذا الوقت.',
+  'atm.crew.release.preview.late':
+    'حان موعد تشغيلة {{day}} بالفعل وهي غير محفوظة، فتنزل فور حفظها.',
+  'atm.crew.release.preview.out': 'تشغيلة {{day}} نزلت بالفعل، وهذا الوقت للأيام التالية.',
+  'atm.crew.release.preview.tomorrowToo':
+    'وقد حان موعد تشغيلة الغد أيضًا: إن كانت محفوظة ولم تنزل بعد، فستنزل للطاقم بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.onlySaved':
+    'لا تنزل إلا التشغيلة المحفوظة. إذا حان الوقت ولم تُحفظ، يصل تنبيه إلى مسؤولي التشغيل في الفرع، وتنزل فور حفظها.',
+  'atm.crew.release.stop': 'إيقاف نزول التشغيلة',
+  'atm.crew.release.saved': 'تم حفظ وقت النزول',
+  'atm.crew.release.stopped': 'تم إيقاف نزول التشغيلة، ولن تنزل للطاقم حتى يُحدَّد وقت جديد',
+  'atm.myCrew.title': 'تشغيلتي',
+  'atm.myCrew.lastNight': 'الليلة الماضية',
+  'atm.myCrew.waiting': 'تنزل التشغيلة {{when}}.',
+  'atm.myCrew.notYet': 'لم تنزل التشغيلة بعد.',
+  'atm.myCrew.off': 'لست ضمن تشغيلة فرعك في هذا اليوم.',
+  'atm.myCrew.noVan': 'لم تُحدَّد السيارة بعد',
+  'atm.myCrew.driver': 'السائق',
+  'atm.myCrew.you': 'أنت',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──
@@ -38649,6 +39102,32 @@ const ar: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
   'atm.standingCrew.sheet': 'الطاقم الثابت',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── شاشتا تشغيلة الصراف الآلي على الهاتف والجهاز اللوحي (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'التشغيلة',
+  'atm.crew.touch.tab.standing': 'الطاقم الثابت',
+  'atm.crew.touch.prevDay': 'اليوم السابق',
+  'atm.crew.touch.nextDay': 'اليوم التالي',
+  'atm.crew.touch.search': 'بحث بالسيارة أو الاسم أو الخط',
+  'atm.crew.touch.searchHint': 'السيارة أو الاسم أو الخط',
+  'atm.crew.touch.noMatch': 'لا توجد سيارة تطابق البحث',
+  'atm.crew.touch.missing': 'نواقص: {{count}}',
+  'atm.crew.touch.missing.line': 'لم يُحدَّد الخط بعد',
+  'atm.crew.touch.more': 'المزيد — {{van}}',
+  'atm.crew.touch.line': 'القطاع والخط',
+  'atm.crew.touch.chooseLine': 'اختيار القطاع والخط',
+  'atm.crew.touch.sectorOnly': 'القطاع فقط',
+  'atm.crew.touch.clearLine': 'إزالة القطاع والخط',
+  'atm.crew.touch.exactTime': 'توقيت آخر',
+  'atm.crew.touch.available': 'المتاحون',
+  'atm.crew.touch.takeOff': 'إزالة {{name}}',
+  'atm.crew.touch.seated': 'على سيارات أخرى — الاختيار ينقل إلى هنا',
+  'atm.crew.touch.placeHere': 'ضع {{name}} هنا',
+  'atm.crew.touch.placing': 'اختر مكان {{name}}',
+  'atm.crew.touch.addEvening': 'إضافة وردية مسائية',
+  'atm.crew.touch.addMorning': 'إضافة وردية صباحية',
+  'atm.crew.touch.swapWith': 'تبديل {{van}} مع',
+  'atm.crew.touch.swapParts': 'اختيار ما يُبدَّل',
+  'atm.crew.touch.swapNone': 'لا توجد سيارة أخرى في هذه الوردية',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'القطاعات والخطوط',
@@ -38865,6 +39344,7 @@ const ar: Record<string, string> = {
   'attendanceView.peakArrivals': 'وقت الذروة',
   'attendanceView.onTimeShare': 'وصلوا في الموعد',
   'attendance.workingHours.title': 'ساعات العمل',
+  'attendance.workingTimes.off': 'مواعيد العمل غير مفعّلة حاليًا، ويقتصر الحضور على تسجيل بصمة الحضور وبصمة الانصراف. ما تحدده هنا محفوظ، ويسري عند تفعيل المواعيد من إعدادات النظام.',
   'attendance.workingHours.lead': 'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
   'attendance.workingHours.companyDefault': 'الافتراضي للشركة',
   'attendance.workingHours.companyDefaultNote': 'من نمط العمل الافتراضي ({{start}}–{{end}}). الإدارات المتروكة على الافتراضي تتبعه.',
@@ -39058,6 +39538,8 @@ const ar: Record<string, string> = {
   'administration.refusals.deactivation.holdsStock': 'ما زال في المخزن رصيد، فلا يمكن إيقافه.',
   'administration.refusals.deactivation.openDocument':
     'يشير إلى هذا المخزن مستند لم يُغلق بعد، فلا يمكن إيقافه.',
+  'administration.refusals.otherBranch':
+    'قد يكون تابعًا لفرع غير المختار في الشريط العلوي — اختر هناك «الشركة كلها» (أو «كل فروعي»).',
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
@@ -39543,6 +40025,275 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
+  // عروض الأسعار ومقارنتها والترسية ومحضرها والنسخة الموقّعة (P3.W2). عناوين الأعمدة هي عناوين
+  // ملف المقارنة نفسها (P3.7)، فتقول الشاشة والمحضر والملف كلمة واحدة.
+  'administration.rfqs.sections.award': 'الترسية',
+  'administration.rfqs.fields.awardedAt': 'تاريخ الترسية',
+  'administration.rfqs.fields.awardedBy': 'أرساه',
+  'administration.rfqs.acts.recordQuotation': 'تسجيل عرض سعر',
+  'administration.rfqs.acts.award': 'ترسية طلب العروض',
+  'administration.rfqs.outcomes.quotationRecorded': 'سُجِّل عرض السعر',
+  'administration.rfqs.outcomes.quotationSaved': 'حُفظ عرض السعر',
+  'administration.rfqs.outcomes.quotationFileReplaced': 'استُبدل ملف العرض',
+  'administration.rfqs.outcomes.quotationWithdrawn': 'سُحب عرض السعر',
+  'administration.rfqs.outcomes.awarded': 'تمت ترسية طلب العروض',
+  'administration.rfqs.quotations.title': 'عروض الأسعار',
+  'administration.rfqs.quotations.count': 'العروض المسجلة: {{count}}',
+  'administration.rfqs.quotations.countWithdrawn': 'العروض المسحوبة: {{count}}',
+  'administration.rfqs.quotations.status.received': 'مستلم',
+  'administration.rfqs.quotations.status.selected': 'مختار',
+  'administration.rfqs.quotations.status.notSelected': 'غير مختار',
+  'administration.rfqs.quotations.status.withdrawn': 'مسحوب',
+  'administration.rfqs.quotations.empty': 'لم يُسجَّل أي عرض بعد.',
+  'administration.rfqs.quotations.none': 'لم يُسجَّل أي عرض.',
+  'administration.rfqs.quotations.acts.edit': 'تعديل عرض السعر',
+  'administration.rfqs.quotations.acts.replaceFile': 'استبدال ملف العرض',
+  'administration.rfqs.quotations.acts.openFile': 'فتح ملف العرض',
+  'administration.rfqs.quotations.acts.withdraw': 'سحب عرض السعر',
+  'administration.rfqs.quotations.reasons.fileUnavailable':
+    'الملف الحالي مؤرشف أو محذوف، فلا يمكن استبداله.',
+  'administration.rfqs.quotations.fileWayOut':
+    'اسحب عرض السعر، ويمكن تسجيله من جديد بملف آخر ما دام باب تقديم العروض مفتوحًا.',
+  'administration.rfqs.quotations.fields.supplier': 'المورد',
+  'administration.rfqs.quotations.fields.supplierNone': 'اختر المورد',
+  'administration.rfqs.quotations.fields.supplierQuoted': '{{name}} — له عرض مسجَّل',
+  'administration.rfqs.quotations.fields.allQuoted':
+    'لكل مورد مدعو عرض سعر مسجَّل في طلب العروض هذا.',
+  'administration.rfqs.quotations.fields.reference': 'رقم العرض لدى المورد',
+  'administration.rfqs.quotations.fields.receivedAt': 'تاريخ التسجيل',
+  'administration.rfqs.quotations.fields.receivedBy': 'سجّله',
+  'administration.rfqs.quotations.fields.validUntil': 'صالح حتى',
+  'administration.rfqs.quotations.fields.validPast':
+    'مضى هذا اليوم — يُسجَّل عرض السعر كما ورد، ويُعدّ منتهي الصلاحية.',
+  'administration.rfqs.quotations.fields.deliveryTerms': 'شروط التسليم',
+  'administration.rfqs.quotations.fields.notes': 'ملاحظات العرض',
+  'administration.rfqs.quotations.fields.notesHint': 'اذكر سبب الخصم أو الإضافة.',
+  'administration.rfqs.quotations.fields.total': 'الإجمالي شامل الضريبة',
+  'administration.rfqs.quotations.fields.withdrawnAt': 'تاريخ السحب',
+  'administration.rfqs.quotations.fields.withdrawnBy': 'سحبه',
+  'administration.rfqs.quotations.fields.withdrawReason': 'سبب السحب',
+  'administration.rfqs.quotations.file.label': 'عرض السعر الوارد من المورد',
+  'administration.rfqs.quotations.file.uploadedOn': 'رُفع في {{date}}',
+  'administration.rfqs.quotations.replace.file': 'الملف الجديد',
+  'administration.rfqs.quotations.replace.body':
+    'يحل الملف الجديد محل ملف العرض الحالي، ويبقى الملف السابق محفوظًا في سجلات النظام.',
+  'administration.rfqs.quotations.withdraw.body':
+    'يبقى عرض السعر المسحوب في القائمة مع سبب سحبه، ويخرج من المقارنة، ولا يمكن التراجع عن سحبه.',
+  'administration.rfqs.quotations.withdraw.again':
+    'يمكن تسجيل عرض سعر آخر للمورد نفسه ما دام باب تقديم العروض مفتوحًا.',
+  'administration.rfqs.quotations.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما سُجِّل عرض السعر هذا. راجع عروض الأسعار في طلب العروض قبل الحفظ مجددًا.',
+  'administration.rfqs.quotations.uploadFailed':
+    'تعذّر رفع الملف، فلم يُسجَّل عرض السعر. أعد المحاولة.',
+  'administration.rfqs.quotations.sections.file': 'ملف العرض',
+  'administration.rfqs.quotations.sections.details': 'بيانات عرض السعر',
+  'administration.rfqs.quotations.sections.totals': 'الإجماليات',
+  'administration.rfqs.quotations.editor.newTitle': 'تسجيل عرض سعر',
+  'administration.rfqs.quotations.editor.editTitle': 'تعديل عرض السعر',
+  'administration.rfqs.quotations.editor.notRecordable':
+    'لا يمكن تسجيل عرض سعر في طلب عروض الأسعار هذا الآن',
+  'administration.rfqs.quotations.editor.notEditable': 'لا يمكن تعديل عرض السعر هذا الآن',
+  'administration.rfqs.quotations.editor.notFound': 'لا يوجد عرض السعر هذا في طلب عروض الأسعار',
+  'administration.rfqs.quotations.editor.closedMeanwhile':
+    'توقف طلب العروض عن قبول عروض الأسعار أثناء فتح هذا النموذج، فلا يمكن الحفظ. يبقى ما كتبته هنا إلى أن تغادر الصفحة.',
+  'administration.rfqs.quotations.editor.withdrawnMeanwhile':
+    'سُحب عرض السعر هذا أثناء فتح النموذج، فلا يمكن الحفظ. يبقى ما كتبته هنا إلى أن تغادر الصفحة.',
+  'administration.rfqs.quotations.editor.stale':
+    'حُفظ عرض السعر هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.rfqs.quotations.editor.staleUnread':
+    'حُفظ عرض السعر هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.rfqs.quotations.lines.asked': 'الكمية المطلوبة',
+  'administration.rfqs.quotations.lines.offeredQty': 'الكمية المعروضة',
+  'administration.rfqs.quotations.lines.unitPrice': 'سعر الوحدة قبل الضريبة (بالجنيه)',
+  'administration.rfqs.quotations.lines.leadTimeDays': 'مدة التوريد (بالأيام)',
+  'administration.rfqs.quotations.lines.lineTotal': 'إجمالي البند قبل الضريبة',
+  'administration.rfqs.quotations.lines.notOffered': 'غير معروض',
+  'administration.rfqs.quotations.lines.offeredCount': 'البنود المعروضة: {{offered}} من {{asked}}',
+  'administration.rfqs.quotations.lines.box': 'البند {{n}} — {{label}}',
+  'administration.rfqs.quotations.errors.qty': 'عدد صحيح من {{min}} إلى {{max}}.',
+  'administration.rfqs.quotations.errors.leadTime': 'عدد صحيح من الأيام، من 0 إلى 365.',
+  'administration.rfqs.quotations.errors.amount': 'هذا المبلغ أكبر من الحد الأقصى المسموح به.',
+  'administration.rfqs.quotations.errors.noLine': 'أدخل الكمية والسعر لبند واحد على الأقل.',
+  'administration.rfqs.quotations.totals.lines': 'مجموع البنود قبل الضريبة',
+  'administration.rfqs.quotations.totals.computed': 'الإجمالي المحسوب',
+  'administration.rfqs.quotations.totals.adjustment':
+    'خصم أو إضافة على العرض كله قبل الضريبة (بالجنيه)',
+  'administration.rfqs.quotations.totals.direction': 'إضافة أم خصم',
+  'administration.rfqs.quotations.totals.adds': 'إضافة إلى الإجمالي',
+  'administration.rfqs.quotations.totals.takesOff': 'خصم من الإجمالي',
+  'administration.rfqs.quotations.totals.tax': 'الضريبة (بالجنيه)',
+  'administration.rfqs.quotations.totals.taxHint': 'أدخل 0 إن لم يذكر العرض ضريبة.',
+  'administration.rfqs.quotations.totals.total': 'الإجمالي المذكور في العرض (بالجنيه)',
+  'administration.rfqs.quotations.totals.matches': 'المبالغ مطابقة لإجمالي العرض.',
+  'administration.rfqs.quotations.totals.above':
+    'المبالغ أكبر من إجمالي العرض بمقدار {{difference}}، ويُحفظ عرض السعر بعد تطابقها.',
+  'administration.rfqs.quotations.totals.below':
+    'المبالغ أقل من إجمالي العرض بمقدار {{difference}}، ويُحفظ عرض السعر بعد تطابقها.',
+  'administration.rfqs.quotations.refusals.unknownLine': 'هذا البند غير موجود في طلب العروض.',
+  'administration.rfqs.quotations.refusals.duplicateLine':
+    'عُرض هذا البند مرتين — أبقِه مرة واحدة.',
+  'administration.rfqs.quotations.refusals.qtyTooLarge': 'الكمية المعروضة أكبر من الكمية المطلوبة.',
+  'administration.rfqs.quotations.refusals.lineTooLarge':
+    'إجمالي هذا البند أكبر من الحد الأقصى المسموح به.',
+  'administration.rfqs.quotations.refusals.totalTooLarge':
+    'مجموع المبالغ أكبر من الحد الأقصى المسموح به.',
+  'administration.rfqs.quotations.refusals.mismatch':
+    'لا يساوي هذا الإجمالي مجموع البنود والضريبة مع الخصم أو الإضافة.',
+  'administration.rfqs.quotations.refusals.notesRequired':
+    'اذكر في الملاحظات سبب الخصم أو الإضافة.',
+  'administration.rfqs.quotations.refusals.wrongFile':
+    'هذا الملف لا يخص طلب العروض هذا، أو استُبدل بعد رفعه — اختره من جديد.',
+  'administration.rfqs.quotations.refusals.fileUnavailable':
+    'هذا الملف مؤرشف أو محذوف — اختره من جديد.',
+  'administration.rfqs.quotations.refusals.fileBlocked':
+    'حظر فحص الفيروسات هذا الملف — اختر ملفًا آخر.',
+  'administration.rfqs.quotations.refusals.supplierTaken':
+    'لهذا المورد عرض سعر مسجَّل في طلب العروض هذا.',
+  'administration.rfqs.quotations.refusals.fileTaken':
+    'هذا الملف مسجَّل مع عرض سعر آخر — اختر ملفًا آخر.',
+  'administration.rfqs.quotations.refusals.frozen': 'أُغلق باب تقديم العروض، فلا يُستبدل الملف.',
+  'administration.rfqs.quotations.refusals.stale':
+    'تغيّر عرض السعر بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.rfqs.quotations.refusals.staleUnread':
+    'تغيّر عرض السعر بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.rfqs.quotations.refusals.moved':
+    'تغيّر عرض السعر بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.rfqs.refusals.fileMissing':
+    'تعذّرت قراءة الملف المُرسَل — اختر ملفًا واحدًا ثم أعد المحاولة.',
+  'administration.rfqs.comparison.title': 'مقارنة العروض',
+  'administration.rfqs.comparison.byLine': 'العروض لكل بند',
+  'administration.rfqs.comparison.byQuotation': 'إجماليات العروض',
+  'administration.rfqs.comparison.minimums': 'الحد الأدنى لعدد العروض الصالحة',
+  'administration.rfqs.comparison.bandUpTo': 'ترسية حتى {{amount}}',
+  'administration.rfqs.comparison.bandHigher': 'أي مبلغ أعلى',
+  'administration.rfqs.comparison.bandAny': 'أي مبلغ',
+  'administration.rfqs.comparison.valueNote':
+    'قيمة الترسية هي إجمالي البنود المختارة، قبل الخصم أو الإضافة والضريبة في كل عرض.',
+  'administration.rfqs.comparison.valid': 'العروض الصالحة',
+  'administration.rfqs.comparison.recorded': 'العروض المسجلة',
+  'administration.rfqs.comparison.awardedTotal': 'إجمالي الترسية',
+  'administration.rfqs.comparison.required': 'الحد الأدنى المطلوب',
+  'administration.rfqs.comparison.justification': 'مبررات الاختيار',
+  'administration.rfqs.comparison.shortfallReason': 'سبب الترسية بعدد عروض أقل من الحد الأدنى',
+  'administration.rfqs.comparison.linesWithoutOffers': 'بنود بلا عروض قائمة',
+  'administration.rfqs.comparison.none': 'لا توجد عروض قائمة للمقارنة.',
+  'administration.rfqs.comparison.notesUnread': 'تعذّرت قراءة ملاحظات الموردين على البنود.',
+  'administration.rfqs.comparison.judgedAtAward': 'تُبيَّن العلامات كما كانت وقت الترسية.',
+  'administration.rfqs.comparison.columns.supplier': 'المورد',
+  'administration.rfqs.comparison.columns.unitPrice': 'سعر الوحدة قبل الضريبة',
+  'administration.rfqs.comparison.columns.offeredQty': 'الكمية المعروضة',
+  'administration.rfqs.comparison.columns.lineTotal': 'إجمالي البند قبل الضريبة',
+  'administration.rfqs.comparison.columns.leadTime': 'مدة التوريد (بالأيام)',
+  'administration.rfqs.comparison.columns.notes': 'ملاحظات',
+  'administration.rfqs.comparison.totals.validity': 'الصلاحية',
+  'administration.rfqs.comparison.totals.lines': 'مجموع البنود قبل الضريبة',
+  'administration.rfqs.comparison.totals.adjustment': 'الخصم أو الإضافة قبل الضريبة',
+  'administration.rfqs.comparison.totals.tax': 'الضريبة',
+  'administration.rfqs.comparison.totals.total': 'الإجمالي',
+  'administration.rfqs.comparison.discount': 'خصم: {{amount}}',
+  'administration.rfqs.comparison.addition': 'إضافة: {{amount}}',
+  'administration.rfqs.comparison.isValid': 'صالح',
+  'administration.rfqs.comparison.notValid': 'غير صالح',
+  'administration.rfqs.comparison.marks.awarded': 'تمت الترسية',
+  'administration.rfqs.comparison.marks.lowest': 'أقل سعر',
+  'administration.rfqs.comparison.marks.partial': 'كمية جزئية',
+  'administration.rfqs.comparison.marks.expired': 'منتهي الصلاحية',
+  'administration.rfqs.comparison.marks.fileBlocked': 'ملف العرض محظور',
+  'administration.rfqs.comparison.marks.fileUnavailable': 'ملف العرض غير متاح',
+  'administration.rfqs.comparison.marks.supplierInactive': 'المورد موقوف',
+  'administration.rfqs.comparison.export': 'تصدير CSV',
+  'administration.rfqs.comparison.exportFailed': 'لم تُصدَّر مقارنة العروض',
+  'administration.rfqs.dialogs.minimum':
+    'الحد الأدنى لعدد العروض الصالحة في سياسة المشتريات: {{count}}.',
+  'administration.rfqs.dialogs.minimumVaries':
+    'أقل حد أدنى لعدد العروض الصالحة في سياسة المشتريات: {{count}}. ويختلف الحد باختلاف قيمة الترسية.',
+  'administration.rfqs.dialogs.issue.minimumUnread':
+    'تعذّرت قراءة الحد الأدنى في سياسة المشتريات، ولا يمنع ذلك إصدار طلب العروض.',
+  'administration.rfqs.dialogs.closeBidding.valid': 'العروض الصالحة: {{count}}.',
+  'administration.rfqs.dialogs.closeBidding.recorded': 'العروض المسجلة: {{count}}.',
+  'administration.rfqs.dialogs.closeBidding.countsUnread':
+    'تعذّرت قراءة عدد العروض، ولا يمنع ذلك إغلاق باب تقديم العروض.',
+  'administration.rfqs.dialogs.award.title': 'ترسية طلب العروض',
+  'administration.rfqs.dialogs.award.confirm': 'تسجيل الترسية',
+  'administration.rfqs.dialogs.award.body':
+    'الترسية نهائية: لا يمكن تعديلها أو إلغاؤها بعد تسجيلها، ولا يمكن بعدها إلغاء طلب العروض.',
+  'administration.rfqs.dialogs.award.asked': 'الكمية المطلوبة: {{qty}} {{unit}}',
+  'administration.rfqs.dialogs.award.leave': 'دون ترسية',
+  'administration.rfqs.dialogs.award.oneValid': 'عرض صالح واحد',
+  'administration.rfqs.dialogs.award.noValid': 'لا يوجد عرض صالح لهذا البند، فيبقى دون ترسية.',
+  'administration.rfqs.dialogs.award.tie': 'تساوى أكثر من عرض في أقل سعر — اختر أحدها.',
+  'administration.rfqs.dialogs.award.lowestUnusable':
+    'لا يمكن اختيار العرض الأقل سعرًا — اختر عرضًا آخر مع ذكر المبررات، أو اترك البند دون ترسية.',
+  'administration.rfqs.dialogs.award.nothing': 'اختر عرضًا لبند واحد على الأقل.',
+  'administration.rfqs.dialogs.award.lineChanged':
+    'تغيّرت عروض هذا البند بعد فتح النافذة — راجع اختيارك.',
+  'administration.rfqs.dialogs.award.pickLost':
+    'العرض الذي اخترته لم يعد متاحًا للترسية — اختر غيره، أو اترك البند دون ترسية.',
+  'administration.rfqs.dialogs.award.pickLostAlone':
+    'العرض الذي اخترته لم يعد متاحًا للترسية، ولا يوجد عرض صالح غيره، فيبقى هذا البند دون ترسية.',
+  'administration.rfqs.dialogs.award.notRecorded':
+    'لم تُسجَّل الترسية، فقد تغيّرت العروض بعد فتح النافذة — راجع اختياراتك ثم أعد المحاولة.',
+  'administration.rfqs.dialogs.award.landed':
+    'هذه الترسية مسجَّلة باسمك — راجعها في هذه الصفحة.',
+  'administration.rfqs.dialogs.award.overtaken':
+    'لم يؤكد الخادم ترسيتك، والترسية المعروضة في هذه الصفحة سجّلها مستخدم آخر.',
+  'administration.rfqs.dialogs.award.stale':
+    'تغيّرت العروض بعد فتح النافذة — تعرض النافذة الآن وضعها الحالي مع الإبقاء على اختياراتك. راجعها ثم أعد المحاولة.',
+  'administration.rfqs.dialogs.award.staleUnread':
+    'تغيّرت العروض بعد فتح النافذة، وتعذّرت قراءتها من جديد — لا تزال النافذة تعرضها كما كانت، وستُرفض المحاولة الآن مرة أخرى.',
+  'administration.rfqs.dialogs.award.band': 'فئة القيمة',
+  'administration.rfqs.refusals.award.duplicateLine': 'اختير هذا البند أكثر من مرة.',
+  'administration.rfqs.refusals.award.notSourceable':
+    'لم يعد بند طلب الشراء الذي يغطيه هذا البند متاحًا للشراء — اترك البند دون ترسية.',
+  'administration.rfqs.refusals.award.notReceived': 'لم يعد هذا العرض قائمًا — اختر عرضًا آخر.',
+  'administration.rfqs.refusals.award.noOffer':
+    'لا يتضمن هذا العرض سعرًا لهذا البند — اختر عرضًا آخر.',
+  'administration.rfqs.refusals.award.expired': 'انتهت صلاحية هذا العرض — اختر عرضًا صالحًا.',
+  'administration.rfqs.refusals.award.fileUnavailable':
+    'ملف هذا العرض غير متاح — اختر عرضًا صالحًا.',
+  'administration.rfqs.refusals.award.fileBlocked': 'ملف هذا العرض محظور — اختر عرضًا صالحًا.',
+  'administration.rfqs.refusals.award.supplierInactive':
+    'مورد هذا العرض موقوف — اختر عرضًا صالحًا.',
+  'administration.rfqs.refusals.award.justification': 'اكتب مبررات اختيار عرض غير الأقل سعرًا.',
+  'administration.rfqs.refusals.award.shortfall':
+    'العروض الصالحة أقل من الحد الأدنى — اكتب سبب الترسية.',
+  'administration.rfqs.signedCopy.title': 'محضر الترسية الموقّع',
+  'administration.rfqs.signedCopy.caption': 'ملف PDF أو صورة، حتى {{size}} ميجابايت.',
+  'administration.rfqs.signedCopy.none': 'لم تُرفع النسخة الموقّعة بعد.',
+  'administration.rfqs.signedCopy.add': 'رفع النسخة الموقّعة',
+  'administration.rfqs.signedCopy.replace': 'استبدال النسخة الموقّعة',
+  'administration.rfqs.signedCopy.replaceBody': 'يحل الملف الجديد محل النسخة الحالية.',
+  'administration.rfqs.signedCopy.file': 'الملف',
+  'administration.rfqs.signedCopy.open': 'فتح النسخة الموقّعة',
+  'administration.rfqs.signedCopy.remove': 'إزالة النسخة الموقّعة',
+  'administration.rfqs.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من طلب العروض ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.rfqs.signedCopy.saved': 'حُفظت النسخة الموقّعة',
+  'administration.rfqs.signedCopy.removed': 'تمت إزالة النسخة الموقّعة',
+  'administration.rfqs.paper.award.title': 'محضر ترسية عروض الأسعار',
+  'administration.rfqs.paper.award.print': 'طباعة محضر الترسية',
+  'administration.rfqs.paper.award.awardedOn': 'تاريخ الترسية',
+  'administration.rfqs.paper.award.line': 'البند {{n}}',
+  'administration.rfqs.paper.award.asked': 'الكمية المطلوبة',
+  'administration.rfqs.paper.award.offers': 'مقارنة العروض',
+  'administration.rfqs.paper.award.quotations': 'العروض المقدمة',
+  'administration.rfqs.paper.award.award': 'الترسية',
+  'administration.rfqs.paper.award.noOffers': 'لا يوجد عرض قائم لهذا البند.',
+  'administration.rfqs.paper.award.noQuotations': 'لا توجد عروض قائمة.',
+  'administration.rfqs.paper.award.columns.supplier': 'المورد',
+  'administration.rfqs.paper.award.columns.offeredQty': 'الكمية المعروضة',
+  'administration.rfqs.paper.award.columns.unitPrice': 'سعر الوحدة قبل الضريبة (بالجنيه)',
+  'administration.rfqs.paper.award.columns.lineTotal': 'إجمالي البند قبل الضريبة (بالجنيه)',
+  'administration.rfqs.paper.award.columns.leadTime': 'مدة التوريد (بالأيام)',
+  'administration.rfqs.paper.award.columns.remarks': 'البيان',
+  'administration.rfqs.paper.award.columns.reference': 'رقم العرض لدى المورد',
+  'administration.rfqs.paper.award.columns.validUntil': 'صالح حتى',
+  'administration.rfqs.paper.award.columns.linesTotal': 'مجموع البنود قبل الضريبة (بالجنيه)',
+  'administration.rfqs.paper.award.columns.adjustment': 'الخصم أو الإضافة قبل الضريبة (بالجنيه)',
+  'administration.rfqs.paper.award.columns.tax': 'الضريبة (بالجنيه)',
+  'administration.rfqs.paper.award.columns.total': 'الإجمالي (بالجنيه)',
+  'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
+  'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

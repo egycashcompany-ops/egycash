@@ -11,8 +11,11 @@
 
 type KeyPrefix = readonly unknown[];
 
-/** The notification bell + inbox tree — also fed by `notification:new` pushes. */
-export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications']];
+/**
+ * The notification bell + inbox tree — also fed by `notification:new` pushes. And «تشغيلتي» on the home
+ * page, whose reader joins no topic: what tells its page of a new plan is the notice of it.
+ */
+export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications'], ['atm', 'myCrew']];
 
 const goldStockSweep: readonly KeyPrefix[] = [
   ['gold', 'bars'],
@@ -743,8 +746,12 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'suppliers'],
     ['administration', 'rfqs'],
   ],
-  // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories'.
-  'administration.procurementPolicy': [['administration', 'procurementPolicy']],
+  // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories', and
+  // the RFQs' comparison (P3.W2), which shows how many quotations the bands ask for.
+  'administration.procurementPolicy': [
+    ['administration', 'procurementPolicy'],
+    ['administration', 'rfqs'],
+  ],
   // A purchase request moves the request screens — its register and its record (P2.W1). The
   // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
   'administration.purchaseRequest': [['administration', 'purchaseRequests']],

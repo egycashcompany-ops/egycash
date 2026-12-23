@@ -40,7 +40,6 @@ import { useAppSelector } from '../../../store';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
-import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -56,8 +55,9 @@ import {
 } from '../api/purchase-requests-queries';
 import { actOf } from '../lib/purchase-request-view';
 import { isStaleRefusal } from '../lib/refusals';
-import { paperSize, paperState, papersFull, type PaperChip } from '../lib/supplier-view';
+import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
+import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
 import { awaitsReread, rereadFailed } from './act-dialogs';
 
 const P = 'administration.purchaseRequests.attachments';
@@ -177,60 +177,12 @@ export const removalFocus = (
   return heading;
 };
 
-const CHIP: Record<PaperChip, { tone: 'warning' | 'danger' | 'neutral'; key: string }> = {
-  pending: { tone: 'warning', key: `${P}.scan.pending` },
-  blocked: { tone: 'danger', key: `${P}.scan.blocked` },
-  unavailable: { tone: 'neutral', key: `${P}.scan.unavailable` },
-};
-
 /**
- * A file's bytes as an object URL while its viewer is open. A 422 is the scanner's: not answered
- * yet, or the file is blocked (design §11.5). The record is read again so its chip says which.
- */
-const useFileUrl = (
-  requestId: string,
-  file: AdministrationPurchaseRequestAttachmentDto | null,
-  onScanPending: () => void,
-): { url: string | null; loading: boolean; failed: 'scan' | 'other' | null } => {
-  const [state, setState] = useState<{
-    url: string | null;
-    loading: boolean;
-    failed: 'scan' | 'other' | null;
-  }>({ url: null, loading: false, failed: null });
-  const attachmentId = file?.attachmentId ?? null;
-  useEffect(() => {
-    if (attachmentId === null) {
-      setState({ url: null, loading: false, failed: null });
-      return;
-    }
-    let objectUrl: string | null = null;
-    let cancelled = false;
-    setState({ url: null, loading: true, failed: null });
-    void fetchPurchaseRequestAttachment(requestId, attachmentId)
-      .then((blob) => {
-        if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
-        setState({ url: objectUrl, loading: false, failed: null });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        const scan = error instanceof ApiError && error.status === 422;
-        if (scan) onScanPending();
-        setState({ url: null, loading: false, failed: scan ? 'scan' : 'other' });
-      });
-    return () => {
-      cancelled = true;
-      if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
-    };
-  }, [requestId, attachmentId]);
-  return state;
-};
-
-/**
- * One file, large — a photo inline, a PDF in a frame — with «فتح في نافذة جديدة». Titled by the act,
- * as the removal is: the shared dialog's heading is one cut line with no direction of its own, so a
- * long label in the other script would lose its beginning there; the label is the description,
- * which wraps, and the file's name stands above the file.
+ * One file, large, in the module's viewer. Titled by the act, as the removal is: the shared dialog's
+ * heading is one cut line with no direction of its own, so a long label in the other script would
+ * lose its beginning there; the label is the description, which wraps, and the file's name stands
+ * above the file. A 422 is the scanner's — not answered yet, or the file is blocked (design §11.5) —
+ * and the record is read again so its chip says which.
  */
 const FileViewer = ({
   requestId,
@@ -244,61 +196,20 @@ const FileViewer = ({
   onScanPending: () => void;
 }): JSX.Element => {
   const t = useT();
-  const { url, loading, failed } = useFileUrl(requestId, file, onScanPending);
-  // Back to the file's «فتح المرفق» as it closes: the shared dialog hands nothing back itself.
-  useOpenerFocus(file !== null);
+  const attachmentId = file?.attachmentId ?? '';
   return (
-    <Dialog
-      open={file !== null}
-      onClose={onClose}
-      size="xl"
+    <ModuleFileViewer
+      file={file === null ? null : { ...file, id: `${requestId}.${attachmentId}` }}
+      load={() => fetchPurchaseRequestAttachment(requestId, attachmentId)}
       title={t(`${P}.open`)}
       {...(file === null ? {} : { description: isolatedLabel(file.label) })}
-      footer={
-        <>
-          {/* Focus moves into the dialog as it opens, on its one harmless button: the shared
-              dialog does not move it itself. */}
-          <Button variant="secondary" autoFocus onClick={onClose}>
-            {t('common.close')}
-          </Button>
-          {url !== null && (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {t(`${P}.openNewTab`)}
-            </a>
-          )}
-        </>
-      }
-    >
-      {file !== null && (
-        <p className="mb-3 break-all text-xs text-slate-500 dark:text-slate-400">
-          <span dir="ltr">{file.fileName}</span>
-        </p>
-      )}
-      {loading && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>
-      )}
-      {failed !== null && (
-        <p className="text-sm text-red-600 dark:text-red-400" role="alert">
-          {t(failed === 'scan' ? `${P}.stillScanning` : `${P}.loadFailed`)}
-        </p>
-      )}
-      {url !== null &&
-        file !== null &&
-        (file.mime === 'application/pdf' ? (
-          <iframe
-            src={url}
-            title={file.label}
-            className="h-[70vh] w-full rounded-lg border border-slate-200 dark:border-slate-700"
-          />
-        ) : (
-          <img src={url} alt={file.label} className="mx-auto max-h-[70vh] rounded-lg" />
-        ))}
-    </Dialog>
+      newTab={t(`${P}.openNewTab`)}
+      refusal={(error) => t(isScanRefusal(error) ? `${P}.stillScanning` : `${P}.loadFailed`)}
+      onRefused={(error) => {
+        if (isScanRefusal(error)) onScanPending();
+      }}
+      onClose={onClose}
+    />
   );
 };
 
@@ -621,11 +532,7 @@ export const PurchaseRequestAttachments = ({
                         </span>
                       </p>
                     </div>
-                    {state.chip !== null && (
-                      <Badge size="sm" tone={CHIP[state.chip].tone}>
-                        {t(CHIP[state.chip].key)}
-                      </Badge>
-                    )}
+                    <ScanChip scanStatus={file.scanStatus} />
                     <div className="flex shrink-0 items-center gap-1">
                       {state.opens && (
                         <Button

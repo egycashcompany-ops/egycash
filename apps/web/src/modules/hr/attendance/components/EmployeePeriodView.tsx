@@ -27,6 +27,7 @@ import { Button } from '../../../../shared/ui';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { formatBusinessDateTime, formatDate } from '../../../../shared/lib/format';
+import { useWorkingTimesInForce } from '../api/attendance-queries';
 import { DayDecisionDialog } from './DayDecisionDialog';
 import { Input } from '../../../../shared/ui/form';
 import {
@@ -167,6 +168,7 @@ export const EmployeePeriodView = ({
    */
   const [picked, setPicked] = useState<string | null>(null);
   const { sort, onSort } = useDaySort();
+  const workingTimes = useWorkingTimesInForce();
 
   const spanDays = (from: string, to: string): number =>
     (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000 + 1;
@@ -408,6 +410,7 @@ export const EmployeePeriodView = ({
         days={days}
         dayStart={summary.dayStart}
         grace={summary.graceMinutes}
+        workingTimes={workingTimes}
         today={today}
         picked={picked}
         onPickDay={setPicked}

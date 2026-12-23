@@ -86,6 +86,7 @@ export interface LiveStageRow {
 
 interface RawRow {
   _id: Types.ObjectId;
+  applicantId: Types.ObjectId;
   status: string;
   attempt: number;
   stageId?: Types.ObjectId;
@@ -95,6 +96,30 @@ interface RawRow {
   stageName?: LocalizedString;
   phaseName?: LocalizedString;
 }
+
+const toLiveRow = (
+  { object, stageField }: ReturnType<typeof stageBindingsInOrder>[number],
+  row: RawRow,
+): LiveStageRow => {
+  const refId =
+    stageField === 'stageId'
+      ? (row.stageId ?? null)
+      : stageField === 'phaseId'
+        ? (row.phaseId ?? null)
+        : null;
+  const kind = STAGE_KIND[object];
+  return {
+    object,
+    recordId: String(row._id),
+    refId: refId === null ? null : String(refId),
+    key: refId === null ? kind : `${kind}:${String(refId)}`,
+    name: row.stageName ?? row.phaseName ?? null,
+    status: row.status,
+    attempt: row.attempt,
+    rank: stageRank(object, row.stageOrder ?? row.phaseOrder ?? null),
+    open: OPEN_STATUSES[object].includes(row.status),
+  };
+};
 
 /**
  * Every live stage record this candidate holds, in pipeline order.
@@ -116,28 +141,33 @@ export const liveStageRows = async (
       .sort({ attempt: 1 })
       .lean<RawRow[]>();
     const found = await (session === undefined ? query.exec() : query.session(session).exec());
-    for (const row of found) {
-      const refId =
-        binding.stageField === 'stageId'
-          ? (row.stageId ?? null)
-          : binding.stageField === 'phaseId'
-            ? (row.phaseId ?? null)
-            : null;
-      const kind = STAGE_KIND[binding.object];
-      rows.push({
-        object: binding.object,
-        recordId: String(row._id),
-        refId: refId === null ? null : String(refId),
-        key: refId === null ? kind : `${kind}:${String(refId)}`,
-        name: row.stageName ?? row.phaseName ?? null,
-        status: row.status,
-        attempt: row.attempt,
-        rank: stageRank(binding.object, row.stageOrder ?? row.phaseOrder ?? null),
-        open: OPEN_STATUSES[binding.object].includes(row.status),
-      });
-    }
+    rows.push(...found.map((row) => toLiveRow(binding, row)));
   }
   return rows;
+};
+
+/** The same rows for a page of candidates, in one read per stage; the phases in their own order. */
+export const liveStageRowsOf = async (
+  applicantIds: readonly Types.ObjectId[],
+): Promise<Map<string, LiveStageRow[]>> => {
+  const byApplicant = new Map<string, LiveStageRow[]>(applicantIds.map((id) => [String(id), []]));
+  if (applicantIds.length === 0) return byApplicant;
+  const found = await Promise.all(
+    stageBindingsInOrder().map(async (binding) => ({
+      binding,
+      rows: await (binding.model as unknown as Model<RawRow>)
+        .find({ applicantId: { $in: [...applicantIds] }, supersededAt: null, isDeleted: false })
+        .sort({ stageOrder: 1, phaseOrder: 1, attempt: 1 })
+        .lean<RawRow[]>()
+        .exec(),
+    })),
+  );
+  for (const { binding, rows } of found) {
+    for (const row of rows) {
+      byApplicant.get(String(row.applicantId))?.push(toLiveRow(binding, row));
+    }
+  }
+  return byApplicant;
 };
 
 /**
@@ -212,6 +242,36 @@ export const frontierRank = (rows: readonly LiveStageRow[]): number | null => {
 export const isPassed = (rows: readonly LiveStageRow[], rank: number): boolean => {
   const furthest = frontierRank(rows);
   return furthest !== null && furthest > rank;
+};
+
+/**
+ * The one stage a reader is TOLD the candidate is at. Of two checks open side by side it is the
+ * first in the catalogue's order, so the next one shows as soon as that one is passed; `rows` come
+ * in that order from `liveStageRowsOf`.
+ *
+ * With nothing open they stand where they stopped: ready to hire once the offer is accepted, at what
+ * was closed under them when they withdrew, else at the furthest record they hold.
+ */
+export const standingAt = (
+  rows: readonly LiveStageRow[],
+  status: 'new' | 'withdrawn',
+): { kind: RecruitmentStageKind; name: LocalizedString | null } | null => {
+  const furthest = (of: readonly LiveStageRow[]): LiveStageRow | null =>
+    of.reduce<LiveStageRow | null>(
+      (acc, row) => (acc === null || row.rank > acc.rank ? row : acc),
+      null,
+    );
+  const at =
+    furthest(
+      rows.filter(
+        (r) => !isPassed(rows, r.rank) && (status === 'new' ? r.open : r.status === 'cancelled'),
+      ),
+    ) ?? furthest(rows);
+  if (at === null) return null;
+  if (at.object === 'offer' && at.status === 'accepted') {
+    return { kind: 'employeesReady', name: null };
+  }
+  return { kind: STAGE_KIND[at.object], name: at.name };
 };
 
 /** The records the candidate has moved past, for the client to render read-only. */

@@ -5,6 +5,7 @@
 // read below names its branches or reads the whole date for the company-wide checks (DA-18).
 // The writes run inside the save's transaction and hand a duplicate key back as the server's own
 // error, so the save can say which row met `ux_date_vehicle_slot` (§8.7 step 10).
+import { ATM_CREW_SLOT_FIELDS } from '@ecms/contracts';
 import { Types, type ClientSession } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { AtmCrewAssignmentModel, type AtmCrewAssignmentDoc } from './crew-assignment.model';
@@ -19,10 +20,15 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
   }
 
   /** The live rows of the branch's board on the date, in creation order (`ix_branch_date`). */
-  async liveForBranchDay(branchId: string, date: string): Promise<AtmCrewAssignmentDoc[]> {
+  async liveForBranchDay(
+    branchId: string,
+    date: string,
+    session?: ClientSession,
+  ): Promise<AtmCrewAssignmentDoc[]> {
     return this.model
       .find({ branchId: new Types.ObjectId(branchId), date, isDeleted: false })
       .sort(byCreation)
+      .session(session ?? null)
       .lean<AtmCrewAssignmentDoc[]>()
       .exec();
   }
@@ -37,30 +43,70 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
       .exec();
   }
 
-  /** The board branch's day head: its version, 0 when the day was never saved. */
-  async dayVersion(branchId: string, date: string): Promise<number> {
-    const head = await AtmCrewDayModel.findOne({
-      branchId: new Types.ObjectId(branchId),
-      date,
-      isDeleted: false,
-    })
-      .select({ version: 1 })
-      .lean<{ version: number }>()
+  /** The live rows of these days that seat the person, whatever the branch, main before evening. */
+  async liveForPerson(
+    employeeId: string,
+    dates: readonly string[],
+  ): Promise<AtmCrewAssignmentDoc[]> {
+    const person = new Types.ObjectId(employeeId);
+    return this.model
+      .find({
+        date: { $in: [...dates] },
+        isDeleted: false,
+        $or: ATM_CREW_SLOT_FIELDS.map((field) => ({ [field]: person })),
+      })
+      .sort({ date: 1, ...byCreation })
+      .lean<AtmCrewAssignmentDoc[]>()
       .exec();
-    return head?.version ?? 0;
   }
 
-  /** The day head's id, or null before the day's first save — what the board's signal names. */
-  async dayHeadId(branchId: string, date: string): Promise<string | null> {
-    const head = await AtmCrewDayModel.findOne({
-      branchId: new Types.ObjectId(branchId),
-      date,
+  /** The heads of these branches' saved days (`ux_branch_date`); a day never saved has none. */
+  async dayHeads(branchIds: readonly string[], dates: readonly string[]): Promise<AtmCrewDayDoc[]> {
+    if (branchIds.length === 0) return [];
+    return AtmCrewDayModel.find({
+      branchId: { $in: branchIds.map((id) => new Types.ObjectId(id)) },
+      date: { $in: [...dates] },
       isDeleted: false,
     })
+      .lean<AtmCrewDayDoc[]>()
+      .exec();
+  }
+
+  /** The day went out (§25) — its id, or null: not saved, or out already. The first stamp stays. */
+  async stampReleased(
+    branchId: string,
+    date: string,
+    stamp: Pick<AtmCrewDayDoc, 'releasedAt' | 'crewToldAt'>,
+    session: ClientSession,
+  ): Promise<string | null> {
+    const head = await AtmCrewDayModel.findOneAndUpdate(
+      { branchId: new Types.ObjectId(branchId), date, isDeleted: false, releasedAt: null },
+      { $set: stamp, $inc: { __v: 1 } },
+      { returnDocument: 'after', session },
+    )
       .select({ _id: 1 })
       .lean<{ _id: Types.ObjectId }>()
       .exec();
     return head === null ? null : String(head._id);
+  }
+
+  /** Everybody on a day out has been told. */
+  async markCrewTold(branchId: string, date: string, at: Date): Promise<void> {
+    await AtmCrewDayModel.updateOne(
+      { branchId: new Types.ObjectId(branchId), date, isDeleted: false },
+      { $set: { crewToldAt: at }, $inc: { __v: 1 } },
+    ).exec();
+  }
+
+  /** The day head — its version, and when the day went out; null when the day was never saved. */
+  async dayHead(branchId: string, date: string): Promise<AtmCrewDayDoc | null> {
+    return AtmCrewDayModel.findOne({
+      branchId: new Types.ObjectId(branchId),
+      date,
+      isDeleted: false,
+    })
+      .lean<AtmCrewDayDoc>()
+      .exec();
   }
 
   /**
@@ -109,6 +155,20 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
           $set: { isDeleted: true, deletedAt: new Date(), deletedBy: userId, updatedBy: userId },
           $inc: { __v: 1 },
         },
+        { session },
+      )
+      .exec();
+  }
+
+  /**
+   * A saved row out of its van's slot for another row of the same save to take (`AtmVanSlots`); its
+   * own write follows in the transaction, and sets both back.
+   */
+  async leaveVanSlot(id: string, session: ClientSession): Promise<void> {
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id), isDeleted: false },
+        { $set: { vehicleId: null, vanSlot: null } },
         { session },
       )
       .exec();

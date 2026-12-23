@@ -860,6 +860,7 @@ describe('a group', () => {
     // Branch B's default pattern switched off: a member filed there has no working hours today,
     // and no unsettled day either — nobody said when they were due.
     const pattern = HrAttendanceSettingKeys.DefaultPatternEnabled;
+    const workingTimes = HrAttendanceSettingKeys.WorkingTimesEnabled;
     const ctx: AuthContext = {
       userId: new Types.ObjectId().toString(),
       sessionId: 'seed',
@@ -923,11 +924,22 @@ describe('a group', () => {
         if (!off) workdays += 1;
       }
 
-      const list = await call('get', '/groups', adminToken);
-      expect(list.status).toBe(200);
-      const byId = new Map(
-        (list.body as { data: StatusOfficerGroupDto[] }).data.map((group) => [group.id, group]),
-      );
+      const listed = async (): Promise<Map<string, StatusOfficerGroupDto>> => {
+        const list = await call('get', '/groups', adminToken);
+        expect(list.status).toBe(200);
+        return new Map(
+          (list.body as { data: StatusOfficerGroupDto[] }).data.map((group) => [group.id, group]),
+        );
+      };
+      // Working times off, as they ship: all three owe a scan every workday, whatever hours their
+      // branch has, and nobody is without hours to work by.
+      expect((await listed()).get(groupId)).toMatchObject({
+        memberCount: 3,
+        unsettledDayCount: 3 * workdays,
+        noWorkingHoursCount: 0,
+      });
+      await settingsService.set(ctx, { key: workingTimes, scope: 'organization', value: true });
+      const byId = await listed();
       // Branch A's two were due every workday, and nobody punched or decided anything.
       expect(byId.get(groupId)).toMatchObject({
         memberCount: 3,
@@ -939,8 +951,10 @@ describe('a group', () => {
         noWorkingHoursCount: null,
       });
     } finally {
-      await SettingValueModel.deleteMany({ key: pattern }).exec();
-      await getCache().delByPrefix(`settings:${pattern}:`);
+      for (const key of [pattern, workingTimes]) {
+        await SettingValueModel.deleteMany({ key }).exec();
+        await getCache().delByPrefix(`settings:${key}:`);
+      }
       expect((await call('delete', `/groups/${inactiveDto.id}`, adminToken)).status).toBe(204);
     }
   });

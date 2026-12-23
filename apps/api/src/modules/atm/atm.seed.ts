@@ -3,6 +3,9 @@
 // before this module existed no account holds an `atm*` key and every endpoint answers 403.
 // Strictly additive to `super-admin` only; a second run finds nothing to add.
 //
+// The crew plan's notices (docs/12-planning/atm-crew-board.md §25) are ensured next: created once, an
+// administrator's own words never overwritten.
+//
 // Then the two deploy steps the register needs (spec §5.11), in this order: the indexes the ATM
 // schemas declare (DEC-26 — `autoIndex` is off in production, and `ux_open_period_per_code` is what
 // D6 rests on), and the legacy master rows' missing `__v`/timestamps (DEC-23). No role other than
@@ -35,6 +38,7 @@ import { backfillAtmAreaLabels, recoverAreaFormerNames } from './catalogs/area-l
 import { backfillBankLabelCodes, seedAtmBankCatalog } from './catalogs/catalog.migration';
 import { importAtmCrewLists } from './crew-lists/crew-lists.import';
 import { migrateAtmCrewLists } from './crew-lists/crew-lists.migration';
+import { ensureAtmCrewTemplates } from './crew/crew-release.templates';
 
 export const seedAtm = async (): Promise<void> => {
   const keys = atmPermissions.map((permission) => permission.key);
@@ -46,6 +50,7 @@ export const seedAtm = async (): Promise<void> => {
       'atm: super-admin widened with the ATM grants (pre-existing install)',
     );
   }
+  await ensureAtmCrewTemplates();
   await migrateAtmIndexes();
   const backfilled = await migrateAtmLegacyTimestamps();
   if (backfilled.versioned > 0 || backfilled.timestamped > 0) {

@@ -126,6 +126,9 @@ export const SettingRow = ({ row, canEdit }: { row: SettingRowModel; canEdit: bo
   const dirty = draft !== storedText;
   const message = localError ?? serverError;
   const resolvedFrom = row.resolved?.resolvedFrom ?? 'default';
+  // Each branch's own, set on its own screen (when the ATM crew plan goes out): what the caller's branch
+  // chose says nothing of the setting, and the company has no value of it.
+  const perBranch = row.managedAt !== null && !row.definition.allowedScopes.includes('organization');
   const entries = Array.isArray(stored) ? stored.length : 0;
   // Said as the field says it: «نعم/لا» rather than true/false, and an empty list named as empty.
   const defaultSerialized = serializeValue(row.definition.defaultValue, row.editor);
@@ -152,9 +155,11 @@ export const SettingRow = ({ row, canEdit }: { row: SettingRowModel; canEdit: bo
           {row.retired ? (
             <Badge tone="neutral">{t('systemAdmin.settings.retiredBadge')}</Badge>
           ) : (
-            <Badge tone={RESOLVED_TONE[resolvedFrom]}>
-              {t(`systemAdmin.settings.resolvedFrom.${resolvedFrom}`)}
-            </Badge>
+            !perBranch && (
+              <Badge tone={RESOLVED_TONE[resolvedFrom]}>
+                {t(`systemAdmin.settings.resolvedFrom.${resolvedFrom}`)}
+              </Badge>
+            )
           )}
         </div>
         <p
@@ -166,7 +171,7 @@ export const SettingRow = ({ row, canEdit }: { row: SettingRowModel; canEdit: bo
         </p>
         {/* The one thing this screen cannot fix, so it says it instead: the value above is the
             caller's, the write below is the organization's, and here they differ. */}
-        {row.shadowed && (
+        {row.shadowed && !perBranch && (
           <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
             {t('systemAdmin.settings.shadowed')}
           </p>
@@ -196,15 +201,17 @@ export const SettingRow = ({ row, canEdit }: { row: SettingRowModel; canEdit: bo
           // names. Say how much is set and go there.
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/60">
             <p className="text-sm text-slate-700 dark:text-slate-200">
-              {Array.isArray(stored)
-                ? entries > 0
-                  ? t('systemAdmin.settings.managed.count', { count: entries })
-                  : t('systemAdmin.settings.managed.empty')
-                : // A value that is not a list (how the ATM pages read) has nothing to count: it is
-                  // set once it differs from what ships.
-                  resolvedFrom === 'default'
-                  ? t('systemAdmin.settings.managed.empty')
-                  : t('systemAdmin.settings.managed.set')}
+              {perBranch
+                ? t('systemAdmin.settings.managed.perBranch')
+                : Array.isArray(stored)
+                  ? entries > 0
+                    ? t('systemAdmin.settings.managed.count', { count: entries })
+                    : t('systemAdmin.settings.managed.empty')
+                  : // A value that is not a list (how the ATM pages read) has nothing to count: it is
+                    // set once it differs from what ships.
+                    resolvedFrom === 'default'
+                    ? t('systemAdmin.settings.managed.empty')
+                    : t('systemAdmin.settings.managed.set')}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link

@@ -25,6 +25,7 @@ import {
   type AdministrationPurchaseRequestStatus,
   type AdministrationPurchaseRequestSummaryDto,
   type ApprovalOutcome,
+  type DirectoryProfileDto,
   type Locale,
   type LocalizedString,
   type OrgUnitOptionDto,
@@ -64,6 +65,15 @@ export const ROUND_OUTCOME_TONE: Readonly<Record<Exclude<ApprovalOutcome, 'pendi
  */
 export const formatYmd = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00`, locale);
+
+/**
+ * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
+ * decider; null — a fact's dash — for an account gone or a name not yet read.
+ */
+export const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
+  profile === null || profile === undefined
+    ? null
+    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /**
  * The word a request without a number goes by: «مسودة» / "Draft" while it is one (P2 plan §9.5),

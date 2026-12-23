@@ -171,6 +171,13 @@ export interface DeriveDayInput {
    */
   countAbsence: boolean;
   /**
+   * WHETHER WORKING TIMES ARE IN FORCE (`hr.attendance.workingTimesEnabled`). It decides one thing
+   * here: what a working day with no scan and no `shift` is called. In force, nobody has said when
+   * this person works, a gap HR can close — `noSchedule`. Switched off, there is no gap: the day is
+   * `pending` until it is over and then what `countAbsence` calls it.
+   */
+  workingTimes: boolean;
+  /**
    * The instant the derivation is being made at — INJECTED, never read from the clock, because
    * this file's contract is "same inputs, byte-identical output" and a function that reads the
    * clock has no such contract. It decides one thing only: whether an expected day with no
@@ -598,18 +605,23 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // be late, early or overtime. What the devices saw is reported all the same, which is the whole
   // difference between this and the `dayOff` this branch used to return for everyone.
   //
-  // The window these punches were drawn from is the Cairo calendar day and nothing more (see
-  // `computeDay`): no tail into the next morning, because a 05:00 punch inside two days' windows
-  // would be the first day's last-out AND the second day's first-in, which reads as a twenty-hour
-  // shift and an arrival at dawn. Night work gets a real shift or a pattern, where
-  // `crossesMidnight` answers it properly.
+  // The punches are the Cairo calendar day's, and a check-out after midnight belongs to the evening
+  // it closes (`punchesByScan`) — one scan, one day, so a 05:00 punch is never the first day's
+  // last-out AND the second day's first-in.
   if (input.shift === null) {
     // NOT `dayOff`, which is what this returned until production showed an entire branch marked
     // «يوم راحة» on a Tuesday. A rest day is a positive claim that the company owed this person no
     // work, and nobody had made it: the weekend and the holidays are already decided above, so
     // reaching here on a working day means only that NOBODY HAS SAID WHEN THIS PERSON WORKS.
     // `noSchedule` says that, which is a gap HR can close; «يوم راحة» said the opposite and hid it.
-    if (punches.length === 0) return { ...empty, status: 'noSchedule', flags };
+    if (punches.length === 0) {
+      if (input.workingTimes) return { ...empty, status: 'noSchedule', flags };
+      // WORKING TIMES ARE OFF: nobody was meant to say. The day is open until it is over — midnight,
+      // there being no other end to wait for — and then reads as step 6 reads one.
+      const over = cairoInstant(new Date(input.workDate.getTime() + 86_400_000), '00:00');
+      const concluded: AttendanceDayStatus = input.countAbsence ? 'absent' : 'noRecord';
+      return { ...empty, status: input.now < over ? 'pending' : concluded, flags };
+    }
     const pair = countedPunches(punches);
     if (pair.arrival === null) {
       // Check-out only: the scan is the departure, never an arrival.

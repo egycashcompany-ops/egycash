@@ -34,6 +34,7 @@ import {
   workDateFor,
   yesterdayCheckOutUntil,
   yesterdayStillOpen,
+  type WorkDateInput,
   type AreaGeometry,
   type WorkDateShift,
 } from './mobile-punch.logic';
@@ -370,14 +371,17 @@ const cairo = (day: number, hour: number, minute = 0): Date =>
 const date = (day: number): Date => new Date(Date.UTC(2026, 10, day));
 const ms = (instant: Date, plus: number): Date => new Date(instant.getTime() + plus);
 /** `countedPair` over yesterday: a counted check-in, and no check-out. */
-const OPEN = { arrival: { at: 'x' }, departure: null };
+const OPEN = { arrival: { at: cairo(29, 22, 0) }, departure: null };
 /** …a check-in and a check-out — a departure whose scan said `out`. */
-const CLOSED = { arrival: { at: 'x' }, departure: { direction: 'out' as const } };
+const CLOSED = { arrival: { at: cairo(29, 22, 0) }, departure: { direction: 'out' as const } };
 /**
  * …a check-in and only a LAST SCAN after it — a presence reader's, or a lunch-break code mapped to
  * `unknown`. The engine reports it as the departure until somebody checks out; it is not one.
  */
-const LAST_SCAN = { arrival: { at: 'x' }, departure: { direction: 'unknown' as const } };
+const LAST_SCAN = {
+  arrival: { at: cairo(29, 22, 0) },
+  departure: { direction: 'unknown' as const },
+};
 const NONE = { arrival: null, departure: null };
 
 describe('workDateFor — the date whose window holds the punch: today, last night, or tomorrow', () => {
@@ -901,12 +905,98 @@ describe('the window the card reads is the engine’s — punchWindowFor', () =>
     expect(window.to.toISOString()).toBe('2026-11-30T16:00:00.000Z'); // 18:00 Cairo next day
   });
 
-  it('is the Cairo calendar day when there is no expectation — over at midnight', () => {
+  it('is the Cairo calendar day when there is no expectation', () => {
     const window = punchWindowFor(date(30), null);
     expect(window.from.toISOString()).toBe('2026-11-29T22:00:00.000Z');
     expect(window.to.toISOString()).toBe('2026-11-30T21:59:59.999Z');
-    expect(yesterdayStillOpen(cairo(30, 0, 1), null, null)).toBe(false);
-    expect(yesterdayStillOpen(cairo(30, 0, 1), null, DAY_SHIFT)).toBe(false);
+  });
+});
+
+describe('no expectation at all — working times switched off, the scans say which day it is', () => {
+  /** What the card is asked at `now`, nobody having any hours. */
+  const asked = (
+    now: Date,
+    yesterdayCounted: WorkDateInput['yesterdayCounted'],
+    more: Pick<WorkDateInput, 'departmentHours' | 'arrivedTodayAt'> = {},
+  ) => workDateFor({ now, yesterdayShift: null, todayShift: null, yesterdayCounted, ...more });
+  const inAt = (at: Date) => ({ arrival: { at }, departure: null });
+  const inAndOut = (at: Date, out: Date) => ({
+    arrival: { at },
+    departure: { direction: 'out' as const, at: out },
+  });
+
+  it('reads yesterday’s punches, there being no hours to say it is over', () => {
+    expect(yesterdayStillOpen(cairo(30, 8, 0), null, null)).toBe(true);
+  });
+
+  it('a night worker checks out of last night in the morning', () => {
+    expect(asked(cairo(30, 8, 0), inAt(cairo(29, 20, 0)))).toEqual(date(29));
+    expect(punchCountsOn(cairo(30, 8, 0), date(29), null)).toBe(true);
+  });
+
+  it('somebody in at nine and out after midnight checks out of the day they worked', () => {
+    expect(asked(cairo(30, 0, 30), inAt(cairo(29, 9, 0)))).toEqual(date(29));
+  });
+
+  it('a check-out forgotten yesterday never blocks this morning’s check-in', () => {
+    expect(asked(cairo(30, 8, 55), inAt(cairo(29, 9, 0)))).toEqual(date(30));
+  });
+
+  it('nor one forgotten in the afternoon or the evening', () => {
+    expect(asked(cairo(30, 7, 55), inAt(cairo(29, 14, 30)))).toEqual(date(30));
+    expect(asked(cairo(30, 8, 0), inAt(cairo(29, 16, 0)))).toEqual(date(30));
+    // Fourteen hours is still a duty; and until three in the morning nobody is arriving.
+    expect(asked(cairo(30, 6, 0), inAt(cairo(29, 16, 0)))).toEqual(date(29));
+    expect(asked(cairo(30, 2, 59), inAt(cairo(29, 9, 0)))).toEqual(date(29));
+    expect(asked(cairo(30, 3, 0), inAt(cairo(29, 9, 0)))).toEqual(date(30));
+  });
+
+  it('a check-in at the reader this morning does not take last night’s check-out off the card', () => {
+    // The reader at the exit left on «حضور»: the night is still to be closed.
+    const night = inAt(cairo(29, 20, 0));
+    const arrivedTodayAt = cairo(30, 7, 55);
+    expect(asked(cairo(30, 8, 0), night, { arrivedTodayAt })).toEqual(date(29));
+    expect(asked(cairo(30, 10, 1), night, { arrivedTodayAt })).toEqual(date(30));
+  });
+
+  it('a guard in for the new duty has half an hour to check out of the old one', () => {
+    const duty = inAt(cairo(29, 8, 0));
+    const more = { departmentHours: 24, arrivedTodayAt: cairo(30, 7, 58) };
+    expect(asked(cairo(30, 8, 5), duty, more)).toEqual(date(29));
+    expect(asked(cairo(30, 8, 28), duty, more)).toEqual(date(30));
+  });
+
+  it('a night closed, and today already arrived at: the card is today’s at once', () => {
+    const night = inAndOut(cairo(29, 20, 0), cairo(30, 8, 0));
+    expect(asked(cairo(30, 8, 20), night, { arrivedTodayAt: cairo(30, 8, 15) })).toEqual(date(30));
+  });
+
+  it('yesterday already checked out, or with nothing on it, leaves the card on today', () => {
+    expect(asked(cairo(30, 0, 5), inAndOut(cairo(29, 9, 0), cairo(29, 23, 58)))).toEqual(date(30));
+    expect(asked(cairo(30, 8, 10), NONE)).toEqual(date(30));
+  });
+
+  it('a night just checked out of is shown as done for half an hour, then the card is today’s', () => {
+    const night = inAndOut(cairo(29, 20, 0), cairo(30, 8, 0));
+    expect(asked(cairo(30, 8, 29), night)).toEqual(date(29));
+    expect(asked(cairo(30, 8, 30), night)).toEqual(date(30));
+  });
+
+  it('a guard whose department works 24 hours checks out after all of them', () => {
+    const guard = { departmentHours: 24 };
+    expect(asked(cairo(30, 8, 10), inAt(cairo(29, 8, 0)), guard)).toEqual(date(29));
+    expect(asked(cairo(30, 10, 10), inAt(cairo(29, 8, 0)), guard)).toEqual(date(30));
+  });
+
+  it('and is offered the next duty’s check-in at once, with no half hour of «done»', () => {
+    const duty = inAndOut(cairo(29, 8, 0), cairo(30, 8, 0));
+    expect(asked(cairo(30, 8, 1), duty, { departmentHours: 24 })).toEqual(date(30));
+    expect(asked(cairo(30, 8, 1), duty, { departmentHours: 8 })).toEqual(date(29));
+  });
+
+  it('holds no button: the day is open from its first minute', () => {
+    expect(dayOpensAt(cairo(30, 1, 30), date(30), null)).toBeNull();
+    expect(punchCountsOn(cairo(30, 1, 30), date(30), null)).toBe(true);
   });
 });
 

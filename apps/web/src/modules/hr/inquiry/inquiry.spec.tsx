@@ -145,8 +145,8 @@ const story = (over: Partial<InquiryApplicationDto>): string =>
             reason: 'سبب الرفض',
           },
         ],
+        stage: { kind: 'screening', name: null },
         ending: {
-          stage: { kind: 'screening', name: null },
           reason: 'سبب الرفض',
           by: { ar: 'منى', en: 'Mona' },
           at: '2026-01-02T08:00:00.000Z',
@@ -166,7 +166,7 @@ describe('an application', () => {
   });
 
   it('says that no reason was written rather than leaving it blank', () => {
-    const html = story({ steps: [], ending: { stage: null, reason: null, by: null, at: null } });
+    const html = story({ steps: [], stage: null, ending: { reason: null, by: null, at: null } });
     expect(html).toContain(ar('pastApplications.history.noReason'));
   });
 });
@@ -181,7 +181,7 @@ describe('a person', () => {
         personal: { fullNameAr: 'سامي', fullNameEn: 'Sami' },
       } as EmployeeDto,
     ],
-    applications: [{ applicant, steps: [], ending: null }],
+    applications: [{ applicant, steps: [], stage: null, ending: null }],
     past: [{ id: 'p1', fullName: 'سامي فؤاد', examinedOn: null } as PastApplicationDto],
     unconfirmedPast: 0,
   };
@@ -198,8 +198,8 @@ describe('a person', () => {
         {
           applicant,
           steps: [],
+          stage: { kind: 'interview', name: null },
           ending: {
-            stage: { kind: 'interview', name: null },
             reason: null,
             by: null,
             at: null,

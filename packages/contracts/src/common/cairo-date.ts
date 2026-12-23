@@ -152,14 +152,18 @@ export const cairoDayStart = (ymd: string): Date => {
 };
 
 /**
- * The instant the Cairo wall clock reads `hour`:00 on the day `ymd` (0–23). The same two-step
- * guess as `cairoDayStart`, so an hour on a DST change day lands on the wall clock it names.
+ * The instant the Cairo wall clock reads `hour`:`minute` on the day `ymd` (0–23, 0–59; on the hour
+ * when no minute is given). The same two-step guess as `cairoDayStart`, so a time on a DST change day
+ * lands on the wall clock it names.
  */
-export const cairoWallClockInstant = (ymd: string, hour: number): Date => {
+export const cairoWallClockInstant = (ymd: string, hour: number, minute = 0): Date => {
   if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
     throw new RangeError(`hour must be a whole hour 0–23, got ${String(hour)}`);
   }
-  const wall = requireYmd(ymd, 'ymd') + hour * 60 * 60 * 1000;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) {
+    throw new RangeError(`minute must be a whole minute 0–59, got ${String(minute)}`);
+  }
+  const wall = requireYmd(ymd, 'ymd') + (hour * 60 + minute) * 60 * 1000;
   const guess = wall - cairoOffsetMs(wall);
   return new Date(wall - cairoOffsetMs(guess));
 };

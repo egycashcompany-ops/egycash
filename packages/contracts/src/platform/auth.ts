@@ -182,7 +182,12 @@ export interface MeDto {
    * The client uses this to decide it is looking at a customer, and to greet them by their
    * organisation rather than by their own name.
    */
-  external: { moduleId: string; subjectType: string; subjectId: string; label: string | null } | null;
+  external: {
+    moduleId: string;
+    subjectType: string;
+    subjectId: string;
+    label: string | null;
+  } | null;
   /**
    * Offline use may be offered to this account (ADR-043, offline-mode design §3.2): the
    * organization switch `auth.offline.enabled` is on for it (on, or off with the account's username
@@ -272,6 +277,16 @@ const base64url = (max = 4096) =>
     .min(1)
     .check(utf16Max(max))
     .regex(/^[A-Za-z0-9_-]+$/, 'base64url');
+/**
+ * A member the browser may send with nothing in it. Huawei Browser fills in the attestation, which
+ * is what the server verifies, and answers `getAuthenticatorData()` with an empty buffer; refusing
+ * the whole answer for a copy nobody reads kept every such phone from registering.
+ */
+const unreadBase64url = (max: number) =>
+  z
+    .string()
+    .check(utf16Max(max))
+    .regex(/^[A-Za-z0-9_-]*$/, 'base64url');
 const clientExtensionResults = zod3Record(z.string(), z.unknown());
 /** WebAuthn allows a credential id of up to 1023 bytes: 1364 characters of unpadded base64url. */
 const CREDENTIAL_ID_MAX = 1364;
@@ -312,13 +327,14 @@ export const PasskeyRegistrationResponseSchema = z
       .object({
         clientDataJSON: base64url(),
         attestationObject: base64url(16384),
-        authenticatorData: base64url(8192).optional(),
+        // Copies of what `attestationObject` already carries: the server reads neither.
+        authenticatorData: unreadBase64url(8192).optional(),
         transports: z
           .array(z.string().check(utf16Max(32)))
           .max(10)
           .optional(),
         publicKeyAlgorithm: zod3Number().check(integer()).optional(),
-        publicKey: base64url(4096).optional(),
+        publicKey: unreadBase64url(4096).optional(),
       })
       .strict(),
     clientExtensionResults,

@@ -2663,10 +2663,11 @@ export const hrModule: ModuleManifest = {
       },
     },
     {
-      // Leave (§10): year-end close — carryover, new-year grants, carryover expiry.
+      // Leave (§10): year-end close — carryover, new-year grants, carryover expiry. On the leave
+      // year's first day, 25 December: 00:30 UTC is already that day in Cairo.
       key: 'hr.leave.yearEnd',
       description: 'Year-end leave processing: carryover + entitlement grants',
-      cron: '30 0 1 1 *',
+      cron: '30 0 25 12 *',
       ownerService: 'hr',
       handler: async () => {
         await leaveBalanceService.yearEndProcessing();

@@ -11,6 +11,32 @@ its entry here in the same PR.
 
 ### Added
 
+- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
+  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
+  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
+  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
+    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
+    keep it.
+  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
+    manager, and off the annual balance.
+  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
+    on that day, and the new grant is given then.
+  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
+    for a past period is filed like any other, back to the hire date, with a note that it is for a past
+    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
+    القرار». A day that a finished leave already took is refused.
+  - A day before 25 December filed after it is taken from the new year's balance once the old one has
+    nothing left, because what was left moved there.
+  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
+    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
+    year.
+  - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
 - **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
   فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
   250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
@@ -20,8 +46,11 @@ its entry here in the same PR.
   ([design](docs/12-planning/gold-module-port.md)).
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
-  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
-    each with who wrote it and when.
+  - On a person's page, «ملاحظات» is always open beside the phases: a box to write one and the ones there
+    are, each with who wrote it and when. The phases have two thirds of the room and the notes one, up to
+    a quarter on a wide screen; on a phone the notes come under the phases (the owner, 2026-12-23: «نطلع
+    الملاحظات جنبه يبقي تلتين وتلت مثلاً ! أو 3/4 و ربع»). «السبب» has a column in the phases only when a reason
+    was written.
   - On the list, a person with notes has a mark with how many, and the newest three show while the
     mouse rests on them. On a phone, a tap on the mark shows them.
   - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the
@@ -220,6 +249,17 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
 
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
@@ -848,6 +888,24 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
+  «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
+  through. One in three of those who got in had been refused first, mostly over how the code was
+  written, and one visit in five gave up.
+  - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
+    machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
+    alone. The sign-in page reads it the same way.
+  - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
+  - Each cause has its own sentence. An account that is already activated is told to sign in, too
+    many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
+    read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
+  - The log says why each attempt was refused, without what was typed or whose it was.
 
 - **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
   الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone

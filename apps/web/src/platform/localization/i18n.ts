@@ -27,7 +27,7 @@ const en: Record<string, string> = {
   'platform.auth.login.title': 'Sign in to ECMS',
   'platform.auth.login.email': 'Email',
   'platform.auth.login.identifier': 'Email / username / employee code',
-  'platform.auth.login.identifierHint': 'e.g. 01-00001 or you@company.com',
+  'platform.auth.login.identifierHint': 'e.g. 0101234 or you@company.com',
   'platform.auth.gate.title': 'Set a new password',
   'platform.auth.gate.subtitle':
     'Your account uses a temporary password. Choose your own password to continue.',
@@ -380,7 +380,7 @@ const en: Record<string, string> = {
   // an unknown identifier and a wrong password are named separately by the owner's decision, and
   // the last-resort message carries the reference number. See `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'No account is registered under these details. Please check the email address, username or employee code, then try again.',
+    'No account is registered under these details. Please check the email address, username or employee code, then try again. If you have not activated your account yet, choose «Activate your account» below.',
   'platform.auth.login.wrongPassword':
     'The password is incorrect. Please re-enter it, and note that repeated failed attempts will lock the account temporarily.',
   'platform.auth.login.locked':
@@ -419,17 +419,31 @@ const en: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'Sign-in could not be completed due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.login.notActivated':
-    'This account is not activated yet. Open the setup link you received, or ask HR to resend it.',
+    'This account is not activated yet. Choose «Activate your account» below to set your password, or open the setup link if you received one.',
   'platform.auth.selfActivation.title': 'Activate your account',
   'platform.auth.selfActivation.intro':
     'For an employee who has not signed in before. Enter your employee code, the mobile number registered with the company and your national ID, and you will be asked to choose your password.',
   'platform.auth.selfActivation.employeeCode': 'Employee code',
+  'platform.auth.selfActivation.employeeCodeHint': 'Digits only, for example 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'A mobile number has 11 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'A national ID has 14 digits. The number of digits you entered is {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'Your account could not be activated due to an unexpected error. Please try again, and contact technical support if the problem persists.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'Your account could not be activated due to an unexpected error. Please try again, and quote reference {{requestId}} to technical support if the problem persists.',
   'platform.auth.selfActivation.phone': 'Mobile number',
   'platform.auth.selfActivation.nationalId': 'National ID',
+  'platform.auth.selfActivation.nationalIdHint': 'The 14 digits on your national ID card',
   'platform.auth.selfActivation.submit': 'Continue',
   'platform.auth.selfActivation.backToLogin': 'Back to sign in',
   'platform.auth.selfActivation.refused':
-    'These details do not match an employee who can be activated. Check them, and if you already have an account use «Forgot password».',
+    'These details do not match an employee who can be activated. Check the employee code and the national ID, and contact Human Resources if they are correct.',
+  'platform.auth.selfActivation.alreadyActive':
+    'Your account is already activated. Sign in with your employee code and password. If you have forgotten the password, contact Human Resources to reset it.',
+  'platform.auth.selfActivation.tooMany':
+    'Too many attempts have been made. Please wait 15 minutes, then try again.',
   'platform.auth.selfActivation.phoneMismatch':
     'The mobile number registered for you with the company is different. Enter the registered number, or contact Human Resources to change it.',
   'platform.auth.activate.title': 'Activate your account',
@@ -2431,6 +2445,10 @@ const en: Record<string, string> = {
   'leave.type.SICK': 'Sick',
   'leave.type.MATERNITY': 'Maternity',
   'leave.type.HAJJ': 'Pilgrimage',
+  'leave.type.UMRAH': 'Umrah',
+  'leave.type.EXAMS': 'Exams',
+  'leave.type.MARRIAGE': 'Marriage',
+  'leave.type.DEATH': 'Bereavement',
   'leave.type.UNPAID': 'Unpaid',
   'leave.columns.employee': 'Employee',
   'leave.columns.type': 'Type',
@@ -2439,6 +2457,9 @@ const en: Record<string, string> = {
   'leave.columns.days': 'Days',
   'leave.columns.status': 'Status',
   'leave.request.title': 'Request leave',
+  'leave.request.pastPeriod': 'Past period',
+  'leave.request.pastPeriodHint':
+    'This leave starts on a past date. The request is filed with a note that it is for a past period.',
   'leave.request.type': 'Leave type',
   'leave.request.selectType': 'Select a type…',
   'leave.request.startDate': 'From',
@@ -2466,15 +2487,14 @@ const en: Record<string, string> = {
   'leave.rule.minService': 'Minimum service not met',
   'leave.rule.maxPerService': 'Per-service limit reached',
   'leave.rule.halfDay': 'Half-days not allowed for this type',
-  'leave.rule.backdate': 'Starts too far in the past',
-  'leave.rule.notice': 'Notice period not met',
+  'leave.rule.beforeHire': 'Starts before the hire date',
   'leave.rule.maxConsecutive': 'Exceeds the consecutive-days limit',
-  'leave.rule.maxPerOccasion': 'Exceeds the per-occasion limit',
-  'leave.rule.maxPerYear': 'Exceeds the yearly limit',
   'leave.rule.pendingExit': 'Crosses a scheduled exit',
   'leave.rule.overlap': 'Overlaps an existing request',
   'leave.rule.countableDays': 'No countable days in the span',
   'leave.rule.balance': 'Insufficient balance',
+  'leave.rule.yearNotOpen':
+    'The balance for days from 25 December on is granted on that day. Request them then.',
   'leave.approvals.title': 'Approvals',
   'leave.approvals.subtitle': 'Requests awaiting your decision',
   'leave.approvals.empty': 'Nothing awaiting your decision',
@@ -2485,6 +2505,8 @@ const en: Record<string, string> = {
   'leave.all.empty': 'No leave requests match the filters',
   'leave.detail.title': 'Leave request',
   'leave.detail.reason': 'Reason',
+  'leave.detail.note': 'Note',
+  'leave.detail.pastPeriod': 'For a past period, filed on {{date}}',
   'leave.detail.actualReturn': 'Actual return date',
   'leave.detail.cancelReason': 'Cancellation reason',
   'leave.detail.statusDrive': 'Employee status',
@@ -2518,10 +2540,9 @@ const en: Record<string, string> = {
   'leave.types.active': 'Active',
   'leave.types.legalNote':
     'The seeded values are a starting point based on the Egyptian Labor Law. HR must verify them against the current law before production use.',
-  'leave.types.minNotice': 'Notice days',
-  'leave.types.backdate': 'Backdate days',
-  'leave.types.maxPerYear': 'Max days / year',
-  'leave.types.maxPerOccasion': 'Max days / occasion',
+  'leave.types.annualBalance': 'Annual balance',
+  'leave.types.annualBalanceHint':
+    'Regular and casual leave are taken from it. Its year runs from 25 December to 24 December.',
   'leave.types.approval': 'Approval chain',
   'leave.types.carryover': 'Carryover',
   'leave.types.carryoverCap': 'Carryover cap (days)',
@@ -12152,6 +12173,8 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.batchManualEntryCardViewed': 'Opened the ID card of a person on a security check list',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'Approval decided',
+  // A print of record of an Administrative Affairs paper (OD-59 A).
+  'systemAdmin.users.audit.administrationPrint': 'Printed a paper of record',
   'systemAdmin.users.audit.unlock': 'Unlocked',
   'systemAdmin.users.audit.employeeLinked': 'Employee linked',
   'systemAdmin.users.audit.employeeUnlinked': 'Employee unlinked',
@@ -20912,7 +20935,7 @@ const ar: Record<string, string> = {
   'platform.auth.login.title': 'تسجيل الدخول إلى ECMS',
   'platform.auth.login.email': 'البريد الإلكتروني',
   'platform.auth.login.identifier': 'البريد الإلكتروني / اسم المستخدم / الكود الوظيفي',
-  'platform.auth.login.identifierHint': 'مثال: 01-00001 أو you@company.com',
+  'platform.auth.login.identifierHint': '\u2067مثال: 0101234 أو you@company.com\u2069',
   'platform.auth.gate.title': 'تعيين كلمة مرور جديدة',
   'platform.auth.gate.subtitle': 'يستخدم حسابك كلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة.',
   'platform.auth.gate.current': 'كلمة المرور الحالية',
@@ -21254,7 +21277,7 @@ const ar: Record<string, string> = {
   // المرور غير الصحيحة رسالتان منفصلتان بقرار المالك، ورسالة الملاذ الأخير تحمل الرقم المرجعي.
   // الشرح في `login-failure.ts`.
   'platform.auth.login.unknownIdentifier':
-    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى.',
+    'لا يوجد حساب مسجَّل بهذه البيانات. يُرجى التحقق من البريد الإلكتروني أو اسم المستخدم أو الكود الوظيفي ثم المحاولة مرة أخرى. وإذا لم تكن قد فعّلت حسابك من قبل، فاختر «تفعيل الحساب» أسفل الصفحة.',
   'platform.auth.login.wrongPassword':
     'كلمة المرور غير صحيحة. يُرجى إعادة إدخالها، مع العلم بأن تكرار المحاولات الخاطئة يؤدي إلى قفل الحساب مؤقتًا.',
   'platform.auth.login.locked':
@@ -21293,17 +21316,31 @@ const ar: Record<string, string> = {
   'platform.auth.login.unexpectedWithRef':
     'تعذّر إتمام تسجيل الدخول بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وإبلاغ الدعم الفني بالرقم المرجعي {{requestId}} إذا استمرت المشكلة.',
   'platform.auth.login.notActivated':
-    'هذا الحساب غير مُفعّل بعد. افتح رابط التفعيل الذي وصلك، أو اطلب من الموارد البشرية إعادة إرساله.',
+    'هذا الحساب غير مُفعّل بعد. اختر «تفعيل الحساب» أسفل الصفحة لتعيين كلمة المرور، أو افتح رابط التفعيل إذا كان قد وصلك.',
   'platform.auth.selfActivation.title': 'تفعيل الحساب',
   'platform.auth.selfActivation.intro':
     'للموظف الذي لم يسجل الدخول من قبل. أدخل كود الموظف ورقم الموبايل المسجل لدى الشركة والرقم القومي، ثم اختر كلمة المرور الخاصة بك.',
   'platform.auth.selfActivation.employeeCode': 'كود الموظف',
+  'platform.auth.selfActivation.employeeCodeHint': 'أرقام فقط، مثال: 0101234',
+  'platform.auth.selfActivation.phoneLength':
+    'رقم الموبايل مكوَّن من 11 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.nationalIdLength':
+    'الرقم القومي مكوَّن من 14 رقمًا، وعدد الأرقام التي أدخلتها {{count}}.',
+  'platform.auth.selfActivation.unexpected':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، والتواصل مع الدعم الفني إذا استمرت المشكلة.',
+  'platform.auth.selfActivation.unexpectedWithRef':
+    'تعذّر تفعيل الحساب بسبب خطأ غير متوقع. يُرجى المحاولة مرة أخرى، وذكر الرقم المرجعي {{requestId}} للدعم الفني إذا استمرت المشكلة.',
   'platform.auth.selfActivation.phone': 'رقم الموبايل',
   'platform.auth.selfActivation.nationalId': 'الرقم القومي',
+  'platform.auth.selfActivation.nationalIdHint': 'الأرقام الأربعة عشر المدونة في بطاقة الرقم القومي',
   'platform.auth.selfActivation.submit': 'متابعة',
   'platform.auth.selfActivation.backToLogin': 'العودة إلى تسجيل الدخول',
   'platform.auth.selfActivation.refused':
-    'هذه البيانات لا تطابق موظفًا يمكن تفعيل حسابه. يرجى مراجعتها، وإذا كان لديك حساب بالفعل فاستخدم «نسيت كلمة المرور».',
+    'هذه البيانات لا تطابق موظفًا يمكن تفعيل حسابه. يرجى مراجعة كود الموظف والرقم القومي، وإذا كانا صحيحين فيرجى التواصل مع الموارد البشرية.',
+  'platform.auth.selfActivation.alreadyActive':
+    'حسابك مفعّل بالفعل. يرجى تسجيل الدخول بكود الموظف وكلمة المرور، وإذا نسيت كلمة المرور فيرجى التواصل مع الموارد البشرية لإعادة تعيينها.',
+  'platform.auth.selfActivation.tooMany':
+    'تم تجاوز عدد المحاولات المسموح به. يرجى الانتظار 15 دقيقة ثم المحاولة مرة أخرى.',
   'platform.auth.selfActivation.phoneMismatch':
     'رقم الموبايل المسجل لك لدى الشركة مختلف. يرجى إدخال الرقم المسجل، أو التوجه إلى الموارد البشرية لتغيير الرقم.',
   'platform.auth.activate.title': 'تفعيل حسابك',
@@ -23285,6 +23322,10 @@ const ar: Record<string, string> = {
   'leave.type.SICK': 'مرضية',
   'leave.type.MATERNITY': 'وضع',
   'leave.type.HAJJ': 'حج',
+  'leave.type.UMRAH': 'عمرة',
+  'leave.type.EXAMS': 'امتحانات',
+  'leave.type.MARRIAGE': 'زواج',
+  'leave.type.DEATH': 'وفاة',
   'leave.type.UNPAID': 'بدون أجر',
   'leave.columns.employee': 'الموظف',
   'leave.columns.type': 'النوع',
@@ -23293,6 +23334,9 @@ const ar: Record<string, string> = {
   'leave.columns.days': 'الأيام',
   'leave.columns.status': 'الحالة',
   'leave.request.title': 'طلب إجازة',
+  'leave.request.pastPeriod': 'فترة سابقة',
+  'leave.request.pastPeriodHint':
+    'تبدأ هذه الإجازة في تاريخ سابق. يُسجَّل الطلب بملاحظة أنه عن فترة سابقة.',
   'leave.request.type': 'نوع الإجازة',
   'leave.request.selectType': 'اختر النوع…',
   'leave.request.startDate': 'من',
@@ -23319,15 +23363,13 @@ const ar: Record<string, string> = {
   'leave.rule.minService': 'مدة الخدمة غير كافية',
   'leave.rule.maxPerService': 'استُنفد الحد خلال مدة الخدمة',
   'leave.rule.halfDay': 'أنصاف الأيام غير متاحة لهذا النوع',
-  'leave.rule.backdate': 'تاريخ البداية أقدم من المسموح',
-  'leave.rule.notice': 'لم تُستوفَ مهلة الإخطار',
+  'leave.rule.beforeHire': 'تبدأ قبل تاريخ التعيين',
   'leave.rule.maxConsecutive': 'يتجاوز حد الأيام المتصلة',
-  'leave.rule.maxPerOccasion': 'يتجاوز حد المرة الواحدة',
-  'leave.rule.maxPerYear': 'يتجاوز الحد السنوي',
   'leave.rule.pendingExit': 'يتقاطع مع انتهاء خدمة مجدول',
   'leave.rule.overlap': 'يتداخل مع طلب قائم',
   'leave.rule.countableDays': 'لا توجد أيام محتسبة في المدة',
   'leave.rule.balance': 'الرصيد غير كافٍ',
+  'leave.rule.yearNotOpen': 'رصيد الأيام من 25 ديسمبر يُمنح في ذلك اليوم، وتُطلب بدءًا منه.',
   'leave.approvals.title': 'الاعتمادات',
   'leave.approvals.subtitle': 'طلبات بانتظار قرارك',
   'leave.approvals.empty': 'لا توجد طلبات بانتظار قرارك',
@@ -23338,6 +23380,8 @@ const ar: Record<string, string> = {
   'leave.all.empty': 'لا توجد طلبات مطابقة للمرشحات',
   'leave.detail.title': 'طلب إجازة',
   'leave.detail.reason': 'السبب',
+  'leave.detail.note': 'ملاحظة',
+  'leave.detail.pastPeriod': 'عن فترة سابقة، وقُدِّم الطلب في {{date}}',
   'leave.detail.actualReturn': 'تاريخ العودة الفعلي',
   'leave.detail.cancelReason': 'سبب الإلغاء',
   'leave.detail.statusDrive': 'حالة الموظف',
@@ -23371,10 +23415,9 @@ const ar: Record<string, string> = {
   'leave.types.active': 'مفعّل',
   'leave.types.legalNote':
     'القيم المبدئية مبنية على قانون العمل المصري كنقطة بداية، ويجب على الموارد البشرية مراجعتها مقابل القانون الساري قبل الاستخدام الفعلي.',
-  'leave.types.minNotice': 'أيام الإخطار',
-  'leave.types.backdate': 'أيام الأثر الرجعي',
-  'leave.types.maxPerYear': 'أقصى أيام في السنة',
-  'leave.types.maxPerOccasion': 'أقصى أيام للمرة',
+  'leave.types.annualBalance': 'رصيد السنوية',
+  'leave.types.annualBalanceHint':
+    'يُخصم منه الاعتيادي والعارضة. تبدأ سنته يوم 25 ديسمبر وتنتهي يوم 24 ديسمبر من السنة التالية.',
   'leave.types.approval': 'سلسلة الاعتماد',
   'leave.types.carryover': 'الترحيل',
   'leave.types.carryoverCap': 'سقف الترحيل (أيام)',
@@ -32751,6 +32794,8 @@ const ar: Record<string, string> = {
   'systemAdmin.users.audit.batchManualEntryCardViewed': 'فتح صورة بطاقة شخص في كشف فحص أمني',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'البت في اعتماد',
+  // A print of record of an Administrative Affairs paper (OD-59 A).
+  'systemAdmin.users.audit.administrationPrint': 'طباعة مستند رسمي',
   'systemAdmin.users.audit.unlock': 'إلغاء القفل',
   'systemAdmin.users.audit.employeeLinked': 'ربط موظف',
   'systemAdmin.users.audit.employeeUnlinked': 'فك ربط موظف',

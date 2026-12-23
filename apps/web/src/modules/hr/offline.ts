@@ -132,7 +132,7 @@ const MY_LEAVE_BALANCES: OfflineRead = {
 /** Entry 6: the leave-type catalog, which labels the balances (`/hr/leave-types`). */
 const LEAVE_TYPES: OfflineRead = {
   id: 'hr.leaveTypes',
-  shapeVersion: 1,
+  shapeVersion: 2,
   matches: exactly(['hr', 'leaveTypes', 'list', {}]),
   prefetch: async (client) => {
     const { leaveTypesQuery } = await import('./leave-management/api/leave-queries');

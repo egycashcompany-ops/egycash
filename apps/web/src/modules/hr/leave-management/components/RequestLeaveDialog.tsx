@@ -6,6 +6,8 @@
 // request is filed, and a failed upload leaves the request filed, to be completed from its page.
 import { useEffect, useMemo, useState } from 'react';
 import {
+  isPastPeriodLeave,
+  isRequestableLeaveType,
   LEAVE_ATTACHMENT_MAX_MB,
   LEAVE_ATTACHMENT_MIMES,
   type LeaveTypeDto,
@@ -78,7 +80,10 @@ export const RequestLeaveDialog = ({
     setFile(picked);
   };
 
-  const activeTypes = useMemo(() => (types ?? []).filter((x) => x.active), [types]);
+  const activeTypes = useMemo(
+    () => (types ?? []).filter((x) => x.active && isRequestableLeaveType(x)),
+    [types],
+  );
   const type: LeaveTypeDto | undefined = activeTypes.find((x) => x.id === typeId);
   const ready = typeId !== '' && start !== '' && end !== '' && start <= end;
 
@@ -206,6 +211,11 @@ export const RequestLeaveDialog = ({
                 </>
               )}
             </div>
+            {isPastPeriodLeave({ startDate: start, filedAt: new Date().toISOString() }) && (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                {t('leave.request.pastPeriodHint')}
+              </p>
+            )}
             {hard.length > 0 && (
               <ul className="mt-2 list-disc ps-5 text-red-600">
                 {hard.map((v) => (

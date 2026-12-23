@@ -17,12 +17,14 @@ import {
   ChatIcon,
   ClipboardIcon,
   CogIcon,
+  ComplianceIcon,
   FileIcon,
   FolderIcon,
   GaugeIcon,
   FingerprintIcon,
   GoldIcon,
   GridIcon,
+  GuardIcon,
   HistoryIcon,
   HomeIcon,
   InboxIcon,
@@ -111,6 +113,10 @@ const REGISTRY: Record<string, NavIcon> = {
   cash: CashIcon,
   atm: AtmIcon,
   gold: GoldIcon,
+  // Compliance and Risks, and Security Administration: the owner's own two pictures. They had the
+  // shield and the badge, which draw the same shield with the same tick.
+  compliance: ComplianceIcon,
+  guard: GuardIcon,
   // Administrative Affairs (P1a.W), registered with the rows that name them: the box is the
   // module tile (OD-62.1 A) and its Items row, what the stores keep; the shed is its Warehouses row.
   box: BoxIcon,

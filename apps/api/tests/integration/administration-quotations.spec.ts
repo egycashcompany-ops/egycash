@@ -1015,7 +1015,7 @@ describe('the file a quotation stands on (P3 plan §4.3)', () => {
     for (const who of [holder, awarder]) await untouchedByPlatform(who, rfq);
   });
 
-  it('accepted, and pinned as such: a file filed in another category and moved into the quotations’ through the platform backs a quotation, whatever its type, and Files audits the move (§1.4 item 15)', async () => {
+  it('accepted, and pinned as such: a file the platform moves into the quotations’ category backs a quotation whatever its type, one it moves out takes its next version by the other category’s rules, and Files audits each move (§1.4 item 15)', async () => {
     const holder = await world.person(
       'files-moved',
       [VIEW, EDIT, 'file.create', 'file.edit'],
@@ -1050,21 +1050,32 @@ describe('the file a quotation stands on (P3 plan §4.3)', () => {
       'fileId:wrongFile',
     ]);
     // Files' own edit asks for the keys and the RFQ's answer, and for neither the type nor the size.
-    const stored = await FileModel.findById(id).lean().exec();
-    answered(
-      await request(world.app)
-        .patch(`/api/v1/platform/files/${id}`)
-        .set('Authorization', `Bearer ${holder.token}`)
-        .send({ version: stored?.__v, categoryId: String(quotations?._id) }),
-      200,
-    );
+    const moved = async (fileId: string, categoryId: unknown): Promise<void> => {
+      const stored = await FileModel.findById(fileId).lean().exec();
+      answered(
+        await request(world.app)
+          .patch(`/api/v1/platform/files/${fileId}`)
+          .set('Authorization', `Bearer ${holder.token}`)
+          .send({ version: stored?.__v, categoryId: String(categoryId) }),
+        200,
+      );
+      const last = await AuditLogModel.findOne({ 'entityRef.entityId': fileId })
+        .sort({ _id: -1 })
+        .lean()
+        .exec();
+      expect([last?.action, String(last?.actor.userId)]).toEqual(['update', holder.id]);
+    };
+    await moved(id, quotations?._id);
     const quotation = await recorded(rfq, 0, { fileId: id });
     expect(quotation.quotationFile).toMatchObject({ fileId: id, mime: 'text/plain' });
-    const rows = await AuditLogModel.find({ 'entityRef.entityId': id }).lean().exec();
-    expect(rows.map((row) => [row.action, String(row.actor.userId)])).toEqual([
-      ['create', holder.id],
-      ['update', holder.id],
-    ]);
+
+    // The other way: the module's own replacement is judged by the category its file is now in.
+    const other = await recorded(rfq, 1);
+    const paper = { buffer: Buffer.from('a note'), ...note };
+    refused(await replace(officer, other, paper), 422, 'FILE_TYPE_NOT_ALLOWED');
+    await moved(other.quotationFile.fileId, notes._id);
+    const next = answered<AdministrationQuotationDto>(await replace(officer, other, paper), 200);
+    expect(next.quotationFile.mime).toBe('text/plain');
   });
 });
 

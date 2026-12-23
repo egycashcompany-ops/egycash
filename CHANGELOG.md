@@ -257,10 +257,11 @@ its entry here in the same PR.
     `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
     them, and no file they write changed with the move; P3.7, below, then made both stricter. New
     `fileService.statesOf(ids)`: the state and link facts of files a module holds by id
-    (`FileState`), read without the caller's file permissions. Nothing calls it before P3.4. A list
-    written to a file is downloaded with the new `downloadExport`, which sends the branch;
-    `downloadBlob` is for one named file. The attendance export answers with `X-Active-Branch`, the
-    branch it was cut to, and `downloadExport` takes a file name made from that.
+    (`FileState`), read without the caller's file permissions: HR's «استعلام عن أشخاص» and P3.4's
+    quotations read it. A list written to a file is downloaded with the new `downloadExport`, which
+    sends the branch; `downloadBlob` is for one named file. The attendance export answers with
+    `X-Active-Branch`, the branch it was cut to, and `downloadExport` takes a file name made from
+    that.
   - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
     stored.
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
@@ -548,10 +549,11 @@ its entry here in the same PR.
     the award.
   - An offer whose file was found infected and then archived is marked for both, and refused for both.
   - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
-    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
-    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
-    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
-    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and
+    in ATM's register and HR's attendance days' export, where such a formula gains an apostrophe
+    before it, as does a line of a note that begins with a dash. In this file, ATM's register, the
+    audit trail's and HR's attendance decisions, text that holds a semicolon or a tab is quoted, so
+    it stays in its cell.
   - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
     start takes the key off the ready-made role.
 
@@ -616,8 +618,8 @@ its entry here in the same PR.
     is named at once. A supplier has one standing quotation per request, and a file backs one.
   - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
     file replaced, on the request's own screens and routes, only if it was found infected. A file
-    archived or deleted in Files takes no new version: the replacement is shown disabled, with its
-    reason.
+    archived or deleted in Files takes no new version: while bidding is open the replacement is
+    shown disabled, with its reason, and afterwards it is not offered.
   - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
     الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
     and not 500, here and on the suppliers' and the purchase requests' uploads.
@@ -640,13 +642,13 @@ its entry here in the same PR.
     required. A draft is still cancelled without one. The cancel frees the purchase requests it held.
   - `POST …/print`, under `.view`, answers what the request's paper says for one invited supplier: no
     price, and no other supplier. A draft's has no number, and a cancelled request's says when it
-    was cancelled, without the reason. Printing changes nothing. The award sheet comes with P3.6.
+    was cancelled, without the reason. Printing changes nothing. The award sheet is P3.6's, above.
   - Six settings name who signs: a title and a name for the procurement officer, the procurement
     manager and the Administrative Affairs manager. They are in the system settings page under the
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding sends none: it is a notice, which comes with P3.8.
+    Closing the bidding sends none: it is a notice, P3.8's, above.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.

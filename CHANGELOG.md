@@ -11,11 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
-- **Reporting lines by job, on the org chart: what the screens will stand on** (owner, 2026-12-23: «أنا
+- **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
+  below; the owner approved a drawn sample on 2026-12-23).
+  - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
+    box sets it: one choice for the whole company, exceptions per branch, or «أعلى الهيكل».
+  - Before saving, the window names who the job's people would answer to, by branch, and says when the
+    job above is vacant. A choice that would be refused says why there.
+  - Whoever may set the lines sees the jobs still without one in amber, how many are left in the
+    department and in the company, and that the lines do not affect any request yet.
+  - A profile, one's own included, names the direct manager with their job and branch, «شاغر» when
+    nobody holds the job above, or the reason there is nobody to name.
+- **Reporting lines by job, on the org chart: what the screens stand on** (owner, 2026-12-23: «أنا
   عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
   [design](docs/12-planning/reporting-lines-design.md),
   [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
-  server only, with no button on the chart yet.
+  server.
   - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
     is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
     would make whoever saves it somebody's manager.

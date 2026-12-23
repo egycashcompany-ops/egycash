@@ -383,11 +383,12 @@ time, and at most one waiting.
 
 As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 
-- **Chart** (`ChartBoard.tsx`): under each job, «يتبع: {job}», or «أعلى الهيكل», or «بدون تبعية» in amber; and the button
-  at the end of the box, for holders of `jobTitle.manageReporting`, in and out of edit mode. The card's header counts
-  the boxes without a line. On a phone the same rows, in the indented tree.
-- **The switch**: for those holders, a notice above the chart: «التبعية غير مفعّلة: لا تؤثر في أي طلب بعد», with «بدء العمل
-  بالتبعية». It asks first, saying how many jobs have no line and how many employees no manager. Once on, «إيقاف العمل
+- **Chart** (`ChartBoard.tsx`): under each job, «يتبع: {job}», or «أعلى الهيكل», and how many branches differ. For holders
+  of `jobTitle.manageReporting` at organization scope also «بدون تبعية» in amber (to anybody else a missing line is not a
+  thing to do), the button at the end of the box, in and out of edit mode, and the card header's count of boxes without a
+  line. On a phone the same rows, in the indented tree.
+- **The switch**: for those holders, a notice above the chart: «التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي
+  طلب بعد», with how many jobs and employees are left company-wide, and in PR 5 «بدء العمل بالتبعية». It asks first, saying how many jobs have no line and how many employees no manager. Once on, «إيقاف العمل
   بالتبعية» stands in the same place. It is the setting `hr.reporting.linesActive`, false by default. The notice ships in
   PR 2; the button in PR 5, when everything reads the lines.
 - **Line dialog**: «يتبع المسمى» (a searchable list of every shown box, each with its department and section, less the
@@ -456,7 +457,7 @@ does not exist.
 | PR | Holds |
 |---|---|
 | 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
-| 2 | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
+| 2 (built) | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
 | 3 | §4.5: personal lines, the question, «تغيير المدير», taking people back, the import. |
 | 4 | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
 | 5 | §4.7: absences, the groups page, and the switch's button. |

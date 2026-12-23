@@ -3,14 +3,22 @@
 // chart straight into its key and refreshes the sections and departments lists; a job write patches
 // the job's version and places into the chart (so the next gesture carries the current version) and
 // refreshes the chart, the job pages and the job pickers.
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   type AddChartSection,
   type JobPlaceInput,
   type OrderChartColumn,
   type JobTitleDto,
   type OrgChartDto,
+  type PreviewReportingLine,
   type RenameChartSection,
+  type SetReportingLine,
   type StopChartSection,
 } from '@ecms/contracts';
 import { featureKey } from '../../../shared/lib/query-keys';
@@ -118,5 +126,44 @@ export const useOrderChartColumn = () => {
   return useMutation({
     mutationFn: (body: OrderChartColumn) => api.orderChartColumn(body),
     onSuccess: (chart) => qc.setQueryData(ORG_CHART_KEY, chart),
+  });
+};
+
+/**
+ * How far the lines are from complete, for whoever sets them. Under the chart's key, so whatever
+ * refreshes the chart — a line, a job moved, somebody else's save — refreshes the count with it.
+ */
+export const useReportingState = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...ORG_CHART_KEY, 'reporting-state'],
+    queryFn: api.getReportingState,
+    enabled,
+  });
+
+/** Who the box's people would answer to; the last answer stays while the next is worked out. */
+export const useReportingPreview = (draft: PreviewReportingLine | null) =>
+  useQuery({
+    queryKey: [...ORG_CHART_KEY, 'reporting-preview', draft],
+    queryFn: () => {
+      if (draft === null) throw new Error('nothing to preview');
+      return api.previewReportingLine(draft);
+    },
+    enabled: draft !== null,
+    placeholderData: keepPreviousData,
+    // A refusal is the answer: asking again would not change it.
+    retry: false,
+  });
+
+/** One box's line. Every profile under it now names another manager. */
+export const useSetReportingLine = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ placeId, body }: { placeId: string; body: SetReportingLine }) =>
+      api.setReportingLine(placeId, body),
+    onSuccess: (chart) => {
+      qc.setQueryData(ORG_CHART_KEY, chart);
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-state'] });
+      void qc.invalidateQueries({ queryKey: featureKey('hr', 'employees') });
+    },
   });
 };

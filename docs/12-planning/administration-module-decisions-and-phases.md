@@ -5200,7 +5200,7 @@ Repository-wide findings outside this module are listed for the owner in
       whose id it takes. A line changed or removed since is changed or removed on the stored one. A value stored as that
       save sent it is the reader's own, so one put back since stays as typed. A refused save stored nothing, so nothing
       is compared with it. *Known limit:* a new line that another window changed before the next Save says otherwise by
-      then, so both lines are on the form, for the reader to remove one.
+      then, so both lines are on the form, for the reader to remove one; one that window removed is sent again.
     - *A file on a request sent meanwhile.* The server asks the status before the version, so it answers 422
       `ADMINISTRATION_INVALID_TRANSITION`, and the two file dialogs said that the page shows where the request stands
       while it still showed a draft. They wait for that refusal's re-read too.
@@ -5216,7 +5216,7 @@ Repository-wide findings outside this module are listed for the owner in
     - *Looked at in Chromium,* on invented data behind a mocked API: the merge, the file sent meanwhile, the later read
       and the attach dialog, on the request's screens before and after; the cap and the retry's place after only. The
       later read on the RFQ's dialogs and the save whose answer was lost are held by specs. The fixes were undone one at
-      a time, 56 changes, and a spec failed each time.
+      a time, 59 changes, and a spec failed each time.
   - *Rollback* (RK-30): revert the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in

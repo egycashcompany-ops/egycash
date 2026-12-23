@@ -394,14 +394,24 @@ describe('a stale save’s rebase', () => {
       });
 
       it('keeps a value put back since, on a line and in the request’s own fields', () => {
-        const sent = { ...opened, notes: ' عاجل', lines: [{ ...paper, qty: '6' }, pens, mine] };
-        const stored = { ...DRAFT, notes: 'عاجل', lines: [{ ...PAPER, qty: 6 }, PENS, asMine] };
+        const [own, line] = [
+          { neededBy: '2026-12-20', justification: 'لجرد آخر العام', notes: 'عاجل' },
+          { qty: 6, notes: 'أزرق' },
+        ];
+        const sent = {
+          ...opened,
+          ...own,
+          notes: ' عاجل',
+          lines: [{ ...paper, ...line, qty: '6' }, pens, mine],
+        };
+        const stored = { ...DRAFT, ...own, lines: [{ ...PAPER, ...line }, PENS, asMine] };
         const [fresh, typed] = [
           purchaseRequestDetail(stored),
           { ...opened, lines: [paper, pens, mine] },
         ];
         const next = rebaseAfterStale(DRAFT, typed, fresh, [sent]).form;
-        expect(next.notes).toBe(opened.notes);
+        expect({ ...next, lines: [] }).toEqual({ ...opened, lines: [] });
+        expect(next.lines[0]).toEqual(paper);
         expect(next.lines.map(({ lineId, qty }) => [lineId, qty])).toEqual([
           [PAPER.lineId, '10'],
           [PENS.lineId, '5'],
@@ -411,6 +421,30 @@ describe('a stale save’s rebase', () => {
         const raised = { ...stored, notes: 'لاحقًا', lines: [{ ...PAPER, qty: 7 }, PENS, asMine] };
         const later = rebaseAfterStale(DRAFT, typed, purchaseRequestDetail(raised), [sent]).form;
         expect([later.notes, later.lines[0]?.qty]).toEqual(['لاحقًا', '7']);
+        // A box of the line that window changed says nothing of the line's other boxes.
+        const other = { ...mine, itemId: '6500000000000000000000b7' };
+        const both = {
+          ...sent,
+          lines: [
+            { ...paper, qty: '06' },
+            { ...pens, itemId: other.itemId },
+          ],
+        };
+        const noted = purchaseRequestDetail({
+          ...stored,
+          lines: [
+            { ...PAPER, qty: 6, notes: 'مستعجل' },
+            { ...PENS, itemId: other.itemId, qty: 8 },
+          ],
+        });
+        const back = { ...opened, lines: [paper, pens] };
+        expect(rebaseAfterStale(DRAFT, back, noted, [both]).form.lines).toMatchObject([
+          { qty: '10', notes: 'مستعجل' },
+          { itemId: PENS.itemId, itemCode: PENS.itemCode, qty: '8' },
+        ]);
+        // Nor does what was sent on another line.
+        const fives = [{ ...PAPER, qty: PENS.qty }, PENS];
+        expect(after([paper, pens], fives, [paper, pens])[0]).toEqual([PAPER.lineId, '5']);
       });
 
       it('never takes a stored line for a new one that says the same as it', () => {

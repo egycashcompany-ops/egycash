@@ -32,6 +32,7 @@ import {
   type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationUploadDto,
+  type AdministrationRfqAwardSheetPaperDto,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
   type AdministrationRfqRequestPaperDto,
@@ -1787,6 +1788,38 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       );
     });
 
+    it('two values changed in one save are a row each', async () => {
+      const before = (await settingRows()).length;
+      const [officerNow, managerNow, affairsNow] = whole(SHIPPED);
+      await signed(
+        { ...officerNow, name: 'موظف تجريبي' },
+        { ...managerNow, title: 'رئيس المشتريات' },
+        { ...affairsNow },
+      );
+      const written = (await settingRows()).slice(before);
+      expect(
+        written.map(({ action, entityRef, actor, changes }) => [
+          action,
+          entityRef.entityId,
+          String(actor.userId),
+          changes.map((change) => change.new),
+        ]),
+      ).toEqual([
+        [
+          'settingChanged',
+          AdministrationSettingKeys.ProcurementOfficerName,
+          keeper.id,
+          ['موظف تجريبي'],
+        ],
+        [
+          'settingChanged',
+          AdministrationSettingKeys.ProcurementManagerTitle,
+          keeper.id,
+          ['رئيس المشتريات'],
+        ],
+      ]);
+    });
+
     it('a save that changes nothing writes nothing', async () => {
       const before = (await settingRows()).length;
       await signed(...whole(SHIPPED));
@@ -1887,6 +1920,21 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       expect((await print(next)).signatories).toEqual(now);
       expect((await print(await acted(officer, 'issue', next))).signatories).toEqual(now);
       expect((await print(old)).signatories).toEqual(SHIPPED.slice(0, 2));
+    });
+
+    it('the award sheet carries the names its RFQ was issued with, whatever was saved since', async () => {
+      await signed({ role: 'procurementManager', name: 'مدير تجريبي' });
+      const asIssued = (await read()).signatories;
+      expect(asIssued[1]?.name).toBe('مدير تجريبي');
+      const rfq = await due();
+      await signed(
+        { role: 'procurementManager', name: 'مدير لاحق' },
+        { role: 'affairsManager', title: 'رئيس الشئون الإدارية', name: 'رئيس لاحق' },
+      );
+      await acted(officer, 'close-bidding', rfq);
+      const sheet = await as(officer.token).post(`/rfqs/${rfq.id}/print`, { kind: 'awardSheet' });
+      expect(sheet.status, JSON.stringify(sheet.body)).toBe(200);
+      expect(data<AdministrationRfqAwardSheetPaperDto>(sheet).signatories).toEqual(asIssued);
     });
   });
 

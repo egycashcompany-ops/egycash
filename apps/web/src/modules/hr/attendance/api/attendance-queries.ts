@@ -560,6 +560,16 @@ export const useResumeAttendanceBackfill = () => {
 export const useWorkingHours = () =>
   useQuery({ queryKey: [MODULE, 'workingHours'], queryFn: api.getWorkingHours, staleTime: 30_000 });
 
+/**
+ * Are working times in force (`hr.attendance.workingTimesEnabled`)? Off, a day is a check-in and a
+ * check-out, and no screen speaks of lateness, a shortfall or an expected hour. FALSE until it is
+ * known, and when it cannot be asked: off is how the product ships, and the figures of a day that
+ * was measured are drawn either way.
+ */
+export const useWorkingTimesInForce = (): boolean =>
+  useQuery({ queryKey: [MODULE, 'workingTimes'], queryFn: api.getWorkingTimes, staleTime: 60_000 })
+    .data?.enabled ?? false;
+
 export const useWorkingHoursHistory = () =>
   useQuery({ queryKey: [MODULE, 'workingHoursHistory'], queryFn: api.getWorkingHoursHistory, staleTime: 30_000 });
 

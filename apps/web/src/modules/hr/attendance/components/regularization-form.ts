@@ -37,11 +37,18 @@ export interface RegularizationForm {
   clientRequestId: string;
 }
 
-/** The form a dialog opens on: that day's ordinary span, and a new id. */
-export const formOf = (workDate: string, newId: () => string): RegularizationForm => ({
+/**
+ * The form a dialog opens on: that day's ordinary span, and a new id. While working times are off
+ * no span is ordinary, so both times are the person's to say (`formInvalid` waits for them).
+ */
+export const formOf = (
+  workDate: string,
+  newId: () => string,
+  workingTimes: boolean,
+): RegularizationForm => ({
   workDate,
-  inAt: `${workDate}T09:00`,
-  outAt: `${workDate}T17:00`,
+  inAt: workingTimes ? `${workDate}T09:00` : '',
+  outAt: workingTimes ? `${workDate}T17:00` : '',
   reason: '',
   clientRequestId: newId(),
 });

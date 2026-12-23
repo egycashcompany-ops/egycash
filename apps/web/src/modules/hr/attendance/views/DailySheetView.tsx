@@ -35,6 +35,12 @@ export interface DailySheetViewProps {
   /** Start of the working day and its grace, minutes; null when nobody on the sheet has one. */
   dayStart: number | null;
   grace: number;
+  /**
+   * Working times are in force. Off, what measures a day against hours — the late and «no
+   * schedule» counters, the overtime column, those two sorts, «arrived on time» — is drawn only
+   * where a day still carries it (a month payroll closed before they were switched off).
+   */
+  workingTimes: boolean;
   /** Minutes after midnight now, only when the date is today. */
   now: number | null;
   /** Last scan received, already formatted («منذ دقيقتين»). */
@@ -58,8 +64,9 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
   const sortHint = (dir: 'asc' | 'desc'): string => t(dir === 'asc' ? 'sortAscending' : 'sortDescending');
   const s = p.summary;
 
-  const tabs: { key: SheetFilter; label: string; value: number; tone: Tone }[] = [
-    { key: 'all', label: t('allToday'), value: s.employees, tone: 'accent' },
+  const measured: readonly SheetFilter[] = ['late', 'noSchedule'];
+  const allTabs: { key: SheetFilter; label: string; value: number; tone: Tone }[] = [
+    { key: 'all', label: t(p.workingTimes ? 'allToday' : 'employees'), value: s.employees, tone: 'accent' },
     { key: 'present', label: t('present'), value: s.present, tone: 'ok' },
     { key: 'late', label: t('late'), value: s.late, tone: 'warn' },
     { key: 'notYetIn', label: t('notYetIn'), value: s.notYetIn, tone: 'muted' },
@@ -69,6 +76,9 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
     { key: 'noSchedule', label: t('noSchedule'), value: s.noSchedule, tone: 'muted' },
     { key: 'offDay', label: t('offDay'), value: s.offDay, tone: 'muted' },
   ];
+  const tabs = allTabs.filter((x) => p.workingTimes || x.value > 0 || !measured.includes(x.key));
+  const sorts = SORTS.filter(([key]) => p.workingTimes || (key !== 'late' && key !== 'shortfall'));
+  const showOvertime = p.workingTimes || p.rows.some((r) => r.overtimeDerived > 0);
   const [showFilters, setShowFilters] = useState((p.filterCount ?? 0) > 0);
 
   return (
@@ -109,6 +119,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
         arrivals={p.arrivals}
         dayStart={p.dayStart}
         grace={p.grace}
+        workingTimes={p.workingTimes}
         now={p.now}
       />
 
@@ -141,7 +152,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
           </button>
           {p.onSort !== undefined && (
             <SortMenu
-              options={SORTS.map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
+              options={sorts.map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
               by={p.sort?.by}
               dir={p.sort?.dir}
               onSort={p.onSort}
@@ -170,7 +181,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
                 <Th label={t('date')} />
                 <Th label={t('checkInOut')} sortKey="checkIn" sort={p.sort} onSort={p.onSort} hint={sortHint} />
                 <Th label={t('duration')} sortKey="worked" sort={p.sort} onSort={p.onSort} hint={sortHint} />
-                <Th label={t('overtime')} />
+                {showOvertime && <Th label={t('overtime')} />}
                 <Th label={t('status')} sortKey="status" sort={p.sort} onSort={p.onSort} hint={sortHint} />
                 <th className="w-12 rounded-e-xl bg-[var(--att-sheet-2)]" aria-label={t('actions')} />
               </tr>
@@ -234,18 +245,20 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
                         </span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap">
-                      {r.overtimeDerived > 0 ? (
-                        <bdi
-                          className={cn('text-[13px]', FIG, r.overtimeApproved > 0 ? 'text-[color:var(--att-ok)]' : INK)}
-                          title={`${t('overtime')}: ${shortDuration(r.overtimeApproved)} / ${shortDuration(r.overtimeDerived)}`}
-                        >
-                          {shortDuration(r.overtimeDerived)}
-                        </bdi>
-                      ) : (
-                        <span className={INK3}>—</span>
-                      )}
-                    </td>
+                    {showOvertime && (
+                      <td className="whitespace-nowrap">
+                        {r.overtimeDerived > 0 ? (
+                          <bdi
+                            className={cn('text-[13px]', FIG, r.overtimeApproved > 0 ? 'text-[color:var(--att-ok)]' : INK)}
+                            title={`${t('overtime')}: ${shortDuration(r.overtimeApproved)} / ${shortDuration(r.overtimeDerived)}`}
+                          >
+                            {shortDuration(r.overtimeDerived)}
+                          </bdi>
+                        ) : (
+                          <span className={INK3}>—</span>
+                        )}
+                      </td>
+                    )}
                     <td className="whitespace-nowrap">
                       <StatusPill status={r.status} label={status(r.status)} />
                       {(late !== null || early !== null || r.tags.length > 0) && (

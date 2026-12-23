@@ -426,13 +426,19 @@ describe('the request id', () => {
   const newId = () => NEW_ID;
 
   it('is made when the dialog opens', () => {
-    expect(formOf(DAY, newId)).toEqual({
+    expect(formOf(DAY, newId, true)).toEqual({
       workDate: DAY,
       inAt: `${DAY}T09:00`,
       outAt: `${DAY}T17:00`,
       reason: '',
       clientRequestId: NEW_ID,
     });
+  });
+
+  it('opens with no times to file by mistake while working times are off', () => {
+    const form = formOf(DAY, newId, false);
+    expect(form).toMatchObject({ workDate: DAY, inAt: '', outAt: '' });
+    expect(formInvalid({ ...form, reason: 'forgot to scan' })).toBe(true);
   });
 
   it('is kept across a send whose answer was lost, and replaced once the server answered', () => {

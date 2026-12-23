@@ -2905,10 +2905,12 @@ const en: Record<string, string> = {
   'attendanceView.ofPresentDays': 'of days present',
   'attendanceView.calendarTitle': 'The month at a glance',
   'attendanceView.calendarNote': '{{a}} days absent and {{l}} days late in this period.',
+  'attendanceView.calendarNoteAbsent': '{{a}} days absent in this period.',
   'attendanceView.weekdays': 'Sat,Sun,Mon,Tue,Wed,Thu,Fri',
   'attendanceView.punctualityTitle': 'Arrival times',
   'attendanceView.punctualityNote': 'First check-in of each day. Usually arrives {{u}}; the day starts {{s}}; a higher line means a later arrival.',
   'attendanceView.punctualityNoteNoRoster': 'First check-in of each day. Usually arrives {{u}}. No working hours are set for this employee, so no lateness line is drawn.',
+  'attendanceView.punctualityNoteArrival': 'First check-in of each day. Usually arrives {{u}}.',
   'attendanceView.onTime': 'On time',
   'attendanceView.lateAfter': 'Late after',
   'attendanceView.weekN': 'Week {{n}}',
@@ -12977,6 +12979,8 @@ const en: Record<string, string> = {
     'Block roster assignments with expired licences',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'Default branch for new vehicles',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'Notify employees of recorded absences',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'Measure attendance against working times',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'Apply the default working hours',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime': 'Default start time',
@@ -13130,6 +13134,8 @@ const en: Record<string, string> = {
     'The branch preselected when a new vehicle is added. Type the branch name as it is registered, in Arabic or English; if no active branch matches, none is preselected.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'When on, an employee is notified the next morning when a day is recorded as an absence, so a mistake can be corrected early. The attendance record itself is not affected.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'When off, which is the default, a day is its check-in and its check-out: shifts, the departments\u2019 working hours and the default hours below are kept but measure nobody, so no lateness, early leave, shortfall or overtime is calculated. When on, all of them apply again as they were left.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'When on, employees who have no shift assigned are measured against the default hours below, so lateness, early leave and absence are calculated for them. An employee who does have a shift assigned always follows that shift instead. Leave this off until the hours below are correct.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -19062,6 +19068,7 @@ const en: Record<string, string> = {
   'attendanceView.peakArrivals': 'Busiest',
   'attendanceView.onTimeShare': 'Arrived on time',
   'attendance.workingHours.title': 'Working hours',
+  'attendance.workingTimes.off': 'Working times are switched off for now: attendance records the check-in and the check-out only. What is set here is kept, and applies when they are switched on in the system settings.',
   'attendance.workingHours.lead': 'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
   'attendance.workingHours.companyDefault': 'Company default',
   'attendance.workingHours.companyDefaultNote': 'From the default working pattern ({{start}}–{{end}}). Departments set to default follow it.',
@@ -23088,10 +23095,12 @@ const ar: Record<string, string> = {
   'attendanceView.ofPresentDays': 'من أيام الحضور',
   'attendanceView.calendarTitle': 'الشهر في لمحة',
   'attendanceView.calendarNote': '{{a}} أيام غياب و{{l}} أيام تأخير في هذه الفترة.',
+  'attendanceView.calendarNoteAbsent': '{{a}} أيام غياب في هذه الفترة.',
   'attendanceView.weekdays': 'سبت,أحد,إثنين,ثلاثاء,أربعاء,خميس,جمعة',
   'attendanceView.punctualityTitle': 'مواعيد الحضور',
   'attendanceView.punctualityNote': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}، والدوام يبدأ {{s}}؛ كلما ارتفع الخط كان الوصول متأخرًا أكثر.',
   'attendanceView.punctualityNoteNoRoster': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}. لا توجد ساعات عمل محددة لهذا الموظف، فلا يظهر خط التأخير.',
+  'attendanceView.punctualityNoteArrival': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}.',
   'attendanceView.onTime': 'في الموعد',
   'attendanceView.lateAfter': 'تأخير بعد',
   'attendanceView.weekN': 'الأسبوع {{n}}',
@@ -32913,6 +32922,8 @@ const ar: Record<string, string> = {
     'منع تعيين السائق أو السيارة برخصة منتهية',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'الفرع الافتراضي للسيارات الجديدة',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'إشعار الموظف بتسجيل غيابه',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'احتساب الحضور وفق مواعيد العمل',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'تطبيق مواعيد العمل الافتراضية',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime':
@@ -33067,6 +33078,8 @@ const ar: Record<string, string> = {
     'الفرع الذي يُختار تلقائيًا عند إضافة سيارة جديدة. اكتب اسم الفرع كما هو مسجَّل بالعربية أو الإنجليزية، وإذا لم يطابق فرعًا نشطًا فلا يُختار أي فرع.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'عند التفعيل، يصل إلى الموظف إشعار في صباح اليوم التالي إذا سُجّل يومه غيابًا، ليتمكن من تصحيح الخطأ مبكرًا. لا يغيّر هذا الإعداد سجل الحضور نفسه.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'عند الإيقاف، وهو الوضع الافتراضي، يقتصر اليوم على بصمة الحضور وبصمة الانصراف: تبقى الورديات وساعات عمل الإدارات والمواعيد الافتراضية أدناه محفوظة ولا يُقاس عليها أحد، فلا يُحتسب تأخير ولا انصراف مبكر ولا نقص ولا إضافي. وعند التفعيل تسري جميعها كما تُركت.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'عند التفعيل، تُقاس مواعيد الموظفين غير المسندة إليهم ورديات على المواعيد الافتراضية الموضحة أدناه، فيُحتسب لهم التأخير والانصراف المبكر والغياب. أما الموظف المسندة إليه وردية فتظل ورديته هي المرجع دائمًا. يُفضَّل إبقاء هذا الإعداد متوقفًا حتى يتم ضبط المواعيد أدناه.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -38781,6 +38794,7 @@ const ar: Record<string, string> = {
   'attendanceView.peakArrivals': 'وقت الذروة',
   'attendanceView.onTimeShare': 'وصلوا في الموعد',
   'attendance.workingHours.title': 'ساعات العمل',
+  'attendance.workingTimes.off': 'مواعيد العمل غير مفعّلة حاليًا، ويقتصر الحضور على تسجيل بصمة الحضور وبصمة الانصراف. ما تحدده هنا محفوظ، ويسري عند تفعيل المواعيد من إعدادات النظام.',
   'attendance.workingHours.lead': 'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
   'attendance.workingHours.companyDefault': 'الافتراضي للشركة',
   'attendance.workingHours.companyDefaultNote': 'من نمط العمل الافتراضي ({{start}}–{{end}}). الإدارات المتروكة على الافتراضي تتبعه.',

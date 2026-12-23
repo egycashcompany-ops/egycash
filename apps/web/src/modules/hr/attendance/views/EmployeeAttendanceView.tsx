@@ -33,6 +33,11 @@ export interface EmployeeAttendanceViewProps {
   /** Start of this person's working day and its grace, minutes; null when nobody said. */
   dayStart: number | null;
   grace: number;
+  /**
+   * Working times are in force. Off, punctuality is a figure nobody measured («100%» for whoever
+   * came once), so it and the late counts are drawn only for a period that still carries lateness.
+   */
+  workingTimes: boolean;
   /** ISO date of today, to ring it on the calendar. */
   today?: string;
   /** The date the reader picked on the calendar; ringed there and highlighted in the record. */
@@ -66,8 +71,10 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
   const onTimeRate = kpis.daysPresent > 0 ? Math.round(((kpis.daysPresent - kpis.lateDays) / kpis.daysPresent) * 100) : 0;
   const presence = kpis.daysExpected > 0 ? Math.round((kpis.daysPresent / kpis.daysExpected) * 100) : 0;
 
+  const showLate = p.workingTimes || kpis.lateDays > 0;
+
   const legend: CalendarLegendItem[] = [
-    ...LEGEND_GROUPS.map((g) => ({
+    ...LEGEND_GROUPS.filter((g) => showLate || g.key !== 'late').map((g) => ({
       tone: g.tone,
       label: g.key === 'incomplete' ? status('incomplete') : t(g.key),
       count: days.filter((d) => g.statuses.includes(d.status)).length,
@@ -118,16 +125,19 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
       />
 
       {/* KPI cards — one number each, large, with the one line that explains it. */}
-      {/* Four cards, not six: attendance, punctuality, the usual day, and the hours. */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      {/* Four cards, not six: attendance, punctuality, the usual day, and the hours. Three with no
+          punctuality to speak of, where the last takes the second row of a phone whole. */}
+      <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', showLate ? 'xl:grid-cols-4' : 'lg:grid-cols-3 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1')}>
         <Kpi tone="ok" label={t('daysPresent')} value={numeral(kpis.daysPresent)} suffix={`/${numeral(kpis.daysExpected)}`} note={percentText(presence)} bar={presence} />
-        <Kpi
-          tone={kpis.lateDays > 0 ? 'warn' : 'ok'}
-          label={t('onTimeRate')}
-          value={percentText(onTimeRate)}
-          note={`${num(kpis.lateDays)} ${t('lateDays')}`}
-          bar={onTimeRate}
-        />
+        {showLate && (
+          <Kpi
+            tone={kpis.lateDays > 0 ? 'warn' : 'ok'}
+            label={t('onTimeRate')}
+            value={percentText(onTimeRate)}
+            note={`${num(kpis.lateDays)} ${t('lateDays')}`}
+            bar={onTimeRate}
+          />
+        )}
         <Kpi
           tone="accent"
           label={t('usualDay')}
@@ -146,7 +156,7 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
       <Sheet>
         <SheetHead
           title={t('calendarTitle')}
-          note={t('calendarNote', { a: kpis.absentDays, l: kpis.lateDays })}
+          note={showLate ? t('calendarNote', { a: kpis.absentDays, l: kpis.lateDays }) : t('calendarNoteAbsent', { a: kpis.absentDays })}
           actions={kpis.incompleteDays > 0 ? <Tag tone="warn">{`${num(kpis.incompleteDays)} ${status('incomplete')}`}</Tag> : undefined}
         />
         <div className="pt-4">
@@ -169,7 +179,7 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
             title={t('punctualityTitle')}
             note={
               p.dayStart === null
-                ? t('punctualityNoteNoRoster', { u: clock(kpis.usualArrival) })
+                ? t(p.workingTimes ? 'punctualityNoteNoRoster' : 'punctualityNoteArrival', { u: clock(kpis.usualArrival) })
                 : t('punctualityNote', { u: clock(kpis.usualArrival), s: clock(p.dayStart) })
             }
           />
@@ -194,7 +204,7 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
           <p className={cn('px-6 py-16 text-center text-sm', INK3)}>{t('noDays')}</p>
         ) : (
           <div className="mt-4">
-            <DayRecord days={ordered} locale={locale} picked={p.picked} today={p.today ?? ""} sort={sort} onSort={p.onSort} />
+            <DayRecord days={ordered} locale={locale} picked={p.picked} today={p.today ?? ""} sort={sort} onSort={p.onSort} workingTimes={p.workingTimes} />
           </div>
         )}
       </Sheet>

@@ -156,6 +156,10 @@ export const MonthCalendar = ({
                           <span className={cn('text-[10px]', FIG, INK3)}>{shortDuration(d.worked ?? 0)}</span>
                         </span>
                       )}
+                      {/* No expected hours to fill a bar against: the hours worked, on their own. */}
+                      {fill === null && d.worked !== null && d.worked > 0 && (
+                        <span className={cn('mt-1 hidden text-[10px] sm:block', FIG, INK3)}>{shortDuration(d.worked)}</span>
+                      )}
                     </>
                   );
                   return onPick === undefined ? (

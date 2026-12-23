@@ -15,7 +15,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
-import { useCreateAttendanceDecision } from '../api/attendance-queries';
+import { useCreateAttendanceDecision, useWorkingTimesInForce } from '../api/attendance-queries';
 import { cairoInstant } from './cairo-instant';
 
 /** Read from the body the server validates, so a type it accepts cannot be missing here. */
@@ -31,8 +31,11 @@ export const DayDecisionDialog = ({
   const t = useT();
   const create = useCreateAttendanceDecision();
   const [type, setType] = useState<DecisionType>('markPresent');
-  const [inTime, setInTime] = useState('09:00');
-  const [outTime, setOutTime] = useState('17:00');
+  // The company's hours are a start to edit from only while they are in force; off, the times are
+  // the manager's to say, and an untouched nine-to-five would be recorded as what happened.
+  const workingTimes = useWorkingTimesInForce();
+  const [inTime, setInTime] = useState(workingTimes ? '09:00' : '');
+  const [outTime, setOutTime] = useState(workingTimes ? '17:00' : '');
   const [substituteFor, setSubstituteFor] = useState('');
   const [reason, setReason] = useState('');
 

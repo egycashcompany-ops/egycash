@@ -41,7 +41,11 @@ import { useBranchOptions, useSectionOptions } from '../../../organization/share
 import { OvertimeApprovalDialog } from '../components/OvertimeApprovalDialog';
 import { DayDecisionDialog } from '../components/DayDecisionDialog';
 import { downloadAttendanceExport } from '../api/attendance-api';
-import { useAttendanceSheet, useAttendanceSheetSummary } from '../api/attendance-queries';
+import {
+  useAttendanceSheet,
+  useAttendanceSheetSummary,
+  useWorkingTimesInForce,
+} from '../api/attendance-queries';
 import { addDays } from '../components/period';
 import { cairoNowMinutes, cairoToday, toSheetRow } from '../view-model';
 import { boardOrder, DailySheetView, type SheetFilter, type SheetSortKey } from '../views';
@@ -124,19 +128,24 @@ export const DailySheetPage = (): JSX.Element => {
   // «هنخلي كل الفلترز multi»: several branches and several sections, each ORed, as comma lists.
   const branchIds = readList(sp, 'branch');
   const sectionIds = readList(sp, 'section');
-  const statuses = readList(sp, 'status') as AttendanceDayStatus[];
+  const askedStatuses = readList(sp, 'status') as AttendanceDayStatus[];
   const search = sp.get('q') ?? '';
+  const workingTimes = useWorkingTimesInForce();
   /**
    * THE ORDER, IN THE URL — so a refresh, the Back button and a pasted link all keep it, which is
    * what the owner asked for. Read defensively: anything the vocabulary does not contain falls
    * back to the default rather than travelling to the server to be refused.
    */
-  const sortBy: SheetSortKey = (ATTENDANCE_SHEET_SORTS as readonly string[]).includes(
+  const askedSort: SheetSortKey = (ATTENDANCE_SHEET_SORTS as readonly string[]).includes(
     sp.get('sort') ?? '',
   )
     ? (sp.get('sort') as SheetSortKey)
     : 'checkIn';
-  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
+  // A remembered «التأخير» or «النقص» order is not offered while working times are off, and orders
+  // nothing: the board opens on its default instead.
+  const unmeasured = !workingTimes && (askedSort === 'late' || askedSort === 'shortfall');
+  const sortBy: SheetSortKey = unmeasured ? 'checkIn' : askedSort;
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !unmeasured ? 'desc' : 'asc';
   const onSort = (by: SheetSortKey, dir: 'asc' | 'desc'): void =>
     patch({
       // The default order is left OUT of the URL rather than written into it, so the address stays
@@ -170,6 +179,26 @@ export const DailySheetPage = (): JSX.Element => {
     // Keyed by the lists' text: a fresh array each render is not a new filter.
     [date, branchIds.join(','), sectionIds.join(','), search],
   );
+  // Deliberately NOT narrowed by the status filter: the band is what the filter is chosen FROM, so
+  // pressing «غائب» must not collapse every other count to zero.
+  const summary = useAttendanceSheetSummary(scopeFilters, date !== '');
+  const counts = summary.data;
+  const countOf = (key: Exclude<SheetFilter, 'all'>): number =>
+    counts === undefined
+      ? 0
+      : FILTER_STATUSES[key].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0);
+
+  // A remembered «المتأخرون» (or «لا يوجد جدول») has no counter to clear it by while working times
+  // are off and nobody on this date is one: it would open an empty board every morning.
+  const nobodyAsked =
+    !workingTimes &&
+    counts !== undefined &&
+    (['late', 'noSchedule'] as const).some(
+      (key) =>
+        writeList([...FILTER_STATUSES[key]]) === writeList([...askedStatuses]) && countOf(key) === 0,
+    );
+  const statuses = nobodyAsked ? [] : askedStatuses;
+
   const filters = useMemo(
     () => ({
       ...scopeFilters,
@@ -182,15 +211,6 @@ export const DailySheetPage = (): JSX.Element => {
     [scopeFilters, page, sortBy, sortDir, statuses.join(',')],
   );
   const days = useAttendanceSheet(filters, date !== '');
-  // Deliberately NOT narrowed by the status filter: the band is what the filter is chosen FROM, so
-  // pressing «غائب» must not collapse every other count to zero.
-  const summary = useAttendanceSheetSummary(scopeFilters, date !== '');
-
-  const counts = summary.data;
-  const countOf = (key: Exclude<SheetFilter, 'all'>): number =>
-    counts === undefined
-      ? 0
-      : FILTER_STATUSES[key].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0);
 
   /** Which counter is currently applied — read back from the URL, so a reload keeps it. */
   const activeFilter: SheetFilter = useMemo(() => {
@@ -387,6 +407,7 @@ export const DailySheetPage = (): JSX.Element => {
         arrivals={counts?.arrivals ?? []}
         dayStart={counts?.dayStart ?? null}
         grace={counts?.graceMinutes ?? 0}
+        workingTimes={workingTimes}
         // The marker is drawn only on the day being lived; on any other date "now" is not a fact
         // about the sheet, and a line through yesterday at this hour would mean nothing.
         now={date === today ? cairoNowMinutes() : null}

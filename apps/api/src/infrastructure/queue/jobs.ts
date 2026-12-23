@@ -1,7 +1,14 @@
 // Background-work wiring (ADR-009). One queue per domain; every payload carries
 // the originating requestId for log correlation. In tests the driver runs jobs
 // inline so suites stay hermetic (no Redis).
-import { Queue, Worker, type BulkJobOptions, type JobsOptions } from 'bullmq';
+import { createHash } from 'node:crypto';
+import {
+  Queue,
+  Worker,
+  type BulkJobOptions,
+  type JobSchedulerJson,
+  type JobsOptions,
+} from 'bullmq';
 import { z } from 'zod';
 import { integer, zod3Number } from '@ecms/contracts';
 import { env, isTest } from '../config/env';
@@ -206,26 +213,145 @@ export const enqueueMany = async (
   );
 };
 
+/** One recurring job as its owner wants it armed; `data` is its handler's payload. */
+export interface RepeatableJob {
+  jobName: string;
+  cron: string;
+  data: unknown;
+}
+
+/**
+ * The id a recurring job is armed under: EXACTLY the key BullMQ's old repeat API (`add` with
+ * `repeat`, gone in BullMQ 6), which this file used before, derived for it — the md5 of
+ * `name:jobId:endDate:tz:pattern`, where our jobId was `repeat:<name>` and there was neither an end
+ * date nor a time zone.
+ *
+ * Not a readable id, on purpose. A release rolled back to, or one still running beside this one
+ * during a deploy, arms the same schedule through the old API. Under the same id the two are one
+ * entry with one next job, so a task fires once whichever of them armed it last; under any other id
+ * every task would run twice (digests, notifications) until the return.
+ */
+const repeatSchedulerId = (jobName: string, cron: string): string =>
+  createHash('md5').update(`${jobName}:repeat:${jobName}:::${cron}`).digest('hex');
+
+/** A schedule's next job in one of these will still run, and queue the one after it. */
+const PENDING_STATES: ReadonlySet<string> = new Set([
+  'delayed',
+  'waiting',
+  'prioritized',
+  'active',
+]);
+
+/** What one `syncRepeatables` did, by schedule. */
+export interface RepeatableSyncCounts {
+  /** Already armed, its next run pending: untouched. */
+  kept: number;
+  /** Armed, or armed again, from its next slot. */
+  armed: number;
+  /** Armed by an older release and due now: left to run, and converted by a later boot. */
+  busy: number;
+  /** No longer wanted: disarmed. */
+  removed: number;
+  /** Redis or BullMQ refused; logged, and tried again by the next boot. */
+  failed: number;
+}
+
+/**
+ * Arms one schedule from its next slot, unless it is armed and its next run is pending. Retries and
+ * retention are the queue's own defaults as they stood then: a change to them does not reach a
+ * schedule that is armed already, as it did not with the old API.
+ *
+ * A run that is due is never dropped. Arming replaces the schedule's pending job even when that job
+ * is already waiting to run — a nightly task that came due while the worker was down, say — so a
+ * schedule whose next job is pending is left alone. The exception is one an older release armed and
+ * whose next run is still ahead: it lacks the template BullMQ 6 needs, and it is armed again in
+ * place, which gives the same job at the same time.
+ */
+const armUnlessPending = async (
+  queue: QueueName,
+  { jobName, cron, data }: RepeatableJob,
+): Promise<'kept' | 'busy' | 'armed'> => {
+  const target = getQueue(queue);
+  const id = repeatSchedulerId(jobName, cron);
+  const entry = await target.getJobScheduler(id);
+  if (entry?.next !== undefined) {
+    const state = await target.getJobState(`repeat:${id}:${entry.next}`);
+    const pending = PENDING_STATES.has(state);
+    // Only an upsert stores the template's options, so they tell its entries from the old API's.
+    if (pending && entry.template?.opts !== undefined) return 'kept';
+    // A delayed job past its time is due too: no worker has moved it to the waiting list yet.
+    if (pending && (state !== 'delayed' || entry.next <= Date.now())) return 'busy';
+  }
+  await target.upsertJobScheduler(
+    id,
+    { pattern: cron },
+    { name: jobName, data: { requestId: `cron_${jobName}`, data } satisfies JobEnvelope },
+  );
+  return 'armed';
+};
+
+/** Arms a recurring job. One that is armed already keeps its next run, due or ahead. */
 export const scheduleRepeatable = async (
   queue: QueueName,
   jobName: string,
   cron: string,
   data: unknown,
 ): Promise<void> => {
-  if (isTest) return; // repeatable schedules are exercised by the scheduler unit tests
-  await getQueue(queue).add(jobName, { requestId: `cron_${jobName}`, data } satisfies JobEnvelope, {
-    repeat: { pattern: cron },
-    jobId: `repeat:${jobName}`,
-  });
+  if (isTest) return; // exercised against a real Redis by tests/integration/queue-schedules.spec.ts
+  await armUnlessPending(queue, { jobName, cron, data });
 };
 
+/**
+ * Disarms a recurring job and drops its next run. A run already due (waiting or running) is not
+ * taken back: it finishes, and queues no other.
+ */
 export const removeRepeatable = async (
   queue: QueueName,
   jobName: string,
   cron: string,
 ): Promise<void> => {
   if (isTest) return;
-  await getQueue(queue).removeRepeatable(jobName, { pattern: cron, jobId: `repeat:${jobName}` });
+  await getQueue(queue).removeJobScheduler(repeatSchedulerId(jobName, cron));
+};
+
+/**
+ * Makes the queue's armed schedules exactly `wanted`. Run at the worker's boot.
+ *
+ * Anything else that is armed goes, because an entry keeps firing until somebody removes it: a cron
+ * changed in code left the old one firing beside the new (its id carries the cron), and a task
+ * deleted from code kept queueing a job nobody handles. Each is named in the log, as nothing in
+ * Redis remembers it afterwards.
+ */
+export const syncRepeatables = async (
+  queue: QueueName,
+  wanted: readonly RepeatableJob[],
+): Promise<RepeatableSyncCounts> => {
+  const counts: RepeatableSyncCounts = { kept: 0, armed: 0, busy: 0, removed: 0, failed: 0 };
+  if (isTest) return counts;
+
+  // One schedule Redis refuses must not leave the others unarmed, nor the worker down.
+  const settle = async (job: string, step: () => Promise<keyof RepeatableSyncCounts>) => {
+    try {
+      counts[await step()] += 1;
+    } catch (error) {
+      counts.failed += 1;
+      logger.error({ err: error, queue, job }, 'recurring job could not be synced');
+    }
+  };
+
+  const target = getQueue(queue);
+  const wantedIds = new Set(wanted.map((job) => repeatSchedulerId(job.jobName, job.cron)));
+  for (const entry of (await target.getJobSchedulers()) as (JobSchedulerJson | undefined)[]) {
+    // BullMQ gives undefined for an id whose details are missing, whatever its type says.
+    if (entry === undefined || wantedIds.has(entry.key)) continue;
+    await settle(entry.name, async () => {
+      await target.removeJobScheduler(entry.key);
+      logger.info({ queue, job: entry.name, cron: entry.pattern }, 'recurring job disarmed');
+      return 'removed';
+    });
+  }
+  for (const job of wanted) await settle(job.jobName, () => armUnlessPending(queue, job));
+  return counts;
 };
 
 /** Started by the worker entrypoint only (apps/api/src/worker.ts). */

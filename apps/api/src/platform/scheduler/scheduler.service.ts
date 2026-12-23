@@ -1,5 +1,5 @@
 // Thin scheduler (Review R3): services DECLARE tasks in code; the registry syncs to
-// one collection (inventory + pause/run-now controls); BullMQ repeatable jobs execute.
+// one collection (inventory + pause/run-now controls); BullMQ job schedulers execute.
 import { type ScheduledTaskDto } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import {
@@ -7,6 +7,7 @@ import {
   registerJobHandler,
   removeRepeatable,
   scheduleRepeatable,
+  syncRepeatables,
 } from '../../infrastructure/queue/jobs';
 import { NotFoundError } from '../../shared/errors';
 import { auditService } from '../audit';
@@ -80,17 +81,25 @@ class SchedulerService {
     await ScheduledTaskModel.deleteMany({ key: { $nin: keys } }).exec();
   }
 
-  /** Worker boot: arm repeatable jobs for every active task. */
+  /** Worker boot: arm every active task, and disarm whatever else is still armed. */
   async startSchedules(): Promise<void> {
-    const rows = await ScheduledTaskModel.find().lean<ScheduledTaskDoc[]>().exec();
-    for (const row of rows) {
-      const declaration = this.declarations.get(row.key);
-      if (declaration === undefined) continue;
-      if (row.status === 'active') {
-        await scheduleRepeatable('scheduled', row.key, declaration.cron, {});
-      }
+    let rows = await ScheduledTaskModel.find().lean<ScheduledTaskDoc[]>().exec();
+    let settled = false;
+    while (!settled) {
+      const wanted = rows.flatMap((row) => {
+        const declaration = this.declarations.get(row.key);
+        if (declaration === undefined || row.status !== 'active') return [];
+        return [{ jobName: row.key, cron: declaration.cron, data: {} }];
+      });
+      const synced = await syncRepeatables('scheduled', wanted);
+      logger.info({ count: rows.length, ...synced }, 'scheduler armed');
+
+      // A task paused or resumed while that ran was settled by its old status, which undoes what the
+      // pause or the resume did to the queue. So go by the registry again until it has not moved.
+      const before = new Map(rows.map((row) => [row.key, row.status]));
+      rows = await ScheduledTaskModel.find().lean<ScheduledTaskDoc[]>().exec();
+      settled = rows.every((row) => row.status === before.get(row.key));
     }
-    logger.info({ count: rows.length }, 'scheduler armed');
   }
 
   async list(): Promise<ScheduledTaskDto[]> {

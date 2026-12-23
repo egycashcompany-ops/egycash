@@ -183,6 +183,20 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+    # A real Redis for `queue-schedules.spec.ts`, which empties the database it is given. On a port
+    # of its own, not Redis's default: every other spec is meant to run without one.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      QUEUE_TEST_REDIS_URL: redis://localhost:6380
     steps:
       - uses: actions/checkout@v4
 

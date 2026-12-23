@@ -28,7 +28,16 @@ export {
   departmentHoursMap,
   defaultPatternForBranch,
   expectationsForDate,
+  workingTimesEnabled,
   type DayExpectation,
   type ExpectationSubject,
 } from './expectations';
+export {
+  arrivalOn,
+  isRoundTheClock,
+  phoneCheckInOpen,
+  punchesByScan,
+  scanDayWindow,
+  scanWindowFor,
+} from './scan-pairing';
 export { patternFrom, type DefaultPatternSettings } from './default-pattern';

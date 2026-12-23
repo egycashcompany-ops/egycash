@@ -33,17 +33,34 @@ const scanMinute = (s: ScanEntry): number => {
   return s.dayOffset * 1440 + h * 60 + m;
 };
 
-/** The key under the list — what each colour on the bars means. */
-export const DayLegend = (): JSX.Element => {
+/** A day measured against hours: something the late, early, overtime or expected marks draw. */
+const isMeasured = (d: EmployeeDay): boolean => d.expected !== null || (d.lateMinutes ?? 0) > 0;
+
+/**
+ * The key under the list — what each colour on the bars means. The four marks that measure a day
+ * against its hours are named while working times are in force, or when a listed day carries one.
+ */
+export const DayLegend = ({
+  workingTimes,
+  days,
+}: {
+  workingTimes: boolean;
+  days: readonly EmployeeDay[];
+}): JSX.Element => {
   const { t, status } = useViewLabels();
   const tt = useT();
+  const measured = workingTimes || days.some(isMeasured);
   return (
     <ul className={cn('flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px]', INK2)}>
       <Key swatch="h-2 w-4 rounded-full bg-[var(--att-ok)]" label={t('worked')} />
-      <Key swatch="att-late-stripe h-2 w-4 rounded-full" label={status('late')} />
-      <Key swatch="att-early-stripe h-2 w-4 rounded-full" label={t('earlyLeaveCol')} />
-      <Key swatch="h-2 w-4 rounded-full bg-[var(--att-info)]" label={t('overtime')} />
-      <Key swatch="h-2 w-4 rounded-full border border-[var(--att-line-strong)]" label={t('expected')} />
+      {measured && (
+        <>
+          <Key swatch="att-late-stripe h-2 w-4 rounded-full" label={status('late')} />
+          <Key swatch="att-early-stripe h-2 w-4 rounded-full" label={t('earlyLeaveCol')} />
+          <Key swatch="h-2 w-4 rounded-full bg-[var(--att-info)]" label={t('overtime')} />
+          <Key swatch="h-2 w-4 rounded-full border border-[var(--att-line-strong)]" label={t('expected')} />
+        </>
+      )}
       <Key swatch="h-3 w-[2px] rounded bg-[var(--att-ink-2)]" label={tt('attendanceView.role.repeat')} />
     </ul>
   );

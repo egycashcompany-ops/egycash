@@ -407,6 +407,11 @@ Why this set:
   is the same day with it on.
 - Leave, holiday, weekend, `noSchedule` (E-6), `pending` (the shift is not over) and every status with a
   punch are left out.
+- **While working times are off** (`hr.attendance.workingTimesEnabled`, off since 2026-12-23,
+  [attendance design §19](attendance-module-design.md)) nobody has a shift to end: a no-scan day is
+  `pending` until Cairo midnight and is listed from then, so today is never in the list. Nobody reads
+  `noSchedule`, so no member is left out for having no hours (E-6) and the group card's count of them
+  is 0. The page shows no expected hours.
 - An `absent` that a manager decided is left out by rule 2, and so is a day waiting in HR's queue.
 - A day with a leave waiting for approval already has an answer on its way (rule 3).
 

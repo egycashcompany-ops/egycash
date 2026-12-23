@@ -152,6 +152,9 @@ describe('closed vocabularies', () => {
       'hr.attendance.autoComputeHour',
       'hr.attendance.overtimeRequiresApproval',
       'hr.attendance.absenceNotify',
+      // D14: whether any working time — a shift, a department's hours, the pattern below — is in
+      // force at all. Ships false: a day is its check-in and its check-out.
+      'hr.attendance.workingTimesEnabled',
       // The default working pattern (stage 1b) — six scalars rather than one object, because the
       // settings screen can only edit boolean, number and string, and HR owns these hours. All
       // six take a per-branch override; `enabled` ships false so the pattern is inert.

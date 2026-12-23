@@ -191,15 +191,20 @@ export const StatusDecisionsPage = (): JSX.Element => {
         </div>
       ),
     },
-    {
-      key: 'expected',
-      header: t('attendance.daily.expected'),
-      render: (r) => (
-        <span dir="ltr" className="text-xs">
-          {cairoTime(r.expectedStartAt, locale)} → {cairoTime(r.expectedEndAt, locale)}
-        </span>
-      ),
-    },
+    // Nobody is expected at any hour while working times are off: a column of dashes.
+    ...(rows.some((r) => r.expectedStartAt !== null)
+      ? [
+          {
+            key: 'expected',
+            header: t('attendance.daily.expected'),
+            render: (r: StatusOfficerDayDto) => (
+              <span dir="ltr" className="text-xs">
+                {cairoTime(r.expectedStartAt, locale)} → {cairoTime(r.expectedEndAt, locale)}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'actions',
       header: t('common.actions'),

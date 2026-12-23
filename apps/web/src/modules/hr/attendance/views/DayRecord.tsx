@@ -24,6 +24,7 @@ export const DayRecord = ({
   today,
   sort,
   onSort,
+  workingTimes,
 }: {
   days: EmployeeDay[];
   locale: 'ar' | 'en';
@@ -32,13 +33,14 @@ export const DayRecord = ({
   today: string;
   sort: EmployeeDaysSort;
   onSort?: ((by: EmployeeDaySort, dir: 'asc' | 'desc') => void) | undefined;
+  workingTimes: boolean;
 }): JSX.Element => {
   const { t } = useViewLabels();
   const sortHint = (dir: 'asc' | 'desc'): string => t(dir === 'asc' ? 'sortAscending' : 'sortDescending');
   return (
     <div className="px-5 pb-5 sm:px-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <DayLegend />
+        <DayLegend workingTimes={workingTimes} days={days} />
         {onSort !== undefined && (
           <SortMenu
             options={SORTS.map(([key, labelKey]) => ({ key, label: t(labelKey) }))}

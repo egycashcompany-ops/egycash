@@ -9,13 +9,13 @@
 // It deliberately does NOT promise that the decision takes effect: past the branch's threshold the
 // server records it for HR instead, and the note below says so before anything is sent, rather
 // than surprising the manager with a status they did not expect.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type AttendanceSheetRowDto, type CreateAttendanceDecision } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
-import { useCreateAttendanceDecision } from '../api/attendance-queries';
+import { useCreateAttendanceDecision, useWorkingTimesInForce } from '../api/attendance-queries';
 import { cairoInstant } from './cairo-instant';
 
 /** Read from the body the server validates, so a type it accepts cannot be missing here. */
@@ -31,8 +31,20 @@ export const DayDecisionDialog = ({
   const t = useT();
   const create = useCreateAttendanceDecision();
   const [type, setType] = useState<DecisionType>('markPresent');
-  const [inTime, setInTime] = useState('09:00');
-  const [outTime, setOutTime] = useState('17:00');
+  // The company's hours are a start to edit from only while they are in force; off, the times are
+  // the manager's to say, and an untouched nine-to-five would be recorded as what happened.
+  const workingTimes = useWorkingTimesInForce();
+  const [inTime, setInTime] = useState(workingTimes ? '09:00' : '');
+  const [outTime, setOutTime] = useState(workingTimes ? '17:00' : '');
+  // The answer can arrive after the dialog opened: the ordinary span is filled in then, unless
+  // something was typed.
+  const untouched = inTime === '' && outTime === '';
+  useEffect(() => {
+    if (!workingTimes || !untouched) return;
+    setInTime('09:00');
+    setOutTime('17:00');
+    // Only the answer's arrival fills them: a manager who empties both boxes keeps them empty.
+  }, [workingTimes]);
   const [substituteFor, setSubstituteFor] = useState('');
   const [reason, setReason] = useState('');
 

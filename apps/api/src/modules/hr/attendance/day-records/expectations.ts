@@ -46,6 +46,18 @@ export interface ExpectationSubject {
 }
 
 /**
+ * Are working times in force (`hr.attendance.workingTimesEnabled`)? Off, nobody is expected at any
+ * hour, and EVERY resolver of an expectation asks this first: `expectationsForDate`,
+ * `loadDayInputs`, `computeDay` and the phone card. A source left out would go on marking its
+ * people late.
+ */
+export const workingTimesEnabled = (): Promise<boolean> =>
+  settingsService.resolve<boolean>(HrAttendanceSettingKeys.WorkingTimesEnabled, {
+    userId: null,
+    branchId: null,
+  });
+
+/**
  * The branch's default working pattern (1b), or null when it is switched off or malformed.
  *
  * The subject is `{ userId: null, branchId }`, so the organization value is the company default
@@ -131,6 +143,10 @@ export const expectationsForDate = async (
 ): Promise<Map<string, DayExpectation | null>> => {
   const out = new Map<string, DayExpectation | null>();
   if (employees.length === 0) return out;
+  if (!(await workingTimesEnabled())) {
+    for (const employee of employees) out.set(employee.id, null);
+    return out;
+  }
 
   // One query for every assignment that could cover the date — an indexed range scan on
   // `ix_employee_fromDate` ({ employeeId, fromDate }), which the `$in` and the `$lte` use as they

@@ -1139,6 +1139,15 @@ export interface AttendanceSheetRowDto {
 }
 
 /**
+ * Whether working times are in force (`hr.attendance.workingTimesEnabled`) — what a screen reads
+ * before it speaks of lateness, a shortfall, an expected hour or a shift. Any signed-in person may
+ * read it: the employee's own month needs the answer as much as HR's sheet does.
+ */
+export interface AttendanceWorkingTimesDto {
+  enabled: boolean;
+}
+
+/**
  * THE CSV EXPORT — a report for people, which is what it was not.
  *
  * It used to emit the §15.1 feed columns straight off the day rows: `employeeId` as a 24-character
@@ -1975,6 +1984,15 @@ export const HrAttendanceSettingKeys = {
    * notice only — the day record itself is unaffected either way.
    */
   AbsenceNotify: 'hr.attendance.absenceNotify',
+  /**
+   * WHETHER WORKING TIMES ARE IN FORCE AT ALL, default FALSE by the owner's ruling of 23 December:
+   * «مش عايز مواعيد حضور وانصراف تبقى فعالة .. المهم إن الشخص يبصم حضور وانصراف فقط».
+   *
+   * Off, nobody is expected at any hour: shift assignments, the departments' hours and the default
+   * pattern below stay stored and are not read, so no day is late, short, early or overtime — a
+   * day is its check-in and its check-out. On, all three apply again as they were left.
+   */
+  WorkingTimesEnabled: 'hr.attendance.workingTimesEnabled',
 
   /**
    * THE DEFAULT WORKING PATTERN (Attendance v2, stage 1b) — the expectation that applies to an

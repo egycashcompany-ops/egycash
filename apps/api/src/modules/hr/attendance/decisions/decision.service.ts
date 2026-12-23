@@ -25,8 +25,16 @@ import { settingsService } from '../../../../platform/settings';
 import { directoryProfileService } from '../../../../platform/directory/directory-profile.service';
 import { cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { AttendancePunchModel } from '../punches';
-import { AttendanceDayModel, dayRecordService, punchWindowFor } from '../day-records';
+import { AttendancePunchModel, punchRepository } from '../punches';
+import {
+  AttendanceDayModel,
+  dayRecordService,
+  departmentHoursMap,
+  punchesByScan,
+  punchWindowFor,
+  scanWindowFor,
+  workingTimesEnabled,
+} from '../day-records';
 import { AttendanceDecisionModel, type AttendanceDecisionDoc } from './decision.model';
 import { decisionRepository } from './decision.repository';
 import { approveProblem, dayProblem, decideProblem, landsPendingHr, revokeProblem } from './decision-rules';
@@ -136,7 +144,7 @@ class DecisionService {
 
     // Recorded now rather than derived later: the question a reviewer asks is what the manager was
     // looking at WHEN THEY DECIDED, and the punches can change afterwards.
-    const overrodePunch = await this.hadEvidence(String(subject._id), workDate);
+    const overrodePunch = await this.hadEvidence(subject, workDate);
 
     const approvalAfterDays = await settingsService.resolve<number>(
       HrAttendanceSettingKeys.DecisionApprovalAfterDays,
@@ -396,11 +404,34 @@ class DecisionService {
    * day), so "there was evidence" means the same thing here as it does to the derivation. Asked
    * without a shift deliberately: the question is whether ANY punch exists for the day, not
    * whether one falls inside a particular expectation.
+   *
+   * While working times are off the day holds the scans `punchesByScan` gives it: the morning
+   * check-out of last night's duty is last night's, and no evidence against today's rest day.
    */
-  private async hadEvidence(employeeId: string, workDate: Date): Promise<boolean> {
+  private async hadEvidence(subject: EmployeeDoc, workDate: Date): Promise<boolean> {
+    if (!(await workingTimesEnabled())) {
+      const { departmentId } = subject.employment;
+      const hours =
+        departmentId == null ? null : (await departmentHoursMap())[String(departmentId)]?.hours;
+      const { from, to } = scanWindowFor(workDate);
+      const rows = await punchRepository.listForWindow(subject._id, from, to);
+      const punches = rows.map((row) => ({
+        at: row.at,
+        direction: row.direction,
+        source: row.source,
+        branchIdAtPunch: row.branchIdAtPunch === null ? null : String(row.branchIdAtPunch),
+        workDate: row.workDate ?? null,
+      }));
+      const minPunchGapMinutes = await settingsService.resolve<number>(
+        HrAttendanceSettingKeys.MinPunchGapMinutes,
+        ORG_SUBJECT,
+      );
+      const pairing = { departmentHours: hours ?? null, minPunchGapMinutes };
+      return punchesByScan(workDate, punches, pairing).length > 0;
+    }
     const window = punchWindowFor(workDate, null);
     const count = await AttendancePunchModel.countDocuments({
-      employeeId: new Types.ObjectId(employeeId),
+      employeeId: subject._id,
       at: { $gte: window.from, $lte: window.to },
       supersededBy: null,
     }).exec();

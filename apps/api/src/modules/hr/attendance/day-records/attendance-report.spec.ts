@@ -111,6 +111,23 @@ describe('the columns', () => {
     expect(reportCells(row(), 'en')).toHaveLength(reportHeaders('en').length);
   });
 
+  it('leave out what measures a day against its hours, header and cell alike, when no day has any', () => {
+    const headers = reportHeaders('en', false);
+    expect(reportHeaders('en').filter((header) => !headers.includes(header))).toEqual([
+      'Required',
+      'Late',
+      'Shortfall',
+      'Early leave',
+      'Overtime (calculated)',
+    ]);
+    const cells = reportCells(row(), 'en', false);
+    expect(cells).toHaveLength(headers.length);
+    // Every cell still stands under its own header.
+    const all = reportCells(row(), 'en');
+    for (const [index, header] of headers.entries())
+      expect(cells[index], header).toBe(all[reportHeaders('en').indexOf(header)]);
+  });
+
   it('name the branch, department and job title in the reader‘s language', () => {
     expect(reportCells(row(), 'ar').slice(2, 5)).toEqual(['المهندسين', 'الأمن', 'فرد أمن']);
     expect(reportCells(row(), 'en').slice(2, 5)).toEqual([

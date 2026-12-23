@@ -594,6 +594,58 @@ describe('a correction is its own day’s, and its neighbours keep their scans',
     ]);
   });
 
+  it('and is refused, with nothing lost, once the night after it has begun too', async () => {
+    const who = await employee();
+    await scan(
+      who,
+      { on: B, time: '00:02', direction: 'in' },
+      { on: B, time: '08:00', direction: 'out' },
+      { on: C, time: '08:01', direction: 'out' },
+      { on: C, time: '23:55', direction: 'in' },
+    );
+    await recompute(who, B, C);
+    const before = [await reads(who, B), await reads(who, C)];
+    await post(
+      '/hr/attendance/regularizations',
+      {
+        employeeId: who.id,
+        workDate: dateOnlyIso(B),
+        proposedInAt: cairoInstant(B, '23:50').toISOString(),
+        proposedOutAt: cairoInstant(C, '08:00').toISOString(),
+        reason: 'نسي البصمة',
+      },
+      422,
+    );
+    expect([await reads(who, B), await reads(who, C)]).toEqual(before);
+  });
+
+  it('a second request for a duty is refused while the first is pending on the date beside it', async () => {
+    const who = await employee();
+    await AttendanceRegularizationModel.create({
+      employeeId: new Types.ObjectId(who.id),
+      workDate: C,
+      proposedInAt: cairoInstant(B, '23:50'),
+      proposedOutAt: cairoInstant(C, '08:00'),
+      reason: 'نسي البصمة',
+      status: 'pendingHr',
+      direct: false,
+      branchId: new Types.ObjectId(BRANCH_ID),
+      createdBy: new Types.ObjectId(who.id),
+      updatedBy: new Types.ObjectId(who.id),
+    });
+    await post(
+      '/hr/attendance/regularizations',
+      {
+        employeeId: who.id,
+        workDate: dateOnlyIso(B),
+        proposedInAt: cairoInstant(B, '23:45').toISOString(),
+        proposedOutAt: cairoInstant(C, '08:00').toISOString(),
+        reason: 'نسي البصمة',
+      },
+      422,
+    );
+  });
+
   it('a check-out two dates later is refused, and nothing is written', async () => {
     const who = await employee();
     await scan(

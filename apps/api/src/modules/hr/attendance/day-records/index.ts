@@ -8,6 +8,7 @@ export { AttendanceDayModel, type AttendanceDayDoc } from './day-record.model';
 export {
   attributePunches,
   cairoInstant,
+  isCorrection,
   countedPair,
   deriveDay,
   punchWindowFor,

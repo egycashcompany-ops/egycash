@@ -376,13 +376,20 @@ the check-in of the night after: correcting one night cut both its neighbours in
   corrected day: a check-out the branch sends after the approval can be read as that evening's.
 - A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
 - **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
-  box for it and a request opened on one day and typed for another named the wrong one. With hours
-  expected it is the date whose hours hold more than half of the time typed. Otherwise it is the
-  check-in's own date, or the night of it when the check-in is before 03:00 and that is the
-  `workDate` sent. Up to two hours before midnight, or before 03:00, the scans decide between two
-  dates: if the check-in's own date already shows another whole duty at other times, it is the date
-  beside it, provided that one shows no other duty. It is settled when a request is filed, and again
-  at the last approval. Times one day cannot hold (a check-out two dates later) are refused with 422.
+  box for it and a request opened on one day and typed for another named the wrong one. In order:
+  - a duty already corrected is corrected again where it stands (the two share more than half of the
+    shorter);
+  - with hours expected, the date whose hours the check-in opens, up to two hours early, or whose
+    hours hold more than half of the time typed;
+  - the check-in's own date, or the night of it when the check-in is before 03:00 and that is the
+    `workDate` sent. In the two hours before midnight and before 03:00 the scans decide between two
+    dates: if that date already shows another whole duty at other times, it is the date beside it.
+    If what that one shows is more than two hours from the times typed, no date can take the
+    correction without losing a duty, and it is refused with 422.
+
+  Times one day cannot hold (a check-out two dates later) are refused too. All of it is settled when
+  a request is filed, and again at the last approval, because the scans that came since can change
+  the answer. A second request for a duty is refused while the first is pending, on either date.
 - With working times in force a correction counts however far it is from the shift expected.
 
 Scans that earlier approvals superseded stay superseded.
@@ -895,7 +902,7 @@ overtime column, the late and shortfall orders, punctuality, the limit lines, th
 while the switch is on, or where a day still carries such a figure. The exported file follows the same
 rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when
 the switch is on or a day in its range is closed. The correction and decision dialogs open with no
-times, where they proposed 09:00–17:00, and a correction is filed for the day of the check-in typed. «الورديات», «إسناد الورديات» and «ساعات
+times, where they proposed 09:00–17:00, and a correction is filed for the day its times are for (§7). «الورديات», «إسناد الورديات» and «ساعات
 العمل» stay editable and say that what is set there is not in force.
 
 ---

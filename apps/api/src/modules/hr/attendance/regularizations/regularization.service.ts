@@ -55,6 +55,7 @@ import {
   correctionEffect,
   dateOfCorrection,
   datesAround,
+  sameDuty,
 } from './correction-scans';
 
 const entityRef = (id: string) => ({
@@ -178,13 +179,19 @@ class RegularizationService {
     }
 
     const { workDate } = await this.dayOf(subject, input);
-    const open = await AttendanceRegularizationModel.findOne({
+    const pending = await AttendanceRegularizationModel.find({
       employeeId: subject._id,
-      workDate,
       status: { $in: ['pendingManager', 'pendingHr'] },
       isDeleted: false,
     }).exec();
-    if (open !== null) {
+    // The same day, or the same duty: scans that came since can have settled it on the day beside.
+    const typed = { from: input.proposedInAt, to: input.proposedOutAt };
+    const open = pending.find(
+      (row) =>
+        row.workDate.getTime() === workDate.getTime() ||
+        sameDuty({ from: row.proposedInAt, to: row.proposedOutAt }, typed),
+    );
+    if (open !== undefined) {
       // 2. The pending request is this very filing — a resend that overlapped its first send,
       //    which landed after step 1 looked: the repeat, answered as step 1 would have, never 422.
       if (clientRequestId !== undefined && open.clientRequestId === clientRequestId) {
@@ -373,7 +380,8 @@ class RegularizationService {
             hrDecidedAt: new Date(),
             hrComment: input.comment ?? null,
           };
-    // Asked again at the last step: a request filed before the date was checked may name another.
+    // Asked again at the last step: the scans that came since may say another date, or that there is
+    // none, and a request filed before the date was checked may name the wrong one.
     const day = target === 'approved' ? await this.dayOf(subject, doc) : null;
     const updated = await AttendanceRegularizationModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
@@ -467,7 +475,8 @@ class RegularizationService {
 
   /**
    * The day a proposal is for (`dateOfCorrection`), and how that day and its neighbours are read.
-   * Refused when the day could not hold both times: approved, it would show neither, or half.
+   * Refused when there is no such day without losing another duty, and when the day could not hold
+   * both times: approved, it would show neither, or half.
    */
   private async dayOf(
     subject: EmployeeDoc,
@@ -489,6 +498,11 @@ class RegularizationService {
       reader.shiftOn,
       (date) => reader.shows(date, scans),
     );
+    if (workDate === null) {
+      throw new BusinessRuleError(
+        'the day of these times already shows another complete duty, and so does the day beside it',
+      );
+    }
     const declared = declaredPunches({ workDate, proposedInAt, proposedOutAt });
     if (reader.read(workDate, declared).length !== 2) {
       throw new BusinessRuleError(

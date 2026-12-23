@@ -286,13 +286,13 @@ describe('the date a correction is for', () => {
       scans = [],
       shift = () => null,
     }: { scans?: EnginePunch[]; shift?: (d: number) => EngineShift | null } = {},
-  ): number =>
+  ): number | undefined =>
     dateOfCorrection(
       day(named),
       { from, to },
       (date) => shift(date.getUTCDate()),
       (date) => countedPair(byScan(ANYBODY)(date, scans), 10),
-    ).getUTCDate();
+    )?.getUTCDate();
 
   it('the check-in’s own, whatever date the form was opened on', () => {
     for (const named of [10, 19, 20, 21, 23]) {
@@ -318,6 +318,7 @@ describe('the date a correction is for', () => {
       [hours('08:00', '08:00'), at(20, 20), at(21, 8)],
       [hours('20:00', '08:00'), at(20, 8), at(20, 16)],
       [hours('06:00', '14:00'), at(20, 6), at(21, 0, 30)],
+      [hours('00:00', '08:00'), at(19, 23, 50), at(20, 16)],
     ];
     for (const [shift, from, to] of cases) {
       for (const named of [19, 20, 21, 22, 23]) {
@@ -343,11 +344,36 @@ describe('the date a correction is for', () => {
     expect(dateFor(21, at(21, 0, 30), at(21, 8), { scans })).toBe(20);
   });
 
-  it('never a date beside it that shows a duty of its own, nor one far from midnight', () => {
+  it('none, when the date beside it has a duty of its own too', () => {
     const own = [scan(at(20, 8), 'in'), scan(at(20, 16), 'out')];
     const next = [scan(at(21, 22, 30), 'in')];
-    expect(dateFor(20, at(20, 22, 30), at(21, 6), { scans: [...own, ...next] })).toBe(20);
+    expect(dateFor(20, at(20, 22, 30), at(21, 6), { scans: [...own, ...next] })).toBeUndefined();
+    // The same night begun at 23:50, once the one after it has begun as well.
+    const first = [scan(at(19, 0, 2), 'in'), scan(at(19, 8), 'out'), scan(at(20, 8, 1), 'out')];
+    const typed = [at(19, 23, 50), at(20, 8)] as const;
+    expect(dateFor(19, ...typed, { scans: first })).toBe(20);
+    expect(
+      dateFor(20, ...typed, { scans: [...first, scan(at(20, 23, 55), 'in')] }),
+    ).toBeUndefined();
+  });
+
+  it('far from midnight, the check-in’s own over whatever it shows', () => {
+    const own = [scan(at(20, 8), 'in'), scan(at(20, 16), 'out')];
     expect(dateFor(20, at(20, 20), at(21, 6), { scans: own })).toBe(20);
+  });
+
+  it('corrected again, the date the duty was corrected on', () => {
+    const first = [scan(at(19, 0, 2), 'in'), scan(at(19, 8), 'out')];
+    const stored = correction(20, at(19, 23, 50), at(20, 8));
+    for (const to of [at(20, 5), at(20, 8), at(20, 9, 30)]) {
+      expect(dateFor(19, at(19, 23, 45), to, { scans: [...first, ...stored] })).toBe(20);
+    }
+    expect(
+      dateFor(19, at(19, 23, 45), at(20, 8), { scans: correction(20, at(20, 0, 5), at(20, 8)) }),
+    ).toBe(20);
+    // The day that follows a corrected night, an hour of it shared, is its own.
+    const night = correction(20, at(20, 20), at(21, 8));
+    expect(dateFor(21, at(21, 7), at(21, 16), { scans: night })).toBe(21);
   });
 });
 

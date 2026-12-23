@@ -21,6 +21,7 @@ import {
   cairoInstant,
   type EnginePunch,
   type EngineShift,
+  isCorrection,
   type ScanReader,
   shiftWindow,
 } from '../day-records';
@@ -64,34 +65,67 @@ export const datesAround = (checkIn: Date): [Date, Date, Date] => {
   return [addDays(own, -1), own, addDays(own, 1)];
 };
 
+export interface Span {
+  from: Date;
+  to: Date;
+}
+
+const sharedMs = (a: Span, b: Span): number =>
+  Math.min(a.to.getTime(), b.to.getTime()) - Math.max(a.from.getTime(), b.from.getTime());
+
+/** Two proposals for one duty: they share more than half of the shorter. */
+export const sameDuty = (a: Span, b: Span): boolean =>
+  sharedMs(a, b) * 2 >
+  Math.min(a.to.getTime() - a.from.getTime(), b.to.getTime() - b.from.getTime());
+
 /**
  * THE DATE A CORRECTION IS FOR, from the two times typed. The request names one, but the form only
  * knows the date it was opened on, and a person can type another's.
  *
- * With hours expected, it is the date whose hours hold more than half of the time typed. Otherwise
- * it is the check-in's own date, or the night of it before 03:00 if that is the one named.
+ *   1. A duty already corrected is corrected again where it stands.
+ *   2. With hours expected, the date whose hours the check-in opens, up to two hours early, or
+ *      whose hours hold more than half of the time typed.
+ *   3. Otherwise the check-in's own date, or the night of it before 03:00 if that is the one named.
  *
- * Around midnight that leaves two dates it could be, and the scans say which. If the date already
- * shows another duty, whole and at other times, the correction is not of that duty: it is the date
- * beside it, if all that one shows is the duty typed. So a night begun at 23:50 is not written over
- * the night before it, begun at 00:02 of the same date.
+ * Around midnight the third leaves two dates it could be, and the scans say which. If the date
+ * already shows another duty, whole and at other times, the correction is not of that duty: it is
+ * the date beside it, as long as what that one shows is within two hours of the times typed. If it
+ * is not, neither date can take the correction without losing a duty of its own, and there is none:
+ * null. So a night begun at 23:50 is not written over the one before it, begun at 00:02.
  */
 export const dateOfCorrection = (
   named: Date,
-  { from, to }: { from: Date; to: Date },
+  typed: Span,
   shiftOn: (date: Date) => EngineShift | null,
   shows: (date: Date) => ReturnType<ScanReader['shows']>,
-): Date => {
-  const [before, own, after] = datesAround(from);
-  const held = [before, own, after].find((date) => {
-    const shift = shiftOn(date);
-    if (shift === null) return false;
-    const { start, end } = shiftWindow(date, shift);
-    const shared =
-      Math.min(end.getTime(), to.getTime()) - Math.max(start.getTime(), from.getTime());
-    return shared * 2 > to.getTime() - from.getTime();
+): Date | null => {
+  const { from, to } = typed;
+  const dates = datesAround(from);
+  const [before, own, after] = dates;
+
+  const corrected = dates.find((date) => {
+    const { arrival, departure } = shows(date);
+    if (arrival === null || departure === null || !isCorrection(arrival)) return false;
+    return sameDuty({ from: arrival.at, to: departure.at }, typed);
   });
-  if (held !== undefined) return held;
+  if (corrected !== undefined) return corrected;
+
+  const hoursOf = (date: Date): Span | null => {
+    const shift = shiftOn(date);
+    if (shift === null) return null;
+    const { start, end } = shiftWindow(date, shift);
+    return { from: start, to: end };
+  };
+  const opened = dates.find((date) => {
+    const early = (hoursOf(date)?.from.getTime() ?? -Infinity) - from.getTime();
+    return early >= 0 && early <= BESIDE_MS;
+  });
+  const held = dates.find((date) => {
+    const hours = hoursOf(date);
+    return hours !== null && sharedMs(hours, typed) * 2 > to.getTime() - from.getTime();
+  });
+  const expected = opened ?? held;
+  if (expected !== undefined) return expected;
 
   const night = beforeArrivals(from, own);
   const midnight = cairoInstant(after, '00:00').getTime();
@@ -103,11 +137,12 @@ export const dateOfCorrection = (
   const { arrival, departure } = shows(date);
   const another =
     arrival !== null && departure !== null && (departure.at <= from || arrival.at >= to);
+  if (!another) return date;
   const there = shows(other);
   const free = [there.arrival, there.departure].every(
     (p) =>
       p === null ||
       (p.at.getTime() >= from.getTime() - BESIDE_MS && p.at.getTime() <= to.getTime() + BESIDE_MS),
   );
-  return another && free ? other : date;
+  return free ? other : null;
 };

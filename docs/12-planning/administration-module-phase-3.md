@@ -357,8 +357,8 @@ for one pull request, so it is cut by act, over P3.2, P3.3, P3.6, P3.7 and P3.8.
   (`platform/notification-target.ts:39-72`; design §13.4 rule 4).
 - All twelve slices pass CONTRIBUTING's 500 changed lines (`CONTRIBUTING.md:53`), though P3.0, P3.1, P3.7, P3.8 and
   P3.W3 were planned at 500 or fewer: their tests take them over (seven here until 2026-12-23, then ten). A feature's
-  coupled files travel together (design §18.4), and each pull request was to say which files hold it together; those
-  from #963 on do.
+  coupled files travel together (design §18.4), and each pull request was to say which files hold it together. Only #964
+  names them; from #963 on each states its size, and all but #965 say what made it so large or keeps it one.
 - Every pull request states its rollback note (RK-30), and adds its CHANGELOG bullet and its "built" entry to design
   §22, which names the pins it moved (§12.3). A table of those pins and the CI minutes were asked for in each one's text
   too; those before #964 leave both out, and design §22's closing entry records every one's minutes.
@@ -1713,7 +1713,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P3-R7 | **No production use before P4** (P3Q-5), so faults show late | M | M | criterion 15's staging acceptance, on real suppliers' papers |
 | P3-R8 | **An offer expires while bidding is being evaluated, or before its order** | M | L | before the award: choose another valid offer, or cancel (RF7) and ask again, since a quotation is not edited after bidding closes; after it: P4's order prices from the award and decides what a late order needs |
 | P3-R9 | **Signatory names go stale**, since nothing tells their keeper that a post has changed hands | M | L | the policy page's holders keep them (P3Q-3); names default to blank, so a wrong name is typed, never shipped |
-| P3-R10 | **P2's staging criteria and its closing entry stay owed** while P3 builds on P2 | M | M | §1 keeps them open by name; criterion 15 lists them |
+| P3-R10 | **P2's staging criteria stay owed** while P3 builds on P2 (its closing entry too, until P3's close, 2026-12-23) | M | M | §1 keeps them open by name; criterion 15 lists them |
 | P3-R11 | **One person can draft, record, close and award**, since the procurement manager's bundle holds all three keys (OD-21 enforces no such pair), and prices are seen while bidding is open (P3Q-6) | M | M | from P4, pair B3 keeps the awarder off the purchase order's approval; until then nobody holds the roles in production (P3Q-5). Neither holds if production use is brought forward |
 
 ## 18. Review

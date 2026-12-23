@@ -5647,13 +5647,15 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.
-- **P2 built, its acceptance owed** (written at P3's close, 2026-12-23; due since P2.W2 merged, on 2026-11-29). Purchase
-  requests are merged in the eleven pull requests of the P2 re-detail's §3
+- **P2 built, its acceptance owed** (written at P3's close, 2026-12-23; "P2.W2 built" set it after P2.W2's merge, on
+  2026-11-29, and the P2 re-detail's §13 after the staging run too, which is still owed). Purchase requests are merged
+  in the eleven pull requests of the P2 re-detail's §3
   ([administration-module-phase-2.md](administration-module-phase-2.md)): P2.0 (#804), P2.1 (#805), P2.2 (#807), P2.W0
   (#809), P2.6 (#810), P2.3 (#811), P2.4 (#814), P2.5 (#817), P2.7 (#819), P2.W1 (#821) and P2.W2 (#822), whose one CI
   job took 29m05s. The questions they left open were answered and built after them (#824, above). "P2.W2 built" says how
-  each criterion of the re-detail's §16 stands, and with this entry 14 is met too. Two are owed, 8, the contention run
-  on staging, and 15, the owner's acceptance there: a "P2 closed" entry records both here when they are given.
+  each criterion of the re-detail's §16 stands, and with this entry, written before the staging run and not after it, 14
+  is met too. Two are owed, 8, the contention run on staging, and 15, the owner's acceptance there: a "P2 closed" entry
+  records both here when they are given.
 - **P3 built, its acceptance owed** (2026-12-23). Requests for quotation, suppliers' quotations and the award are
   merged, in the twelve slices of the re-detail's §3
   ([administration-module-phase-3.md](administration-module-phase-3.md)), from the queue of approved lines to the signed
@@ -5700,8 +5702,8 @@ Repository-wide findings outside this module are listed for the owner in
     opened in Microsoft Excel itself: only LibreOffice has read one, and a Windows whose list separator is a semicolon
     may show it in one column. The module's Arabic names stay drafts until the owner has read them (OD-67).
   - *Still owed from before.* P2's criterion 8, the contention run on staging, and 15, the owner's acceptance; and Phase
-    1's criterion 9, the owner's acceptance. P3 changes none of them. P2's closing entry, due since P2.W2 merged, is
-    written with this one, above.
+    1's criterion 9, the owner's acceptance. P3 changes none of them. P2's closing entry is written with this one,
+    above.
   - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs. Each
     slice's own entry says what reverting it does.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

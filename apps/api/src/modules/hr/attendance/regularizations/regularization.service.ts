@@ -500,7 +500,7 @@ class RegularizationService {
     );
     if (workDate === null) {
       throw new BusinessRuleError(
-        'the day of these times already shows another complete duty, and so does the day beside it',
+        'the day of these times already shows another complete duty, and another has the day beside it',
       );
     }
     const declared = declaredPunches({ workDate, proposedInAt, proposedOutAt });

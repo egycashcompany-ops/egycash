@@ -362,7 +362,8 @@ proposed check-out, and for somebody on 20:00–08:00 those are the check-out of
 the check-in of the night after: correcting one night cut both its neighbours in half.
 
 - What the day counted until then, as the day engine reads it (`scanReaderFor`), is superseded
-  (`correction-scans.ts`). A scan a neighbouring day reads too is left.
+  (`correction-scans.ts`). A scan a neighbouring day reads too is left, and so is a check-in more
+  than two hours after the leaving typed, which opens another duty.
 - The two punches a correction writes carry its `workDate`, and the day is derived from them alone
   (`evidenceOf`). A scan the branch sends later, or one that was left, is kept in the log and does not
   move the day. Corrections approved before 23 December 2026 carry no `workDate` and are read as scans.
@@ -378,14 +379,17 @@ the check-in of the night after: correcting one night cut both its neighbours in
 - **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
   box for it and a request opened on one day and typed for another named the wrong one. In order:
   - a duty already corrected is corrected again where it stands (the two share more than half of the
-    shorter);
+    longer);
   - with hours expected, the date whose hours the check-in opens, up to two hours early, or whose
     hours hold more than half of the time typed;
   - the check-in's own date, or the night of it when the check-in is before 03:00 and that is the
     `workDate` sent. In the two hours before midnight and before 03:00 the scans decide between two
-    dates: if that date already shows another whole duty at other times, it is the date beside it.
-    If what that one shows is more than two hours from the times typed, no date can take the
-    correction without losing a duty, and it is refused with 422.
+    dates. The one that shows an arrival within two hours of the check-in typed has the duty. With
+    none, if that date already shows another whole duty more than two hours away, it is the date
+    beside it; and if that one shows anything more than two hours from the times typed, no date can
+    take the correction without losing a duty, and it is refused with 422. Somebody who starts around
+    midnight meets this when the night before and the night after are both recorded: a date holds one
+    arrival and one departure.
 
   Times one day cannot hold (a check-out two dates later) are refused too. All of it is settled when
   a request is filed, and again at the last approval, because the scans that came since can change

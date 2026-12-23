@@ -26,6 +26,9 @@ import {
   shiftWindow,
 } from '../day-records';
 
+/** Scans this near the times typed are about the same duty; further away, they are another's. */
+const BESIDE_MS = 2 * 60 * 60 * 1000;
+
 /** The dates around a corrected one whose reading its scans can change. */
 export const CORRECTION_NEIGHBOURS = [-1, 1, 2] as const;
 
@@ -45,7 +48,12 @@ export const correctionEffect = <P extends EnginePunch>(
   const neighbours = CORRECTION_NEIGHBOURS.map((offset) => addDays(workDate, offset));
   const before = neighbours.map((date) => read(date, punches));
   const elsewhere = new Set(before.flat());
-  const replaced = read(workDate, punches).filter((p) => !elsewhere.has(p));
+  // A check-in long after the leaving typed opens another duty: midnight's, begun at 23:50 of a date
+  // that began at 00:02. The date shows the correction either way; the scan is not cancelled for it.
+  const over = Math.max(...correction.map((p) => p.at.getTime())) + BESIDE_MS;
+  const opensAnother = (p: P): boolean =>
+    p.direction === 'in' && !isCorrection(p) && p.at.getTime() >= over;
+  const replaced = read(workDate, punches).filter((p) => !elsewhere.has(p) && !opensAnother(p));
   const after = [...punches.filter((p) => !replaced.includes(p)), ...correction];
   return {
     replaced,
@@ -56,8 +64,6 @@ export const correctionEffect = <P extends EnginePunch>(
     }),
   };
 };
-
-const BESIDE_MS = 2 * 60 * 60 * 1000;
 
 /** The dates `dateOfCorrection` chooses from: the check-in's own, and the one either side of it. */
 export const datesAround = (checkIn: Date): [Date, Date, Date] => {
@@ -73,10 +79,10 @@ export interface Span {
 const sharedMs = (a: Span, b: Span): number =>
   Math.min(a.to.getTime(), b.to.getTime()) - Math.max(a.from.getTime(), b.from.getTime());
 
-/** Two proposals for one duty: they share more than half of the shorter. */
+/** Two proposals for one duty, one of them perhaps with a time put right: they mostly overlap. */
 export const sameDuty = (a: Span, b: Span): boolean =>
   sharedMs(a, b) * 2 >
-  Math.min(a.to.getTime() - a.from.getTime(), b.to.getTime() - b.from.getTime());
+  Math.max(a.to.getTime() - a.from.getTime(), b.to.getTime() - b.from.getTime());
 
 /**
  * THE DATE A CORRECTION IS FOR, from the two times typed. The request names one, but the form only
@@ -87,11 +93,12 @@ export const sameDuty = (a: Span, b: Span): boolean =>
  *      whose hours hold more than half of the time typed.
  *   3. Otherwise the check-in's own date, or the night of it before 03:00 if that is the one named.
  *
- * Around midnight the third leaves two dates it could be, and the scans say which. If the date
- * already shows another duty, whole and at other times, the correction is not of that duty: it is
- * the date beside it, as long as what that one shows is within two hours of the times typed. If it
- * is not, neither date can take the correction without losing a duty of its own, and there is none:
- * null. So a night begun at 23:50 is not written over the one before it, begun at 00:02.
+ * Around midnight the third leaves two dates it could be, and the scans say which. The duty may
+ * have its check-in on the date beside: 23:45 at the reader, 00:00 typed. And if the date already
+ * shows another duty, whole and hours away, the correction is not of that duty: it is the date
+ * beside it, as long as what that one shows is within two hours of the times typed. If it is not,
+ * neither date can take the correction without losing a duty, and there is none: null. So a night
+ * begun at 23:50 is not written over the one before it, begun at 00:02.
  */
 export const dateOfCorrection = (
   named: Date,
@@ -134,15 +141,24 @@ export const dateOfCorrection = (
     night && dateOnlyIso(named) === dateOnlyIso(before) ? [before, own] : [own, beside];
   if (other === null) return date;
 
-  const { arrival, departure } = shows(date);
-  const another =
-    arrival !== null && departure !== null && (departure.at <= from || arrival.at >= to);
-  if (!another) return date;
+  const here = shows(date);
   const there = shows(other);
+  const opensIt = (p: EnginePunch | null): boolean =>
+    p !== null && Math.abs(p.at.getTime() - from.getTime()) <= BESIDE_MS;
+  if (opensIt(here.arrival)) return date;
+  if (opensIt(there.arrival)) return other;
+
+  // Two hours away and not merely apart: a date whose presses carry no direction, or the wrong one,
+  // reads «this morning's leaving → this evening's arrival», which ends where the night typed begins.
+  const earliest = from.getTime() - BESIDE_MS;
+  const latest = to.getTime() + BESIDE_MS;
+  const another =
+    here.arrival !== null &&
+    here.departure !== null &&
+    (here.departure.at.getTime() <= earliest || here.arrival.at.getTime() >= latest);
+  if (!another) return date;
   const free = [there.arrival, there.departure].every(
-    (p) =>
-      p === null ||
-      (p.at.getTime() >= from.getTime() - BESIDE_MS && p.at.getTime() <= to.getTime() + BESIDE_MS),
+    (p) => p === null || (p.at.getTime() >= earliest && p.at.getTime() <= latest),
   );
   return free ? other : null;
 };

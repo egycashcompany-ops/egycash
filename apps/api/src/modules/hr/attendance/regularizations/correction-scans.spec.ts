@@ -146,6 +146,15 @@ describe('the neighbours of a corrected night', () => {
     }
   });
 
+  it('a duty begun hours after the leaving typed keeps its check-in, though the date shows one pair', () => {
+    const midnight = scan(at(19, 0, 2), 'in');
+    const following = scan(at(19, 23, 50), 'in');
+    const typed = correction(19, at(19, 0, 0), at(19, 8));
+    const out = corrected(19, typed, [midnight, following, scan(at(20, 8, 1), 'out')]);
+    expect(out.replaced).not.toContain(following);
+    expect(out.shows(19)).toEqual(typed);
+  });
+
   it('scans the branch sends after the approval do not argue with it', () => {
     const out = corrected(20, correction(20, at(20, 9), at(20, 17)), [scan(at(20, 9), 'in')]);
     for (const late of [
@@ -357,6 +366,28 @@ describe('the date a correction is for', () => {
     ).toBeUndefined();
   });
 
+  it('the check-in itself on the date beside it: that one', () => {
+    const open = [scan(at(19, 23, 45), 'in')];
+    expect(dateFor(20, at(20, 0, 0), at(20, 8), { scans: open })).toBe(19);
+    const whole = [...open, scan(at(20, 8), 'out')];
+    expect(dateFor(20, at(20, 0, 0), at(20, 8, 30), { scans: whole })).toBe(19);
+    expect(dateFor(19, at(19, 23, 50), at(20, 8), { scans: [scan(at(20, 0, 2), 'in')] })).toBe(20);
+  });
+
+  it('left on the wrong button, or with no direction, that morning: the date itself all the same', () => {
+    for (const direction of ['in', 'unknown'] as const) {
+      const scans = [
+        scan(at(19, 21, 57), direction),
+        scan(at(20, 6, 3), direction),
+        scan(at(20, 21, 55), direction),
+      ];
+      const later = scan(at(21, 21, 58), direction);
+      for (const seen of [scans, [...scans, later]]) {
+        expect(dateFor(20, at(20, 22), at(21, 6), { scans: seen })).toBe(20);
+      }
+    }
+  });
+
   it('far from midnight, the check-in’s own over whatever it shows', () => {
     const own = [scan(at(20, 8), 'in'), scan(at(20, 16), 'out')];
     expect(dateFor(20, at(20, 20), at(21, 6), { scans: own })).toBe(20);
@@ -371,6 +402,9 @@ describe('the date a correction is for', () => {
     expect(
       dateFor(19, at(19, 23, 45), at(20, 8), { scans: correction(20, at(20, 0, 5), at(20, 8)) }),
     ).toBe(20);
+    // One approved for a whole day by mistake is not every duty of that day.
+    const long = correction(20, at(20, 20), at(21, 20));
+    expect(dateFor(21, at(21, 9), at(21, 17), { scans: long })).toBe(21);
     // The day that follows a corrected night, an hour of it shared, is its own.
     const night = correction(20, at(20, 20), at(21, 8));
     expect(dateFor(21, at(21, 7), at(21, 16), { scans: night })).toBe(21);

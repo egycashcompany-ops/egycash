@@ -77,11 +77,14 @@ describe('the procurement policy’s page', () => {
   it('draws both cards from the one read, each with a form and a Save of its own', () => {
     const from = Date.now();
     const html = render();
-    expect(vi.mocked(QuotationBandsCard).mock.lastCall?.[0]).toEqual({ policy: POLICY });
+    const bands = vi.mocked(QuotationBandsCard).mock.lastCall?.[0];
+    expect(bands?.policy).toBe(POLICY);
     const signatories = vi.mocked(SignatoriesCard).mock.lastCall?.[0];
     expect(signatories?.signatories).toBe(POLICY.signatories);
-    // With when it was read: the same names read again are how a saver learns theirs were undone.
-    expect(signatories?.readAt).toBeGreaterThanOrEqual(from);
+    // With when it was read: the same policy read again is how a saver learns that a save that failed
+    // stored nothing, or that their names were undone.
+    expect(bands?.readAt).toBeGreaterThanOrEqual(from);
+    expect(signatories?.readAt).toBe(bands?.readAt);
     expect(html.match(/<form\b/gu)).toHaveLength(2);
     expect(html.match(/type="submit"/gu)).toHaveLength(2);
   });

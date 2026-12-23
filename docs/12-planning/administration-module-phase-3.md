@@ -1039,9 +1039,14 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   since the old number is also the start of a new one: a 20 typed over a 2 is a 2 first. Then it is taken if nothing was
   changed after all (P3.W3's review, 2026-12-23, with the next paragraph).
   *A save that failed may be stored,* its answer lost. So after any failure but a moved version, either card says it at
-  once and reads the policy again behind it. What is found stored is said to be saved. Bands whose version the reader's
-  own lost save had moved are sent again over it, with nobody else to tell them of. Until a read answers, the value from
-  before typed back is still something to save, and the alert stays.
+  once and reads the policy again behind it. Until a read answers, the value from before typed back is still something
+  to save, and the alert stays. That read is the save's own or any later one, the same policy read again too, but not
+  one that came while a save was out. What is found stored is said to be saved only when it is what the last press
+  sent. An earlier lost save found stored becomes what the bands are judged against, with nobody else to tell of, and
+  what the last press met stays on the page. Bands refused because that earlier save had moved the version are sent
+  again over it in the same press, unless they are the same bands. Where the policy could not be read for that, the
+  page says once it is read that the earlier save was stored and the last one was not, and the next Save sends it (the
+  rules on the last press and on any later read: P3.W3's recheck, 2026-12-23).
   *The signatories* have no version: what someone else saved shows in every box the reader has not typed in, and is
   never sent back. What a read answers is shown as it is, also to whoever saved something else; one that came while a
   save was out is passed over, since it may be from before it, and the read after the save's answer tells. The card

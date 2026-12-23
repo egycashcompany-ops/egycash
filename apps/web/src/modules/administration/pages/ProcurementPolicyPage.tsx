@@ -33,7 +33,7 @@ export const ProcurementPolicyPage = (): JSX.Element => {
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <div className="space-y-4">
-          <QuotationBandsCard policy={policy} />
+          <QuotationBandsCard policy={policy} readAt={dataUpdatedAt} />
           <SignatoriesCard signatories={policy.signatories} readAt={dataUpdatedAt} />
         </div>
       )}

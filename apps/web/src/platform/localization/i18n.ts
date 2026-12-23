@@ -19783,10 +19783,12 @@ const en: Record<string, string> = {
   'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
   'administration.procurementPolicy.bands.stale':
     'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: save again to put them in place of the saved ones, or show the saved ones instead.',
   'administration.procurementPolicy.bands.staleShown':
     'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
   'administration.procurementPolicy.bands.staleUnread':
-    'The value bands were saved elsewhere after they were opened here, and they could not be read again — the form still shows yours, and saving now would be refused again. Retry to read them again, or reload the page.',
+    'The saved value bands changed after they were opened here, and they could not be read again — the form still shows yours, and saving now would be refused again. Retry to read them again, or reload the page.',
   'administration.procurementPolicy.errors.wholeMinimum': 'A whole number from {{min}} to {{max}}.',
   'administration.procurementPolicy.errors.limitTooLarge': 'At most {{amount}}.',
   'administration.procurementPolicy.errors.limitNotAbove':
@@ -39520,10 +39522,12 @@ const ar: Record<string, string> = {
   'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
   'administration.procurementPolicy.bands.stale':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
   'administration.procurementPolicy.bands.staleShown':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
   'administration.procurementPolicy.bands.staleUnread':
-    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرض شرائحك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+    'تغيّرت شرائح القيمة المحفوظة بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرض شرائحك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
   'administration.procurementPolicy.errors.wholeMinimum': 'عدد صحيح من {{min}} إلى {{max}}.',
   'administration.procurementPolicy.errors.limitTooLarge': '{{amount}} على الأكثر.',
   'administration.procurementPolicy.errors.limitNotAbove':

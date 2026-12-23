@@ -336,8 +336,9 @@ its entry here in the same PR.
     save is told so, keeps what they typed, and chooses between saving over the other bands and
     showing them. A save of the signatures sends only what was changed, so nobody's name is written
     back by someone else's save.
-  - When a save fails or its answer is lost, the page says so, reads the policy again, and says it was
-    saved if it was.
+  - When a save fails or its answer is lost, the page says so and reads the policy again. If the last
+    save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
+    failure stays on the page.
   - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
     holder at one branch sees the row, and the page says that they have no permission. No award reads
     the bands before P3.6.

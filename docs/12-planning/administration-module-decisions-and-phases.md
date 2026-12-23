@@ -5081,11 +5081,22 @@ Repository-wide findings outside this module are listed for the owner in
   - *The boxes stay open while a save or its re-read is out,* as in the RFQ's editor, where the UI plan closed them.
     What is typed then is kept, also what is typed back to the value from before.
   - *A save that failed may be stored all the same,* its answer lost, so any failure but a moved version is said at once
-    and the policy is read again behind it, on both cards (the bands' since the review). What is found stored is said to
-    be saved and stops being a change. A save refused for the version that the reader's own lost save had moved goes
-    over it in the same press, where it blamed someone else. Until a read answers, each box is judged against what the
-    lost save sent too, so the value from before typed back is still to save. *Rejected:* a retry of its own beside the
-    alert, since Save is already the way out.
+    and the policy is read again behind it, on both cards (the bands' since the review). What is found stored stops
+    being a change. A save refused for the version that the reader's own lost save had moved goes over it in the same
+    press, where it blamed someone else. Until a read answers, each box is judged against what the lost save sent too,
+    so the value from before typed back is still to save. *Rejected:* a retry of its own beside the alert, since Save is
+    already the way out.
+  - *Only the last press is said to be saved* (found in the recheck). The bands' card announced any lost save it found
+    stored, so a reader whose next press had failed was told that this one was saved, and its error was taken away. Now
+    a lost save is announced only when it is what the last press sent, as the signatures' card had it. An earlier one is
+    still the reader's own, and the last press's failure stays. Where that press was refused only because of the earlier
+    save, and the policy could not be read at once, the card says that it is not saved and asks for another press. A
+    press that went over an earlier save and was lost in its turn is found as the reader's own too, where it was called
+    someone else's. And the words for a policy that could not be read again no longer say that someone else saved it.
+    *Rejected:* sending it from the retry, which nobody pressed as a save.
+  - *Any later read settles a lost save* (found in the recheck), the same version read again too. The bands' card took
+    that from the save's own re-read or a newer version alone, so one whose re-read had failed kept its alert, and Save
+    awake, over bands that were the stored ones. It now goes by when the policy was read, as the signatures' card does.
   - *A refusal is said until it is answered.* An edit after which nothing is left to save takes it away, since Save then
     sleeps and no press could, and the marks of a refused press go with it. The one whose policy is still unread stays,
     with its retry.
@@ -5116,8 +5127,11 @@ Repository-wide findings outside this module are listed for the owner in
     and a limit typed through the old number with a newer policy waiting, a save of each card that was stored though it
     failed, with and without its re-read, and marks after an undone press; then two hundred rounds of presses and typing
     at random, with answers late, lost and out of order, in which no key was lost and no save of the reader's own was
-    called someone else's. Not looked at by the slice: the page over a real API (the review did, over the seeded API),
-    another browser, a device, and a paper printed after a name is cleared, which P3.W1's specs hold.
+    called someone else's. And after the recheck: its two cases and the ones beside them, in both languages and at 360
+    pixels, and a run made of lost saves, a hundred rounds at a time: the code before it said "saved" of another save
+    six times and "saved elsewhere" of the reader's own twice, and the code after it neither. Not looked at by the
+    slice: the page over a real API (the review did, over the seeded API), another browser, a device, and a paper
+    printed after a name is cleared, which P3.W1's specs hold.
   - *Tests.* Four new specs, in §12.1. The rules of both forms are pure and tested as such, the bands' against the
     contract's own schema. The two cards are pressed as they are drawn and drawn again over what the press left, as
     P3.W1's editor is. Held by a pin on the source, for want of a page: the scroll into view, React's key of a row, and
@@ -5134,7 +5148,9 @@ Repository-wide findings outside this module are listed for the owner in
     the signatures' save among them, and they have cases too. Each now fails a spec but seven. One re-reads for ever
     after a failed read, and hangs its spec instead. Six change nothing a reader or the API meets: a count of the bands
     that the open one settles by itself, two checks for null that the contract's schema repeats, two empty values that
-    the request leaves out, and a wait at the end of a save that nothing follows.
+    the request leaves out, and a wait at the end of a save that nothing follows. After the recheck the bands' rules and
+    their card were broken again, 270 times by script and 13 by hand. Two passed, and neither changes anything: the
+    count of the bands again, and whose the bands a card opens on are, which nothing reads before a save.
   - *Pins that moved* (RK-17): §12.3's P3.W3 rows. The navigation goes from 174 to 175 and the module's rows from seven
     to eight; the module's routes from fifteen paths to sixteen, with no guard more; the client's routers from eight to
     nine; the policy's page joins the screens without filters. The untiled screens stay as they are. The home spec's

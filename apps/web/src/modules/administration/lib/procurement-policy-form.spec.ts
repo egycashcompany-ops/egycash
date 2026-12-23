@@ -1,8 +1,9 @@
 // The procurement policy's two forms (P3 plan §4.1, §9.4). The bands: what a box holds as a number,
 // each wrong limit and minimum where the contract itself finds it, a row added before the open one and
 // taken off without the next one becoming it, a newer policy taken, or not, over what the reader
-// typed, and a save whose answer was lost. The signatures: only what changed is sent, a name nobody
-// touched follows, what is typed while a save is out is kept, and each read is taken once, as it is.
+// typed, and a save whose answer was lost, which any later read settles and only the last press's is
+// found. The signatures: only what changed is sent, a name nobody touched follows, what is typed
+// while a save is out is kept, and each read is taken once, as it is.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
@@ -20,6 +21,7 @@ import {
   bandsFull,
   editBands,
   failedBands,
+  followBands,
   holdBands,
   holdSignatories,
   isOwnSave,
@@ -28,11 +30,12 @@ import {
   limitBefore,
   limitProblem,
   minimumProblem,
+  pressedBands,
   pressedSignatories,
   readBands,
-  readFailedBands,
   readSignatories,
   savedBands,
+  settledBands,
   showStoredBands,
   signatoryChanges,
   withBand,
@@ -60,6 +63,14 @@ const typed = (...texts: [string | null, string][]): BandRow[] =>
 const texts = ({ rows }: HeldBands): [string | null, string][] =>
   rows.map(({ upTo, minimum }) => [upTo, minimum]);
 const keys = ({ rows }: HeldBands): string[] => rows.map(({ key }) => key);
+
+/** The bands of a card just opened on them. */
+const opened = (base = stored()): HeldBands => holdBands(base, 1);
+/** A Save that was pressed, and whose answer never came. */
+const losing = (held: HeldBands): HeldBands => failedBands(pressedBands(held));
+/** The bands drawn under a read of their own, with no save out. */
+const following = (held: HeldBands, read = stored(), refused = false): HeldBands =>
+  followBands(held, read, held.readAt + 1, { busy: false, refused });
 
 /** A held form with the row at `index` typed in. */
 const typing = (
@@ -152,7 +163,7 @@ describe('the same rule on both sides', () => {
       ...(limitProblem(rows, index) === null ? [] : [`${index}.upTo`]),
       ...(minimumProblem(row) === null ? [] : [`${index}.minimumQuotations`]),
     ]);
-    const body = bandsBody({ ...holdBands(stored()), rows });
+    const body = bandsBody({ ...opened(), rows });
     const parsed = UpdateAdministrationProcurementPolicySchema.safeParse(body);
     const named = parsed.success
       ? []
@@ -165,7 +176,7 @@ describe('the same rule on both sides', () => {
 
 describe('a band added and taken off', () => {
   it('goes empty just before the open band, which stays last', () => {
-    const one = withBand(holdBands(stored(1, [...DEFAULT_QUOTATION_BANDS])));
+    const one = withBand(opened(stored(1, [...DEFAULT_QUOTATION_BANDS])));
     expect(texts(one)).toEqual([
       ['', ''],
       [null, '3'],
@@ -178,7 +189,7 @@ describe('a band added and taken off', () => {
   });
 
   it('stops at the most a policy takes', () => {
-    let held = holdBands(stored(1, [...DEFAULT_QUOTATION_BANDS]));
+    let held = opened(stored(1, [...DEFAULT_QUOTATION_BANDS]));
     for (let n = 1; n < ADMINISTRATION_POLICY_MAX_BANDS; n += 1) {
       expect(bandsFull(held.rows)).toBe(false);
       held = withBand(held);
@@ -189,7 +200,7 @@ describe('a band added and taken off', () => {
   });
 
   it('comes off by its key, and the open band never does', () => {
-    const held = holdBands(stored());
+    const held = opened();
     const [first, second, open] = keys(held) as [string, string, string];
     expect(texts(withoutBand(held, first))).toEqual([
       ['50000', '2'],
@@ -202,7 +213,7 @@ describe('a band added and taken off', () => {
   });
 
   it('never gives a new row the key of one that was there', () => {
-    const held = holdBands(stored());
+    const held = opened();
     const again = withBand(withoutBand(withBand(held), 'band-3'));
     expect(new Set([...keys(held), 'band-3', ...keys(again)]).size).toBe(5);
     expect(new Set(keys(again)).size).toBe(4);
@@ -211,7 +222,7 @@ describe('a band added and taken off', () => {
 
 describe('what a Save would change', () => {
   it('is a number, never the way it is typed', () => {
-    const held = holdBands(stored());
+    const held = opened();
     expect(bandsChanged(held)).toBe(false);
     expect(bandsChanged(typing(held, 0, { upTo: '5000.' }))).toBe(false);
     expect(bandsChanged(typing(held, 1, { minimum: '02' }))).toBe(false);
@@ -225,7 +236,7 @@ describe('what a Save would change', () => {
   });
 
   it('sends every band in order, with the version it was typed over', () => {
-    const held = typing(holdBands(stored(7)), 0, { upTo: '6000.5' });
+    const held = typing(opened(stored(7)), 0, { upTo: '6000.5' });
     expect(bandsBody(held)).toEqual({
       version: 7,
       quotationBands: [band(6000.5, 1), band(50_000, 2), band(null, 3)],
@@ -240,7 +251,7 @@ describe('a policy read under the bands', () => {
   const theirs = stored(2, [band(5000, 2), band(80_000, 2), band(null, 4)]);
 
   it('is taken while nothing is typed, and never over what is', () => {
-    const held = holdBands(stored());
+    const held = opened();
     const followed = readBands(held, theirs);
     expect(followed.base).toBe(theirs);
     // Taken once: the card is drawn again over the same policy.
@@ -257,26 +268,26 @@ describe('a policy read under the bands', () => {
 
   it('is not taken in the middle of a word that passes through the number it was read as', () => {
     // `20` over a 2, and 50,000 over 5,000: each holds the old number on its way.
-    const held = holdBands(stored());
+    const held = opened();
     for (const on of [typing(held, 1, { minimum: '2' }), typing(held, 0, { upTo: '5000' })]) {
       expect(bandsChanged(on)).toBe(false);
       expect(readBands(on, theirs)).toBe(on);
       // Nor by the re-read of a stale save, which judges what is there as the reader's.
       expect(readBands(on, theirs, true)).toMatchObject({ base: theirs, rows: on.rows });
       // Once the box is left, nothing was typed after all.
-      expect(texts(readBands(leftBands(on), theirs))).toEqual(texts(holdBands(theirs)));
+      expect(texts(readBands(leftBands(on), theirs))).toEqual(texts(opened(theirs)));
     }
   });
 
   it('is only a higher version: not the signatures’ signal, nor the copy from before one’s own save', () => {
-    const held = holdBands(stored(2));
+    const held = opened(stored(2));
     expect(readBands(held, stored(2, [band(null, 9)]))).toBe(held);
     expect(readBands(held, stored(1, [band(null, 9)]))).toBe(held);
     expect(readBands(held, stored(1, [band(null, 9)]), true)).toBe(held);
   });
 
   it('keeps the row, and the text, of each limit that is still there', () => {
-    const held = leftBands(typing(holdBands(stored()), 0, { upTo: '5000.' }));
+    const held = leftBands(typing(opened(), 0, { upTo: '5000.' }));
     const followed = readBands(held, theirs);
     // 5,000 is still a limit: half typed as it was, for the next digit to follow.
     expect(texts(followed)[0]).toEqual(['5000.', '2']);
@@ -284,7 +295,7 @@ describe('a policy read under the bands', () => {
     expect(keys(followed)[2]).toBe(keys(held)[2]);
     expect(keys(held)).not.toContain(keys(followed)[1]);
     // A minimum stands as it was typed too, while it is the number stored.
-    const padded = leftBands(typing(holdBands(stored()), 0, { minimum: '01' }));
+    const padded = leftBands(typing(opened(), 0, { minimum: '01' }));
     const again = readBands(padded, stored(2, [band(5000, 1), band(null, 4)]));
     expect(texts(again)).toEqual([
       ['5000', '01'],
@@ -293,7 +304,7 @@ describe('a policy read under the bands', () => {
   });
 
   it('never takes a band added and left empty for the open one', () => {
-    const held = withBand(holdBands(stored(1, [...DEFAULT_QUOTATION_BANDS])));
+    const held = withBand(opened(stored(1, [...DEFAULT_QUOTATION_BANDS])));
     const [added, open] = keys(held);
     const shown = showStoredBands(held);
     expect(texts(shown)).toEqual([[null, '3']]);
@@ -302,7 +313,7 @@ describe('a policy read under the bands', () => {
   });
 
   it('after a stale save is what the reader’s bands are judged against, and they stay whole', () => {
-    const mine = typing(holdBands(stored()), 0, { upTo: '7000' });
+    const mine = typing(opened(), 0, { upTo: '7000' });
     const rebased = readBands(mine, theirs, true);
     expect(rebased.rows).toBe(mine.rows);
     expect(bandsChanged(rebased)).toBe(true);
@@ -315,17 +326,13 @@ describe('a policy read under the bands', () => {
     expect(bandsChanged(same)).toBe(false);
     expect(same.rows).toBe(mine.rows);
     // What was typed is gone since the press: the bands on the page are the stored ones.
-    expect(texts(readBands(holdBands(stored()), theirs, true))).toEqual(texts(holdBands(theirs)));
+    expect(texts(readBands(opened(), theirs, true))).toEqual(texts(opened(theirs)));
   });
 
   it('is shown in place of the reader’s on their word', () => {
-    const mine = typing(
-      readBands(typing(holdBands(stored()), 0, { upTo: '7000' }), theirs, true),
-      1,
-      {
-        upTo: '80000',
-      },
-    );
+    const mine = typing(readBands(typing(opened(), 0, { upTo: '7000' }), theirs, true), 1, {
+      upTo: '80000',
+    });
     const shown = showStoredBands(mine);
     expect(texts(shown)).toEqual([
       ['5000', '2'],
@@ -339,7 +346,7 @@ describe('a policy read under the bands', () => {
   });
 
   it('starts the marks again each time the form starts clean, and only then', () => {
-    const held = holdBands(stored());
+    const held = opened();
     const mine = typing(held, 0, { upTo: '7000' });
     expect(readBands(held, theirs).round).toBe(1);
     expect(readBands(mine, theirs, true).round).toBe(1);
@@ -354,13 +361,16 @@ describe('a policy read under the bands', () => {
     expect(editBands(held, undo).round).toBe(0);
     expect(editBands(held, withBand).round).toBe(0);
     expect(editBands(mine, withBand).round).toBe(0);
-    const failed = failedBands(mine, mine);
+    const failed = losing(mine);
     expect(editBands(failed, undo).round).toBe(0);
+    // So is a read after which nothing is: what was typed back is all there is.
+    expect(settledBands(undo(failed), stored()).round).toBe(1);
+    expect(settledBands(failed, stored()).round).toBe(0);
   });
 });
 
 describe('the bands once a Save was answered', () => {
-  const mine = typing(holdBands(stored()), 0, { upTo: '7000.' });
+  const mine = typing(opened(), 0, { upTo: '7000.' });
   const answer = stored(2, [band(7000, 1), ...THREE.slice(1)]);
 
   it('are judged against the answer, with nothing left to save and no box touched', () => {
@@ -383,9 +393,11 @@ describe('the bands once a Save was answered', () => {
 });
 
 describe('the bands once a Save failed, which may have stored them', () => {
-  const mine = typing(holdBands(stored()), 0, { upTo: '7000' });
-  const failed = failedBands(mine, mine);
+  const mine = typing(opened(), 0, { upTo: '7000' });
+  const failed = losing(mine);
   const own = stored(2, [band(7000, 1), ...THREE.slice(1)]);
+  /** The reader's next press, whose answer was lost too. */
+  const twice = losing(typing(failed, 1, { minimum: '5' }));
 
   it('are still to save, and so is the number from before typed back', () => {
     expect(bandsChanged(failed)).toBe(true);
@@ -399,7 +411,7 @@ describe('the bands once a Save failed, which may have stored them', () => {
     const found = readBands(failed, own);
     expect(found.rows).toBe(mine.rows);
     expect(bandsChanged(found)).toBe(false);
-    expect(found).toMatchObject({ base: own, found: 1, round: 1 });
+    expect(found).toMatchObject({ base: own, own: true, found: 1, round: 1 });
     // Found once.
     expect(readBands(found, own)).toBe(found);
     const since = readBands(typing(failed, 1, { minimum: '5' }), own);
@@ -411,12 +423,26 @@ describe('the bands once a Save failed, which may have stored them', () => {
     const undone = readBands(typing(failed, 0, { upTo: '5000' }), own);
     expect(bandsBody(undone)).toEqual({ version: 2, quotationBands: THREE });
     expect(bandsChanged(undone)).toBe(true);
-    // Also what the save before the last one sent.
-    const twice = failedBands(
-      typing(failed, 1, { minimum: '5' }),
-      typing(failed, 1, { minimum: '5' }),
-    );
+  });
+
+  it('are the reader’s own, but not found, where that is what an earlier press sent', () => {
     expect(isOwnSave(twice, own)).toBe(true);
+    const under = readBands(twice, own);
+    expect(under).toMatchObject({ base: own, own: true, unsure: [], found: 0 });
+    // The last press is all there is to save, over the one found.
+    expect(bandsBody(under)).toEqual({
+      version: 2,
+      quotationBands: [band(7000, 1), band(50_000, 5), band(null, 3)],
+    });
+    expect(bandsChanged(under)).toBe(true);
+    // The same where the last press was refused, which sent nothing that may be stored.
+    const refused = pressedBands(typing(failed, 1, { minimum: '5' }));
+    expect(readBands(refused, own, true)).toMatchObject({ base: own, own: true, found: 0 });
+    // And the last one is found where both sent the same, or where it is the one stored.
+    expect(readBands(losing(failed), own).found).toBe(1);
+    expect(readBands(pressedBands(failed), own, true).found).toBe(1);
+    const last = stored(2, [band(7000, 1), band(50_000, 5), band(null, 3)]);
+    expect(readBands(twice, last).found).toBe(1);
   });
 
   it('are nobody’s own where the policy is another, or the one they were typed over', () => {
@@ -424,27 +450,65 @@ describe('the bands once a Save failed, which may have stored them', () => {
     expect(isOwnSave(failed, theirs)).toBe(false);
     // Typed back and sent, the bands from before are what the old version holds, and no news.
     const undone = leftBands(typing(failed, 0, { upTo: '5000' }));
-    expect(isOwnSave(failedBands(undone, undone), stored(1))).toBe(false);
+    expect(isOwnSave(losing(undone), stored(1))).toBe(false);
     expect(isOwnSave(mine, own)).toBe(false);
     // Someone else's over a number typed back: nothing is typed, so it shows.
     const shown = readBands(undone, theirs);
-    expect(texts(shown)).toEqual(texts(holdBands(theirs)));
+    expect(texts(shown)).toEqual(texts(opened(theirs)));
     expect(bandsChanged(shown)).toBe(false);
     expect(shown.found).toBe(0);
     // Judged against theirs, what is typed is all there is to save: the failed one is over.
     expect(readBands(failed, theirs, true).unsure).toEqual([]);
+    // Nor is theirs called the reader's own for the one saved before it.
+    expect(readBands(savedBands(mine, own), stored(3), true).own).toBe(false);
   });
 
   it('are what they were once the read it asked for says that nothing was stored', () => {
-    const read = readFailedBands(failed, stored(1));
-    expect(read).toEqual({ ...mine, unsure: [] });
+    const read = settledBands(failed, stored(1));
+    expect(read).toEqual({ ...failed, unsure: [] });
     expect(bandsChanged(typing(read, 0, { upTo: '5000' }))).toBe(false);
-    expect(readFailedBands(failed, own)).toEqual(readBands(failed, own));
+    expect(settledBands(failed, own)).toEqual(readBands(failed, own));
   });
 
   it('are sure again once a later Save landed', () => {
     const saved = savedBands(failed, own);
-    expect(saved).toMatchObject({ unsure: [], found: 0 });
+    expect(saved).toMatchObject({ own: true, unsure: [], found: 0 });
+  });
+
+  it('are settled by any later read, the same policy read again too', () => {
+    const undone = typing(failed, 0, { upTo: '5000' });
+    // Drawn again over the copy from before the press, nothing is known yet.
+    expect(followBands(undone, stored(), 1, { busy: false, refused: false })).toBe(undone);
+    const read = following(undone);
+    expect(read).toMatchObject({ readAt: 2, unsure: [] });
+    expect(bandsChanged(read)).toBe(false);
+    expect(followBands(read, stored(), 2, { busy: false, refused: false })).toBe(read);
+    expect(following(failed, own)).toMatchObject({ base: own, readAt: 2, found: 1 });
+    // Someone else's over what is typed: it waits for the press, and nothing of the lost one is left.
+    const theirs = stored(3, [band(null, 9)]);
+    expect(following(failed, theirs)).toMatchObject({
+      base: stored(),
+      rows: failed.rows,
+      unsure: [],
+    });
+    expect(following(failed, theirs, true)).toMatchObject({ base: theirs, rows: failed.rows });
+    const later = following(failed);
+    expect(followBands(later, theirs, 2, { busy: false, refused: true }).base).toBe(theirs);
+  });
+
+  it('are not settled by a read that came while a save was out, for it may be from before it', () => {
+    const out = { busy: true, refused: false };
+    const pressed = pressedBands(mine);
+    expect(followBands(pressed, stored(), 1, out)).toBe(pressed);
+    const passed = followBands(pressed, stored(), 2, out);
+    expect(passed).toEqual({ ...pressed, readAt: 2 });
+    const lost = failedBands(passed);
+    expect(followBands(lost, stored(), 2, { ...out, busy: false })).toBe(lost);
+    // A newer policy in it moves nothing meanwhile, and is met once the save was answered.
+    const ahead = followBands(pressed, own, 2, out);
+    expect(ahead.base).toEqual(stored());
+    const met = followBands(failedBands(ahead), own, 2, { ...out, busy: false });
+    expect(met).toMatchObject({ base: own, found: 1 });
   });
 });
 

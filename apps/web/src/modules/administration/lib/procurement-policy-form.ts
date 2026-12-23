@@ -12,7 +12,10 @@
 //   • NEVER IN THE MIDDLE OF A WORD: a `20` typed over a 2 is that 2 on its way, and has changed
 //     nothing for one key. So a policy read while a box is typed in waits until the box is left.
 //   • A SAVE THAT FAILED MAY BE STORED, its answer lost: until a read tells, the bands are judged
-//     against what it sent too, and a policy that holds just that is the reader's own save.
+//     against what it sent too, and a newer policy that holds just that is the reader's own save. Any
+//     read tells, the same policy read again too, except one that came while a save was out.
+//   • ONLY WHAT THE LAST PRESS SENT IS SAID TO BE SAVED. An earlier save found stored under it is
+//     nobody else's, and what the last press met is still to be said.
 //   • A ROW KEEPS ITS KEY AND ITS TEXT while its limit is there, whatever is read under it, so the
 //     box being typed in is never rebuilt and what is half typed never tidied.
 //
@@ -53,6 +56,10 @@ export type StoredBands = Pick<AdministrationProcurementPolicyDto, 'quotationBan
 
 export interface HeldBands {
   base: StoredBands;
+  /** The stored bands are a save of the reader's own: there is nobody else to tell them of. */
+  own: boolean;
+  /** When the copy the card last met was read; the same policy read again is a read too. */
+  readAt: number;
   rows: readonly BandRow[];
   /** How many rows were ever drawn, so no two share a key. */
   drawn: number;
@@ -60,9 +67,11 @@ export interface HeldBands {
   round: number;
   /** A box is being typed in: from its first key until it is left, or Save is pressed. */
   typing: boolean;
+  /** What the last press sent; no bands before the first. */
+  pressed: readonly AdministrationQuotationBand[];
   /** What each save sent that failed and may be stored all the same, until a read tells. */
   unsure: readonly (readonly AdministrationQuotationBand[])[];
-  /** How many saves that failed a read then found stored, each to be said once. */
+  /** How often a read found the last press stored after all, each to be said once. */
   found: number;
 }
 
@@ -103,11 +112,14 @@ const rowsOf = (
   return { rows: made, drawn: last };
 };
 
-export const holdBands = (base: StoredBands): HeldBands => ({
+export const holdBands = (base: StoredBands, readAt: number): HeldBands => ({
   base,
+  own: false,
+  readAt,
   ...rowsOf(base.quotationBands, [], 0),
   round: 0,
   typing: false,
+  pressed: [],
   unsure: [],
   found: 0,
 });
@@ -161,6 +173,7 @@ export const isOwnSave = ({ base, unsure }: HeldBands, read: StoredBands): boole
 export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => ({
   ...held,
   base: stored,
+  own: true,
   unsure: [],
   round: held.round + 1,
 });
@@ -174,8 +187,11 @@ export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => (
  */
 export const readBands = (held: HeldBands, read: StoredBands, refused = false): HeldBands => {
   if (read.version <= held.base.version) return held;
-  if (isOwnSave(held, read)) return { ...savedBands(held, read), found: held.found + 1 };
-  const under = { ...held, base: read, unsure: [] };
+  if (isOwnSave(held, read)) {
+    const found = held.found + (sameBands(held.pressed, read.quotationBands) ? 1 : 0);
+    return { ...savedBands(held, read), found };
+  }
+  const under = { ...held, base: read, own: false, unsure: [] };
   if (!held.typing && !bandsTyped(held)) return showStoredBands(under);
   return refused ? { ...under, round: held.round + 1 } : held;
 };
@@ -183,25 +199,45 @@ export const readBands = (held: HeldBands, read: StoredBands, refused = false): 
 /** The bands once no box is being typed in: a policy that waited for that is then taken, or not. */
 export const leftBands = (held: HeldBands): HeldBands => ({ ...held, typing: false });
 
+/** The bands as a Save sends them. Enter saves without leaving the box. */
+export const pressedBands = (held: HeldBands): HeldBands => ({
+  ...leftBands(held),
+  pressed: bandsOf(held.rows),
+});
+
 /** The bands once a Save failed without being refused as stale: what was pressed may be stored. */
-export const failedBands = (held: HeldBands, pressed: HeldBands): HeldBands => ({
+export const failedBands = (held: HeldBands): HeldBands => ({
   ...held,
-  unsure: [...held.unsure, bandsOf(pressed.rows)],
+  unsure: [...held.unsure, held.pressed],
 });
 
-/** The bands under the read a failed Save asked for, which tells what of it was stored. */
-export const readFailedBands = (held: HeldBands, read: StoredBands): HeldBands => ({
-  ...readBands(held, read),
-  unsure: [],
-});
-
-/** The bands after an edit; one that leaves nothing to save starts the form clean. */
+/** The bands after a change; one that leaves nothing to save starts the form clean. */
 export const editBands = (
   held: HeldBands,
   change: (current: HeldBands) => HeldBands,
 ): HeldBands => {
   const next = change(held);
   return bandsChanged(held) && !bandsChanged(next) ? { ...next, round: held.round + 1 } : next;
+};
+
+/** The bands under a read that came after every save was answered: it tells what each stored. */
+export const settledBands = (held: HeldBands, read: StoredBands, refused = false): HeldBands =>
+  editBands(held, (current) => ({ ...readBands(current, read, refused), unsure: [] }));
+
+/**
+ * The bands as they are drawn, under the policy the page holds and when it was read. A copy that came
+ * while a save or its re-read was out is passed over, for it may be from before that save; a newer
+ * policy in it is taken once the save is answered.
+ */
+export const followBands = (
+  held: HeldBands,
+  read: StoredBands,
+  readAt: number,
+  { busy, refused }: { busy: boolean; refused: boolean },
+): HeldBands => {
+  const came = readAt !== held.readAt;
+  if (busy) return came ? { ...held, readAt } : held;
+  return came ? { ...settledBands(held, read, refused), readAt } : readBands(held, read, refused);
 };
 
 export const bandsFull = (rows: readonly BandRow[]): boolean =>

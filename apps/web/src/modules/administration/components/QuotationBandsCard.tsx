@@ -15,8 +15,10 @@
 // out, and what is typed meanwhile is kept.
 //
 // ANY OTHER FAILURE MAY HAVE STORED THEM, its answer lost. It is said at once, and the policy is read
-// again behind it: bands found stored are said to be saved, and never blamed on someone else. Until a
-// read tells, the value from before typed back is still something to save.
+// again behind it: what the last press sent, found stored, is said to be saved. An earlier save found
+// stored under it is not, nor is it blamed on someone else: what the last press met stays on screen.
+// Until a read tells, this one or any the page makes later, the alert stays and the value from before
+// typed back is still something to save.
 import { useEffect, useRef, useState } from 'react';
 import {
   ADMINISTRATION_POLICY_MAX_QUOTATIONS,
@@ -45,15 +47,17 @@ import {
   bandsFull,
   editBands,
   failedBands,
+  followBands,
   holdBands,
   isOwnSave,
   leftBands,
   limitBefore,
   limitProblem,
   minimumProblem,
+  pressedBands,
   readBands,
-  readFailedBands,
   savedBands,
+  settledBands,
   showStoredBands,
   withBand,
   withBandText,
@@ -67,13 +71,16 @@ const P = 'administration.procurementPolicy';
 
 export const QuotationBandsCard = ({
   policy,
+  readAt,
 }: {
   policy: AdministrationProcurementPolicyDto;
+  /** When it was read: the same policy read again after a save that failed says none was stored. */
+  readAt: number;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const [state, setHeld] = useState<HeldBands>(() => holdBands(policy));
-  /** What a refused Save met, with the version it sent and how many saves had been found by then. */
+  const [state, setHeld] = useState<HeldBands>(() => holdBands(policy, readAt));
+  /** What a refused Save met, with the version it sent and how often one had been found by then. */
   const [failure, setFailure] = useState<{
     error: unknown;
     version: number;
@@ -92,15 +99,19 @@ export const QuotationBandsCard = ({
   // What was just read under the bands is taken while rendering, React's own pattern for it, and
   // stored, so what is typed next is judged against it. It waits for a save or a re-read that is
   // still out: what was typed back meanwhile must not look like nothing typed.
-  const held = busy ? state : readBands(state, policy, unread(state));
+  const held = followBands(state, policy, readAt, { busy, refused: unread(state) });
   if (held !== state) setHeld(held);
 
   const { rows } = held;
   const changed = bandsChanged(held);
   const stale = failure !== null && isStaleRefusal(failure.error);
+  /** What a stale refusal met, once read, was an earlier save of the reader's own: nobody else's. */
+  const overOwn = held.own && !unread(held);
   // A failure is said no more once its save is found stored, or once nothing of it is left to save:
-  // Save then sleeps, so no press would take it away. A stale one has words of its own for that.
-  if (failure !== null && (held.found > failure.found || (!stale && !changed))) setFailure(null);
+  // Save then sleeps, so no press would take it away. Another holder's bands have words for that.
+  if (failure !== null && (held.found > failure.found || (!changed && (!stale || overOwn)))) {
+    setFailure(null);
+  }
   const full = bandsFull(rows);
   const numberOf = (index: number): string => formatNumber(index + 1, locale);
 
@@ -158,9 +169,11 @@ export const QuotationBandsCard = ({
         ? errorMessage(failure.error, locale)
         : unread(held)
           ? t(`${P}.bands.staleUnread`)
-          : changed
-            ? t(`${P}.bands.stale`)
-            : t(`${P}.bands.staleShown`);
+          : overOwn
+            ? t(`${P}.bands.staleOwn`)
+            : changed
+              ? t(`${P}.bands.stale`)
+              : t(`${P}.bands.staleShown`);
 
   // A stale refusal is said no more once an edit leaves nothing to save, or starts from nothing to
   // save. One whose policy is still unread stays, with its retry.
@@ -171,15 +184,18 @@ export const QuotationBandsCard = ({
 
   /**
    * Reads the policy again after a stale refusal. The version may have moved by an earlier save of the
-   * reader's own, whose answer was lost: what was `pressed` then goes over it, with nobody to tell
-   * them of, and the answer is whether it did.
+   * reader's own, whose answer was lost, and the answer is whether it did: what was `pressed` then
+   * goes over it, with nobody to tell them of, unless it is what that save had stored.
    */
   const rebase = async (pressed: HeldBands | null): Promise<boolean> => {
     setRereading(true);
     const fresh = await reread().catch(() => null);
     const own = fresh !== null && pressed !== null && isOwnSave(pressed, fresh);
-    if (own) await send({ ...pressed, base: fresh });
-    else if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
+    if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
+    if (own) {
+      const over = readBands(pressed, fresh, true);
+      if (bandsChanged(over)) await send(over);
+    }
     setRereading(false);
     return own;
   };
@@ -197,17 +213,17 @@ export const QuotationBandsCard = ({
         return;
       }
       setFailure(refused);
-      setHeld((current) => failedBands(current, pressed));
+      setHeld(failedBands);
       const fresh = await reread().catch(() => null);
-      if (fresh !== null) setHeld((current) => readFailedBands(current, fresh));
+      if (fresh !== null) setHeld((current) => settledBands(current, fresh));
     }
   };
 
   const save = (): Promise<void> => {
+    const pressed = pressedBands(held);
+    setHeld(pressed);
     setFailure(null);
-    // Enter saves without leaving the box.
-    setHeld(leftBands);
-    return send(held);
+    return send(pressed);
   };
 
   const bandRow = (row: BandRow, index: number): JSX.Element => {

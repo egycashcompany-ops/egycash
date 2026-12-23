@@ -4,7 +4,8 @@
 // typing on cannot cure it or a press was refused; the bands of two people — a stale save that says
 // nothing until the policy is read again, the reader's bands kept whole over the newer policy, what is
 // typed while a save or that read is out kept too, and each row still itself through all of it; and a
-// save whose answer was lost, which is the reader's own when it turns out to be stored.
+// save whose answer was lost, which is the reader's own when it turns out to be stored, and is said to
+// be saved only when it is what the last press sent.
 //
 // The suite runs in node with no DOM, so nothing is typed or clicked in a page. The boxes and the
 // buttons are watched, and React's `useState` replaced by one that keeps the card's states in `state`:
@@ -138,6 +139,7 @@ const THEIRS = policy(2, [band(8000, 1), band(50_000, 2), band(null, 4)]);
 /** The card's own states, as the presses so far have left them, and the policy its page read. */
 interface Sitting {
   read: AdministrationProcurementPolicyDto;
+  readAt: number;
   held: HeldBands;
   failure: { error: unknown; version: number; found: number } | null;
   rereading: boolean;
@@ -148,13 +150,19 @@ interface Sitting {
 }
 const open = (read: AdministrationProcurementPolicyDto): Sitting => ({
   read,
-  held: holdBands(read),
+  readAt: 1,
+  held: holdBands(read, 1),
   failure: null,
   rereading: false,
   tried: false,
   attempt: 0,
   ran: [],
 });
+/** The page read the policy again, by itself: the same one or another. */
+const readAgain = (state: Sitting, policyRead: AdministrationProcurementPolicyDto): void => {
+  state.read = policyRead;
+  state.readAt += 1;
+};
 /** The card's own effects are the first of a drawing: the alert's, the found save's, the marks'. */
 const OWN_EFFECTS = 3;
 
@@ -162,7 +170,7 @@ const OWN_EFFECTS = 3;
 const drawn = (state: Sitting): string => {
   let changed = false;
   const seeded = (
-    key: Exclude<keyof Sitting, 'read' | 'ran'>,
+    key: Exclude<keyof Sitting, 'read' | 'readAt' | 'ran'>,
     initial: (start: unknown) => boolean,
   ) => ({
     when: initial,
@@ -188,7 +196,7 @@ const drawn = (state: Sitting): string => {
   page.buttons = [];
   page.effects = [];
   const html = renderScreen({
-    element: <QuotationBandsCard policy={state.read} />,
+    element: <QuotationBandsCard policy={state.read} readAt={state.readAt} />,
     route: '/',
     path: '/',
     keys: ['administrationProcurementPolicy.manage'],
@@ -453,7 +461,7 @@ describe('Save', async () => {
     leave(state, upTo(1));
     // The signal of this very save re-reads the policy before its answer is in.
     const saved = policy(2, [band(6000, 1), band(50_000, 2), band(null, 3)]);
-    state.read = saved;
+    readAgain(state, saved);
     expect(values(state)[0]).toBe('5000');
     answer.answer(saved);
     await settled();
@@ -595,7 +603,7 @@ describe('a policy saved elsewhere', async () => {
   it('is followed while nothing is typed, each surviving band still its own row', async () => {
     const state = open(THREE);
     const before = keysOf(state);
-    state.read = THEIRS;
+    readAgain(state, THEIRS);
     expect(values(state)).toEqual(['8000', '1', '50000', '2', '4']);
     const after = keysOf(state);
     expect(after.slice(1)).toEqual(before.slice(1));
@@ -611,17 +619,17 @@ describe('a policy saved elsewhere', async () => {
   it('moves nothing under what is typed, nor when the signatures alone were saved', () => {
     const typed = open(THREE);
     type(typed, upTo(1), '6000');
-    typed.read = THEIRS;
+    readAgain(typed, THEIRS);
     expect(values(typed)).toEqual(['6000', '1', '50000', '2', '3']);
     const same = open(THREE);
-    same.read = policy(1, [band(null, 9)]);
+    readAgain(same, policy(1, [band(null, 9)]));
     expect(values(same)).toEqual(['5000', '1', '50000', '2', '3']);
   });
 
   it('never takes the place of what is being typed, also as it passes through the old number', async () => {
     const state = open(THREE);
     type(state, minimum(2), '4');
-    state.read = policy(2, [band(5000, 1), band(50_000, 1), band(null, 3)]);
+    readAgain(state, policy(2, [band(5000, 1), band(50_000, 1), band(null, 3)]));
     // The box is selected whole, and `20` typed over it: a 2 first, the number it was read as.
     type(state, minimum(2), '2');
     expect(values(state)).toEqual(['5000', '1', '50000', '2', '3']);
@@ -640,7 +648,7 @@ describe('a policy saved elsewhere', async () => {
     const state = open(THREE);
     const before = keysOf(state);
     type(state, upTo(1), '7000');
-    state.read = THEIRS;
+    readAgain(state, THEIRS);
     for (const typed of ['5', '50', '500', '5000', '50000']) type(state, upTo(1), typed);
     expect(values(state)[0]).toBe('50000');
     expect(keysOf(state)).toEqual(before);
@@ -650,7 +658,7 @@ describe('a policy saved elsewhere', async () => {
   it('is taken once the box is left with nothing typed after all, or the band added is gone', () => {
     const state = open(THREE);
     type(state, minimum(3), '5');
-    state.read = THEIRS;
+    readAgain(state, THEIRS);
     leave(state, minimum(3));
     expect(values(state)).toEqual(['5000', '1', '50000', '2', '5']);
     type(state, minimum(3), '3');
@@ -659,13 +667,13 @@ describe('a policy saved elsewhere', async () => {
     expect(values(state)).toEqual(['8000', '1', '50000', '2', '4']);
     // One that comes just as the box holds the old number waits the same.
     type(state, upTo(1), '8000');
-    state.read = policy(3, [band(null, 9)]);
+    readAgain(state, policy(3, [band(null, 9)]));
     expect(values(state)).toEqual(['8000', '1', '50000', '2', '4']);
     leave(state, upTo(1));
     expect(values(state)).toEqual(['9']);
     press(state, ar(`${P}.bands.add`));
     type(state, upTo(1), '500');
-    state.read = policy(4, [band(null, 7)]);
+    readAgain(state, policy(4, [band(null, 7)]));
     expect(values(state)).toEqual(['500', '', '9']);
     press(state, bin(1));
     expect(values(state)).toEqual(['7']);
@@ -677,7 +685,7 @@ describe('a policy saved elsewhere', async () => {
     const own = policy(2, [band(5000, 1), band(50_000, 2), band(null, 4)]);
     update.mockResolvedValueOnce(own);
     await save(state);
-    state.read = policy(3, [band(null, 9)]);
+    readAgain(state, policy(3, [band(null, 9)]));
     expect(values(state)).toEqual(['9']);
   });
 
@@ -690,7 +698,7 @@ describe('a policy saved elsewhere', async () => {
     expect(alertOf(state)).toBeNull();
     expect(saveButton(state).waiting).toBe(true);
     // Read under the card first, as the refused save's own re-read does: still nothing moves.
-    state.read = THEIRS;
+    readAgain(state, THEIRS);
     // What is typed while that read is out is the reader's too.
     type(state, minimum(3), '5');
     expect(alertOf(state)).toBeNull();
@@ -776,16 +784,29 @@ describe('a policy saved elsewhere', async () => {
     await settled();
   });
 
+  it('that could not be read is still said over the reader’s own last save, also once typed back', async () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    update.mockResolvedValueOnce(policy(2, [band(6000, 1), band(50_000, 2), band(null, 3)]));
+    await save(state);
+    type(state, upTo(1), '7000');
+    await refusedAsStale(state, null);
+    type(state, upTo(1), '6000');
+    expect(alertOf(state)).toEqual(says('staleUnread', ar('common.retry')));
+    readAgain(state, policy(3, [band(8000, 1), band(null, 4)]));
+    expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
+  });
+
   it('that is read by itself after all ends that sentence, the reader’s bands still whole', async () => {
     const state = open(THREE);
     type(state, upTo(1), '6000');
     await refusedAsStale(state, null);
     // The connection is back, or someone's signal came in: the page read the policy again.
-    state.read = THEIRS;
+    readAgain(state, THEIRS);
     expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
     expect(values(state)).toEqual(['6000', '1', '50000', '2', '3']);
     // One saved after that is a new one: the next Save is refused for it, and says so.
-    state.read = policy(3, [band(null, 9)]);
+    readAgain(state, policy(3, [band(null, 9)]));
     update.mockRejectedValueOnce(new Error('unread'));
     await save(state);
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ version: 2 }));
@@ -843,7 +864,7 @@ describe('a save whose answer was lost', async () => {
     expect(saveButton(state)).toEqual({ asleep: true, waiting: false });
     expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
     // The page's own copy of that read is no more news, and the next change is judged against it.
-    state.read = OWN;
+    readAgain(state, OWN);
     type(state, minimum(3), '4');
     update.mockResolvedValueOnce(policy(3, []));
     await save(state);
@@ -862,7 +883,7 @@ describe('a save whose answer was lost', async () => {
     await settled();
     page.saving = false;
     expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
-    state.read = OWN;
+    readAgain(state, OWN);
     expect(alertOf(state)).toBeNull();
     expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
   });
@@ -871,7 +892,7 @@ describe('a save whose answer was lost', async () => {
     const state = await lost(null);
     expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
     type(state, minimum(3), '5');
-    state.read = OWN;
+    readAgain(state, OWN);
     expect(alertOf(state)).toBeNull();
     expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
     expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
@@ -888,7 +909,7 @@ describe('a save whose answer was lost', async () => {
     type(state, upTo(1), '5000');
     expect(saveButton(state).asleep).toBe(false);
     expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
-    state.read = OWN;
+    readAgain(state, OWN);
     expect(values(state)[0]).toBe('5000');
     update.mockResolvedValueOnce(policy(3, THREE.quotationBands));
     await save(state);
@@ -935,18 +956,168 @@ describe('a save whose answer was lost', async () => {
     expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
   });
 
-  it('is found by the retry too, which sends nothing nobody pressed', async () => {
+  it.each<[string, (state: Sitting) => Promise<void>]>([
+    [
+      'the retry too, which sends nothing nobody pressed',
+      async (state) => {
+        read.mockResolvedValueOnce(OWN);
+        press(state, ar('common.retry'));
+        await settled();
+      },
+    ],
+    ['a read that comes by itself', async (state) => Promise.resolve(readAgain(state, OWN))],
+  ])(
+    'is found by %s: the last press is said to be neither saved nor saved over elsewhere',
+    async (_name, find) => {
+      const state = await lost(null);
+      type(state, minimum(3), '5');
+      await refusedAsStale(state, null);
+      expect(alertOf(state)).toEqual(says('staleUnread', ar('common.retry')));
+      await find(state);
+      expect(alertOf(state)).toEqual(says('staleOwn', SHOW_SAVED));
+      expect(success).not.toHaveBeenCalled();
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+      expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+      // Someone else's saved after it is told of by the next press, and not before.
+      readAgain(state, policy(3, [band(null, 9)]));
+      expect(alertOf(state)).toEqual(says('staleOwn', SHOW_SAVED));
+      // Typed back to what was stored, there is nothing left to say or to save.
+      type(state, minimum(3), '3');
+      expect(alertOf(state)).toBeNull();
+      expect(saveButton(state).asleep).toBe(true);
+      expect(success).not.toHaveBeenCalled();
+    },
+  );
+
+  it('has nothing left to say where what it stored was typed back before the retry', async () => {
     const state = await lost(null);
     type(state, minimum(3), '5');
     await refusedAsStale(state, null);
-    expect(alertOf(state)).toEqual(says('staleUnread', ar('common.retry')));
+    type(state, minimum(3), '3');
     read.mockResolvedValueOnce(OWN);
     press(state, ar('common.retry'));
     await settled();
     expect(alertOf(state)).toBeNull();
-    expect(update).toHaveBeenCalledTimes(2);
-    expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+    expect(saveButton(state).asleep).toBe(true);
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['at once', OWN, 1],
+    ['by the retry', null, 0],
+  ])(
+    'pressed again as it was, is found and said once, %s, with nothing sent over it',
+    async (_name, answer, said) => {
+      const state = await lost(null);
+      await refusedAsStale(state, answer);
+      drawn(state);
+      expect(success).toHaveBeenCalledTimes(said);
+      if (answer === null) {
+        read.mockResolvedValueOnce(OWN);
+        press(state, ar('common.retry'));
+        await settled();
+      }
+      expect(alertOf(state)).toBeNull();
+      expect(saveButton(state)).toEqual({ asleep: true, waiting: false });
+      expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
+      expect(update).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('takes no word of a later press that failed too, which is what is left to save', async () => {
+    const state = await lost(null);
+    type(state, upTo(1), '7000');
+    update.mockRejectedValueOnce(LOST);
+    await save(state);
+    readAgain(state, OWN);
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    expect(success).not.toHaveBeenCalled();
+    expect(values(state)[0]).toBe('7000');
+    // The next press goes over the save that was found, with nobody to tell of.
+    update.mockResolvedValueOnce(policy(3, [band(7000, 1), band(50_000, 2), band(null, 3)]));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ version: 2 }));
+    expect(alertOf(state)).toBeNull();
+    expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no word of the press that went over it and failed', async () => {
+    const state = await lost(null);
+    type(state, upTo(1), '7000');
+    const broken = refusal(ErrorCodes.INTERNAL, 500);
+    update.mockRejectedValueOnce(STALE).mockRejectedValueOnce(broken);
+    read.mockResolvedValueOnce(OWN).mockResolvedValueOnce(OWN);
+    await save(state);
+    expect(update).toHaveBeenCalledTimes(3);
+    expect(alertOf(state)).toEqual({ words: errorMessage(broken, 'ar'), offers: null });
+    expect(success).not.toHaveBeenCalled();
     expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+    // The read told that nothing of it was stored: typed back, nothing is left to save.
+    type(state, upTo(1), '6000');
+    expect(alertOf(state)).toBeNull();
+    expect(saveButton(state).asleep).toBe(true);
+  });
+
+  it('leaves the press that went over it, lost in its turn, to be found as the reader’s own', async () => {
+    const state = await lost(null);
+    type(state, upTo(1), '7000');
+    update.mockRejectedValueOnce(STALE).mockRejectedValueOnce(LOST);
+    const first = waiting(read);
+    await save(state);
+    // The page holds what that press goes over, read before it was sent.
+    readAgain(state, OWN);
+    drawn(state);
+    first.answer(OWN);
+    await settled();
+    expect(update).toHaveBeenCalledTimes(3);
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    type(state, upTo(1), '6000');
+    expect(saveButton(state).asleep).toBe(false);
+    type(state, upTo(1), '7000');
+    readAgain(state, policy(3, [band(7000, 1), band(50_000, 2), band(null, 3)]));
+    expect(alertOf(state)).toBeNull();
+    expect(saveButton(state).asleep).toBe(true);
+    expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
+  });
+
+  it('is over once the page reads the same policy again: nothing of it was stored', async () => {
+    const state = await lost(null);
+    readAgain(state, THREE);
+    // What was pressed is still to save, so its failure is still said.
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    expect(saveButton(state).asleep).toBe(false);
+    type(state, upTo(1), '5000');
+    leave(state, upTo(1));
+    expect(alertOf(state)).toBeNull();
+    expect(saveButton(state).asleep).toBe(true);
+    // The same where the old number was typed back before that read.
+    const back = await lost(null);
+    type(back, upTo(1), '5000');
+    leave(back, upTo(1));
+    expect(saveButton(back).asleep).toBe(false);
+    readAgain(back, THREE);
+    expect(alertOf(back)).toBeNull();
+    expect(saveButton(back).asleep).toBe(true);
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it('is not settled by a policy the page read while it was out, which may be from before it', async () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    const answer = waiting(update);
+    await save(state);
+    page.saving = true;
+    // The signatures' own save sends the signal, say.
+    readAgain(state, THREE);
+    drawn(state);
+    answer.fail(LOST);
+    await settled();
+    page.saving = false;
+    type(state, upTo(1), '5000');
+    leave(state, upTo(1));
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    expect(saveButton(state).asleep).toBe(false);
   });
 
   it('is someone else’s to tell of where they saved over it', async () => {
@@ -955,6 +1126,18 @@ describe('a save whose answer was lost', async () => {
     await refusedAsStale(state, theirs);
     expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
     expect(success).not.toHaveBeenCalled();
+    // The same where they saved over it just before the press that went over it.
+    const later = await lost(null);
+    type(later, upTo(1), '7000');
+    update.mockRejectedValueOnce(STALE);
+    read.mockResolvedValueOnce(OWN);
+    await refusedAsStale(later, theirs);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ version: 2 }));
+    expect(alertOf(later)).toEqual(says('stale', SHOW_SAVED));
+    expect(values(later)[0]).toBe('7000');
+    update.mockResolvedValueOnce(policy(4, []));
+    await save(later);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ version: 3 }));
   });
 });
 

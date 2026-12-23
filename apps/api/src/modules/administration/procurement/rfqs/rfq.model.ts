@@ -71,7 +71,7 @@ export interface AdministrationRfqAwardSub {
   quotationId: Types.ObjectId;
   quotationLineId: Types.ObjectId;
   supplierId: Types.ObjectId;
-  /** Present when the offer was not the lowest. */
+  /** Always there when the offer was not the lowest; kept as given when it was. */
   justification: string | null;
 }
 

@@ -6,6 +6,7 @@ export {
   auditQuotationRecorded,
   auditQuotationStatusChanged,
 } from './quotation-audit';
+export { isExpired } from './quotation-lifecycle';
 export {
   editRefusal,
   fileReplaceProblem,
@@ -18,4 +19,5 @@ export {
 export {
   type AdministrationQuotationDoc,
   type AdministrationQuotationFileSub,
+  type AdministrationQuotationLineSub,
 } from './quotation.model';

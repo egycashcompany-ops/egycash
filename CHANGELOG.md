@@ -322,6 +322,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
+  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
+  No screen reads it yet (P3.W2).
+  - `GET /administration/rfqs/:id/comparison`, under `administrationRfq.view`, sets the offers side by
+    side, line by line, in whatever status the request is. It marks each line's lowest price, and says
+    which offers have expired, cover less than was asked for, or cannot be chosen because their file
+    or their supplier no longer stands. An offer that cannot be chosen is still the price to beat.
+  - `POST …/award`, once bidding is closed, gives each line chosen to one offer. A choice other than the
+    lowest needs its justification, and an award with fewer valid quotations than the procurement
+    policy asks for at that value needs a reason. Everything wrong is named at once. The award marks
+    every quotation chosen or not chosen in the same step, and is final.
+  - An award reads later as it was made. A change of the policy, a file or a supplier moves neither its
+    figures nor its lowest offers. The purchase requests it answers can be cancelled again.
+  - The award sheet, «محضر ترسية عروض الأسعار», prints through `POST …/print` from the close of bidding,
+    with the date of the award once there is one. Once signed it is filed on the request with
+    `POST …/award-signed-copy`: a PDF or an image of at most 10 MB, in a new category, «المستندات
+    الموقعة», kept without limit. It can be filed again or withdrawn.
+  - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
+    procurement manager's role gains it alone, so whoever holds that role has it from the first start.
+  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
+    awarded, and the signed copies stay in Files, where no screen or route of the module opens them
+    until this is back. The next start takes the key off the ready-made role.
+
 - **Administrative Affairs («الشئون الإدارية»): the screens for requests for quotation.** This is
   P3.W1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web, and one
   row of the sidebar. The API, the keys and the data are P3.1's to P3.3's.

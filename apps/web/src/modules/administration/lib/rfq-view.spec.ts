@@ -7,7 +7,6 @@ import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_RFQ_MAX_SOURCES,
   ADMINISTRATION_RFQ_STATUSES,
-  type AdministrationAvailableActionDto,
 } from '@ecms/contracts';
 import { act } from '../purchase-request-fixtures';
 import { rfqDetail, rfqDraft } from '../rfq-fixtures';
@@ -61,10 +60,12 @@ describe('the record’s acts, from the server’s list alone', () => {
   });
 
   it('draws no button for an act these screens have no way to run', () => {
-    // The API lists a quotation's acts before a screen can run them.
+    // The API lists a quotation's acts and the award's before a screen can run them.
     const listed = [
-      act('recordQuotation', EDIT) as unknown as AdministrationAvailableActionDto,
+      act('recordQuotation', EDIT),
+      act('award', EDIT),
       act('closeBidding', EDIT),
+      act('signedCopy', EDIT),
     ];
     expect(rfqActs(rfqDetail({ availableActions: listed })).map((one) => one.key)).toEqual([
       'closeBidding',

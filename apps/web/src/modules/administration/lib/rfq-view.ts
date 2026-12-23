@@ -4,7 +4,7 @@
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): one button per act the server lists in
 //     `availableActions`, enabled or disabled with its reason. The only choice made here is which
 //     acts THESE screens can run: one the server lists and no screen has a dialog for —
-//     `recordQuotation`, until its page comes with P3.W2 — draws no button.
+//     `recordQuotation`, `award` and `signedCopy`, until P3.W2 brings theirs — draws no button.
 //   • A CANCEL ASKS ITS REASON BY THE STATUS (P3 plan §7.1): from the issue on. A purchase request
 //     asks by its number, which is another rule (`cancelNeedsReason`).
 //   • A DRAFT IS FILED ON ITS CREATOR'S OWN BRANCH (OD-22 A), so the top bar's choice of another

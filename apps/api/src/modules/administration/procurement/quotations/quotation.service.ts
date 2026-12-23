@@ -161,6 +161,25 @@ class AdministrationQuotationService {
   }
 
   /**
+   * Settle an awarded RFQ's offers: those the award chose (Q3), then every other still `received`
+   * (Q4), at the instant of the award. Answers both as they stood before, for the trail.
+   */
+  async settleForAward(
+    rfqId: string,
+    selectedIds: readonly string[],
+    settledAt: Date,
+    by: string,
+    session: ClientSession,
+  ): Promise<Record<'selected' | 'notSelected', AdministrationQuotationDoc[]>> {
+    await repository.ensureCollection();
+    const chosen = { status: 'selected', settledAt } as const;
+    const selected = await repository.settle(rfqId, chosen, by, session, selectedIds);
+    const others = { status: 'notSelected', settledAt } as const;
+    const notSelected = await repository.settle(rfqId, others, by, session);
+    return { selected, notSelected };
+  }
+
+  /**
    * Settle a cancelled RFQ's offers (Q4): each still `received` was not chosen, at the instant the
    * RFQ ended. Answers them as they stood before, for the trail. A withdrawn one stays withdrawn.
    */

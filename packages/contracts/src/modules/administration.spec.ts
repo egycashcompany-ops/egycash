@@ -35,6 +35,7 @@ import {
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationRfqCancelledPayloadV1,
+  AdministrationRfqAwardedPayloadV1,
   AdministrationRfqIssuedPayloadV1,
   AdministrationSettingKeys,
   AdministrationTemplates,
@@ -308,7 +309,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events and an RFQ’s two — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events and an RFQ’s three — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -317,6 +318,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
       // P3.3.
       RfqIssued: 'administration.rfq.issued',
+      // P3.6.
+      RfqAwarded: 'administration.rfq.awarded',
       RfqCancelled: 'administration.rfq.cancelled',
     });
   });
@@ -438,7 +441,7 @@ describe('the cancel (P2.5)', () => {
   });
 });
 
-describe('an RFQ’s issue and cancel, and who signs its paper (P3.3)', () => {
+describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3.6)', () => {
   const oid = (n: number): string => n.toString(16).padStart(24, '0');
   const facts = { rfqId: oid(1), number: 'RFQ-2026-000001', branchId: oid(2), lineCount: 3 };
   const keysOf = (shape: object): string[] => Object.keys(shape).sort();
@@ -455,6 +458,28 @@ describe('an RFQ’s issue and cancel, and who signs its paper (P3.3)', () => {
       expect(AdministrationRfqIssuedPayloadV1.safeParse(wrong).success, JSON.stringify(wrong)).toBe(
         false,
       );
+    }
+  });
+
+  it('the awarded event names the quotations chosen and who sent them — no name, no price, no reason', () => {
+    const payload = {
+      ...facts,
+      quotationIds: [oid(5), oid(6)],
+      supplierIds: [oid(3)],
+      status: 'awarded',
+    };
+    expect(AdministrationRfqAwardedPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqAwardedPayloadV1.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, status: 'evaluating' },
+      { ...payload, number: null },
+      { ...payload, quotationIds: undefined },
+      { ...payload, supplierIds: ['شركة الدلتا للتوريدات'] },
+    ]) {
+      expect(
+        AdministrationRfqAwardedPayloadV1.safeParse(wrong).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
     }
   });
 

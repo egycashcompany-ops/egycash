@@ -2,7 +2,9 @@
 // `create` row of the RFQ's facts, its lines summarized and its suppliers by code; an `update` row
 // of what an edit changed, and nothing at all — no row, no signal — for a save that changed none; a
 // `statusChange` row for the issue, with the number it took, and for the close of bidding (P3.3); a
-// `cancel` row, with its reason where one was given; and after each row one `update` signal
+// `cancel` row, with its reason where one was given; a `statusChange` row for the award, with its
+// quotations and its reasons, and an `update` row for the signed copy, by its file's id (P3.6); and
+// after each row one `update` signal
 // carrying the RFQ's branch, which a branch buyer's room hears and the audit row alone never
 // reaches. The purchase request's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
@@ -10,16 +12,22 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdministrationRfqDoc } from './rfq.model';
+import type {
+  AdministrationRfqAwardSub as AwardSub,
+  AdministrationRfqDoc,
+  AdministrationRfqFileLinkSub as FileLinkSub,
+} from './rfq.model';
 
 const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
 
 const {
+  auditRfqAwarded,
   auditRfqCancelled,
   auditRfqCreated,
   auditRfqEdited,
+  auditRfqSignedCopy,
   auditRfqStatusChanged,
   rfqEntityRef,
   rfqSnapshot,
@@ -203,5 +211,74 @@ describe('one row and one signal per act', () => {
       { action: 'cancel', changes: [status, { field: 'reason', old: null, new: 'مكرر' }] },
     ]);
     expect(signals()).toEqual([SIGNAL, SIGNAL]);
+  });
+
+  it('an award: a `statusChange` row, the quotations once each, and the reasons that were given with their lines', async () => {
+    const [first, second, third] = [1, 2, 3].map(() => new Types.ObjectId());
+    const [cheap, better] = [1, 2].map(() => new Types.ObjectId());
+    const choice = (rfqLineId?: Types.ObjectId, quotationId?: Types.ObjectId, why?: string) =>
+      ({ rfqLineId, quotationId, justification: why ?? null }) as unknown as AwardSub;
+    const evaluating = rfq({ status: 'evaluating' });
+    const awards = [
+      choice(first, cheap),
+      choice(second, better, 'مدة توريد أقصر'),
+      choice(third, cheap),
+    ];
+    const status = { field: 'status', old: 'evaluating', new: 'awarded' };
+    await auditRfqAwarded(evaluating, {
+      ...evaluating,
+      status: 'awarded',
+      awards,
+      shortfallReason: 'مورد وحيد',
+    });
+    await auditRfqAwarded(evaluating, {
+      ...evaluating,
+      status: 'awarded',
+      awards: awards.slice(0, 1),
+      shortfallReason: null,
+    });
+    expect(recorded()).toEqual([
+      {
+        entityRef: rfqEntityRef(RFQ),
+        action: 'statusChange',
+        changes: [
+          status,
+          { field: 'quotationIds', old: [], new: [String(cheap), String(better)] },
+          {
+            field: 'justifications',
+            old: [],
+            new: [{ rfqLineId: String(second), justification: 'مدة توريد أقصر' }],
+          },
+          { field: 'shortfallReason', old: null, new: 'مورد وحيد' },
+        ],
+      },
+      {
+        entityRef: rfqEntityRef(RFQ),
+        action: 'statusChange',
+        changes: [status, { field: 'quotationIds', old: [], new: [String(cheap)] }],
+      },
+    ]);
+    expect(signals()).toEqual([SIGNAL, SIGNAL]);
+  });
+
+  it('a signed copy filed, replaced and withdrawn: an `update` row each, its file’s id old and new', async () => {
+    const [first, second] = [1, 2].map(() => new Types.ObjectId());
+    const holding = (fileId?: Types.ObjectId) =>
+      rfq({
+        status: 'awarded',
+        awardSignedCopy: fileId === undefined ? null : ({ fileId } as FileLinkSub),
+      });
+    await auditRfqSignedCopy(holding(), holding(first));
+    await auditRfqSignedCopy(holding(first), holding(second));
+    await auditRfqSignedCopy(holding(second), holding());
+    expect(recorded().map(({ action, changes }) => ({ action, changes }))).toEqual([
+      { action: 'update', changes: [{ field: 'signedCopy', old: null, new: String(first) }] },
+      {
+        action: 'update',
+        changes: [{ field: 'signedCopy', old: String(first), new: String(second) }],
+      },
+      { action: 'update', changes: [{ field: 'signedCopy', old: String(second), new: null }] },
+    ]);
+    expect(signals()).toEqual([SIGNAL, SIGNAL, SIGNAL]);
   });
 });

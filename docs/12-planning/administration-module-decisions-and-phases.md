@@ -4932,6 +4932,97 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. The policy's row stays in `administration_procurement_policies`, which
     nothing reads after the revert, and an edited policy is found as it was when the slice is back. The signatories stay
     as settings, on the generic settings page. The next start takes the key off the ready-made role.
+- **P3.6 built** (2026-12-22). An RFQ's offers are compared and awarded, as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): the pure comparison and its read; RF4 with Q3
+  and Q4, under the new key `administrationRfq.award`, which the procurement manager's bundle alone gains; the award
+  sheet's data; its signed copy, with three routes and the category `administration-signed-papers`; the authorizer's
+  `.award` clause; the acts `award` and `signedCopy` on the RFQ's record; the event `administration.rfq.awarded`; and
+  three test hooks. Contracts and API; the screens are P3.W2's, and with them the refusals' words (§13.2). The owner's
+  answer to P3Q-7 (§16.12) is what is built: the minimum counts the valid quotations of the whole RFQ. Where the code
+  had to choose, or to leave the re-detail's words:
+  - *The award is judged from the comparison,* not from the documents a second time: what the buyer reads and what the
+    server refuses are one definition of a valid quotation and of the lowest offer. The function is `judgeAward`, and it
+    answers either every refusal or what the award stores (stated in §7.5). *Rejected:* the re-detail's `awardProblem`
+    over the raw documents, a second judge that could part from the first.
+  - *One instant* judges the offers' expiry and stamps `awardedAt`, on whose Cairo day the award is read afterwards. An
+    award sent just before midnight cannot be judged on one day and read back on the next.
+  - *The comparison answers the RFQ's `version`,* read before the offers. An award sent back with it is refused if any
+    quotation has changed since the buyer compared them. It also says of each quotation whether it is valid, so the
+    dialog need not work it out from four flags, nor guess at an awarded RFQ's (both stated in §7.6).
+  - *The minimum is judged last.* Its band follows from the total of the chosen offers, so while a selection names no
+    offer the shortfall is not mentioned. An expired offer is refused as such and asked for no justification. A reason
+    given where none was needed is kept (all stated in §7.5).
+  - *`notSourceable` at the award* asks whether each source may still be bought, not whether as much is still to buy: an
+    award claims nothing, and P4's orders judge the quantity.
+  - *The settlement counts what it changed.* The chosen quotations must all still be `received` inside the transaction,
+    else nothing of the award stands and the answer is 409. No act of the module can bring that about, since each one
+    writes the RFQ first. The cancel's settlement gains the same check.
+  - *The award's figures sit once,* in the comparison's `awardFigures`; the award sheet carries the comparison and does
+    not repeat them (corrected in §6.6). The bands are answered until the RFQ ends, and the figures after an award.
+  - *The award sheet prints whenever bidding has closed,* also of an RFQ cancelled after it: the RFQ's record lists it
+    among `papers` from then on. A draft's or an open RFQ's is refused, `kind` · `notAvailable`.
+  - *The signed copy's link goes through the RFQ's one conditional write,* the one that moves a status, here with a link
+    and no status, so the version, the guard set and the scope are asked in one place. *Rejected:* a second write.
+  - *A signed copy archived or deleted in Files* reads as unavailable, and the next upload is a file of its own, for
+    Files gives such a file no new version. Withdrawing or reading a copy that is not there is 404 (stated in §4.2 and
+    §4.4). *Rejected:* 409, IT's answer, since the caller's version is not what is stale.
+  - *An audit that fails after the signed copy's link has landed* is answered as the error it is, and withdraws nothing.
+    The file is soft-deleted only when the link itself failed.
+  - *The authorizer reads the RFQ once per key,* first under `.edit` and then under `.award`, each with its own scope
+    and statuses. A caller who holds both over different branches is answered in each by the key that reaches it.
+  - *Files outside §13's list:* none. `administration.mappers.ts`, which is in it, imported `fromMinorUnits` twice after
+    the merge of P3.5 into P3.4, and did not compile; the second import is removed here as it is on P3.4's branch.
+  - *Tests.* A new spec for the comparison, and new cases in the contracts' three specs and the feature's unit specs for
+    its rules, acts, guards, files, papers, events and audit. `administration-quotations.spec.ts` gains 38 cases: the
+    path of §12.2, from the approved request to the signed sheet; the comparison in every status, and after the award
+    when the policy, a file, a supplier and the day have changed; each refusal of §4.4 with its real cause, several at
+    once; the bands below, at and above a limit; a tie; the turn of Cairo's day between the read and the award; the
+    largest amounts; a settlement that fails, and one that counts another number; the signed copy's three routes; and
+    who may do each. The races, in both orders where §12 asks: two awards; an award against a withdrawal and against a
+    cancel; and two signed copies. §1.4 item 15's second exposure, an awarded RFQ's quotation file changed by `.award`
+    beside the platform's own file key, is pinned as accepted.
+  - *Teeth.* The specs were run with each of these rules taken out, seventy in all, and seen to fail. Of the
+    comparison: a withdrawn offer left out; an expired one out of the ranking, and no tie at the lowest price; the
+    lowest whether it may be chosen or not; a partial offer; the award's own choice; the day of the award and of the
+    cancel; the valid quotations the award stored, and none after a cancel; a pending scan accepted; the archived file
+    and the retired supplier; the bands answered only until the end. Of the award: every code of §4.4; the limit inside
+    its band; the total of the chosen lines and not of their quotations; the count of valid quotations alone; the
+    offers' day, read at the award; its key on the route and in its load; its version; the session of both its writes;
+    its answer when overtaken; the settlement of the others and its count; the row of each quotation; the event. Of the
+    signed copy: its status and version; the key's reach; a new version after the first; a file of its own after an
+    archived one; the file withdrawn with the link, and after a link that missed; the 404 of none and of an archived
+    one. Of the rest: the acts' statuses and keys; the authorizer's two clauses, each with its status and its reach; the
+    sheet refused while bidding is open; the ids named once; the audit's reasons and signal; the bundle; and, in the
+    contracts, the two guard sets, the bodies' known fields and their bound, and the event's status. One case was
+    missing, an expired offer at the lowest price, and is there now. The guard set inside the RFQ's conditional write is
+    held by the guard spec alone: each act raises the version, so no race can tell the two filters apart.
+  - *The review.* Its eight findings on `f8c96667c` were checked against the code. One changes an answer. An awarder
+    without `.view` was answered 404 on each later upload of the signed copy once the copy on record was not its group's
+    latest, as after an upload whose link missed: Files lists versions to whoever may read the RFQ. That one read is now
+    made with `.view` added to a copy of the caller's context, as the policy's save adds `setting.edit`, and the new
+    version still asks for the write in the caller's own name (§4.2). *Rejected:* a new question to Files beside
+    `statesOf`, in a platform file outside §13. A quotation's replacement keeps the limit P3.4 stated. The award sheet
+    gains `awardedAt`, the instant whose day its offers were judged on (§6.6). Three rules had no test and gained one:
+    the act judged again when Files refuses a signed copy, an audit that fails after its link, and the scope of the
+    link's write. Taking the slice's lines out again, one at a time, found a fourth: an award that chooses nothing is
+    asked for no shortfall reason. The re-detail's lists of specs and of pins, and its row on the refusals' words, left
+    P3.6 out or named it where nothing changed, and are corrected. The eighth said that why an offer did not count is
+    written nowhere after an award. In part it is: §7.6 now says where, and that `valid`, not a file or supplier flag,
+    is what a reprinted sheet reads. The award keeps no reason of its own, which is left to the owner.
+  - *The recheck of those fixes* found one gap, in the re-detail alone. §8.2's table, from which P3.W2 will compose the
+    award sheet, named neither the award's date nor `valid` as the mark of the offers that did not count. It names both
+    now, and the cancel's date on a cancelled sheet, whose offers' expiry is judged on that day. The paper's data
+    already carried all three, so no code changed.
+  - *Pins that moved* (RK-17): §12.3's P3.6 rows. The list of keys no role can hold yet is empty; the module has its new
+    key, its bundle's pin and three event names; the lexicon has `awarded`; the RFQ router goes from fifteen routes to
+    twenty; the seed's steps have the second category; the guard spec counts seven transactions, the award's among them;
+    the scope guards have the award's act and its status move, the signed copy's link, and the comparison among the
+    callers of the quotations' index. In `administration-rfqs.spec.ts` a draft's record has the award's fields, empty,
+    and an RFQ whose bidding has closed lists the award sheet among its papers, cancelled or not.
+    `scripts/check-page-registry.mjs` reports 496 of 526.
+  - *Rollback* (RK-30): revert the change. Awarded RFQs and their quotations stay as the award left them, and P3.4 reads
+    both, without the award's figures. The signed copies stay under their RFQs in Files, whose authorizer then lets
+    nobody change an awarded RFQ's files. The next start takes the key off the ready-made role.
 - **P3.W1 built** (2026-12-22). The requests for quotation have their screens, as the P3 re-detail's §3 row says
   ([administration-module-phase-3.md](administration-module-phase-3.md) §9), from the slice's UI plan: the queue
   «بانتظار الشراء», the register, the record, the draft's editor, the issue, close and cancel dialogs, `SupplierPicker`,
@@ -4944,8 +5035,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The branch, said before a tick.* While the top bar's branch is not the account's own, the reason stands above the
     table, and beside the disabled button once something is ticked, once at a time.
   - *The acts drawn are the ones these screens can run.* `RFQ_RECORD_ACTS` picks and orders them from
-    `availableActions`, so `recordQuotation`, which the API lists since P3.4, draws no button before P3.W2 gives it a
-    page.
+    `availableActions`, so `recordQuotation`, which the API lists since P3.4, and P3.6's `award` and `signedCopy` draw no
+    button before P3.W2 gives them one.
   - *The record reads itself again at the response time.* The close is disabled by a time, and nothing is written when
     it comes, so no signal says so. The record's query waits for it, never under a minute nor over an hour, and stops;
     a time that came while the tab was hidden is read when the reader returns, so a hidden tab asks for nothing.

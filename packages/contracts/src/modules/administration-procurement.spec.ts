@@ -70,12 +70,20 @@ import {
   IssueAdministrationRfqSchema,
   ListAdministrationRfqsQuerySchema,
   PrintAdministrationRfqSchema,
+  ADMINISTRATION_RFQ_AWARD_PROBLEMS,
+  ADMINISTRATION_SIGNED_PAPERS_FILE_CATEGORY,
+  ADMINISTRATION_SIGNED_PAPER_MAX_MB,
+  ADMINISTRATION_SIGNED_PAPER_MIMES,
+  AdministrationRfqSignedCopyVersionSchema,
+  AwardAdministrationRfqSchema,
+  RFQ_AWARDABLE,
   RFQ_CANCELLABLE,
   RFQ_CITES_LINES,
   RFQ_CONTENT_EDITABLE,
   RFQ_HOLDS_PR,
   RFQ_QUOTATION_WITHDRAWABLE,
   RFQ_TAKES_QUOTATIONS,
+  RFQ_TAKES_SIGNED_COPY,
   UpdateAdministrationRfqSchema,
   ADMINISTRATION_QUOTATIONS_FILE_CATEGORY,
   ADMINISTRATION_QUOTATION_ACTIONS,
@@ -1075,7 +1083,7 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
     return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
   };
 
-  it('names its statuses, its acts so far and their reasons, its papers, and each refusal', () => {
+  it('names its statuses, its acts and their reasons, its papers, and each refusal', () => {
     expect([...ADMINISTRATION_RFQ_STATUSES]).toEqual([
       'draft',
       'issued',
@@ -1088,7 +1096,9 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
       'issue',
       'recordQuotation',
       'closeBidding',
+      'award',
       'cancel',
+      'signedCopy',
     ]);
     expect([...ADMINISTRATION_RFQ_ACTION_REASONS]).toEqual(['outOfReach', 'beforeDue']);
     expect([...ADMINISTRATION_RFQ_PAPER_KINDS]).toEqual(['request', 'awardSheet']);
@@ -1115,6 +1125,10 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
     ['RFQ_TAKES_QUOTATIONS', RFQ_TAKES_QUOTATIONS, ['issued']],
     // An offer already in may still be taken back until the award or the cancel settles it.
     ['RFQ_QUOTATION_WITHDRAWABLE', RFQ_QUOTATION_WITHDRAWABLE, ['issued', 'evaluating']],
+    // Nobody chooses while an offer may still come in, and an RFQ is awarded once (P3.6).
+    ['RFQ_AWARDABLE', RFQ_AWARDABLE, ['evaluating']],
+    // The award sheet is filed signed once there is an award to sign (P3.6).
+    ['RFQ_TAKES_SIGNED_COPY', RFQ_TAKES_SIGNED_COPY, ['awarded']],
     // Every RFQ that has not ended has a way out.
     ['RFQ_CANCELLABLE', RFQ_CANCELLABLE, ['draft', 'issued', 'evaluating']],
     // Every RFQ that still says something of the line; a cancelled one says nothing.
@@ -1505,6 +1519,97 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
     for (const body of [{}, { version: '-1' }, { version: '1.5' }, { version: '1', label: 'x' }]) {
       expect(
         ReplaceAdministrationQuotationFileSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('an RFQ’s award (P3.6; phase-3 §5, §7.5)', () => {
+  const choice = (n: number, over: object = {}) => ({
+    lineId: oid(n),
+    quotationId: oid(500),
+    ...over,
+  });
+  const accepts = (body: unknown): boolean => AwardAdministrationRfqSchema.safeParse(body).success;
+
+  it('names each rule an award may break', () => {
+    expect([...ADMINISTRATION_RFQ_AWARD_PROBLEMS]).toEqual([
+      'empty',
+      'unknownLine',
+      'duplicateLine',
+      'notSourceable',
+      'notReceived',
+      'noOffer',
+      'expired',
+      'fileUnavailable',
+      'fileBlocked',
+      'supplierInactive',
+      'required',
+    ]);
+  });
+
+  it('takes the version and a choice per line, each reason trimmed, up to every line an RFQ may have', () => {
+    expect(
+      AwardAdministrationRfqSchema.parse({
+        version: 4,
+        selections: [choice(1), choice(2, { justification: ' مدة توريد أقصر ' })],
+        shortfallReason: ' مورد وحيد ',
+      }),
+    ).toEqual({
+      version: 4,
+      selections: [choice(1), choice(2, { justification: 'مدة توريد أقصر' })],
+      shortfallReason: 'مورد وحيد',
+    });
+    const lines = (count: number) => Array.from({ length: count }, (_, n) => choice(n + 1));
+    expect(accepts({ version: 0, selections: lines(100) })).toBe(true);
+    expect(accepts({ version: 0, selections: lines(101) })).toBe(false);
+  });
+
+  it('leaves the rules to the server, which says them all at once: no choice, a line twice, no reason', () => {
+    expect(accepts({ version: 1, selections: [] })).toBe(true);
+    expect(accepts({ version: 1, selections: [choice(1), choice(1)] })).toBe(true);
+  });
+
+  it('takes no figure and nothing the server gives: an amount sent is refused, not believed', () => {
+    for (const wrong of [
+      { selections: [choice(1)] },
+      { version: 1 },
+      { version: -1, selections: [] },
+      { version: '1', selections: [] },
+      { version: 1, selections: [{ lineId: oid(1) }] },
+      { version: 1, selections: [{ quotationId: oid(1) }] },
+      { version: 1, selections: [choice(1, { lineId: 'line' })] },
+      { version: 1, selections: [choice(1, { justification: ' ' })] },
+      { version: 1, selections: [choice(1, { justification: 'x'.repeat(1001) })] },
+      { version: 1, selections: [choice(1, { unitPrice: 5 })] },
+      { version: 1, selections: [choice(1)], shortfallReason: '' },
+      { version: 1, selections: [choice(1)], shortfallReason: 'x'.repeat(1001) },
+      { version: 1, selections: [choice(1)], awardedTotal: 5 },
+      { version: 1, selections: [choice(1)], status: 'awarded' },
+    ]) {
+      expect(accepts(wrong), JSON.stringify(wrong).slice(0, 120)).toBe(false);
+    }
+  });
+
+  it('files the signed sheet as PDF or images of at most 10 MB, in the module’s signed papers', () => {
+    expect(ADMINISTRATION_SIGNED_PAPERS_FILE_CATEGORY).toBe('administration-signed-papers');
+    expect([...ADMINISTRATION_SIGNED_PAPER_MIMES]).toEqual([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    expect(ADMINISTRATION_SIGNED_PAPER_MAX_MB).toBe(10);
+  });
+
+  it('the signed copy goes up and is withdrawn with the RFQ’s version, a string from either way in', () => {
+    expect(AdministrationRfqSignedCopyVersionSchema.parse({ version: '4' })).toEqual({
+      version: 4,
+    });
+    for (const body of [{}, { version: '-1' }, { version: '1.5' }, { version: '1', label: 'x' }]) {
+      expect(
+        AdministrationRfqSignedCopyVersionSchema.safeParse(body).success,
         JSON.stringify(body),
       ).toBe(false);
     }

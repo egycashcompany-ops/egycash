@@ -1011,8 +1011,8 @@ export const ErrorCodes = {
    * 'responseDueAt' with 'notFuture'. On the close of its bidding, 'responseDueAt' with 'notReached'.
    * On its print, 'kind' with 'notAvailable' (a paper it does not have now) or 'supplierId' with
    * 'notInvited'. On a quotation's recording, its edit and its file's replacement, one of
-   * `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its field as listed there. Later acts add theirs
-   * as they ship.
+   * `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its field as listed there; on an RFQ's award, one
+   * of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same way. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**

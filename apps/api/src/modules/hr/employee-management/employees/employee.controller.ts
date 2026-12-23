@@ -158,19 +158,22 @@ export const getJobTitlePlacements = async (req: Request, res: Response): Promis
 };
 
 /** One person's profile: the only answer that names their manager, worked out company-wide. */
-const toProfile = async (doc: EmployeeDoc, req: Request): Promise<EmployeeDto> => {
+const toProfile = async (
+  doc: EmployeeDoc,
+  visible: ReturnType<typeof visibility>,
+): Promise<EmployeeDto> => {
   const [placement, reporting] = await Promise.all([
     resolvePlacements([doc]),
     reportingLinesService.profileOf(String(doc._id)),
   ]);
-  return toEmployeeDto(doc, visibility(req), placement.for(doc), reporting);
+  return toEmployeeDto(doc, visible, placement.for(doc), reporting);
 };
 
 export const getEmployee = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
   const doc = await employeeService.getById(params.id, scopeSelector(ctx, 'employee.view'));
-  ok(res, await toProfile(doc, req));
+  ok(res, await toProfile(doc, visibility(req)));
 };
 
 /** Post-hire personal-data edits — plain audited updates, not personnel actions (I4). */
@@ -306,7 +309,7 @@ export const listSubordinates = async (req: Request, res: Response): Promise<voi
 export const getMyEmployeeProfile = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const doc = await employeeService.getMine(ctx.userId);
-  ok(res, await toProfile(doc, req));
+  ok(res, await toProfile(doc, visibility(req)));
 };
 
 /**

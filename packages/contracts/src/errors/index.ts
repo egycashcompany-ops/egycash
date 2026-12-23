@@ -23,9 +23,8 @@ export const ErrorCodes = {
   AUTH_PASSWORD_POLICY: 'AUTH_PASSWORD_POLICY',
   AUTH_ACTIVATION_TOKEN_INVALID: 'AUTH_ACTIVATION_TOKEN_INVALID',
   /**
-   * «تفعيل الحساب» refused. ONE code for every reason but the phone: no such employee code, a
-   * national ID that does not match, somebody who has left, and an account that is already
-   * activated all answer this — so none of them can be told apart by trying.
+   * «تفعيل الحساب» refused. ONE code for no such employee code, a national ID that does not match
+   * and somebody who has left, so none of them can be told apart by trying.
    */
   AUTH_SELF_ACTIVATION_REFUSED: 'AUTH_SELF_ACTIVATION_REFUSED',
   /**
@@ -35,9 +34,15 @@ export const ErrorCodes = {
    * It is its own code BECAUSE it says more than the one above, which is the whole point and also
    * the cost: it confirms that this code and national ID belong to a real employee. That is why
    * the attempt budget per employee code is spent before it is shown, and why it stops being
-   * shown once that budget is gone (`AUTH_SELF_ACTIVATION_REFUSED` takes over).
+   * shown once that budget is gone (`RATE_LIMITED` takes over).
    */
   AUTH_SELF_ACTIVATION_PHONE_MISMATCH: 'AUTH_SELF_ACTIVATION_PHONE_MISMATCH',
+  /**
+   * All three matched and the account already has a password: sign in with it. Said only to somebody
+   * who gave all three, and it tells them nothing the sign-in page does not say to anybody holding
+   * the code alone (`AUTH_ACCOUNT_NOT_ACTIVATED` against `AUTH_INVALID_CREDENTIALS`).
+   */
+  AUTH_SELF_ACTIVATION_ALREADY_ACTIVE: 'AUTH_SELF_ACTIVATION_ALREADY_ACTIVE',
   /** ADR-035 — passkey sign-in is switched off (`auth.passkeys.enabled`). */
   AUTH_PASSKEYS_DISABLED: 'AUTH_PASSKEYS_DISABLED',
   /**

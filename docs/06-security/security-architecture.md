@@ -41,6 +41,14 @@ login rate limits · lockout with backoff · session list & revocation UI · **i
 [ADR-035](../03-decisions/ADR-035-passkey-sign-in.md), counts as the second factor). Designed-in
 extension point: OIDC SSO.
 
+**«تفعيل الحساب» creates a login and never replaces one** (`self-activation.service.ts`). An employee
+who has never signed in gives their code, mobile and national ID, and chooses a password. A code
+nobody has, a national ID that does not match and somebody who has left get one answer. Three say
+more: the mobile alone is different; all three matched and the account already has a password (sign
+in with it); and the five failed attempts per employee per 15 minutes are used up (wait). The last
+comes as soon for a code nobody has. A code may be typed in Arabic digits, without its leading zeros
+or by its number alone, and every spelling counts against the same five (`employeeCodeKey`).
+
 **Sign-in failures are named, not merged (owner's decision).** The login endpoint used to answer
 an unknown identifier and a wrong password identically, so that nobody could learn which accounts
 exist by trying addresses at the login page. It no longer does: `AUTH_IDENTIFIER_UNKNOWN` and

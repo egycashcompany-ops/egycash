@@ -600,6 +600,36 @@ export const GoldIcon = (p: IconProps): JSX.Element => (
 );
 
 /**
+ * A clipboard with its tick and a warning sign at its corner — the Compliance and Risks module
+ * (الالتزام والمخاطر): the tick is the compliance, the sign is the risk. One tick and no ruled lines,
+ * and a mark in the sign a little finer than the rest: at rail size more than that closes up.
+ */
+export const ComplianceIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="M15.5 4H19a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" />
+    <path d="M9 4H6a2 2 0 0 0-2 2v4" />
+    <rect x="9" y="1.8" width="6.5" height="4" rx="1" />
+    <path d="m13 11.5 1.5 1.5 2.5-2.7" />
+    <path d="M7.5 12.5 2 22h11z" />
+    <path strokeWidth={1.7} d="M7.5 16.5v1.8M7.5 20v.01" />
+  </Base>
+);
+
+/**
+ * A guard in a peaked cap inside a shield — the Security Administration module (إدارة الأمن). The cap
+ * is solid and the lines inside the shield finer than the set's 2: a whole figure has to stay
+ * readable in half the box, and the solid cap is what says guard and not merely a person.
+ */
+export const GuardIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path strokeWidth={1.9} d="M12 1.5 3 4.7v6.5c0 5.5 3.9 9 9 11.3 5.1-2.3 9-5.8 9-11.3V4.7z" />
+    <path strokeWidth={1} fill="currentColor" d="M7.2 8.6 12 6l4.8 2.6-1.6 2H8.8z" />
+    <path strokeWidth={1.5} d="M9.3 10.8h5.4v.7a2.7 2.7 0 0 1-5.4 0z" />
+    <path strokeWidth={1.7} d="M6.3 18.2A3 3 0 0 1 9.2 16h5.6a3 3 0 0 1 2.9 2.2" />
+  </Base>
+);
+
+/**
  * A packed carton, its flaps closed and its seam down the middle — an item the stores keep. The
  * Administrative Affairs module tile (OD-62.1 A) and its Items row.
  */

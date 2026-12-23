@@ -6,6 +6,7 @@ import { Types, type QueryFilter } from 'mongoose';
 import {
   EMPLOYED_STATUSES,
   addDaysYmd,
+  typedEmployeeCode,
   ymdToUtcDate,
   type EmployeeStatus,
   type Paginated,
@@ -283,6 +284,32 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
 
   async findByCodeSystem(code: string): Promise<EmployeeDoc | null> {
     return this.model.findOne({ code, isDeleted: false }).lean<EmployeeDoc>().exec();
+  }
+
+  /**
+   * Whom a code TYPED by a person may mean: on the sign-in page and at «تفعيل الحساب», which must
+   * read it alike, or a spelling that activates an account could not sign in to it.
+   *
+   * Whoever holds it as it was typed, letter case aside. Else whoever holds the code it is a
+   * spelling of (`typedEmployeeCode`). One person as a rule; several when only the number was typed
+   * and an old record kept it, and the caller settles which.
+   */
+  async findByTypedCodeSystem(typed: string): Promise<EmployeeDoc[]> {
+    const text = typed.trim();
+    // No code holds one, and a pattern cannot be sent with one.
+    if (text === '' || /\p{Cc}/u.test(text)) return [];
+    const { code, number } = typedEmployeeCode(text);
+    const meant = code === undefined ? `\\d{3}${number}` : escapeRegExp(code);
+    const named = await this.model
+      .find({
+        code: new RegExp(`^(?:${escapeRegExp(text)}|${meant})$`, 'i'),
+        isDeleted: false,
+      })
+      .limit(20)
+      .lean<EmployeeDoc[]>()
+      .exec();
+    const asTyped = named.filter((one) => one.code.toLowerCase() === text.toLowerCase());
+    return asTyped.length > 0 ? asTyped : named;
   }
 
   /**

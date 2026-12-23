@@ -267,6 +267,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
   gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
@@ -870,6 +881,24 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
+  «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
+  through. One in three of those who got in had been refused first, mostly over how the code was
+  written, and one visit in five gave up.
+  - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
+    machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
+    alone. The sign-in page reads it the same way.
+  - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
+  - Each cause has its own sentence. An account that is already activated is told to sign in, too
+    many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
+    read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
+  - The log says why each attempt was refused, without what was typed or whose it was.
 
 - **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
   الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone

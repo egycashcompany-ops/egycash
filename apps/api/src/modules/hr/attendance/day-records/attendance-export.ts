@@ -36,7 +36,9 @@ import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, resolvePlacements } from '../../employee-management/employees';
+import { AttendanceDayModel } from './day-record.model';
 import { dayRecordService } from './day-record.service';
+import { workingTimesEnabled } from './expectations';
 import {
   csvRow,
   reportCells,
@@ -177,6 +179,19 @@ const employeeRowsFor = async (
   }));
 };
 
+/**
+ * Does the file carry the columns that measure a day against its hours? While working times are off
+ * only a day payroll has closed still has such a figure, and an empty «التأخير» column would read as
+ * «nobody was late». Asked once, before the header row.
+ */
+const measuresHours = async (from: Date, to: Date): Promise<boolean> =>
+  (await workingTimesEnabled()) ||
+  (await AttendanceDayModel.exists({
+    workDate: { $gte: from, $lte: to },
+    frozenAt: { $ne: null },
+    isDeleted: false,
+  })) !== null;
+
 export const streamAttendanceExport = async (
   res: Response,
   ctx: AuthContext,
@@ -210,18 +225,19 @@ export const streamAttendanceExport = async (
   }
 
   const write = drainingWriter(res);
+  const measured = await measuresHours(from, to);
   let rowCount = 0;
   let completed = false;
   let failure: unknown;
 
   try {
-    if (await write(UTF8_BOM + csvRow(reportHeaders(locale)))) {
+    if (await write(UTF8_BOM + csvRow(reportHeaders(locale, measured)))) {
       if (query.employeeId !== undefined) {
         // ONE EMPLOYEE, the whole period in one resolution: it is one person's days, so there is
         // no per-date loop to keep memory down and the period cap is the only bound needed.
         const rows = await employeeRowsFor(query.employeeId, query, scope);
         for (const row of rows) {
-          if (!(await write(csvRow(reportCells(row, locale))))) break;
+          if (!(await write(csvRow(reportCells(row, locale, measured))))) break;
           rowCount += 1;
         }
         completed = rowCount === rows.length;
@@ -232,7 +248,7 @@ export const streamAttendanceExport = async (
         for (const date of datesBetween(from, to)) {
           const rows = await sheetRowsFor(date, query, scope, query.sortBy);
           for (const row of rows) {
-            if (!(await write(csvRow(reportCells(row, locale))))) {
+            if (!(await write(csvRow(reportCells(row, locale, measured))))) {
               completed = false;
               break;
             }

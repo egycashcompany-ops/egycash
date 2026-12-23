@@ -230,6 +230,12 @@ describe('«تحديد موقف الموظفين» — the officer’s worklist'
     expect(arabic).toContain('فرع المهندسين');
   });
 
+  it('names no expected hours while nobody on the list has any', () => {
+    const markup = renderPage({ rows: [day({ expectedStartAt: null, expectedEndAt: null })] });
+    expect(markup).toContain('EMP-0042');
+    expect(markup).not.toContain(html(en('attendance.daily.expected')));
+  });
+
   it('says only on a day outside the direct window that its outcome waits for HR', () => {
     expect(count(renderPage(), en('attendance.statusDecisions.oldDay'))).toBe(1);
     expect(renderPage({ rows: [day()] })).not.toContain(en('attendance.statusDecisions.oldDay'));

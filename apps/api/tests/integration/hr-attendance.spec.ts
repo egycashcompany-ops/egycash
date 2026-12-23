@@ -242,6 +242,14 @@ beforeAll(async () => {
     scope: 'organization',
     value: true,
   });
+  // WORKING TIMES ON, FOR THE SAME REASON: they ship switched off (the owner, 23 December), and
+  // this file measures days against shifts and patterns. The shipped state — a day is a check-in
+  // and a check-out — has its own suite, `hr-attendance-scans-only.spec.ts`.
+  await settingsService.set(ctx, {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: true,
+  });
   adminToken = await login('admin@ecms.local');
   await mkUser('outsider@ecms.local');
   outsiderToken = await login('outsider@ecms.local');

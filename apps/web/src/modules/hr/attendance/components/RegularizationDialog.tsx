@@ -37,9 +37,14 @@ import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Textarea } from '../../../../shared/ui/form';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { REGULARIZATION_QUEUE_KIND } from '../../offline';
-import { myRegularizationsQuery, useCreateRegularization } from '../api/attendance-queries';
+import {
+  myRegularizationsQuery,
+  useCreateRegularization,
+  useWorkingTimesInForce,
+} from '../api/attendance-queries';
 import {
   fileRegularization,
+  filedForm,
   formFromQueued,
   formInvalid,
   formOf,
@@ -65,7 +70,7 @@ export interface RegularizationResend {
 const failureText = (error: unknown, locale: Locale): string =>
   error instanceof ApiError && error.message !== '' ? error.message : errorMessage(error, locale);
 
-/** `workDate` is `YYYY-MM-DD`; the two instants default to that day's ordinary span. */
+/** `workDate` is `YYYY-MM-DD`; the two instants default as `formOf` says. */
 export const RegularizationDialog = ({
   workDate,
   employeeId,
@@ -85,12 +90,13 @@ export const RegularizationDialog = ({
   const status = useAppSelector((state) => state.auth.status);
   const online = useConnectivity() === 'online';
   const direct = employeeId !== undefined;
+  const workingTimes = useWorkingTimesInForce();
   const create = useCreateRegularization();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<RegularizationForm>(
     () =>
       (!direct && resend !== undefined ? formFromQueued(resend.body, newClientRequestId) : null) ??
-      formOf(workDate, newClientRequestId),
+      formOf(workDate, newClientRequestId, workingTimes),
   );
   const [queueing, setQueueing] = useState(false);
   // The form as it stands, for the save a lock awaits.
@@ -125,14 +131,28 @@ export const RegularizationDialog = ({
     });
   }, [direct]);
 
+  // The home page's punch card opens this before anything asked whether working times are in force:
+  // when the answer is yes, the day's ordinary span is filled in, unless something was typed.
+  useEffect(() => {
+    if (!workingTimes) return;
+    setForm((before) =>
+      before.inAt === '' && before.outAt === ''
+        ? { ...before, inAt: `${before.workDate}T09:00`, outAt: `${before.workDate}T17:00` }
+        : before,
+    );
+  }, [workingTimes]);
+
+  const toFile = filedForm(form, workingTimes);
   const queued = useQueuedItems(REGULARIZATION_QUEUE_KIND);
   const cached = queryClient.getQueryData<Paginated<AttendanceRegularizationDto>>(
     myRegularizationsQuery(MY_FIRST_PAGE).queryKey,
   );
+  // No day is chosen yet while the boxes are empty, so there is nothing to warn of.
   const sameDay =
     !direct &&
+    (workingTimes || form.inAt !== '') &&
     pendingSameDay(
-      form.workDate,
+      toFile.workDate,
       cached?.items ?? [],
       queued
         .filter((item) => item.id !== resendId)
@@ -165,7 +185,7 @@ export const RegularizationDialog = ({
     setQueueing(true);
     if (!direct) sent.current = form;
     void fileRegularization(
-      { form, employeeId, online, status, userId },
+      { form: toFile, employeeId, online, status, userId },
       { queue: addQueuedItem, send: (body) => create.mutateAsync(body) },
     ).then(
       async (outcome) => {

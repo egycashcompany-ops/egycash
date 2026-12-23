@@ -39,6 +39,7 @@ export const SheetHero = ({
   arrivals,
   dayStart,
   grace,
+  workingTimes,
 }: {
   summary: SheetSummary;
   tabs: HeroTab[];
@@ -47,6 +48,8 @@ export const SheetHero = ({
   arrivals: ArrivalSlot[];
   dayStart: number | null;
   grace: number;
+  /** Off, nobody is on time or late: that fact is left out rather than drawn as «—». */
+  workingTimes: boolean;
   now: number | null;
 }): JSX.Element => {
   const { t } = useViewLabels();
@@ -122,11 +125,13 @@ export const SheetHero = ({
               value={busiest === null || arrived === 0 ? '—' : timeSpan(busiest.slot, busiest.slot + 15)}
               note={busiest === null || arrived === 0 ? undefined : t('people', { n: busiest.count })}
             />
-            <Fact
-              label={t('onTimeShare')}
-              value={onTime === null || arrived === 0 ? '—' : percentText((onTime / arrived) * 100)}
-              note={onTime === null || arrived === 0 ? undefined : `${num(onTime)} ${t('of')} ${num(arrived)}`}
-            />
+            {workingTimes && (
+              <Fact
+                label={t('onTimeShare')}
+                value={onTime === null || arrived === 0 ? '—' : percentText((onTime / arrived) * 100)}
+                note={onTime === null || arrived === 0 ? undefined : `${num(onTime)} ${t('of')} ${num(arrived)}`}
+              />
+            )}
           </dl>
 
           {s.unlinked !== null && s.unlinked.identities > 0 && (

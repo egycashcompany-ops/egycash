@@ -129,6 +129,29 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Attendance is a check-in and a check-out, with no working times in force** (the owner, 2026-12-23:
+  «مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط»;
+  [attendance-module-design.md §19](docs/12-planning/attendance-module-design.md)).
+  - One new setting, «احتساب الحضور وفق مواعيد العمل» (`hr.attendance.workingTimesEnabled`), **off by
+    default**. Off, shifts, the departments' hours and the default 09:00–17:00 measure nobody: no
+    lateness, early leave, shortfall or new overtime. They stay stored, and apply again when it is
+    switched on.
+  - «مواعيد العمل · 09:00–17:00» left the home page's punch card. The attendance screens show no late
+    or overtime counters, columns or marks, except on a day that still carries one, and the correction
+    and decision dialogs no longer propose nine to five. «الورديات», «إسناد الورديات» and «ساعات العمل»
+    say that they are not in force.
+  - A working day with no scan reads «لم يحضر بعد», and «لا يوجد تسجيل» from midnight, never «لا يوجد
+    جدول». It reaches the status officers' list from midnight, not at the end of the shift.
+  - A check-out after midnight closes the evening's check-in, on the phone and at a reader that sends
+    the direction, with no shift assigned.
+  - **Payroll:** late, early-leave and new overtime minutes are 0 for every day not frozen yet, the
+    days already worked this month included. Overtime already approved is kept (it can be lowered, not
+    raised), and a frozen month does not move. Switched back on, the hours apply to every day not
+    frozen yet, the days worked while it was off included.
+  - The exported file leaves out its required, late, shortfall, early-leave and calculated-overtime
+    columns, unless payroll has closed a day in its range. A correction is filed for the day of the
+    check-in typed in it.
+
 - **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
   runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
   - **It closes the last three advisories in production**, all moderate and all through `bullmq`:

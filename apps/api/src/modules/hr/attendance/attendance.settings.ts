@@ -52,6 +52,19 @@ export const registerHrAttendanceSettings = (): void => {
     allowedScopes: ['organization'],
   });
 
+  // THE SWITCH OVER EVERY WORKING TIME, and it ships OFF by the owner's ruling of 23 December: for
+  // now a day is a check-in and a check-out, and nothing is measured against a shift, a
+  // department's hours or the default pattern below. Organization only — «not active» is a rule for
+  // the company, and a branch left behind would go on marking its people late.
+  declareSetting({
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    description:
+      'Measure attendance against working times (shifts, department hours, the default pattern) — off records the check-in and the check-out only',
+    schema: z.boolean(),
+    defaultValue: false,
+    allowedScopes: ['organization'],
+  });
+
   // The default working pattern. Six scalars rather than one object so HR can edit them in the
   // settings screen that already exists — see the contract's own note on why. Every one of them
   // takes a per-branch override; the organization value is the company default.

@@ -2,7 +2,7 @@
 // (Coding Standards §3). Unexpected errors leak no internals.
 import { type NextFunction, type Request, type Response } from 'express';
 import { ErrorCodes, type ApiFailure } from '@ecms/contracts';
-import { AppError, RateLimitedError } from '../../shared/errors';
+import { AppError, RateLimitedError, ValidationError } from '../../shared/errors';
 import { isProduction } from '../config/env';
 import { isQueryTimeLimitError } from '../database/mongo';
 import { logger } from '../logging/logger';
@@ -26,6 +26,13 @@ const isTooLarge = (error: unknown): boolean =>
   error !== null &&
   (error as { type?: unknown }).type === 'entity.too.large';
 
+/**
+ * Which fields a validation refused and by which rule — names only, never a value: without them a
+ * client that sends what the schema refuses (a browser's own quirk) shows in the log as a bare 400.
+ */
+const refusedFields = (error: ValidationError): string[] =>
+  (error.details ?? []).slice(0, 5).map((d) => `${d.field ?? ''}:${d.code}`.slice(0, 120));
+
 export const errorHandler = (
   error: unknown,
   req: Request,
@@ -36,7 +43,15 @@ export const errorHandler = (
 
   if (error instanceof AppError) {
     if (error.expected) {
-      logger.info({ code: error.code, status: error.httpStatus, path: req.path }, error.message);
+      logger.info(
+        {
+          code: error.code,
+          status: error.httpStatus,
+          path: req.path,
+          ...(error instanceof ValidationError ? { fields: refusedFields(error) } : {}),
+        },
+        error.message,
+      );
     } else {
       logger.error({ err: error, path: req.path }, error.message);
       captureError(error, { requestId, path: req.path });

@@ -5,7 +5,11 @@ import { useMemo, useState } from 'react';
 import type { Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
-import { useAttendanceEmployeePeriod, useAttendanceEmployeeSummary } from '../api/attendance-queries';
+import {
+  useAttendanceEmployeePeriod,
+  useAttendanceEmployeeSummary,
+  useWorkingTimesInForce,
+} from '../api/attendance-queries';
 import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
 import { EmployeeQuickView, type SheetRow } from '../views';
 import { addDays, rangeLabel } from './period';
@@ -39,6 +43,7 @@ export const EmployeeQuickPanel = ({
   const days = useAttendanceEmployeePeriod(params, row !== undefined);
   const summary = useAttendanceEmployeeSummary(params, row !== undefined);
   const photo = useEmployeePhotoUrl(row?.id ?? '', row?.photoFileId ?? null);
+  const workingTimes = useWorkingTimesInForce();
   if (row === undefined) return null;
 
   const today = cairoToday();
@@ -88,6 +93,7 @@ export const EmployeeQuickPanel = ({
       today={today}
       locale={locale === 'en' ? 'en' : 'ar'}
       loading={days.isLoading || summary.isLoading}
+      workingTimes={workingTimes}
       onOpenProfile={() => onOpenProfile(row.id)}
       onClose={onClose}
     />

@@ -101,6 +101,15 @@ describe('what each failure says', () => {
     ).toBe('platform.auth.passkey.alreadyAdded');
   });
 
+  it('speaks of adding the device, not of signing in, when that is what was cancelled', () => {
+    expect(passkeyFailure(deviceError('NotAllowedError'), true, 'add')?.key).toBe(
+      'platform.auth.passkey.addCancelled',
+    );
+    expect(passkeyFailure(deviceError('SecurityError'), true, 'add')?.key).toBe(
+      'platform.auth.passkey.deviceFailed',
+    );
+  });
+
   it('says the challenge expired rather than that the passkey was refused', () => {
     expect(passkeyFailure(new ApiError('AUTH_PASSKEY_EXPIRED', 'x', 401), true)?.key).toBe(
       'platform.auth.passkey.expired',

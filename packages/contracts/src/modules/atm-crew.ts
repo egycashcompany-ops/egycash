@@ -294,6 +294,12 @@ export const AtmCrewBoardQuerySchema = z
   .strict();
 export type AtmCrewBoardQuery = z.infer<typeof AtmCrewBoardQuerySchema>;
 
+/** `GET /atm/crew-board/standing` — the day is named: it is the one on the screen. */
+export const AtmCrewStandingQuerySchema = z
+  .object({ date: CrewDate, branchId: objectId() })
+  .strict();
+export type AtmCrewStandingQuery = z.infer<typeof AtmCrewStandingQuerySchema>;
+
 /** `GET /atm/crew-roles` — `branchId` required, as on the board. */
 export const AtmCrewRolesQuerySchema = z.object({ branchId: objectId() }).strict();
 export type AtmCrewRolesQuery = z.infer<typeof AtmCrewRolesQuerySchema>;
@@ -481,6 +487,21 @@ export interface AtmCrewLeftOffDto {
 export interface AtmCrewProjectionDto {
   rows: AtmCrewProjectedRowDto[];
   leftOff: AtmCrewLeftOffDto[];
+}
+
+/**
+ * `GET /atm/crew-board/standing` — «تحميل الطاقم الثابت» (2026-12-23): the branch's standing crew as
+ * that day allows it, whether the day was saved or not. A read: the desk lays it over its draft, and
+ * nothing is written until «حفظ».
+ */
+export interface AtmCrewStandingDto {
+  date: string;
+  /** Null: no standing row holds a van of the branch. */
+  projection: AtmCrewProjectionDto | null;
+  /** The vans `projection.rows` hold, as the board answers them (no saved row on them). */
+  vans: AtmCrewVanDto[];
+  /** Everybody the standing rows seat, with that day's availability. */
+  people: AtmCrewPersonDto[];
 }
 
 /** One person of «القادة والأخصائيون». */

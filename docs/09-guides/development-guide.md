@@ -9,6 +9,8 @@ How to work on ECMS day to day. Prerequisite reading:
 
 - Node.js (version pinned in `.nvmrc`), npm ≥ 10
 - Docker + Docker Compose (local MongoDB **replica set** + Redis)
+- For the integration tests: `redis-server` on PATH, or `QUEUE_TEST_REDIS_URL`
+  ([CONTRIBUTING §3](../../CONTRIBUTING.md))
 - Git configured with your work identity
 
 ## 2. First-time setup

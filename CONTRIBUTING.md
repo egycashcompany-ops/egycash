@@ -35,7 +35,7 @@ Run the same gates CI runs:
 npm run lint          # ESLint incl. layer-boundary rules
 npm run typecheck     # tsc strict across workspaces
 npm run test:unit
-npm run test:integration   # needs Docker Mongo or downloads an in-memory binary
+npm run test:integration   # needs Docker Mongo or downloads an in-memory binary, and a Redis
 npm run build
 npm run check:permission-matrix   # regenerate with npm run gen:permission-matrix
 npm run check:flag-expiry
@@ -46,6 +46,15 @@ restricted, point them at the compose stack instead:
 
 ```bash
 MONGO_TEST_URI="mongodb://localhost:27017?replicaSet=rs0&directConnection=true" npm run test:integration
+```
+
+One of them, `queue-schedules.spec.ts`, needs a real Redis and fails without one. It starts the
+`redis-server` on your PATH (`apt-get install redis-server`, `brew install redis`) and stops it
+after. Without that program, give it an **empty** database of the compose stack's Redis; it empties
+the one it is given, so it refuses one that holds anything, and it never reads `REDIS_URL`:
+
+```bash
+QUEUE_TEST_REDIS_URL="redis://localhost:6379/15" npm run test:integration
 ```
 
 ## 4. Pull requests

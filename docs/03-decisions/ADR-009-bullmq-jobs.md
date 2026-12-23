@@ -1,6 +1,7 @@
 # ADR-009: BullMQ worker process for all long-running work
 
-**Status:** Accepted · **Date:** 2026-07-08
+**Status:** Accepted, amended · **Date:** 2026-07-08 · **Amended:** 2026-12-23 (schedules are job
+schedulers)
 
 ## Context
 
@@ -35,3 +36,34 @@ on them destroys latency; running them in-process risks memory/CPU starvation.
 - ⚠️ Two processes to run locally — hidden behind a single `npm run dev` orchestration.
 - ⚠️ Results are asynchronous; UI patterns (progress, notify-on-done) are standardized in the
   platform frontend components once.
+
+## Amendment — 2026-12-23: schedules are BullMQ job schedulers
+
+**Status:** Accepted · **Amends:** "repeatable jobs for schedules" in the Decision above, which
+stands as written. What runs, when, and in which process does not change.
+
+BullMQ 6 removes the repeat API (`add` with `repeat`, `removeRepeatable`, `getRepeatableJobs`). Its
+[migration guide](https://docs.bullmq.io/guide/migrations/migrate-from-v5-to-v6) asks for every
+repeat to move to a **job scheduler** (`upsertJobScheduler`) on version 5, live on every producer
+and worker, before the package is raised. This is that first step; the package went to 6 in the
+release after it. The deploys are in [Railway deployment §4e](../09-guides/railway-deployment.md).
+
+- **A schedule's id is the key the repeat API gave it**, an md5 of the task's name and cron
+  (`apps/api/src/infrastructure/queue/jobs.ts`), not a readable name. The two APIs keep their
+  entries in the same place in Redis, so under the same id a release from before the change, rolled
+  back to or still running during a deploy, arms the same entry and the same next job. Under any
+  other id every task would run twice until the return.
+- **The worker's boot makes the armed schedules exactly the active tasks** (`syncRepeatables`,
+  called by the platform scheduler). Before, it only added, so the old entry of a cron changed in
+  code and the entry of a deleted task went on firing. The boot then reads the registry again, and
+  goes over the schedules once more if a task was paused or resumed meanwhile.
+- **Neither a boot nor a resume drops a run that is due** for a task still on its schedule. Arming a
+  schedule again takes its pending job out, even one already waiting to run, so a schedule whose
+  next job is pending is left as it is. One the repeat API armed is converted in place, unless its
+  run is due; then the next boot converts it.
+- **A pause now stops the task.** The old call named the schedule wrongly, so it removed nothing: a
+  paused task was marked paused and kept firing. A run already due when the pause comes finishes,
+  and queues no other.
+- ⚠️ What a queue keeps in Redis is checked in a real one
+  (`apps/api/tests/integration/queue-schedules.spec.ts`), the only spec that needs it:
+  [CONTRIBUTING §3](../../CONTRIBUTING.md).

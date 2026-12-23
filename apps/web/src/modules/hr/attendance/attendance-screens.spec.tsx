@@ -36,7 +36,9 @@ import { uiSlice } from '../../../store/uiSlice';
 import { formatDate } from '../../../shared/lib/format';
 import { digitsSlice } from '../../../store/digitsSlice';
 import { listKey } from '../../../shared/lib/query-keys';
+import { SETTINGS_KEY } from '../../../platform/settings/settings-api';
 import { DayDecisionDialog } from './components/DayDecisionDialog';
+import { WorkingTimesNotice } from './components/WorkingTimesNotice';
 import { DailySheetPage } from './pages/DailySheetPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
@@ -281,8 +283,28 @@ const seedSheet =
     qc.setQueryData(listKey('hr', 'attendanceSheet', dailyFilters), paged(rows));
   };
 
+/** Working times switched on: off is how the product ships, and what an unseeded screen reads. */
+const inForce = (qc: QueryClient): void => {
+  qc.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled: true });
+};
+
 const sheet = (options: Parameters<typeof render>[1] = {}): string =>
   render(<DailySheetPage />, { seed: seedSheet([sheetRow()]), ...options });
+
+describe('the notice on the pages that set hours', () => {
+  const notice = (enabled?: boolean): string =>
+    render(<WorkingTimesNotice />, {
+      seed: (qc) => {
+        if (enabled !== undefined) qc.setQueryData([...SETTINGS_KEY, 'workingTimes'], { enabled });
+      },
+    });
+
+  it('says working times are off once the server has said so, and not before', () => {
+    expect(notice(false)).toContain('Working times are switched off for now');
+    expect(notice()).toBe('');
+    expect(notice(true)).toBe('');
+  });
+});
 
 describe('the daily sheet names both ends of a short day', () => {
   /**
@@ -323,6 +345,103 @@ describe('the daily sheet names both ends of a short day', () => {
     });
     expect(html).not.toContain('text-[color:var(--att-early)]');
     expect(html).toContain('text-[color:var(--att-warn)]');
+  });
+});
+
+describe('the daily sheet while working times are off', () => {
+  /** A day that is its two scans, as the server derives it with the switch off. */
+  const scans = day({
+    status: 'present',
+    lateMinutes: 0,
+    shortfallMinutes: 0,
+    overtimeMinutes: 0,
+    approvedOvertimeMinutes: 0,
+    requiredMinutes: 0,
+  });
+  const scanRow = sheetRow({
+    status: 'present',
+    day: scans,
+    figures: figuresOf(scans),
+    expectedStartAt: null,
+    expectedEndAt: null,
+  });
+  const scope = { date: TODAY };
+  const counted =
+    (byStatus: Record<string, number>) =>
+    (qc: QueryClient): void => {
+      qc.setQueryData(listKey('hr', 'attendanceSheetSummary', scope), {
+        date: TODAY,
+        total: 1,
+        byStatus,
+        arrivals: [],
+        dayStart: null,
+        graceMinutes: 0,
+        lastPunchAt: null,
+        unlinkedScans: { identities: 0, rows: 0, ids: [] },
+      });
+    };
+  const text = (html: string): string => html.replace(/<[^>]+>/g, '|');
+
+  it('speaks of the check-in and the check-out, and of no hours to keep', () => {
+    const html = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([scanRow])(qc);
+        counted({ present: 1 })(qc);
+      },
+    });
+    expect(text(html)).toContain('9:20 AM');
+    for (const word of ['Late', 'Overtime', 'Arrived on time', 'No schedule', 'Shortfall'])
+      expect(text(html), word).not.toContain(word);
+    // And with them in force, the same screen names them again.
+    const measured = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([scanRow])(qc);
+        counted({ present: 1 })(qc);
+        inForce(qc);
+      },
+    });
+    for (const word of ['Late', 'Overtime', 'Arrived on time'])
+      expect(text(measured), word).toContain(word);
+  });
+
+  it('still names the lateness of a day that carries it', () => {
+    const html = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([sheetRow()])(qc);
+        counted({ late: 1 })(qc);
+      },
+    });
+    expect(text(html)).toContain('Late');
+    expect(text(html)).toContain('Overtime');
+  });
+
+  it('still shows overtime approved before the switch, on a day nothing is derived for', () => {
+    const kept = { ...scans, approvedOvertimeMinutes: 45 };
+    const html = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([{ ...scanRow, day: kept, figures: figuresOf(kept) }])(qc);
+        counted({ present: 1 })(qc);
+      },
+    });
+    expect(text(html)).toContain('Overtime');
+    expect(text(html)).toContain('0:45');
+  });
+
+  it('does not open on an empty board for a «late» filter remembered from before', () => {
+    const html = sheet({
+      permissions: ['attendance.view'],
+      path: '/attendance/daily?status=late,lateAndEarly,earlyLeave&sort=late&dir=desc',
+      // Seeded under the default board's key: the remembered filter and order are not asked for.
+      seed: (qc) => {
+        seedSheet([scanRow])(qc);
+        counted({ present: 1 })(qc);
+      },
+    });
+    expect(html).toContain('EMP-0007');
   });
 });
 
@@ -628,6 +747,7 @@ describe('the day decision dialog', () => {
     locale: Locale = 'en',
     chosen: { type?: string; substituteFor?: string; reason?: string } = {},
     row: Partial<AttendanceSheetRowDto> = {},
+    workingTimes = true,
   ): string => {
     // The dialog's own state, in the order it declares it: the type, then the replaced date, then
     // the reason (both of those start empty, so the first empty seed is the date).
@@ -644,6 +764,7 @@ describe('the day decision dialog', () => {
     ];
     const html = render(<DayDecisionDialog row={sheetRow(row)} onClose={() => undefined} />, {
       locale,
+      ...(workingTimes ? { seed: inForce } : {}),
     });
     seeds.list = [];
     return html;
@@ -662,6 +783,13 @@ describe('the day decision dialog', () => {
     expect(ar).toContain('<option value="markRest">تسجيل راحة</option>');
     expect(ar).toContain('<option value="markSubstitute">تسجيل يوم بدل</option>');
     expect(ar).toContain('<option value="markMission">تسجيل مأمورية</option>');
+  });
+
+  it('proposes nine to five only while working times are in force', () => {
+    expect(dialog('en', { type: 'editTimes' })).toContain('value="09:00"');
+    const off = dialog('en', { type: 'editTimes' }, {}, false);
+    expect(off).toContain('type="time"');
+    expect(off).not.toMatch(/value="(09:00|17:00)"/);
   });
 
   it('asks a «بدل» for the day it replaces, and for no times', () => {
@@ -818,6 +946,7 @@ describe('the employee period', () => {
       locale?: Locale;
       figures?: AttendanceEmployeeSummaryDto;
       permissions?: string[];
+      workingTimes?: boolean;
     } = {},
   ): string =>
     render(<EmployeeMonthPage />, {
@@ -825,6 +954,7 @@ describe('the employee period', () => {
       permissions: options.permissions ?? ['attendance.view'],
       path: `/attendance/employees/e-1?from=${PERIOD.from}&to=${PERIOD.to}`,
       seed: (qc) => {
+        if (options.workingTimes ?? true) inForce(qc);
         // The resolved period, keyed as the page asks for it: no page or pageSize, because the
         // answer is one entry per calendar DATE rather than a page of stored rows.
         qc.setQueryData(
@@ -991,6 +1121,34 @@ describe('the employee period', () => {
     const html = month([resolved()], { figures: summary({ dayStart: null, graceMinutes: 0 }) });
     expect(html).toContain('No working hours are set for this employee');
     expect(html).not.toContain('Late after');
+  });
+
+  it('is a check-in and a check-out while working times are off', () => {
+    const figures = summary({
+      dayStart: null,
+      graceMinutes: 0,
+      lateDays: 0,
+      lateMinutesTotal: 0,
+      shortfallMinutesTotal: 0,
+    });
+    const html = month([resolved()], { figures, workingTimes: false });
+    const text = html.replace(/<[^>]+>/g, '|');
+    expect(text).toContain('9:20 AM');
+    // The hours worked keep their place on the calendar with no expected hours to fill a bar against,
+    // written as a duration: «7:30» under two clock times would read as a third.
+    expect(text).toContain('7h 30m');
+    for (const word of ['On time', 'Late', 'late', 'Left early', 'Expected', 'working hours'])
+      expect(text, word).not.toContain(word);
+    // A month closed before the switch still says how late it was.
+    expect(month([resolved()], { figures: summary(), workingTimes: false })).toContain('On time');
+  });
+
+  it('keeps the legend of a day closed as an early leave, though nobody was late that month', () => {
+    const early = month([resolved({ status: 'earlyLeave' })], {
+      figures: summary({ lateDays: 0, lateMinutesTotal: 0 }),
+      workingTimes: false,
+    });
+    expect(early.replace(/<[^>]+>/g, '|')).toMatch(/\|Late\|+1\|/);
   });
 
   it('shows no money, anywhere', () => {

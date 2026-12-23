@@ -10,7 +10,10 @@ export * from './decisions';
 export * from './overtime';
 export * from './backfill';
 export * from './quarantine';
-export { buildAttendanceWorkingHoursRouter } from './working-hours/working-hours.routes';
+export {
+  buildAttendanceWorkingHoursRouter,
+  buildAttendanceWorkingTimesRouter,
+} from './working-hours/working-hours.routes';
 export * from './mobile';
 export { registerHrAttendanceSettings } from './attendance.settings';
 export { migrateAttendance } from './attendance.migration';

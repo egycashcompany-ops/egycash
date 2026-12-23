@@ -7,6 +7,8 @@
 //     and where the page opens. The page asks it first, and nothing else until it answers (§10.1);
 //   · `getAtmCrewBoard` — ONE branch's day: `branchId` is required (400 without it), the day is
 //     tomorrow on the Cairo calendar when none is named;
+//   · `getAtmCrewStandingFor` — the branch's standing crew as ONE day allows it, saved or not: what
+//     «تحميل الطاقم الثابت» lays over the draft (§24.2);
 //   · `saveAtmCrewPlan` — the whole day of the branch, with the `version` and the `filedAs` the board
 //     answered; a stale draft is 409 `ATM_CREW_PLAN_STALE`, and nothing is written.
 //
@@ -33,6 +35,7 @@ import {
   type AtmCrewPlanResultDto,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
+  type AtmCrewStandingDto,
   type AtmCrewTypeDto,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
@@ -59,6 +62,13 @@ export const getAtmCrewContext = (): Promise<AtmCrewContextDto> =>
 /** One branch's day — `date` null asks for the server's tomorrow (Cairo). */
 export const getAtmCrewBoard = (date: string | null, branchId: string): Promise<AtmCrewBoardDto> =>
   get<AtmCrewBoardDto>(`${BASE}${buildQuery({ date: date ?? undefined, branchId })}`);
+
+/** The branch's standing crew as this day allows it — a read, asked by the press of the button. */
+export const getAtmCrewStandingFor = (
+  date: string,
+  branchId: string,
+): Promise<AtmCrewStandingDto> =>
+  get<AtmCrewStandingDto>(`${BASE}/standing${buildQuery({ date, branchId })}`);
 
 /** The whole day of one branch (§8.7): the board as saved, and how many rows it wrote. */
 export const saveAtmCrewPlan = (body: SaveAtmCrewPlan): Promise<AtmCrewPlanResultDto> =>

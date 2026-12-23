@@ -10,6 +10,7 @@ import {
   type AttendanceEmployeeSummaryDto,
   type AttendanceEmployeeDayDto,
   type AttendanceSheetSummaryDto,
+  type AttendanceWorkingTimesDto,
   type CreateAttendanceRegularization,
   type CreateShift,
   type CreateShiftAssignment,
@@ -332,6 +333,8 @@ export interface WorkingHoursDto {
   departments: WorkingHoursDepartment[];
 }
 export const getWorkingHours = (): Promise<WorkingHoursDto> => get<WorkingHoursDto>('/hr/attendance/working-hours');
+export const getWorkingTimes = (): Promise<AttendanceWorkingTimesDto> =>
+  get<AttendanceWorkingTimesDto>('/hr/attendance/working-times');
 /** One department's working hours changing in one save: who, when, before → after (null = not set). */
 export interface WorkingHoursChange {
   id: string;

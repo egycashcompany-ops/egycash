@@ -24,7 +24,7 @@ describe('the company working day', () => {
     shipped = defaults();
   });
 
-  it('is ON, nine to five, eight hours', () => {
+  it('is ON, nine to five, eight hours — read only while working times are in force', () => {
     // «Set the company default working day to START at 09:00». It shipped inert for a day while
     // the owner weighed whether one company-wide hour was fair; the flexible rule is his answer,
     // and this is the switch that answer turns on.
@@ -45,6 +45,12 @@ describe('the company working day', () => {
 });
 
 describe('the two rulings that ship OFF', () => {
+  it('puts no working time in force: a day is a check-in and a check-out', () => {
+    // «مش عايز مواعيد حضور وانصراف تبقى فعالة .. المهم إن الشخص يبصم حضور وانصراف فقط» (23
+    // December). The nine-to-five below stays as it was left, for the day this is switched on.
+    expect(defaults().get(HrAttendanceSettingKeys.WorkingTimesEnabled)).toBe(false);
+  });
+
   it('does not call a working day with no scan an absence', () => {
     // «lateness only for now» — so such a day reads «لا يوجد تسجيل», nothing new reaches payroll's
     // absent-day count, and two years of history cannot mint absences for days whose scans may

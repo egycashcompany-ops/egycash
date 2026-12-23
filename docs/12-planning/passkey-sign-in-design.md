@@ -89,6 +89,9 @@ Challenges in Redis: `passkey:auth:<challenge>` (sign-in, 5 min) and
 `AUTH_INVALID_CREDENTIALS` and counts toward the account lockout, as on the sign-in page) → the
 browser's prompt → `registration/verify` takes the session's challenge once, verifies origin, RP ID,
 user verification and the attestation, stores the credential, audits `passkeyRegistered`.
+`authenticatorData` and `publicKey` beside the attestation are copies the server never reads, and may
+be empty: Huawei Browser sends them so. A refused answer leaves one log line, `WebAuthn registration
+refused`, with the attestation's format and the check that failed.
 
 **The offer after a password sign-in.** On a device with a built-in fingerprint / face / PIN check,
 when passkeys are on, the account has none yet and the forced password change is not pending, the

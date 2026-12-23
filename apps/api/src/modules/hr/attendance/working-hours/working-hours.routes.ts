@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   DepartmentHoursMapSchema,
   HrAttendanceSettingKeys,
+  type AttendanceWorkingTimesDto,
   type DepartmentHoursMap,
   type LocalizedString,
 } from '@ecms/contracts';
@@ -21,7 +22,7 @@ import { settingsService } from '../../../../platform/settings';
 import { DepartmentModel } from '../../../../platform/organization/departments';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import { EmployeeModel } from '../../employee-management/employees/employee.model';
-import { departmentHoursMap } from '../day-records/expectations';
+import { departmentHoursMap, workingTimesEnabled } from '../day-records/expectations';
 import { dayRecordService } from '../day-records/day-record.service';
 import { cairoToday } from '../../shared/business-date';
 import { logger } from '../../../../infrastructure/logging/logger';
@@ -200,6 +201,21 @@ const workingHoursHistory = async (req: Request, res: Response): Promise<void> =
       };
     }),
   );
+};
+
+const readWorkingTimes = async (_req: Request, res: Response): Promise<void> => {
+  const body: AttendanceWorkingTimesDto = { enabled: await workingTimesEnabled() };
+  ok(res, body);
+};
+
+/**
+ * Are working times in force? Signing in is enough: the answer names nobody, and the employee's own
+ * month needs it as much as HR's sheet does. It is changed on the settings screen, as any setting.
+ */
+export const buildAttendanceWorkingTimesRouter = (): Router => {
+  const router = Router();
+  router.get('/', authenticate, asyncHandler(readWorkingTimes));
+  return router;
 };
 
 export const buildAttendanceWorkingHoursRouter = (): Router => {

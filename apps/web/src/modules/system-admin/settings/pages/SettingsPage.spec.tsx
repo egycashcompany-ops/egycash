@@ -131,6 +131,8 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   // reason it is six scalars rather than one object is that an object would land on `readonly`.
   // ON, and with no grace, since the owner set the company working day on 18 November.
   [HrAttendanceSettingKeys.DefaultPatternEnabled]: { type: 'boolean', defaultValue: true },
+  // Over all of them, and off by the owner's ruling of 23 December.
+  [HrAttendanceSettingKeys.WorkingTimesEnabled]: { type: 'boolean', defaultValue: false },
   [HrAttendanceSettingKeys.DefaultPatternStartTime]: { type: 'string', defaultValue: '09:00' },
   [HrAttendanceSettingKeys.DefaultPatternEndTime]: { type: 'string', defaultValue: '17:00' },
   [HrAttendanceSettingKeys.DefaultPatternBreakMinutes]: { type: 'number', defaultValue: 0 },
@@ -301,7 +303,7 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are eighty-three of them', () => {
+  it('covers every declared setting key, and there are eighty-four of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
     // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
@@ -315,8 +317,10 @@ describe('the fixture tracks the real registry', () => {
     // Eighty-three since 22 December too: the six `administration.signatory.*` lines, who signs a
     // request for quotation and its award sheet
     // (docs/12-planning/administration-module-phase-3.md §8.3).
-    expect(DECLARED_KEYS).toHaveLength(83);
-    expect(new Set(DECLARED_KEYS).size).toBe(83);
+    // Eighty-four since 23 December: `hr.attendance.workingTimesEnabled`, whether attendance is
+    // measured against working times at all, which ships off.
+    expect(DECLARED_KEYS).toHaveLength(84);
+    expect(new Set(DECLARED_KEYS).size).toBe(84);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -517,7 +521,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 83 of 83');
+    expect(markup).toContain('Showing 84 of 84');
   });
 });
 
@@ -739,22 +743,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 83');
+    expect(markup).toContain('Showing 2 of 84');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 22 of 83');
+    expect(markup).toContain('Showing 22 of 84');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 83 of 83');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 84 of 84');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 83 of 83');
+    expect(other).toContain('Showing 84 of 84');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

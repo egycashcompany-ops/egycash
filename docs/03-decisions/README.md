@@ -17,7 +17,7 @@ decision, write a new ADR that supersedes the old one.
 | [ADR-006](ADR-006-jwt-refresh-tokens.md) | JWT access tokens + rotating refresh tokens with reuse detection | Accepted; its revocation bound, for data already on an enrolled phone, superseded in part by ADR-043 when accepted |
 | [ADR-007](ADR-007-zod-validation.md) | Zod validation at every boundary; types inferred from schemas | Accepted |
 | [ADR-008](ADR-008-event-bus.md) | Typed event bus + outbox for inter-module communication | Accepted |
-| [ADR-009](ADR-009-bullmq-jobs.md) | BullMQ worker process for all long-running work | Accepted |
+| [ADR-009](ADR-009-bullmq-jobs.md) | BullMQ worker process for all long-running work | Accepted, amended 2026-12-23 (schedules are BullMQ job schedulers) |
 | [ADR-010](ADR-010-file-storage.md) | File metadata in MongoDB, binaries behind a StorageAdapter | Accepted |
 | [ADR-011](ADR-011-workflow-engine.md) | Configurable workflow engine as data, not code | Accepted; approval-integration bullet superseded by ADR-041 |
 | [ADR-012](ADR-012-logging-audit.md) | Three log streams: audit, activity, system (Pino) | Accepted |

@@ -46,7 +46,7 @@ Companion documents: [Bounded Contexts](bounded-contexts.md) ·
 | Entity | Type | Responsibility | Key invariants |
 | --- | --- | --- | --- |
 | **User** | Aggregate root | A person's account: identity, credentials reference, locale, organizational placement, security state | Email unique among live users; lifecycle `invited → active ⇄ suspended → archived`, archived is terminal; never hard-deleted (audit integrity) |
-| Session | Entity (child of User) | One device's authenticated presence; a rotation family of refresh credentials | Replay of a rotated credential revokes the whole family; revocation is immediate and audited |
+| Session | Entity (child of User) | One device's authenticated presence; a rotation family of refresh credentials | Replay of a rotated credential older than the previous one revokes the whole family; revocation is immediate and audited |
 | **Role** | Aggregate root | An admin-managed bundle of permissions | May only bundle registered permissions; protected system roles are immutable via API |
 | Permission | Reference entity | A code-declared capability `<resource>.<action>` | Registry mirrors code exactly — the DB never invents permissions |
 | Role Assignment | Entity | Grant of a Role to a User at a data scope, optionally time-bound | Scope ∈ `own · branch · organization`; expiry takes effect at permission computation, not by cleanup; branch scope requires the user to have a home branch |

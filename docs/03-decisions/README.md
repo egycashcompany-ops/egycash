@@ -14,7 +14,7 @@ decision, write a new ADR that supersedes the old one.
 | [ADR-003](ADR-003-layered-feature-architecture.md) | Feature-based structure with Controller → Service → Repository layers | Accepted |
 | [ADR-004](ADR-004-permission-based-authorization.md) | Permission-based authorization (roles are only bundles) | Accepted |
 | [ADR-005](ADR-005-mongodb-mongoose.md) | MongoDB + Mongoose with module-prefixed collections | Accepted |
-| [ADR-006](ADR-006-jwt-refresh-tokens.md) | JWT access tokens + rotating refresh tokens with reuse detection | Accepted; its revocation bound, for data already on an enrolled phone, superseded in part by ADR-043 when accepted |
+| [ADR-006](ADR-006-jwt-refresh-tokens.md) | JWT access tokens + rotating refresh tokens with reuse detection | Accepted, amended 2026-12-23 (the previous token stays good until the new one is exchanged); its revocation bound, for data already on an enrolled phone, superseded in part by ADR-043 when accepted |
 | [ADR-007](ADR-007-zod-validation.md) | Zod validation at every boundary; types inferred from schemas | Accepted |
 | [ADR-008](ADR-008-event-bus.md) | Typed event bus + outbox for inter-module communication | Accepted |
 | [ADR-009](ADR-009-bullmq-jobs.md) | BullMQ worker process for all long-running work | Accepted, amended 2026-12-23 (schedules are BullMQ job schedulers) |

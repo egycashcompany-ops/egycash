@@ -20,13 +20,11 @@
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
 // supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
 import { type Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { authenticate, authContext } from '../../../platform/auth';
 import { fileService } from '../../../platform/files';
-import { asyncHandler, validate, validated } from '../../../platform/web';
-import { logger } from '../../../infrastructure/logging/logger';
+import { asyncHandler, sendFile, validate, validated } from '../../../platform/web';
 import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector, type AuthContext } from '../../../shared/types';
 import { applicantService } from './applicants';
@@ -107,7 +105,13 @@ export const readRecruitmentFile = async (
   if (manual !== null && !canViewManualIdCard(ctx)) throw new NotFoundError();
   const { doc, stream } = await fileService.openStream(elevated, fileId);
   if (batch !== null && manual !== null) {
-    await evaluationBatchService.recordManualCardViewed(batch, manual.entryId, manual.entry);
+    // No card is shown without its row in the audit trail, and the file opened for it is closed.
+    await evaluationBatchService
+      .recordManualCardViewed(batch, manual.entryId, manual.entry)
+      .catch((error: unknown) => {
+        stream.on('error', () => undefined).destroy();
+        throw error;
+      });
   }
   return { stream, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };
@@ -130,16 +134,8 @@ export const buildRecruitmentFilesRouter = (): Router => {
       );
       res.setHeader('Cache-Control', 'private, no-store');
       // No Content-Length: it could only come from the file's record, and a record that is wrong
-      // would cut the picture short. Once the bytes have started there is no error page to send:
-      // the connection is dropped, so the reader sees a failed download and never half a file.
-      await pipeline(file.stream, res).catch((error: unknown) => {
-        // A reader who left before the file was ready: Node 24 refuses the closed response and does
-        // not touch the file, so it is closed here, and an error it raises late is heard here.
-        file.stream.on('error', () => undefined).destroy();
-        const { code } = error as NodeJS.ErrnoException;
-        const left = code === 'ERR_STREAM_PREMATURE_CLOSE' || code === 'ERR_STREAM_UNABLE_TO_PIPE';
-        if (!left) logger.error({ err: error, fileId: params.fileId }, 'recruitment file read failed midway');
-      });
+      // would cut the picture short.
+      await sendFile(res, file.stream, params.fileId);
     }),
   );
   return router;

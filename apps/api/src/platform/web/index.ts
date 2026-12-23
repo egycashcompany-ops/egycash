@@ -6,3 +6,4 @@
 export { asyncHandler } from '../../infrastructure/http/async-handler';
 export { validate, validated, type ValidatedRequest } from '../../infrastructure/http/validate';
 export { ok, okPage, created, noContent } from '../../infrastructure/http/respond';
+export { sendFile } from '../../infrastructure/http/send-file';

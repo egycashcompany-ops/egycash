@@ -87,6 +87,69 @@ export const OrderChartColumnSchema = z
   .strict();
 export type OrderChartColumn = z.infer<typeof OrderChartColumnSchema>;
 
+// ── Reporting lines (P-ORG-4, ADR-047, docs/12-planning/reporting-lines-design.md) ───────────────
+//
+// «أحدد تبعيه كل مسمي لغيره من خلال زر فى نهاية مربع كل مسمي»: a job's PLACE on the chart — its box —
+// may name the box it answers to, with exceptions per branch. The box and not the title: one title in
+// two sections answers to two different heads.
+
+/** The most branch exceptions one line may carry. */
+export const REPORTING_EXCEPTIONS_MAX = 50;
+
+const reportingLineFields = {
+  /** The box this one answers to; null when nothing is chosen for the whole company. */
+  toPlaceId: objectId().nullable(),
+  /** «أعلى الهيكل»: answers to nobody, on purpose. Then no target and no exception. */
+  isTop: z.boolean(),
+  /** A branch whose people in this box answer to another box. Each branch once. */
+  exceptions: z
+    .array(z.object({ branchId: objectId(), toPlaceId: objectId() }).strict())
+    .max(REPORTING_EXCEPTIONS_MAX),
+  /** The line's version the form was opened on; 0 for a box that has none yet. */
+  basedOn: zod3Number().check(integer()).min(0),
+};
+
+/** `PUT /hr/reporting-lines/:placeId`: the box's whole line. */
+export const SetReportingLineSchema = z.object(reportingLineFields).strict();
+export type SetReportingLine = z.infer<typeof SetReportingLineSchema>;
+
+/** A line as the walk up the chart reads it, on the server and in the browser alike. */
+export interface ReportingLine {
+  toPlaceId: string | null;
+  isTop: boolean;
+  exceptions: readonly { branchId: string; toPlaceId: string }[];
+}
+
+/** The box above, for somebody working in `branchId`: that branch's exception, else the line's own. */
+export const superiorPlaceOf = (
+  line: ReportingLine | null,
+  branchId: string | null,
+): string | null => {
+  if (line === null || line.isTop) return null;
+  const exception = line.exceptions.find((entry) => entry.branchId === branchId);
+  return exception?.toPlaceId ?? line.toPlaceId;
+};
+
+/** A box, named: what «يتبع» says, and what tells two boxes of one title apart. */
+export interface OrgChartBoxDto {
+  placeId: string;
+  jobTitleId: string;
+  job: { ar: string; en: string };
+  department: { ar: string; en: string };
+  section: { ar: string; en: string } | null;
+  /** False when its job, department or section has been stopped: the line still works. */
+  shown: boolean;
+}
+
+/** A box's line, its targets named. `to` is null when none is set, or when the target is gone. */
+export interface ReportingLineDto {
+  isTop: boolean;
+  to: OrgChartBoxDto | null;
+  exceptions: { branchId: string; branch: { ar: string; en: string }; to: OrgChartBoxDto | null }[];
+  /** Sent back as `basedOn`. */
+  version: number;
+}
+
 /** A branch, named — the branches a department or section exists in. */
 export interface OrgChartBranchDto {
   id: string;
@@ -124,6 +187,7 @@ export interface OrgChartDepartmentDto {
 
 /** One place of a job, as the chart reads it. `shown` is false while its group is stopped. */
 export interface OrgChartJobPlaceDto {
+  id: string;
   departmentCatalogId: string;
   sectionCatalogId: string | null;
   shown: boolean;
@@ -132,6 +196,8 @@ export interface OrgChartJobPlaceDto {
    * first ordered, and for a job placed there after that: such jobs follow the ordered ones.
    */
   position: number | null;
+  /** Which box this one answers to; null until somebody sets it. */
+  reporting: ReportingLineDto | null;
 }
 
 export interface OrgChartJobDto {

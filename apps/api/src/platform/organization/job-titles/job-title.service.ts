@@ -10,7 +10,7 @@ import {
   type Paginated,
   type UpdateJobTitle,
 } from '@ecms/contracts';
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type ScopeSelector } from '../../../shared/types';
 import { BusinessRuleError } from '../../../shared/errors';
 import { unitOfWork } from '../../kernel/unit-of-work';
@@ -60,6 +60,20 @@ const refuse = (reasons: readonly string[]): never => {
   throw new BusinessRuleError(
     `A job place cannot be written: ${[...new Set(reasons)].join('; ')}`,
     ErrorCodes.JOB_PLACE_NOT_ALLOWED,
+  );
+};
+
+/**
+ * A place that other jobs answer to is not removed (P-ORG-4 §4.1): their people's requests would go
+ * to HR with nobody told. Their lines change first.
+ */
+const refuseWhileAnsweredTo = async (ids: readonly string[], session: ClientSession): Promise<void> => {
+  const jobs = await jobPlaceRepository.countAnsweringTo(ids, session);
+  if (jobs === 0) return;
+  throw new BusinessRuleError(
+    `${String(jobs)} job(s) report to this place; change their reporting lines first`,
+    ErrorCodes.JOB_PLACE_HAS_REPORTS,
+    [{ code: 'jobs', message: String(jobs) }],
   );
 };
 
@@ -168,7 +182,12 @@ class JobTitleService {
         const activeAfter = (input.status ?? before.status) === 'active';
         const plan = planPlaces(stored, input.places.map(keyed), indexOrgChart(chart), activeAfter);
         if ('refused' in plan) return refuse(plan.refused.map((r) => r.reason));
-        await jobPlaceRepository.softDeleteByIds(plan.toRemove.map((place) => place.id), by, session);
+        const removed = plan.toRemove.map((place) => place.id);
+        await refuseWhileAnsweredTo(removed, session);
+        await jobPlaceRepository.softDeleteByIds(removed, by, session);
+        for (const move of plan.toMove) {
+          await jobPlaceRepository.moveToSection(move.place.id, move.to.sectionCatalogId, by, session);
+        }
         await jobPlaceRepository.insert(id, plan.toAdd, by, session);
         labelsAfter = labelPlaces(plan.after, chart);
       }
@@ -191,6 +210,8 @@ class JobTitleService {
   async softDelete(id: string, by: string): Promise<void> {
     // The job and its places go together (P-ORG-3 §5.2).
     await unitOfWork(async (session) => {
+      const places = await jobPlaceRepository.findLiveByJob(id, session);
+      await refuseWhileAnsweredTo(places.map((place) => String(place._id)), session);
       await jobTitleRepository.softDeleteById(id, { by, session });
       await jobPlaceRepository.softDeleteByJob(id, by, session);
     });

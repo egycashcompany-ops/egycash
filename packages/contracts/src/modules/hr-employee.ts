@@ -34,6 +34,7 @@ import {
   listQuery,
   arabicName,
 } from '../common/index.js';
+import { type EmployeeReportingDto } from './hr-reporting-lines.js';
 import { UsernameSchema, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
 import {
@@ -1028,6 +1029,11 @@ export interface EmployeeDto {
   employment: EmploymentDetailsDto;
   /** The placement above, resolved to names — see {@link EmployeePlacementDto}. */
   placement: EmployeePlacementDto;
+  /**
+   * Who this employee answers to (P-ORG-4). Filled by the two profile reads; null on a list, after a
+   * write, and for somebody who has left.
+   */
+  reporting: EmployeeReportingDto | null;
   /** false when salary/allowances were redacted for the caller (no `employee.viewCompensation`). */
   compensationVisible: boolean;
   /**

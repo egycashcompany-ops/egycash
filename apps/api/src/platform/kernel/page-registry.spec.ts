@@ -114,8 +114,9 @@ describe('the assembled page registry', () => {
     // and picture a branch user keeps current on the drivers page.
     // 364: `inquiry.view`, WITH its page.
     // 365: `employee.export` («تصدير Excel») — a button on the employees page.
-    // 366: `leave.manageSubstitutes`, WITH its page.
-    expect(permissions).toHaveLength(366);
+    // 366: `jobTitle.manageReporting` («تحديد تبعية المسميات الوظيفية») — a button on the org chart.
+    // 367: `leave.manageSubstitutes`, WITH its page.
+    expect(permissions).toHaveLength(367);
   });
 
   /**
@@ -271,8 +272,9 @@ describe('the assembled page registry', () => {
     // 334: the two licence keys, on the drivers page their resource already belongs to.
     // 335: `inquiry.view`, WITH its page.
     // 336: `employee.export`, on the employees page its resource already belongs to.
-    // 337: `leave.manageSubstitutes`, WITH its page.
-    expect(assigned).toHaveLength(337);
+    // 337: `jobTitle.manageReporting`, on the job titles page its resource already has.
+    // 338: `leave.manageSubstitutes`, WITH its page.
+    expect(assigned).toHaveLength(338);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

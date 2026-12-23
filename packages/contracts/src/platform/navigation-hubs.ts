@@ -106,11 +106,23 @@ export const FLEET_VIOLATION_READ_KEYS = Object.freeze([
   'fleetViolation.nameDriver',
 ] as const);
 
+/**
+ * Who may open «شجرة الهيكل التنظيمي» (`/organization/chart`): its readers, and whoever sets which job
+ * answers to which (P-ORG-4) — a key that opened nothing by itself would be no use to its holder. ONE
+ * list for the read's `authorizeAny`, the route guard's `anyOf` and the sidebar row.
+ */
+export const ORG_CHART_PAGE_KEYS = Object.freeze([
+  'department.view',
+  'jobTitle.manageReporting',
+] as const);
+
 export const SHARED_NAVIGATION_ROWS: readonly SharedNavigationRow[] = [
   // «تقرير البنوك» — the shipments' readers and the vault's alike (`OPERATIONS_BANK_REPORT_KEYS`).
   { route: '/operations/reports/banks', permissions: OPERATIONS_BANK_REPORT_KEYS },
   // «المخالفات» — its readers, and the branch users who name an unknown fine's driver.
   { route: '/fleet/violations', permissions: FLEET_VIOLATION_READ_KEYS },
+  // «شجرة الهيكل التنظيمي» — its readers, and whoever sets the reporting lines on it.
+  { route: '/organization/chart', permissions: ORG_CHART_PAGE_KEYS },
   // «الملفات» of Compliance and Risks — the reader's key and the responsible person's alike.
   { route: '/compliance/files', permissions: ['complianceFile.view', 'complianceFile.manage'] },
 ];

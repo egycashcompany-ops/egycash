@@ -7,9 +7,10 @@
 // sees none.
 //
 // EACH INVITED SUPPLIER HAS A PRINT OF ITS OWN, drawn while the server says the request prints now
-// (`papers`) — an RFQ cancelled as a draft has no paper. The print writes nothing, so it is a call
-// and not one of the module's writes; one that is refused re-reads the record, since what the page
-// showed is no longer so.
+// (`papers`) — an RFQ cancelled as a draft has no paper. The sheet the award is signed on prints from
+// the comparison's header, on the same word (P3.W2): it prints before there is an award, and of an RFQ
+// cancelled without one. A print writes nothing, so it is a call and not one of the module's writes;
+// one that is refused re-reads the record, since what the page showed is no longer so.
 //
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry: an act may have
 // moved the RFQ already, and nothing asks again by itself before a signal or a reconnect. An act's
@@ -20,18 +21,23 @@
 // request's record writes them. The response time is Cairo's for every reader, to the minute, whatever
 // clock the browser keeps; so is the paper's.
 //
-// ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), read apart from the record: the page holds that read,
-// so its one alert speaks for both, and hands it to the card that draws them. A draft has none and
-// asks for none. The record's own dialogs are told of the record's read alone: a list that could not
-// be read again says nothing of whether the RFQ moved.
+// ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), and they are compared, each read apart from the record:
+// the page holds both reads, so its one alert speaks for all three, and hands each to the card that draws
+// it. A draft has neither and asks for neither. The record's own dialogs are told of the record's read
+// alone: a list that could not be read again says nothing of whether the RFQ moved. The award's dialog
+// is told of none, since it reads the comparison itself at each opening.
+//
+// THE AWARD'S CARD SAYS WHAT THE AWARD STORED, never a figure worked out again from today's comparison:
+// its total, what the policy asked and how many counted, and who won each line and why.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   type AdministrationRfqDetailDto,
   type AdministrationRfqLineDto,
-  type AdministrationRfqRequestPaperDto,
+  type AdministrationRfqPaperDto,
   type AdministrationRfqSourceDto,
   type Locale,
+  type PrintAdministrationRfq,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -49,21 +55,25 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   formatBusinessDateTime,
   formatDate,
+  formatMoney,
   formatNumber,
   localized,
 } from '../../../shared/lib/format';
 import { printRfq } from '../api/rfqs-api';
-import { useRfq, useRfqQuotations } from '../api/rfqs-queries';
+import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries';
+import { AwardDialog } from '../components/AwardDialog';
 import { QuotationsCard } from '../components/QuotationsCard';
 import {
   CancelRfqDialog,
   CloseRfqBiddingDialog,
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
+import { RfqComparison } from '../components/RfqComparison';
+import { RfqSignedCopy } from '../components/RfqSignedCopy';
 import { RfqStatusBadge } from '../components/RfqStatusBadge';
 import { nameOf } from '../lib/purchase-request-view';
 import { rfqActs, rfqUnnumberedKey, type RfqAct } from '../lib/rfq-view';
-import { printRfqRequest } from '../lib/rfq-print';
+import { printRfqPaper } from '../lib/rfq-print';
 import { readRefused, rfqRefusalAlert } from '../lib/refusals';
 
 const P = 'administration.rfqs';
@@ -78,11 +88,14 @@ type Translate = ReturnType<typeof useT>;
 const Fact = ({
   label,
   value,
+  note,
   auto = false,
   wide = false,
 }: {
   label: string;
   value: string | null;
+  /** What the value is, where its name does not say it. */
+  note?: string;
   /** A person's name or free text: read in its own direction, in either language. */
   auto?: boolean;
   /** Takes both columns of the facts' grid. */
@@ -95,22 +108,25 @@ const Fact = ({
       <dd className="mt-0.5 text-sm text-slate-800 dark:text-slate-100">
         {empty ? '—' : auto ? <span dir="auto">{value}</span> : value}
       </dd>
+      {note !== undefined && (
+        <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{note}</dd>
+      )}
     </div>
   );
 };
 
 /**
- * Prints one supplier's copy, and says why when nothing was printed: the browser blocked the tab,
- * or the server refused the paper. Answers whether it was refused, so the record is read again. The
- * toast's title is cut to one line, so the reason is its description.
+ * Prints one paper, and says why when nothing was printed: the browser blocked the tab, or the server
+ * refused the paper. Answers whether it was refused, so the record is read again. The toast's title is
+ * cut to one line, so the reason is its description.
  */
 export const printAndSay = async (
-  load: () => Promise<AdministrationRfqRequestPaperDto>,
+  load: () => Promise<AdministrationRfqPaperDto>,
   locale: Locale,
   t: Translate,
 ): Promise<{ refused: boolean }> => {
   try {
-    const paper = await printRfqRequest(load, {
+    const paper = await printRfqPaper(load, {
       waiting: t('common.loading'),
       print: t('common.print'),
       close: t('common.close'),
@@ -167,32 +183,56 @@ const Sources = ({ sources }: { sources: readonly AdministrationRfqSourceDto[] }
   );
 };
 
-/** The invited suppliers, each with the print of its own copy. */
-const InvitedSuppliers = ({
+interface PrintsOfRfq {
+  rfq: AdministrationRfqDetailDto;
+  /** The server refused a paper: the record is behind. */
+  onRefused: () => void;
+}
+
+/** Prints an RFQ's papers from one card, one at a time: its buttons wait while `printing`. */
+const usePaperPrint = ({
   rfq,
   onRefused,
-}: {
-  rfq: AdministrationRfqDetailDto;
-  onRefused: () => void;
-}): JSX.Element => {
+}: PrintsOfRfq): { printing: boolean; print: (paper: PrintAdministrationRfq) => Promise<void> } => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [printing, setPrinting] = useState(false);
-  const prints = rfq.papers.includes('request');
-
-  const print = async (supplierId: string): Promise<void> => {
+  const print = async (paper: PrintAdministrationRfq): Promise<void> => {
     setPrinting(true);
     try {
-      const { refused } = await printAndSay(
-        () => printRfq(rfq.id, { kind: 'request', supplierId }),
-        locale,
-        t,
-      );
+      const { refused } = await printAndSay(() => printRfq(rfq.id, paper), locale, t);
       if (refused) onRefused();
     } finally {
       setPrinting(false);
     }
   };
+  return { printing, print };
+};
+
+/** The sheet the award is signed on, for the comparison's header. */
+const AwardSheetPrint = (props: PrintsOfRfq): JSX.Element => {
+  const t = useT();
+  const { printing, print } = usePaperPrint(props);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      leftIcon={<PrinterIcon className="h-4 w-4" />}
+      disabled={printing}
+      data-award-sheet-print=""
+      onClick={() => void print({ kind: 'awardSheet' })}
+    >
+      {t(`${P}.paper.award.print`)}
+    </Button>
+  );
+};
+
+/** The invited suppliers, each with the print of its own copy. */
+const InvitedSuppliers = ({ rfq, onRefused }: PrintsOfRfq): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const { printing, print } = usePaperPrint({ rfq, onRefused });
+  const prints = rfq.papers.includes('request');
 
   return (
     <Card>
@@ -234,7 +274,9 @@ const InvitedSuppliers = ({
                       disabled={printing}
                       aria-label={`${t('common.print')} — ${name}`}
                       title={t('common.print')}
-                      onClick={() => void print(supplier.supplierId)}
+                      onClick={() =>
+                        void print({ kind: 'request', supplierId: supplier.supplierId })
+                      }
                     >
                       <PrinterIcon className="h-4 w-4" />
                     </Button>
@@ -249,6 +291,99 @@ const InvitedSuppliers = ({
   );
 };
 
+/** What the award stored: what it came to against the policy, then who won each line and why. */
+const AwardCard = ({
+  rfq,
+  figures,
+  className,
+}: {
+  rfq: AdministrationRfqDetailDto;
+  figures: NonNullable<AdministrationRfqDetailDto['awardFigures']>;
+  className?: string;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  return (
+    <Card {...(className === undefined ? {} : { className })}>
+      <CardHeader title={t(`${P}.sections.award`)} />
+      <CardBody className="space-y-3">
+        <dl className="grid gap-x-6 sm:grid-cols-2">
+          <Fact
+            label={t(`${P}.comparison.awardedTotal`)}
+            value={formatMoney(figures.awardedTotal, figures.currency, locale)}
+            note={t(`${P}.comparison.valueNote`)}
+            wide
+          />
+          <Fact
+            label={t(`${P}.comparison.required`)}
+            value={formatNumber(figures.requiredQuotations, locale)}
+          />
+          <Fact
+            label={t(`${P}.comparison.valid`)}
+            value={formatNumber(figures.validQuotations, locale)}
+          />
+          {figures.shortfallReason !== null && (
+            <Fact
+              label={t(`${P}.comparison.shortfallReason`)}
+              value={figures.shortfallReason}
+              auto
+              wide
+            />
+          )}
+        </dl>
+        <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+          {rfq.lines.map((line) => {
+            const award = rfq.awards.find(({ lineId }) => lineId === line.lineId);
+            // An award names its supplier by id alone, and whoever quoted was invited.
+            const winner = rfq.invitedSuppliers.find(
+              ({ supplierId }) => supplierId === award?.supplierId,
+            );
+            const name = winner === undefined ? '—' : localized(winner.name, locale);
+            return (
+              <li
+                key={line.lineId}
+                className="grid gap-x-6 gap-y-1 py-2 text-sm sm:grid-cols-2"
+                data-award-of={line.lineId}
+              >
+                <p className="text-slate-800 dark:text-slate-100">
+                  {localized(line.itemName, locale)}{' '}
+                  <span
+                    dir="ltr"
+                    className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+                  >
+                    {line.itemCode}
+                  </span>
+                </p>
+                {award === undefined ? (
+                  <p className="text-slate-500 dark:text-slate-400">
+                    {t('administration.purchaseRequests.sourcing.lineNotAwarded')}
+                  </p>
+                ) : (
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="flex font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto" className="min-w-0 truncate" title={name}>
+                        {name}
+                      </span>
+                    </p>
+                    {award.justification !== null && (
+                      <p className="text-slate-600 dark:text-slate-300">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {t(`${P}.comparison.justification`)}:
+                        </span>{' '}
+                        <span dir="auto">{award.justification}</span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </CardBody>
+    </Card>
+  );
+};
+
 /** One RFQ's record, mounted for one id: neither its dialogs nor its print outlive it. */
 const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
@@ -257,14 +392,16 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const { data: rfq, isPending, isFetching, error, refetch } = useRfq(id);
   const issued = rfq !== undefined && rfq.issuedAt !== null;
   const quotations = useRfqQuotations(id, issued);
-  // A list refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
+  const comparison = useRfqComparison(id, issued);
+  // Either refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
   useEffect(() => {
-    if (readRefused(quotations.error)) void refetch();
-  }, [quotations.error]);
+    if (readRefused(quotations.error) || readRefused(comparison.error)) void refetch();
+  }, [quotations.error, comparison.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
   const biddingClosedBy = nameOf(useDirectoryProfile(rfq?.biddingClosedByUserId ?? null).data);
+  const awardedBy = nameOf(useDirectoryProfile(rfq?.awardedByUserId ?? null).data);
   const cancelledBy = nameOf(useDirectoryProfile(rfq?.cancelledByUserId ?? null).data);
 
   if (isPending) {
@@ -289,15 +426,16 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const unread = error !== null;
   /**
    * The reads whose last answer never came, each leaving what it held on the page: the alert stands
-   * for them all, and its retry asks for them and for nothing else. A list never read, or refused,
-   * says so in its own card.
+   * for them all, and its retry asks for them and for nothing else. A list or a comparison never read,
+   * or refused, says so in its own card.
    */
   const behind = [
     ...(unread ? [{ refetch, isFetching }] : []),
-    ...(quotations.data !== undefined && quotations.error !== null && !readRefused(quotations.error)
-      ? [quotations]
-      : []),
+    ...[quotations, comparison].filter(
+      (read) => read.data !== undefined && read.error !== null && !readRefused(read.error),
+    ),
   ];
+  const reread = (): void => void refetch();
   const title = rfq.number ?? t(rfqUnnumberedKey(rfq.status));
   const acts = rfqActs(rfq);
   const actButton = (act: RfqAct): JSX.Element => {
@@ -464,6 +602,15 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
                   <Fact label={t(`${P}.fields.biddingClosedBy`)} value={biddingClosedBy} auto />
                 </>
               )}
+              {rfq.awardedAt !== null && (
+                <>
+                  <Fact
+                    label={t(`${P}.fields.awardedAt`)}
+                    value={formatDate(rfq.awardedAt, locale)}
+                  />
+                  <Fact label={t(`${P}.fields.awardedBy`)} value={awardedBy} auto />
+                </>
+              )}
               {rfq.cancelledAt !== null && (
                 <>
                   <Fact
@@ -486,7 +633,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
           </CardBody>
         </Card>
 
-        <InvitedSuppliers rfq={rfq} onRefused={() => void refetch()} />
+        <InvitedSuppliers rfq={rfq} onRefused={reread} />
 
         <Card className="lg:col-span-3">
           <CardHeader title={t(`${P}.sections.lines`)} />
@@ -501,7 +648,25 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
           </CardBody>
         </Card>
 
-        {issued && <QuotationsCard rfq={rfq} read={quotations} className="lg:col-span-3" />}
+        {issued && (
+          <>
+            <QuotationsCard rfq={rfq} read={quotations} className="lg:col-span-3" />
+            <RfqComparison
+              rfq={rfq}
+              read={comparison}
+              quotations={quotations}
+              className="lg:col-span-3"
+              {...(rfq.papers.includes('awardSheet')
+                ? { actions: <AwardSheetPrint rfq={rfq} onRefused={reread} /> }
+                : {})}
+            />
+          </>
+        )}
+
+        {rfq.awardFigures !== null && (
+          <AwardCard rfq={rfq} figures={rfq.awardFigures} className="lg:col-span-2" />
+        )}
+        <RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />
       </div>
 
       <IssueRfqDialog
@@ -518,6 +683,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         unread={unread}
         rereading={isFetching}
       />
+      <AwardDialog open={open === 'award'} onClose={() => setOpen(null)} rfq={rfq} />
       <CancelRfqDialog
         open={open === 'cancel'}
         onClose={() => setOpen(null)}

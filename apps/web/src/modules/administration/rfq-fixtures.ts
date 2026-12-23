@@ -8,6 +8,7 @@ import {
   type AdministrationQuotationFileDto,
   type AdministrationQuotationLineDto,
   type AdministrationQuotationSupplierDto,
+  type AdministrationRfqAwardSheetPaperDto,
   type AdministrationRfqComparisonDto,
   type AdministrationRfqComparisonLineDto,
   type AdministrationRfqComparisonQuotationDto,
@@ -80,6 +81,18 @@ export const secondSupplier = rfqSupplier({
   supplierId: '6500000000000000000000e2',
   code: 'SUP-00002',
   name: { ar: 'المورد الثاني', en: 'Second supplier' },
+});
+
+export const thirdSupplier = rfqSupplier({
+  supplierId: '6500000000000000000000e3',
+  code: 'SUP-00003',
+  name: { ar: 'المورد الثالث', en: 'Third supplier' },
+});
+
+export const fourthSupplier = rfqSupplier({
+  supplierId: '6500000000000000000000e4',
+  code: 'SUP-00004',
+  name: { ar: 'المورد الرابع', en: 'Fourth supplier' },
 });
 
 export const rfqDetail = (
@@ -358,3 +371,245 @@ export const rfqComparison = (
   awardFigures: null,
   ...over,
 });
+
+/**
+ * Four suppliers over three lines, with each thing a comparison has to tell apart. Paper: two valid
+ * offers tie for the lowest, and an expired one is under both. Pens: the lowest is on a quotation whose
+ * file is blocked, and the only valid offer is of a part of the quantity. The stapler: no offer.
+ */
+export const mixedComparison = (
+  over: Partial<AdministrationRfqComparisonDto> = {},
+): AdministrationRfqComparisonDto =>
+  rfqComparison({
+    lines: [
+      comparisonLine({
+        notes: 'مقاس A4',
+        offers: [
+          rfqOffer({ quotationLineId: 'ql-1a', lowest: true }),
+          rfqOffer({
+            quotationId: 'q-2',
+            quotationLineId: 'ql-2a',
+            supplier: secondSupplier,
+            leadTimeDays: 0,
+            lowest: true,
+          }),
+          rfqOffer({
+            quotationId: 'q-4',
+            quotationLineId: 'ql-4a',
+            supplier: fourthSupplier,
+            unitPrice: 100,
+            lineTotal: 1000,
+            expired: true,
+          }),
+        ],
+      }),
+      comparisonLine({
+        lineId: '6500000000000000000000d2',
+        itemCode: 'ITM-00002',
+        itemName: { ar: 'أقلام جاف', en: 'Ballpoint pens' },
+        unitName: { ar: 'علبة', en: 'Box' },
+        qty: 5,
+        offers: [
+          rfqOffer({
+            quotationLineId: 'ql-1b',
+            offeredQty: 3,
+            unitPrice: 50,
+            lineTotal: 150,
+            leadTimeDays: null,
+            partial: true,
+          }),
+          rfqOffer({
+            quotationId: 'q-3',
+            quotationLineId: 'ql-3b',
+            supplier: thirdSupplier,
+            offeredQty: 5,
+            unitPrice: 40,
+            lineTotal: 200,
+            lowest: true,
+            fileBlocked: true,
+          }),
+        ],
+      }),
+      comparisonLine({
+        lineId: '6500000000000000000000d3',
+        itemCode: 'ITM-00003',
+        itemName: { ar: 'دباسة', en: 'Stapler' },
+        unitName: null,
+        qty: 2,
+        offers: [],
+      }),
+    ],
+    quotations: [
+      comparedQuotation({
+        linesTotal: 1350,
+        adjustment: -50,
+        tax: 182,
+        total: 1482,
+        deliveryTerms: 'التسليم خلال أسبوع',
+        notes: 'خصم على إجمالي العرض',
+      }),
+      comparedQuotation({
+        quotationId: 'q-2',
+        supplier: secondSupplier,
+        supplierQuoteRef: null,
+        adjustment: 30,
+        tax: 172.2,
+        total: 1402.2,
+        paymentTerms: 'خلال ثلاثين يومًا',
+        notes: 'مصاريف نقل',
+      }),
+      comparedQuotation({
+        quotationId: 'q-3',
+        supplier: thirdSupplier,
+        supplierQuoteRef: 'B-9',
+        valid: false,
+        linesTotal: 200,
+        tax: 28,
+        total: 228,
+      }),
+      comparedQuotation({
+        quotationId: 'q-4',
+        supplier: fourthSupplier,
+        supplierQuoteRef: 'D/44',
+        valid: false,
+        validUntil: '2026-12-10',
+        linesTotal: 1000,
+        tax: 140,
+        total: 1140,
+      }),
+    ],
+    ...over,
+  });
+
+// ── The award, its sheet and its signed copy (P3.W2) ────────────────────────
+
+/**
+ * What was awarded of `mixedComparison`: paper to the second supplier, one of its two lowest; pens to
+ * the first, whose offer was the only valid one; the stapler to nobody. Two quotations counted where the
+ * policy asked for three.
+ */
+const AWARDED = {
+  awards: [
+    {
+      lineId: '6500000000000000000000d1',
+      quotationId: 'q-2',
+      quotationLineId: 'ql-2a',
+      supplierId: secondSupplier.supplierId,
+      justification: null,
+    },
+    {
+      lineId: '6500000000000000000000d2',
+      quotationId: 'q-1',
+      quotationLineId: 'ql-1b',
+      supplierId: rfqSupplier().supplierId,
+      justification: 'العرض الصالح الوحيد',
+    },
+  ],
+  awardFigures: {
+    awardedTotal: 1350,
+    currency: 'EGP',
+    requiredQuotations: 3,
+    validQuotations: 2,
+    shortfallReason: 'لا يوجد مورد ثالث',
+  },
+} satisfies Pick<AdministrationRfqDetailDto, 'awards' | 'awardFigures'>;
+
+/** `mixedComparison` as the award left it: judged by what it stored, with no policy to ask any more. */
+export const awardedComparison = (
+  over: Partial<AdministrationRfqComparisonDto> = {},
+): AdministrationRfqComparisonDto => {
+  const evaluated = mixedComparison();
+  return {
+    ...evaluated,
+    status: 'awarded',
+    version: 7,
+    lines: evaluated.lines.map((line) => ({
+      ...line,
+      offers: line.offers.map((offer) => ({
+        ...offer,
+        awarded: AWARDED.awards.some(
+          (award) => award.lineId === line.lineId && award.quotationId === offer.quotationId,
+        ),
+      })),
+    })),
+    validQuotations: null,
+    quotationBands: null,
+    awardFigures: AWARDED.awardFigures,
+    ...over,
+  };
+};
+
+/** The record of the same RFQ once awarded, its sheet not signed yet. */
+export const awardedRfq = (
+  over: Partial<AdministrationRfqDetailDto> = {},
+): AdministrationRfqDetailDto =>
+  rfqDetail({
+    status: 'awarded',
+    version: 7,
+    ...AWARDED,
+    lines: [
+      ...rfqDetail().lines,
+      rfqLine({
+        lineId: '6500000000000000000000d3',
+        itemId: '6500000000000000000000b3',
+        itemCode: 'ITM-00003',
+        itemName: { ar: 'دباسة', en: 'Stapler' },
+        unitName: null,
+        qty: 2,
+        sources: [rfqSource({ prLineId: '6500000000000000000000a3', qty: 2 })],
+      }),
+    ],
+    biddingClosedAt: '2026-12-10T09:00:00.000Z',
+    biddingClosedByUserId: 'u-buyer',
+    awardedAt: '2026-12-12T09:00:00.000Z',
+    awardedByUserId: 'u-manager',
+    papers: ['request', 'awardSheet'],
+    ...over,
+  });
+
+/** The signed award sheet as it was filed, its scan passed. */
+export const signedCopy = (
+  over: Partial<AdministrationQuotationFileDto> = {},
+): AdministrationQuotationFileDto =>
+  quotationFile({
+    fileId: '6500000000000000000000f9',
+    fileName: 'award-signed.pdf',
+    size: 512_000,
+    uploadedAt: '2026-12-13T09:00:00.000Z',
+    ...over,
+  });
+
+/** The sheet the award is signed on, as the print route answers it once awarded. */
+export const awardSheet = (
+  over: Partial<AdministrationRfqAwardSheetPaperDto> = {},
+): AdministrationRfqAwardSheetPaperDto => ({
+  kind: 'awardSheet',
+  number: 'RFQ-2026-000007',
+  businessDate: '2026-12-02',
+  status: 'awarded',
+  branch: { code: 'CAI', name: { ar: 'فرع القاهرة', en: 'Cairo branch' } },
+  subject: 'توريد ورق تصوير وأقلام',
+  responseDueAt: DUE,
+  cancelledAt: null,
+  signatories: [
+    { role: 'procurementOfficer', title: 'مسئول المشتريات', name: 'هالة نبيل' },
+    { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+    { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: null },
+  ],
+  awardedAt: '2026-12-12T09:00:00.000Z',
+  comparison: awardedComparison(),
+  awards: AWARDED.awards,
+  ...over,
+});
+
+/** The same sheet while the offers are still being weighed. */
+export const openAwardSheet = (
+  over: Partial<AdministrationRfqAwardSheetPaperDto> = {},
+): AdministrationRfqAwardSheetPaperDto =>
+  awardSheet({
+    status: 'evaluating',
+    awardedAt: null,
+    comparison: mixedComparison(),
+    awards: [],
+    ...over,
+  });

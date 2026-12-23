@@ -3,11 +3,13 @@
 // when a cancel asks its reason, what holds a create back, and when an open record reads itself
 // again for a response time that no signal announces. And the quotations, their comparison and the
 // award (P3.W2): who has quoted, what an offer is marked with, which one a line starts from, the band
-// an award falls in, what each choice asks for, and the body an award sends.
+// an award falls in, what each choice asks for, the body an award sends, and what is left of the choices
+// once the offers are read again.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_QUOTATION_STATUSES,
+  ADMINISTRATION_RFQ_ACTIONS,
   ADMINISTRATION_RFQ_MAX_SOURCES,
   ADMINISTRATION_RFQ_STATUSES,
   AwardAdministrationRfqSchema,
@@ -16,6 +18,7 @@ import { act } from '../purchase-request-fixtures';
 import {
   comparedQuotation,
   comparisonLine,
+  mixedComparison,
   quotation,
   quotationFile,
   quotationSupplier,
@@ -29,6 +32,7 @@ import {
   OFFER_MARKS,
   OFFER_MARK_TONE,
   QUOTATION_STATUS_TONE,
+  RFQ_RECORD_ACTS,
   RFQ_STATUS_TONE,
   awardBody,
   awardedTotalOf,
@@ -44,9 +48,11 @@ import {
   needsShortfall,
   offerMarks,
   offersChanged,
+  openingChoices,
   pickLost,
   quotationCounts,
   quotedSuppliers,
+  rebaseChoices,
   rfqActs,
   rfqNeedsReason,
   rfqUnnumberedKey,
@@ -94,10 +100,11 @@ describe('the record’s acts, from the server’s list alone', () => {
     expect(rfqActs(rfqDetail({ availableActions: [] }))).toEqual([]);
   });
 
-  it('draws no button for an act these screens have no way to run', () => {
-    // The API lists the award and its signed copy before a screen can run them. The recording of a
-    // quotation has its page (P3.W2), so it is drawn, before the close of the bidding.
+  it('draws a button for every act but the signed copy’s, which its own card runs', () => {
+    // The signed copy's card runs that act; every other one the server lists has a button here, the
+    // award (P3.W2) before the cancel.
     const listed = [
+      act('cancel', EDIT),
       act('award', EDIT),
       act('closeBidding', EDIT),
       act('signedCopy', EDIT),
@@ -106,7 +113,12 @@ describe('the record’s acts, from the server’s list alone', () => {
     expect(rfqActs(rfqDetail({ availableActions: listed })).map((one) => one.key)).toEqual([
       'recordQuotation',
       'closeBidding',
+      'award',
+      'cancel',
     ]);
+    expect(ADMINISTRATION_RFQ_ACTIONS.filter((key) => key !== 'signedCopy')).toEqual(
+      RFQ_RECORD_ACTS,
+    );
   });
 });
 
@@ -381,5 +393,58 @@ describe('the award (P3.W2)', () => {
     expect(pickLost(line, comparison.quotations, 'q-1')).toBe(false);
     expect(pickLost(line, [{ ...first, valid: false }, second], 'q-1')).toBe(true);
     expect(pickLost({ offers: [] }, comparison.quotations, 'q-1')).toBe(true);
+  });
+
+  it('opens on each line’s one lowest valid offer, on none where nobody may be chosen, and asks the rest', () => {
+    expect(openingChoices(comparison)).toEqual({ [LINE]: 'q-1' });
+    // A tie, a lowest on a blocked file, and a line nobody offered for.
+    const mixed = mixedComparison();
+    const [paper, pens, stapler] = mixed.lines.map(({ lineId }) => lineId);
+    expect(openingChoices(mixed)).toEqual({
+      [String(paper)]: undefined,
+      [String(pens)]: undefined,
+      [String(stapler)]: null,
+    });
+  });
+
+  it('carries the choices to a comparison read again, and lets go only what can no longer be awarded', () => {
+    const valid = (id: string, on: boolean) => ({
+      ...comparison,
+      quotations: comparison.quotations.map((one) =>
+        one.quotationId === id ? { ...one, valid: on } : one,
+      ),
+      lines: comparison.lines.map((one) => ({
+        ...one,
+        offers: one.offers.map((offer) =>
+          offer.quotationId === id ? { ...offer, fileBlocked: !on } : offer,
+        ),
+      })),
+    });
+    const again = (after: typeof comparison, pick: string | null | undefined) =>
+      rebaseChoices(comparison, after, { [LINE]: pick });
+    // The same offers: nothing is said of them.
+    expect(again(rfqComparison(), 'q-2')).toEqual({ choices: { [LINE]: 'q-2' }, moved: {} });
+    // The other offer moved: the choice stands, and the line says that its offers changed.
+    expect(again(valid('q-1', false), 'q-2')).toEqual({
+      choices: { [LINE]: 'q-2' },
+      moved: { [LINE]: 'changed' },
+    });
+    // The chosen one did: it is let go and never replaced.
+    expect(again(valid('q-1', false), 'q-1')).toEqual({
+      choices: { [LINE]: undefined },
+      moved: { [LINE]: 'lost' },
+    });
+    // A line left out by the reader stays out.
+    expect(again(valid('q-1', false), null).choices).toEqual({ [LINE]: null });
+    // One that was out because nobody could be chosen is asked about once somebody can.
+    const none = {
+      ...comparison,
+      quotations: comparison.quotations.map((one) => ({ ...one, valid: false })),
+    };
+    expect(rebaseChoices(none, comparison, { [LINE]: null }).choices).toEqual({
+      [LINE]: undefined,
+    });
+    // And one still unanswered goes without an award once nobody is left to choose.
+    expect(again(none, undefined).choices).toEqual({ [LINE]: null });
   });
 });

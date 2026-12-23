@@ -311,7 +311,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('a quotation: its file, its recording, its edit, its replacement and its withdrawal, then the comparison, the award and the signed copy (P3.W2)', () => {
+  it('a quotation: its file, its recording, its edit, its replacement and its withdrawal, then the comparison and its export, the award and the signed copy (P3.W2)', () => {
     const served = declared(read('procurement/rfqs/rfq.routes.ts'));
     for (const route of [
       'get /:id/quotations',
@@ -322,6 +322,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get /:id/quotations/:quotationId/file',
       'post /:id/quotations/:quotationId/withdraw',
       'get /:id/comparison',
+      'get /:id/comparison/export',
       'post /:id/award',
       'get /:id/award-signed-copy',
       'post /:id/award-signed-copy',
@@ -339,6 +340,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       `fetchBlob(${quotations}/\${quotationId}/file\`)`,
       `${quotations}/\${quotationId}/withdraw\``,
       'get<AdministrationRfqComparisonDto>(`/administration/rfqs/${rfqId}/comparison`)',
+      '`/administration/rfqs/${id}/comparison/export`',
       'post<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}/award`, body)',
       'fetchBlob(`/administration/rfqs/${id}/award-signed-copy`)',
     ]) {

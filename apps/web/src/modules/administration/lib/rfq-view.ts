@@ -4,8 +4,7 @@
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): one button per act the server lists in
 //     `availableActions`, enabled or disabled with its reason. The only choice made here is which
 //     acts are buttons of the RECORD'S HEADER, in the server's own order (`ADMINISTRATION_RFQ_ACTIONS`):
-//     `signedCopy` is drawn by its own card, and `award` joins them with its dialog, so neither draws
-//     a button there today.
+//     every act but `signedCopy`, which its own card draws beside the file it is about.
 //   • A CANCEL ASKS ITS REASON BY THE STATUS (P3 plan §7.1): from the issue on. A purchase request
 //     asks by its number, which is another rule (`cancelNeedsReason`).
 //   • A DRAFT IS FILED ON ITS CREATOR'S OWN BRANCH (OD-22 A), so the top bar's choice of another
@@ -69,6 +68,7 @@ export const RFQ_RECORD_ACTS = [
   'issue',
   'recordQuotation',
   'closeBidding',
+  'award',
   'cancel',
 ] as const satisfies readonly AdministrationRfqAction[];
 
@@ -369,3 +369,55 @@ export const pickLost = (
   quotations: ValidityOf,
   pick: string,
 ): boolean => !validOffers(line, quotations).some((offer) => offer.quotationId === pick);
+
+/**
+ * What the award dialog opens with: each line's one lowest valid offer; null where no offer is valid,
+ * so the line goes without an award; and nothing where a person has to settle it.
+ */
+export const openingChoices = (
+  comparison: Pick<AdministrationRfqComparisonDto, 'lines' | 'quotations'>,
+): AwardChoices =>
+  Object.fromEntries(
+    comparison.lines.map((line) => {
+      const pick = defaultPick(line, comparison.quotations);
+      return [
+        line.lineId,
+        pick.kind === 'lowest' ? pick.quotationId : pick.kind === 'noValid' ? null : undefined,
+      ];
+    }),
+  );
+
+/** What a comparison read again did to a line: its offers moved, or it lost the one chosen on it. */
+export type LineMoved = 'changed' | 'lost';
+
+/**
+ * The choices made on one comparison, carried to the one read after it: each stays on its own line,
+ * and an offer that can no longer be awarded is let go, never replaced. A line that had no valid offer
+ * was left out by nobody's choice, so it is asked about once it has one; and a line still unanswered
+ * that has none left goes without an award, as it would have opened.
+ */
+export const rebaseChoices = (
+  before: Pick<AdministrationRfqComparisonDto, 'lines' | 'quotations'>,
+  after: Pick<AdministrationRfqComparisonDto, 'lines' | 'quotations'>,
+  choices: AwardChoices,
+): { choices: AwardChoices; moved: Readonly<Record<string, LineMoved>> } => {
+  const kept: Record<string, string | null | undefined> = {};
+  const moved: Record<string, LineMoved> = {};
+  for (const line of after.lines) {
+    const { lineId } = line;
+    const pick = choices[lineId];
+    const was = before.lines.find((one) => one.lineId === lineId);
+    const hadNone = was === undefined || defaultPick(was, before.quotations).kind === 'noValid';
+    const hasNone = defaultPick(line, after.quotations).kind === 'noValid';
+    if (typeof pick === 'string' && pickLost(line, after.quotations, pick)) {
+      kept[lineId] = undefined;
+      moved[lineId] = 'lost';
+      continue;
+    }
+    if (offersChanged(before, after, lineId)) moved[lineId] = 'changed';
+    if (pick === null && hadNone && !hasNone) kept[lineId] = undefined;
+    else if (pick === undefined && hasNone && !hadNone) kept[lineId] = null;
+    else kept[lineId] = pick;
+  }
+  return { choices: kept, moved };
+};

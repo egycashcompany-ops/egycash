@@ -5,7 +5,8 @@
 // line with the requests it came from; each invited supplier with a print of its own while the RFQ
 // has a paper; a print that was blocked or refused said, never silent; and a record, with the dialog
 // open on it, that outlives a re-read which failed, says so with a retry, and goes once one is
-// refused; and from the issue on its quotations, read apart from it (P3.W2).
+// refused; and from the issue on its quotations and their comparison, each read apart from it, the award
+// once there is one, and the sheet it is signed on (P3.W2).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are
@@ -21,18 +22,32 @@ import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
-import { formatBusinessDateTime, formatDate } from '../../../shared/lib/format';
+import { formatBusinessDateTime, formatDate, formatMoney } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { rfqKey, rfqQuotationsKey } from '../api/administration-keys';
+import { rfqComparisonKey, rfqKey, rfqQuotationsKey } from '../api/administration-keys';
 import * as rfqsApi from '../api/rfqs-api';
+import type * as AwardDialogModule from '../components/AwardDialog';
+import { AwardDialog } from '../components/AwardDialog';
 import {
   CancelRfqDialog,
   CloseRfqBiddingDialog,
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
 import { act } from '../purchase-request-fixtures';
-import { quotation, rfqDetail, rfqDraft, rfqLine, rfqPaper, rfqSource } from '../rfq-fixtures';
+import {
+  awardSheet,
+  awardedComparison,
+  awardedRfq,
+  quotation,
+  rfqComparison,
+  rfqDetail,
+  rfqDraft,
+  rfqLine,
+  rfqPaper,
+  rfqSource,
+  signedCopy,
+} from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
 import { RfqDetailPage, printAndSay } from './RfqDetailPage';
 
@@ -89,9 +104,14 @@ vi.mock('../components/RfqActionDialogs', async (importOriginal) => {
     CancelRfqDialog: vi.fn(actual.CancelRfqDialog),
   };
 });
+vi.mock('../components/AwardDialog', async (importOriginal) => ({
+  ...(await importOriginal<typeof AwardDialogModule>()),
+  AwardDialog: vi.fn(() => null),
+}));
 vi.mock('../api/rfqs-api', async (importOriginal) => ({
   ...(await importOriginal<typeof rfqsApi>()),
   getRfq: vi.fn(),
+  getRfqComparison: vi.fn(),
   listQuotations: vi.fn(),
   printRfq: vi.fn(),
 }));
@@ -106,6 +126,7 @@ const SOURCE = readFileSync(join(HERE, 'RfqDetailPage.tsx'), 'utf8');
 const VIEW = 'administrationRfq.view';
 const EDIT = 'administrationRfq.edit';
 const CREATE = 'administrationRfq.create';
+const AWARD = 'administrationRfq.award';
 const PR_VIEW = 'administrationPurchaseRequest.view';
 const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const P = 'administration.rfqs';
@@ -116,8 +137,9 @@ const render = (
   more: readonly (readonly [readonly unknown[], unknown])[] = [],
   /** What the last read of the RFQ met, over the one held: a re-read that came to nothing. */
   failure?: Error,
-  /** The same, of its quotations. */
+  /** The same, of its quotations, and of their comparison. */
   quotationsFailure?: Error,
+  comparisonFailure?: Error,
 ): string => {
   state.asked = false;
   page.buttons = [];
@@ -130,15 +152,19 @@ const render = (
     failing: [
       ...(rfq === null || failure !== undefined ? [rfqKey('rfq-1')] : []),
       ...(quotationsFailure === undefined ? [] : [rfqQuotationsKey('rfq-1')]),
+      ...(comparisonFailure === undefined ? [] : [rfqComparisonKey('rfq-1')]),
     ],
-    ...(failure === undefined && quotationsFailure === undefined
+    ...([failure, quotationsFailure, comparisonFailure].every((one) => one === undefined)
       ? {}
-      : { failure: failure ?? quotationsFailure ?? new Error('boom') }),
+      : { failure: failure ?? quotationsFailure ?? comparisonFailure ?? new Error('boom') }),
   });
 };
 
 /** Presses the button drawn with this value under `by`. */
-const press = (by: 'data-rfq-act' | 'aria-label' | 'children', value: string): void => {
+const press = (
+  by: 'data-rfq-act' | 'aria-label' | 'children' | 'data-award-sheet-print',
+  value: string,
+): void => {
   const button = page.buttons.find((props) => props[by] === value);
   if (button === undefined) throw new Error(`no button «${value}»`);
   (button.onClick as () => void)();
@@ -267,8 +293,9 @@ describe('the RFQ’s record', () => {
     expect(read).not.toContain('data-rfq-unread');
     expect(read).not.toContain(ar('common.retry'));
     for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(false);
-    // Nor before a read still out has answered, which no drawing here holds.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(3);
+    // Nor before a read still out has answered, which no drawing here holds: the three dialogs of the
+    // record's own acts, and the signed copy's card (P3.W2).
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(4);
   });
 
   it('goes once a re-read is refused: it is out of the reader’s reach', () => {
@@ -356,11 +383,38 @@ describe('its acts', () => {
     expect(held).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
   });
 
-  it('draws none for a reader of the record alone, nor one these screens cannot run', () => {
+  it('opens the award’s own dialog, told of no read but its own, and closes it (P3.W2)', () => {
+    const dialog = vi.mocked(AwardDialog);
+    const rfq = rfqDetail({
+      status: 'evaluating',
+      availableActions: [act('cancel', EDIT), act('award', AWARD)],
+    });
+    const html = render(rfq);
+    expect(actsDrawn(html)).toEqual(['award:on', 'cancel:on']);
+    expect(html).toContain(ar(`${P}.acts.award`));
+    expect(page.buttons.find((one) => one['data-rfq-act'] === 'award')?.variant).toBe('primary');
+    expect(dialog.mock.lastCall?.[0].open).toBe(false);
+    press('data-rfq-act', 'award');
+    render(rfq);
+    const props = dialog.mock.lastCall?.[0];
+    expect(props?.open).toBe(true);
+    expect(Object.keys(props ?? {}).sort()).toEqual(['onClose', 'open', 'rfq']);
+    expect(props?.rfq).toEqual(rfq);
+    // It stays through a re-read that no longer lists the act: what was chosen is its to say.
+    render(rfqDetail({ status: 'awarded', availableActions: [] }));
+    expect(dialog.mock.lastCall?.[0].open).toBe(true);
+    props?.onClose();
+    expect(state.open).toBeNull();
+    const held = render(rfqDetail({ availableActions: [act('award', AWARD, 'outOfReach')] }));
+    expect(actsDrawn(held)).toEqual(['award:off']);
+    expect(held).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+  });
+
+  it('draws none for a reader of the record alone, nor the signed copy’s, whose card has it', () => {
     expect(actsDrawn(render())).toEqual([]);
-    for (const key of ['award', 'signedCopy'] as const) {
-      expect(actsDrawn(render(rfqDetail({ availableActions: [act(key, EDIT)] }))), key).toEqual([]);
-    }
+    expect(actsDrawn(render(rfqDetail({ availableActions: [act('signedCopy', AWARD)] })))).toEqual(
+      [],
+    );
   });
 });
 
@@ -418,13 +472,193 @@ describe('its quotations (P3.W2)', () => {
   });
 
   it('refused ask for the RFQ again: its reach was lost, or it is gone', () => {
-    // An effect, which no drawing here runs.
+    // An effect, which no drawing here runs; their comparison's refusal says the same of the RFQ.
     expect(SOURCE).toMatch(
-      /useEffect\(\(\) => \{\s+if \(readRefused\(quotations\.error\)\) void refetch\(\);\s+\}, \[quotations\.error\]\);/u,
+      /useEffect\(\(\) => \{\s+if \(readRefused\(quotations\.error\) \|\| readRefused\(comparison\.error\)\) void refetch\(\);\s+\}, \[quotations\.error, comparison\.error\]\);/u,
     );
     const html = render(rfqDetail(), [VIEW], held, undefined, new ApiError('GONE', 'x', 404));
     expect(html).not.toContain(`data-quotation="${quotation().id}"`);
     expect(html).not.toContain('data-rfq-unread');
+  });
+});
+
+describe('their comparison (P3.W2)', () => {
+  const offers = 'data-comparison-offers';
+  const failed = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const held = [
+    [rfqQuotationsKey('rfq-1'), [quotation()]],
+    [rfqComparisonKey('rfq-1'), rfqComparison()],
+  ] as const;
+
+  it('is drawn from the issue on, after the quotations, and neither drawn nor asked for on a draft', () => {
+    const read = vi.mocked(rfqsApi.getRfqComparison).mockReset();
+    const html = render(rfqDetail(), [VIEW], held);
+    expect(html.indexOf(offers)).toBeGreaterThan(html.indexOf('data-quotation="'));
+    for (const rfq of [
+      rfqDraft(),
+      rfqDraft({ status: 'cancelled', cancelledAt: '2026-12-03T09:00:00.000Z' }),
+    ]) {
+      expect(render(rfq, [VIEW], held)).not.toContain(offers);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(SOURCE).toContain('useRfqComparison(id, issued)');
+  });
+
+  it('kept from a re-read that failed is said to be behind, and the retry asks for it alone', async () => {
+    const reread = vi.mocked(rfqsApi.getRfq).mockReset().mockResolvedValue(rfqDetail());
+    const list = vi.mocked(rfqsApi.listQuotations).mockReset().mockResolvedValue([quotation()]);
+    const read = vi.mocked(rfqsApi.getRfqComparison).mockReset().mockResolvedValue(rfqComparison());
+    const html = render(rfqDetail(), [VIEW], held, undefined, undefined, failed);
+    expect(html).toMatch(/<div role="alert" data-rfq-unread=""/u);
+    expect(html).toContain(offers);
+    for (const key of DIALOG_KEYS) expect(DIALOGS[key].mock.lastCall?.[0].unread, key).toBe(false);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('rfq-1'));
+    expect(reread).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+    // The two lists behind at once, both are asked for, and the RFQ is not.
+    read.mockClear();
+    render(rfqDetail(), [VIEW], held, undefined, failed, failed);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('rfq-1'));
+    expect(list).toHaveBeenCalledWith('rfq-1');
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('never read says so in its own card, not above the page', () => {
+    const html = render(rfqDetail(), [VIEW], [held[0]], undefined, undefined, failed);
+    expect(html).not.toContain('data-rfq-unread');
+    expect(html).not.toContain(offers);
+    expect(html.split(ar('common.retry'))).toHaveLength(2);
+  });
+});
+
+describe('the award (P3.W2)', () => {
+  const card = (html: string): string => {
+    const at = html.indexOf(`>${ar(`${P}.comparison.awardedTotal`)}</dt>`);
+    return at === -1 ? '' : html.slice(at).split('</ul>')[0]!;
+  };
+  const won = (html: string): string[] =>
+    [...html.matchAll(/<li[^>]*data-award-of="[^"]*"[^>]*>([\s\S]*?)<\/li>/gu)].map((one) =>
+      text(one[1] ?? ''),
+    );
+
+  it('has a card once there is one, with what it stored and nothing worked out again', () => {
+    for (const rfq of [
+      rfqDetail({ status: 'evaluating' }),
+      rfqDetail({ status: 'cancelled', cancelledAt: '2026-12-21T09:00:00.000Z' }),
+    ]) {
+      const none = render(rfq);
+      expect(card(none), rfq.status).toBe('');
+      expect(won(none), rfq.status).toEqual([]);
+    }
+    // The comparison beside it says other figures: the card reads the record's own.
+    const html = render(
+      awardedRfq(),
+      [VIEW],
+      [
+        [
+          rfqComparisonKey('rfq-1'),
+          awardedComparison({ awardFigures: null, lines: [], quotations: [] }),
+        ],
+      ],
+    );
+    const said = (label: string): string => text(fact(html, ar(`${P}.comparison.${label}`)));
+    expect(said('awardedTotal')).toBe(formatMoney(1350, 'EGP', 'ar'));
+    expect(card(html)).toContain(`>${ar(`${P}.comparison.valueNote`)}</dd>`);
+    expect(said('required')).toBe('3');
+    expect(said('valid')).toBe('2');
+    expect(said('shortfallReason')).toBe('لا يوجد مورد ثالث');
+    const { awardFigures } = awardedRfq();
+    const enough = render(
+      awardedRfq({
+        awardFigures: awardFigures === null ? null : { ...awardFigures, shortfallReason: null },
+      }),
+    );
+    expect(card(enough)).not.toContain(ar(`${P}.comparison.shortfallReason`));
+  });
+
+  it('says who won each line and why, or that nobody did, in the lines’ order and with no price', () => {
+    const html = render(awardedRfq());
+    expect(won(html)).toEqual([
+      'ورق تصوير ITM-00001المورد الثاني',
+      `أقلام جاف ITM-00002المورد الأول${ar(`${P}.comparison.justification`)}: العرض الصالح الوحيد`,
+      `دباسة ITM-00003${ar('administration.purchaseRequests.sourcing.lineNotAwarded')}`,
+    ]);
+    // Its one figure of money is the total: the comparison shows the rest.
+    expect(text(card(html)).match(/\d\.\d\d/gu)).toHaveLength(1);
+    // A supplier the record no longer names is a dash, never an id.
+    expect(won(render(awardedRfq({ invitedSuppliers: [] })))[0]).toBe('ورق تصوير ITM-00001—');
+  });
+
+  it('is stamped with its day and whoever made it, between the close and the cancel', () => {
+    const html = render(
+      awardedRfq(),
+      [VIEW],
+      [profileOf('u-manager', { ar: 'منى حسن', en: 'Mona Hassan' })],
+    );
+    expect(text(fact(html, ar(`${P}.fields.awardedAt`)))).toBe(
+      formatDate('2026-12-12T09:00:00.000Z', 'ar'),
+    );
+    expect(text(fact(html, ar(`${P}.fields.awardedBy`)))).toBe('منى حسن');
+    expect(html.indexOf(ar(`${P}.fields.awardedAt`))).toBeGreaterThan(
+      html.indexOf(ar(`${P}.fields.biddingClosedBy`)),
+    );
+    expect(render(rfqDetail({ status: 'evaluating' }))).not.toContain(
+      `>${ar(`${P}.fields.awardedAt`)}</dt>`,
+    );
+  });
+
+  it('has the signed copy’s card beside it, which reads the record again when the file will not open', () => {
+    const html = render(awardedRfq({ awardSignedCopy: signedCopy() }));
+    expect(html.indexOf('data-rfq-signed-copy')).toBeGreaterThan(html.indexOf('data-award-of'));
+    expect(html).toContain('award-signed.pdf');
+    expect(render(rfqDetail({ status: 'evaluating' }))).not.toContain('data-rfq-signed-copy');
+    expect(SOURCE).toContain(
+      '<RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />',
+    );
+  });
+});
+
+describe('the sheet the award is signed on (P3.W2)', () => {
+  const button = 'data-award-sheet-print';
+
+  it('prints from the comparison’s header while the server says that it does', () => {
+    expect(render(rfqDetail())).not.toContain(button);
+    const papers: AdministrationRfqDetailDto['papers'] = ['request', 'awardSheet'];
+    for (const rfq of [
+      rfqDetail({ status: 'evaluating', papers }),
+      awardedRfq(),
+      rfqDetail({ status: 'cancelled', cancelledAt: '2026-12-21T09:00:00.000Z', papers }),
+    ]) {
+      const html = render(rfq);
+      expect(html, rfq.status).toContain(button);
+      expect(html, rfq.status).toContain(ar(`${P}.paper.award.print`));
+      expect(html.indexOf(button)).toBeGreaterThan(html.indexOf(ar(`${P}.comparison.title`)));
+    }
+  });
+
+  it('asks for the one sheet, writes it, and reads the record again when it is refused', async () => {
+    const reread = vi.mocked(rfqsApi.getRfq).mockReset().mockResolvedValue(rfqDetail());
+    const print = vi.mocked(rfqsApi.printRfq).mockReset().mockResolvedValue(awardSheet());
+    vi.mocked(openPrintWindow).mockReturnValue({ close: vi.fn() } as unknown as Window);
+    vi.mocked(writePrintWindow).mockClear();
+    const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    failed.mockClear();
+    state.flags = [];
+    render(awardedRfq());
+    press(button, '');
+    await vi.waitFor(() => expect(writePrintWindow).toHaveBeenCalled());
+    expect(print).toHaveBeenCalledWith('rfq-1', { kind: 'awardSheet' });
+    expect(vi.mocked(writePrintWindow).mock.lastCall?.[1]).toContain(
+      `<h1>${ar(`${P}.paper.award.title`)}</h1>`,
+    );
+    expect(reread).not.toHaveBeenCalled();
+    expect(state.flags).toEqual([true, false]);
+    print.mockRejectedValue(new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422));
+    press(button, '');
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('rfq-1'));
+    expect(failed).toHaveBeenCalledTimes(1);
   });
 });
 

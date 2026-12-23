@@ -808,6 +808,12 @@ is paused or resumed during it):
 `kept`, `armed` and `busy` together are the active tasks. **Ready for B** is a line from A with
 `busy` 0 and `failed` 0; when either is not, restart the worker and read the next line.
 
+**Deploying B** (`bullmq` 6.7.13). Check that line first: it must come from A, with no older release
+run on the worker since. Then a push to `main` deploys both services, in any order; jobs queued by
+one version are run by the other. Its first `scheduler armed` line shows the same tasks as `kept`,
+and `armed`, `busy` and `failed` 0. **Rolling B back to A is safe.** Going back further, to a release
+before A, is safe as well, but the way forward again is A first, then its line, then B.
+
 **Rolling A back is safe**, on either service or both. A schedule has the same id in Redis under both
 releases, so the older one finds the entry and its next job already there and adds no second one; no
 task runs twice, then or on the return. Pausing stops working again until the return.

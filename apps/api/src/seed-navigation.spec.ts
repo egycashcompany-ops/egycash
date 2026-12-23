@@ -112,7 +112,8 @@ describe('the seeded navigation catalog', () => {
     // 173 → 174: Administrative Affairs' register of requests for quotation, «طلبات عروض الأسعار»
     //   (P3.W1).
     // 174 → 175: its procurement policy, «سياسة المشتريات» (P3.W3).
-    expect(rows).toHaveLength(175);
+    // 175 → 181: Senior management's six screens, first in the catalog (executive-module-design.md §3).
+    expect(rows).toHaveLength(181);
   });
 
   /**

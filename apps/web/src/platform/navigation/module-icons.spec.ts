@@ -19,6 +19,7 @@ import {
   BriefcaseIcon,
   BuildingIcon,
   CashIcon,
+  ChartIcon,
   GoldIcon,
   MonitorIcon,
   ShieldIcon,
@@ -50,6 +51,7 @@ describe('the module launcher', () => {
     const blocks = readFileSync(SEED, 'utf8').match(/^ {4}apps: \[/gm) ?? [];
     expect(moduleIcons().length, 'every category block was parsed').toBe(blocks.length);
     expect(moduleIcons().map(([en]) => en)).toEqual([
+      'Senior management',
       'HR',
       'Fleet',
       'Operations',
@@ -69,6 +71,7 @@ describe('the module launcher', () => {
       moduleIcons().map(([en, icon]) => [en, resolveNavIcon(icon, SENTINEL)]),
     );
     expect(glyphs).toEqual({
+      'Senior management': ChartIcon, // the whole company in figures
       HR: UsersIcon,
       Fleet: TruckIcon,
       Operations: CashIcon, // «العمليات تبقي ايقونة فلوس»

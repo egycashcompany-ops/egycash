@@ -64,7 +64,8 @@ let app: Express;
 // 172 → 173: «استعلام عن أشخاص», before «المتقدمون» in HR (/inquiry).
 // 173 → 174: Administrative Affairs' «طلبات عروض الأسعار» (P3.W1).
 // 174 → 175: its «سياسة المشتريات» (P3.W3).
-const SEEDED_APPLICATIONS = 175;
+// 175 → 181: Senior management's six screens (executive-module-design.md §3).
+const SEEDED_APPLICATIONS = 181;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -171,8 +172,9 @@ describe('seed → password login (regression)', () => {
     // ported ATM module at 28 — between Gold Vault and Administration, and Administrative Affairs
     // at 29 — between ATM and System Administration, whose English name it must never take.
     // Compliance and Risks comes at 31: no whole number is free between 29 and 30. Security
-    // Administration comes last, at 32, for the same reason.
+    // Administration comes last, at 32, for the same reason. Senior management leads, at 5.
     expect(groups.map((g) => g.name.en)).toEqual([
+      'Senior management',
       'HR',
       'Fleet',
       'Operations',
@@ -367,10 +369,17 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 37 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // Senior management's six screens.
+    expect(routes).toContain('/executive');
+    expect(routes).toContain('/executive/branches');
+    expect(routes).toContain('/executive/departments');
+    expect(routes).toContain('/executive/decisions');
+    expect(routes).toContain('/executive/follow-ups');
+    expect(routes).toContain('/executive/brief');
+    // 6 (Senior management) + 37 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 22 (ATM) + 8 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 175 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 181 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 22 since its crew board, «القادة والأخصائيون»
     //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 37 since the
     //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات» and «استعلام عن أشخاص», Administration 13 since
@@ -400,8 +409,8 @@ describe('seed → password login (regression)', () => {
     ).data;
     // B7 added Operations beside HR, Fleet, Organization, IT and Admin; the gold port adds a
     // seventh, the ATM port an eighth, Administrative Affairs a ninth, Compliance and Risks a
-    // tenth and Security Administration an eleventh.
-    expect(groups).toHaveLength(11);
+    // tenth, Security Administration an eleventh and Senior management a twelfth.
+    expect(groups).toHaveLength(12);
     // Counted across sections too: re-seeding must not duplicate a row, wherever it is grouped.
     expect(
       groups.reduce(

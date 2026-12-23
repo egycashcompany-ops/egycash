@@ -50,6 +50,7 @@ const ItRoutes = lazy(() => import('../../modules/it/routes'));
 const FingerprintRoutes = lazy(() => import('../../modules/it/fingerprint-routes'));
 const AdministrationRoutes = lazy(() => import('../../modules/administration/routes'));
 const ComplianceRoutes = lazy(() => import('../../modules/compliance/routes'));
+const ExecutiveRoutes = lazy(() => import('../../modules/executive/routes'));
 const SecurityRoutes = lazy(() => import('../../modules/security/routes'));
 const GoldRoutes = lazy(() => import('../../modules/gold/routes'));
 // The customer portal is a SEPARATE surface, not a page of the app: its own login, its own
@@ -539,6 +540,22 @@ export const App = (): JSX.Element => {
                 }
               >
                 <ComplianceRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/executive/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <ExecutiveRoutes />
               </Suspense>
             </RequireAuth>
           }

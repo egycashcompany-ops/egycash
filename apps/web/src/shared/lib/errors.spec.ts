@@ -22,6 +22,7 @@ import {
   errorDiagnostic,
   errorMessage,
   hasError,
+  jobsInError,
   missingCompanyFacts,
   validationDetails,
 } from './errors';
@@ -53,6 +54,22 @@ describe('hasError — which values mean "a fetch failed"', () => {
 });
 
 describe('errorMessage', () => {
+  // A stopped job is not on the org chart, and its line still holds: the refusal is the only place that
+  // can say which job is in the way.
+  it('names the jobs that answer to a place being removed, in the reader’s language', () => {
+    const refused = new ApiError('JOB_PLACE_HAS_REPORTS', 'server words', 422, [
+      { code: 'job.ar', message: 'فني دعم' },
+      { code: 'job.en', message: 'Technician' },
+      { code: 'job.ar', message: 'مشرف (موقوفة)' },
+      { code: 'job.en', message: 'Supervisor (stopped)' },
+    ]);
+    expect(jobsInError(refused, 'ar')).toEqual(['فني دعم', 'مشرف (موقوفة)']);
+    expect(errorMessage(refused, 'ar')).toMatch(/أزِل الوظيفة من هذا المكان\. \(فني دعم، مشرف \(موقوفة\)\)$/);
+    expect(errorMessage(refused, 'en')).toMatch(/\(Technician, Supervisor \(stopped\)\)$/);
+    // One that names nobody is the plain sentence.
+    expect(errorMessage(new ApiError('JOB_PLACE_HAS_REPORTS', 'x', 422), 'en')).not.toContain('(');
+  });
+
   // A29 — «توليد» refused for an empty required value said the server's English sentence with raw
   // `company.*` keys, in the Arabic UI too, and pointed nowhere: the company's facts are set on
   // their card, which no screen of the contract offers.

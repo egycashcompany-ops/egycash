@@ -1,17 +1,14 @@
 // Reporting lines, HR's side (P-ORG-4 §4.4, ADR-047): saving a box's line, previewing what it would
 // do, the state of the whole chart, and the manager on a profile.
 //
-// The chart owns the line and its rules (`platform/organization/org-chart/org-chart.reporting.ts`).
-// What is asked here first is the one thing the platform cannot know: whether the save makes the
-// caller a manager. Naming who decides other people's requests and deciding them are kept apart
-// (E-2), as the status officers' groups keep them.
+// The chart owns the line and its rules (`platform/organization/org-chart/org-chart.reporting.ts`), and
+// asks HR the one thing it cannot know, whether a change makes its author a manager
+// (`self-appointment.ts`). The preview asks the same, so it refuses what the save would.
 import {
-  ErrorCodes,
   REPORTING_PEOPLE_NAMED,
   type EmployeeReportingDto,
   type OrgChartDto,
   type PreviewReportingLine,
-  type ReportingLine,
   type ReportingPeopleDto,
   type ReportingPersonDto,
   type ReportingPreviewDto,
@@ -23,46 +20,15 @@ import {
   judgeReportingLine,
   orgChartReporting,
   orgChartService,
+  withLine,
 } from '../../../platform/organization';
-import { AppError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { loadReportingCompany, type ReportingCompany } from './reporting-snapshot';
-import {
-  resolveReporting,
-  type ReportingAnswer,
-  type ReportingSnapshot,
-  type ReportingTree,
-} from './reporting-tree';
+import { resolveReporting, type ReportingAnswer } from './reporting-tree';
+import { judgeAuthor } from './self-appointment';
 
 const NAMELESS = { ar: '', en: '' };
-
-/** The company as it would be with one box's line changed. */
-const withLine = (
-  snapshot: ReportingSnapshot,
-  placeId: string,
-  line: ReportingLine,
-): ReportingSnapshot => ({
-  ...snapshot,
-  boxes: snapshot.boxes.map((box) => (box.id === placeId ? { ...box, line } : box)),
-});
-
-/**
- * The people `after` puts under this employee who were not under them `before`: as their direct
- * manager, or as the one who receives their requests because the jobs between them are vacant.
- */
-export const newlyUnder = (
-  employeeId: string,
-  before: ReportingTree,
-  after: ReportingTree,
-): string[] => {
-  const under = (tree: ReportingTree): string[] => [
-    ...tree.directReportsOf(employeeId),
-    ...tree.decidedBy(employeeId),
-  ];
-  const had = new Set(under(before));
-  return [...new Set(under(after))].filter((id) => !had.has(id));
-};
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id) => b.includes(id));
@@ -99,30 +65,9 @@ const naming = ({ chart, employees }: ReportingCompany) => {
   };
 };
 
-/** The line judged, and the company before and after it. Throws what the save would refuse. */
-const tryLine = async (
-  ctx: AuthContext,
-  placeId: string,
-  input: SetReportingLine,
-): Promise<{ company: ReportingCompany; placeId: string; after: ReportingTree }> => {
-  const company = await loadReportingCompany();
-  const { place, line } = judgeReportingLine(company.chart, company.boxes, placeId, input);
-  const after = resolveReporting(withLine(company.snapshot, place.id, line));
-  const caller = company.employeeOfLogin(ctx.userId);
-  if (caller !== null && newlyUnder(caller, resolveReporting(company.snapshot), after).length > 0) {
-    throw new AppError(
-      ErrorCodes.REPORTING_SELF_APPOINTMENT,
-      403,
-      'this line would make you the manager of other employees — somebody else must set it',
-    );
-  }
-  return { company, placeId: place.id, after };
-};
-
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
   async set(ctx: AuthContext, placeId: string, input: SetReportingLine): Promise<OrgChartDto> {
-    await tryLine(ctx, placeId, input);
     await orgChartReporting.set(placeId, input, ctx.userId);
     return orgChartService.chart();
   }
@@ -130,7 +75,10 @@ class ReportingLinesService {
   /** Who the box's people would answer to, grouped by the branch they work in and their managers. */
   async preview(ctx: AuthContext, input: PreviewReportingLine): Promise<ReportingPreviewDto> {
     const { placeId: asked, ...line } = input;
-    const { company, placeId, after } = await tryLine(ctx, asked, line);
+    const company = await loadReportingCompany();
+    const judged = judgeReportingLine(company.chart, company.boxes, asked, line);
+    const placeId = judged.place.id;
+    const after = judgeAuthor(company, withLine(company.chart, placeId, judged.line), ctx.userId);
     const names = naming(company);
     const holders = after.holdersOf(placeId);
 
@@ -178,7 +126,7 @@ class ReportingLinesService {
         ({ id, reporting }) =>
           company.boxes.get(id)?.shown === true &&
           reporting?.isTop !== true &&
-          (reporting?.toPlaceId ?? null) === null,
+          !company.boxes.has(reporting?.toPlaceId ?? ''),
       ).length,
       employeesWithoutManager: company.snapshot.people.filter(({ id }) => {
         const answer = tree.answerFor(id);
@@ -189,16 +137,34 @@ class ReportingLinesService {
 
   /** An employee's manager, for their profile: null once they have left. */
   async profileOf(employeeId: string): Promise<EmployeeReportingDto | null> {
+    return (await this.profilesOf([employeeId])).get(employeeId) ?? null;
+  }
+
+  /** The same for several people, the company read once. Who has left is not in the answer. */
+  async profilesOf(employeeIds: readonly string[]): Promise<Map<string, EmployeeReportingDto>> {
+    if (employeeIds.length === 0) return new Map();
     const company = await loadReportingCompany();
-    const answer = resolveReporting(company.snapshot).answerFor(employeeId);
-    if (answer === null) return null;
-    return {
-      source: answer.source,
-      gap: answer.gap,
-      superiorJob:
-        answer.superiorBoxId === null ? null : (company.boxes.get(answer.superiorBoxId) ?? null),
-      managers: naming(company).people(answer.direct),
-    };
+    const tree = resolveReporting(company.snapshot);
+    const names = naming(company);
+    return new Map(
+      employeeIds.flatMap((id) => {
+        const answer = tree.answerFor(id);
+        if (answer === null) return [];
+        const superiorJob =
+          answer.superiorBoxId === null ? null : (company.boxes.get(answer.superiorBoxId) ?? null);
+        return [
+          [
+            id,
+            {
+              source: answer.source,
+              gap: answer.gap,
+              superiorJob,
+              managers: names.people(answer.direct),
+            },
+          ] as const,
+        ];
+      }),
+    );
   }
 }
 

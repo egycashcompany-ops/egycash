@@ -18,7 +18,7 @@ import {
 } from '../employee-management/employees/employee.repository';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { isServing } from '../shared/serving';
-import { type ReportingSnapshot } from './reporting-tree';
+import { type ReportingBox, type ReportingSnapshot } from './reporting-tree';
 
 export interface ReportingCompany {
   chart: ChartInput;
@@ -31,9 +31,20 @@ export interface ReportingCompany {
   snapshot: ReportingSnapshot;
 }
 
-export const loadReportingCompany = async (): Promise<ReportingCompany> => {
+/** The chart's boxes as the resolver reads them. */
+export const reportingBoxes = (chart: ChartInput): ReportingBox[] =>
+  chart.places.map((place) => ({
+    id: place.id,
+    jobTitleId: place.jobTitleId,
+    departmentCatalogId: place.departmentCatalogId,
+    sectionCatalogId: place.sectionCatalogId,
+    line: place.reporting,
+  }));
+
+/** `given` is a chart already read, by the transaction that is about to change it. */
+export const loadReportingCompany = async (given?: ChartInput): Promise<ReportingCompany> => {
   const [chart, facts, logins] = await Promise.all([
-    loadOrgChart(),
+    given ?? loadOrgChart(),
     employeeRepository.findForReportingSystem(),
     userService.activeEmployeeLogins(),
   ]);
@@ -58,13 +69,7 @@ export const loadReportingCompany = async (): Promise<ReportingCompany> => {
     employees,
     employeeOfLogin,
     snapshot: {
-      boxes: chart.places.map((place) => ({
-        id: place.id,
-        jobTitleId: place.jobTitleId,
-        departmentCatalogId: place.departmentCatalogId,
-        sectionCatalogId: place.sectionCatalogId,
-        line: place.reporting,
-      })),
+      boxes: reportingBoxes(chart),
       people: [...employees].map(([id, employee]) => {
         const entries = entriesOf(
           String(employee.departmentId),
@@ -77,6 +82,7 @@ export const loadReportingCompany = async (): Promise<ReportingCompany> => {
           jobTitleId: jobTitleId == null ? null : String(jobTitleId),
           departmentCatalogId: entries?.departmentCatalogId ?? null,
           sectionCatalogId: entries?.sectionCatalogId ?? null,
+          hasSection: employee.sectionId != null,
           branchId: currentOperatingBranch(employee),
           canAct: isServing(employee.status) && logins.has(id),
           // «تبعية خاصة» is stored from PR 3 of the design on.

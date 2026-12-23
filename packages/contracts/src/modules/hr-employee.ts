@@ -1030,8 +1030,8 @@ export interface EmployeeDto {
   /** The placement above, resolved to names — see {@link EmployeePlacementDto}. */
   placement: EmployeePlacementDto;
   /**
-   * Who this employee answers to (P-ORG-4). Filled by the two profile reads; null on a list, after a
-   * write, and for somebody who has left.
+   * Who this employee answers to (P-ORG-4). Filled by the profile reads and the people inquiry; null
+   * on a list, after a write, and for somebody who has left.
    */
   reporting: EmployeeReportingDto | null;
   /** false when salary/allowances were redacted for the caller (no `employee.viewCompensation`). */

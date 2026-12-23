@@ -6,7 +6,7 @@ import type { AdministrationQuotationStatus, ScanStatus } from '@ecms/contracts'
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import type { AdministrationQuotationDoc } from '../quotations/index';
-import { compareOffers, type ComparisonFacts } from './rfq-comparison';
+import { INVALIDITIES, compareOffers, type ComparisonFacts } from './rfq-comparison';
 import type { AdministrationRfqDoc } from './rfq.model';
 
 const id = () => new Types.ObjectId();
@@ -61,6 +61,13 @@ const healthy = (
   now: NOW,
   ...over,
 });
+/** No flag raised. */
+const NONE = {
+  expired: false,
+  fileUnavailable: false,
+  fileBlocked: false,
+  supplierInactive: false,
+};
 /** A line's offers, as `[the quotation's place, its unit price, whether it is the lowest]`. */
 const offersOf = (
   line: number,
@@ -169,13 +176,6 @@ describe('a valid quotation (Terms)', () => {
       valid: judged?.valid,
     };
   };
-  const NONE = {
-    expired: false,
-    fileUnavailable: false,
-    fileBlocked: false,
-    supplierInactive: false,
-  };
-
   it('is in date, its file active and not infected, its supplier active; one still scanned passes', () => {
     const one = quotation([[PAPER, 500]]);
     const fileId = String(one.quotationFile.fileId);
@@ -222,47 +222,107 @@ describe('an ended RFQ reads as it ended (P3 plan §7.6)', () => {
     quotation([[PAPER, 300]], { status: 'notSelected', validUntil: LAST_DAY }),
   ];
 
-  it('awarded: the choice marked, expiry on the day of the award, and the valid ones those it stored', () => {
-    const quotations = offers();
+  /** Awarded to the first of three offers, the third found infected, with `over` as it is stored. */
+  const awardedTo = (
+    quotations: AdministrationQuotationDoc[],
+    over: Partial<AdministrationRfqDoc> = {},
+  ): AdministrationRfqDoc => {
     const [chosen, other, infected] = quotations as [
       AdministrationQuotationDoc,
       AdministrationQuotationDoc,
       AdministrationQuotationDoc,
     ];
-    const [line] = chosen.lines;
-    const awarded = rfq({
+    return rfq({
       status: 'awarded',
       awardedAt: NOW,
       awards: [
         {
           rfqLineId: PAPER,
           quotationId: chosen._id,
-          quotationLineId: line?._id ?? id(),
+          quotationLineId: chosen.lines[0]?._id ?? id(),
           supplierId: chosen.supplierId,
           justification: 'الأرخص ملفه مصاب',
         },
       ],
       validQuotationIds: [chosen._id, other._id],
+      invalidQuotations: [{ quotationId: infected._id, reasons: ['fileBlocked'] }],
+      ...over,
     });
-    // Since: the chosen one's supplier retired, and the infected file replaced by a clean one.
-    const facts = healthy(quotations, {
-      now: LATER,
-      activeSuppliers: new Set([other, infected].map((one) => String(one.supplierId))),
-    });
-    const compared = compareOffers(awarded, facts);
-    expect(
-      compared.lines[0]?.offers.map(({ lowest, awarded: chose, by }) => [
-        lowest,
-        chose,
-        by.expired,
-        by.supplierInactive,
-      ]),
-    ).toEqual([
-      [false, true, false, true],
-      [false, false, false, false],
-      [true, false, false, false],
+  };
+  /** Since: the chosen one's supplier retired, the other's file archived, the infected one replaced. */
+  const since = (quotations: AdministrationQuotationDoc[]): ComparisonFacts => {
+    const facts = healthy(quotations, { now: LATER });
+    const [chosen, other] = quotations;
+    return {
+      ...facts,
+      scans: new Map([...facts.scans, [String(other?.quotationFile.fileId), null]]),
+      activeSuppliers: new Set(
+        [...facts.activeSuppliers].filter((one) => one !== String(chosen?.supplierId)),
+      ),
+    };
+  };
+
+  it('awarded: the choice, the lowest, the valid ones and why each other was not, as the award left them', () => {
+    const quotations = offers();
+    const compared = compareOffers(awardedTo(quotations), since(quotations));
+    expect(compared.lines[0]?.offers.map(({ lowest, awarded: chose }) => [lowest, chose])).toEqual([
+      [false, true],
+      [false, false],
+      [true, false],
     ]);
-    expect(compared.quotations.map(({ valid }) => valid)).toEqual([true, true, false]);
+    expect(compared.quotations.map(({ quotation: _, ...judged }) => judged)).toEqual([
+      { ...NONE, valid: true },
+      { ...NONE, valid: true },
+      { ...NONE, fileBlocked: true, valid: false },
+    ]);
+  });
+
+  it.each(INVALIDITIES)('awarded: a quotation that did not count for %s says so', (reason) => {
+    const quotations = offers();
+    const [chosen, other, third] = quotations.map(({ _id }) => _id);
+    const awarded = awardedTo(quotations, {
+      validQuotationIds: [chosen, other].filter((one) => one !== undefined),
+      invalidQuotations: [{ quotationId: third ?? id(), reasons: [reason] }],
+    });
+    const [, , judged] = compareOffers(awarded, healthy(quotations, { now: LATER })).quotations;
+    expect(judged).toMatchObject({ ...NONE, [reason]: true, valid: false });
+    // Expired on that day is out of the ranking for good; anything else leaves the price to beat.
+    const [paper] = compareOffers(awarded, healthy(quotations, { now: LATER })).lines;
+    expect(paper?.offers.map(({ lowest }) => lowest)).toEqual(
+      reason === 'expired' ? [true, false, false] : [false, false, true],
+    );
+  });
+
+  it('awarded before the reasons were stored: the valid ones bear no flag, and any other today’s', () => {
+    const quotations = offers();
+    const awarded = awardedTo(quotations);
+    // As a lean read answers the row: the field is not there, whatever the schema's default.
+    delete awarded.invalidQuotations;
+    const judged = compareOffers(awarded, since(quotations)).quotations;
+    expect(judged.map(({ quotation: _, ...one }) => one)).toEqual([
+      { ...NONE, valid: true },
+      { ...NONE, valid: true },
+      // Its file is clean today, so nothing says why it did not count.
+      { ...NONE, valid: false },
+    ]);
+    // Its expiry is still read on the award's day, and its supplier today.
+    const gone = { ...since(quotations), activeSuppliers: new Set<string>() };
+    expect(compareOffers(awarded, gone).quotations[2]).toMatchObject({
+      ...NONE,
+      supplierInactive: true,
+      valid: false,
+    });
+    const early = quotation([[PAPER, 300]], {
+      status: 'notSelected',
+      validUntil: new Date('2026-12-21T00:00:00.000Z'),
+    });
+    const [chosen, other] = quotations as [AdministrationQuotationDoc, AdministrationQuotationDoc];
+    const three = [chosen, other, early];
+    expect(compareOffers(awarded, healthy(three, { now: LATER })).quotations[2]).toMatchObject({
+      ...NONE,
+      expired: true,
+      valid: false,
+    });
   });
 
   it('cancelled: expiry on the day of the cancel, the same lowest, and no count of valid ones', () => {

@@ -381,7 +381,21 @@ describe('what an award is refused for, and what it stores (P3 plan §7.5)', () 
       currency: 'EGP',
       requiredQuotations: 1,
       validQuotationIds: [cheap?.quotation._id, dear?.quotation._id],
+      invalidQuotations: [],
       shortfallReason: null,
+    });
+  });
+
+  it('stores why each quotation that did not count did not, every reason that held (P3 plan §7.6)', () => {
+    const dear = compared({ supplierInactive: true, fileBlocked: true });
+    const given = facts({ dear });
+    const { award } = judged([choice(PAPER, idOf(given, 0))], given);
+    expect(award).toMatchObject({
+      validQuotationIds: [given.comparison.quotations[0]?.quotation._id],
+      // The comparison's order, whatever order they were found in.
+      invalidQuotations: [
+        { quotationId: dear.quotation._id, reasons: ['fileBlocked', 'supplierInactive'] },
+      ],
     });
   });
 

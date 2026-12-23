@@ -95,6 +95,7 @@ describe('the table (design §5.5)', () => {
       'administrationRfq.award',
       'administrationRfq.create',
       'administrationRfq.edit',
+      'administrationRfq.export',
       'administrationRfq.view',
     ]);
     const named = new Set(TABLE.map((row) => row.permission ?? ''));

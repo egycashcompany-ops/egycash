@@ -322,6 +322,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
+  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
+  the comparison's screen (P3.W2).
+  - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
+    opens, in whatever status the request is: one row per offer, with its line, its supplier, the
+    quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
+    comparison gives it. The headers and the names are in the reader's language. A line nobody offered
+    for has no row, and its number is missing. Each file taken is audited, also when the download was
+    cut short.
+  - A new permission, `administrationRfq.export`, which opens the file by itself. The ready-made
+    internal auditor's role gains it, and no other role does.
+  - An award now keeps why each offer that did not count did not. A file or a supplier that changes
+    later no longer changes what the comparison, its file or a reprinted award sheet says of an
+    awarded request. An award made before this still reads as it did.
+  - A cell that begins with a line break is guarded like one that begins with `=`, in this file and in
+    ATM's register and HR's attendance exports.
+  - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
+    start takes the key off the ready-made role.
+
 - **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
   P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
   No screen reads it yet (P3.W2).

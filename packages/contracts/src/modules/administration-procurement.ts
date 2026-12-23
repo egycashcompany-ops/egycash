@@ -1837,12 +1837,12 @@ export interface AdministrationRfqOfferDto {
   unitPrice: number;
   lineTotal: number;
   leadTimeDays: number | null;
-  /** Judged on today's Cairo date, and once the RFQ has ended on the date it ended. */
-  expired: boolean;
   /**
-   * The file and the supplier as they are today, once the RFQ has ended too: then they need not say
-   * why a quotation was not `valid`, which the award keeps no reason for.
+   * This and the three below say why its quotation is not `valid`. Once awarded, they are what the
+   * award judged and stored; once cancelled, expiry is judged on the date of the cancel, and the file
+   * and the supplier are as they are today.
    */
+  expired: boolean;
   fileBlocked: boolean;
   fileUnavailable: boolean;
   supplierInactive: boolean;

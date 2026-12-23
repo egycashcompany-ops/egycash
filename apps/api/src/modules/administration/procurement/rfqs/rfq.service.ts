@@ -1,7 +1,7 @@
 // Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create and
 // its edit (P3.2), then its issue, the close of its bidding, its cancel and its paper (P3.3), and the
-// quotations its suppliers answer with (P3.4), then their comparison and its award (P3.6). Nothing is
-// deleted: an RFQ ends in a terminal status.
+// quotations its suppliers answer with (P3.4), then their comparison and its award (P3.6), and the
+// comparison's file (P3.7). Nothing is deleted: an RFQ ends in a terminal status.
 //
 // THE RFQ IS ITS CREATOR'S BRANCH'S (OD-22 A; design §7.5): the branch of the department copy the
 // caller's own employee works in, never a body field. It is a branch's document, not a person's:
@@ -138,6 +138,7 @@ const VIEW = 'administrationRfq.view';
 const CREATE = 'administrationRfq.create';
 const EDIT = 'administrationRfq.edit';
 const AWARD = 'administrationRfq.award';
+const EXPORT = 'administrationRfq.export';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -423,6 +424,16 @@ class AdministrationRfqService {
    */
   async comparison(id: string, ctx: AuthContext): Promise<AdministrationRfqComparisonDto> {
     return this.comparisonOf(await this.get(id, ctx));
+  }
+
+  /** The same offers for their file (P3 plan §8.4), to whoever's `.export` reaches the RFQ. */
+  async comparisonToExport(
+    id: string,
+    ctx: AuthContext,
+  ): Promise<{ rfq: AdministrationRfqDoc; comparison: RfqComparison }> {
+    const rfq = await repository.findById(id, scopeSelector(ctx, EXPORT));
+    if (rfq === null) throw new NotFoundError('RFQ not found');
+    return { rfq, comparison: await this.compare(rfq, new Date()) };
   }
 
   /**

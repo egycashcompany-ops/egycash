@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { csvEscape, guardCsvFormula } from './csv';
 
 describe('guardCsvFormula', () => {
-  it.each(['=1+1', '+cmd', '-cmd', '@SUM(A1)', '\t=1', '\r=1', '=HYPERLINK("x")'])(
+  it.each(['=1+1', '+cmd', '-cmd', '@SUM(A1)', '\t=1', '\r=1', '\n=1', '=HYPERLINK("x")'])(
     'prefixes %j, which a spreadsheet would run',
     (value) => {
       expect(guardCsvFormula(value)).toBe(`'${value}`);

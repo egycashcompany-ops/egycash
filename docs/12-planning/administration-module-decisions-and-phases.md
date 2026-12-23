@@ -5006,8 +5006,9 @@ Repository-wide findings outside this module are listed for the owner in
     link's write. Taking the slice's lines out again, one at a time, found a fourth: an award that chooses nothing is
     asked for no shortfall reason. The re-detail's lists of specs and of pins, and its row on the refusals' words, left
     P3.6 out or named it where nothing changed, and are corrected. The eighth said that why an offer did not count is
-    written nowhere after an award. In part it is: §7.6 now says where, and that `valid`, not a file or supplier flag,
-    is what a reprinted sheet reads. The award keeps no reason of its own, which is left to the owner.
+    written nowhere after an award. In part it was: §7.6 then said where, and that `valid`, not a file or supplier flag,
+    is what a reprinted sheet reads. The award kept no reason of its own; it was decided on 2026-12-23 that it should,
+    and P3.7 stores it (below).
   - *The recheck of those fixes* found one gap, in the re-detail alone. §8.2's table, from which P3.W2 will compose the
     award sheet, named neither the award's date nor `valid` as the mark of the offers that did not count. It names both
     now, and the cancel's date on a cancelled sheet, whose offers' expiry is judged on that day. The paper's data
@@ -5149,6 +5150,76 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds no key, collection or migration. RFQs already made stay as they are,
     reached through the API alone until the screens are back. The seed adds rows and removes none, so the sidebar keeps
     the register's row, which then opens the page for an address that does not exist.
+- **P3.7 built** (2026-12-23). The comparison of an RFQ's offers leaves as a CSV file, as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md) §8.4): `GET /rfqs/:id/comparison/export` under
+  the new key `administrationRfq.export`, which the internal auditor's bundle alone gains, and
+  `procurement/rfqs/rfq-export.ts`. And an award stores why each live quotation that did not count did not, which P3.6's
+  review had raised. API only; the button is P3.W2's. Where the code had to choose, or to leave the re-detail's words:
+  - *Why an offer did not count is stored with the award,* one field, `invalidQuotations`: each live quotation that was
+    not valid, with every one of P3.6's four reasons that held at that instant. The need (the owner's rule on fields):
+    the award stored `validQuotationIds` alone, while a file and a supplier go on changing. So a comparison exported or
+    a sheet reprinted later could say `not valid` beside an offer with no visible defect, or show a defect beside one
+    that had counted. An awarded RFQ's four flags are now read from what it stored, and §7.6's rule that an ended RFQ
+    reads as it ended is wholly true of an award. The comparison, its file and the award sheet follow together, since
+    one function answers all three. A cancel judges nothing, stores nothing and reads as before.
+  - *It sits beside `validQuotationIds`,* and does not replace it. The RFQ's record counts the valid quotations without
+    reading any, and an award made between P3.6 and this slice stored that list alone. The two together name each live
+    quotation once, so one in neither belongs to such an award, with no marker and no version to say so. *Rejected:* one
+    list of every quotation with its reasons, an empty one meaning valid, from which `valid` would follow: it changes
+    the shape of what P3.6 stored, for the same reading; and the reasons in the award's audit row, which no comparison
+    reads.
+  - *An award without the reasons* needs no migration, and production has none (P3Q-5). Its valid offers read with no
+    flag, `expired` is still judged on its day, and the file and the supplier of any other offer say what they are
+    today, as in P3.6: there alone may an offer be not valid with nothing beside it (stated in §7.6). A lean read gives
+    such a row no field at all, whatever the schema's default, so the model marks it as one that may be absent.
+  - *One row per offer, literally.* A line nobody offered for has no row, and `rowCount` counts offers. The line's
+    number is a column, the one the request's paper prints, so a gap in the numbers is that line. *Rejected:* a row of
+    blanks, which a reader would count as an offer, and which every filter on the flags would have to leave out.
+  - *Two columns §8.4 did not name,* the line's notes and the quotation's. One item asked for twice differs by its
+    line's notes alone, and an adjustment is explained only in its quotation's. The quotation's tax and terms, and an
+    offer's own note, stay out: §8.4 asks for none of them. The unit prices, line totals and adjustment name the pound
+    in their headers.
+  - *The headers are in the reader's language,* as HR's attendance report writes its own, with the names and the yes and
+    no: the account's `locale`, declared beside each column. *Rejected:* English for everybody. ATM's headers are the
+    workbook's that its file replaces, and the audit export's are the names of fields; this file replaces no sheet. Its
+    Arabic words are drafts under OD-67 for the owner to read.
+  - *A negative adjustment stays a number.* The guard sees a leading minus, and lets a plain number through: a
+    spreadsheet reads `-50.00` as -50 and adds it up. The same sign on typed text is guarded, `-50 خصم` for one. Opened
+    in LibreOffice 24.2, not in Excel: the amounts, the largest among them, came in as numbers, the days as dates, the
+    Arabic whole, and nothing ran.
+  - *The shared guard gains the line feed.* It stopped a tab and a carriage return at the start of a cell and let a line
+    feed by, of the same family. The contracts trim what is typed, so no such text is stored through this module; the
+    guard is for what came in another way. It is one character in `apps/api/src/shared/utils/csv.ts`, and ATM's and HR's
+    files gain it too. *Rejected:* a guard of the module's own, a second place to fix a security rule (§1.4 item 8).
+  - *Everything is read and built before the first header,* so a refusal, a read that fails and a row that cannot be
+    written are ordinary errors, with no file and no audit row. `HEAD` goes the same way and writes nothing. The audit
+    row is written after the file has gone, also when the client left or the response broke, with the rows handed over
+    until then.
+  - *`.export` opens the file alone,* one key per route: its holder needs no `.view`, and does not read the RFQ with it.
+    A department's grant takes the file of its branch's RFQs, as it reads them, a delegate's too, and an `own` grant
+    none.
+  - *Files outside §13's list:* `apps/api/src/shared/utils/csv.ts` with its spec, for the line feed, and ATM's
+    `atm-efficiency-register.md`, whose DEC-17 lists what the guard stops. The first has its row in §13.1 now.
+  - *Tests.* `rfq-export.spec.ts` is new, 32 cases. `administration-quotations.spec.ts` gains 10: the file read back by
+    a spreadsheet library and compared with the comparison, cell by cell, in both languages; every status; a name and
+    notes that are formulas, or hold quotes, commas and line breaks; the largest amounts and their negative; `HEAD`; a
+    refusal and a failed read; a client that leaves before the first byte; and who may take it. The path of §12.2 now
+    ends with the export. The case of an awarded RFQ read later is rewritten: four offers, one that fails twice over and
+    one expired, everything about them changed since, and the comparison and the sheet are what they were; then the
+    stored reasons taken off, as P3.6 left such a row.
+  - *Teeth.* The unit specs were run with each of these rules taken out, thirty-five in all, and seen to fail: the mark,
+    the guard, the escaping, the two decimals, the line's number, the language of the headers, of each name and of the
+    flags, each empty cell, a lead time of 0, a column that reads its neighbour's flag, `HEAD`, `no-store`, a draft's
+    name, the count and the completion of a download cut short, its audit row, that row's entity and number, the stored
+    flags, an award without them, every reason and not the first, the invalid ones alone, the key on the route and in
+    the load, the bundle, and the line feed. One survived, a test of the status before the stored lists are read, which
+    nothing needs since an award alone writes them, and is gone.
+  - *Pins that moved* (RK-17): §12.3's P3.7 rows, two of them new to the table. The module has its new key and label.
+    The auditor's bundle, pinned to read and nothing else, reads and exports, and no other bundle exports. The RFQ
+    router goes from twenty routes to twenty-one and the RFQ's loads from three to four. The flags of an awarded RFQ,
+    pinned as today's, are the stored ones. The page registry's report goes from 496 of 526 keys to 497 of 527.
+  - *Rollback* (RK-30): revert the change. Awards made since keep their reasons, which P3.6 does not read: their file
+    and supplier flags show today's state again. The next start takes the key off the auditor's ready-made role.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -2,13 +2,13 @@
 // formula guard first, then the escaping.
 
 /**
- * A cell that starts with `= + - @ TAB CR` is prefixed with `'` so a spreadsheet shows it as text
+ * A cell that starts with `= + - @ TAB CR LF` is prefixed with `'` so a spreadsheet shows it as text
  * and never runs it as a formula — except a lone `-` and a plain number (`-5` is a value, not a
  * formula).
  */
 export const guardCsvFormula = (value: string): string => {
   if (value === '' || value === '-') return value;
-  if (!/^[=+\-@\t\r]/.test(value)) return value;
+  if (!/^[=+\-@\t\r\n]/.test(value)) return value;
   if (/^[+-]?\d+(\.\d+)?$/.test(value)) return value;
   return `'${value}`;
 };

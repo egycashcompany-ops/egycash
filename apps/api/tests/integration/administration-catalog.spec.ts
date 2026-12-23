@@ -221,6 +221,7 @@ describe('the seed', () => {
       'administration-auditor': [
         'administrationItem.view',
         'administrationPurchaseRequest.view',
+        'administrationRfq.export',
         'administrationRfq.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',

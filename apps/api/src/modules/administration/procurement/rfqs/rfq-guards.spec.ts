@@ -501,3 +501,26 @@ describe('a print and a comparison write nothing (OD-59 A; design §10.7)', () =
     );
   });
 });
+
+describe('the comparison’s file (P3 plan §8.4)', () => {
+  const file = read('procurement/rfqs/rfq-export.ts');
+
+  it('is made of the comparison the screen reads, and judges nothing itself', () => {
+    expect(method('comparisonToExport')).toMatch(
+      /return \{ rfq, comparison: await this\.compare\(rfq, new Date\(\)\) \};/,
+    );
+    // Of the feature it knows the comparison's shape and the RFQ's, and calls neither.
+    expect([...file.matchAll(/import (.*) from '\.\//g)].map((m) => m[1])).toEqual([
+      'type { ComparedOffer, RfqComparison }',
+      'type { AdministrationRfqDoc, AdministrationRfqLineSub }',
+    ]);
+    expect(file).not.toMatch(/quotations\/index|cairo|repository|\.status\b/);
+  });
+
+  it('leaves no row of the RFQ’s own and no event: its download alone is audited', () => {
+    expect(method('comparisonToExport')).not.toMatch(
+      /repository\.(?!findById\()|audit[A-Za-z]*\(|announce[A-Za-z]*\(|unitOfWork\(/,
+    );
+    expect(file).not.toMatch(/signalRfq|announce[A-Za-z]*\(|rfqEntityRef/);
+  });
+});

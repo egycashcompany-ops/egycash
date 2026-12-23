@@ -322,7 +322,8 @@ const applicantReturnPermissions = declarePermissions(
 /**
  * «استعلام عن أشخاص» — one search over applicants, employees and past applicants. It opens the page and
  * nothing more: each group still needs its own key (`applicant.view`, `employee.view`), and is
- * narrowed by both. Granted to no role here.
+ * narrowed by both. Whoever may open a person there reads the notes on them and may write one
+ * (the owner, 2026-12-23). Granted to no role here.
  */
 const inquiryPermissions = declarePermissions(
   'hr',
@@ -2711,7 +2712,8 @@ export const hrModule: ModuleManifest = {
       // through the notice's key (the officer's login and the Cairo date), so the default retry is
       // safe.
       key: 'hr.attendance.statusOfficerReminder',
-      description: "Tell each status officer how many of their employees' days are waiting for a status",
+      description:
+        "Tell each status officer how many of their employees' days are waiting for a status",
       cron: '20 6 * * *',
       ownerService: 'hr',
       handler: async () => {

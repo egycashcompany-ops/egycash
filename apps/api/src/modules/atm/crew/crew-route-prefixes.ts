@@ -9,4 +9,5 @@ export const ATM_CREW_ROUTES = {
   roles: '/atm/crew-roles',
   standing: '/atm/standing-crew',
   lists: '/atm/crew-lists',
+  mine: '/atm/my-crew',
 } as const;

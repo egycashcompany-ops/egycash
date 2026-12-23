@@ -12871,6 +12871,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.managed.count': '{{count}} configured',
   'systemAdmin.settings.managed.empty': 'Not configured yet',
   'systemAdmin.settings.managed.set': 'Configured',
+  'systemAdmin.settings.managed.perBranch': 'Set separately for each branch',
   'systemAdmin.settings.managed.open': 'Edit on «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'Open «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'Clear this list',
@@ -12945,6 +12946,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'ATM crew job titles',
+  'systemAdmin.settings.keys.atm.crewRelease': 'When the ATM crew plan goes out',
   'systemAdmin.settings.keys.atm.display': 'How the ATM pages read',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'Bank names in the Operations list',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'Branch codes in the register workbook',
@@ -13066,6 +13068,8 @@ const en: Record<string, string> = {
     'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list\'s departments are listed.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'The time a branch\'s saved ATM crew plan reaches its leaders and specialists: one time a branch, on the day before the plan or on its own day. Set on the ATM crew board by whoever plans the branch.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -18855,6 +18859,49 @@ const en: Record<string, string> = {
   'atm.crew.standing.load.none': 'This branch has no standing crew yet',
   'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
   'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'When the plan goes out',
+  'atm.crew.release.hint': 'when it reaches the leaders and specialists',
+  'atm.crew.release.state.unset': 'Set when the plan goes out',
+  'atm.crew.release.state.waiting': 'Goes to the crew {{when}}',
+  'atm.crew.release.state.going': 'Going to the crew now',
+  'atm.crew.release.state.late': 'Overdue: save the plan',
+  'atm.crew.release.state.out': 'Went to the crew {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'today',
+  'atm.crew.release.day.tomorrow': 'tomorrow',
+  'atm.crew.release.day.yesterday': 'yesterday',
+  'atm.crew.release.about':
+    'At this time each leader and specialist sees their own place on the plan on the home page of the system, on a phone or a computer, and gets a notification. It is set once and stays for every day until it is changed.',
+  'atm.crew.release.time': 'Time',
+  'atm.crew.release.timeFirst': 'Choose the time first',
+  'atm.crew.release.which': 'On which day?',
+  'atm.crew.release.dayBefore': 'The day before the plan',
+  'atm.crew.release.sameDay': 'The day of the plan',
+  'atm.crew.release.preview.waiting': 'The plan of {{day}} goes out {{when}}.',
+  'atm.crew.release.preview.now':
+    'The time has already come for the plan of {{day}}: it goes out once this time is saved.',
+  'atm.crew.release.preview.today':
+    'Today’s plan is shown to its crew now, without a notification. The days after it go out at this time.',
+  'atm.crew.release.preview.late':
+    'The time has already come for the plan of {{day}}, which is not saved: it goes out once it is saved.',
+  'atm.crew.release.preview.out':
+    'The plan of {{day}} has already gone out. This time is for the days after it.',
+  'atm.crew.release.preview.tomorrowToo':
+    'The time has already come for tomorrow’s plan too: if it is saved and not out yet, it goes to the crew once this time is saved.',
+  'atm.crew.release.onlySaved':
+    'Only a saved plan goes out. When the time comes and the plan is not saved, those who plan the branch are notified, and it goes out once it is saved.',
+  'atm.crew.release.stop': 'Stop sending the plan out',
+  'atm.crew.release.saved': 'The time was saved',
+  'atm.crew.release.stopped': 'The plan will not go to the crew until a time is set again',
+  'atm.myCrew.title': 'My crew plan',
+  'atm.myCrew.lastNight': 'Last night',
+  'atm.myCrew.waiting': 'The plan goes out {{when}}.',
+  'atm.myCrew.notYet': 'The plan is not out yet.',
+  'atm.myCrew.off': 'You are not on your branch’s plan for this day.',
+  'atm.myCrew.noVan': 'No vehicle yet',
+  'atm.myCrew.driver': 'Driver',
+  'atm.myCrew.you': 'you',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
@@ -32925,6 +32972,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.managed.count': 'مضبوط: {{count}}',
   'systemAdmin.settings.managed.empty': 'لم يُضبط بعد',
   'systemAdmin.settings.managed.set': 'مضبوط',
+  'systemAdmin.settings.managed.perBranch': 'يُحدَّد لكل فرع على حدة',
   'systemAdmin.settings.managed.open': 'يُعدَّل من شاشة «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'فتح شاشة «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'مسح هذه القائمة',
@@ -32998,6 +33046,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'وظائف طاقم الصراف الآلي',
+  'systemAdmin.settings.keys.atm.crewRelease': 'وقت نزول تشغيلة الصراف الآلي',
   'systemAdmin.settings.keys.atm.display': 'شكل صفحات الصراف الآلي',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'أسماء البنوك في قائمة التشغيل',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'أكواد الفروع في ملف سجل الماكينات',
@@ -33122,6 +33171,8 @@ const ar: Record<string, string> = {
     'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'الوقت الذي تصل فيه تشغيلة الصراف الآلي المحفوظة إلى القادة والأخصائيين: وقت واحد لكل فرع، في اليوم السابق للتشغيلة أو في يومها. يُضبط من لوحة تشغيلة الصراف الآلي، ويضبطه من يخطط لتشغيلة الفرع.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -38712,6 +38763,47 @@ const ar: Record<string, string> = {
   'atm.crew.standing.load.none': 'لا يوجد طاقم ثابت لهذا الفرع بعد',
   'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
   'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'وقت نزول التشغيلة',
+  'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
+  'atm.crew.release.state.unset': 'تحديد وقت النزول',
+  'atm.crew.release.state.waiting': 'تنزل للطاقم {{when}}',
+  'atm.crew.release.state.going': 'تنزل للطاقم الآن',
+  'atm.crew.release.state.late': 'فات وقت النزول: احفظ التشغيلة',
+  'atm.crew.release.state.out': 'نزلت للطاقم {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'اليوم',
+  'atm.crew.release.day.tomorrow': 'غدًا',
+  'atm.crew.release.day.yesterday': 'أمس',
+  'atm.crew.release.about':
+    'في هذا الوقت يرى كل قائد وأخصائي مكانه في التشغيلة على الصفحة الرئيسية للنظام، من الهاتف أو الحاسب، ويصله إشعار. يُحدَّد الوقت مرة واحدة ويبقى لكل الأيام حتى يُعدَّل.',
+  'atm.crew.release.time': 'الساعة',
+  'atm.crew.release.timeFirst': 'اختر الساعة أولًا',
+  'atm.crew.release.which': 'في أي يوم؟',
+  'atm.crew.release.dayBefore': 'اليوم السابق للتشغيلة',
+  'atm.crew.release.sameDay': 'يوم التشغيلة نفسه',
+  'atm.crew.release.preview.waiting': 'تشغيلة {{day}} تنزل {{when}}.',
+  'atm.crew.release.preview.now': 'حان موعد تشغيلة {{day}} بالفعل، فتنزل بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.preview.today':
+    'تشغيلة اليوم تظهر لطاقمها الآن من دون إشعار، والأيام التالية تنزل في هذا الوقت.',
+  'atm.crew.release.preview.late':
+    'حان موعد تشغيلة {{day}} بالفعل وهي غير محفوظة، فتنزل فور حفظها.',
+  'atm.crew.release.preview.out': 'تشغيلة {{day}} نزلت بالفعل، وهذا الوقت للأيام التالية.',
+  'atm.crew.release.preview.tomorrowToo':
+    'وقد حان موعد تشغيلة الغد أيضًا: إن كانت محفوظة ولم تنزل بعد، فستنزل للطاقم بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.onlySaved':
+    'لا تنزل إلا التشغيلة المحفوظة. إذا حان الوقت ولم تُحفظ، يصل تنبيه إلى مسؤولي التشغيل في الفرع، وتنزل فور حفظها.',
+  'atm.crew.release.stop': 'إيقاف نزول التشغيلة',
+  'atm.crew.release.saved': 'تم حفظ وقت النزول',
+  'atm.crew.release.stopped': 'تم إيقاف نزول التشغيلة، ولن تنزل للطاقم حتى يُحدَّد وقت جديد',
+  'atm.myCrew.title': 'تشغيلتي',
+  'atm.myCrew.lastNight': 'الليلة الماضية',
+  'atm.myCrew.waiting': 'تنزل التشغيلة {{when}}.',
+  'atm.myCrew.notYet': 'لم تنزل التشغيلة بعد.',
+  'atm.myCrew.off': 'لست ضمن تشغيلة فرعك في هذا اليوم.',
+  'atm.myCrew.noVan': 'لم تُحدَّد السيارة بعد',
+  'atm.myCrew.driver': 'السائق',
+  'atm.myCrew.you': 'أنت',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──

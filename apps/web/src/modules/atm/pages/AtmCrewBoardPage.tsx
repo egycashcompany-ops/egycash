@@ -53,12 +53,15 @@
 // §24.2 — «عاوز زرار ادوس عليه يحمل الطاقم الثابت تلققائى فى اليومى» (2026-12-23): a day once saved no
 // longer shows the standing crew by itself, so «تحميل الطاقم الثابت» asks it for that day (`standing`)
 // and the body lays it over the draft's empty vans. What it did not carry is on the same mark.
+//
+// §25 — «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين»
+// (2026-12-23): `CrewReleaseControl`, before every other mark. The branch's one time, whatever the day.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { type AtmCrewStandingDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useAppSelector } from '../../../store';
@@ -79,6 +82,7 @@ import { toAtmPlan, toAtmRows, type AtmPlanRow } from '../lib/atm-crew-plan';
 import { standingLeftOffLines } from '../lib/atm-standing-words';
 import { AtmCrewPlanBody, type AtmCrewPlanBodyApi } from '../components/crew/AtmCrewPlanBody';
 import { TouchNote } from '../components/crew/AtmCrewTouch';
+import { CrewReleaseControl } from '../components/crew/CrewReleaseControl';
 import { TouchDay, TouchRecordNote, TouchStandingNote } from '../components/crew/AtmCrewTouchDay';
 
 /**
@@ -307,11 +311,37 @@ const AtmCrewBoard = (): JSX.Element => {
     </>
   );
   /**
-   * The acts' slot, first: a past day's record mark and «العودة إلى اليوم»; the standing mark on a
+   * «وقت نزول التشغيلة» (§25), first on the page. A past day keeps the words of one that went out, and
+   * offers no time to set: it is a record.
+   */
+  const release = (touch: boolean): ReactNode =>
+    board.data === undefined || (isRecord && board.data.release.releasedAt === null) ? null : (
+      <CrewReleaseControl
+        key={`${board.data.branch.id}|${day}`}
+        board={{
+          branchId: board.data.branch.id,
+          branchName: localized(board.data.branch.name, locale),
+          day,
+          saved: board.data.version > 0,
+          release: board.data.release,
+        }}
+        canSet={canPlan}
+        touch={touch}
+        locale={locale}
+      />
+    );
+  /**
+   * The acts' slot, after it: a past day's record mark and «العودة إلى اليوم»; the standing mark on a
    * day that shows the standing crew (§22.9.2). A past one is no record — its words say so — so the
    * standing mark stands where the record mark would, with «للعرض فقط» beside it (SC-10).
    */
-  const dayMarks = (api: AtmCrewPlanBodyApi): ReactNode => {
+  const dayMarks = (api: AtmCrewPlanBodyApi): ReactNode => (
+    <>
+      {release(api.touch)}
+      {marksAfter(api)}
+    </>
+  );
+  const marksAfter = (api: AtmCrewPlanBodyApi): ReactNode => {
     const mark = markOf(api);
     if (api.touch) return touchNotes(api, mark);
     const standing =

@@ -10,6 +10,8 @@ import {
   AtmRegisterBranchCodesSettingSchema,
   AtmSettingKeys,
   ATM_CREW_JOB_TITLES_MAX,
+  ATM_CREW_RELEASE_NONE,
+  AtmCrewReleaseSettingSchema,
   objectId,
   utf16Max,
 } from '@ecms/contracts';
@@ -67,6 +69,21 @@ export const registerAtmSettings = (): void => {
     // Organization only: who is the ATM crew is one fact about the company, as the leader list's
     // departments are.
     allowedScopes: ['organization'],
+  });
+  declareSetting({
+    key: AtmSettingKeys.CrewRelease,
+    // The owner (2026-12-23): «عاوز لما اعمل التشغيله يبقى فيه زرار فوق بحدد الوقت اللى المفروض
+    // التشغيلة تروح فيه للقادة والاخصائيين … والوقت دا بختاره مره واحده واقدر اعدل عليه بس ادام
+    // اخترت يفضل موجود» (docs/12-planning/atm-crew-board.md §25).
+    description:
+      "When a branch's saved ATM crew plan goes out to its leaders and specialists: each sees " +
+      "their own row on their ECMS home page and is told. `time` is Cairo's clock, 'HH:mm' " +
+      '(null: the plan goes to nobody); `dayBefore` — on the day before the plan’s own, or on the ' +
+      'day itself. Set on the ATM crew board by whoever plans that branch (atmCrew.plan).',
+    schema: AtmCrewReleaseSettingSchema,
+    defaultValue: ATM_CREW_RELEASE_NONE,
+    // Branch only: «كل فرع لوحده» — each branch plans its own board, at its own hour.
+    allowedScopes: ['branch'],
   });
   declareSetting({
     key: AtmSettingKeys.MailBranchCategories,

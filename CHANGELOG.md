@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Added
 
+- **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
+  2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
+  عندهم فى الموبايل … بختاره مره واحده … يفضل موجود»;
+  [atm-crew-board.md §25](docs/12-planning/atm-crew-board.md)).
+  - «وقت نزول التشغيلة», one button on `/atm/crew-board`: a time, on the day before the plan or on its own
+    day. One a branch, set by whoever plans its board, kept for every day until changed.
+  - «تشغيلتي», a card on the home page: each leader and specialist reads their own row — the shift, the
+    time, the van, the line and who rides with them. Before the time it says only when the plan is due.
+  - Each is told once when the day goes out, and after that only when a save changes their own row. A
+    notice names the day and nothing else.
+  - Only a saved day goes out. When the time comes and it is not saved, those who plan the branch are
+    told, and it goes out with its save. A day that went out stays out, whatever becomes of the time.
+  - Until a branch chooses a time nothing changes for it. `PUT /atm/crew-board/release` (`atmCrew.plan`),
+    `GET /atm/my-crew` (the login's own rows, no parameter), the setting `atm.crewRelease`, the task
+    `atm.crewRelease` every minute. No new permission.
+
 - **«تحميل الطاقم الثابت» on the ATM crew board** (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل
   الطاقم الثابت تلققائى فى اليومى»; [atm-crew-board.md §24.2](docs/12-planning/atm-crew-board.md)). A day
   nobody saved shows the standing crew by itself, as before; a day once saved could only be filled by
@@ -65,6 +81,12 @@ its entry here in the same PR.
   application form. «ليس الآن» hides it for thirty days on that phone; the × until the tab is opened
   again ([notifications service](docs/02-architecture/notifications-service.md),
   `apps/web/src/platform/app/install-offer.ts`).
+
+- **«استعلام عن أشخاص» says the stage a candidate is really at** (owner, 2026-12-23). It showed the last
+  thing written in their history, so somebody who had passed the medical check read as being at it
+  while the security check was still open. It now reads the open stage records, as the recruitment
+  screens do, and names one stage: «الفحص الأمني» until that is passed, then «الكشف الطبي». An accepted
+  offer reads «جاهز للتعيين». «قدّم من قبل» on a candidate's page uses the same answer.
 
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.

@@ -3,11 +3,13 @@
 // «عايز بقى أى حساب يدخل تظهرله Welcome Page بتقوله أهلاً وتاريخ ميلادة وكام يوم باقى عليه (ولو
 // اليوم عيد ميلاده يقوله كل سنة وأنت طيب).. وتظهرله الـ Recent Pages اللى كان فيها».
 //
-// Four parts, each answering for itself:
+// Five parts, each answering for itself:
 //   • the greeting — every account: the person's photo (or initial), «أهلاً، …», today's date, and
 //     where they sit when an employee stands behind the account;
 //   • the attendance — only for an account linked to an employee, above the birthday («فوق عيد
 //     ميلادك»): today's check-in and check-out, made from the person's registered phone;
+//   • «تشغيلتي» — only for an ATM leader or specialist, once their branch chose when its plan goes
+//     out: the van, line, time and crew of today and tomorrow (docs/12-planning/atm-crew-board.md §25);
 //   • the birthday — only for an account linked to an employee: the date of birth, the days left,
 //     and on the day itself the wish instead of the count;
 //   • the recent pages — this account's own history in this browser, newest first, each a link.
@@ -40,6 +42,7 @@ import { cn } from '../../shared/lib/cn';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
 import { MobilePunchCard } from '../../modules/hr/attendance/mobile/components/MobilePunchCard';
+import { MyCrewCard } from '../../modules/atm/components/my-crew/MyCrewCard';
 import { LastUpdated } from '../offline/LastUpdated';
 import { OfflineEnrolCard } from '../offline/OfflineEnrolCard';
 import { birthdayCountdown } from './birthday';
@@ -440,9 +443,10 @@ export const WelcomePage = (): JSX.Element => {
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
             {/* The first column: the attendance above the birthday. On a phone the columns stack,
-                so the order reads greeting → attendance → birthday → recent pages. */}
+                so the order reads greeting → attendance → my crew → birthday → recent pages. */}
             <div className="flex min-w-0 flex-col gap-6">
               <MobilePunchCard />
+              <MyCrewCard enabled={hasEmployee && !offline} />
               <OfflineEnrolCard />
               {employee !== null ? (
                 <BirthdayCard birthDate={employee.birthDate} className="flex-1" />

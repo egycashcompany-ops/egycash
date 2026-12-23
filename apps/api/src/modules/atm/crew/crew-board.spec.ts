@@ -77,13 +77,19 @@ const seams = vi.hoisted(() => ({
   dutyRowsOn: vi.fn(),
   vansInWorkshop: vi.fn(),
   liveForBranchDay: vi.fn(),
-  dayVersion: vi.fn(),
+  dayHead: vi.fn(),
   liveForDate: vi.fn(),
   liveForVehicles: vi.fn(),
   people: vi.fn(),
   availability: vi.fn(),
+  setting: vi.fn(),
 }));
 
+// «وقت نزول التشغيلة» (§25) — the one setting the board reads.
+vi.mock('../../../platform/settings', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  settingsService: { resolve: seams.setting },
+}));
 vi.mock('../fleet-boundary', () => ({
   atmOperationIds: vi.fn(async () => [ATM_OP]),
   atmVans: seams.atmVans,
@@ -108,7 +114,7 @@ vi.mock('../crew-lists/crew-lists.repository', () => {
 vi.mock('./crew-assignment.repository', () => ({
   atmCrewAssignmentRepository: {
     liveForBranchDay: seams.liveForBranchDay,
-    dayVersion: seams.dayVersion,
+    dayHead: seams.dayHead,
     liveForDate: seams.liveForDate,
   },
 }));
@@ -183,8 +189,8 @@ beforeEach(() => {
   seams.vansInWorkshop.mockResolvedValue(new Set([V(6)]));
   seams.liveForBranchDay.mockReset();
   seams.liveForBranchDay.mockResolvedValue([]);
-  seams.dayVersion.mockReset();
-  seams.dayVersion.mockResolvedValue(0);
+  seams.dayHead.mockReset();
+  seams.dayHead.mockResolvedValue(null);
   seams.liveForDate.mockReset();
   seams.liveForDate.mockResolvedValue([]);
   seams.liveForVehicles.mockReset();
@@ -193,6 +199,8 @@ beforeEach(() => {
   seams.people.mockResolvedValue({ people: [], source: 'byName' });
   seams.availability.mockReset();
   seams.availability.mockResolvedValue(new Map());
+  seams.setting.mockReset();
+  seams.setting.mockResolvedValue({ time: null, dayBefore: true });
 });
 
 describe('the vans of the board (§8.6 steps 3–7)', () => {
@@ -275,7 +283,7 @@ describe('the day (DA-1, DA-23)', () => {
 
 describe('one branch, whatever ATM’s branch links say (atm-crew-lists.md CL-1)', () => {
   it('reads the branch’s own rows, head and vans, and answers it alone in filedAs', async () => {
-    seams.dayVersion.mockResolvedValue(4);
+    seams.dayHead.mockResolvedValue({ version: 4 });
     const own = doc({ branchId: oid(L), plannedTime: '09:00' });
     seams.liveForBranchDay.mockResolvedValue([own]);
     const board = await atmCrewService.board(
@@ -286,7 +294,7 @@ describe('one branch, whatever ATM’s branch links say (atm-crew-lists.md CL-1)
     expect(board.branch.id).toBe(L);
     expect(board.filedAs).toEqual([L]);
     expect(seams.liveForBranchDay).toHaveBeenCalledWith(L, '2026-12-02');
-    expect(seams.dayVersion).toHaveBeenCalledWith(L, '2026-12-02');
+    expect(seams.dayHead).toHaveBeenCalledWith(L, '2026-12-02');
     expect(seams.atmVans).toHaveBeenCalledWith([L], [ATM_OP]);
     expect(board.vehiclelessRows.map((row) => row.id)).toEqual([String(own._id)]);
   });
@@ -326,11 +334,11 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
     expect(board.projection).toBeNull();
     expect(seams.liveForVehicles).toHaveBeenCalledWith([V(1), V(2), V(3), V(4), V(5), V(6)]);
     expect(seams.liveForDate).not.toHaveBeenCalled();
-    expect(seams.dayVersion).toHaveBeenCalledTimes(1);
+    expect(seams.dayHead).toHaveBeenCalledTimes(1);
   });
 
   it('answers projection null on a day with a head, and reads no standing row', async () => {
-    seams.dayVersion.mockResolvedValue(2);
+    seams.dayHead.mockResolvedValue({ version: 2 });
     seams.liveForVehicles.mockResolvedValue([standing(1)]);
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
@@ -378,7 +386,7 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
     expect(board.freeVans.map((v) => v.vehicleCode)).toEqual(['ATM-T03', 'ATM-T06']);
     expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)]);
     expect(seams.liveForDate).toHaveBeenCalledWith('2026-12-02');
-    expect(seams.dayVersion).toHaveBeenCalledTimes(1);
+    expect(seams.dayHead).toHaveBeenCalledTimes(1);
   });
 
   it('answers projection null when the day has rows', async () => {
@@ -387,5 +395,31 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
     expect(seams.liveForVehicles).not.toHaveBeenCalled();
+  });
+});
+
+describe('when the day goes out to its crew (§25)', () => {
+  it('answers the branch’s own time and what it means for the day', async () => {
+    seams.setting.mockResolvedValue({ time: '20:30', dayBefore: true });
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    // 20:30 in Cairo on the evening before — 18:30Z in winter.
+    expect(board.release).toEqual({
+      time: '20:30',
+      dayBefore: true,
+      dueAt: '2026-12-01T18:30:00.000Z',
+      releasedAt: null,
+    });
+    expect(seams.setting).toHaveBeenCalledWith('atm.crewRelease', { userId: null, branchId: A });
+  });
+
+  it('answers when a day went out, whatever became of the time since', async () => {
+    seams.dayHead.mockResolvedValue({ version: 2, releasedAt: new Date('2026-12-01T18:30:12Z') });
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.release).toEqual({
+      time: null,
+      dayBefore: true,
+      dueAt: null,
+      releasedAt: '2026-12-01T18:30:12.000Z',
+    });
   });
 });

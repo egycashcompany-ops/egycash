@@ -196,6 +196,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   peopleSource: 'configured',
   directions: ['منطقة تجريبية'],
   projection: null,
+  release: { time: null, dayBefore: true, dueAt: null, releasedAt: null },
   ...LISTS,
   ...over,
 });

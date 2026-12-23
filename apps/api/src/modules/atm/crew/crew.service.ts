@@ -104,6 +104,7 @@ import {
   vanRefusalDetails,
   type AtmSavedRow,
 } from './crew-plan-checks';
+import { atmCrewDayRelease, atmCrewReleaseService } from './crew-release.service';
 import { signalCrewBoard } from './crew-signals';
 import {
   atmCrewRowFacts,
@@ -465,14 +466,16 @@ class AtmCrewService {
     // committing between the two gives newer rows under the older version, so the next save is a
     // 409; the other order would label old rows with the new version and let that save overwrite
     // the other desk's work (§8.6 step 2). The save's answer is this read too.
-    const version = await atmCrewAssignmentRepository.dayVersion(branch.branchId, date);
-    const [rows, operationIds, lists, directions, typeNames, duty] = await Promise.all([
+    const head = await atmCrewAssignmentRepository.dayHead(branch.branchId, date);
+    const version = head?.version ?? 0;
+    const [rows, operationIds, lists, directions, typeNames, duty, sendTime] = await Promise.all([
       atmCrewAssignmentRepository.liveForBranchDay(branch.branchId, date),
       atmOperationIds(),
       readAtmCrewLists(),
       activeAreaNames(),
       vehicleTypeNames(),
       dutyRowsOn(day),
+      atmCrewReleaseService.settingOf(branch.branchId),
     ]);
 
     // Step 3 — the branch's active ATM vans (D8); the roster vans are those Fleet rosters that day.
@@ -597,6 +600,7 @@ class AtmCrewService {
       directions,
       shiftTypes: boardTypes(lists),
       projection,
+      release: atmCrewDayRelease(sendTime, date, head),
     };
   }
 
@@ -781,7 +785,7 @@ class AtmCrewService {
       new Map([...(await vanFacts(ids)).values()].map((car) => [car.vehicleId, car.code]));
 
     // Steps 8–10 — one transaction.
-    const audits = await unitOfWork(async (session) => {
+    const { audits, after, dayHead } = await unitOfWork(async (session) => {
       // Step 8 — the compare-and-set on the board branch's day head.
       const head = await atmCrewAssignmentRepository.moveDayHead(
         branch.branchId,
@@ -828,8 +832,11 @@ class AtmCrewService {
       // still in a slot another one takes is moved aside first (`AtmVanSlots`). An E11000 left after
       // that is a concurrent save of another branch.
       const pending: PendingAudit[] = [];
+      /** The day as this save leaves it, for whoever its going out concerns (§25). */
+      const left = new Map(savedDocs.map((doc) => [String(doc._id), doc]));
       for (const doc of removed) {
         await atmCrewAssignmentRepository.softDeleteRow(doc._id, by, session);
+        left.delete(String(doc._id));
         pending.push({
           entityId: String(doc._id),
           action: 'delete',
@@ -859,6 +866,7 @@ class AtmCrewService {
         const after = await writeOrRefuse(index, () =>
           atmCrewAssignmentRepository.writeRow(before._id, toStored(facts), by, session),
         );
+        left.set(String(after._id), after);
         pending.push({
           entityId: String(after._id),
           action: 'update',
@@ -876,13 +884,14 @@ class AtmCrewService {
             session,
           ),
         );
+        left.set(String(created._id), created);
         pending.push({
           entityId: String(created._id),
           action: 'create',
           changes: diffChanges({}, atmCrewSnapshot(created)),
         });
       }
-      return pending;
+      return { audits: pending, after: [...left.values()], dayHead: head };
     });
 
     // After the commit: one audit row per created, updated or deleted crew row, then the branch's
@@ -896,6 +905,12 @@ class AtmCrewService {
         })),
       );
     }
+    // §25 — a day whose time has come goes out with its save, and one already out tells whoever's row
+    // this save changed.
+    await atmCrewReleaseService.afterSave(
+      { branchId: branch.branchId, date, before: savedDocs, after, head: dayHead },
+      now,
+    );
     await signalCrewBoard(branch.branchId, date);
     return { ...(await this.read(branch, date, ctx, now)), changedCount: audits.length };
   }

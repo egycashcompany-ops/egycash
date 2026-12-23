@@ -96,6 +96,7 @@ export * from './modules/atm-settlements.js';
 export * from './modules/atm-settings.js';
 export * from './modules/atm-departments.js';
 export * from './modules/atm-crew.js';
+export * from './modules/atm-crew-release.js';
 export * from './modules/atm-standing-crew.js';
 export * from './modules/atm-crew-lists.js';
 export * from './modules/atm-work-day.js';

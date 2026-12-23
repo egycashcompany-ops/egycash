@@ -277,6 +277,11 @@ DA-8 and DA-9); and «تحميل الطاقم الثابت» puts the standing c
 G-38). The sections they touch carry a dated note (§1.4, §8.7, §10.7, §10.9, §10.16, §22.2, §22.3.2,
 SC-1, SC-8, §22.8.2, §22.13).
 
+**2026-12-23, §25 (S17).** «عاوز لما اعمل التشغيله يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة
+تروح فيه للقادة والاخصائيين عشان هتظهر عندهم فى الموبايل». A branch chooses one time; from then each
+saved day goes out at it, and every leader and specialist on it sees their own row on their home page
+and is told. The plan has its first reader downstream (G-14 carries a dated note).
+
 
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
@@ -372,7 +377,7 @@ tests.
 | A1…A10, B1…B11, D1…D5, IR n, CB n, EY n, RI n, RC n, G1…G11 (in that entry only) | the reviewer items and the re-run's groups of §22's design review — never the owner's A1–A5 and B1–B3, the decisions D1–D12 or the gaps G-n | Review log, "Design review of §22" |
 | re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
 | P1–P9 | opt-in props on the shared web pieces (P7 `byHand`, 2026-12-08; P8 and P9 from §21, RT-16); P10 is only named, by §22's G-40, and not built | §10.4, §21.2, §22.14 |
-| S0–S14 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — built; S14, seven commits S14.1–S14.7, after the merge of PR #883, after his request of §22.1 — built, as built in §22.17) | §15, §16, §17, §18, §19, §20, §21, §22.12 |
+| S0–S17 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — built; S14, seven commits S14.1–S14.7, after the merge of PR #883, after his request of §22.1 — built, as built in §22.17) | §15, §16, §17, §18, §19, §20, §21, §22.12 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
 | CP-1…CP-12 | the crew-picking screens' decisions (S9) | §17.2 |
 | JT-1…JT-10 | the crew job titles' decisions (S10) — superseded by §20 but JT-9 | §18.2 |
@@ -380,9 +385,10 @@ tests.
 | RM-1…RM-9 | the crew roles set by hand (S12) | §20.2 |
 | RT-1…RT-17 | the ATM crew by job title, and the reserve (S13) | §21.2 |
 | SC-1…SC-28 | the ATM standing crew (S14) | §22.4 |
+| RL-1…RL-9 | when the plan goes out to its crew (S17) | §25.1 |
 | save step 1…10; standing step 1…8 | the ATM board's save steps (`POST /atm/crew-board`) as §22 numbers them; the steps of §22's standing save (`POST /atm/standing-crew`) — not T1–T20 | §22.3.3, §22.7.3 |
 | K-1…K-14 | risks (K-13, K-14 from §22) | §14.1, §22.6.4 |
-| G-1…G-41 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner; G-41 from the code review of §22, closed on the standing page by its second) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
+| G-1…G-42 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner; G-41 from the code review of §22, closed on the standing page by its second) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
 | questions 1–22 | the owner questions of §14.3's batch (19–22 from §22: 19, 21 and 22 answered by the owner on 2026-12-09, 20 with its default) | §14.3, §21.12, §22.15 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
@@ -455,7 +461,8 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
   staff, ATM staff included (§1.3). The owner asked for cash vans and cash people only (C1) and one
   branch per board (Q-scope, Q-when).
 - **ATM.** ATM has no crew planning screen. v1's output is the plan itself: the board on screen, and
-  its Excel file, for the desks to read and hand on. Nothing downstream reads the ATM plan yet (G-14).
+  its Excel file, for the desks to read and hand on. Nothing downstream reads the ATM plan yet (G-14) —
+  *since §25 (2026-12-23) its own crew does*.
 
 ### 1.2 What this builds
 
@@ -3633,7 +3640,7 @@ Documents (in the slice that makes the change true):
 | G-11 | Does the sector narrow the direction list (sector → areas)? | **Answered 2026-12-22: yes.** «الاتجاه» is one of the sector's lines ([atm-crew-lists.md](atm-crew-lists.md) L-2, L-4). | Closed |
 | G-12 | «النوع» on ATM uses Operations' «أنواع التشغيل», whose list includes CIT-only types («محصنة», «مسائي») — the latter now overlaps the evening row. | The whole list, as D5 says. | Owner |
 | G-13 | «الطاقم الثابت» for ATM (D11: not in v1). **Reopened by the owner and decided** (2026-12-08, ST-req…ST-alone; 2026-12-09, ST-past, ST-off, ST-colour): like Fleet's, a page of its own, shown by itself on every day not yet saved (§22, SC-1). | **Closed:** built in §22 (S14; as built, §22.17). | Decided by the owner (§3.1, §22.1) |
-| G-14 | Does anything downstream read the ATM plan (Control's free-text route leader, `atm-settlements.ts:1453-1464`; the maintenance leader pickers)? | Nothing reads it. | Owner |
+| G-14 | Does anything downstream read the ATM plan (Control's free-text route leader, `atm-settlements.ts:1453-1464`; the maintenance leader pickers)? | Nothing reads it — *since §25 (2026-12-23) each crew member reads their own row of a day gone out; Control and the leader pickers still do not*. | Owner |
 | G-15 | A text size or width at which the ATM board's layout breaks (§10.15). | Found by the staging check. | Manual check |
 | G-16 | The `operationsCatalog.manage` label still says «إدارة البنوك والفروع والعملات» (`operations.module.ts:59-62`). | Unchanged. | Housekeeping |
 | G-17 | Should «القطاع» be required on a crewed row, or a sector filter be added to the bar? Not asked. | Optional; no filter. | Owner |
@@ -3649,7 +3656,7 @@ Documents (in the slice that makes the change true):
 
 *G-27…G-35 are recorded in §18.8, §20.8 and §21.12, and G-36…G-41 in §22.14 (G-36 decided by the
 owner on 2026-12-09; G-41 from the code review of §22, closed on the standing page by its second code
-review, 2026-12-13).*
+review, 2026-12-13). G-42 is in §25.5.*
 
 ### 14.3 Questions for the owner (one batch)
 
@@ -6749,7 +6756,7 @@ branch at `9cf720bb`.
     `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:840`),
     and «حفظ» sends nothing while it is null (`:1791`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
-    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:370`).
+    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:400`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
     (`AtmCrewPlanBody.tsx:850`).
   - **The body's own `saving` state replaces `saveCrew.isPending` (`:706`).** It is set before `save`
@@ -6759,7 +6766,7 @@ branch at `9cf720bb`.
     `:548`, `:780`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
-    (`AtmCrewBoardPage.tsx:234`). This never happens: the body's guard above stops «حفظ» first. The
+    (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
     throw is only there so the code can read `board.data.version`.
   - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
     `NARROW_WORD_ICON`. The record mark and «العودة إلى اليوم» kept their classes. All three went with
@@ -7146,21 +7153,21 @@ sentence marked «as built»):
 | Piece | Where |
 |---|---|
 | The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-117` (`rowsStamp`, `:64`, `:102-106`); exported, `packages/contracts/src/index.ts:90` |
-| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:417-484` |
+| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:418-487` |
 | `ATM_STANDING_CREW_STALE` | `packages/contracts/src/errors/index.ts:639-645` |
 | The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:20-36` (`ux_branch`) |
 | The repository | `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts:20-161` |
 | The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:185-265, 271-509` (`isNothing`, `:160-169`; the van that joined since the read, `:298-303`; the rows not the ones drawn, `:304-310`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-76` (`atmStandingRowsStamp`, `:60-76`) |
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
-| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:484-521` (`judgeFreeDirection`, `:228-254`; `projectionOf`, `:273-337`); the branch's own day head alone, since 2026-12-22 |
-| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:568, 608-609`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
+| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:487-524` (`judgeFreeDirection`, `:229-255`; `projectionOf`, `:274-338`); the branch's own day head alone, since 2026-12-22 |
+| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:570, 612-613`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
 | The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:562-667`; the bin, `:1531-1573`; `canSave`, `:773-776`; «حفظ», `:1791-1829`; `keepHint`, `:2780`; «في الصيانة اليوم», `:2039-2058` (revision 6: the wrench alone; the strip's key, `:2660-2677`); the unidentified notice, `:2372-2378` |
-| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-141`; the mark's words, `:190-210`; `dayMarks`, `:314-345`; the body's props, `:347-389` |
+| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:107-145`; the mark's words, `:194-214`; `dayMarks`, `:339-375`; the body's props, `:377-419` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-163` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:208`; `atmChangeCount`, `:918-940`; `atmSentRows`, `:1126-1156`; `atmPlanRefusal`, `:1244`, its stale words `:1257-1258`, a refused van's name `:1291-1302`, a taken van's `:1310-1312`); `atm-standing-plan.ts:71-102, 120-144` (the bin, `:157-174`); `atm-standing-words.ts:61-75`; `atm-crew-export.ts:34-40` |
-| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:91-98`; `crew-queries.ts:57, 70, 170, 186-217`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:28, 241, 246, 250-253, 336` |
+| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:103-110`; `crew-queries.ts:59, 72, 207, 223-254`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:31, 244, 249, 253-256, 339` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17894-17922` (en), `:36488-36516` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17898-17926` (en), `:36539-36567` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 
@@ -7338,6 +7345,87 @@ a saved day the board's own answer keeps `projection: null`, which every reader 
 and an ordinary read of the board costs nothing more (K-13). The projection asks the other branches' rows
 and not this board's; the draft is asked in the browser, which alone has it
 (`apps/web/src/modules/atm/lib/atm-standing-load.ts`, `loadStandingIntoAtm`).
+
+## 25. When the plan goes out to its crew: «وقت نزول التشغيلة» (S17)
+
+**The owner, 2026-12-23:** «عاوز لما اعمل التشغيله يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة
+تروح فيه للقادة والاخصائيين عشان هتظهر عندهم فى الموبايل والوقت دا بختاره مره واحده واقدر اعدل عليه بس
+ادام اخترت يفضل موجود».
+
+Until now nobody on the crew saw the plan in the system: the board needs `atmCrew.view`, shows every
+person's phone, and is a desk's screen.
+
+### 25.1 The rules
+
+| #   | Rule | Why |
+| --- | --- | --- |
+| RL-1 | **One time a branch**, on Cairo's clock, on the day before the plan's own or on the day itself. Kept until changed; it holds for every day of that branch. | «بختاره مره واحده … ادام اخترت يفضل موجود», «كل فرع لوحده». The day before is offered first: the board opens on tomorrow (DA-1). |
+| RL-2 | **Whoever plans the branch's board sets it** (`atmCrew.plan` in reach). No new grant. | It is part of planning the day. |
+| RL-3 | **A day goes out when its time has come and it is saved, whichever is later.** A day saved after its time goes out with its save. | A day never saved only *shows* the standing crew (SC-8, SC-9): no desk has said it is the plan. |
+| RL-4 | **Its time came and it is not saved:** those who plan the branch are told, once, at the time or within a quarter of an hour of it (later than that the desk has seen the board), and the board's button says so. The crew are told nothing. | The other choice, sending the standing crew as it stands, was put to the owner and is not answered (G-42). |
+| RL-5 | **Once out, a day stays out**, whatever becomes of the time after. | A plan somebody read on their phone must not vanish from it. |
+| RL-6 | **After it went out, a save tells the people whose *own* row it changed**, and them alone: put on the plan, taken off it, or a new van, shift, sector, line, time, type or slot. | A colleague changed is no reason to wake somebody. The card shows the crew as it now stands. |
+| RL-7 | **Before it goes out, its crew hear only that it is coming, and when.** Never that the reader is on it, nor that they are not. | The desk may still move them. |
+| RL-8 | **A branch's first time does not send today's saved plan**, whatever its hour. It is shown to its crew from then, and nobody is told. | It is already being worked. |
+| RL-9 | **A crew member's notice names the day and nothing else** (the planners' names the branch too). | A phone shows it while locked. |
+
+### 25.2 On the board
+
+One button, before every other mark: over the table's acts, and across the cards on a phone and a
+tablet (`CrewReleaseControl.tsx`). It reads what the day stands at — «تحديد وقت النزول», «تنزل للطاقم اليوم
+8:00 م», «فات وقت النزول: احفظ التشغيلة», «نزلت للطاقم …» — and opens the window that sets the time. The
+window says what the time being chosen means for the day on the screen before it is saved, and holds
+«إيقاف نزول التشغيلة». Somebody who only reads the board reads the same words, on no button. A past day
+keeps the words of one that went out, and offers nothing to set.
+
+### 25.3 «تشغيلتي»
+
+A card on the home page (`/`), the one page every account has and opens on, so it needs no grant and
+no menu entry (`MyCrewCard.tsx`): for each day, the shift and the time, the van as the board names it,
+the sector and the line, the type, and who rides with the reader — the three seats and Fleet's driver,
+by name. Today and tomorrow; and until 06:00 last night's «مسائي» rows. A day out without the reader says
+«لست ضمن تشغيلة فرعك في هذا اليوم». It is nothing at all for whoever is of no ATM crew — the rule of
+«القادة والأخصائيون» today (§21) with a role recorded, so a role left on file after HR moved its holder
+away draws nothing — and for a branch that chose no time. Tapping the notice opens the page at it; with
+the page already open, the notice itself asks for the plan again.
+
+### 25.4 The server
+
+- **The time** is the setting `atm.crewRelease` (`{ time, dayBefore }`, branch scope only, default none),
+  written by `PUT /atm/crew-board/release` through the settings service, which audits the old and the
+  new. The generic settings screen links to the board.
+- **`releasedAt`** on the day head (`atm_crew_days`) is what "out" means, and the only thing that is: the
+  crew read a day from its stamp and never by the clock. It is stamped once, audited, and never cleared
+  (RL-5). So a time chosen by mistake and put right before the next minute showed nobody anything.
+- **The task `atm.crewRelease`** runs every minute on the worker. It reads each branch's time afresh and
+  asks `now ≥ due` of today's and tomorrow's day, so a time changed at noon is that evening's, and a
+  worker that was down sends on its first minute back. Nothing is queued ahead: a queued notice could
+  be neither moved nor taken back.
+- **A save beside the task.** The stamp and the rows it sends are read in one transaction, on the head
+  every save of the day moves. So a save is either in what goes out, or finds the day already out and
+  tells the people it changed; nobody is told twice, and nobody taken off is left believing otherwise.
+- **Told once.** The notices follow the stamp, and `crewToldAt` follows the last of them: a crash between
+  leaves it empty, and the next minute tells the rest. The platform's key (person, branch, day, and once
+  out the save's version) keeps whoever was told already from being told again. A person's failed notice
+  stops nobody else's and never the day.
+- **`GET /atm/my-crew`** takes no parameter: the employee is the login's own, read from the token. It
+  answers their rows by name — no code, no phone, no id, no other van. A row on a day not out changes
+  nothing in the answer (RL-7). It is on `ATM_CREW_ROUTES`, so an October employee is an October one there
+  (CL-1).
+- **The day's saved version is untouched** by the stamp, so an open draft is not stale when its day goes
+  out; the branch's signal refreshes the boards that show it.
+
+### 25.5 What it does not do
+
+- **It cannot promise that a phone rings.** The card needs an account in use; the notice reaches a phone
+  only where the person turned notifications on (on an iPhone, with ECMS on the Home Screen) and the
+  server holds its push keys. Otherwise it is in the bell when they next open ECMS. No SMS or WhatsApp:
+  each message costs, and it was not asked for.
+- **G-42** — Its time came and the day is not saved: nothing goes to the crew (RL-4). Sending the standing
+  crew instead is the owner's to ask for.
+- Not built, not asked: a receipt that somebody read it, an answer from the crew, the plan of a day
+  further than tomorrow, the driver's own card, cash transfer's plan (its captains have
+  `/operations/my-day`).
 
 ---
 
@@ -7858,6 +7946,27 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Review of §25 — 2026-12-23
+
+Four lenses over the built change (time and concurrency, who may read what, what a person sees, the
+wiring and the documents), each finding run again by a second reader: 19 findings, 16 true. Fixed, each
+with its case in the specs:
+
+- **One meaning of "out".** The crew could read a day by its time, a minute before its stamp; a time moved
+  in that minute took the plan off their phones again. The stamp alone decides now.
+- **A save as the day goes out:** somebody it took off was told he was on the plan and never that he was
+  not (3 runs in 33). The stamp and its rows are one transaction, and each save compares its own rows.
+- **RL-8** holds whatever the hour of the first time; the task reads each branch as it comes to it.
+- **The card:** a notice tapped with the home page open left the old plan on the screen; past midnight an
+  answer kept by the phone still said «غدًا»; a role on file after its holder left ATM kept the card; a
+  failed read of a card nobody sees raised a message.
+- **The window** says when tomorrow's plan would go at once too, takes the focus and keeps it; the settings
+  screen says the time is each branch's own instead of one branch's; an administrator can reword and
+  switch off all four notices.
+
+Refuted: that a person could tell from two different waiting answers that they are seated — closed by
+the same change all the same.
 
 ### Review of §24 — 2026-12-23
 

@@ -10,6 +10,7 @@ import {
   addDaysYmd,
   cairoCalendarDate,
   cairoDayStart,
+  cairoWallClockInstant,
   cairoYmd,
   calendarDayBounds,
   daysBetweenYmd,
@@ -187,6 +188,28 @@ describe('Ymd arithmetic', () => {
     expect(daysBetweenYmd('2028-01-01', '2028-12-31')).toBe(365);
     expect(daysBetweenYmd('2026-04-01', '2026-04-30')).toBe(29);
     expect(daysBetweenYmd('2026-10-01', '2026-11-01')).toBe(31);
+  });
+});
+
+describe('cairoWallClockInstant — a time of a Cairo day', () => {
+  it('lands on the hour and minute it names, winter and summer, on the hour by default', () => {
+    expect(cairoWallClockInstant('2026-12-24', 8).toISOString()).toBe('2026-12-24T06:00:00.000Z');
+    expect(cairoWallClockInstant('2026-12-24', 8, 45).toISOString()).toBe(
+      '2026-12-24T06:45:00.000Z',
+    );
+    expect(cairoWallClockInstant('2026-07-24', 0, 5).toISOString()).toBe(
+      '2026-07-23T21:05:00.000Z',
+    );
+  });
+
+  it.each([
+    [24, 0],
+    [-1, 0],
+    [8, 60],
+    [8, -1],
+    [8, 1.5],
+  ])('refuses %d:%d', (hour, minute) => {
+    expect(() => cairoWallClockInstant('2026-12-24', hour, minute)).toThrow(RangeError);
   });
 });
 

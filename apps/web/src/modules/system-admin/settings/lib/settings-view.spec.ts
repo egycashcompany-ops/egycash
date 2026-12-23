@@ -88,6 +88,7 @@ describe('placementOf — by department, then section, not by the code that decl
     ['operations.crewDepartmentIds', 'operations', 'crew'],
     ['atm.maintenanceLeaderDepartmentIds', 'atm', 'maintenance'],
     ['atm.crewJobTitleIds', 'atm', 'crew'],
+    ['atm.crewRelease', 'atm', 'crew'],
     ['atm.mail.branchCategories', 'atm', 'mail'],
     ['atm.register.branchCodes', 'atm', 'register'],
     ['atm.settlements.banks', 'atm', 'register'],

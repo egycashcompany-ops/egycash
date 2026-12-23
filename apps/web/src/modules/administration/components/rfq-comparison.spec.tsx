@@ -167,6 +167,25 @@ describe('the offers, line by line', () => {
     expect(paper).toMatch(/tabular-nums[^>]*>3<\/span>/u);
   });
 
+  it('writes names in their own direction and codes left to right, and holds no place for what is not there', () => {
+    const html = drawn();
+    for (const [direction, words] of [
+      ['auto', 'المورد الأول'],
+      ['auto', 'التسليم خلال أسبوع'],
+      ['ltr', 'SUP-00001'],
+      ['ltr', 'ITM-00001'],
+      ['ltr', 'Q-118'],
+    ]) {
+      expect(html, words).toMatch(new RegExp(`<span dir="${direction}"[^>]*>${words}</span>`, 'u'));
+    }
+    // An offer with no mark, a line with no note and a paper with no number of its own.
+    expect(html).not.toMatch(/<(?:span|p)[^>]*><\/(?:span|p)>/u);
+    const unmeasured = drawn(rfqComparison({ lines: [comparisonLine({ unitName: null })] }));
+    expect(text(unmeasured)).toContain(
+      ar(`${R}.dialogs.award.asked`, { qty: '10', unit: '' }).trim(),
+    );
+  });
+
   it('names the item again in every row, for a reader who hears one row at a time', () => {
     const cells = [...drawn().matchAll(/<span class="sr-only">([^<]*)<\/span>/gu)].map((m) => m[1]);
     expect(cells).toEqual(['ورق تصوير', 'ورق تصوير', 'ورق تصوير', 'أقلام جاف', 'أقلام جاف']);
@@ -198,6 +217,8 @@ describe('the offers, line by line', () => {
     expect(blocked?.[1]).toContain(mark('lowest'));
     expect(partial?.[2]).toBe(`3${mark('partial')}`);
     expect(partial?.[1]).toBe(money(50));
+    // The whole of what was asked for says nothing.
+    expect(blocked?.[2]).toBe('5');
     // A file found infected and then archived is both, and says both; so does a supplier retired.
     const both = drawn(
       rfqComparison({
@@ -233,6 +254,7 @@ describe('the offers, line by line', () => {
   it('says the notes could not be read, never that there are none', () => {
     const offline = drawn(mixedComparison(), { list: null, listError: new Error('offline') });
     expect(offerRows(offline)[1]?.[5]).toBe('');
+    expect(offline).not.toMatch(/<span dir="auto"><\/span>/u);
     expect(offline).toContain(ar(`${P}.notesUnread`));
     // Not read yet is neither, and what a failed re-read held is what stands.
     expect(drawn(mixedComparison(), { list: null })).not.toContain(ar(`${P}.notesUnread`));
@@ -279,6 +301,24 @@ describe('the offers, line by line', () => {
     const rows = offerRows(drawn(largest));
     expect(rows.filter((row) => row === null)).toHaveLength(100);
     expect(rows.filter((row) => row !== null)).toHaveLength(2000);
+  });
+
+  it('stands in the card with no frame of its own, on low rows, as its totals do', () => {
+    expect(SOURCE.match(/<DataTable\s+embedded\s+dense\s/gu)).toHaveLength(2);
+  });
+
+  it('fits a phone as far as the price and its mark, each mark on one line', () => {
+    const offers = part(drawn(), 'offers');
+    // At the table's own floor for six columns, 45rem, the price's mark is past a phone's edge.
+    expect(offers).toContain('min-width:40rem');
+    const chips = [
+      ...offers.matchAll(/<span class="([^"]*)"><span[^>]*>(?:(?!<\/span>)[\s\S])*/gu),
+    ];
+    for (const name of ['lowest', 'partial', 'expired'] as const) {
+      const around = chips.filter(([whole]) => whole.endsWith(mark(name)));
+      expect(around, name).not.toHaveLength(0);
+      for (const [, classes] of around) expect(classes, name).toContain('whitespace-nowrap');
+    }
   });
 
   it('keeps money in Latin digits beside quantities in the reader’s', () => {
@@ -427,6 +467,8 @@ describe('the read', () => {
     const waiting = drawn(null);
     expect(waiting).not.toContain('<table');
     expect(waiting).toContain(ar(`${P}.title`));
+    expect(waiting).toContain(ar('common.loading'));
+    expect(waiting).not.toContain(ar('common.retry'));
     expect(drawn(null, { error: new Error('offline') })).toContain(ar('common.retry'));
     expect(SOURCE).toContain('<ErrorState error={error} onRetry={() => void refetch()} />');
   });
@@ -446,6 +488,8 @@ describe('the file', () => {
     const html = drawn(mixedComparison(), { keys: [EXPORT] });
     expect(html).toContain('data-handed=""');
     expect(html).toContain(ar(`${P}.export`));
+    // On a phone the two go under the title, which the shared header would cut to a letter instead.
+    expect(html).toMatch(/^[^>]*<div class="[^"]*\[&amp;&gt;div:first-child\]:flex-wrap/u);
     expect(drawn(mixedComparison(), { keys: ['administrationRfq.view'] })).not.toContain(
       ar(`${P}.export`),
     );

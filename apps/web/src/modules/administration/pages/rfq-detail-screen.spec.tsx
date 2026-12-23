@@ -569,6 +569,12 @@ describe('the award (P3.W2)', () => {
     expect(said('required')).toBe('3');
     expect(said('valid')).toBe('2');
     expect(said('shortfallReason')).toBe('لا يوجد مورد ثالث');
+    expect(html).toMatch(new RegExp(`<h[23][^>]*>${ar(`${P}.sections.award`)}</h[23]>`, 'u'));
+    expect(card(html)).toContain('<span dir="auto">لا يوجد مورد ثالث</span>');
+    // The total and the reason take the card's width; what has no note under it leaves no line for one.
+    const facts = html.split('data-award-of')[0]?.split(`>${ar(`${P}.sections.award`)}</h`)[1];
+    expect(facts?.match(/sm:col-span-2/gu)).toHaveLength(2);
+    expect(html).not.toMatch(/<dd[^>]*><\/dd>/u);
     const { awardFigures } = awardedRfq();
     const enough = render(
       awardedRfq({
@@ -587,6 +593,12 @@ describe('the award (P3.W2)', () => {
     ]);
     // Its one figure of money is the total: the comparison shows the rest.
     expect(text(card(html)).match(/\d\.\d\d/gu)).toHaveLength(1);
+    // Who won is what this card is for: the name is written whole, on two lines if it takes them.
+    expect(card(html)).not.toContain('truncate');
+    // Each in its own direction, and a code left to right.
+    expect(card(html)).toContain('<span dir="auto">المورد الثاني</span>');
+    expect(card(html)).toContain('<span dir="auto">العرض الصالح الوحيد</span>');
+    expect(card(html)).toMatch(/<span dir="ltr"[^>]*>ITM-00001<\/span>/u);
     // A supplier the record no longer names is a dash, never an id.
     expect(won(render(awardedRfq({ invitedSuppliers: [] })))[0]).toBe('ورق تصوير ITM-00001—');
   });
@@ -600,7 +612,7 @@ describe('the award (P3.W2)', () => {
     expect(text(fact(html, ar(`${P}.fields.awardedAt`)))).toBe(
       formatDate('2026-12-12T09:00:00.000Z', 'ar'),
     );
-    expect(text(fact(html, ar(`${P}.fields.awardedBy`)))).toBe('منى حسن');
+    expect(fact(html, ar(`${P}.fields.awardedBy`))).toContain('<span dir="auto">منى حسن</span>');
     expect(html.indexOf(ar(`${P}.fields.awardedAt`))).toBeGreaterThan(
       html.indexOf(ar(`${P}.fields.biddingClosedBy`)),
     );
@@ -839,7 +851,7 @@ describe('the invited suppliers and their paper', () => {
     expect(buttons[0]).toContain(`aria-label="${ar('common.print')} — المورد الأول"`);
     expect(buttons[1]).toContain(`aria-label="${ar('common.print')} — المورد الثاني"`);
     // One at a time: while it runs, every one of them waits.
-    expect(SOURCE).toContain('disabled={printing}');
+    expect(SOURCE.match(/disabled=\{printing\}/gu)).toHaveLength(2);
   });
 
   it('prints the copy of the supplier whose button was pressed, and reads the record again if refused', async () => {

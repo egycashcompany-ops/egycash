@@ -9,6 +9,9 @@
 // the next and its effects run when what they watch has changed, as React runs them; the radios, the
 // buttons, the boxes and the frame are watched. A case presses what the last drawing drew, and draws the
 // dialog again over what that left.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as JsxDevRuntime from 'react/jsx-dev-runtime';
@@ -19,6 +22,7 @@ import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
   type AdministrationRfqComparisonDto,
+  type AdministrationRfqComparisonLineDto,
 } from '@ecms/contracts';
 import { ApiError, post } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -38,6 +42,7 @@ import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
 import { isolatedLabel } from './PurchaseRequestAttachments';
+import { REASON_MAX } from '../lib/purchase-request-form';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -159,6 +164,10 @@ vi.mock('../api/rfqs-queries', async (importOriginal) => ({
   },
 }));
 
+const SOURCE = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'AwardDialog.tsx'),
+  'utf8',
+);
 const R = 'administration.rfqs';
 const P = `${R}.dialogs.award`;
 const C = `${R}.comparison`;
@@ -317,11 +326,16 @@ describe('the read it stands on', () => {
   it('says a read that failed with its retry, over what the record held too, and stays held', () => {
     reading(rfqComparison(), { isFetching: true });
     drawn();
-    reading(rfqComparison(), { error: new Error('offline') });
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    reading(rfqComparison(), { error: forbidden });
     const html = drawn();
     expect(html).not.toContain('data-award-line');
+    expect(html).toContain(errorMessage(forbidden, 'ar'));
     expect(html).toContain(ar('common.retry'));
     expect(held()).toBe(true);
+    expect(SOURCE).toContain('<ErrorState error={unread} onRetry={() => void refetch()} />');
+    reading(rfqComparison(), { error: new Error('offline'), isFetching: true });
+    expect(drawn()).toContain(ar('common.loading'));
     reading(rfqComparison());
     expect(drawn()).toContain(`data-award-line="${PAPER}"`);
   });
@@ -334,6 +348,8 @@ describe('a line and its offers', () => {
     expect(html.indexOf(ar(`${P}.body`))).toBeLessThan(html.indexOf('data-award-line'));
     expect(frame().saveLabel).toBe(ar(`${P}.confirm`));
     expect(frame().saveVariant).toBeUndefined();
+    frame().onClose();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('names the item, what was asked for and its note, and offers every quotation in its order', () => {
@@ -342,6 +358,7 @@ describe('a line and its offers', () => {
     expect(paper).toContain('ورق تصوير');
     expect(paper).toContain(ar(`${P}.asked`, { qty: '10', unit: 'رزمة' }));
     expect(paper).toContain('<span dir="auto">مقاس A4</span>');
+    expect(paper).toMatch(/<span dir="ltr"[^>]*>ITM-00001<\/span>/u);
     expect([...paper.matchAll(/data-award-offer="([^"]*)"/gu)].map((m) => m[1])).toEqual([
       'q-1',
       'q-2',
@@ -356,6 +373,9 @@ describe('a line and its offers', () => {
     // No days is said as none.
     expect(offer).toContain(`${ar(`${C}.columns.leadTime`)}: 0`);
     expect(offerOf(html, PENS, 'q-1')).not.toContain(ar(`${C}.columns.leadTime`));
+    // A name keeps its own direction, and a code reads left to right.
+    expect(offerOf(html, PAPER, 'q-2')).toMatch(/<span dir="auto"[^>]*>المورد الثاني<\/span>/u);
+    expect(offerOf(html, PAPER, 'q-2')).toMatch(/<span dir="ltr"[^>]*>SUP-00002<\/span>/u);
   });
 
   it('says each quotation’s adjustment in words and its notes, and none where it has none', () => {
@@ -364,6 +384,25 @@ describe('a line and its offers', () => {
     expect(offerOf(html, PAPER, 'q-1')).toContain('<span dir="auto">خصم على إجمالي العرض</span>');
     expect(offerOf(html, PAPER, 'q-2')).toContain(ar(`${C}.addition`, { amount: money(30) }));
     expect(offerOf(html, PENS, 'q-3')).not.toContain('خصم');
+    // Either may stand without the other, and nothing holds an empty line's place.
+    const [first, second] = rfqComparison().quotations;
+    page.held = {};
+    page.watched = {};
+    const each = opened(
+      rfqComparison({
+        quotations: [
+          { ...first!, adjustment: -50 },
+          { ...second!, notes: 'التسليم بالمخزن' },
+        ],
+      }),
+    );
+    expect(offerOf(each, PAPER, 'q-1')).toContain(ar(`${C}.discount`, { amount: money(50) }));
+    expect(offerOf(each, PAPER, 'q-2')).toContain('<span dir="auto">التسليم بالمخزن</span>');
+    page.held = {};
+    page.watched = {};
+    for (const drawing of [html, each, opened(rfqComparison())]) {
+      expect(drawing).not.toMatch(/<(?:span|p)[^>]*><\/(?:span|p)>/u);
+    }
   });
 
   it('lists an offer that cannot be awarded with every reason, and out of reach', () => {
@@ -397,6 +436,12 @@ describe('a line and its offers', () => {
       ['q-2', false],
       ['', false],
     ]);
+    const faded = [...html.matchAll(/<label class="([^"]*)" data-award-offer="([^"]*)"/gu)];
+    expect(faded.map((m) => [m[2], m[1]?.includes('opacity-60')])).toEqual([
+      ['q-1', true],
+      ['q-2', false],
+      ['', false],
+    ]);
     // One valid offer alone is said, and asks nothing of itself (P3Q-7).
     expect(html).toContain(ar(`${P}.oneValid`));
     expect(opened()).toContain(ar(`${P}.oneValid`));
@@ -415,7 +460,20 @@ describe('what a line opens on', () => {
     expect(lineOf(html, PENS)).toContain(ar(`${P}.lowestUnusable`));
     const stapler = lineOf(html, '6500000000000000000000d3');
     expect(stapler).toContain(ar(`${P}.noValid`));
+    // What waits for an answer stands out from what is only said.
+    const tone = (line: string, key: string): string | undefined =>
+      new RegExp(`<p[^>]*class="([^"]*)"[^>]*>${ar(`${P}.${key}`)}`, 'u').exec(
+        lineOf(html, line),
+      )?.[1];
+    for (const [line, key] of [
+      [PAPER, 'tie'],
+      [PENS, 'lowestUnusable'],
+    ] as const) {
+      expect(tone(line, key), key).toContain('text-amber-600');
+    }
+    expect(tone('6500000000000000000000d3', 'noValid')).toContain('text-slate-500');
     expect(stapler).not.toContain('type="radio"');
+    for (const line of [PAPER, PENS]) expect(lineOf(html, line)).not.toContain(ar(`${P}.noValid`));
     page.held = {};
     page.watched = {};
     opened(rfqComparison());
@@ -431,6 +489,9 @@ describe('what a line opens on', () => {
     expect(frame().required.missing.map(({ label }) => label)).toEqual(['ورق تصوير']);
     expect(lineOf(html, PAPER)).toContain('data-field-missing="true"');
     expect(lineOf(html, PAPER)).toContain('border-red-400');
+    expect(lineOf(html, PENS)).not.toContain('border-red-400');
+    // The card chosen is told from the others by more than its dot.
+    expect(lineOf(html, PENS).match(/border-brand-500/gu)).toHaveLength(1);
     expect(lineOf(html, PENS)).not.toContain('data-field-missing="true"');
     const settled = choose(PAPER, null);
     expect(settled).not.toContain('data-field-missing="true"');
@@ -443,7 +504,7 @@ describe('what a line opens on', () => {
     opened(rfqComparison());
     expect(held()).toBe(false);
     const html = choose(PAPER, null);
-    expect(html).toContain(ar(`${P}.nothing`));
+    expect(html).toMatch(new RegExp(`role="status"[^>]*>${ar(`${P}.nothing`)}`, 'u'));
     expect(sums(html)).toEqual([
       [ar(`${C}.awardedTotal`), '—'],
       [ar(`${C}.valid`), '2'],
@@ -461,7 +522,14 @@ describe('the words a choice asks for', () => {
     await confirm();
     expect(award).not.toHaveBeenCalled();
     expect(frame().required.missing.map(({ key }) => key)).toContain(`justification:${PAPER}`);
-    typeIn(boxOf(JUSTIFY('ورق تصوير')), ' أسرع توريدًا ');
+    // Its box says so too, under its name, and takes what any reason of the module may be.
+    const asked = lineOf(drawn(), PAPER);
+    expect(asked).toContain('data-field-missing="true"');
+    expect(text(asked)).toContain(`${ar(`${C}.justification`)} *`);
+    expect(boxOf(JUSTIFY('ورق تصوير'))).toMatchObject({ dir: 'auto', maxLength: REASON_MAX });
+    expect(lineOf(typeIn(boxOf(JUSTIFY('ورق تصوير')), ' أسرع توريدًا '), PAPER)).not.toContain(
+      'data-field-missing="true"',
+    );
     choose(PAPER, 'q-1');
     expect(boxOf(JUSTIFY('ورق تصوير'))).toBeUndefined();
     choose(PAPER, 'q-2');
@@ -497,20 +565,31 @@ describe('the words a choice asks for', () => {
       [ar(`${C}.valid`), '2'],
     ]);
     expect(html).toContain(ar(`${C}.valueNote`));
+    // What the choices come to is heard as they are made.
+    expect(html).toMatch(/<dl aria-live="polite"[^>]*data-award-sum=""/u);
     expect(shortfallBox()).toBeUndefined();
     html = choose(PENS, 'q-1');
     expect(sums(html)[0]).toEqual([ar(`${C}.awardedTotal`), money(1350)]);
     expect(sums(html)[1]).toEqual([ar(`${P}.band`), ar(`${C}.bandHigher`)]);
     typeIn(boxOf(JUSTIFY('أقلام جاف')), 'العرض الصالح الوحيد');
-    await confirm();
+    const asked = (await confirm()).split('data-award-sum')[1] ?? '';
     expect(award).not.toHaveBeenCalled();
+    expect(asked).toContain('data-field-missing="true"');
+    expect(text(asked)).toContain(`${ar(`${C}.shortfallReason`)} *`);
+    expect(shortfallBox()).toMatchObject({ dir: 'auto', maxLength: REASON_MAX });
     typeIn(shortfallBox(), 'لا يوجد مورد ثالث');
     choose(PENS, null);
     expect(shortfallBox()).toBeUndefined();
+    // Not asked for, it is not sent, though it is kept.
+    await confirm();
+    expect(award.mock.lastCall?.[1]).toEqual({
+      version: 6,
+      selections: [{ lineId: PAPER, quotationId: 'q-2' }],
+    });
     choose(PENS, 'q-1');
     expect(shortfallBox()?.value).toBe('لا يوجد مورد ثالث');
     await confirm();
-    expect(award).toHaveBeenCalledWith('rfq-1', {
+    expect(award).toHaveBeenLastCalledWith('rfq-1', {
       version: 6,
       selections: [
         { lineId: PAPER, quotationId: 'q-2' },
@@ -518,6 +597,16 @@ describe('the words a choice asks for', () => {
       ],
       shortfallReason: 'لا يوجد مورد ثالث',
     });
+  });
+});
+
+describe('the confirm', () => {
+  // No press here is still out when the dialog is drawn, and no drawing stands between a comparison read
+  // again and the choices carried to it: both are held by the source.
+  it('waits for the press before it, for the re-read after a moved version, and for the choices to follow', () => {
+    expect(SOURCE).toContain(
+      'busy={award.isPending || waits || (ready && !ended && base !== comparison)}',
+    );
   });
 });
 
@@ -533,6 +622,12 @@ describe('an award that lands', () => {
     await confirm();
     expect(success).toHaveBeenLastCalledWith(ar(`${R}.outcomes.awarded`), ar(`${R}.outcomes.gone`));
   });
+});
+
+/** A line whose every offer now comes a day sooner. */
+const sooner = (line: AdministrationRfqComparisonLineDto): AdministrationRfqComparisonLineDto => ({
+  ...line,
+  offers: line.offers.map((offer) => ({ ...offer, leadTimeDays: 1 })),
 });
 
 describe('a refused award', () => {
@@ -571,6 +666,26 @@ describe('a refused award', () => {
     expect(alertOf(html)).toBe(
       errorMessage(blocked(['selections.1.quotationId', 'expired']), 'ar'),
     );
+    // Under the one offer it is about, and the others of its line say nothing.
+    expect(html.split(said('expired'))).toHaveLength(2);
+    // An offer that is its line's lowest has no box, and its refusal is said beside it all the same.
+    page.held = {};
+    page.watched = {};
+    const lowest = await pressed(blocked(['selections.0.quotationId', 'fileBlocked']));
+    expect(lineOf(lowest, PAPER)).toContain(said('fileBlocked'));
+    expect(alertOf(lowest)).toBe(
+      errorMessage(blocked(['selections.0.quotationId', 'fileBlocked']), 'ar'),
+    );
+  });
+
+  it('that names no line is said by the alert, and so is one of a line that was not sent', async () => {
+    const html = await pressed(blocked(['selections', 'empty']));
+    expect(alertOf(html)).toBe(ar(`${P}.nothing`));
+    page.held = {};
+    page.watched = {};
+    const beyond = await pressed(blocked(['selections.7.quotationId', 'expired']));
+    expect(alertOf(beyond)).toBe(said('expired'));
+    expect(beyond.split(said('expired'))).toHaveLength(2);
   });
 
   it('is said no more once its choice is another, and never on another line', async () => {
@@ -604,6 +719,29 @@ describe('a refused award', () => {
       }),
     );
     expect(lineOf(typeIn(boxOf(JUSTIFY('أقلام جاف')), ' '), PENS)).toContain(said('justification'));
+    // Paper goes without an award: what was said of it has been answered, box or none.
+    const answered = choose(PAPER, null);
+    expect(alertOf(answered)).toBe(
+      errorMessage(blocked(['selections.1.justification', 'required']), 'ar'),
+    );
+  });
+
+  it('is said no more while the next press is out, nor what moved on a line before it', async () => {
+    await pressed(blocked(['selections.1.lineId', 'notSourceable']));
+    reading(mixedComparison({ version: 7, lines: mixedComparison().lines.map(sooner) }));
+    const moved = drawn();
+    expect(lineOf(moved, PENS)).toContain(said('notSourceable'));
+    expect(lineOf(moved, PENS)).toContain(ar(`${P}.lineChanged`));
+    let answer: (error: Error) => void = () => undefined;
+    award.mockReturnValue(new Promise((_, reject) => (answer = reject)));
+    const pressing = confirm();
+    const out = drawn();
+    expect(alertOf(out)).toBeNull();
+    expect(out).not.toContain(said('notSourceable'));
+    answer(blocked(['selections.1.lineId', 'notSourceable']));
+    const back = await pressing;
+    expect(lineOf(back, PENS)).toContain(said('notSourceable'));
+    expect(back).not.toContain(ar(`${P}.lineChanged`));
   });
 
   it('for a reason the figures here did not ask opens its box, and says so until it is written', async () => {
@@ -612,7 +750,9 @@ describe('a refused award', () => {
     award.mockRejectedValue(blocked(['shortfallReason', 'required']));
     const html = await confirm();
     expect(shortfallBox()).toBeDefined();
-    expect(html).toContain(said('shortfall'));
+    // Once, at its box: the alert over it says the code's own sentence.
+    expect(html.split(said('shortfall'))).toHaveLength(2);
+    expect(alertOf(html)).toBe(errorMessage(blocked(['shortfallReason', 'required']), 'ar'));
     const written = typeIn(shortfallBox(), 'لا يوجد مورد ثالث');
     expect(written).not.toContain(said('shortfall'));
     expect(alertOf(written)).toBeNull();
@@ -668,6 +808,13 @@ describe('a refused award', () => {
     (retry?.onClick as () => void)();
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(alertOf(html)).not.toContain(ar(`${P}.stale`));
+    // What another refusal says does not hang on that read, so it offers no retry of it.
+    page.held = {};
+    page.watched = {};
+    await pressed(blocked(['selections.1.lineId', 'notSourceable']));
+    reading(page.read.data as AdministrationRfqComparisonDto, { error: new Error('offline') });
+    expect(drawn()).toContain(said('notSourceable'));
+    expect(page.buttons.map(({ children }) => children)).not.toContain(ar('common.retry'));
   });
 
   it('keeps the choices for a dialog opened again after a moved version, and starts anew after another', async () => {
@@ -685,6 +832,35 @@ describe('a refused award', () => {
     choose(PENS, 'q-1');
     expect(boxOf(JUSTIFY('أقلام جاف'))?.value).toBe('');
     expect(shortfallBox()).toBeUndefined();
+  });
+
+  it('closed with no press at all, starts anew: the lowest chosen, no word kept and no line that moved', () => {
+    const asking = (version: number, leadTimeDays: number): AdministrationRfqComparisonDto =>
+      rfqComparison({
+        version,
+        quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+        lines: [
+          comparisonLine({
+            offers: [
+              rfqOffer({ lowest: true, leadTimeDays }),
+              rfqOffer({ quotationId: 'q-2', quotationLineId: 'ql-2', unitPrice: 130 }),
+            ],
+          }),
+        ],
+      });
+    opened(asking(6, 7));
+    choose(PAPER, 'q-2');
+    typeIn(boxOf(JUSTIFY('ورق تصوير')), 'أسرع توريدًا');
+    typeIn(shortfallBox(), 'لا يوجد مورد ثالث');
+    reading(asking(7, 9));
+    expect(drawn()).toContain(ar(`${P}.lineChanged`));
+    drawn(false);
+    const html = opened(asking(8, 9));
+    expect(chosenOn(PAPER)).toBe('q-1');
+    expect(shortfallBox()?.value).toBe('');
+    expect(html).not.toContain(ar(`${P}.lineChanged`));
+    choose(PAPER, 'q-2');
+    expect(boxOf(JUSTIFY('ورق تصوير'))?.value).toBe('');
   });
 });
 
@@ -732,11 +908,20 @@ describe('a comparison read again with no press', () => {
     expect(lineOf(choose(PAPER, 'q-1'), PAPER)).not.toContain(ar(`${P}.pickLost`));
   });
 
+  it('leaves a tie that ended to the reader, and says no more why it was open', () => {
+    opened();
+    reading(later((id) => id === 'q-1'));
+    const html = lineOf(drawn(), PAPER);
+    expect(chosenOn(PAPER)).toBeUndefined();
+    expect(html).toContain(ar(`${P}.lineChanged`));
+    for (const key of ['tie', 'lowestUnusable']) expect(html).not.toContain(ar(`${P}.${key}`));
+  });
+
   it('for an RFQ that ended holds the confirm and says that it no longer takes an award', () => {
     opened();
     reading(mixedComparison({ status: 'cancelled', quotationBands: null, validQuotations: null }));
     const html = drawn();
-    expect(html).toContain(ar(`${R}.refusals.moved`));
+    expect(html).toMatch(new RegExp(`role="status"[^>]*>${ar(`${R}.refusals.moved`)}`, 'u'));
     expect(html).not.toContain('data-award-line');
     expect(held()).toBe(true);
     // Nothing was pressed, so the record's own act going away closes nothing by itself.

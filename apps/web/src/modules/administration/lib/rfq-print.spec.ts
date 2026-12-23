@@ -495,6 +495,21 @@ describe('the award sheet’s page', () => {
     expect(award()).toContain('.lines.quotations tbody { break-inside: avoid; }');
   });
 
+  it('is never signed on a page that shows nothing of the award, and has no page of its foot alone', () => {
+    // A browser keeps a block with the one before it, and not a part of a flex box: the frame is one, and
+    // so is the row of signatures. Hence a block around the sheet's parts, and one around that row.
+    const closing =
+      '.award-close { break-before: avoid; break-inside: avoid; padding-bottom: 14mm; margin-bottom: -14mm; }';
+    for (const html of [award(), buildRfqAwardSheetHtml(openAwardSheet(), LABELS)]) {
+      expect(html).toContain(closing);
+      expect(html).toContain('.award-figures { margin: 3mm 3.7mm 0; break-inside: avoid; }');
+      expect(html).toMatch(/<div>\s*<h1>/u);
+      expect(html).toMatch(
+        /<div class="award-close"><div class="signs">(?:(?!<footer)[\s\S])*<\/div>\s*<\/div>\s*<footer class="foot">/u,
+      );
+    }
+  });
+
   it('makes everything typed or stored safe', () => {
     const typed = `<img src=x onerror="a()">&'`;
     const name = { ar: typed, en: typed };

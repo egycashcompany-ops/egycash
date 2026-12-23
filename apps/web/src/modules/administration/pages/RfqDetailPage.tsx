@@ -299,12 +299,12 @@ const AwardCard = ({
 }: {
   rfq: AdministrationRfqDetailDto;
   figures: NonNullable<AdministrationRfqDetailDto['awardFigures']>;
-  className?: string;
+  className: string;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   return (
-    <Card {...(className === undefined ? {} : { className })}>
+    <Card className={className}>
       <CardHeader title={t(`${P}.sections.award`)} />
       <CardBody className="space-y-3">
         <dl className="grid gap-x-6 sm:grid-cols-2">
@@ -360,10 +360,8 @@ const AwardCard = ({
                   </p>
                 ) : (
                   <div className="min-w-0 space-y-0.5">
-                    <p className="flex font-medium text-slate-800 dark:text-slate-100">
-                      <span dir="auto" className="min-w-0 truncate" title={name}>
-                        {name}
-                      </span>
+                    <p className="font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto">{name}</span>
                     </p>
                     {award.justification !== null && (
                       <p className="text-slate-600 dark:text-slate-300">

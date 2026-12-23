@@ -205,7 +205,11 @@ const AWARD_STYLE = `${RFQ_STYLE}  h2 { font-size: 13pt; margin: 5mm 3.7mm 1.5mm
   /* A quotation and what it said stay on one page. */
   .lines.quotations tbody { break-inside: avoid; }
   .lines td.said > div { white-space: pre-line; }
-  .award-figures { margin: 3mm 3.7mm 0; }
+  .award-figures { margin: 3mm 3.7mm 0; break-inside: avoid; }
+  /* Nobody signs a page that shows nothing of the award: what comes before the signatures stays with them,
+     and they keep the foot's room, which would otherwise be a page of its own. A browser avoids a break
+     between blocks and not between a flex box's parts, so the sheet's parts and its signatures have blocks. */
+  .award-close { break-before: avoid; break-inside: avoid; padding-bottom: 14mm; margin-bottom: -14mm; }
   .award-figures .note { margin: 0 0 1mm; font-size: 10.5pt; color: #444; }
 `;
 
@@ -384,7 +388,8 @@ const awardSheetHtml = (
     footer: paper.number,
     style: AWARD_STYLE,
     labels,
-    body: `<h1>${esc(title)}</h1>
+    body: `<div>
+  <h1>${esc(title)}</h1>
   <p class="number-line">${reference}${cancelledOn(paper)}</p>
   <div class="facts">
     ${commonFacts(paper)}
@@ -399,7 +404,8 @@ const awardSheetHtml = (
   <h2>${esc(word(`${A}.quotations`))}</h2>
   ${quotationsTable(paper)}
   ${awardHtml(paper)}
-  ${signs(paper)}`,
+  <div class="award-close">${signs(paper)}</div>
+  </div>`,
   });
 };
 

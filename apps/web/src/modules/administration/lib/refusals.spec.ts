@@ -706,10 +706,15 @@ describe('a quotation’s refusal, and where its words belong (P3.W2)', () => {
       const words = quotationRefusalWords(error);
       expect(words).toEqual([{ key, place }]);
       expect(QUOTATION_REFUSAL_KEYS).toContain(key);
-      if (place === null) return;
-      expect(quotationRefusalAt(words, place)).toBe(key);
-      // And at no other line, nor beside another box of its own.
-      expect(quotationRefusalAt(words, { line: 7 })).toBeUndefined();
+      // At its own place, and at no other: not another line, nor another box of its own.
+      const own = JSON.stringify(place);
+      for (const at of [
+        ...ROWS.flatMap(([, , , , other]) => (other === null ? [] : [other])),
+        { line: 7 },
+      ]) {
+        const here = JSON.stringify(at) === own;
+        expect(quotationRefusalAt(words, at), JSON.stringify(at)).toBe(here ? key : undefined);
+      }
     },
   );
 
@@ -737,11 +742,14 @@ describe('a quotation’s refusal, and where its words belong (P3.W2)', () => {
         'administration.rfqs.refusals.fileMissing',
       );
     }
-    expect(
-      fileMissingKey(
-        refused(ErrorCodes.VALIDATION_FAILED, [{ field: 'version', code: 'REQUIRED' }], 400),
-      ),
-    ).toBeUndefined();
+    for (const other of [
+      refused(ErrorCodes.VALIDATION_FAILED, [{ field: 'version', code: 'REQUIRED' }], 400),
+      refused(ErrorCodes.VALIDATION_FAILED, [{ field: 'file', code: 'somethingNew' }], 400),
+      refused(BLOCKED, [{ field: 'file', code: 'REQUIRED' }]),
+    ]) {
+      expect(fileMissingKey(other)).toBeUndefined();
+      expect(quotationRefusalWords(other)).toEqual([]);
+    }
     expect(fileMissingKey(new Error('offline'))).toBeUndefined();
   });
 
@@ -767,14 +775,27 @@ describe('a quotation’s refusal, and where its words belong (P3.W2)', () => {
       `${t('administration.purchaseRequests.refusals.onLine', { n: '3', words: t(`${Q}.qtyTooLarge`) })} ${t(`${Q}.notesRequired`)}`,
     );
     expect(said).not.toContain('{{');
+    // What has no box is in the alert, whatever the screen draws.
+    const frozen = refused(BLOCKED, [{ field: 'quotationFile', code: 'frozen' }]);
+    expect(quotationRefusalAlert(frozen, 'ar', t, { shown: () => true })).toBe(t(`${Q}.frozen`));
   });
 
   it('leaves the code’s own sentence to a detail it does not word', () => {
     for (const error of [
       refused(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, [{ field: 'status', code: 'awarded' }]),
-      refused(BLOCKED, [{ field: 'lines.0.offeredQty', code: 'somethingNew' }]),
+      refused(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, [{ field: 'notes', code: 'required' }]),
       refused(BLOCKED, [{ field: 'lines.0.notes', code: 'required' }]),
-      refused(BLOCKED, [{ field: 'total', code: 'somethingNew' }]),
+      // A rule the server gains later is no other rule's words.
+      ...[
+        'lines.0.rfqLineId',
+        'lines.0.offeredQty',
+        'lines.0.unitPrice',
+        'supplierId',
+        'total',
+        'notes',
+        'fileId',
+        'quotationFile',
+      ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew' }])),
       refused(TAKEN, [{ field: 'name', code: 'duplicate' }], 409),
       // The RFQ's own family is not this one's.
       refused(BLOCKED, [{ field: 'supplierIds', code: 'noSuppliers' }]),
@@ -829,8 +850,14 @@ describe('an award’s refusal, and where its words belong (P3.W2)', () => {
       const words = awardRefusalWords(refused(BLOCKED, [{ field, code: detail }]));
       expect(words).toEqual([{ key, place }]);
       expect(AWARD_REFUSAL_KEYS).toContain(key);
-      if (place !== null) expect(awardRefusalsAt(words, place)).toEqual([key]);
-      expect(awardRefusalsAt(words, { line: 7 })).toEqual([]);
+      const own = JSON.stringify(place);
+      for (const at of [
+        ...ROWS.flatMap(([, , , other]) => (other === null ? [] : [other])),
+        { line: 7, part: 'offer' as const },
+      ]) {
+        const here = JSON.stringify(at) === own;
+        expect(awardRefusalsAt(words, at), JSON.stringify(at)).toEqual(here ? [key] : []);
+      }
     },
   );
 
@@ -863,13 +890,33 @@ describe('an award’s refusal, and where its words belong (P3.W2)', () => {
     expect(awardRefusalAlert(error, 'ar', t, { shown: () => true })).toBe(
       errorMessage(error, 'ar'),
     );
+    // A line that is gone is named by nobody, and what has no place is said whatever is drawn.
+    const none = { shown: () => true, itemName: () => undefined };
+    const empty = refused(BLOCKED, [{ field: 'selections', code: 'empty' }]);
+    expect(awardRefusalAlert(empty, 'ar', t, none)).toBe(
+      t('administration.rfqs.dialogs.award.nothing'),
+    );
+    expect(awardRefusalAlert(error, 'ar', t, { itemName: () => undefined })).toBe(
+      [`${AWARD}.expired`, `${AWARD}.supplierInactive`, `${AWARD}.shortfall`]
+        .map((key) => t(key))
+        .join(' '),
+    );
   });
 
   it('leaves the code’s own sentence to a detail it does not word', () => {
     for (const error of [
       refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'selections', code: 'empty' }], 409),
-      refused(BLOCKED, [{ field: 'selections.0.quotationId', code: 'somethingNew' }]),
       refused(BLOCKED, [{ field: 'award', code: 'noQuotation' }]),
+      ...[
+        'selections',
+        'selections.0.lineId',
+        'selections.0.quotationId',
+        'selections.0.justification',
+        'shortfallReason',
+      ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew' }])),
+      // A code of one place says nothing at another.
+      refused(BLOCKED, [{ field: 'award', code: 'required' }]),
+      refused(BLOCKED, [{ field: 'award', code: 'empty' }]),
     ]) {
       expect(awardRefusalWords(error)).toEqual([]);
       expect(awardRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));

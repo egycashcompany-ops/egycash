@@ -118,6 +118,8 @@ describe('what a box says', () => {
       expect(offeredQtyOk(text, 10), text).toBe(false);
       expect(offeredInPart(text, 10), text).toBe(false);
     }
+    // A number JavaScript cannot hold exactly is no quantity, however much was asked.
+    expect(offeredQtyOk('9'.repeat(17), Number.MAX_VALUE)).toBe(false);
     expect(offeredInPart('9', 10)).toBe(true);
     expect(offeredInPart('10', 10)).toBe(false);
   });
@@ -155,10 +157,14 @@ describe('what a box says', () => {
     // A zero is no adjustment and has no sign, whatever the direction says.
     expect(Object.is(signedAdjustment(adjusted('takesOff', '0')), 0)).toBe(true);
     expect(signedAdjustment(adjusted('takesOff', ''))).toBe(0);
-    expect(signedAdjustment(adjusted('adds', '.'))).toBeNull();
+    for (const direction of ['adds', 'takesOff'] as const) {
+      expect(signedAdjustment(adjusted(direction, '.'))).toBeNull();
+      expect(signedAdjustment(adjusted(direction, '99999999999999999999'))).toBe('tooLarge');
+    }
     expect(notesRequired(adjusted('takesOff', '50'))).toBe(true);
     expect(notesRequired(adjusted('takesOff', '0'))).toBe(false);
     expect(notesRequired(adjusted('takesOff', ''))).toBe(false);
+    expect(notesRequired(adjusted('takesOff', '.'))).toBe(false);
   });
 });
 
@@ -199,6 +205,12 @@ describe('the sums, as they are typed', () => {
     // A line's own total does not wait for another line.
     expect(halfTyped.lineTotals.get(FIRST)).toBe(9999);
     expect(halfTyped.linesSum).toBeNull();
+    // A price without its quantity is no total, not a total of nothing.
+    const priceAlone = quotationFigures(
+      typed({ lines: [offer({ offeredQty: '' }), blank(SECOND)] }),
+    );
+    expect(priceAlone.lineTotals.get(FIRST)).toBeNull();
+    expect(priceAlone.linesSum).toBeNull();
     const noTax = quotationFigures(typed({ lines: [offer(), blank(SECOND)], tax: '' }));
     expect(noTax.linesSum).toBe(9999);
     expect(noTax.computed).toBeNull();
@@ -265,6 +277,7 @@ describe('what a recording sends', () => {
     for (const adjustment of ['', '0', '0.00']) {
       const body = quotationCreateBody(typed({ adjustment, lines: [offer()] }), FILE_ID);
       expect(body, adjustment).not.toHaveProperty('adjustment');
+      expect(body.lines).toEqual([{ rfqLineId: FIRST, offeredQty: 3, unitPrice: 33.33 }]);
     }
   });
 });
@@ -290,6 +303,17 @@ describe('what an edit sends', () => {
     expect(UpdateAdministrationQuotationSchema.safeParse({ ...changes, version: 4 }).success).toBe(
       true,
     );
+    const others: [Partial<QuotationForm>, Record<string, unknown>][] = [
+      [{ validUntil: '2027-02-01' }, { validUntil: '2027-02-01' }],
+      [{ paymentTerms: ' آجل 30 يومًا ' }, { paymentTerms: 'آجل 30 يومًا' }],
+      [{ total: '1600' }, { total: 1600 }],
+      [{ notes: 'خصم موسمي' }, { notes: 'خصم موسمي' }],
+    ];
+    for (const [typedAnew, sent] of others) {
+      const alone = quotationChanges(stored(typedAnew), stored());
+      expect(alone).toEqual(sent);
+      expect(Object.keys(alone)).toEqual(Object.keys(sent));
+    }
   });
 
   it('sends the adjustment as one signed figure, and null to clear it', () => {
@@ -416,6 +440,7 @@ describe('where a refused save’s words belong', () => {
     expect(stands(line({ offeredQty: '2' }))({ line: 0, part: 'price' })).toBe(false);
     // A line no longer offered is said nothing of, and an index nobody sent names no line.
     expect(stands(form)({ line: 0 })).toBe(true);
+    expect(stands(line({ unitPrice: '30' }))({ line: 0 })).toBe(true);
     expect(stands({ ...form, lines: [blank(FIRST), blank(SECOND)] })({ line: 0 })).toBe(false);
     expect(stands(form)({ line: 3 })).toBe(false);
   });

@@ -60,7 +60,8 @@ export interface RefusedQuotationPress {
 
 /**
  * The alert's sentence for a quotation's refused press, or nothing before one. `unread` says that the
- * page still shows what was refused, its re-read having failed (`rereadFailed`).
+ * page still shows what was refused, its re-read having failed (`rereadFailed`). A file that could not
+ * be read is said at its box.
  */
 export const quotationAlert = (
   failure: RefusedQuotationPress | null,
@@ -69,7 +70,7 @@ export const quotationAlert = (
   t: ReturnType<typeof useT>,
 ): string | null =>
   alertOf(failure?.error ?? null, t(`${P}.refusals.${unread ? 'staleUnread' : 'stale'}`), (error) =>
-    quotationRefusalAlert(error, locale, t),
+    quotationRefusalAlert(error, locale, t, { shown: (place) => place.file === true }),
   );
 
 export const ReplaceQuotationFileDialog = ({

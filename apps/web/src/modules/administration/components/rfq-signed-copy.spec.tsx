@@ -8,6 +8,9 @@
 // The suite runs in node with no DOM. The states and the refs of the card's own components are kept from
 // one drawing to the next, and their effects run when what they watch has changed; the buttons, the
 // frame and the picker are watched. A case runs what the last drawing drew, and draws the card again.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
@@ -127,6 +130,10 @@ vi.mock('../api/rfqs-api', async (importOriginal) => ({
   removeRfqSignedCopy: vi.fn(),
 }));
 
+const SOURCE = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'RfqSignedCopy.tsx'),
+  'utf8',
+);
 const R = 'administration.rfqs';
 const P = `${R}.signedCopy`;
 const FILES = 'administration.purchaseRequests.attachments';
@@ -230,6 +237,8 @@ describe('the card', () => {
     expect(html).toContain(ar(`${P}.title`));
     expect(html).toContain(ar(`${P}.none`));
     expect(page.buttons).toHaveLength(0);
+    // On a phone the filing button goes under the title, which the shared header would cut instead.
+    expect(html).toMatch(/<div class="\[&amp;&gt;div:first-child\]:flex-wrap" data-rfq-signed/u);
     // What a file may be is said to whoever may file one.
     expect(html).not.toContain(ar(`${P}.caption`, { size: '10' }));
     record();
@@ -237,8 +246,9 @@ describe('the card', () => {
   });
 
   it('offers a first filing by the act the server lists, disabled with its reason', () => {
-    drawn();
+    expect(drawn().match(/data-signed-copy-file=""/gu)).toHaveLength(1);
     expect(button(`${P}.add`)?.disabled).toBe(false);
+    expect(button(`${P}.add`)?.title).toBeUndefined();
     record({ availableActions: MAY_NOT });
     const html = drawn();
     expect(button(`${P}.add`)).toMatchObject({
@@ -261,6 +271,11 @@ describe('the card', () => {
       ['open', 'replace', 'remove'].map((key) => button(`${P}.${key}`)?.disabled);
     expect(page.buttons).toHaveLength(3);
     expect(listed()).toEqual([undefined, false, false]);
+    // Each says its name to the pointer too, and one of them is where the focus goes after a write.
+    for (const key of ['open', 'replace', 'remove']) {
+      expect(button(`${P}.${key}`)?.title, key).toBe(ar(`${P}.${key}`));
+    }
+    expect(html.match(/data-signed-copy-file=""/gu)).toHaveLength(1);
     record({ awardSignedCopy: signedCopy(), availableActions: MAY_NOT });
     drawn();
     expect(listed()).toEqual([undefined, true, true]);
@@ -295,7 +310,18 @@ describe('the card', () => {
   it('shows the file in the module’s viewer, and never one filed since by itself', () => {
     record({ awardSignedCopy: signedCopy() });
     drawn();
-    expect(isOpen(press(`${P}.open`))).toBe(true);
+    const shown = press(`${P}.open`);
+    expect(isOpen(shown)).toBe(true);
+    expect(shown).toMatch(new RegExp(`<h2[^>]*>${ar(`${P}.open`)}</h2>`, 'u'));
+    // Its bytes, its new tab and its refusal's words, which only an effect asks for.
+    for (const handed of [
+      'load={() => fetchRfqSignedCopy(rfq.id)}',
+      'newTab={t(`${FILES}.openNewTab`)}',
+      'refusal={(error) => fileRefusalWords(error, locale, t)}',
+      'onRefused={onRefused}',
+    ]) {
+      expect(SOURCE, handed).toContain(handed);
+    }
     record({ awardSignedCopy: signedCopy({ fileId: 'f-later' }) });
     expect(isOpen(drawn())).toBe(false);
     record({ awardSignedCopy: signedCopy() });
@@ -309,12 +335,16 @@ describe('the filing', () => {
     drawn();
     const html = press(`${P}.add`);
     expect(frame().title).toBe(ar(`${P}.add`));
+    expect(frame().description).toBe(now.rfq.number);
     expect(html).not.toContain(ar(`${P}.replaceBody`));
+    expect(text(html)).toContain(`${ar(`${P}.file`)} *`);
+    expect(html).toContain(ar(`${FILES}.fileHint`));
+    expect(html).not.toContain('data-field-missing="true"');
     expect(page.picker).toMatchObject({
       accept: ADMINISTRATION_SIGNED_PAPER_MIMES.join(','),
       maxSizeMb: 10,
     });
-    await save();
+    expect(await save()).toContain('data-field-missing="true"');
     expect(file).not.toHaveBeenCalled();
     expect(frame().required.missing.map(({ label }) => label)).toEqual([ar(`${P}.file`)]);
     pick(PAPER);
@@ -348,6 +378,19 @@ describe('the filing', () => {
     await save();
     expect(file).not.toHaveBeenCalled();
     expect(pick(PAPER)).not.toContain(ar('administration.suppliers.papers.wrongType'));
+    // Taken off again it is a file that is missing, never one of a wrong type.
+    expect(pick()).not.toContain(ar('administration.suppliers.papers.wrongType'));
+    expect(page.picker?.initialFiles).toEqual([]);
+    // Nor does the next opening say anything of it.
+    pick({ name: 'notes.docx', type: 'application/msword' } as File);
+    press('common.cancel');
+    expect(press(`${P}.add`)).not.toContain(ar('administration.suppliers.papers.wrongType'));
+  });
+
+  it('gives a fresh picker to each opening and after a refused type, for it keeps a list of its own', () => {
+    expect(SOURCE).toMatch(/setFile\(null\);\s+setOpening\(\(n\) => n \+ 1\);\s+\}, \[open\]\);/u);
+    expect(SOURCE).toContain('if (wrong) setOpening((n) => n + 1);');
+    expect(SOURCE).toMatch(/<FileUpload\s+key=\{opening\}/u);
   });
 
   it('says a refusal in its box, and no more once the file is another', async () => {
@@ -368,6 +411,13 @@ describe('the filing', () => {
     const large = new ApiError(ErrorCodes.PAYLOAD_TOO_LARGE, 'server english', 413);
     file.mockRejectedValue(large);
     expect(alertOf(await save())).toBe(errorMessage(large, 'ar'));
+    // The next press takes the words of the last one with it.
+    let answer: (answered: AdministrationRfqDetailDto) => void = () => undefined;
+    file.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pressing = save();
+    expect(alertOf(drawn())).toBeNull();
+    answer(awardedRfq());
+    expect(isOpen(await pressing)).toBe(false);
   });
 
   it('waits for a record that moved, says that it did, and keeps the file for the next press', async () => {
@@ -386,9 +436,12 @@ describe('the filing', () => {
     html = drawn();
     expect(alertOf(html)).toBe(ar(`${R}.refusals.stale`));
     expect(frame().busy).toBe(false);
+    // It is of the version, so it stands whatever file is chosen.
+    expect(alertOf(pick({ ...PAPER, name: 'again.pdf' }))).toBe(ar(`${R}.refusals.stale`));
+    pick(PAPER);
     // Closed to look at the page, and opened again.
     press('common.cancel');
-    press(`${P}.add`);
+    expect(alertOf(press(`${P}.add`))).toBeNull();
     expect(page.picker?.initialFiles).toEqual([PAPER]);
     file.mockResolvedValue(awardedRfq());
     await save();
@@ -413,6 +466,15 @@ describe('the filing', () => {
   });
 });
 
+describe('a press that is out', () => {
+  // None is ever out when the card is drawn here, so its buttons' wait is held by the source.
+  it('holds the button it was made with, and the file it sends', () => {
+    expect(SOURCE).toContain('busy={send.isPending || waits}');
+    expect(SOURCE).toContain('disabled={send.isPending}');
+    expect(SOURCE).toContain('loading={remove.isPending || waits}');
+  });
+});
+
 describe('the removal', () => {
   const FILED = { awardSignedCopy: signedCopy(), version: 9 };
   const asked = (): string => {
@@ -423,6 +485,8 @@ describe('the removal', () => {
 
   it('says first what it does, asks no reason, and takes the version alone', async () => {
     const html = asked();
+    expect(SOURCE).toMatch(/<Dialog\s+open=\{open\}\s+onClose=\{onClose\}/u);
+    expect(html).toMatch(new RegExp(`<h2[^>]*>${ar(`${P}.remove`)}</h2>`, 'u'));
     expect(html).toContain(ar(`${P}.removeBody`));
     expect(html).toContain('\u2068award-signed.pdf\u2069');
     expect(html).not.toContain('<textarea');
@@ -448,7 +512,15 @@ describe('the removal', () => {
     expect(alertOf(await confirmRemoval())).toBeNull();
     expect(button('common.remove')?.loading).toBe(true);
     record({ ...FILED, version: 10 });
-    expect(alertOf(drawn())).toBe(ar(`${R}.refusals.stale`));
+    const html = drawn();
+    expect(alertOf(html)).toBe(ar(`${R}.refusals.stale`));
+    expect(html).toMatch(/<p role="alert" data-administration-refusal=""/u);
+    // The next press takes the words of the last one with it.
+    let refuse: (error: Error) => void = () => undefined;
+    remove.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+    (button('common.remove')?.onClick as () => void)();
+    expect(alertOf(drawn())).toBeNull();
+    refuse(stale);
     await confirmRemoval();
     expect(remove.mock.lastCall?.[0].version).toBe(10);
     // Opened again, it says nothing of the last press.
@@ -494,6 +566,39 @@ describe('the focus after a write', () => {
     expect(focused).toHaveBeenCalledTimes(2);
   });
 
+  it('waits while another dialog of the card is open, and asks the opener for none: it is gone', async () => {
+    record({ awardSignedCopy: signedCopy() });
+    drawn();
+    seat();
+    press(`${P}.remove`);
+    await confirmRemoval();
+    expect(focused).toHaveBeenCalledTimes(1);
+    press(`${P}.replace`);
+    record();
+    drawn();
+    expect(focused).toHaveBeenCalledTimes(1);
+    press('common.cancel');
+    expect(focused).toHaveBeenCalledTimes(2);
+    expect(SOURCE).toMatch(
+      /\$\{P\}\.removed`\), answered\);\s+focus\.openerLeaves\(\);\s+onDone\(\);\s+onClose\(\);/u,
+    );
+  });
+
+  it('goes after a filing to the button that files another, once the record holds the copy', async () => {
+    drawn();
+    seat();
+    press(`${P}.add`);
+    pick(PAPER);
+    await save();
+    expect(focused).toHaveBeenCalledTimes(1);
+    record({ awardSignedCopy: signedCopy() });
+    drawn();
+    expect(focused).toHaveBeenCalledTimes(2);
+    record();
+    drawn();
+    expect(focused).toHaveBeenCalledTimes(2);
+  });
+
   it('stays where the reader put it, and goes nowhere on a card with nothing to press', () => {
     const [body, elsewhere, add] = [{}, {}, {}] as HTMLElement[];
     const ask = vi.fn((): HTMLElement | null => add ?? null);
@@ -504,6 +609,8 @@ describe('the focus after a write', () => {
     expect(from(null)).toBe(add);
     expect(ask).toHaveBeenLastCalledWith('[data-signed-copy-file]:not([disabled])');
     expect(from(elsewhere)).toBeNull();
+    // What it asks is the card's own box, held here by the source.
+    expect(SOURCE).toContain('<div ref={cardRef} ');
     ask.mockReturnValue(null);
     expect(from(body)).toBeNull();
     expect(signedCopyFocus(null, body as HTMLElement, null)).toBeNull();

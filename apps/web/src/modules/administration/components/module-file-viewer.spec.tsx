@@ -7,6 +7,9 @@
 // The suite runs in node with no DOM: React's first `useState` of a drawing is replaced by one that
 // starts where a case puts it, and the effects are kept, for a case to run as the page would.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import { ErrorCodes, type ScanStatus } from '@ecms/contracts';
@@ -33,13 +36,17 @@ const page = vi.hoisted(() => ({
   /** How the viewer holds the bytes. */
   bytes: null as unknown,
   effects: [] as (() => unknown)[],
+  /** What the effect that reads the bytes runs again for. */
+  watched: undefined as unknown,
   buttons: [] as Record<string, unknown>[],
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    useEffect: (effect: () => unknown) => void page.effects.push(effect),
+    useEffect: (effect: () => unknown, watched: unknown) => {
+      if (page.effects.push(effect) === 1) page.watched = watched;
+    },
     useState: (initial: unknown) =>
       typeof initial === 'object' && initial !== null && 'refused' in initial
         ? [page.bytes ?? initial, (bytes: unknown) => (page.bytes = bytes)]
@@ -56,6 +63,11 @@ vi.mock('../../../shared/ui/Button', async (importOriginal) => {
     },
   };
 });
+
+const SOURCE = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), 'ModuleFileViewer.tsx'),
+  'utf8',
+);
 
 const revoked: string[] = [];
 beforeEach(() => {
@@ -117,6 +129,13 @@ describe('the file on show', () => {
     const html = drawn(PDF, { load });
     expect(html).not.toContain(ar('common.loading'));
     expect(html).toContain('<iframe src="blob:ecms/1"');
+    // Another file is read for its own sake, and the same one drawn again is not.
+    expect(page.watched).toEqual(['f-1']);
+    // Closed, it holds nothing: the next file never opens on the last one's bytes.
+    drawn(null, { load });
+    page.effects[0]?.();
+    expect(page.bytes).toEqual({ url: null, loading: false, refused: null });
+    expect(load).toHaveBeenCalledOnce();
   });
 
   it('is a frame for a PDF and an image for a photo, each named for who cannot see it', () => {
@@ -157,8 +176,16 @@ describe('the file on show', () => {
     expect(close()?.autoFocus).toBe(true);
     (close()?.onClick as () => void)();
     expect(onClose).toHaveBeenCalledOnce();
+    // The shared dialog's own ways out — Escape and its cross — are that same close.
+    expect(SOURCE).toMatch(/<Dialog\s+open=\{file !== null\}\s+onClose=\{onClose\}/u);
+    // And gives it back to the button that opened it as it closes: the frame's effect says so.
+    const givesBack = (): boolean => typeof page.effects[1]?.() === 'function';
+    expect(givesBack()).toBe(true);
+    drawn(null);
+    expect(givesBack()).toBe(false);
     drawn(PDF, { movesFocus: false });
     expect(close()?.autoFocus).toBe(false);
+    expect(givesBack()).toBe(false);
   });
 });
 

@@ -16,7 +16,7 @@
 // A REFUSAL NAMES ITS CHOICES BY THE ORDER THEY WERE SENT IN, which the dialog keeps. Each is said beside
 // the choice it is about while that is still the choice, and no more once it is answered. A reason the
 // server asks for opens its own box, though the figures here did not ask for it: they are being read again.
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import {
   ADMINISTRATION_QUOTATION_CURRENCY,
   fromMinorUnits,
@@ -87,8 +87,11 @@ interface RefusedAward {
   sent: AwardAdministrationRfq['selections'];
 }
 
-/** The choice of one line: an offer it was made, or no award, each a card with its radio. */
-const LineChoice = ({
+/**
+ * The choice of one line: an offer it was made, or no award, each a card with its radio. Memoised, so every
+ * part it is handed keeps its identity: an RFQ may hold 2,000 offers, and a reason is typed beside them.
+ */
+const LineChoice = memo(function LineChoice({
   line,
   quotations,
   pick,
@@ -99,10 +102,10 @@ const LineChoice = ({
   quotations: AdministrationRfqComparisonDto['quotations'];
   /** The quotation chosen, null for no award, undefined while the line is not answered. */
   pick: string | null | undefined;
-  /** What the server said of the offer chosen. */
-  refusedOffer: readonly string[];
-  onPick: (quotationId: string | null) => void;
-}): JSX.Element => {
+  /** What the server said of the offer chosen, a sentence to a line; empty where it said nothing. */
+  refusedOffer: string;
+  onPick: (lineId: string, quotationId: string | null) => void;
+}): JSX.Element {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   // The save was pressed with this line unanswered: its cards turn red, as a box does.
@@ -125,7 +128,7 @@ const LineChoice = ({
       className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-brand-600 focus:ring-brand-500"
       checked={chosen}
       disabled={!usable}
-      onChange={() => onPick(quotationId)}
+      onChange={() => onPick(line.lineId, quotationId)}
     />
   );
   return (
@@ -189,12 +192,9 @@ const LineChoice = ({
                 )}
               </span>
             </label>
-            {chosen &&
-              refusedOffer.map((words) => (
-                <p key={words} className={cn('mt-1', REFUSED)}>
-                  {words}
-                </p>
-              ))}
+            {chosen && refusedOffer !== '' && (
+              <p className={cn('mt-1 whitespace-pre-line', REFUSED)}>{refusedOffer}</p>
+            )}
           </div>
         );
       })}
@@ -204,7 +204,7 @@ const LineChoice = ({
       </label>
     </div>
   );
-};
+});
 
 export const AwardDialog = ({
   open,
@@ -351,10 +351,10 @@ export const AwardDialog = ({
           }),
         );
 
-  const pickOn = (lineId: string, quotationId: string | null): void => {
+  const pickOn = useCallback((lineId: string, quotationId: string | null): void => {
     setChoices((before) => ({ ...before, [lineId]: quotationId }));
     setMoved(({ [lineId]: _seen, ...rest }) => rest);
-  };
+  }, []);
 
   const save = async (): Promise<void> => {
     if (comparison === undefined) return;
@@ -419,7 +419,7 @@ export const AwardDialog = ({
       saveDisabled={totalMinor === null}
     >
       {ended ? (
-        <p role="status" className={HELD} data-award-ended="">
+        <p role="status" className={HELD}>
           {t(`${R}.refusals.moved`)}
         </p>
       ) : !ready || comparison === undefined || bands === null || valid === null ? (
@@ -473,7 +473,6 @@ export const AwardDialog = ({
                     {noticesOf(line).map(([key, asks]) => (
                       <p
                         key={key}
-                        data-award-notice=""
                         className={asks ? 'text-xs text-amber-600 dark:text-amber-400' : MUTED}
                       >
                         {t(key)}
@@ -487,8 +486,8 @@ export const AwardDialog = ({
                         line={line}
                         quotations={comparison.quotations}
                         pick={choices[line.lineId]}
-                        refusedOffer={saidOf(line.lineId, 'offer')}
-                        onPick={(quotationId) => pickOn(line.lineId, quotationId)}
+                        refusedOffer={saidOf(line.lineId, 'offer').join('\n')}
+                        onPick={pickOn}
                       />
                     </Field>
                   )}
@@ -555,7 +554,7 @@ export const AwardDialog = ({
             </dl>
             <p className={MUTED}>{t(`${C}.valueNote`)}</p>
             {totalMinor === null && (
-              <p role="status" className={HELD} data-award-nothing="">
+              <p role="status" className={HELD}>
                 {t(`${P}.nothing`)}
               </p>
             )}

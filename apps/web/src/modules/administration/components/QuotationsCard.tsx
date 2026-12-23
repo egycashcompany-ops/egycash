@@ -339,7 +339,7 @@ const QuotationRow = ({
           )}
         </div>
         {irreplaceable && (
-          <p className="text-xs text-slate-500 dark:text-slate-400" data-quotation-way-out="">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {t(FILE_UNAVAILABLE)} {t(`${P}.fileWayOut`)}
           </p>
         )}
@@ -411,7 +411,7 @@ export const QuotationsCard = ({
 }: {
   rfq: Pick<AdministrationRfqDetailDto, 'id' | 'status' | 'availableActions'>;
   read: QuotationsRead;
-  className?: string;
+  className: string;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -421,7 +421,7 @@ export const QuotationsCard = ({
   const counts = quotations === undefined ? null : quotationCounts(quotations);
 
   return (
-    <Card {...(className === undefined ? {} : { className })}>
+    <Card className={className}>
       <CardHeader
         title={t(`${P}.title`)}
         {...(counts === null || quotations?.length === 0

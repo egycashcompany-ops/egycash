@@ -18,6 +18,7 @@ import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as FormModule from '../../../shared/ui/form';
 import {
+  ADMINISTRATION_QUOTATION_FILE_MAX_MB,
   ADMINISTRATION_QUOTATION_FILE_MIMES,
   ErrorCodes,
   type AdministrationQuotationDto,
@@ -29,6 +30,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney } from '../../../shared/lib/format';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import * as rfqsApi from '../api/rfqs-api';
+import { REASON_MAX } from '../lib/purchase-request-form';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act } from '../purchase-request-fixtures';
 import {
@@ -40,6 +42,8 @@ import {
 } from '../rfq-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { ModuleFileViewer } from './ModuleFileViewer';
+import { isolatedLabel } from './PurchaseRequestAttachments';
 import { QuotationsCard } from './QuotationsCard';
 import { ReplaceQuotationFileDialog } from './ReplaceQuotationFileDialog';
 
@@ -125,6 +129,10 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
   const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
   return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
 });
+vi.mock('./ModuleFileViewer', async (importOriginal) => {
+  const actual = await importOriginal<{ ModuleFileViewer: (props: never) => unknown }>();
+  return { ...actual, ModuleFileViewer: vi.fn(actual.ModuleFileViewer) };
+});
 vi.mock('../api/rfqs-api', async (importOriginal) => ({
   ...(await importOriginal<typeof rfqsApi>()),
   withdrawQuotation: vi.fn(),
@@ -134,6 +142,7 @@ vi.mock('../api/rfqs-api', async (importOriginal) => ({
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'QuotationsCard.tsx'), 'utf8');
+const REPLACE = readFileSync(join(HERE, 'ReplaceQuotationFileDialog.tsx'), 'utf8');
 
 const P = 'administration.rfqs';
 const Q = `${P}.quotations`;
@@ -187,6 +196,7 @@ const drawn = (
       <QuotationsCard
         rfq={rfqDetail(rfq)}
         read={{ data: list ?? undefined, error, isFetching, refetch }}
+        className="lg:col-span-3"
       />
     ),
     route: '/',
@@ -239,6 +249,8 @@ describe('the card', () => {
   it('says there is none, and how one is recorded to whom the server lists the act', () => {
     const recorder = drawn([], { rfq: { availableActions: [act('recordQuotation', EDIT)] } });
     expect(recorder).toContain(ar(`${Q}.empty`));
+    // The sentence says it: no count of nothing beside the title.
+    expect(recorder).not.toContain(ar(`${Q}.count`, { count: '0' }));
     const reader = drawn([]);
     expect(reader).toContain(ar(`${Q}.none`));
     expect(reader).not.toContain(ar(`${Q}.empty`));
@@ -246,7 +258,9 @@ describe('the card', () => {
   });
 
   it('waits for its first read, and says one that failed with its retry', () => {
-    expect(rowsOf(drawn(null, { isFetching: true }))).toHaveLength(0);
+    const waiting = drawn(null, { isFetching: true });
+    expect(rowsOf(waiting)).toHaveLength(0);
+    expect(waiting).not.toContain(ar('common.retry'));
     expect(page.buttons).toHaveLength(0);
     // The shared panel's own button, which nothing here can press.
     expect(drawn(null, { error: new Error('offline') })).toContain(ar('common.retry'));
@@ -269,6 +283,94 @@ describe('the card', () => {
 });
 
 describe('a quotation’s row', () => {
+  const said = (field: string, value: string): string => `${ar(`${Q}.fields.${field}`)}: ${value}`;
+  /** Everything the first row says, in the order it says it. */
+  const rowOf = (html: string): string => text(`<li data-quotation="${rowsOf(html)[0] ?? ''}`);
+
+  it('says each fact once, under its name, and nothing under a name it has nothing for', () => {
+    const file = [
+      'offer-first.pdf',
+      ar('administration.purchaseRequests.attachments.size.kb', { size: '180' }),
+    ];
+    const money = said('total', formatMoney(1596, 'EGP', 'ar'));
+    const until = said('validUntil', formatYmd('2027-01-15', 'ar'));
+    const at = said('receivedAt', formatDate(FULL.receivedAt, 'ar'));
+    const squeezed = (parts: string[]): string => parts.join('').replace(/\s+/gu, '');
+    const row = (over: Partial<AdministrationQuotationDto>): string =>
+      squeezed([rowOf(drawn([quotation(over)]))]);
+    expect(row({})).toBe(
+      squeezed([
+        'المورد الأول',
+        ar(`${Q}.status.received`),
+        'SUP-00001',
+        said('reference', 'Q-118'),
+        at,
+        said('receivedBy', 'مسؤولة المشتريات'),
+        money,
+        until,
+        ...file,
+      ]),
+    );
+    const bare = {
+      supplierQuoteRef: null,
+      receivedByUserId: 'u-unknown',
+      quotationFile: quotationFile({ scanStatus: 'pending' }),
+    };
+    expect(row(bare)).toBe(
+      squeezed([
+        'المورد الأول',
+        ar(`${Q}.status.received`),
+        'SUP-00001',
+        at,
+        money,
+        until,
+        ...file,
+        ar('administration.purchaseRequests.attachments.scan.pending'),
+      ]),
+    );
+    const gone = {
+      status: 'withdrawn',
+      withdrawnAt: '2026-12-08T09:00:00.000Z',
+      withdrawnByUserId: 'u-lead',
+      withdrawReason: 'طلب المورد سحبه',
+    } as const;
+    expect(row({ ...bare, ...gone })).toBe(
+      squeezed([
+        'المورد الأول',
+        ar(`${Q}.status.withdrawn`),
+        'SUP-00001',
+        at,
+        money,
+        until,
+        ...file,
+        ar('administration.purchaseRequests.attachments.scan.pending'),
+        said('withdrawnAt', formatDate(gone.withdrawnAt, 'ar')),
+        said('withdrawnBy', 'مدير المشتريات'),
+        said('withdrawReason', gone.withdrawReason),
+      ]),
+    );
+    // A name the directory does not give is left out with its label.
+    expect(row({ ...bare, ...gone, withdrawnByUserId: 'u-unknown' })).not.toContain(
+      `${ar(`${Q}.fields.withdrawnBy`)}:`,
+    );
+  });
+
+  it('writes each in its own direction, and its file’s name whole for who asks', () => {
+    const html = drawn([quotation({ status: 'withdrawn', withdrawnByUserId: 'u-lead' })]);
+    expect(html).toMatch(/<span dir="ltr"[^>]*>SUP-00001<\/span>/u);
+    expect(html).toMatch(/<span dir="auto"[^>]*>Q-118<\/span>/u);
+    expect(html).toContain('<span dir="auto">مسؤولة المشتريات</span>');
+    expect(html).toContain('<span dir="auto">مدير المشتريات</span>');
+    expect(html).toMatch(/<span dir="ltr"[^>]*title="offer-first\.pdf">offer-first\.pdf<\/span>/u);
+    const open = ar(`${Q}.acts.openFile`);
+    expect(page.buttons.find((props) => 'data-quotation-file' in props)).toMatchObject({
+      'aria-label': `${open} — المورد الأول`,
+      title: open,
+    });
+    // No empty place is kept for acts a reader does not have.
+    expect(html).not.toMatch(/<div class="[^"]*"><\/div>/u);
+  });
+
   it('says what its paper says: who, by what reference, when and by whom, how much and until when', () => {
     const html = drawn();
     expect(html).toMatch(/<span dir="auto" class="[^"]*truncate[^"]*" title="المورد الأول">/u);
@@ -310,7 +412,15 @@ describe('a quotation’s row', () => {
     press('data-quotation-file', '');
     const html = drawn();
     expect(isOpen(html)).toBe(true);
-    expect(html).toContain(ar(`${Q}.acts.openFile`));
+    // Whose it is stands under the title, and a refusal of it is an RFQ's file's.
+    const viewer = vi.mocked(ModuleFileViewer).mock.lastCall?.[0];
+    expect(viewer).toMatchObject({
+      title: ar(`${Q}.acts.openFile`),
+      description: isolatedLabel('المورد الأول'),
+      newTab: ar('administration.purchaseRequests.attachments.openNewTab'),
+    });
+    const blocked = new ApiError(ErrorCodes.FILE_BLOCKED, 'x', 422);
+    expect(viewer?.refusal(blocked)).toBe(errorMessage(blocked, 'ar'));
     press('children', ar('common.close'));
     expect(isOpen(drawn())).toBe(false);
     for (const [scanStatus, chip] of [
@@ -380,6 +490,8 @@ describe('its acts', () => {
     ]);
     expect(actsOf(html)).toEqual(['edit:off', 'replaceFile:off', 'withdraw:on']);
     expect(html).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+    expect(drawn()).not.toMatch(/<p class="[^"]*"><\/p>/u);
+    expect(html).toContain(`title="${ar(`${Q}.acts.withdraw`)}"`);
     expect(html).toContain(`title="${ar(`${Q}.reasons.fileUnavailable`)}"`);
     expect(html).toContain(`${ar(`${Q}.reasons.fileUnavailable`)} ${ar(`${Q}.fileWayOut`)}`);
     expect(drawn()).not.toContain(ar(`${Q}.fileWayOut`));
@@ -410,6 +522,23 @@ const sends = (): boolean => {
 };
 
 describe('the withdrawal', () => {
+  it('names the act and the supplier, and marks its confirm as one that is not taken back', () => {
+    const html = opened('withdraw');
+    expect(frame()).toMatchObject({
+      title: ar(`${Q}.acts.withdraw`),
+      description: isolatedLabel('المورد الأول'),
+      busy: false,
+      saveLabel: ar(`${Q}.acts.withdraw`),
+      saveVariant: 'danger',
+      dismissLabel: ar('common.close'),
+    });
+    expect(page.box).toMatchObject({ dir: 'auto', maxLength: REASON_MAX });
+    // Its box is named, marked as needed, and says so once a press finds it empty.
+    expect(html).toMatch(new RegExp(`<label[^>]*>${ar(`${Q}.fields.withdrawReason`)}<span`, 'u'));
+    expect(SOURCE).toContain("missing={required.isMissing('reason')}");
+    expect(SOURCE).toContain('busy={withdraw.isPending || waits}');
+  });
+
   it('always asks why, and says that the supplier may be recorded again only while bidding is open', () => {
     const issued = opened('withdraw');
     expect(issued).toContain(ar(`${Q}.withdraw.body`));
@@ -467,14 +596,41 @@ describe('the withdrawal', () => {
       drawn();
       await frame().onSave();
       drawn();
-      page.effects.WithdrawQuotationDialog?.[0]?.();
+      // Closing changes nothing: what the refusal was is still known at the next opening.
+      const reads = (): void => void page.effects.WithdrawQuotationDialog?.[0]?.();
+      frame().onClose();
+      drawn();
+      reads();
+      press('data-quotation-act', 'withdraw');
+      drawn();
+      reads();
       expect(alertOf(drawn())).toBeNull();
       expect(page.box?.value).toBe(kept);
     }
+    // And only an opening starts it anew, not each drawing.
+    expect(SOURCE).toMatch(/setFailure\(null\);\s+\}, \[open\]\);/u);
   });
 });
 
 describe('the file’s replacement', () => {
+  it('names the act and the supplier, and holds the picker to the paper’s size', () => {
+    const html = opened('replaceFile');
+    expect(frame()).toMatchObject({
+      title: ar(`${Q}.acts.replaceFile`),
+      description: isolatedLabel('المورد الأول'),
+      busy: false,
+    });
+    expect(page.picker).toMatchObject({
+      maxSizeMb: ADMINISTRATION_QUOTATION_FILE_MAX_MB,
+      disabled: false,
+    });
+    expect(html).toMatch(new RegExp(`<label[^>]*>${ar(`${Q}.replace.file`)}<span`, 'u'));
+    expect(html).toContain(ar('administration.purchaseRequests.attachments.fileHint'));
+    expect(REPLACE).toContain("missing={required.isMissing('file')}");
+    expect(REPLACE).toContain('busy={replace.isPending || waits}');
+    expect(REPLACE).toContain('disabled={replace.isPending}');
+  });
+
   it('asks for a file of a type the paper may be, and says one that is not', () => {
     const html = opened('replaceFile');
     expect(html).toContain(ar(`${Q}.replace.body`));
@@ -486,6 +642,17 @@ describe('the file’s replacement', () => {
     pick(file());
     expect(drawn()).not.toContain(ar('administration.suppliers.papers.wrongType'));
     expect(sends()).toBe(true);
+    // Taken off again, there is none to send, and a wrong one leaves the picker's own list too.
+    pick();
+    drawn();
+    expect(sends()).toBe(false);
+    expect(REPLACE).toContain('if (wrong) setOpening((n) => n + 1);');
+    expect(REPLACE).toContain('key={opening}');
+    // Nor is the last opening's wrong file said at the next.
+    pick(file('offer.docx', 'application/msword'));
+    drawn();
+    page.effects.ReplaceQuotationFileDialog?.[0]?.();
+    expect(drawn()).not.toContain(ar('administration.suppliers.papers.wrongType'));
   });
 
   it('sends the file and the version its row now has, says it and closes', async () => {
@@ -512,9 +679,12 @@ describe('the file’s replacement', () => {
 
   it('says what was refused of the file, beside it when it is about the file’s part, until another is chosen', async () => {
     const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
-    for (const [error, words] of [
-      [refusedBy(BLOCKED, 'quotationFile', 'frozen'), ar(`${Q}.refusals.frozen`)],
-      [refusedBy(ErrorCodes.VALIDATION_FAILED, 'file', 'REQUIRED', 400), null],
+    const unread = refusedBy(ErrorCodes.VALIDATION_FAILED, 'file', 'REQUIRED', 400);
+    const missing = ar(`${P}.refusals.fileMissing`);
+    for (const [error, words, atBox] of [
+      [refusedBy(BLOCKED, 'quotationFile', 'frozen'), ar(`${Q}.refusals.frozen`), 0],
+      // Said once, at the box: the alert has the code's own sentence.
+      [unread, errorMessage(unread, 'ar'), 1],
     ] as const) {
       replace.mockRejectedValueOnce(error);
       opened('replaceFile');
@@ -522,13 +692,26 @@ describe('the file’s replacement', () => {
       drawn();
       await frame().onSave();
       const html = drawn();
-      if (words === null) expect(html).toContain(ar(`${P}.refusals.fileMissing`));
-      else expect(alertOf(html)).toBe(words);
+      expect(alertOf(html)).toBe(words);
+      expect(html.split(missing)).toHaveLength(atBox + 1);
       pick(file('offer-other.pdf'));
       const answered = drawn();
       expect(alertOf(answered)).toBeNull();
-      expect(answered).not.toContain(ar(`${P}.refusals.fileMissing`));
+      expect(answered).not.toContain(missing);
     }
+  });
+
+  it('takes a refusal back on the next press of the same file', async () => {
+    const refusal = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
+    replace.mockRejectedValueOnce(refusal);
+    opened('replaceFile');
+    pick(file());
+    drawn();
+    await frame().onSave();
+    expect(alertOf(drawn())).toBe(errorMessage(refusal, 'ar'));
+    replace.mockReturnValueOnce(new Promise(() => undefined));
+    void frame().onSave();
+    expect(alertOf(drawn())).toBeNull();
   });
 
   it('keeps the file through a moved version, opened again too, and through no other refusal', async () => {
@@ -542,10 +725,17 @@ describe('the file’s replacement', () => {
       drawn();
       await frame().onSave();
       drawn();
-      page.effects.ReplaceQuotationFileDialog?.[0]?.();
+      const reads = (): void => void page.effects.ReplaceQuotationFileDialog?.[0]?.();
+      frame().onClose();
+      drawn();
+      reads();
+      press('data-quotation-act', 'replaceFile');
+      drawn();
+      reads();
       expect(alertOf(drawn())).toBeNull();
       expect(page.picker?.initialFiles).toHaveLength(kept);
     }
+    expect(REPLACE).toMatch(/setOpening\(\(n\) => n \+ 1\);\s+\}, \[open\]\);/u);
   });
 });
 
@@ -614,6 +804,10 @@ describe.each(['withdraw', 'replaceFile'] as const)(
         expect(alertOf(drawn([NOW], read))).toBe(ar(`${Q}.refusals.stale`));
         expect(frame().busy).toBe(false);
       }
+      // It is about the version: another file, or other words, do not answer it.
+      if (key === 'withdraw') typeReason('سبب آخر');
+      else pick(file('offer-other.pdf'));
+      expect(alertOf(drawn([NOW]))).toBe(ar(`${Q}.refusals.stale`));
     });
 
     it('never says the page shows the quotation as it is now while it could not be read again', async () => {

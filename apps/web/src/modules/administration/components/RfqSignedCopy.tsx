@@ -39,6 +39,7 @@ import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialo
 import { ModuleFileViewer, ScanChip, fileRefusalWords } from './ModuleFileViewer';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { rfqAlert, sayRfqOutcome } from './RfqActionDialogs';
+import { WRAPS_HEADER } from './RfqComparison';
 import { awaitsReread, rereadFailed, useClosedWhenActGone, type ListedActs } from './act-dialogs';
 
 const R = 'administration.rfqs';
@@ -269,11 +270,9 @@ export const RfqSignedCopy = ({
   unread,
   rereading,
   onRefused,
-  className,
 }: Pick<SignedCopyDialogProps, 'rfq' | 'unread' | 'rereading'> & {
   /** The copy would not open: the record is behind. */
   onRefused: () => void;
-  className?: string;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -303,10 +302,10 @@ export const RfqSignedCopy = ({
   const dialog = { rfq, unread, rereading, onClose: () => setActing(null) };
 
   return (
-    <Card {...(className === undefined ? {} : { className })}>
+    <Card>
       {/* The card's own box, which the shared `Card` takes no ref for: where a write looks for the
           button that files. */}
-      <div ref={cardRef} data-rfq-signed-copy="">
+      <div ref={cardRef} className={WRAPS_HEADER} data-rfq-signed-copy="">
         <CardHeader
           title={t(`${P}.title`)}
           {...(act?.enabled === true

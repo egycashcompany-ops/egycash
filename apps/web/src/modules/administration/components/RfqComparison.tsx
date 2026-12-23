@@ -13,7 +13,7 @@
 // An offer's own note is on its quotation and not in the comparison, so it is read from the list the
 // quotations' card draws. While that list could not be read a line says so: a dash would say there is no
 // note. Each row names its item for a screen reader, since the line over its offers is no row header.
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import {
   ADMINISTRATION_QUOTATION_CURRENCY,
   type AdministrationQuotationBand,
@@ -29,6 +29,7 @@ import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { errorMessage, hasError } from '../../../shared/lib/errors';
+import { cn } from '../../../shared/lib/cn';
 import { formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
@@ -49,6 +50,12 @@ const P = 'administration.rfqs.comparison';
 
 /** The module's heading of a part inside a card. */
 const PART_HEADING = 'mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300';
+
+/**
+ * On the box around a card's header: its buttons go under the title where the two do not fit one line.
+ * The shared header narrows its title alone, which on a phone would leave this one a single letter.
+ */
+export const WRAPS_HEADER = '[&>div:first-child]:flex-wrap';
 
 /** As wide as a phone's screen leaves it: the table keeps this line at its start while it scrolls. */
 const LINE_LABEL_WIDTH = 'max-w-[calc(100vw-8rem)]';
@@ -111,7 +118,7 @@ const Marks = ({ marks }: { marks: readonly OfferMark[] }): JSX.Element | null =
   const t = useT();
   if (marks.length === 0) return null;
   return (
-    <span className="mt-1 flex flex-wrap gap-1">
+    <span className="mt-1 flex flex-wrap gap-1 whitespace-nowrap">
       {marks.map((mark) => (
         <Badge key={mark} size="sm" tone={OFFER_MARK_TONE[mark]}>
           {t(`${P}.marks.${mark}`)}
@@ -210,8 +217,11 @@ const Minimums = ({
   );
 };
 
-/** Every offer under the line it is for, in the order the quotations were recorded. */
-const OffersByLine = ({
+/**
+ * Every offer under the line it is for, in the order the quotations were recorded. Memoised: there may be
+ * 2,000 of them, and the record draws again at each dialog it opens and each read it starts.
+ */
+const OffersByLine = memo(function OffersByLine({
   comparison,
   quotations,
   unread,
@@ -221,7 +231,7 @@ const OffersByLine = ({
   quotations: readonly AdministrationQuotationDto[] | undefined;
   /** The last read of that list came to nothing. */
   unread: boolean;
-}): JSX.Element => {
+}): JSX.Element {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const rows = comparison.lines.flatMap((line) =>
@@ -249,7 +259,7 @@ const OffersByLine = ({
       key: 'supplier',
       header: t(`${P}.columns.supplier`),
       render: ({ line, offer }) => (
-        <div className="w-36">
+        <div className="w-32">
           <span className="sr-only">{localized(line.itemName, locale)}</span>
           <SupplierName supplier={offer.supplier} />
           <Marks marks={offerMarks(offer).filter((mark) => SUPPLIER_MARKS.includes(mark))} />
@@ -266,7 +276,7 @@ const OffersByLine = ({
             {formatMoney(offer.unitPrice, ADMINISTRATION_QUOTATION_CURRENCY, locale)}
           </span>
           {offer.lowest && (
-            <span className="mt-1 flex justify-end">
+            <span className="mt-1 flex justify-end whitespace-nowrap">
               <Badge size="sm" tone={OFFER_MARK_TONE.lowest}>
                 {t(`${P}.marks.lowest`)}
               </Badge>
@@ -285,7 +295,7 @@ const OffersByLine = ({
             {formatNumber(offer.offeredQty, locale)}
           </span>
           {offer.partial && (
-            <span className="mt-1 flex justify-end">
+            <span className="mt-1 flex justify-end whitespace-nowrap">
               <Badge size="sm" tone={OFFER_MARK_TONE.partial}>
                 {t(`${P}.marks.partial`)}
               </Badge>
@@ -333,13 +343,14 @@ const OffersByLine = ({
     <section data-comparison-offers="">
       <h4 className={PART_HEADING}>{t(`${P}.byLine`)}</h4>
       {comparison.status === 'awarded' && (
-        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400" data-comparison-judged="">
-          {t(`${P}.judgedAtAward`)}
-        </p>
+        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{t(`${P}.judgedAtAward`)}</p>
       )}
       <DataTable
         embedded
         dense
+        // Narrower than the table's own floor, so a phone shows the supplier, the unit price and its
+        // mark before any scroll.
+        minColumnWidth={6.5}
         columns={columns}
         rows={rows}
         rowKey={({ offer }) => offer.quotationLineId}
@@ -353,9 +364,7 @@ const OffersByLine = ({
         }}
       />
       {unread && rows.some(({ offer }) => !notes.has(offer.quotationLineId)) && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-comparison-unread="">
-          {t(`${P}.notesUnread`)}
-        </p>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t(`${P}.notesUnread`)}</p>
       )}
       {unoffered.length > 0 && (
         <div className="mt-2 text-sm" data-comparison-unoffered="">
@@ -369,7 +378,7 @@ const OffersByLine = ({
       )}
     </section>
   );
-};
+});
 
 /** Each quotation's own figures: whether it counts, until when, and what it comes to. */
 const Totals = ({ comparison }: { comparison: AdministrationRfqComparisonDto }): JSX.Element => {
@@ -386,7 +395,7 @@ const Totals = ({ comparison }: { comparison: AdministrationRfqComparisonDto }):
       key: 'supplier',
       header: t(`${P}.columns.supplier`),
       render: (quotation) => (
-        <div className="w-36">
+        <div className="w-32">
           <SupplierName supplier={quotation.supplier} reference={quotation.supplierQuoteRef} />
         </div>
       ),
@@ -546,11 +555,11 @@ export const RfqComparison = ({
   const offered = comparison?.lines.some((line) => line.offers.length > 0) === true;
 
   return (
-    <Card {...(className === undefined ? {} : { className })}>
+    <Card className={cn(WRAPS_HEADER, className)}>
       <CardHeader
         title={t(`${P}.title`)}
         actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {actions}
             {/* With no offer the file would hold its headings alone. */}
             {offered && (

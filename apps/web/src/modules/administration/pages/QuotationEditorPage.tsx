@@ -458,7 +458,7 @@ const EditorForm = ({
           </div>
         </div>
         {replace?.reason === 'fileUnavailable' && (
-          <p className="text-xs text-slate-500 dark:text-slate-400" data-quotation-way-out="">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {why} {t(`${P}.fileWayOut`)}
           </p>
         )}

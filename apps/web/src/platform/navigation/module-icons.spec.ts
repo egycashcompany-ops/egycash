@@ -14,15 +14,15 @@ import { describe, expect, it } from 'vitest';
 import { resolveNavIcon } from './app-icon';
 import {
   AtmIcon,
-  BadgeIcon,
   BoxIcon,
   BriefcaseIcon,
   BuildingIcon,
   CashIcon,
   ChartIcon,
+  ComplianceIcon,
   GoldIcon,
+  GuardIcon,
   MonitorIcon,
-  ShieldIcon,
   TruckIcon,
   UsersIcon,
   type HomeIcon,
@@ -81,9 +81,8 @@ describe('the module launcher', () => {
       ATM: AtmIcon, // «الصراف الآلى تبقي Machine»
       'Administrative Affairs': BoxIcon, // the stores the department keeps (OD-62.1 A)
       Administration: BriefcaseIcon,
-      'Compliance and Risks': ShieldIcon,
-      // A badge — the licence the department extracts and keeps; the shield is Compliance's.
-      'Security Administration': BadgeIcon,
+      'Compliance and Risks': ComplianceIcon, // a clipboard with a tick and a warning sign
+      'Security Administration': GuardIcon, // a guard inside a shield
     });
   });
 

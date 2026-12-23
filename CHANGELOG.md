@@ -250,6 +250,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
   gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.

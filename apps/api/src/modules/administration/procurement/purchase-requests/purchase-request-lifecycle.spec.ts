@@ -255,6 +255,21 @@ describe('cancelProblem (design §5.4 row 8)', () => {
       expect.objectContaining({ field: 'lines.1.orderedQty', code: 'ordered' }),
     ]);
   });
+
+  it('and the orders that hold each, by number (P4.4; P4 plan §7.7), or the rule where none is known', () => {
+    const lines = [
+      { id: 'a', qty: 5, orderedQty: 3, cancelledQty: 0 },
+      { id: 'b', qty: 5, orderedQty: 0, cancelledQty: 0 },
+      { id: 'c', qty: 5, orderedQty: 1, cancelledQty: 0 },
+    ];
+    const refused = cancelProblem(lines, ({ id }) =>
+      id === 'a' ? ['PO-2026-000002', 'PO-2026-000001'] : [],
+    );
+    expect(refused?.details?.map(({ field, message }) => [field, message])).toEqual([
+      ['lines.0.orderedQty', 'PO-2026-000002, PO-2026-000001'],
+      ['lines.2.orderedQty', refused?.message],
+    ]);
+  });
 });
 
 describe('sourceableQty (P3 plan §7.7)', () => {

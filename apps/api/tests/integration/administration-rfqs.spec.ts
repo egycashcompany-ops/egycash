@@ -463,6 +463,7 @@ describe('a draft from chosen lines (P3 plan §4.1, §4.2)', () => {
       awardedByUserId: null,
       awardSignedCopy: null,
       papers: ['request'],
+      orders: [],
       availableActions: [
         { key: 'edit', permission: EDIT, enabled: true, reason: null },
         { key: 'issue', permission: CREATE, enabled: true, reason: null },

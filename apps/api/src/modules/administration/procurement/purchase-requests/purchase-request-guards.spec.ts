@@ -386,8 +386,9 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'cancelAuthorityRefusal(',
       'assertCurrentVersion(before, input.version)',
       'cancelRuleRefusal(',
-      'cancelProblem(before.lines)',
-      // P3.2: an approved request an RFQ still holds, asked last — it reads another collection.
+      // P4.4: the orders that hold a line, named to a caller who may open them; and P3.2: an approved
+      // request an RFQ still holds. Both asked last, for each reads another collection.
+      'this.orderedRefusal(',
       'citedRefusal(',
       'repository.ensureCollection()',
       'this.cancelDraft(',
@@ -403,7 +404,7 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       service.indexOf('  private async cancelMiss('),
     );
     expect(callsOf(draft, 'repository.updateById')).toHaveLength(1);
-    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
+    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope, ctx\)/);
   });
 
   it('a remainder’s cancel answers its load, the key’s cover, the status, the version, its rules with what an RFQ holds, then its write (P4 plan §4.2)', () => {

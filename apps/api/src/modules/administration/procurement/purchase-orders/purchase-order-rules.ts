@@ -1,0 +1,317 @@
+// A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2): whether its creator has a place to draft
+// it from, which award it may be written from, what its lines may take of that award and of the
+// requests behind it, which warehouse, item and supplier it may name, what its money may be and when
+// it stands above the quotation's, when its cancel needs a reason, and what its record offers each
+// reader. No database and no clock: the service reads the facts, and these decide.
+import {
+  ErrorCodes,
+  orderTotals,
+  scaleMinorUnits,
+  sumMinorUnits,
+  type AdministrationAvailableActionDto,
+  type AdministrationPurchaseOrderActionReason,
+  type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderStatus,
+} from '@ecms/contracts';
+import { AppError } from '../../../../shared/errors';
+import { placementRefusal, type PlacementProblem } from '../../people/index';
+import { availableActions, findTransition } from '../../shared/lifecycle';
+import type { SourceableLine } from '../purchase-requests/index';
+import {
+  PURCHASE_ORDER_ACTS,
+  PURCHASE_ORDER_ACT_KEYS,
+  PURCHASE_ORDER_TRANSITIONS,
+} from './purchase-order-lifecycle';
+
+/**
+ * 422 `ADMINISTRATION_INVALID_TRANSITION`: the act is not defined from the order's status. Ranked
+ * above a stale version (design §5.15): a retry with a fresh version cannot help.
+ */
+export const invalidTransition = (status: AdministrationPurchaseOrderStatus): AppError => {
+  const message = `a purchase order in ${status} cannot be changed this way`;
+  return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
+    details: [{ field: 'status', code: status, message }],
+  });
+};
+
+/** Why the caller may not draft an order: it belongs to the branch its creator works in. */
+export const creatorRefusal = (problem: PlacementProblem): AppError =>
+  placementRefusal(
+    problem,
+    'a purchase order is drafted by a current employee placed in an open department',
+  );
+
+/** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
+interface Problem {
+  field: string;
+  code: AdministrationPurchaseOrderDraftProblem;
+  /** What is left to the whole order, on a limit it passes; the act's own message elsewhere. */
+  left?: number;
+}
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, one detail per failed rule. */
+const blocked = (message: string, problems: readonly Problem[]): AppError =>
+  new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: problems.map(({ field, code, left }) => ({
+      field,
+      code,
+      message: left === undefined ? message : String(left),
+    })),
+  });
+
+/** The RFQ has no award to order from: its bidding is not decided, or it was cancelled. */
+export const notAwardedRefusal = (): AppError =>
+  blocked('a purchase order is written from an awarded RFQ', [
+    { field: 'rfqId', code: 'notAwarded' },
+  ]);
+
+/** The award chose no offer of this quotation. */
+export const notSelectedRefusal = (): AppError =>
+  blocked('a purchase order is written from a quotation the award chose', [
+    { field: 'quotationId', code: 'notSelected' },
+  ]);
+
+/** A source as a line sends it. */
+export interface SentSource {
+  /** The purchase request and its line, as the database spells them. */
+  key: string;
+  qty: number;
+  /** Whether the RFQ's line cites it: an order buys for the needs its award was asked for. */
+  cited: boolean;
+  /** The request's line as it is now, or null where the read finds none. */
+  found: SourceableLine | null;
+}
+
+/** A line as a create or an edit sends it. */
+export interface SentLine {
+  /** The stored line it says it keeps; undefined for a new one. */
+  lineId?: string | undefined;
+  /** The award's line it buys, and what the live orders left of it; null for no such line. */
+  offer: { quotationLineId: string; leftQty: number } | null;
+  sources: readonly SentSource[];
+}
+
+const quantityOf = (sources: readonly { qty: number }[]): number =>
+  sources.reduce((sum, { qty }) => sum + qty, 0);
+
+/** What each key takes over the whole order. */
+const sumsBy = (entries: readonly (readonly [string, number])[]): ReadonlyMap<string, number> => {
+  const sums = new Map<string, number>();
+  for (const [key, qty] of entries) sums.set(key, (sums.get(key) ?? 0) + qty);
+  return sums;
+};
+
+/** Why a source may not be ordered from, whatever its quantity, or null. */
+const sourceProblem = (
+  source: SentSource,
+  j: number,
+  sources: readonly SentSource[],
+): AdministrationPurchaseOrderDraftProblem | null => {
+  if (!source.cited) return 'notSource';
+  if (sources.findIndex(({ key }) => key === source.key) < j) return 'duplicateSource';
+  return source.found?.sourceable === true ? null : 'notSourceable';
+};
+
+/** The sources of a line that may be ordered from, each with what is still to buy of it. */
+const orderable = (sources: readonly SentSource[]): { key: string; qty: number }[] =>
+  sources.filter((source, j) => sourceProblem(source, j, sources) === null);
+
+/**
+ * Why the lines a draft sends are refused (P4 plan §4.4), or null: every failed rule at once. A line
+ * is a line the award gave this quotation; each source is one that line was asked for, once, of a
+ * request still approved. Two limits hold over the whole order, since a line may be split by
+ * warehouse: no more of a request's line than is still to buy, and no more of an offer than the live
+ * orders left. Every place that shares a limit is named, with what is left.
+ */
+export const linesRefusal = (
+  lines: readonly SentLine[],
+  storedLineIds: ReadonlySet<string> = new Set(),
+): AppError | null => {
+  const ofSource = sumsBy(
+    lines.flatMap((line) => orderable(line.sources).map(({ key, qty }) => [key, qty] as const)),
+  );
+  const ofOffer = sumsBy(
+    lines.flatMap(({ offer, sources }) =>
+      offer === null ? [] : [[offer.quotationLineId, quantityOf(sources)] as const],
+    ),
+  );
+  const kept = new Set<string>();
+  const problems = lines.flatMap(({ lineId, offer, sources }, i): Problem[] => {
+    const at = `lines.${String(i)}`;
+    const found: Problem[] = [];
+    if (lineId !== undefined) {
+      if (!storedLineIds.has(lineId)) found.push({ field: `${at}.lineId`, code: 'unknownLine' });
+      else if (kept.has(lineId)) found.push({ field: `${at}.lineId`, code: 'duplicateLine' });
+      kept.add(lineId);
+    }
+    // Its sources are the award's line's, so without one there is nothing to judge them by.
+    if (offer === null) {
+      return [...found, { field: `${at}.quotationLineId`, code: 'notSelected' }];
+    }
+    sources.forEach((source, j) => {
+      const field = `${at}.sources.${String(j)}`;
+      const code = sourceProblem(source, j, sources);
+      const left = source.found?.sourceableQty ?? 0;
+      if (code !== null) found.push({ field, code });
+      else if ((ofSource.get(source.key) ?? 0) > left) {
+        found.push({ field: `${field}.qty`, code: 'qtyTooLarge', left });
+      }
+    });
+    if ((ofOffer.get(offer.quotationLineId) ?? 0) > offer.leftQty) {
+      found.push({ field: `${at}.qty`, code: 'overOffered', left: offer.leftQty });
+    }
+    return found;
+  });
+  if (problems.length === 0) return null;
+  return blocked('a purchase order buys what the award chose and is still to buy', problems);
+};
+
+/**
+ * 422 `ADMINISTRATION_REFERENCE_INACTIVE`, or null: what a new order would name and is retired — a
+ * line's warehouse (OD-70 B) or its item, by the line's place, and the supplier.
+ */
+export const inactiveReferencesRefusal = (retired: {
+  warehouses: readonly number[];
+  items: readonly number[];
+  supplier: boolean;
+}): AppError | null => {
+  const fields = [
+    ...retired.warehouses.map((i) => `lines.${String(i)}.deliveryWarehouseId`),
+    ...retired.items.map((i) => `lines.${String(i)}.itemId`),
+    ...(retired.supplier ? ['supplierId'] : []),
+  ];
+  if (fields.length === 0) return null;
+  const message = 'a purchase order names no retired warehouse, item or supplier';
+  return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
+    details: fields.map((field) => ({ field, code: 'inactive', message })),
+  });
+};
+
+/** An order's figures as it stores them, in piasters. */
+export interface OrderMoney {
+  lineTotalsMinor: number[];
+  totalMinor: number;
+  finalTotalMinor: number;
+}
+
+/**
+ * What an order's lines, adjustment and tax make (P4 plan §6.2), or why they may not stand: an
+ * adjustment without the word that explains it, a sum out of range, or a discount above all the rest.
+ */
+export const moneyOf = (input: {
+  lines: readonly { qty: number; unitPriceMinor: number }[];
+  adjustmentMinor: number;
+  adjustmentNote: string | null;
+  taxMinor: number;
+}): { money: OrderMoney; refusal: null } | { money: null; refusal: AppError } => {
+  const { lineTotalsMinor, netTotalMinor, finalTotalMinor } = orderTotals(input);
+  const inRange = lineTotalsMinor.flatMap((total) => (total === null ? [] : [total]));
+  const problems: Problem[] = [];
+  if (input.adjustmentMinor !== 0 && (input.adjustmentNote ?? '').trim() === '') {
+    problems.push({ field: 'adjustmentNote', code: 'required' });
+  }
+  if (finalTotalMinor === null || finalTotalMinor < 0) {
+    problems.push({
+      field: 'finalTotal',
+      code: finalTotalMinor === null ? 'tooLarge' : 'negative',
+    });
+  }
+  if (problems.length > 0) {
+    const message = 'a purchase order says why it adds or takes off an amount, and stays in range';
+    return { money: null, refusal: blocked(message, problems) };
+  }
+  return {
+    money: {
+      lineTotalsMinor: inRange,
+      totalMinor: netTotalMinor ?? 0,
+      finalTotalMinor: finalTotalMinor ?? 0,
+    },
+    refusal: null,
+  };
+};
+
+/** What a quotation's lines came to, all of them, and what it asked beside them. */
+export interface QuotationMoney {
+  linesTotalMinor: number;
+  adjustmentMinor: number;
+  taxMinor: number;
+}
+
+/** A line at its price, less what was cancelled of it. */
+interface PricedLine {
+  qty: number;
+  cancelledQty: number;
+  unitPriceMinor: number;
+}
+
+/**
+ * Whether these lines together take the whole of the quotation (P4 plan §6.2): at its prices they
+ * come to its lines total. The mark below, the award's reading and the form's first figures ask this
+ * one test.
+ */
+export const takesWholeQuotation = (
+  lines: readonly PricedLine[],
+  { linesTotalMinor }: QuotationMoney,
+): boolean =>
+  sumMinorUnits(
+    lines.map(({ qty, cancelledQty, unitPriceMinor }) =>
+      scaleMinorUnits(unitPriceMinor, qty - cancelledQty),
+    ),
+  ) === linesTotalMinor;
+
+/**
+ * Whether the orders of one quotation carry together more than it said (P4 plan §6.2, P4-R3): more
+ * tax; or a charge above its own, or, once they take all of a quotation that gives a discount, less
+ * of that discount. A first part of the quotation that carries no discount yet is not marked.
+ */
+export const aboveQuotation = (
+  orders: readonly { adjustmentMinor: number; taxMinor: number; lines: readonly PricedLine[] }[],
+  quotation: QuotationMoney,
+): { adjustment: boolean; tax: boolean } => {
+  const tax = sumMinorUnits(orders.map(({ taxMinor }) => taxMinor));
+  const adjustment = sumMinorUnits(orders.map(({ adjustmentMinor }) => adjustmentMinor));
+  const lostDiscount =
+    quotation.adjustmentMinor < 0 &&
+    takesWholeQuotation(
+      orders.flatMap(({ lines }) => lines),
+      quotation,
+    );
+  return {
+    adjustment: adjustment > quotation.adjustmentMinor && (adjustment > 0 || lostDiscount),
+    tax: tax > quotation.taxMinor,
+  };
+};
+
+/**
+ * 422 `ADMINISTRATION_REASON_REQUIRED`, or null: an order that took a number is ended with its reason,
+ * a draft among them once it was returned; one that never did tells nobody.
+ */
+export const cancelReasonRefusal = (
+  { status, number }: { status: AdministrationPurchaseOrderStatus; number: string | null },
+  reason: string | undefined,
+): AppError | null => {
+  const row = findTransition(PURCHASE_ORDER_TRANSITIONS, status, 'cancelled');
+  if (reason !== undefined || (number === null && row?.requiresReason !== true)) return null;
+  const message = 'a purchase order that took a number is cancelled with its reason';
+  return new AppError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 422, message, {
+    details: [{ field: 'reason', code: 'required', message }],
+  });
+};
+
+/**
+ * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
+ * they hold, disabled with `outOfReach` when that key does not write to the order's branch.
+ */
+export const purchaseOrderActions = (facts: {
+  status: AdministrationPurchaseOrderStatus;
+  holds: (key: string) => boolean;
+  reaches: (key: string) => boolean;
+}): AdministrationAvailableActionDto[] =>
+  availableActions(PURCHASE_ORDER_ACTS, facts.status, (act) => {
+    const key = PURCHASE_ORDER_ACT_KEYS[act];
+    if (!facts.holds(key)) return null;
+    const reason: AdministrationPurchaseOrderActionReason | null = facts.reaches(key)
+      ? null
+      : 'outOfReach';
+    return { permission: key, enabled: reason === null, reason };
+  });

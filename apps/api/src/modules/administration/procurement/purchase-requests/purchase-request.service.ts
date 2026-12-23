@@ -61,9 +61,12 @@ import {
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
   type AdministrationAvailableActionDto,
+  type AdministrationPurchaseOrderRefDto,
   type AdministrationPurchaseRequestLineEdit,
+  type AdministrationPurchaseRequestLineRfqDto,
   type AdministrationPurchaseRequestSummaryDto,
   type AdministrationPurchaseRequestSummaryQuery,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
@@ -118,7 +121,7 @@ import {
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
 } from './purchase-request-audit';
-import { rfqCitationsOf, type RfqCitation } from './purchase-request-citations';
+import { rfqCitationsOf } from './purchase-request-citations';
 import {
   announcePurchaseRequestApproved,
   announcePurchaseRequestCancelled,
@@ -142,6 +145,12 @@ import {
   notifyReturned,
   notifyStuck,
 } from './purchase-request-notices';
+import {
+  awardedLineOrder,
+  holdersOf,
+  openOrdersOf,
+  orderCitationsOf,
+} from './purchase-request-orders';
 import {
   cancelAuthorityOf,
   cancelAuthorityRefusal,
@@ -446,20 +455,33 @@ class AdministrationPurchaseRequestService {
 
   /**
    * The RFQs citing these requests' lines, by line, oldest first (P3 plan §7.7; P3.2): the queue's
-   * hint, so a buyer sees who already asks prices for a line, and whether an award chose it. It
-   * blocks nothing. A cancelled RFQ says nothing of a line and is left out.
+   * hint, so a buyer sees who already asks prices for a line, whether an award chose it, and whether
+   * that award is ordered yet (P4 plan §7.7). It blocks nothing. A cancelled RFQ says nothing of a
+   * line and is left out.
    */
   async citationsByLine(
     docs: readonly AdministrationPurchaseRequestDoc[],
-  ): Promise<ReadonlyMap<string, readonly RfqCitation[]>> {
-    const byLine = new Map<string, RfqCitation[]>();
-    for (const citation of await rfqCitationsOf(docs.map((doc) => String(doc._id)))) {
+    ctx: AuthContext,
+  ): Promise<ReadonlyMap<string, readonly AdministrationPurchaseRequestLineRfqDto[]>> {
+    const ids = docs.map((doc) => String(doc._id));
+    const [rfqs, orders] = await Promise.all([rfqCitationsOf(ids), orderCitationsOf(ids, ctx)]);
+    const byLine = new Map<string, AdministrationPurchaseRequestLineRfqDto[]>();
+    for (const citation of rfqs) {
       if (!RFQ_CITES_LINES[citation.status]) continue;
-      const cited = byLine.get(citation.prLineId);
-      if (cited === undefined) byLine.set(citation.prLineId, [citation]);
-      else cited.push(citation);
+      const { rfqId, number, status, awarded, prLineId } = citation;
+      const order = awardedLineOrder(citation, orders);
+      const cited = byLine.get(prLineId) ?? [];
+      byLine.set(prLineId, [...cited, { rfqId, number, status, awarded, order }]);
     }
     return byLine;
+  }
+
+  /** The orders that buy for the request and that this reader may open, newest first (P4.4). */
+  async ordersOf(
+    doc: AdministrationPurchaseRequestDoc,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderRefDto[]> {
+    return openOrdersOf(await orderCitationsOf([String(doc._id)], ctx));
   }
 
   async create(
@@ -839,7 +861,7 @@ class AdministrationPurchaseRequestService {
         reason: input.reason,
       }),
     );
-    refuseIf(cancelProblem(before.lines));
+    refuseIf(await this.orderedRefusal(before, ctx));
     // Only an approved request can be cited, so only its cancel asks (P3 plan §7.8; OD-28.3).
     if (PR_SOURCEABLE[before.status]) {
       refuseIf(citedRefusal(await rfqCitationsOf([String(before._id)])));
@@ -855,7 +877,7 @@ class AdministrationPurchaseRequestService {
     const after = CONTENT_EDITABLE[before.status]
       ? await this.cancelDraft(id, set, input, ctx, scope)
       : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
-    if (after === null) throw await this.cancelMiss(id, scope);
+    if (after === null) throw await this.cancelMiss(id, scope, ctx);
 
     await auditPurchaseRequestCancelled(before, after);
     // Nothing that happens to a draft is an event (design §8.1), and nobody waits on one.
@@ -889,8 +911,18 @@ class AdministrationPurchaseRequestService {
       });
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      throw await this.cancelMiss(id, scope);
+      throw await this.cancelMiss(id, scope, ctx);
     }
+  }
+
+  /** Why something ordered refuses the cancel, each line with the numbers of the orders holding it. */
+  private async orderedRefusal(
+    { _id, lines }: AdministrationPurchaseRequestDoc,
+    ctx: AuthContext,
+  ): Promise<AppError | null> {
+    if (cancelProblem(lines) === null) return null;
+    const orders = await orderCitationsOf([String(_id)], ctx);
+    return cancelProblem(lines, (line) => holdersOf(orders, String(line._id)));
   }
 
   /**
@@ -899,11 +931,11 @@ class AdministrationPurchaseRequestService {
    * rejecting decision or another cancel landed first — or a line is ordered; else 409, an edit, a
    * submission, a decision or a return that left it cancellable landed first.
    */
-  private async cancelMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+  private async cancelMiss(id: string, scope: ScopeSelector, ctx: AuthContext): Promise<AppError> {
     const current = await repository.findById(id, scope);
     if (current === null) return new NotFoundError('purchase request not found');
     if (!PR_CANCELLABLE[current.status]) return invalidTransition(current.status);
-    return cancelProblem(current.lines) ?? new StaleDocumentError();
+    return (await this.orderedRefusal(current, ctx)) ?? new StaleDocumentError();
   }
 
   /**
@@ -1191,6 +1223,11 @@ export interface SourceableLine {
   sourceableQty: number;
   /** Whether its request may be cited now; how much of the line is left is `sourceableQty`. */
   sourceable: boolean;
+  /** When its request was approved: an order fills the oldest first (OD-25). */
+  approvedAt: Date | null;
+  /** Whose need it is, for the buyer who shares a quantity out between requests (P4 plan §7.8). */
+  requesterName: string;
+  branchName: LocalizedString;
 }
 
 /**
@@ -1221,6 +1258,9 @@ export const sourceableLines = async (
       unitId: String(line.unitId),
       sourceableQty: sourceableQty(line),
       sourceable: PR_SOURCEABLE[request.status],
+      approvedAt: request.approvedAt,
+      requesterName: request.requesterName,
+      branchName: request.branch.name,
     };
   });
 };

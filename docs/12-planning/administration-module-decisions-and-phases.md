@@ -5835,6 +5835,28 @@ Repository-wide findings outside this module are listed for the owner in
   - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
     in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
     lists the act, and it closes with these words, not with «the request changed», where an order is why.
+- **P4.4 built** (2026-12-23). A purchase order's draft, written from an award, changed and cancelled; the register and
+  the record; what may be ordered of an award now; and what the orders answer to the item, the warehouse, the request
+  and the RFQ they name, as the P4 re-detail's §4, §6 and §7.8 say. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *Reverse questions go through registries.* A request, an RFQ, an item and a warehouse never import the orders: each
+    asks what the orders registered with it (`purchase-request-orders.ts`, `rfq-orders.ts`, the item locks and the
+    warehouse holds).
+  - *An edit that leaves the lines out refuses nothing in them.* It keeps them as they are and reads their names again,
+    so a request cut or a warehouse retired since does not stop the buyer from saving a word. A line sent again is
+    judged as it stands now, and the submission judges them all.
+  - *The quotation's words are the draft's* unless the body says others: a term or a note left out copies the
+    quotation's, and `null` writes none.
+  - *What may be ordered has two doors.* For a new draft it asks `.create` and an RFQ the caller may open; for the draft
+    being edited, `.edit` on the order, and reads its RFQ without a scope, since the order cites it already.
+  - *A draft's cancel is the only one here.* It holds no quantity, so it is one conditional write. An order past its
+    draft answers 422 until P4.5a, whose cancel gives back what it holds.
+  - *The mark of §6.2 has a reader's end:* an order that was rejected or cancelled carries nothing, so its own record
+    shows no mark, and a draft is counted on its own record alone.
+  - *Snapshots of a warehouse* are read by a small file of the warehouses' feature, `warehouse-snapshots.ts`, and the
+    paper's signatories by `shared/signatory-snapshot.ts`, which the RFQ's model now shares.
+  - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
+    award's dialog says it from P4.W1.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

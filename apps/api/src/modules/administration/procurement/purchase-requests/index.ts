@@ -18,6 +18,13 @@ export {
   type RfqCitation,
   type RfqCitationReader,
 } from './purchase-request-citations';
+// And what the order feature registers, so the record, the queue and the cancel ask it which orders
+// buy for a request (P4 plan §7.7, P4.4).
+export {
+  registerPurchaseOrderCitationReader,
+  type PurchaseOrderCitation,
+  type PurchaseOrderCitationReader,
+} from './purchase-request-orders';
 // What a purchase order moves of the requests it buys for, in its own transaction (P4 plan §7.5), once
 // the service's `ready` was awaited: the claim and its miss, the give-back, and the signal after it.
 export {

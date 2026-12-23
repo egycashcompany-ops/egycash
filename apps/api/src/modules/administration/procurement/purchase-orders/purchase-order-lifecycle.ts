@@ -1,0 +1,137 @@
+// The purchase order's state machine (design §5.6; P4 plan §7.2) — PURE: no database, no clock, no
+// request. The whole table ships at once (P4.4), its thirteen rows and their keys, so every slice
+// after it reads one table; an act of a record joins `PURCHASE_ORDER_ACTS` with the slice that ships
+// its route.
+//
+//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──issue──▶ issued ──▶ closed
+//        ▲ │                 │   │   └───decide──▶ rejected │                │  ◀──────┘
+//        │ │                 │   │                          │                │
+//        └─┼────return───────┘   │                          │                │
+//          └──cancel─────────────┴──────────────────────────┴────────────────┴──▶ cancelled
+//
+// Three rows wait for P5's receipts: the close of what fully arrived, the short-close, and the
+// reopening a receipt entered in error needs. No route reaches them and nothing writes `closed`.
+import {
+  PO_CONTENT_EDITABLE,
+  type AdministrationPurchaseOrderAction,
+  type AdministrationPurchaseOrderStatus,
+} from '@ecms/contracts';
+import { statusesWhere, type ActDef, type TransitionTable } from '../../shared/lifecycle';
+
+/** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
+export type PurchaseOrderTransitionAction =
+  | 'create'
+  | 'submit'
+  | 'decide'
+  | 'return'
+  | 'issue'
+  | 'receive'
+  | 'shortClose'
+  | 'cancel'
+  | 'reopen';
+
+const CREATE = 'administrationPurchaseOrder.create';
+const EDIT = 'administrationPurchaseOrder.edit';
+const APPROVE = 'administrationPurchaseOrder.approve';
+const ISSUE = 'administrationPurchaseOrder.issue';
+const CLOSE = 'administrationPurchaseOrder.close';
+/** Stands in for `.approve` within its own reach (ADR-041 decision 6). */
+const APPROVAL_OVERRIDE = 'approval.override';
+
+/** Design §5.6's rows, in its order. */
+export const PURCHASE_ORDER_TRANSITIONS: TransitionTable<
+  AdministrationPurchaseOrderStatus,
+  PurchaseOrderTransitionAction
+> = [
+  // PO1. From an RFQ's award, at its prices (OD-27 A).
+  { action: 'create', from: null, to: 'draft', permission: CREATE },
+  // PO2. Numbered, and its quantities claimed; its content is fixed from here.
+  {
+    action: 'submit',
+    from: 'draft',
+    to: 'pendingApproval',
+    permission: CREATE,
+    stamps: 'submitted',
+  },
+  // PO3–PO5. On the chain of its band. A rejection is final; a return amends (OD-72 B).
+  {
+    action: 'decide',
+    from: 'pendingApproval',
+    to: 'approved',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'approved',
+    settledByApproval: true,
+  },
+  {
+    action: 'decide',
+    from: 'pendingApproval',
+    to: 'rejected',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'rejected',
+    requiresReason: true,
+    settledByApproval: true,
+  },
+  {
+    action: 'return',
+    from: 'pendingApproval',
+    to: 'draft',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'returned',
+    requiresReason: true,
+  },
+  // PO6. Sent to the supplier.
+  { action: 'issue', from: 'approved', to: 'issued', permission: ISSUE, stamps: 'issued' },
+  // PO7, PO8 (P5, with the stamp they write). Closed by the receipt that completes it, or short, once
+  // some of it arrived.
+  { action: 'receive', from: 'issued', to: 'closed', permission: null, system: true },
+  { action: 'shortClose', from: 'issued', to: 'closed', permission: CLOSE, requiresReason: true },
+  // PO9–PO12. A draft that never took a number tells nobody, and needs no reason: once numbered it
+  // does, by rule. After a submission the reason is the row's own.
+  { action: 'cancel', from: 'draft', to: 'cancelled', permission: CLOSE, stamps: 'cancelled' },
+  {
+    action: 'cancel',
+    from: 'pendingApproval',
+    to: 'cancelled',
+    permission: CLOSE,
+    stamps: 'cancelled',
+    requiresReason: true,
+  },
+  {
+    action: 'cancel',
+    from: 'approved',
+    to: 'cancelled',
+    permission: CLOSE,
+    stamps: 'cancelled',
+    requiresReason: true,
+  },
+  {
+    action: 'cancel',
+    from: 'issued',
+    to: 'cancelled',
+    permission: CLOSE,
+    stamps: 'cancelled',
+    requiresReason: true,
+  },
+  // PO13 (P5). A receipt keyed in error is reversed, and the order waits for its goods again.
+  { action: 'reopen', from: 'closed', to: 'issued', permission: null, system: true },
+];
+
+/** The acts a record may offer (P4 plan §4.4), each with the guard set its write starts from. */
+export const PURCHASE_ORDER_ACTS: readonly ActDef<
+  AdministrationPurchaseOrderStatus,
+  AdministrationPurchaseOrderAction
+>[] = [
+  { key: 'edit', from: statusesWhere(PO_CONTENT_EDITABLE) },
+  // P4.5a widens it to every order not ended, with the give-back those need.
+  { key: 'cancel', from: statusesWhere(PO_CONTENT_EDITABLE) },
+];
+
+/** The key each act of the record runs under. */
+export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrderAction, string>> =
+  {
+    edit: EDIT,
+    cancel: CLOSE,
+  };

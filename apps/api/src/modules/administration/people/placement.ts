@@ -2,7 +2,7 @@
 // and the branch that copy lies in. A purchase request is filed on that copy, and an RFQ on its
 // branch (P3.2), so the read is written once here and both creates share it; each words its own
 // refusal, since each names its own document.
-import { ErrorCodes, type AdministrationPersonStatus } from '@ecms/contracts';
+import { ErrorCodes, type AdministrationPersonStatus, type LocalizedString } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
 import { branchRepository, departmentRepository } from '../../../platform/organization';
@@ -64,7 +64,13 @@ const placed = (id: string | null): string | null =>
 /** Where the caller's document is filed, or why they have no place to file one. */
 export type CreatorPlacement =
   | { problem: PlacementProblem }
-  | { problem: null; employee: DirectoryEmployee; copyId: string; branchId: string };
+  | {
+      problem: null;
+      employee: DirectoryEmployee;
+      copyId: string;
+      departmentName: LocalizedString;
+      branchId: string;
+    };
 
 /** The caller's own employee and department copy as they stand now, judged by `placementProblem`. */
 export const creatorPlacement = async (userId: string): Promise<CreatorPlacement> => {
@@ -94,6 +100,7 @@ export const creatorPlacement = async (userId: string): Promise<CreatorPlacement
     problem: null,
     employee,
     copyId: String(department._id),
+    departmentName: { ar: department.name.ar, en: department.name.en },
     branchId: String(department.branchId),
   };
 };

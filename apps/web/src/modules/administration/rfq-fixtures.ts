@@ -126,6 +126,7 @@ export const rfqDetail = (
   cancelledByUserId: null,
   cancelReason: null,
   papers: ['request'],
+  orders: [],
   availableActions: [],
   ...over,
 });
@@ -310,6 +311,7 @@ export const comparisonLine = (
   itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
   unitName: { ar: 'رزمة', en: 'Ream' },
   qty: 10,
+  sourceableQty: 10,
   notes: null,
   offers: [
     rfqOffer({ lowest: true }),

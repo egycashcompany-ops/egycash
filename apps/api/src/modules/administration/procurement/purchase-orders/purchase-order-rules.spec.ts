@@ -1,0 +1,326 @@
+// A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
+// and of the requests behind it, what it may name, what its money may be, when it stands above its
+// quotation, when its cancel needs a reason, and what its record offers. No database and no clock.
+import { MONEY_MAX_AMOUNT } from '@ecms/contracts';
+import { describe, expect, it } from 'vitest';
+import { type AppError } from '../../../../shared/errors';
+import type { SourceableLine } from '../purchase-requests/index';
+import {
+  aboveQuotation,
+  cancelReasonRefusal,
+  creatorRefusal,
+  inactiveReferencesRefusal,
+  invalidTransition,
+  linesRefusal,
+  moneyOf,
+  notAwardedRefusal,
+  notSelectedRefusal,
+  purchaseOrderActions,
+  takesWholeQuotation,
+  type SentLine,
+  type SentSource,
+} from './purchase-order-rules';
+
+/** A refusal as the client reads it, or null for none. */
+const answer = (refusal: AppError | null) =>
+  refusal === null
+    ? null
+    : { code: refusal.code, status: refusal.httpStatus, details: refusal.details };
+const problemsOf = (refusal: AppError | null) =>
+  ((refusal?.details ?? []) as { field: string; code: string; message: string }[]).map(
+    ({ field, code, message }) =>
+      /^\d+$/.test(message) ? `${field} ${code} ${message}` : `${field} ${code}`,
+  );
+
+describe('what an order is written from', () => {
+  it('is a current employee’s place, an awarded RFQ and a quotation the award chose', () => {
+    expect(answer(creatorRefusal('unplaced'))).toMatchObject({
+      code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+      status: 422,
+      details: [{ field: 'requester', code: 'unplaced' }],
+    });
+    expect(answer(notAwardedRefusal())).toMatchObject({
+      code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+      status: 422,
+      details: [{ field: 'rfqId', code: 'notAwarded' }],
+    });
+    expect(answer(notSelectedRefusal())).toMatchObject({
+      code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+      status: 422,
+      details: [{ field: 'quotationId', code: 'notSelected' }],
+    });
+  });
+
+  it('a status that does not define an act answers with the status, ranked above a stale version', () => {
+    expect(answer(invalidTransition('issued'))).toMatchObject({
+      code: 'ADMINISTRATION_INVALID_TRANSITION',
+      status: 422,
+      details: [{ field: 'status', code: 'issued' }],
+    });
+  });
+});
+
+describe('what the lines may take (P4 plan §4.4)', () => {
+  let named = 0;
+  const source = (
+    over: Partial<{ key: string; qty: number; cited: boolean; left: number; open: boolean }> = {},
+  ): SentSource => {
+    named += 1;
+    return {
+      key: over.key ?? `request:line-${String(named)}`,
+      qty: over.qty ?? 1,
+      cited: over.cited ?? true,
+      // Only what the rule reads of a request's line.
+      found: {
+        sourceableQty: over.left ?? 5,
+        sourceable: over.open ?? true,
+      } as SourceableLine,
+    };
+  };
+  const line = (sources: SentSource[], over: Partial<SentLine> = {}): SentLine => ({
+    offer: { quotationLineId: 'offer-1', leftQty: 10 },
+    sources,
+    ...over,
+  });
+  const refused = (lines: SentLine[], stored?: string[]) =>
+    problemsOf(linesRefusal(lines, stored === undefined ? undefined : new Set(stored)));
+
+  it('is all that is left of the offer, and all that is still to buy of each source', () => {
+    expect(linesRefusal([])).toBeNull();
+    expect(linesRefusal([line([source({ qty: 5 }), source({ qty: 5 })])])).toBeNull();
+  });
+
+  it('is nothing of a quotation’s line the award did not choose, whatever its sources', () => {
+    expect(refused([line([source({ cited: false })], { offer: null })])).toEqual([
+      'lines.0.quotationLineId notSelected',
+    ]);
+  });
+
+  it('is nothing of a line the RFQ did not cite, of one named twice, or of a request no longer approved', () => {
+    const twice = source({ key: 'request:line' });
+    expect(
+      refused([
+        line([
+          source({ cited: false, left: 0 }),
+          twice,
+          twice,
+          source({ open: false }),
+          { key: 'request:gone', qty: 1, cited: true, found: null },
+        ]),
+      ]),
+    ).toEqual([
+      'lines.0.sources.0 notSource',
+      'lines.0.sources.2 duplicateSource',
+      'lines.0.sources.3 notSourceable',
+      'lines.0.sources.4 notSourceable',
+    ]);
+  });
+
+  it('counts a request’s line over the whole order, and says what is left at each place that shares it', () => {
+    const shared = (qty: number) => source({ key: 'request:line', qty, left: 5 });
+    expect(refused([line([shared(3)]), line([shared(2)])])).toEqual([]);
+    expect(refused([line([shared(3)]), line([shared(3)])])).toEqual([
+      'lines.0.sources.0.qty qtyTooLarge 5',
+      'lines.1.sources.0.qty qtyTooLarge 5',
+    ]);
+    // A source refused for itself takes nothing from the others.
+    const uncited = { ...shared(5), cited: false };
+    expect(refused([line([shared(5)]), line([uncited])])).toEqual(['lines.1.sources.0 notSource']);
+  });
+
+  it('counts an offer over the whole order, its line split by warehouse, and each offer apart', () => {
+    const lots = (qty: number) => source({ qty, left: 100 });
+    expect(refused([line([lots(6)]), line([lots(4)])])).toEqual([]);
+    expect(refused([line([lots(6)]), line([lots(5)])])).toEqual([
+      'lines.0.qty overOffered 10',
+      'lines.1.qty overOffered 10',
+    ]);
+    const other = { offer: { quotationLineId: 'offer-2', leftQty: 0 } };
+    expect(refused([line([lots(10)]), line([lots(1)], other)])).toEqual([
+      'lines.1.qty overOffered 0',
+    ]);
+  });
+
+  it('keeps a stored line once, and only one the draft has', () => {
+    const kept = (lineId: string) => line([source()], { lineId });
+    expect(refused([kept('a'), kept('b'), line([source()])], ['a', 'b', 'c'])).toEqual([]);
+    expect(refused([kept('a'), kept('a'), kept('z')], ['a'])).toEqual([
+      'lines.1.lineId duplicateLine',
+      'lines.2.lineId unknownLine',
+    ]);
+  });
+
+  it('answers every failed rule at once', () => {
+    expect(
+      refused(
+        [line([source({ qty: 6, left: 2 }), source({ qty: 6, left: 6 })], { lineId: 'z' })],
+        [],
+      ),
+    ).toEqual([
+      'lines.0.lineId unknownLine',
+      'lines.0.sources.0.qty qtyTooLarge 2',
+      'lines.0.qty overOffered 10',
+    ]);
+  });
+});
+
+describe('what a new order would name and is retired (OD-70 B)', () => {
+  it('is refused by its place, all of it at once', () => {
+    expect(inactiveReferencesRefusal({ warehouses: [], items: [], supplier: false })).toBeNull();
+    const refusal = inactiveReferencesRefusal({ warehouses: [0, 2], items: [1], supplier: true });
+    expect(answer(refusal)).toMatchObject({
+      code: 'ADMINISTRATION_REFERENCE_INACTIVE',
+      status: 422,
+    });
+    expect(problemsOf(refusal)).toEqual([
+      'lines.0.deliveryWarehouseId inactive',
+      'lines.2.deliveryWarehouseId inactive',
+      'lines.1.itemId inactive',
+      'supplierId inactive',
+    ]);
+  });
+});
+
+describe('an order’s money (P4 plan §6.2)', () => {
+  const MAX = MONEY_MAX_AMOUNT * 100;
+  const money = (over: Partial<Parameters<typeof moneyOf>[0]> = {}) =>
+    moneyOf({
+      lines: [
+        { qty: 3, unitPriceMinor: 3333 },
+        { qty: 2, unitPriceMinor: 5000 },
+      ],
+      adjustmentMinor: 0,
+      adjustmentNote: null,
+      taxMinor: 0,
+      ...over,
+    });
+
+  it('is the lines’ sum, and that sum with the adjustment and the tax', () => {
+    expect(money({ adjustmentMinor: -500, adjustmentNote: 'خصم', taxMinor: 2800 })).toEqual({
+      money: { lineTotalsMinor: [9999, 10000], totalMinor: 19999, finalTotalMinor: 22299 },
+      refusal: null,
+    });
+    expect(money({ lines: [] }).money).toEqual({
+      lineTotalsMinor: [],
+      totalMinor: 0,
+      finalTotalMinor: 0,
+    });
+  });
+
+  it('asks why an amount is added or taken off, and a blank word is none', () => {
+    for (const adjustmentNote of [null, '', '  ']) {
+      const { refusal } = money({ adjustmentMinor: 100, adjustmentNote });
+      expect(problemsOf(refusal), String(adjustmentNote)).toEqual(['adjustmentNote required']);
+    }
+    expect(money({ adjustmentNote: null }).refusal).toBeNull();
+  });
+
+  it('is never below zero, nor above what a record can hold, and says every reason at once', () => {
+    expect(problemsOf(money({ adjustmentMinor: -20000 }).refusal)).toEqual([
+      'adjustmentNote required',
+      'finalTotal negative',
+    ]);
+    expect(money({ adjustmentMinor: -19999, adjustmentNote: 'هدية' }).money?.finalTotalMinor).toBe(
+      0,
+    );
+    const above = { lines: [{ qty: 2, unitPriceMinor: MAX }] };
+    expect(problemsOf(money(above).refusal)).toEqual(['finalTotal tooLarge']);
+    expect(money(above).money).toBeNull();
+  });
+});
+
+describe('an order beside its quotation (P4 plan §6.2; P4-R3)', () => {
+  // Ten at 100.00: a discount of 50.00, and 133.00 of tax.
+  const quotation = { linesTotalMinor: 100_000, adjustmentMinor: -5_000, taxMinor: 13_300 };
+  const order = (qty: number, adjustmentMinor: number, taxMinor: number, cancelledQty = 0) => ({
+    adjustmentMinor,
+    taxMinor,
+    lines: [{ qty, cancelledQty, unitPriceMinor: 10_000 }],
+  });
+
+  it('takes the whole of it when its lines come to the quotation’s, less what was cancelled', () => {
+    const line = (qty: number, cancelledQty = 0) => [{ qty, cancelledQty, unitPriceMinor: 10_000 }];
+    expect(takesWholeQuotation(line(10), quotation)).toBe(true);
+    expect(takesWholeQuotation(line(9), quotation)).toBe(false);
+    expect(takesWholeQuotation(line(10, 1), quotation)).toBe(false);
+    expect(takesWholeQuotation([...line(4), ...line(6)], quotation)).toBe(true);
+  });
+
+  it('is marked for its tax once the orders together ask more than the quotation did', () => {
+    const tax = (...orders: ReturnType<typeof order>[]) => aboveQuotation(orders, quotation).tax;
+    expect(tax(order(10, -5_000, 13_300))).toBe(false);
+    expect(tax(order(5, 0, 7_000), order(5, -5_000, 6_300))).toBe(false);
+    expect(tax(order(5, 0, 7_000), order(5, -5_000, 6_301))).toBe(true);
+  });
+
+  it('is marked for a discount the orders lost, once they take all of it, and not for its first part', () => {
+    const adjustment = (...orders: ReturnType<typeof order>[]) =>
+      aboveQuotation(orders, quotation).adjustment;
+    expect(adjustment(order(10, -5_000, 0))).toBe(false);
+    expect(adjustment(order(10, -6_000, 0)), 'a larger discount').toBe(false);
+    expect(adjustment(order(10, -4_999, 0))).toBe(true);
+    expect(adjustment(order(5, 0, 0)), 'the rest may still carry it').toBe(false);
+    expect(adjustment(order(5, 0, 0), order(5, 0, 0))).toBe(true);
+    expect(adjustment(order(5, 100, 0)), 'a charge it never made').toBe(true);
+  });
+
+  it('is marked for a charge above the quotation’s own, whole or not', () => {
+    const charged = { ...quotation, adjustmentMinor: 2_000 };
+    expect(aboveQuotation([order(5, 2_000, 0)], charged).adjustment).toBe(false);
+    expect(aboveQuotation([order(5, 2_001, 0)], charged).adjustment).toBe(true);
+    expect(
+      aboveQuotation([order(5, 0, 0)], charged).adjustment,
+      'a charge left out is no more than it said',
+    ).toBe(false);
+  });
+});
+
+describe('a cancel’s reason (P4 plan §4.2)', () => {
+  it('is asked once the order took a number, a returned draft included, and never of one that did not', () => {
+    const refused = (
+      status: Parameters<typeof cancelReasonRefusal>[0]['status'],
+      number: string | null,
+      reason?: string,
+    ) => answer(cancelReasonRefusal({ status, number }, reason));
+    expect(refused('draft', null)).toBeNull();
+    expect(refused('draft', 'PO-2026-000001')).toMatchObject({
+      code: 'ADMINISTRATION_REASON_REQUIRED',
+      status: 422,
+      details: [{ field: 'reason', code: 'required' }],
+    });
+    expect(refused('draft', 'PO-2026-000001', 'اعتذر المورد')).toBeNull();
+    expect(refused('issued', 'PO-2026-000001')?.status).toBe(422);
+  });
+});
+
+describe('what the record offers (P4 plan §4.4)', () => {
+  const offers = (
+    status: Parameters<typeof purchaseOrderActions>[0]['status'],
+    held: string[],
+    reached = held,
+  ) =>
+    purchaseOrderActions({
+      status,
+      holds: (key) => held.includes(key),
+      reaches: (key) => reached.includes(key),
+    }).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
+  const EDIT = 'administrationPurchaseOrder.edit';
+  const CLOSE = 'administrationPurchaseOrder.close';
+
+  it('is each act of a draft whose key the reader holds, disabled where the key does not reach', () => {
+    expect(offers('draft', [EDIT])).toEqual([
+      { key: 'edit', permission: EDIT, enabled: true, reason: null },
+    ]);
+    expect(offers('draft', [EDIT, CLOSE], [EDIT])).toEqual([
+      { key: 'edit', permission: EDIT, enabled: true, reason: null },
+      { key: 'cancel', permission: CLOSE, enabled: false, reason: 'outOfReach' },
+    ]);
+    expect(offers('draft', [])).toEqual([]);
+  });
+
+  it('is nothing yet once the order left the draft', () => {
+    for (const status of ['pendingApproval', 'approved', 'issued', 'closed', 'rejected'] as const) {
+      expect(offers(status, [EDIT, CLOSE]), status).toEqual([]);
+    }
+  });
+});

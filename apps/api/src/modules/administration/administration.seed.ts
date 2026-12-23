@@ -4,7 +4,8 @@
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
-//      purchase request's (OD-58 A, P2.2) and the RFQ's (P3.3), raised to its highest number;
+//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3) and the purchase order's (P4.4), raised to
+//      its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
 //      the suppliers' quotations (P3.4) and the signed papers (P3.6), before any upload asks for one;
 //   4. its notification templates, the purchase request's (P2 plan §11.1) and the RFQ's (P3 plan §11,
@@ -28,6 +29,7 @@ import { administrationModels } from './administration-indexes';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import { ensureItemCodeCounter } from './catalog/items';
 import { administrationProcurementPolicyService } from './procurement/procurement-policy/index';
+import { ensurePurchaseOrderNumberCounter } from './procurement/purchase-orders/index';
 import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
@@ -214,6 +216,14 @@ export const seedAdministration = async (): Promise<void> => {
     await ensureRfqNumberCounter();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the RFQ number counter was not ensured');
+  }
+  try {
+    await ensurePurchaseOrderNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the purchase-order number counter was not ensured',
+    );
   }
   try {
     await ensureSupplierDocumentsCategory();

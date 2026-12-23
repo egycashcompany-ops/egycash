@@ -91,8 +91,10 @@ describe('spec 9: one writer of an RFQ’s status', () => {
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     // `moveStatus`, the one conditional write a versioned update cannot make (P3.3), and `touch`,
-    // the version alone (P3.4), which a file's replacement makes too.
+    // the version alone (P3.4), which a file's replacement makes too, and an order written from the
+    // award (P4.4; P4 plan §7.8).
     expect(feature.filter((file) => read(file).includes('repository.touch(')).sort()).toEqual([
+      `${FEATURE}rfq-award-reader.ts`,
       FILES,
       SERVICE,
     ]);

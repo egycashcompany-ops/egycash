@@ -123,7 +123,9 @@ const OLDEST = queueRequest({
 const NEWER = queueRequest({
   lines: [
     queueLine({
-      rfqs: [{ rfqId: 'r-1', number: 'RFQ-2026-000004', status: 'issued', awarded: false }],
+      rfqs: [
+        { rfqId: 'r-1', number: 'RFQ-2026-000004', status: 'issued', awarded: false, order: null },
+      ],
     }),
     queueLine({ lineId: PENS, itemId: 'b2', itemCode: 'ITM-00002' }),
   ],

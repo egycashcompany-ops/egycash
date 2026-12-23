@@ -167,6 +167,24 @@ describe('the feature graph inside the module (§3.6)', () => {
     ).toBe(true);
   });
 
+  it('`purchase-orders` imports the features its lines cite, and none of them imports it (P4 plan §7.7, §7.8)', () => {
+    const ORDERS = 'procurement/purchase-orders';
+    const cited = [
+      'procurement/purchase-requests',
+      'procurement/quotations',
+      'procurement/rfqs',
+      'procurement/suppliers',
+      'catalog/items',
+      'warehouses/warehouses',
+    ];
+    const between = internal.filter((entry) => cited.includes(entry.from) && entry.to === ORDERS);
+    expect(between.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+    const imported = internal.filter((entry) => entry.from === ORDERS).map((entry) => entry.to);
+    expect([...new Set(imported)], 'the scan sees the direction that is allowed').toEqual(
+      expect.arrayContaining(cited),
+    );
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

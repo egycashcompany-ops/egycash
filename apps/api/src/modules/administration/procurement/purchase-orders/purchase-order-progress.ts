@@ -1,0 +1,105 @@
+// What orders take of what they name (P4 plan §7.5) — PURE: how much of a line each of its sources
+// still holds, what the live orders of an award hold of each offer and of each request's line, and how
+// a new draft shares a quantity out between its sources. The claims themselves move on the purchase
+// requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
+import { PO_COUNTS_AS_ORDERED, type AdministrationPurchaseOrderStatus } from '@ecms/contracts';
+
+/** A line's quantity as its sources add up to it, and what was cancelled of it since. */
+export interface SourcedLine {
+  /** In their stored order, the oldest request first. */
+  sources: readonly { qty: number }[];
+  cancelledQty: number;
+}
+
+/**
+ * What each source of a line still holds, in the sources' order (OD-25): what was cancelled is taken
+ * off the newest request first, so the oldest need is the last to lose what was ordered for it.
+ */
+export const heldBySource = ({ sources, cancelledQty }: SourcedLine): number[] => {
+  let cancelled = cancelledQty;
+  const held: number[] = [];
+  for (const { qty } of [...sources].reverse()) {
+    const taken = Math.min(qty, cancelled);
+    cancelled -= taken;
+    held.unshift(qty - taken);
+  }
+  return held;
+};
+
+/** An order as its award counts it. */
+export interface OrderOfAward {
+  status: AdministrationPurchaseOrderStatus;
+  lines: readonly {
+    quotationLineId: unknown;
+    qty: number;
+    cancelledQty: number;
+    sources: readonly { prLineId: unknown; qty: number }[];
+  }[];
+}
+
+/** What the live orders of one award hold, by the offer's line and by the request's. */
+export interface Holdings {
+  ofOffer: (quotationLineId: string) => number;
+  ofSource: (prLineId: string) => number;
+}
+
+/** What `orders`, those of one award, hold together: a draft nothing, nor one that gave it back. */
+export const holdingsOf = (orders: readonly OrderOfAward[]): Holdings => {
+  const byOffer = new Map<string, number>();
+  const bySource = new Map<string, number>();
+  const add = (sums: Map<string, number>, id: unknown, qty: number): void => {
+    sums.set(String(id), (sums.get(String(id)) ?? 0) + qty);
+  };
+  for (const line of orders
+    .filter(({ status }) => PO_COUNTS_AS_ORDERED[status])
+    .flatMap(({ lines }) => lines)) {
+    add(byOffer, line.quotationLineId, line.qty - line.cancelledQty);
+    const held = heldBySource(line);
+    line.sources.forEach(({ prLineId }, i) => {
+      add(bySource, prLineId, held[i] ?? 0);
+    });
+  }
+  return {
+    ofOffer: (id) => byOffer.get(id) ?? 0,
+    ofSource: (id) => bySource.get(id) ?? 0,
+  };
+};
+
+/** Where one request's line stands in the order needs are met (OD-25). */
+interface Placed {
+  approvedAt: Date | null;
+  /** The request's id, then the line's, as the database spells them. */
+  key: string;
+}
+
+/**
+ * The oldest request first: by when each was approved, then by its id, then by the line's. One whose
+ * request can no longer be read comes last.
+ */
+export const oldestFirst = (a: Placed, b: Placed): number => {
+  const at = (placed: Placed): number => placed.approvedAt?.getTime() ?? Number.POSITIVE_INFINITY;
+  if (at(a) !== at(b)) return at(a) < at(b) ? -1 : 1;
+  return a.key < b.key ? -1 : Number(a.key > b.key);
+};
+
+/** A source as a new draft may take it. */
+export interface SourceToFill {
+  /** What is still to buy of it. */
+  openQty: number;
+  /** What the RFQ cited of it, and what the live orders of this award already hold of that. */
+  citedQty: number;
+  heldQty: number;
+}
+
+/**
+ * How a new draft shares out what is left of an offer: the sources filled in turn, oldest first, each
+ * up to what is still to buy of it and to what this award was asked for it. The buyer may change it.
+ */
+export const defaultSplit = (left: number, sources: readonly SourceToFill[]): number[] => {
+  let remaining = Math.max(0, left);
+  return sources.map(({ openQty, citedQty, heldQty }) => {
+    const qty = Math.max(0, Math.min(openQty, citedQty - heldQty, remaining));
+    remaining -= qty;
+    return qty;
+  });
+};

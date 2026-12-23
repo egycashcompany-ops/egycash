@@ -2062,6 +2062,32 @@ describe('the comparison of an RFQ’s offers (P3 plan §7.6)', () => {
     ]);
   });
 
+  it('says beside each line what is still to buy of it, which another order may have taken since (P4.4)', async () => {
+    const rfq = await closed(await issued());
+    const left = async () =>
+      (await compare(rfq)).lines.map((line) => [line.qty, line.sourceableQty]);
+    expect(await left()).toEqual([
+      [10, 10],
+      [4, 4],
+    ]);
+    const change = (set: Record<string, unknown>) =>
+      AdministrationPurchaseRequestModel.collection.updateOne(
+        { _id: new Types.ObjectId(rfq.lines[0]?.sources[0]?.purchaseRequestId) },
+        { $set: set },
+      );
+    // Seven of the first line ordered, and one of the second cut.
+    await change({ 'lines.0.orderedQty': 7, 'lines.1.cancelledQty': 1 });
+    expect(await left()).toEqual([
+      [10, 3],
+      [4, 3],
+    ]);
+    await change({ status: 'cancelled' });
+    expect(await left()).toEqual([
+      [10, 0],
+      [4, 0],
+    ]);
+  });
+
   it('is where an RFQ’s reader finds the policy’s bands: not in its record, its row of the register or the comparison’s file', async () => {
     const { rfq } = await evaluated([100, 900]);
     refused(await as(auditor.token).get('/procurement-policy'), 403, 'FORBIDDEN');
@@ -2442,11 +2468,13 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
           .filter((one) => !one.valid)
           .map(({ quotationId }) => [quotationId, reasonsOf(quotationId)]),
       });
-      // And read again once awarded, each line's offers are as they were, the lowest among them.
+      // And read again once awarded, each line's offers are as they were, the lowest among them;
+      // what is still to buy is asked no more (P4.4).
       const after = await compare(rfq);
       expect(after.lines).toEqual(
         read.lines.map((line, at) => ({
           ...line,
+          sourceableQty: null,
           offers: line.offers.map((one) => ({ ...one, awarded: one === chosen[at] })),
         })),
       );

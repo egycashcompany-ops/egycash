@@ -47,15 +47,17 @@ const detailOf = async (
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
 ): Promise<AdministrationPurchaseRequestDetailDto> => {
-  const [trail, viewReads] = await Promise.all([
+  const [trail, viewReads, orders] = await Promise.all([
     service.trailFor(doc, ctx),
     service.viewReads(doc, ctx),
+    service.ordersOf(doc, ctx),
   ]);
   return toAdministrationPurchaseRequestDetailDto(
     doc,
     service.actionsFor(doc, ctx, trail, viewReads),
     await attachments.scanStates(ctx, doc),
     trail,
+    orders,
   );
 };
 
@@ -93,8 +95,9 @@ export const listAdministrationPurchaseRequestsAwaitingSourcing = async (
   res: Response,
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingSourcingQuery>(req);
-  const page = await service.awaitingSourcing(query, authContext(req));
-  const citations = await service.citationsByLine(page.items);
+  const ctx = authContext(req);
+  const page = await service.awaitingSourcing(query, ctx);
+  const citations = await service.citationsByLine(page.items, ctx);
   okPage(res, page, (doc) => toAdministrationPurchaseRequestAwaitingSourcingDto(doc, citations));
 };
 

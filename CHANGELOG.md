@@ -341,6 +341,29 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy's page, «سياسة المشتريات».**
+  This is P3.W3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web,
+  and one row of the sidebar with its tile on the department's home. The API, the key and the data are
+  P3.5's.
+  - «شرائح القيمة» lists the value bands: up to which amount, and how many valid quotations before
+    an award. Bands are added and removed up to ten, the last one always for any higher amount. A
+    missing or wrong value is marked on its own band and nothing is sent.
+  - «توقيعات مستندات المشتريات» holds the title and the name of each of the three people who sign the
+    request for quotation and the award sheet, and has its own save. A name left blank prints a line
+    to sign by hand. Requests already issued keep the titles and names they were issued with.
+  - Two people may have the page open. When the bands were saved elsewhere meanwhile, the second to
+    save is told so, keeps what they typed, and chooses between saving over the other bands and
+    showing them. A save of the signatures sends only what was changed, so nobody's name is written
+    back by someone else's save.
+  - When a save fails or its answer is lost, the page says so and reads the policy again. If the last
+    save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
+    failure stays on the page.
+  - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
+    holder at one branch sees the row, and the page says that they have no permission.
+  - Rollback (RK-30): revert the change. The bands and the names already saved stay and keep working
+    through the API. The sidebar keeps the row, which then opens the page for an address that does not
+    exist.
+
 - **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
   P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
   API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
@@ -494,7 +517,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
   P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
-  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  the API. Its page is P3.W3's, and P3.6's award is judged by it, both above.
   - One policy for the whole company says how many quotations a purchase needs before its supplier is
     chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
     last one with no limit. It starts as one band, three quotations for any amount. The first start

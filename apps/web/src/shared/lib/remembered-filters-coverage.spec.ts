@@ -361,6 +361,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
   ['modules/administration/pages/RfqDetailPage.tsx'],

@@ -11,10 +11,10 @@
 // department requester with the purchase-request keys (P2.2), which also joined four of the others
 // (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5); the RFQ's keys the
 // officer's and the manager's, its view the Affairs manager's and the auditor's (P3.2; P3 plan
-// §9.3), and the procurement policy's the master-data administrator's (P3.5). The titles are the
-// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given).
-// `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
-// renamed by hand.
+// §9.3), and the procurement policy's the master-data administrator's (P3.5); the RFQ's award the
+// procurement manager's (P3.6). The titles are the design's candidates: OD-67's fallback, A (B, the
+// owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role, so
+// a title changed later is renamed by hand.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -75,9 +75,13 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
     key: 'administration-procurement-manager',
     name: { en: 'Procurement manager', ar: 'مدير المشتريات' },
     // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5), held at
-    // organization scope, which is also who hears of each approval (PRQ-2 (a)); the award and the
-    // close with P3–P4.
-    permissionKeys: [...PROCUREMENT_OFFICER_KEYS, 'administrationPurchaseRequest.cancel'],
+    // organization scope, which is also who hears of each approval (PRQ-2 (a)); the award (P3.6),
+    // never beside the policy's key (OD-21); a purchase order's close with P4.
+    permissionKeys: [
+      ...PROCUREMENT_OFFICER_KEYS,
+      'administrationPurchaseRequest.cancel',
+      'administrationRfq.award',
+    ],
   },
   {
     key: 'administration-affairs-manager',

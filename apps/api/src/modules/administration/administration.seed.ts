@@ -5,8 +5,8 @@
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
 //      purchase request's (OD-58 A, P2.2) and the RFQ's (P3.3), raised to its highest number;
-//   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6)
-//      and the suppliers' quotations (P3.4), before any upload asks for one;
+//   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
+//      the suppliers' quotations (P3.4) and the signed papers (P3.6), before any upload asks for one;
 //   4. its notification templates (P2 plan §11.1), before any act sends one — a send whose template
 //      is missing is swallowed, so it would tell nobody and say nothing (RK-22);
 //   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
@@ -31,7 +31,11 @@ import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
 } from './procurement/purchase-requests/index';
-import { ensureQuotationsCategory, ensureRfqNumberCounter } from './procurement/rfqs/index';
+import {
+  ensureQuotationsCategory,
+  ensureRfqNumberCounter,
+  ensureSignedPapersCategory,
+} from './procurement/rfqs/index';
 import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
@@ -193,6 +197,11 @@ export const seedAdministration = async (): Promise<void> => {
     await ensureQuotationsCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the quotations category was not ensured');
+  }
+  try {
+    await ensureSignedPapersCategory();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the signed-papers category was not ensured');
   }
   try {
     await ensurePurchaseRequestTemplates();

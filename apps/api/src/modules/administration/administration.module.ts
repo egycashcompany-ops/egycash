@@ -17,6 +17,7 @@
 // their page (P3 plan §9.1), and P3.3 their issue, the close of their bidding and their paper within
 // that router, with the module's six settings: who signs its papers. P3.4 adds the quotations their
 // suppliers answer with, nested under the same router and its keys, and their files' authorizer.
+// P3.6 adds their comparison and their award, its key and the signed award sheet, there too.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -120,13 +121,19 @@ const purchaseRequestPermissions = declarePermissions(
 // (OD-22 A, §7.5) and issues it; `edit` changes a draft, closes the bidding and cancels. Writes
 // ask the key's reach over the branch, as a warehouse's do. The suppliers' quotations have no key of
 // their own (P3.4): `view` reads them, prices and files included (P3Q-6), and `edit` records,
-// corrects and withdraws them. The award's key is P3.6's.
+// corrects and withdraws them. `award` (P3.6) chooses their offers and files the signed award sheet:
+// the procurement manager's key, never beside the policy's below (OD-21).
 const rfqPermissions = declarePermissions(
   'administration',
   'administrationRfq',
   { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
   ['view', 'create', 'edit'],
-  [],
+  [
+    {
+      action: 'award',
+      name: { en: 'Award requests for quotation', ar: 'ترسية طلبات عروض الأسعار' },
+    },
+  ],
   'administration.rfqs',
 );
 

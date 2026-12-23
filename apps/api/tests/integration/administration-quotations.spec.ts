@@ -1,37 +1,50 @@
 // The quotations suppliers answer an RFQ with, over real HTTP, real RBAC, real files and a real
 // database (P3 plan §12.2; P3.4): the paper's upload, the recording, its edit, its file's
-// replacement, its withdrawal, the list and the bytes; and what the RFQ's cancel settles.
+// replacement, its withdrawal, the list and the bytes; what the RFQ's cancel settles; and, once
+// bidding is closed, their comparison, the award that settles them, its sheet and the sheet's signed
+// copy (P3.6).
 //
 // What a mocked spec cannot see: a file read from Files itself, whose record, category, version,
 // state and scan decide; one live quotation per supplier and per file, held by the two unique
 // indexes when two recordings pass the check together; scope by real grants, under the RFQ alone;
-// the platform's own file paths asking the RFQ's authorizer; and each act on a quotation meeting an
-// act on its RFQ, whichever lands first, since both write the RFQ's one row.
+// the platform's own file paths asking the RFQ's authorizer; each act on a quotation meeting an act
+// on its RFQ, whichever lands first, since both write the RFQ's one row; and an award that settles
+// every quotation with its RFQ, or none of them.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import {
+  AdministrationEvents,
   MONEY_MAX_AMOUNT,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationProcurementPolicyDto,
+  type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationQuotationDto,
   type AdministrationQuotationUploadDto,
+  type AdministrationRfqAwardSheetPaperDto,
+  type AdministrationRfqComparisonDto,
+  type AdministrationRfqComparisonLineDto,
   type AdministrationRfqDetailDto,
   type AdministrationSupplierDetailDto,
   type DataScope,
+  type EventEnvelope,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { fileService } from '../../src/platform/files';
 import { FileCategoryModel } from '../../src/platform/files/file-category.model';
 import { FileModel } from '../../src/platform/files/file.model';
+import { subscribe } from '../../src/platform/kernel/event-bus';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
 import { seedAdministration } from '../../src/modules/administration/administration.seed';
 import { AdministrationQuotationModel } from '../../src/modules/administration/procurement/quotations/quotation.model';
+import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { administrationQuotationRepository } from '../../src/modules/administration/procurement/quotations/quotation.repository';
 import { AdministrationRfqModel } from '../../src/modules/administration/procurement/rfqs/rfq.model';
 import { administrationRfqRepository } from '../../src/modules/administration/procurement/rfqs/rfq.repository';
+import { cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import {
   setAdministrationHookForTests,
   type AdministrationHookPoint,
@@ -51,8 +64,10 @@ import {
 const VIEW = 'administrationRfq.view';
 const CREATE = 'administrationRfq.create';
 const EDIT = 'administrationRfq.edit';
+const AWARD = 'administrationRfq.award';
 const BUYER_KEYS = ['administrationPurchaseRequest.view', VIEW, CREATE, EDIT];
 const CATEGORY = 'administration-quotations';
+const SIGNED_PAPERS = 'administration-signed-papers';
 
 let world: AdministrationWorld;
 let deptA: string;
@@ -70,6 +85,8 @@ interface Person {
 }
 /** A holder of the seeded officer bundle, organization-wide, placed in A. */
 let officer: Person;
+/** A holder of the seeded manager bundle, organization-wide: the one who awards. */
+let manager: Person;
 /** Whose approved requests the RFQs cite. */
 let focal: Person;
 
@@ -124,8 +141,10 @@ const acted = async (
 ): Promise<AdministrationRfqDetailDto> =>
   answered(await act(officer, path, await readRfq(id), body), 200);
 
-/** An RFQ sent to the three suppliers, for ten reams and four cartridges. */
-const issued = async (): Promise<AdministrationRfqDetailDto> => {
+/** An RFQ sent to the three suppliers, or to those named, for ten reams and four cartridges. */
+const issued = async (
+  supplierIds = suppliers.map((one) => one.id),
+): Promise<AdministrationRfqDetailDto> => {
   const pr = await approvedRequest(
     world.app,
     focal.token,
@@ -148,7 +167,7 @@ const issued = async (): Promise<AdministrationRfqDetailDto> => {
     await as(officer.token).patch(`/rfqs/${drafted.id}`, {
       version: drafted.version,
       responseDueAt: '2099-06-30T12:00:00.000Z',
-      supplierIds: suppliers.map((one) => one.id),
+      supplierIds,
     }),
     200,
   );
@@ -278,6 +297,121 @@ const trail = (entityType: 'quotation' | 'rfq', entityId: string) =>
     .lean()
     .exec();
 
+/** Lands `rival` after the paused act's checks, before it opens its transaction. */
+const landAt = (point: AdministrationHookPoint, rival: () => Promise<unknown>): void => {
+  setAdministrationHookForTests(point, async () => {
+    await rival();
+  });
+};
+/** Lands `rival` as the act makes sure of its collection: after its checks, before it writes. */
+const landFirst = (rival: () => Promise<unknown>): void => {
+  vi.spyOn(administrationRfqRepository, 'ensureCollection').mockImplementationOnce(async () => {
+    await rival();
+  });
+};
+
+/** The issues and the awards the bus carried, in order. */
+const heard: EventEnvelope[] = [];
+
+/** What a supplier asks for a ream and for a cartridge; null where they leave the line out. */
+type Prices = readonly [ream: number | null, cartridge: number | null];
+
+/** The `i`-th supplier's quotation at those prices, for all the RFQ asks for unless `over` says less. */
+const quoted = (
+  rfq: AdministrationRfqDetailDto,
+  i: number,
+  prices: Prices,
+  over: Record<string, unknown> = {},
+): Promise<AdministrationQuotationDto> => {
+  const lines = [10, 4].flatMap((offeredQty, at) => {
+    const unitPrice = prices[at] ?? null;
+    return unitPrice === null ? [] : [{ rfqLineId: rfq.lines[at]?.lineId, offeredQty, unitPrice }];
+  });
+  const total = lines.reduce((sum, line) => sum + line.offeredQty * line.unitPrice, 0);
+  return recorded(rfq, i, { lines, tax: 0, total, ...over });
+};
+interface Compared {
+  rfq: AdministrationRfqDetailDto;
+  quotations: [AdministrationQuotationDto, ...AdministrationQuotationDto[]];
+}
+/** An RFQ whose bidding closed over one quotation per supplier, at those prices. */
+const evaluated = async (first: Prices, ...others: Prices[]): Promise<Compared> => {
+  const rfq = await issued();
+  const quotations: Compared['quotations'] = [await quoted(rfq, 0, first)];
+  for (const [i, prices] of others.entries()) quotations.push(await quoted(rfq, i + 1, prices));
+  return { rfq: await closed(rfq), quotations };
+};
+
+const compare = async (
+  { id }: { id: string },
+  who: { token: string } = officer,
+): Promise<AdministrationRfqComparisonDto> =>
+  answered(await as(who.token).get(`/rfqs/${id}/comparison`), 200);
+/** A line of an RFQ — the reams first, the cartridges second — and the quotation it goes to. */
+const choice = (
+  rfq: AdministrationRfqDetailDto,
+  line: 0 | 1,
+  quotation: { id: string } | undefined,
+  justification?: string,
+): Record<string, unknown> => ({
+  lineId: rfq.lines[line]?.lineId,
+  quotationId: quotation?.id,
+  ...(justification === undefined ? {} : { justification }),
+});
+const award = (
+  who: { token: string },
+  rfq: { id: string; version: number },
+  selections: Record<string, unknown>[],
+  over: Record<string, unknown> = {},
+) => act(who, 'award', rfq, { selections, ...over });
+/** The same, at the version the RFQ stands at now, by the procurement manager. */
+const awarded = async (
+  rfq: { id: string },
+  selections: Record<string, unknown>[],
+  over: Record<string, unknown> = {},
+): Promise<AdministrationRfqDetailDto> =>
+  answered(await award(manager, await readRfq(rfq.id), selections, over), 200);
+const notAwarded = (res: Answer, details: string[]): void => {
+  refused(res, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', details);
+};
+
+/** Per line of a request in the queue, whether each RFQ asking for it awarded it; undefined out of it. */
+const awardedHints = async (requestId: string | undefined): Promise<boolean[][] | undefined> =>
+  answered<AdministrationPurchaseRequestAwaitingSourcingDto[]>(
+    await as(officer.token).get('/purchase-requests/awaiting-sourcing?pageSize=100'),
+    200,
+  )
+    .find((row) => row.id === requestId)
+    ?.lines.map((line) => line.rfqs.map((hint) => hint.awarded));
+
+/** Saves the policy's bands: each its limit in pounds, null for the open one, and its minimum. */
+const setBands = async (
+  ...bands: [upTo: number | null, minimumQuotations: number][]
+): Promise<void> => {
+  const { version } = answered<AdministrationProcurementPolicyDto>(
+    await as(world.adminToken).get('/procurement-policy'),
+    200,
+  );
+  answered(
+    await as(world.adminToken).patch('/procurement-policy', {
+      version,
+      quotationBands: bands.map(([upTo, minimumQuotations]) => ({ upTo, minimumQuotations })),
+    }),
+    200,
+  );
+};
+const plantRfq = async (id: string, set: Record<string, unknown>): Promise<void> => {
+  await AdministrationRfqModel.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: set });
+};
+const plantQuotation = async (id: string, set: Record<string, unknown>): Promise<void> => {
+  await AdministrationQuotationModel.collection.updateOne(
+    { _id: new Types.ObjectId(id) },
+    { $set: set },
+  );
+};
+const today = (): Date => new Date(`${cairoYmd(new Date())}T00:00:00.000Z`);
+const yesterday = (): Date => new Date(today().getTime() - 86_400_000);
+
 beforeAll(async () => {
   world = await bootAdministration('quotations');
   const org = async (at: string, body: Record<string, unknown>): Promise<string> => {
@@ -345,13 +479,20 @@ beforeAll(async () => {
     'department',
     atA,
   );
-  // The seeded bundle, not a role made for the case: what it holds is what a buyer has (§9.3).
-  const signed = await placed('officer', [], 'own', atA);
-  const bundle = await RoleModel.findOne({ key: 'administration-procurement-officer' })
-    .lean()
-    .exec();
-  await rbacService.ensureAssignment(signed.id, String(bundle?._id), 'organization');
-  officer = { ...signed, token: await world.login(signed.email) };
+  // The seeded bundles, not roles made for the case: what each holds is what its holder has (§9.3).
+  const bundled = async (who: string, key: string): Promise<Person> => {
+    const signed = await placed(who, [], 'own', atA);
+    const bundle = await RoleModel.findOne({ key }).lean().exec();
+    await rbacService.ensureAssignment(signed.id, String(bundle?._id), 'organization');
+    return { ...signed, token: await world.login(signed.email) };
+  };
+  officer = await bundled('officer', 'administration-procurement-officer');
+  manager = await bundled('head-buyer', 'administration-procurement-manager');
+  for (const name of [AdministrationEvents.RfqIssued, AdministrationEvents.RfqAwarded]) {
+    subscribe(name, 'p3.6-integration', (envelope) => {
+      heard.push(envelope);
+    });
+  }
 }, 240_000);
 
 afterEach(() => {
@@ -359,8 +500,11 @@ afterEach(() => {
   const points: AdministrationHookPoint[] = [
     'rfq.closeBidding.beforeWrite',
     'rfq.cancel.beforeWrite',
+    'rfq.award.beforeWrite',
+    'rfq.signedCopy.beforeWrite',
     'quotation.record.beforeWrite',
     'quotation.replaceFile.beforeWrite',
+    'quotation.withdraw.beforeWrite',
   ];
   for (const point of points) setAdministrationHookForTests(point, null);
 });
@@ -1344,19 +1488,6 @@ describe('the RFQ’s cancel settles what is in hand (Q4; P3 plan §4.2)', () =>
 });
 
 describe('two acts at once (P3 plan §12.2)', () => {
-  /** Lands `rival` after the paused act's checks, before it opens its transaction. */
-  const landAt = (point: AdministrationHookPoint, rival: () => Promise<unknown>): void => {
-    setAdministrationHookForTests(point, async () => {
-      await rival();
-    });
-  };
-  /** Lands `rival` as the act makes sure of its collection: after its checks, before it writes. */
-  const landFirst = (rival: () => Promise<unknown>): void => {
-    vi.spyOn(administrationRfqRepository, 'ensureCollection').mockImplementationOnce(async () => {
-      await rival();
-    });
-  };
-
   describe('the close of bidding against a recording', () => {
     it('the close first: the recording is refused, and no offer comes in after it', async () => {
       const rfq = await issued();
@@ -1632,17 +1763,1197 @@ describe('two acts at once (P3 plan §12.2)', () => {
   });
 });
 
+describe('the comparison of an RFQ’s offers (P3 plan §7.6)', () => {
+  it('sets them side by side, line by line, with what each flag raises, and writes nothing', async () => {
+    const [cheap, blocked, retired] = [await supplier(), await supplier(), await supplier()];
+    const rfq = await issued([cheap, blocked, retired].map((one) => one.id));
+    const supplierIds = [cheap, blocked, retired].map((one) => ({ supplierId: one.id }));
+    const first = await quoted(rfq, 0, [100, 900], {
+      ...supplierIds[0],
+      supplierQuoteRef: 'ع-15',
+      adjustment: -50,
+      notes: 'خصم تقريب',
+      tax: 45.5,
+      total: 4595.5,
+      deliveryTerms: 'بالمقر',
+    });
+    const second = await quoted(rfq, 0, [90, null], supplierIds[1]);
+    const third = await quoted(rfq, 0, [100, 800], {
+      ...supplierIds[2],
+      lines: [
+        { rfqLineId: rfq.lines[0]?.lineId, offeredQty: 6, unitPrice: 100 },
+        { rfqLineId: rfq.lines[1]?.lineId, offeredQty: 4, unitPrice: 800, leadTimeDays: 3 },
+      ],
+      total: 3800,
+    });
+    const before = await compare(rfq);
+    expect(before).toMatchObject({ validQuotations: 3, awardFigures: null, status: 'issued' });
+
+    // Since: one file found infected, and one supplier retired.
+    await setFile(second.quotationFile.fileId, { scanStatus: 'blocked' });
+    answered(
+      await as(world.adminToken).patch(`/suppliers/${retired.id}`, {
+        version: retired.version,
+        isActive: false,
+      }),
+      200,
+    );
+    const read = await closed(rfq);
+    const stored = [await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)];
+    const comparison = await compare(rfq);
+    expect(comparison).toMatchObject({
+      rfqId: rfq.id,
+      status: 'evaluating',
+      version: read.version,
+      validQuotations: 1,
+      quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+      awardFigures: null,
+    });
+    const [reams, cartridges] = comparison.lines;
+    expect(reams).toMatchObject({
+      lineId: rfq.lines[0]?.lineId,
+      itemCode: paper.code,
+      itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
+      unitName: { ar: 'رزمة', en: 'Ream' },
+      qty: 10,
+    });
+    const flags = {
+      expired: false,
+      fileBlocked: false,
+      fileUnavailable: false,
+      supplierInactive: false,
+      partial: false,
+      lowest: false,
+      awarded: false,
+    };
+    const said = (line: AdministrationRfqComparisonLineDto | undefined) =>
+      line?.offers.map(({ quotationLineId: _line, supplier: from, ...offered }) => ({
+        ...offered,
+        supplier: from.code,
+      }));
+    const figures = { offeredQty: 10, unitPrice: 100, lineTotal: 1000, leadTimeDays: null };
+    expect(said(reams)).toEqual([
+      { quotationId: first.id, supplier: cheap.code, ...figures, ...flags },
+      {
+        quotationId: second.id,
+        supplier: blocked.code,
+        ...figures,
+        unitPrice: 90,
+        lineTotal: 900,
+        ...flags,
+        fileBlocked: true,
+        // The price to beat, though it may not be chosen.
+        lowest: true,
+      },
+      {
+        quotationId: third.id,
+        supplier: retired.code,
+        ...figures,
+        offeredQty: 6,
+        lineTotal: 600,
+        ...flags,
+        supplierInactive: true,
+        partial: true,
+      },
+    ]);
+    expect(said(cartridges)?.map((one) => [one.supplier, one.unitPrice, one.lowest])).toEqual([
+      [cheap.code, 900, false],
+      [retired.code, 800, true],
+    ]);
+    expect(comparison.quotations.map((one) => [one.quotationId, one.valid])).toEqual([
+      [first.id, true],
+      [second.id, false],
+      [third.id, false],
+    ]);
+    expect(comparison.quotations[0]).toMatchObject({
+      supplier: { supplierId: cheap.id, code: cheap.code },
+      supplierQuoteRef: 'ع-15',
+      status: 'received',
+      validUntil: '2099-06-30',
+      deliveryTerms: 'بالمقر',
+      paymentTerms: null,
+      currency: 'EGP',
+      linesTotal: 4600,
+      adjustment: -50,
+      tax: 45.5,
+      total: 4595.5,
+    });
+    expect([await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)]).toEqual(
+      stored,
+    );
+  });
+
+  it('answers in every status: the bands and the count until the RFQ ends, then the award’s figures or neither', async () => {
+    const rfq = await issued();
+    const quotation = await quoted(rfq, 0, [100, 900]);
+    const gone = await quoted(rfq, 1, [1, 1]);
+    answered(await withdraw(officer, gone), 200);
+    const seen: unknown[] = [];
+    const look = async (): Promise<void> => {
+      const { status, quotations, validQuotations, quotationBands, awardFigures } =
+        await compare(rfq);
+      // A withdrawn offer is in the quotations' list alone, and its price is no price to beat.
+      expect(quotations.map((one) => one.quotationId)).toEqual([quotation.id]);
+      seen.push([
+        status,
+        quotations[0]?.valid,
+        validQuotations,
+        quotationBands?.length ?? null,
+        awardFigures,
+      ]);
+    };
+    await plantRfq(rfq.id, { status: 'draft' });
+    await look();
+    await plantRfq(rfq.id, { status: 'issued' });
+    await look();
+    await closed(rfq);
+    await look();
+    await awarded(rfq, [choice(rfq, 0, quotation)], { shortfallReason: 'لم يصل غيره' });
+    await look();
+    await plantRfq(rfq.id, {
+      status: 'cancelled',
+      awardedAt: null,
+      awardedTotalMinor: null,
+      currency: null,
+      requiredQuotations: null,
+      cancelledAt: new Date(),
+    });
+    await look();
+    const figures = {
+      awardedTotal: 1000,
+      currency: 'EGP',
+      requiredQuotations: 3,
+      validQuotations: 1,
+      shortfallReason: 'لم يصل غيره',
+    };
+    expect(seen).toEqual([
+      ['draft', true, 1, 1, null],
+      ['issued', true, 1, 1, null],
+      ['evaluating', true, 1, 1, null],
+      ['awarded', true, null, null, figures],
+      ['cancelled', null, null, null, null],
+    ]);
+  });
+});
+
+describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
+  beforeAll(async () => {
+    // A minimum the two quotations most of these cases need can meet.
+    await setBands([null, 2]);
+  });
+  afterAll(async () => {
+    await setBands([null, 3]);
+  });
+
+  it('gives each line to its offer, settles every quotation, and stores what it was judged on', async () => {
+    const {
+      rfq,
+      quotations: [cheap, better, unchosen],
+    } = await evaluated([100, 900], [110, 850], [120, 950]);
+    heard.length = 0;
+    const selections = [choice(rfq, 0, better, 'مدة توريد أقصر'), choice(rfq, 1, better)];
+    const after = answered<AdministrationRfqDetailDto>(await award(manager, rfq, selections), 200);
+    const chosen = (at: 0 | 1, justification: string | null) => ({
+      lineId: rfq.lines[at]?.lineId,
+      quotationId: better?.id,
+      quotationLineId: better?.lines[at]?.lineId,
+      supplierId: suppliers[1]?.id,
+      justification,
+    });
+    expect(after).toMatchObject({
+      status: 'awarded',
+      version: rfq.version + 1,
+      awards: [chosen(0, 'مدة توريد أقصر'), chosen(1, null)],
+      awardFigures: {
+        awardedTotal: 4500,
+        currency: 'EGP',
+        requiredQuotations: 2,
+        validQuotations: 3,
+        shortfallReason: null,
+      },
+      awardedByUserId: manager.id,
+      awardSignedCopy: null,
+      cancelledAt: null,
+      papers: ['request', 'awardSheet'],
+    });
+    expect(actsOf(after)).toEqual(['signedCopy:on']);
+
+    const all = await list(rfq);
+    expect(all.map((one) => [one.id, one.status, one.settledAt, one.version])).toEqual([
+      [cheap.id, 'notSelected', after.awardedAt, 1],
+      [better?.id, 'selected', after.awardedAt, 1],
+      [unchosen?.id, 'notSelected', after.awardedAt, 1],
+    ]);
+    expect(all.map(actsOf)).toEqual([[], [], []]);
+    expect((await storedOf(rfq)).map((one) => String(one.updatedBy))).toEqual([
+      manager.id,
+      manager.id,
+      manager.id,
+    ]);
+    expect((await storedRfq(rfq.id))?.validQuotationIds.map(String)).toEqual(
+      all.map((one) => one.id),
+    );
+
+    expect((await trail('rfq', rfq.id)).at(-1)).toMatchObject({
+      action: 'statusChange',
+      changes: [
+        { field: 'status', old: 'evaluating', new: 'awarded' },
+        { field: 'quotationIds', new: [better?.id] },
+        {
+          field: 'justifications',
+          new: [{ rfqLineId: rfq.lines[0]?.lineId, justification: 'مدة توريد أقصر' }],
+        },
+      ],
+    });
+    for (const [one, status] of [
+      [cheap, 'notSelected'],
+      [better, 'selected'],
+      [unchosen, 'notSelected'],
+    ] as const) {
+      expect((await trail('quotation', one?.id ?? '')).at(-1)).toMatchObject({
+        action: 'statusChange',
+        changes: [{ field: 'status', old: 'received', new: status }],
+      });
+    }
+    expect(heard.map(({ name, payload }) => [name, payload])).toEqual([
+      [
+        'administration.rfq.awarded',
+        {
+          rfqId: rfq.id,
+          number: rfq.number,
+          branchId: world.branchAId,
+          lineCount: 2,
+          quotationIds: [better?.id],
+          supplierIds: [suppliers[1]?.id],
+          status: 'awarded',
+        },
+      ],
+    ]);
+  });
+
+  it('may give two lines to two suppliers, or leave one to nobody, whose request waits in the queue still', async () => {
+    const both = await evaluated([100, 900], [110, 850]);
+    const [first, second] = both.quotations;
+    const split = await awarded(both.rfq, [
+      choice(both.rfq, 0, first),
+      choice(both.rfq, 1, second),
+    ]);
+    expect(split.awards.map((one) => one.supplierId)).toEqual([suppliers[0]?.id, suppliers[1]?.id]);
+    expect(split.awardFigures?.awardedTotal).toBe(4400);
+    expect((await list(both.rfq)).map((one) => one.status)).toEqual(['selected', 'selected']);
+
+    const one = await evaluated([100, 900], [110, 850]);
+    const partly = await awarded(one.rfq, [choice(one.rfq, 0, one.quotations[0])]);
+    expect(partly.awards).toHaveLength(1);
+    const [source] = one.rfq.lines[1]?.sources ?? [];
+    expect(await awardedHints(source?.purchaseRequestId)).toEqual([[true], [false]]);
+    // An awarded RFQ holds its requests no longer (P3Q-4): one cancelled leaves the queue.
+    const pr = await AdministrationPurchaseRequestModel.findById(source?.purchaseRequestId).lean();
+    answered(
+      await as(world.adminToken).post(
+        `/purchase-requests/${source?.purchaseRequestId ?? ''}/cancel`,
+        {
+          version: pr?.__v,
+          reason: 'ألغي الاحتياج',
+        },
+      ),
+      200,
+    );
+    expect(await awardedHints(source?.purchaseRequestId)).toBeUndefined();
+  });
+
+  it('is refused for every rule it breaks, all at once, and changes nothing', async () => {
+    const [retired, spare] = [await supplier(), await supplier()];
+    const rfq = await issued([retired.id, spare.id, ...suppliers.map((one) => one.id)]);
+    const by = (one: AdministrationSupplierDetailDto) => ({ supplierId: one.id });
+    const cheapest = await quoted(rfq, 0, [50, 500], by(retired));
+    const infected = await quoted(rfq, 0, [60, 600], by(spare));
+    const archived = await quoted(rfq, 0, [70, 700]);
+    const expired = await quoted(rfq, 1, [10, 100], { validUntil: '2020-01-31' });
+    const valid = await quoted(rfq, 2, [80, null]);
+    await closed(rfq);
+    await setFile(infected.quotationFile.fileId, { scanStatus: 'blocked' });
+    await setFile(archived.quotationFile.fileId, { status: 'archived' });
+    answered(
+      await as(world.adminToken).patch(`/suppliers/${retired.id}`, {
+        version: retired.version,
+        isActive: false,
+      }),
+      200,
+    );
+    const elsewhere = await evaluated([1, 1]);
+    const now = await readRfq(rfq.id);
+    const stored = [await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)];
+    const attempt = (...selections: Record<string, unknown>[]) => award(manager, now, selections);
+
+    notAwarded(await attempt(), ['selections:empty']);
+    // Each choice names an offer, so the total is known, and the one valid quotation is short of two.
+    for (const [quotation, ...problems] of [
+      [cheapest, 'quotationId:supplierInactive'],
+      [infected, 'quotationId:fileBlocked', 'justification:required'],
+      [archived, 'quotationId:fileUnavailable', 'justification:required'],
+      [expired, 'quotationId:expired'],
+      [valid, 'justification:required'],
+    ] as const) {
+      notAwarded(await attempt(choice(rfq, 0, quotation)), [
+        ...problems.map((problem) => `selections.0.${problem}`),
+        'shortfallReason:required',
+      ]);
+    }
+    notAwarded(
+      await attempt(
+        { ...choice(rfq, 0, valid), lineId: String(new Types.ObjectId()) },
+        choice(rfq, 1, valid),
+        choice(rfq, 0, elsewhere.quotations[0]),
+        choice(rfq, 0, valid),
+      ),
+      [
+        'selections.0.lineId:unknownLine',
+        'selections.1.quotationId:noOffer',
+        'selections.2.quotationId:notReceived',
+        'selections.3.lineId:duplicateLine',
+      ],
+    );
+
+    // A request cancelled since, which only a race brings about under an RFQ (P3 plan §7.8).
+    const [source] = rfq.lines[0]?.sources ?? [];
+    const plantRequest = (status: string) =>
+      AdministrationPurchaseRequestModel.collection.updateOne(
+        { _id: new Types.ObjectId(source?.purchaseRequestId) },
+        { $set: { status } },
+      );
+    await plantRequest('cancelled');
+    notAwarded(await attempt(choice(rfq, 0, valid, 'الوحيد الصالح')), [
+      'selections.0.lineId:notSourceable',
+      'shortfallReason:required',
+    ]);
+    await plantRequest('approved');
+
+    expect([await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)]).toEqual(
+      stored,
+    );
+    // The same choice, each reason given.
+    const after = await awarded(rfq, [choice(rfq, 0, valid, 'الوحيد الصالح')], {
+      shortfallReason: 'انتهت صلاحية غيره',
+    });
+    expect(after.awardFigures).toEqual({
+      awardedTotal: 800,
+      currency: 'EGP',
+      requiredQuotations: 2,
+      validQuotations: 1,
+      shortfallReason: 'انتهت صلاحية غيره',
+    });
+    expect((await trail('rfq', rfq.id)).at(-1)?.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'shortfallReason', new: 'انتهت صلاحية غيره' }),
+      ]),
+    );
+  });
+
+  it('takes a body’s known fields alone: 400', async () => {
+    const { rfq, quotations } = await evaluated([100, 900]);
+    const [quotation] = quotations;
+    for (const body of [
+      {},
+      { selections: [choice(rfq, 0, { id: 'x' })] },
+      { selections: [{ ...choice(rfq, 0, quotation), unitPrice: 1 }] },
+      { selections: [choice(rfq, 0, quotation, ' ')] },
+      { selections: [choice(rfq, 0, quotation)], awardedTotal: 1 },
+    ]) {
+      refused(await act(manager, 'award', rfq, body), 400, 'VALIDATION_FAILED');
+    }
+    expect((await storedRfq(rfq.id))?.status).toBe('evaluating');
+  });
+
+  it('asks the minimum of the band its total falls in: below its limit, at it, and above it', async () => {
+    await setBands([1000, 1], [2000, 2], [null, 3]);
+    try {
+      const attempt = async (ream: number, others: Prices[] = []) => {
+        const { rfq, quotations } = await evaluated([ream, null], ...others);
+        return award(manager, rfq, [choice(rfq, 0, quotations[0])]);
+      };
+      const required = async (...args: Parameters<typeof attempt>) =>
+        answered<AdministrationRfqDetailDto>(await attempt(...args), 200).awardFigures
+          ?.requiredQuotations;
+      expect(await required(99.99)).toBe(1);
+      expect(await required(100)).toBe(1);
+      notAwarded(await attempt(100.01), ['shortfallReason:required']);
+      expect(await required(100.01, [[101, null]])).toBe(2);
+      expect(await required(200, [[201, null]])).toBe(2);
+      notAwarded(await attempt(200.01, [[201, null]]), ['shortfallReason:required']);
+    } finally {
+      await setBands([null, 2]);
+    }
+  });
+
+  it('counts the valid quotations of the whole RFQ, not a line’s offers (P3Q-7)', async () => {
+    const { rfq, quotations } = await evaluated([100, null], [null, 900]);
+    const after = await awarded(rfq, [choice(rfq, 0, quotations[0])]);
+    expect(after.awardFigures).toMatchObject({ requiredQuotations: 2, validQuotations: 2 });
+  });
+
+  it('either of two equal lowest offers is taken with no justification', async () => {
+    const { rfq, quotations } = await evaluated([100, null], [100, null]);
+    expect((await compare(rfq)).lines[0]?.offers.map((one) => one.lowest)).toEqual([true, true]);
+    await awarded(rfq, [choice(rfq, 0, quotations[1])]);
+  });
+
+  it('an offer read as valid on its last day is refused after Cairo’s midnight', async () => {
+    const { rfq, quotations } = await evaluated([100, null], [110, null], [120, null]);
+    const [last, next] = quotations;
+    await plantQuotation(last.id, { validUntil: today() });
+    const before = await compare(rfq);
+    expect([before.validQuotations, before.lines[0]?.offers[0]]).toMatchObject([
+      3,
+      { expired: false, lowest: true },
+    ]);
+    // The day turns between the read and the award: what was today's date is yesterday's.
+    await plantQuotation(last.id, { validUntil: yesterday() });
+    const moved = { id: rfq.id, version: before.version };
+    notAwarded(await award(manager, moved, [choice(rfq, 0, last)]), [
+      'selections.0.quotationId:expired',
+    ]);
+    // Out of the ranking, it leaves the next one the lowest, which needs no reason.
+    const after = await awarded(rfq, [choice(rfq, 0, next)]);
+    expect(after.awardFigures?.validQuotations).toBe(2);
+  });
+
+  it('adds up the largest amounts a quotation takes, to the pound', async () => {
+    const { rfq, quotations } = await evaluated(
+      [MONEY_MAX_AMOUNT / 10, null],
+      [null, MONEY_MAX_AMOUNT / 4],
+    );
+    expect((await compare(rfq)).quotations.map((one) => one.linesTotal)).toEqual([
+      MONEY_MAX_AMOUNT,
+      MONEY_MAX_AMOUNT,
+    ]);
+    const after = await awarded(rfq, [
+      choice(rfq, 0, quotations[0]),
+      choice(rfq, 1, quotations[1]),
+    ]);
+    expect(after.awardFigures?.awardedTotal).toBe(2 * MONEY_MAX_AMOUNT);
+    expect((await storedRfq(rfq.id))?.awardedTotalMinor).toBe(200 * MONEY_MAX_AMOUNT);
+  });
+
+  it('is judged on its status, then its version, then its rules', async () => {
+    const { rfq, quotations } = await evaluated([100, null]);
+    for (const status of ['draft', 'issued', 'awarded', 'cancelled']) {
+      await plantRfq(rfq.id, { status });
+      refused(
+        await award(manager, { ...rfq, version: 0 }, []),
+        422,
+        'ADMINISTRATION_INVALID_TRANSITION',
+        [`status:${status}`],
+      );
+    }
+    await plantRfq(rfq.id, { status: 'evaluating' });
+    refused(await award(manager, { ...rfq, version: 0 }, []), 409, 'STALE_DOCUMENT');
+    // A withdrawal raises the RFQ's version, so what was compared before it awards nothing.
+    const { version } = await compare(rfq);
+    answered(await withdraw(officer, quotations[0]), 200);
+    refused(await award(manager, { id: rfq.id, version }, []), 409, 'STALE_DOCUMENT');
+    notAwarded(await award(manager, await readRfq(rfq.id), [choice(rfq, 0, quotations[0])]), [
+      'selections.0.quotationId:notReceived',
+    ]);
+    const missing = { id: String(new Types.ObjectId()), version: 0 };
+    refused(await award(manager, missing, []), 404, 'NOT_FOUND');
+  });
+
+  it('archiving the cheapest offer’s file while the offers are compared still leaves another its justification to give (§1.4 item 15)', async () => {
+    const { rfq, quotations } = await evaluated([100, null], [110, null], [120, null]);
+    const [cheapest, next] = quotations;
+    const holder = await world.person('archiver', [EDIT, 'file.view', 'file.edit'], 'organization');
+    const archive = await request(world.app)
+      .post(`/api/v1/platform/files/${cheapest.quotationFile.fileId}/archive`)
+      .set('Authorization', `Bearer ${holder.token}`);
+    expect(archive.status, JSON.stringify(archive.body)).toBe(200);
+    const now = await readRfq(rfq.id);
+    notAwarded(await award(manager, now, [choice(rfq, 0, cheapest)]), [
+      'selections.0.quotationId:fileUnavailable',
+    ]);
+    notAwarded(await award(manager, now, [choice(rfq, 0, next)]), [
+      'selections.0.justification:required',
+    ]);
+  });
+
+  it('does all of it or none: a settlement that fails, or counts another number than it read, leaves the RFQ as it was', async () => {
+    const { rfq, quotations } = await evaluated([100, 900], [110, 850]);
+    const before = [await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)];
+    const settle = administrationQuotationRepository.settle.bind(administrationQuotationRepository);
+    vi.spyOn(administrationQuotationRepository, 'settle')
+      .mockImplementationOnce(settle)
+      .mockRejectedValueOnce(new Error('the settlement failed'));
+    expect((await award(manager, rfq, [choice(rfq, 0, quotations[0])])).status).toBe(500);
+    vi.restoreAllMocks();
+    expect([await storedRfq(rfq.id), await storedOf(rfq), await trail('rfq', rfq.id)]).toEqual(
+      before,
+    );
+
+    // Changed behind its RFQ's back, as no act of the module does: the chosen row is not `received`.
+    setAdministrationHookForTests('rfq.award.beforeWrite', () =>
+      plantQuotation(quotations[0].id, { status: 'withdrawn' }),
+    );
+    refused(await award(manager, rfq, [choice(rfq, 0, quotations[0])]), 409, 'STALE_DOCUMENT');
+    expect(await storedRfq(rfq.id)).toEqual(before[0]);
+    expect((await storedOf(rfq)).map((one) => one.status)).toEqual(['withdrawn', 'received']);
+  });
+
+  it('once awarded reads as it was judged, whatever the policy, a file, a supplier or the day says since', async () => {
+    const [mine, other] = [await supplier(), await supplier()];
+    const rfq = await issued([mine.id, other.id]);
+    const cheap = await quoted(rfq, 0, [100, 900], { supplierId: mine.id });
+    await quoted(rfq, 0, [110, 850], { supplierId: other.id });
+    await closed(rfq);
+    const after = await awarded(rfq, [choice(rfq, 0, cheap)]);
+    const before = await compare(rfq);
+    expect(before.lines[0]?.offers.map((one) => [one.lowest, one.awarded])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+
+    await setBands([null, 9]);
+    await setFile(cheap.quotationFile.fileId, { scanStatus: 'blocked' });
+    answered(
+      await as(world.adminToken).patch(`/suppliers/${other.id}`, {
+        version: other.version,
+        isActive: false,
+      }),
+      200,
+    );
+    // Awarded on the offers' last day, long ago.
+    const day = new Date('2020-01-31T00:00:00.000Z');
+    await plantRfq(rfq.id, { awardedAt: new Date('2020-01-31T21:30:00.000Z') });
+    await AdministrationQuotationModel.collection.updateMany(
+      { rfqId: new Types.ObjectId(rfq.id) },
+      { $set: { validUntil: day } },
+    );
+    try {
+      const now = await compare(rfq);
+      const asItWas = {
+        ...before,
+        lines: before.lines.map((line) => ({
+          ...line,
+          offers: line.offers.map((one) => ({
+            ...one,
+            // Today's, as information.
+            fileBlocked: one.quotationId === cheap.id,
+            supplierInactive: one.quotationId !== cheap.id,
+          })),
+        })),
+        quotations: before.quotations.map((one) => ({ ...one, validUntil: '2020-01-31' })),
+      };
+      expect(now).toEqual(asItWas);
+      const read = await readRfq(rfq.id);
+      expect([read.awards, read.awardFigures]).toEqual([after.awards, after.awardFigures]);
+    } finally {
+      await setBands([null, 2]);
+    }
+  });
+});
+
+describe('the award sheet (P3 plan §8.2)', () => {
+  const sheet = (rfq: { id: string }, who: { token: string } = officer) =>
+    as(who.token).post(`/rfqs/${rfq.id}/print`, { kind: 'awardSheet' });
+
+  it('prints from the close of bidding on: the offers alone, then the choices, and after a cancel', async () => {
+    const rfq = await issued();
+    const quotation = await quoted(rfq, 0, [100, 900]);
+    refused(await sheet(rfq), 422, 'ADMINISTRATION_TRANSITION_BLOCKED', ['kind:notAvailable']);
+    expect((await closed(rfq)).papers).toEqual(['request', 'awardSheet']);
+    const undecided = answered<AdministrationRfqAwardSheetPaperDto>(await sheet(rfq), 200);
+    expect(undecided).toEqual({
+      kind: 'awardSheet',
+      number: rfq.number,
+      businessDate: cairoYmd(new Date()),
+      status: 'evaluating',
+      branch: undecided.branch,
+      subject: 'ورق وأحبار',
+      responseDueAt: undecided.responseDueAt,
+      cancelledAt: null,
+      awardedAt: null,
+      signatories: [
+        { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
+        { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+        { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: null },
+      ],
+      comparison: await compare(rfq),
+      awards: [],
+    });
+
+    const after = await awarded(rfq, [choice(rfq, 0, quotation)], { shortfallReason: 'مورد وحيد' });
+    const stored = [await storedRfq(rfq.id), await trail('rfq', rfq.id)];
+    const decided = answered<AdministrationRfqAwardSheetPaperDto>(await sheet(rfq), 200);
+    expect(decided).toMatchObject({ status: 'awarded', awards: after.awards });
+    expect([decided.awardedAt, after.awardedAt]).toEqual([after.awardedAt, expect.any(String)]);
+    expect(decided.comparison).toEqual(await compare(rfq));
+    expect(decided.comparison.awardFigures?.shortfallReason).toBe('مورد وحيد');
+    // It writes nothing, and is not audited (OD-59 A).
+    expect([await storedRfq(rfq.id), await trail('rfq', rfq.id)]).toEqual(stored);
+
+    const { rfq: other } = await evaluated([100, 900]);
+    const ended = await acted('cancel', other, { reason: 'ألغي الاحتياج' });
+    expect(ended.papers).toEqual(['request', 'awardSheet']);
+    expect(answered(await sheet(other), 200)).toMatchObject({
+      status: 'cancelled',
+      cancelledAt: ended.cancelledAt,
+      awardedAt: null,
+      awards: [],
+      comparison: { quotationBands: null, awardFigures: null },
+    });
+  });
+});
+
+describe('the signed copy of the award sheet (P3 plan §4.2, §8.1)', () => {
+  const at = (rfq: { id: string }): string => `/rfqs/${rfq.id}/award-signed-copy`;
+  const file = (
+    who: { token: string },
+    rfq: { id: string; version: number },
+    paperFile: Parameters<ReturnType<typeof as>['upload']>[2] = pdf(),
+  ) => as(who.token).upload(at(rfq), { version: String(rfq.version) }, paperFile);
+  const remove = (who: { token: string }, rfq: { id: string; version: number }) =>
+    as(who.token).delete(`${at(rfq)}?version=${String(rfq.version)}`);
+  const decided = async (): Promise<AdministrationRfqDetailDto> => {
+    const { rfq, quotations } = await evaluated([100, 900]);
+    return awarded(rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'مورد وحيد' });
+  };
+  const signedFiles = async (rfq: { id: string }) => {
+    const category = await FileCategoryModel.findOne({ key: SIGNED_PAPERS }).lean().exec();
+    return (await filesUnder(rfq)).filter(
+      (row) => String(row.categoryId) === String(category?._id),
+    );
+  };
+
+  it('is filed, filed again as a new version, read back and withdrawn, each audited on the RFQ', async () => {
+    const rfq = await decided();
+    refused(await as(officer.token).get(at(rfq)), 404, 'NOT_FOUND');
+    const first = answered<AdministrationRfqDetailDto>(
+      await file(manager, rfq, { ...pdf('sheet'), filename: 'محضر موقع.pdf' }),
+      200,
+    );
+    expect(first).toMatchObject({
+      version: rfq.version + 1,
+      status: 'awarded',
+      awardSignedCopy: {
+        fileName: 'محضر موقع.pdf',
+        mime: 'application/pdf',
+        size: pdf('sheet').buffer.length,
+      },
+    });
+    const fileOf = (one: AdministrationRfqDetailDto) => one.awardSignedCopy?.fileId ?? null;
+    // A file still being scanned is on the record, and its bytes wait for the scan.
+    await setFile(fileOf(first) ?? '', { scanStatus: 'pending' });
+    refused(await as(officer.token).get(at(rfq)), 422, 'FILE_SCAN_PENDING');
+    expect((await readRfq(rfq.id)).awardSignedCopy?.scanStatus).toBe('pending');
+    await setFile(fileOf(first) ?? '', { scanStatus: 'clean' });
+    // Whoever may open the RFQ reads it, inline and uncached.
+    const read = await as(officer.token).get(at(rfq));
+    expect(read.status).toBe(200);
+    expect(read.headers).toMatchObject({
+      'content-type': 'application/pdf',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    });
+
+    const second = answered<AdministrationRfqDetailDto>(await file(manager, first), 200);
+    expect((await signedFiles(rfq)).map((row) => [String(row._id), row.fileVersion])).toEqual([
+      [fileOf(first), 1],
+      [fileOf(second), 2],
+    ]);
+    const third = answered<AdministrationRfqDetailDto>(await remove(manager, second), 200);
+    expect([third.awardSignedCopy, third.version]).toEqual([null, second.version + 1]);
+    expect(await FileModel.findById(fileOf(second)).lean()).toMatchObject({ isDeleted: true });
+    refused(await as(officer.token).get(at(rfq)), 404, 'NOT_FOUND');
+    refused(await remove(manager, third), 404, 'NOT_FOUND');
+
+    const rows = (await trail('rfq', rfq.id)).filter((row) => row.action === 'update');
+    expect(rows.slice(-3).map((row) => row.changes)).toMatchObject([
+      [{ field: 'signedCopy', old: null, new: fileOf(first) }],
+      [{ field: 'signedCopy', old: fileOf(first), new: fileOf(second) }],
+      [{ field: 'signedCopy', old: fileOf(second), new: null }],
+    ]);
+    // The slot takes another, a file of its own.
+    const again = answered<AdministrationRfqDetailDto>(await file(manager, third), 200);
+    expect((await signedFiles(rfq)).at(-1)).toMatchObject({ fileVersion: 1, isLatest: true });
+    expect(fileOf(again)).not.toBeNull();
+  });
+
+  it('one archived since reads as unavailable, and the slot takes a file of its own', async () => {
+    const rfq = await decided();
+    const filed = answered<AdministrationRfqDetailDto>(await file(manager, rfq), 200);
+    await setFile(filed.awardSignedCopy?.fileId ?? '', { status: 'archived' });
+    expect((await readRfq(rfq.id)).awardSignedCopy?.scanStatus).toBeNull();
+    refused(await as(officer.token).get(at(rfq)), 404, 'NOT_FOUND');
+    const after = answered<AdministrationRfqDetailDto>(await file(manager, filed), 200);
+    expect(after.awardSignedCopy?.fileId).not.toBe(filed.awardSignedCopy?.fileId);
+    expect((await signedFiles(rfq)).map((row) => row.fileVersion)).toEqual([1, 1]);
+  });
+
+  it('takes PDF and images within 10 MB, on an awarded RFQ at the version it was read at; else stores nothing', async () => {
+    const rfq = await decided();
+    const large = { ...pdf(), buffer: Buffer.alloc(11 * 1024 * 1024, 1) };
+    refused(await file(manager, rfq, large), 422, 'FILE_TOO_LARGE');
+    const sheet = {
+      buffer: Buffer.from('PK'),
+      filename: 'sheet.zip',
+      contentType: 'application/zip',
+    };
+    refused(await file(manager, rfq, sheet), 422, 'FILE_TYPE_NOT_ALLOWED');
+    refused(await as(manager.token).upload(at(rfq), {}, pdf()), 400, 'VALIDATION_FAILED');
+    refused(await as(manager.token).delete(at(rfq)), 400, 'VALIDATION_FAILED');
+    refused(
+      await as(manager.token).post(at(rfq), { version: rfq.version }),
+      400,
+      'VALIDATION_FAILED',
+      ['file:REQUIRED'],
+    );
+    for (const answer of [file, remove]) {
+      refused(await answer(manager, { ...rfq, version: 0 }), 409, 'STALE_DOCUMENT');
+      for (const status of ['draft', 'issued', 'evaluating', 'cancelled']) {
+        await plantRfq(rfq.id, { status });
+        refused(
+          await answer(manager, { ...rfq, version: 0 }),
+          422,
+          'ADMINISTRATION_INVALID_TRANSITION',
+          [`status:${status}`],
+        );
+      }
+      await plantRfq(rfq.id, { status: 'awarded' });
+    }
+    expect(await signedFiles(rfq)).toEqual([]);
+    expect(await storedRfq(rfq.id)).toMatchObject({ __v: rfq.version, awardSignedCopy: null });
+  });
+
+  it('of two filed at once the first to land stands, and the other’s file is withdrawn', async () => {
+    const rfq = await decided();
+    let first: AdministrationRfqDetailDto | undefined;
+    landAt('rfq.signedCopy.beforeWrite', async () => {
+      setAdministrationHookForTests('rfq.signedCopy.beforeWrite', null);
+      first = answered<AdministrationRfqDetailDto>(await file(manager, rfq), 200);
+    });
+    refused(await file(manager, rfq), 409, 'STALE_DOCUMENT');
+    expect((await readRfq(rfq.id)).awardSignedCopy?.fileId).toBe(first?.awardSignedCopy?.fileId);
+    const [lost, kept] = await signedFiles(rfq);
+    expect([lost?.isDeleted, kept?.isDeleted]).toEqual([true, false]);
+    expect(String(kept?._id)).toBe(first?.awardSignedCopy?.fileId);
+  });
+
+  it('of two that replace it at once the first to land stands, and the other is asked again, not told what Files said', async () => {
+    const filed = answered<AdministrationRfqDetailDto>(await file(manager, await decided()), 200);
+    let first: AdministrationRfqDetailDto | undefined;
+    landFirst(async () => {
+      first = answered<AdministrationRfqDetailDto>(await file(manager, filed), 200);
+    });
+    refused(await file(manager, filed), 409, 'STALE_DOCUMENT');
+    expect((await readRfq(filed.id)).awardSignedCopy?.fileId).toBe(first?.awardSignedCopy?.fileId);
+    expect((await signedFiles(filed)).map((row) => [row.fileVersion, row.isDeleted])).toEqual([
+      [1, false],
+      [2, false],
+    ]);
+  });
+});
+
+describe('the path from an approved request to a signed award (P3 plan §12.2)', () => {
+  it('is walked by the officer and the manager, each act on its record, in its trail and on the bus', async () => {
+    heard.length = 0;
+    const rfq = await issued();
+    const requestId = rfq.lines[0]?.sources[0]?.purchaseRequestId;
+    expect(await awardedHints(requestId)).toEqual([[false], [false]]);
+    const request = await as(officer.token).post(`/rfqs/${rfq.id}/print`, {
+      kind: 'request',
+      supplierId: suppliers[0]?.id,
+    });
+    expect(answered(request, 200)).toMatchObject({ kind: 'request', number: rfq.number });
+
+    const first = await quoted(rfq, 0, [100, 900]);
+    const second = await quoted(rfq, 1, [110, 850]);
+    const third = await quoted(rfq, 2, [120, 950]);
+    await closed(rfq);
+    const comparison = await compare(rfq);
+    expect(comparison.validQuotations).toBe(3);
+    expect(
+      comparison.lines.map(({ offers }) => offers.find((one) => one.lowest)?.quotationId),
+    ).toEqual([first.id, second.id]);
+    // Each line to its lowest offer, on the default policy, which three valid quotations meet.
+    const decided = await awarded(rfq, [choice(rfq, 0, first), choice(rfq, 1, second)]);
+    const signed = answered<AdministrationRfqDetailDto>(
+      await as(manager.token).upload(
+        `/rfqs/${rfq.id}/award-signed-copy`,
+        { version: String(decided.version) },
+        pdf(),
+      ),
+      200,
+    );
+    expect(signed).toMatchObject({
+      status: 'awarded',
+      awards: [{ supplierId: suppliers[0]?.id }, { supplierId: suppliers[1]?.id }],
+      awardFigures: { awardedTotal: 4400, requiredQuotations: 3, validQuotations: 3 },
+      awardSignedCopy: { mime: 'application/pdf' },
+    });
+    expect((await list(rfq)).map((one) => [one.id, one.status])).toEqual([
+      [first.id, 'selected'],
+      [second.id, 'selected'],
+      [third.id, 'notSelected'],
+    ]);
+    // The request stays in the queue: P4's orders buy it, and an award does not.
+    expect(await awardedHints(requestId)).toEqual([[true], [true]]);
+
+    expect(
+      (await trail('rfq', rfq.id)).map((row) => [row.action, String(row.actor.userId)]),
+    ).toEqual([
+      ['create', officer.id],
+      ['update', officer.id],
+      ['statusChange', officer.id],
+      ['statusChange', officer.id],
+      ['statusChange', manager.id],
+      ['update', manager.id],
+    ]);
+    expect(
+      (await trail('quotation', third.id)).map((row) => [row.action, String(row.actor.userId)]),
+    ).toEqual([
+      ['create', officer.id],
+      ['statusChange', manager.id],
+    ]);
+    expect(heard.map((envelope) => envelope.name)).toEqual([
+      'administration.rfq.issued',
+      'administration.rfq.awarded',
+    ]);
+  });
+});
+
+describe('who compares, who awards and who files the signed sheet (P3 plan §4.2, §9.3)', () => {
+  let open: Compared;
+  let done: AdministrationRfqDetailDto;
+  const atA = (): Placement => ({ branchId: world.branchAId, departmentId: deptA });
+  const signedCopy = (): string => `/rfqs/${done.id}/award-signed-copy`;
+  /** The three writes under `.award`, each complete, so that nothing but the caller's reach refuses. */
+  const writes = (who: { token: string }) => [
+    award(who, open.rfq, [choice(open.rfq, 0, open.quotations[0])], { shortfallReason: 'سبب' }),
+    as(who.token).upload(signedCopy(), { version: String(done.version) }, pdf()),
+    as(who.token).delete(`${signedCopy()}?version=${String(done.version)}`),
+  ];
+  const reads = (who: { token: string }) => [
+    as(who.token).get(`/rfqs/${open.rfq.id}/comparison`),
+    as(who.token).post(`/rfqs/${open.rfq.id}/print`, { kind: 'awardSheet' }),
+    as(who.token).get(signedCopy()),
+  ];
+
+  beforeAll(async () => {
+    open = await evaluated([100, 900]);
+    const other = await evaluated([100, 900]);
+    done = await awarded(other.rfq, [choice(other.rfq, 0, other.quotations[0])], {
+      shortfallReason: 'سبب',
+    });
+    done = answered(
+      await as(manager.token).upload(signedCopy(), { version: String(done.version) }, pdf()),
+      200,
+    );
+  });
+
+  afterEach(async () => {
+    expect(await storedRfq(open.rfq.id)).toMatchObject({
+      status: 'evaluating',
+      __v: open.rfq.version,
+    });
+    expect(await storedRfq(done.id)).toMatchObject({ __v: done.version });
+    expect(await filesUnder(done), 'no refused upload stored a file').toHaveLength(2);
+  });
+
+  it('the officer, who holds `.edit`, compares and never awards: 403, and is offered neither act', async () => {
+    for (const answer of writes(officer)) refused(await answer, 403, 'FORBIDDEN');
+    for (const answer of reads(officer)) expect((await answer).status).toBe(200);
+    expect(actsOf(await readRfq(open.rfq.id))).toEqual(['cancel:on']);
+    expect(actsOf(await readRfq(done.id))).toEqual([]);
+    const seen = answered<AdministrationRfqDetailDto>(
+      await as(manager.token).get(`/rfqs/${open.rfq.id}`),
+      200,
+    );
+    expect(actsOf(seen)).toEqual(['award:on', 'cancel:on']);
+  });
+
+  it('the master-data administrator, who sets the policy, neither reads an RFQ nor awards one (OD-21)', async () => {
+    const signed = await world.person('master', [], 'own', atA());
+    const bundle = await RoleModel.findOne({ key: 'administration-master-data' }).lean().exec();
+    await rbacService.ensureAssignment(signed.id, String(bundle?._id), 'organization');
+    const master = { token: await world.login(signed.email) };
+    expect((await as(master.token).get('/procurement-policy')).status).toBe(200);
+    for (const answer of [...writes(master), ...reads(master)]) {
+      refused(await answer, 403, 'FORBIDDEN');
+    }
+    // And the manager, who awards, does not set the minimums the award is judged by.
+    refused(await as(manager.token).get('/procurement-policy'), 403, 'FORBIDDEN');
+  });
+
+  it('no key of the module is 403 on every route, and nobody signed in is 401', async () => {
+    const outsider = { token: world.outsiderToken };
+    for (const answer of [...writes(outsider), ...reads(outsider)]) {
+      refused(await answer, 403, 'FORBIDDEN');
+    }
+    const nobody = await request(world.app).post(`/api/v1/administration/rfqs/${done.id}/award`);
+    expect(nobody.status).toBe(401);
+  });
+
+  it('another branch’s holder finds no such RFQ: 404 on every route, as under another branch’s top bar', async () => {
+    const elsewhere = await world.person('award-b', [VIEW, AWARD], 'branch', {
+      branchId: world.branchBId,
+      departmentId: deptB,
+    });
+    for (const answer of [...writes(elsewhere), ...reads(elsewhere)]) {
+      refused(await answer, 404, 'NOT_FOUND');
+    }
+    const narrowed = as(manager.token, world.branchBId);
+    refused(
+      await narrowed.post(`/rfqs/${open.rfq.id}/award`, {
+        version: open.rfq.version,
+        selections: [choice(open.rfq, 0, open.quotations[0])],
+      }),
+      404,
+      'NOT_FOUND',
+    );
+  });
+
+  it('a department’s grant, held or handed to a delegate, reads its branch’s and awards none: 403, out of reach', async () => {
+    const clerk = await world.person('award-clerk', [VIEW, AWARD], 'department', atA());
+    const deputy = await world.person('award-deputy', [], 'own', atA());
+    const handed = await request(world.app)
+      .put(`/api/v1/platform/delegations/users/${deputy.id}/grants`)
+      .set('Authorization', `Bearer ${world.adminToken}`)
+      .send({ ...atA(), permissionKeys: [VIEW, AWARD] });
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    for (const who of [clerk, { token: await world.login(deputy.email) }]) {
+      for (const answer of writes(who)) refused(await answer, 403, 'FORBIDDEN');
+      for (const answer of reads(who)) expect((await answer).status).toBe(200);
+      const seen = answered<AdministrationRfqDetailDto>(
+        await as(who.token).get(`/rfqs/${done.id}`),
+        200,
+      );
+      expect(actsOf(seen)).toEqual(['signedCopy:outOfReach']);
+    }
+  });
+
+  it('a holder of `file.edit` without `.award` changes no file of an awarded RFQ through the platform (P3 plan §12.2)', async () => {
+    const holder = await world.person(
+      'award-files',
+      [VIEW, EDIT, 'file.view', 'file.edit', 'file.delete'],
+      'organization',
+    );
+    for (const row of await filesUnder(done)) {
+      const platform = `/api/v1/platform/files/${String(row._id)}`;
+      const asked = [
+        request(world.app)
+          .post(`${platform}/replace`)
+          .attach('file', pdf().buffer, { ...pdf() }),
+        request(world.app).post(`${platform}/archive`),
+        request(world.app).delete(platform),
+      ];
+      for (const one of asked) {
+        refused(await one.set('Authorization', `Bearer ${holder.token}`), 403, 'FORBIDDEN');
+      }
+    }
+  });
+});
+
+describe('an awarder who may not read (P3 plan §4.2, step 10)', () => {
+  let awarder: Person;
+  beforeAll(async () => {
+    awarder = await world.person('awarder', [AWARD], 'branch', {
+      branchId: world.branchAId,
+      departmentId: deptA,
+    });
+  });
+  const at = (rfq: { id: string }): string => `/rfqs/${rfq.id}/award-signed-copy`;
+  const version = async (rfq: { id: string }) => String((await readRfq(rfq.id)).version);
+  const file = async (rfq: { id: string }) =>
+    as(awarder.token).upload(at(rfq), { version: await version(rfq) }, pdf());
+
+  it('`.award` without `.view` awards and files the sheet, and is answered 204 with no body', async () => {
+    const { rfq, quotations } = await evaluated([100, 900]);
+    for (const write of [
+      () => award(awarder, rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'سبب' }),
+      () => file(rfq),
+      () => file(rfq),
+      async () => as(awarder.token).delete(`${at(rfq)}?version=${await version(rfq)}`),
+    ]) {
+      const res = await write();
+      expect([res.status, res.text]).toEqual([204, '']);
+    }
+    refused(await as(awarder.token).get(at(rfq)), 403, 'FORBIDDEN');
+    refused(await as(awarder.token).get(`/rfqs/${rfq.id}/comparison`), 403, 'FORBIDDEN');
+  });
+
+  it('files it again after a link that missed, whose version is the latest and not the one on record', async () => {
+    const { rfq, quotations } = await evaluated([100, 900]);
+    await awarded(rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'سبب' });
+    expect((await file(rfq)).status).toBe(204);
+    landAt('rfq.signedCopy.beforeWrite', () =>
+      AdministrationRfqModel.collection.updateOne(
+        { _id: new Types.ObjectId(rfq.id) },
+        { $inc: { __v: 1 } },
+      ),
+    );
+    refused(await file(rfq), 409, 'STALE_DOCUMENT');
+    setAdministrationHookForTests('rfq.signedCopy.beforeWrite', null);
+
+    const again = await file(rfq);
+    expect([again.status, again.text], again.text).toEqual([204, '']);
+    const versions = (await filesUnder(rfq)).slice(-3);
+    expect(versions.map((row) => [row.fileVersion, row.isLatest])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
+    ]);
+    expect((await readRfq(rfq.id)).awardSignedCopy?.fileId).toBe(String(versions[2]?._id));
+    // Nor does the trail say that they were refused the file they had just filed.
+    const denied = {
+      'actor.userId': new Types.ObjectId(awarder.id),
+      'changes.new': 'administration/rfq:read',
+    };
+    expect(await AuditLogModel.countDocuments(denied)).toBe(0);
+  });
+});
+
+describe('the platform’s own file paths, once awarded (§1.4 item 15)', () => {
+  it('accepted, and pinned as such: `.award` beside the platform’s own file key changes a quotation’s file there, and Files audits it', async () => {
+    const holder = await world.person(
+      'award-platform',
+      [VIEW, AWARD, 'file.view', 'file.edit'],
+      'organization',
+    );
+    const { rfq, quotations } = await evaluated([100, 900]);
+    const { fileId } = quotations[0].quotationFile;
+    const replaced = () =>
+      request(world.app)
+        .post(`/api/v1/platform/files/${fileId}/replace`)
+        .set('Authorization', `Bearer ${holder.token}`)
+        .attach('file', pdf().buffer, { ...pdf() });
+    refused(await replaced(), 403, 'FORBIDDEN');
+    await awarded(rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'سبب' });
+    const { id } = answered<{ id: string }>(await replaced(), 201);
+    const rows = await AuditLogModel.find({ 'entityRef.entityId': id }).lean().exec();
+    expect(rows.map((row) => [row.action, String(row.actor.userId)])).toEqual([
+      ['update', holder.id],
+    ]);
+    expect((await readBack(quotations[0]))?.quotationFile.fileId, 'the record keeps its own').toBe(
+      fileId,
+    );
+  });
+});
+
+describe('an award against another act at once (P3 plan §12.2)', () => {
+  beforeAll(async () => {
+    await setBands([null, 1]);
+  });
+  afterAll(async () => {
+    await setBands([null, 3]);
+  });
+
+  const statuses = async (rfq: { id: string }) => (await list(rfq)).map((one) => one.status);
+  /** No award is ever half done: one RFQ, its choices settled with it. */
+  const twoOffers = () => evaluated([100, 900], [110, 850]);
+
+  it('another award first: the later finds it awarded, and the first’s choice stands', async () => {
+    const { rfq, quotations } = await twoOffers();
+    const [first, second] = quotations;
+    landAt('rfq.award.beforeWrite', async () => {
+      setAdministrationHookForTests('rfq.award.beforeWrite', null);
+      await awarded(rfq, [choice(rfq, 0, first)]);
+    });
+    refused(
+      await award(manager, rfq, [choice(rfq, 1, second)]),
+      422,
+      'ADMINISTRATION_INVALID_TRANSITION',
+      ['status:awarded'],
+    );
+    expect(await statuses(rfq)).toEqual(['selected', 'notSelected']);
+    expect((await readRfq(rfq.id)).awards.map((one) => one.quotationId)).toEqual([first.id]);
+  });
+
+  it('two sent together: exactly one is recorded, and settles every quotation', async () => {
+    const { rfq, quotations } = await twoOffers();
+    const [first, second] = quotations;
+    const answers = await Promise.all([
+      award(manager, rfq, [choice(rfq, 0, first)]),
+      award(manager, rfq, [choice(rfq, 1, second)]),
+    ]);
+    const won = answers.findIndex((res) => res.status === 200);
+    expect(answers.map((res) => res.status).filter((status) => status === 200)).toHaveLength(1);
+    expect([409, 422]).toContain(answers[1 - won]?.status);
+    expect(await statuses(rfq)).toEqual(
+      won === 0 ? ['selected', 'notSelected'] : ['notSelected', 'selected'],
+    );
+    expect(await storedRfq(rfq.id)).toMatchObject({ __v: rfq.version + 1 });
+    expect(
+      (await trail('rfq', rfq.id)).filter((row) =>
+        row.changes?.some((change) => change.new === 'awarded'),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('a withdrawal first: the award is asked again, and nothing of it stands', async () => {
+    const { rfq, quotations } = await twoOffers();
+    const [first, second] = quotations;
+    landAt('rfq.award.beforeWrite', async () => {
+      setAdministrationHookForTests('rfq.award.beforeWrite', null);
+      answered(await withdraw(officer, first), 200);
+    });
+    // Even an award that chose the other: the count and the lowest offer were judged with this one.
+    refused(await award(manager, rfq, [choice(rfq, 1, second)]), 409, 'STALE_DOCUMENT');
+    expect(await storedRfq(rfq.id)).toMatchObject({ status: 'evaluating', awards: [] });
+    expect(await statuses(rfq)).toEqual(['withdrawn', 'received']);
+    await awarded(rfq, [choice(rfq, 1, second)]);
+    expect(await statuses(rfq)).toEqual(['withdrawn', 'selected']);
+  });
+
+  it('the award first: the withdrawal is refused, and the offer stays chosen', async () => {
+    const { rfq, quotations } = await twoOffers();
+    landAt('quotation.withdraw.beforeWrite', () => awarded(rfq, [choice(rfq, 0, quotations[0])]));
+    refused(await withdraw(officer, quotations[0]), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+      'status:awarded',
+    ]);
+    expect((await readBack(quotations[0]))?.withdrawReason).toBeNull();
+    expect(await statuses(rfq)).toEqual(['selected', 'notSelected']);
+  });
+
+  it('a cancel first: the award is refused, and nobody is chosen', async () => {
+    const { rfq, quotations } = await twoOffers();
+    landAt('rfq.award.beforeWrite', () => acted('cancel', rfq, { reason: 'ألغي الاحتياج' }));
+    refused(
+      await award(manager, rfq, [choice(rfq, 0, quotations[0])]),
+      422,
+      'ADMINISTRATION_INVALID_TRANSITION',
+      ['status:cancelled'],
+    );
+    expect(await storedRfq(rfq.id)).toMatchObject({ awards: [], awardedAt: null });
+    expect(await statuses(rfq)).toEqual(['notSelected', 'notSelected']);
+  });
+
+  it('the award first: the cancel is refused, and the award stands', async () => {
+    const { rfq, quotations } = await twoOffers();
+    landAt('rfq.cancel.beforeWrite', () => awarded(rfq, [choice(rfq, 0, quotations[0])]));
+    refused(
+      await act(officer, 'cancel', rfq, { reason: 'ألغي الاحتياج' }),
+      422,
+      'ADMINISTRATION_INVALID_TRANSITION',
+      ['status:awarded'],
+    );
+    expect(await storedRfq(rfq.id)).toMatchObject({ status: 'awarded', cancelReason: null });
+    expect(await statuses(rfq)).toEqual(['selected', 'notSelected']);
+  });
+});
+
 describe('the seed (P3 plan §12.2)', () => {
-  it('run twice, keeps one category for the quotations, with an operator’s own rules', async () => {
-    const rows = () => FileCategoryModel.find({ key: CATEGORY }).lean().exec();
+  it.each([
+    [CATEGORY, { ar: 'عروض أسعار الموردين', en: 'Supplier quotations' }, 20],
+    [SIGNED_PAPERS, { ar: 'المستندات الموقعة', en: 'Signed papers' }, 10],
+  ])('run twice, keeps one %s category, with an operator’s own rules', async (key, name, mb) => {
+    const rows = () => FileCategoryModel.find({ key }).lean().exec();
     const [seeded] = await rows();
     expect(seeded).toMatchObject({
-      name: { ar: 'عروض أسعار الموردين', en: 'Supplier quotations' },
+      name,
       allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-      maxSizeMb: 20,
+      maxSizeMb: mb,
       retentionDays: null,
     });
-    await FileCategoryModel.updateOne({ key: CATEGORY }, { $set: { retentionDays: 3650 } }).exec();
+    await FileCategoryModel.updateOne({ key }, { $set: { retentionDays: 3650 } }).exec();
     await seedAdministration();
     await seedAdministration();
     expect((await rows()).map((row) => [String(row._id), row.retentionDays])).toEqual([

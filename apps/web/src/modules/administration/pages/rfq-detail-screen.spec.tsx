@@ -17,11 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DialogsModule from '../components/RfqActionDialogs';
-import {
-  ErrorCodes,
-  type AdministrationAvailableActionDto,
-  type AdministrationRfqDetailDto,
-} from '@ecms/contracts';
+import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -337,8 +333,9 @@ describe('its acts', () => {
 
   it('draws none for a reader of the record alone, nor one these screens cannot run', () => {
     expect(actsDrawn(render())).toEqual([]);
-    const quotation = act('recordQuotation', EDIT) as AdministrationAvailableActionDto;
-    expect(actsDrawn(render(rfqDetail({ availableActions: [quotation] })))).toEqual([]);
+    for (const key of ['recordQuotation', 'award', 'signedCopy'] as const) {
+      expect(actsDrawn(render(rfqDetail({ availableActions: [act(key, EDIT)] }))), key).toEqual([]);
+    }
   });
 });
 

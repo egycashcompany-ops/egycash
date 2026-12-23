@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import {
   ADMINISTRATION_RFQ_ACTIONS,
   ADMINISTRATION_RFQ_STATUSES as STATUSES,
+  RFQ_AWARDABLE,
   RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
   RFQ_TAKES_QUOTATIONS,
+  RFQ_TAKES_SIGNED_COPY,
   type AdministrationRfqStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -87,17 +89,16 @@ describe('the table (design §5.5)', () => {
     }
   });
 
-  it('spec 5: every row names one key of this module, declared in the manifest — `.award` waits for P3.6', () => {
+  it('spec 5: every row names one key of this module, declared in the manifest', () => {
     const declared = new Set(declaredKeys());
     expect([...declared].sort(), 'the scan read the manifest').toEqual([
+      'administrationRfq.award',
       'administrationRfq.create',
       'administrationRfq.edit',
       'administrationRfq.view',
     ]);
     const named = new Set(TABLE.map((row) => row.permission ?? ''));
-    // A key no role can hold yet, on a row no route serves yet. The slice that declares it (P3.6)
-    // empties this list.
-    expect([...named].filter((key) => !declared.has(key))).toEqual(['administrationRfq.award']);
+    expect([...named].filter((key) => !declared.has(key))).toEqual([]);
     // No approval chain (design §4.2.4, step 9): no row is settled by one, and none is the system's.
     for (const row of TABLE) {
       expect(row.settledByApproval ?? row.system ?? row.substitute, row.action).toBeUndefined();
@@ -136,11 +137,13 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
       issue: statusesWhere(RFQ_CONTENT_EDITABLE),
       recordQuotation: statusesWhere(RFQ_TAKES_QUOTATIONS),
       closeBidding: statusesWhere(RFQ_TAKES_QUOTATIONS),
+      award: statusesWhere(RFQ_AWARDABLE),
       cancel: statusesWhere(RFQ_CANCELLABLE),
+      signedCopy: statusesWhere(RFQ_TAKES_SIGNED_COPY),
     });
-    // An edit is no row, and neither is a quotation's recording (P3.4): the RFQ stays where it is.
-    // Every other act starts exactly where its rows do.
-    const inState = ['edit', 'recordQuotation'];
+    // An edit is no row, and neither is a quotation's recording (P3.4) nor the signed copy (P3.6):
+    // the RFQ stays where it is. Every other act starts exactly where its rows do.
+    const inState = ['edit', 'recordQuotation', 'signedCopy'];
     for (const row of TABLE) expect(inState, row.action).not.toContain(row.action);
     for (const { key, from: starts } of RFQ_ACTS.filter((act) => !inState.includes(act.key))) {
       expect(
@@ -158,7 +161,9 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
       issue: 'administrationRfq.create',
       recordQuotation: 'administrationRfq.edit',
       closeBidding: 'administrationRfq.edit',
+      award: 'administrationRfq.award',
       cancel: 'administrationRfq.edit',
+      signedCopy: 'administrationRfq.award',
     });
     for (const row of TABLE) {
       const act = RFQ_ACTS.find(({ key }) => key === row.action);
@@ -166,7 +171,7 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
     }
   });
 
-  it('offers each status its acts, and an ended RFQ none', () => {
+  it('offers each status its acts: an awarded RFQ its signed copy alone, a cancelled one none', () => {
     const offered = Object.fromEntries(
       STATUSES.map((status) => [
         status,
@@ -180,8 +185,8 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
     expect(offered).toEqual({
       draft: ['edit', 'issue', 'cancel'],
       issued: ['recordQuotation', 'closeBidding', 'cancel'],
-      evaluating: ['cancel'],
-      awarded: [],
+      evaluating: ['award', 'cancel'],
+      awarded: ['signedCopy'],
       cancelled: [],
     });
   });

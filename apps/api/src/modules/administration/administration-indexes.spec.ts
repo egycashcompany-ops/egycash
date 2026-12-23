@@ -392,7 +392,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’ and the quotations’ file categories, the templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’ and the signed papers’ file categories, the templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -405,6 +405,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
     // The suppliers' quotations (P3.4), ensured again by a first upload as well.
     const quotationFiles = body.indexOf('await ensureQuotationsCategory();');
+    // The signed award sheets (P3.6), ensured again by a first upload too.
+    const signedPapers = body.indexOf('await ensureSignedPapersCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     // The one policy (P3.5): its first read writes it again when this step failed.
@@ -418,7 +420,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(category).toBeGreaterThan(rfqs);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
-    expect(templates).toBeGreaterThan(quotationFiles);
+    expect(signedPapers).toBeGreaterThan(quotationFiles);
+    expect(templates).toBeGreaterThan(signedPapers);
     expect(policy).toBeGreaterThan(templates);
     expect(roles).toBeGreaterThan(policy);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
@@ -429,7 +432,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [rfqs, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
-      [quotationFiles, templates],
+      [quotationFiles, signedPapers],
+      [signedPapers, templates],
       [templates, policy],
       [policy, roles],
     ] as const) {
@@ -472,9 +476,11 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
     const source = read(service);
+    // `this.linkSignedCopy` is the signed copy's own write (P3.6), one step below the method that
+    // stores its file, so that the wait comes before a byte is stored.
     const writes = [
       ...source.matchAll(
-        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)\(/g,
+        /(?:repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)|this\.linkSignedCopy)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);

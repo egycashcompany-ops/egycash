@@ -326,6 +326,7 @@ export const AdministrationEvents = {
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
   RfqIssued: 'administration.rfq.issued',
+  RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
 } as const;
 export type AdministrationEventName =
@@ -408,6 +409,18 @@ export const AdministrationRfqIssuedPayloadV1 = z.object({
   supplierIds: z.array(objectId()),
 });
 export type AdministrationRfqIssuedPayload = z.infer<typeof AdministrationRfqIssuedPayloadV1>;
+
+/**
+ * An RFQ awarded (design §5.5 RF4): the quotations chosen for at least one line and their suppliers,
+ * by id. No amount and no justification: the record holds them.
+ */
+export const AdministrationRfqAwardedPayloadV1 = z.object({
+  ...rfqFacts,
+  quotationIds: z.array(objectId()),
+  supplierIds: z.array(objectId()),
+  status: z.literal('awarded'),
+});
+export type AdministrationRfqAwardedPayload = z.infer<typeof AdministrationRfqAwardedPayloadV1>;
 
 /**
  * An RFQ cancelled once it had been issued (RF6, RF7). A draft's cancel is no event, since no

@@ -95,6 +95,51 @@ export const auditRfqStatusChanged = async (
   signalRfq(id, String(after.branchId));
 };
 
+/**
+ * An RFQ awarded: one `statusChange` row — the status's move, the quotations chosen, the
+ * justifications that were given, each with its line, and the shortfall's reason — then its signal.
+ */
+export const auditRfqAwarded = async (
+  before: AdministrationRfqDoc,
+  after: AdministrationRfqDoc,
+): Promise<void> => {
+  const id = String(after._id);
+  const justified = after.awards.filter(({ justification }) => justification !== null);
+  await auditService.record({
+    entityRef: rfqEntityRef(id),
+    action: 'statusChange',
+    changes: diffChanges(
+      { status: before.status, quotationIds: [], justifications: [], shortfallReason: null },
+      {
+        status: after.status,
+        quotationIds: [...new Set(after.awards.map(({ quotationId }) => String(quotationId)))],
+        justifications: justified.map(({ rfqLineId, justification }) => ({
+          rfqLineId: String(rfqLineId),
+          justification,
+        })),
+        shortfallReason: after.shortfallReason,
+      },
+    ),
+  });
+  signalRfq(id, String(after.branchId));
+};
+
+/** The signed award sheet filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditRfqSignedCopy = async (
+  before: AdministrationRfqDoc,
+  after: AdministrationRfqDoc,
+): Promise<void> => {
+  const id = String(after._id);
+  const fileId = ({ awardSignedCopy }: AdministrationRfqDoc): string | null =>
+    awardSignedCopy === null ? null : String(awardSignedCopy.fileId);
+  await auditService.record({
+    entityRef: rfqEntityRef(id),
+    action: 'update',
+    changes: [{ field: 'signedCopy', old: fileId(before), new: fileId(after) }],
+  });
+  signalRfq(id, String(after.branchId));
+};
+
 /** An RFQ cancelled: one `cancel` row — the status's move, and the reason where one was given. */
 export const auditRfqCancelled = async (
   before: AdministrationRfqDoc,

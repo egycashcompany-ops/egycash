@@ -19,6 +19,19 @@ export const announceRfqIssued = async (doc: AdministrationRfqDoc): Promise<void
   });
 };
 
+/** An RFQ awarded (RF4): the quotations chosen for at least one line, each once, and who sent them. */
+export const announceRfqAwarded = async (doc: AdministrationRfqDoc): Promise<void> => {
+  await emit(AdministrationEvents.RfqAwarded, {
+    rfqId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    quotationIds: [...new Set(doc.awards.map((award) => String(award.quotationId)))],
+    supplierIds: [...new Set(doc.awards.map((award) => String(award.supplierId)))],
+    status: doc.status,
+  });
+};
+
 /** An issued RFQ cancelled, before its bidding closed or after (RF6, RF7). */
 export const announceRfqCancelled = async (doc: AdministrationRfqDoc): Promise<void> => {
   await emit(AdministrationEvents.RfqCancelled, {

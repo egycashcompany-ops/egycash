@@ -2,6 +2,7 @@ import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { QUOTATION_EDITABLE } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
+import { StaleDocumentError } from '../../../../shared/errors';
 import { type ScopeSelector } from '../../../../shared/types';
 import { collectionReady } from '../../shared/collection-ready';
 import { statusesWhere } from '../../shared/lifecycle';
@@ -58,17 +59,21 @@ class AdministrationQuotationRepository extends BaseRepository<AdministrationQuo
   }
 
   /**
-   * Settle every quotation of the RFQ still `received`, inside the transaction that ends the RFQ
-   * and after its write, and answer them as they stood before. Whatever changes a quotation writes
-   * its RFQ first, so none can change between the read and the write.
+   * Settle every quotation of the RFQ still `received`, or those of `ids` alone, inside the
+   * transaction that ends the RFQ and after its write, and answer them as they stood before.
+   * Whatever changes a quotation writes its RFQ first, so none can change between the read and the
+   * write; were one to all the same, the counts would differ and nothing of the RFQ's end would
+   * stand.
    */
   async settle(
     rfqId: string,
     set: Pick<AdministrationQuotationDoc, 'status' | 'settledAt'>,
     by: string,
     session: ClientSession,
+    ids?: readonly string[],
   ): Promise<AdministrationQuotationDoc[]> {
     const open = this.baseFilter(undefined, {
+      ...(ids === undefined ? {} : { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }),
       rfqId: new Types.ObjectId(rfqId),
       ...this.writeConditions(),
     });
@@ -78,13 +83,14 @@ class AdministrationQuotationRepository extends BaseRepository<AdministrationQuo
       .session(session)
       .lean<AdministrationQuotationDoc[]>()
       .exec();
-    await this.model
+    const { matchedCount } = await this.model
       .updateMany(
         open,
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
         { session },
       )
       .exec();
+    if (matchedCount !== (ids ?? before).length) throw new StaleDocumentError();
     return before;
   }
 }

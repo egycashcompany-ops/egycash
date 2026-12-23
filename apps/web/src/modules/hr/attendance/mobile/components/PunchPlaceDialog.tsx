@@ -66,9 +66,13 @@ export const PunchPlace = ({ scan }: { scan: PlacedScan }): JSX.Element => {
 export const PunchPlaceDialog = ({
   punch: { scan, name },
   onClose,
+  overPopUp = false,
 }: {
   punch: OpenedPunch;
   onClose: () => void;
+  /** Open over the daily board's pop-up: on a touch screen a tap beside the map, closing it, would
+   *  go on to press the pop-up's own button under the finger. The × and «إغلاق» close it there. */
+  overPopUp?: boolean;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -77,6 +81,7 @@ export const PunchPlaceDialog = ({
       open
       onClose={onClose}
       size="lg"
+      dismissOnOutsideClick={!overPopUp}
       title={
         scan.direction === 'out' ? t('attendance.place.titleOut') : t('attendance.place.titleIn')
       }

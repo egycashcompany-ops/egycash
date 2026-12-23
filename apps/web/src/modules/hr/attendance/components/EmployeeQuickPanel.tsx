@@ -67,6 +67,8 @@ export const EmployeeQuickPanel = ({
 
   return (
     <>
+      {/* First, so that when both close together it gives the page's scroll back first. */}
+      {placed !== null && <PunchPlaceDialog punch={placed} overPopUp onClose={() => setPlaced(null)} />}
       <EmployeeQuickView
         person={{ name: row.name, code: row.code, photoUrl: photo.url, department: row.department ?? null, status: row.status }}
         position={{
@@ -107,7 +109,6 @@ export const EmployeeQuickPanel = ({
         onOpenProfile={() => onOpenProfile(row.id)}
         onClose={onClose}
       />
-      {placed !== null && <PunchPlaceDialog punch={placed} onClose={() => setPlaced(null)} />}
     </>
   );
 };

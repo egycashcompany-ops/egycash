@@ -420,6 +420,7 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
+  'hr.employeeExport': 'export artifact — no screen lists exports',
   // «Fix every ID card photo»: one run at a time, whose window asks for its progress every few
   // seconds while it is open. No screen lists runs, and the cards it cuts reach their screens
   // under the applicant's own topic.

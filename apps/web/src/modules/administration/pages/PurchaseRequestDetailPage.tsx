@@ -25,7 +25,6 @@ import {
   type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
-  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -40,7 +39,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import {
@@ -51,10 +49,12 @@ import {
 } from '../components/PurchaseRequestActionDialogs';
 import { PurchaseRequestAttachments } from '../components/PurchaseRequestAttachments';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { RecordErrorState } from '../components/RecordErrorState';
 import { readRefused } from '../lib/refusals';
 import {
   ROUND_OUTCOME_TONE,
   formatYmd,
+  nameOf,
   remainingQty,
   requestActs,
   roundStepCaption,
@@ -96,15 +96,6 @@ const Fact = ({
     </div>
   );
 };
-
-/**
- * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
- * decider; null — the fact's dash — for an account gone or a name not yet read.
- */
-const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
-  profile === null || profile === undefined
-    ? null
-    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
 
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
 type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
@@ -196,7 +187,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   if (request === undefined || readRefused(error)) {
     return (
       <PageContainer>
-        <ErrorState error={error} onRetry={() => void refetch()} />
+        <RecordErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }

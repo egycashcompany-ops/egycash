@@ -25,6 +25,8 @@ vi.mock('react-dom', async () => {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'SupplierDetailPage.tsx'), 'utf8');
 const CARD = readFileSync(join(HERE, '../components/SupplierDocuments.tsx'), 'utf8');
+// The dialog that shows a paper, one for the module's files since P3.W2.
+const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/suppliers-queries.ts'), 'utf8');
 
 const NOUR = supplierDetail();
@@ -244,16 +246,17 @@ describe('the documents card (OD-11 A)', () => {
     );
     expect(QUERIES).toContain('scanRecheckDelay(query.state.data?.attachments, now - wait.since)');
     expect(QUERIES).not.toContain('dataUpdateCount');
-    expect(CARD).toContain('error instanceof ApiError && error.status === 422');
-    expect(CARD).toContain('if (scan) onScanPending();');
+    expect(VIEWER).toContain('error instanceof ApiError && error.status === 422');
+    expect(CARD).toContain('if (isScanRefusal(error)) onScanPending();');
   });
 
   it('shows the bytes through an object URL — a photo inline, a PDF in a frame — never a files listing', () => {
-    expect(CARD).toContain('URL.createObjectURL(blob)');
-    expect(CARD).toContain("paper.mime === 'application/pdf'");
-    expect(CARD).toContain('<iframe');
+    expect(CARD).toContain('<ModuleFileViewer');
+    expect(VIEWER).toContain('URL.createObjectURL(blob)');
+    expect(VIEWER).toContain("file.mime === 'application/pdf'");
+    expect(VIEWER).toContain('<iframe');
     // The bytes come through the module's own paper route, never a `/platform/files` read (§11.4).
-    const code = CARD.split('\n').filter((line) => !line.trim().startsWith('//'));
+    const code = `${CARD}\n${VIEWER}`.split('\n').filter((line) => !line.trim().startsWith('//'));
     expect(code.join('\n')).not.toContain('/platform/files');
     expect(CARD).toContain('fetchSupplierPaper(supplierId, attachmentId)');
     expect(SUPPLIER_PAPER_ACCEPT).toBe('application/pdf,image/jpeg,image/png,image/webp');

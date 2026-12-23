@@ -35,7 +35,7 @@ export default defineConfig({
     'src/secrets-at-rest.cli.ts',
   ],
   format: ['esm'],
-  target: 'node22',
+  target: 'node24',
   platform: 'node',
   sourcemap: true,
   clean: true,

@@ -122,7 +122,7 @@ files as per-pull-request coupling rules.
 | File | Change | When | If missed |
 |---|---|---|---|
 | `apps/api/src/modules/index.ts` | import + `moduleManifests` entry | P1 | nothing mounts; registry specs cannot see the keys |
-| `scripts/check-page-registry.mjs:65` | add `'administration'` to `MODULES`. The script reads source, and only `<id>.module.ts` (`:21-63`): pages in the parsed shape (`export const administrationPages: PageDef[] = [`, with literal module and page ids), and `declarePermissions(...)` calls by bracket matching, so every call sits in `administration.module.ts` (calls in other files are invisible to it) and no permission name contains a parenthesis, which breaks its count (copy ATM's guard, `atm.module.spec.ts:170-174`). `page-registry.spec.ts:16` (hr, fleet, it only) is optional; a module-local manifest spec (`atm.module.spec.ts`) is preferred | P1 | the CI step does not see the module. Boot still validates the assembled registry and throws (`platform/kernel/bootstrap.ts:94-100`; `rbac.service.ts:648-654`), and 148 of the 167 integration files boot every manifest (RK-01), so a broken registry still fails CI, through the suites rather than this script |
+| `scripts/check-page-registry.mjs:65` | add `'administration'` to `MODULES`. The script reads source, and only `<id>.module.ts` (`:21-63`): pages in the parsed shape (`export const administrationPages: PageDef[] = [`, with literal module and page ids), and `declarePermissions(...)` calls by bracket matching, so every call sits in `administration.module.ts` (calls in other files are invisible to it) and no permission name contains a parenthesis, which breaks its count (copy ATM's guard, `atm.module.spec.ts:172-176`). `page-registry.spec.ts:16` (hr, fleet, it only) is optional; a module-local manifest spec (`atm.module.spec.ts`) is preferred | P1 | the CI step does not see the module. Boot still validates the assembled registry and throws (`platform/kernel/bootstrap.ts:94-100`; `rbac.service.ts:648-654`), and 148 of the 167 integration files boot every manifest (RK-01), so a broken registry still fails CI, through the suites rather than this script |
 | `apps/api/src/seed-navigation.ts` (+ `seed-application-sections.ts`) | a category whose English name is not `'Administration'` (`seed-navigation.ts:1302`), placed after ATM: both OD-62 (recommended default: A, "Administrative Affairs" / «الشئون الإدارية», after ATM). Categories match on `name.en` (`:1414-1416`), so the English name is permanent once seeded (RK-16) | P1 | rows merge into System Administration |
 | `seed-navigation.spec.ts:81`; `tests/integration/auth-seed-login.spec.ts:37, :142-151, :291-298, :315` | 140 + n rows; the category order; the per-category breakdown; 8 → 9 groups | each phase adding rows | pinned counts |
 | `apps/web/src/platform/navigation/app-icon.tsx:44-104`; `shared/ui/icons.tsx` | the new glyphs and keys `box` (the category) and `warehouse` in P1a.W, later `cart` (§13.1, §13.3); none exists today. The tile glyph is OD-62.1 (recommended default: A, a box); the `warehouse` row glyph is the design's. OD-62 also covers the names and labels and when nav sections arrive | P1 | an unknown row icon falls back silently (`resolveNavIcon`, `app-icon.tsx:106-109`); a module tile's is pinned by `apps/web/src/platform/navigation/module-icons.spec.ts:44-81`, which fails |
@@ -136,8 +136,8 @@ files as per-pull-request coupling rules.
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | classify every `*Page.tsx`, Phase 1's `ItemDetailPage` and `SupplierDetailPage` included | each page | partition spec (`:502-506`) |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-155` | each paper composer | the first paper (P2 if OD-59 has PRs printed, else P3) | one-door list; a convention: only the global no-script rule fails CI (`:128-136`) |
 | `apps/api/src/shared/utils/stream-rows.spec.ts:110-123` | each server export | the first server export (OD-60) | a convention, as for papers |
-| `packages/contracts/src/platform/notification-target.ts:36-42` | `ENTITY_ROUTES` per entity type with a detail route; a notification about a quotation or a line carries its parent's `entityRef` (§8.6) | P2 | links open the inbox instead |
-| `settings-inventory.spec.ts:89-103` (64), `SettingsPage.spec.tsx:279-284` (73), `settings-catalog.ts` `SETTING_DEPARTMENTS`, `SETTING_SECTIONS` and `PLACEMENTS` (`apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:12-32, 43-110`) | module settings; the screen groups keys by department and section, and a key whose first segment names no department it knows is filed under "Other" (`:98-110`) | the first signatory paper (P3; P2 if OD-59 prints PRs, §11.6.5), and again with the policy settings (P4, or P3 under OD-23 A) | counts; rows filed under "Other" |
+| `packages/contracts/src/platform/notification-target.ts:39-45` | `ENTITY_ROUTES` per entity type with a detail route; a notification about a quotation or a line carries its parent's `entityRef` (§8.6) | P2 | links open the inbox instead |
+| `settings-inventory.spec.ts:89-103` (64), `SettingsPage.spec.tsx:285-290` (73), `settings-catalog.ts` `SETTING_DEPARTMENTS`, `SETTING_SECTIONS` and `PLACEMENTS` (`apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:12-32, 43-110`) | module settings; the screen groups keys by department and section, and a key whose first segment names no department it knows is filed under "Other" (`:99-111`) | the first signatory paper (P3; P2 if OD-59 prints PRs, §11.6.5), and again with the policy settings (P4, or P3 under OD-23 A) | counts; rows filed under "Other" |
 | `apps/web/src/platform/app/App.tsx` | lazy `/administration/*` mounted above the `/*` catch-all | P1 | routes swallowed by the catch-all |
 | `apps/api/src/sync-indexes.models.ts:10-13`; `server.ts`, `worker.ts`; `tsup.config.ts` entries and `package.json` scripts; `operator-cli-safety.spec.ts` (`BOOTING_CLIS`, `:16-22`), `operator-cli-build.spec.ts`, `runtime-import-safety.spec.ts` | `server.ts` and `worker.ts` start a go-live step (IT's precedent, §15.3.7); the module's run model is in `administrationModels`, which `./modules` loads, so `sync-indexes.models.ts` gains no line, unlike IT's (`:12-13`). The other files only for operator CLIs. `BOOTING_CLIS` is a hand list whose completeness test only checks that its five entries are wired to npm scripts (`operator-cli-safety.spec.ts:39-47`): four platform-booting CLIs are already missing from it, and `migrate:org-catalog` is guarded but unlisted. A new CLI is added by hand, as a pull-request checklist item (or the list is derived from `*.cli.ts`, a small platform change) | under OD-68 A, P1a.2 (units, categories, items) and P1b.1 (suppliers), the pull requests that load OD-68's files (§19.8); else P5 under OD-63 B; any migration CLI | `sync-indexes.models.spec.ts:61-74`; nothing fails if a CLI is left off the lists |
 | `apps/api/src/org-catalog-migration/references.spec.ts:188-200` | see §15.3.4 | P5 (`inspection.members`, under OD-35 B only), P7 (`team`, OD-50) | the exact `documentArray` list |
@@ -203,7 +203,7 @@ name. ECMS code refuses writes until such an index exists (IT's `collectionReady
 - **First** is a design choice with a reason, not a copied order: a counter's `$max`-floor upsert and the first
   transaction need their unique indexes and collections to exist. Fleet builds last among its migrations, before only
   its memo counter (`fleet.seed.ts:150-155`; `fleet.migration.ts:426-443`); ATM grants super-admin first
-  (`atm.seed.ts:32-42`).
+  (`atm.seed.ts:35-46`).
 - A duplicate that blocks a unique index is reported by collection, index, counts and document ids, never by value (the
   shared sync's rule, `index-sync.ts:32-35`), and boot never fails over it (Fleet `migrateFixedCrewIndex`). It stays
   until an operator removes it (class 3, §15.3.7); until then every write to that collection fails at its
@@ -773,8 +773,8 @@ Administrative Affairs is OD-66.
 #### OD-67: Business vocabulary (P1a, P1b)
 - **Q** Which words does the company use for the supplier, the papers and the roles? Arabic: ما المسميات المعتمدة:
   المورد، إذن الاستلام أو الإضافة، إذن الصرف، محضر الجرد، أمين المخزن؟
-- **Evidence** IT's consumables words exist (`apps/web/src/platform/localization/i18n.ts:26468-26556`), and so does
-  «جرد»: Gold's «جرد الدرج» and «محضر جرد درج» (`i18n.ts:29568`; `apps/web/src/modules/gold/lib/gold-print.ts:236, 306`)
+- **Evidence** IT's consumables words exist (`apps/web/src/platform/localization/i18n.ts:26515-26603`), and so does
+  «جرد»: Gold's «جرد الدرج» and «محضر جرد درج» (`i18n.ts:29615`; `apps/web/src/modules/gold/lib/gold-print.ts:236, 306`)
   and ATM's «محضر جرد ماكينة الصراف الآلى» (`apps/web/src/modules/atm/lib/papers/settlement-paper-wording.ts:11, 47`).
   «جرد» is reused (§0.4); only the count document's name is open. "Vendor" is the word of IT's code and
   English UI ("IT Vendors", `apps/api/src/seed-navigation.ts:1008`; "Add vendor", `i18n.ts:9596`); "supplier" appears
@@ -867,7 +867,7 @@ Administrative Affairs is OD-66.
     the owning key, a platform change; §6.7).
     **(ii)** accepted: the declaration's Zod schema carries every domain check, the generic settings screen shows the keys
     with no field and a link to the policy page (`MANAGED_ELSEWHERE`, a System Administration web list,
-    `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:131-161`), and the audit shows only
+    `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:132-164`), and the audit shows only
     `platform/setting` (S; §6.7's mitigations; the `PATCH` stays open). The risk is RK-32 (§17).
 - **Recommendation** A; basis 1; tolerance (i); thresholds organization-wide; the bypass (i), a module-owned
   policy record or an owning key. The band is stamped at submission, so a threshold edit never re-routes an in-flight
@@ -1729,7 +1729,7 @@ Administrative Affairs is OD-66.
   نعتمد: «الشئون» أم «الشؤون»؟ ومتى تُقسَّم صفحاته إلى مجموعات؟ وما الصورة التي تظهر على مربع القسم؟
 - **Evidence** An `Administration` / «الإدارة» category holds System Administration, matched by English name
   (`apps/api/src/seed-navigation.ts:1301-1308, 1414-1431`). The product writes «الشؤون الطبية»
-  (`apps/web/src/platform/localization/i18n.ts:18855`). «الشئون الإدارية» is the owner's own spelling; the repository
+  (`apps/web/src/platform/localization/i18n.ts:18859`). «الشئون الإدارية» is the owner's own spelling; the repository
   holds the department only in test fixtures, once so (`apps/api/tests/integration/org-catalog.spec.ts:276`) and once
   without the hamza, «الشئون الادارية» (`apps/api/src/org-catalog-migration/plan.spec.ts:236`). The platform size
   snapshot lists the module as still to come, «الشؤون الإدارية» — «المشتريات والمخازن والخدمات»
@@ -2002,7 +2002,7 @@ slices; **Platform** — a platform slice; **Owner** — a §16 decision; **Repo
 | RK-29 | **Rolling deploy with a new audit verb.** The audit enum is enforced by the writer (`platform/audit/audit.model.ts:46`), so a worker not yet upgraded rejects jobs carrying a new verb; they wait in the failed set (`infrastructure/queue/jobs.ts:111`). | L | L | Ship a verb in contracts a release ahead of its first writer (OD-82 A's `approvalDecision` first; the print verb `administrationPrint` before the first print of record), or deploy api and worker together. | Ops |
 | RK-30 | **Rolling a phase back leaves rows behind.** Redeploying an earlier release re-runs the boot sync, which deletes permissions no longer declared (`platform/rbac/rbac.service.ts:591`) and rewrites super-admin's keys (`:599`), while navigation rows are additive and never removed (`seed-navigation.ts:902`): rows whose keys have vanished stay, and so do the phase's collections, counters, indexes, file categories and templates. | L | M | Each phase's pull request carries a short rollback note: what stays, and what an operator may clean and how; roll forward by preference; any cleanup of data is class 3 (§15.3.7), never a side effect of the rollback. | Ops, Module |
 | RK-31 | **A department reference the org-catalog merge cannot see.** `migrate:org-catalog --merge` repoints only paths named exactly `departmentId` or ending in `DepartmentIds` (`apps/api/src/org-catalog-migration/references.ts:51-54`), and reads `Mixed` only in two named carriers (`:10-16, 178-201`); a reference named otherwise, or held in `Mixed`, silently keeps pointing at a retired department. | M | M | §15.3.4's naming rule (§2.1, §7.7), checked in review; `references.spec.ts:188-200`'s exact list catches a new array path, but nothing catches a misnamed scalar, so the rule is a pull-request checklist item. | Module |
-| RK-32 | **Procurement policy changed outside the module key (the settings bypass).** The value bands and tolerances are organization-scope platform settings (§15.1), and the settings service authorizes every write by the platform key `setting.edit` and its scope (`apps/api/src/platform/settings/settings.service.ts:179-200`). Any `setting.edit` holder at organization scope can therefore change them through the generic `PATCH /api/v1/platform/settings/values` (`apps/api/src/platform/settings/settings.routes.ts:19-25`) without `administrationProcurementPolicy.manage`, and the audit records only `platform/setting` (`settings.service.ts:249-259`); `platform-admin` holds every platform key (`platform/rbac/rbac.service.ts:602-604`). | M | H | The declaration's Zod schema carries every domain check; an object value is read-only on the generic screen (`apps/web/src/modules/system-admin/settings/lib/settings-view.ts:69-81`), and the screen can show a key with no field and a link to its owning screen instead (`MANAGED_ELSEWHERE`, `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:131-161`), which leaves the `PATCH` open; a band is stamped at submission, so an edit never re-routes an in-flight PO (§6.4 item 2). Closing the bypass is a sub-question of OD-18 (recommended default: a module-owned policy record or an owning key; §6.7). | Owner, Module, Platform |
+| RK-32 | **Procurement policy changed outside the module key (the settings bypass).** The value bands and tolerances are organization-scope platform settings (§15.1), and the settings service authorizes every write by the platform key `setting.edit` and its scope (`apps/api/src/platform/settings/settings.service.ts:179-200`). Any `setting.edit` holder at organization scope can therefore change them through the generic `PATCH /api/v1/platform/settings/values` (`apps/api/src/platform/settings/settings.routes.ts:19-25`) without `administrationProcurementPolicy.manage`, and the audit records only `platform/setting` (`settings.service.ts:249-259`); `platform-admin` holds every platform key (`platform/rbac/rbac.service.ts:602-604`). | M | H | The declaration's Zod schema carries every domain check; an object value is read-only on the generic screen (`apps/web/src/modules/system-admin/settings/lib/settings-view.ts:69-81`), and the screen can show a key with no field and a link to its owning screen instead (`MANAGED_ELSEWHERE`, `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:132-164`), which leaves the `PATCH` open; a band is stamped at submission, so an edit never re-routes an in-flight PO (§6.4 item 2). Closing the bypass is a sub-question of OD-18 (recommended default: a module-owned policy record or an owning key; §6.7). | Owner, Module, Platform |
 | RK-33 | **Series contention and long posting transactions.** A posting's first write is its series counter's `$inc` (§2.4.4), held until commit, so every other posting of that series meets a write conflict and retries for as long as the holder's transaction runs. `unitOfWork` is a plain `session.withTransaction` (`apps/api/src/platform/kernel/unit-of-work.ts:5-17`), whose driver retry stops after 120 s (MongoDB driver 7.9.1, `package-lock.json:429-431`; `MAX_TIMEOUT = 120_000` in the driver's `src/sessions.ts:693`). No length is measured for a 100-line posting or for a count start that claims every row of a warehouse, and in-transit legs write the same balance rows as a count's posting (§2.4.6). | M | M | §2.4's capacity assumptions until OD-85 is answered (≤ 30 warehouses, ≤ 5,000 items, ≤ 3,000 stock documents a month, ≤ 100 lines a document, ≤ 5 postings a minute per series). Gates, each on staging before its phase ships, against the thresholds of §18.3.2 (P5: the slowest of 5 concurrent 100-line postings in one series commits within 5 s) and §18.3.3 (P7: a count's start and its posting on the largest warehouse each commit within 10 s alongside a concurrent posting). If the P5 measurement misses its threshold, per-branch series (OD-58 B) are adopted before P5 ships; if the P7 measurement misses its threshold, counts are split by category scope (OD-48). | Module, Owner |
 | RK-34 | **A permanently deleted employee's name on kept records.** HR's permanent delete rewrites a purged person's name copies on `keep` collections, so that the person is removed everywhere, but refuses any path inside a subdocument or array (`apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts:9-12, 250-261`). Names inside arrays (approval trails, count teams) therefore stay on posted documents. | M | M | D-22 from P2: a single person on a document carries a top-level name the purge scrubs; names inside arrays are classified `leave`, a recorded gap (§15.3.3). OD-64 asks whether a name may stay at all. Changing the shape after P2 is a class-3 backfill of posted documents (§15.3.7). | Owner, Module |
 
@@ -2339,7 +2339,7 @@ re-sets them if OD-85's volumes differ.
 - **The unit.** "Each slice = contracts + api + tests, PR-reviewed; web follows"
   (`docs/12-planning/it-module-design.md:1477`). IT-1 was contracts, scaffold and manifest, nav category, catalogs,
   vendors and the asset register (`:1481`). ITW-1 shipped its screens: home, assets, scan, asset detail, catalogs and
-  vendors (`apps/web/src/modules/it/routes.tsx:6-14`; `CHANGELOG.md:6307`), although the plan's ITW-1 was scaffold
+  vendors (`apps/web/src/modules/it/routes.tsx:6-14`; `CHANGELOG.md:6323`), although the plan's ITW-1 was scaffold
   and navigation (`it-module-design.md:1487`). Phase 1 here is the same pair, cut finer (§19.1).
 - **Inside a phase.** If OD-81 lets a phase ship as several pull requests (recommended default: A), one pull request
   per feature (a feature folder, §3; e.g. P1a.1–P1a.3, §19.1), the API pull request before its web pull request;
@@ -2362,7 +2362,7 @@ re-sets them if OD-85's volumes differ.
 | a path ending in `name` (case-insensitive, subdocument arrays included) on a `keep` collection | `CLASSIFICATION` in `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts` (`scrub` with `by`, or `leave`), and for a scrub the pinned list in `employee-name-copies.spec.ts:43-60`, in the module's own pull request, reviewed by HR's owner (§18.1) | `employee-name-copies.spec.ts:30-33`: `nameCopiesToScrub` throws on an unclassified path (`employee-name-copies.ts:268-275`) |
 | an `emit(...)` | the `packages/contracts/src/events/catalog.ts` source and lexicon, the `catalog.spec.ts` declared list | `event-publishers.spec.ts:165-170`; `catalog.spec.ts:181-195` |
 | an audit verb (OD-82's `approvalDecision`; `administrationPrint`, §11.6.6) | `AUDIT_ACTIONS` + `systemAdmin.users.audit.<verb>` in en and ar; RK-29's deploy order | `system-admin-i18n.spec.ts:113-127`; `audit-screens.spec.tsx:361-368` |
-| a `notify()` call | the seeded template and the module's seed-coverage spec (the `hr.seed.spec.ts` shape); an `ENTITY_ROUTES` link (`packages/contracts/src/platform/notification-target.ts:36-42`) | the module's spec only. A missing template makes `notify()` throw (`notification.service.ts:112-117`); a caller that swallows the error, as leave does (`leave-request.service.ts:710`), sends nothing and reports nothing (A3). A missing route opens the inbox instead (`notification-target.ts:51-57`) |
+| a `notify()` call | the seeded template and the module's seed-coverage spec (the `hr.seed.spec.ts` shape); an `ENTITY_ROUTES` link (`packages/contracts/src/platform/notification-target.ts:39-45`) | the module's spec only. A missing template makes `notify()` throw (`notification.service.ts:112-117`); a caller that swallows the error, as leave does (`leave-request.service.ts:710`), sends nothing and reports nothing (A3). A missing route opens the inbox instead (`notification-target.ts:54-70`) |
 | a notification category (OD-61 B) | `NOTIFICATION_CATEGORIES` (`packages/contracts/src/platform/notifications.ts:8-19`) + `systemAdmin.templates.category.<c>` in en and ar | `system-admin-i18n.spec.ts:56-60, :116-127` |
 | a nav row | its route, `seed-navigation.spec.ts:81`, `auth-seed-login.spec.ts:37` (+ `:142-151`, `:291-298`, `:315` for a category; and `apps/web/src/platform/navigation/module-icons.spec.ts:49-58`, `:65-74` for its module tile) | two specs pin 140 rows (136 at `b03522f`) |
 | a nav icon key | the registry in `apps/web/src/platform/navigation/app-icon.tsx` and, for a new glyph, `apps/web/src/shared/ui/icons.tsx` | the module nav spec (Operations precedent); otherwise an unknown key falls back silently (`app-icon.tsx:106-109`) |
@@ -2370,7 +2370,7 @@ re-sets them if OD-85's volumes differ.
 | a module error code | `packages/contracts/src/errors/index.ts`, module-prefixed (`ATM_WORK_BRANCH_REQUIRED`, `:475`), and its en and ar text in the shared `FRIENDLY` table (`apps/web/src/shared/lib/errors.ts`) | the module's case in `apps/web/src/shared/lib/errors.spec.ts` (Operations' precedent, `:87-127`) |
 | a printed paper | the list in `apps/web/src/shared/lib/print-window.spec.ts:138-155` | convention (`c97667f` added its paper); only the global no-script rule (`:128-136`) fails CI |
 | a server export | the list in `apps/api/src/shared/utils/stream-rows.spec.ts:110-123` | convention, as for papers |
-| a module setting | `registerAdministrationSettings()` at module import; `settings-inventory.spec.ts` (its registrations, `:41-50`, and the count of 64, `:89-103`), `SettingsPage.spec.tsx` (its `DECLARED_KEYS` and the count of 73, `:279-287`; a title and a description in both languages for every declared key, `:290-294`), an `administration` department, its sections and placement rules (`apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:12-32, 43-110`) and labels | the two count pins; without the department, rows fall under "Other" |
+| a module setting | `registerAdministrationSettings()` at module import; `settings-inventory.spec.ts` (its registrations, `:41-50`, and the count of 64, `:89-103`), `SettingsPage.spec.tsx` (its `DECLARED_KEYS` and the count of 73, `:285-293`; a title and a description in both languages for every declared key, `:296-300`), an `administration` department, its sections and placement rules (`apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts:12-32, 43-110`) and labels | the two count pins; without the department, rows fall under "Other" |
 | the stock ledger (P5) | the `no-restricted-imports` rule that keeps `warehouses/stock/*.model` and `*.repository` behind `stock/index.ts` (`eslint.config.js`, payroll's two-ports precedent `:109-140`; §3.7) | lint |
 | ESS keys (OD-16 B, OD-38 B) | the four ESS declarations in `modules/hr`, in an HR slice | `apps/api/src/modules/hr/ess-grants.spec.ts` |
 | a go-live model, an operator CLI, or `departmentId` inside a sub-document array | `sync-indexes.models.ts` for a model reached only from `server.ts` and `worker.ts` (not one in `administrationModels`, which loads through `./modules`, `sync-indexes.models.ts:4-11`); `tsup.config.ts` and the CLI lists; the exact list in `references.spec.ts:188-200` | `sync-indexes.models.spec.ts:61-74`; the CLI lists are convention (`operator-cli-safety.spec.ts:16-22` checks only the CLIs it names); `references.spec.ts`; §7.7 |
@@ -2613,7 +2613,7 @@ without a key fails boot too (`empty-page`, `:211-215`). Screens, routes and row
 | `people.service.spec.ts` | §7.8 fields only; new references search `employed` |
 | `go-live/<list>-import.spec.ts` (OD-68 A) | the file's shape; every row passes the screen's Create schema; a row whose folded name matches a live row is that row, never a second one |
 | contracts `administration-*.spec.ts` | strict schemas; unknown keys and any on-hand field refused (`packages/contracts/src/modules/it.spec.ts:390-412`); a supplier with 21 contacts is refused |
-| `administration.module.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts`, `administration-isolation.spec.ts` | the manifest validates and its surface is pinned (`apps/api/src/modules/atm/atm.module.spec.ts:26-80`); no permission name contains a parenthesis, which `scripts/check-page-registry.mjs` counts (ATM's guard, `atm.module.spec.ts:170-174`; §15.2.3); every repository declares its scope with a reason (the `apps/api/src/modules/hr/payroll/department-scope-guards.spec.ts` shape; `docs/12-planning/cross-module-dependency-audit.md:163-167`); the model list the seed passes to `syncDeclaredIndexes` covers every collection the module's `*.model.ts` files declare (the `apps/api/src/modules/fleet/fleet-indexes.spec.ts` shape; §15.3.2); a repository's first write awaits `ensureCollection`, so a failed build refuses the write and the next write retries (RK-03; the mock shape of `apps/api/src/modules/it/consumables/consumable-issue.spec.ts:51-67`); no file imports another module's folder (Fleet's `apps/api/src/modules/fleet/driver-profiles/drivers-are-derived.spec.ts:108-116`, widened; §3.7, RK-02) |
+| `administration.module.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts`, `administration-isolation.spec.ts` | the manifest validates and its surface is pinned (`apps/api/src/modules/atm/atm.module.spec.ts:26-80`); no permission name contains a parenthesis, which `scripts/check-page-registry.mjs` counts (ATM's guard, `atm.module.spec.ts:172-176`; §15.2.3); every repository declares its scope with a reason (the `apps/api/src/modules/hr/payroll/department-scope-guards.spec.ts` shape; `docs/12-planning/cross-module-dependency-audit.md:163-167`); the model list the seed passes to `syncDeclaredIndexes` covers every collection the module's `*.model.ts` files declare (the `apps/api/src/modules/fleet/fleet-indexes.spec.ts` shape; §15.3.2); a repository's first write awaits `ensureCollection`, so a failed build refuses the write and the next write retries (RK-03; the mock shape of `apps/api/src/modules/it/consumables/consumable-issue.spec.ts:51-67`); no file imports another module's folder (Fleet's `apps/api/src/modules/fleet/driver-profiles/drivers-are-derived.spec.ts:108-116`, widened; §3.7, RK-02) |
 | web `lib/*-form.spec.ts`, `administration-{routes,i18n,api-contract}.spec.ts`, `administration-employee-picker.spec.ts` | the IT web guard trio, and IT's fourth guard: the keeper picker offers current staff only (`apps/web/src/modules/it/it-employee-picker.spec.ts`) |
 | web `shared/lib/errors.spec.ts` (the module's case), `pages/{items,warehouses,suppliers}-screen.spec.tsx` | every Phase 1 code (§5.15) has en and ar text in `FRIENDLY`; the screens render (`renderToStaticMarkup`, IT's `apps/web/src/modules/it/pages/assets-screen.spec.tsx`) |
 
@@ -2706,7 +2706,7 @@ its code (§5.15) as well as its status; codes with details are thrown as
     (`apps/web/src/platform/realtime/realtime.spec.ts:166-215`): the registries they read (`realtime-registry.ts`,
     `invalidation-registry.ts`) gain five topics; the specs themselves do not change.
   - #11 (`apps/api/src/platform/settings/settings-inventory.spec.ts:89-103`) and #12
-    (`apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:279-287`): no settings. #13
+    (`apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:285-293`): no settings. #13
     (`packages/contracts/src/events/catalog.spec.ts:181-195`) and #14
     (`apps/api/src/platform/kernel/event-publishers.spec.ts:165-170`): no events.
   - #17 (`apps/api/src/org-catalog-migration/references.spec.ts:188-200`): no `departmentId` in arrays.
@@ -2773,7 +2773,7 @@ C = create, M = modify; "C, M" = created in the first pull request listed and mo
 | `scripts/check-page-registry.mjs` | M | P1a.1 | `'administration'` in `MODULES` (`:65`) |
 | `apps/api/src/platform/realtime/realtime-registry.ts` | M | P1a.1–3, P1b.1 | the §19.6 topics; P1a.2 changes the two catalog rows' key |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | M | same | their rows |
-| `apps/web/src/platform/localization/i18n.ts` | M | P1a.1 | `systemAdmin.roles.module.administration` in en (`:11257-11265`) and ar (`:27147-27155`) |
+| `apps/web/src/platform/localization/i18n.ts` | M | P1a.1 | `systemAdmin.roles.module.administration` in en (`:11257-11265`) and ar (`:27194-27202`) |
 | `apps/api/src/workforce-reset/targets.ts` | M | P1a.3 | classify `administration_warehouses` (OD-64) |
 | `apps/api/src/workforce-reset/targets.spec.ts` | M if `keep` (optional) | P1a.3 | the keep spot list (`:76-91`), by the `c97667f` precedent |
 | `apps/api/tests/integration/workforce-reset.spec.ts` | M if `keep` | P1a.3 | the `untouched` list (`:223-243`, 13 → 14) and the `includeRecruitment` count (`:361`, 12 → 13) |
@@ -3642,7 +3642,7 @@ Repository-wide findings outside this module are listed for the owner in
     Prettier's.
   - *Pins that moved since `de38fd71`*, none changing a rule, read after P2.2: the page registry stood at 122 pages
     and 443 keys on `cad4c409` and reaches 123 and 447; the item edit's unit lock check is `item.service.ts:237`, its
-    unit write `:251-252` and its `labels` `:142-149`; `ALL_REALTIME_KEY_PREFIXES` is `invalidation-registry.ts:747`;
+    unit write `:251-252` and its `labels` `:142-149`; `ALL_REALTIME_KEY_PREFIXES` is `invalidation-registry.ts:750`;
     the warehouses' census row `targets.ts:248-255`. The re-detail's §1.2 D and §12.3 carry the same re-pins.
 - **P2.W0 built** (2026-11-25). Phase 2's first web pull request ships as the P2 re-detail's §3 row says
   ([administration-module-phase-2.md](administration-module-phase-2.md) §9.4, §12.3, §13), from the P2 UI checklist's
@@ -4176,7 +4176,7 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins that moved,* none changing a rule, read on `94b68357`: the panel's actions `ApprovalChainPanel.tsx:133` (the
     re-detail's §8.6 `:130-132`), its "waiting here" `:63, 90` (`:61, 84-88`) and its override line `:109` (`:106-110`);
     `FRIENDLY` `errors.ts:8-353` (`:8-352`) and `errorMessage` `:398`; `ENTITY_ROUTES` gains its row at
-    `notification-target.ts:45`; the navigation pins `seed-navigation.spec.ts:86` and `auth-seed-login.spec.ts:42`,
+    `notification-target.ts:48`; the navigation pins `seed-navigation.spec.ts:86` and `auth-seed-login.spec.ts:42`,
     whose groups stay 10 since Compliance and Risks joined (the re-detail's §12.3 says 9).
 - **P2.W2 built** (2026-11-29). The purchase requests' last web slice, and P2's last code pull request, ships as the P2
   re-detail's §3 row says ([administration-module-phase-2.md](administration-module-phase-2.md) §9), from the P2 UI
@@ -5499,6 +5499,213 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. The bands and the names already saved stay and keep working through the API,
     the names also on the generic settings page. The seed adds rows and removes none, so the sidebar keeps the policy's
     row, which then opens the page for an address that does not exist.
+- **P3.W2 built** (2026-12-23). An RFQ's quotations, their comparison, the award and its signed copy have their screens,
+  as the P3 re-detail's §3 row says ([administration-module-phase-3.md](administration-module-phase-3.md) §9.4), from
+  the slice's UI plan: on the record, the cards «عروض الأسعار», «مقارنة العروض», the award's and «محضر الترسية الموقّع»;
+  the quotation's editor on two routes; the withdrawal, the replacement of a file and the award as dialogs; the award
+  sheet; the export's button; and what the policy asks, in the issue and close dialogs. No route, key, contract or
+  stored field changes. Where the code had to choose what the re-detail leaves open:
+  - *The figures are the paper's.* The editor sums them as they are typed, by the contracts' own function, says the
+    difference and never fills it in, and stops a save over a difference before the file is uploaded. The file goes up
+    once, however many presses follow. What is typed stays when the act goes away, and a stale save rebases the form
+    field by field on the quotation as it now is.
+  - *The comparison draws and the server judges.* The offers of a line stand in the order they were recorded, whatever
+    their price: the lowest is a mark, and it may stand on an offer nobody can choose. The lines with no standing offer
+    are named under the table, which is shared and has no row for a group without rows. The line's item stays at the
+    start while the table scrolls sideways, and the columns are narrow enough that on a phone 360 pixels wide the
+    supplier, the price and its mark are seen before any scroll. With a hundred lines and twenty suppliers it draws two
+    thousand offers in one table, not in pages.
+  - *A choice is asked where nobody can make it for the reader.* The award opens on the one lowest valid offer. A tie,
+    or a lowest that cannot be chosen, is a missing value until it is answered, for a line sent out unanswered goes
+    without an award for good; the module's rule is unchanged. The confirm waits while no line is awarded.
+  - *The dialogs read the comparison again at each opening,* since the policy's bands move without the RFQ's version and
+    their signal reaches only the holders of the policy's key. The award waits for that read; the issue and the close do
+    not, and say when it failed. An award refused for a moved version waits for the comparison, keeps the choices and
+    the words, says which line changed, and lets go only a choice that can no longer be awarded.
+  - *What came back.* A refusal of the award is found by the order the choices were sent in and stands beside the choice
+    while that is still the choice; one about a line with no box is said by its item. A lost answer reads the RFQ again,
+    since it may have been awarded.
+  - *The award's card* gives the figures the award stored and who won each line, by the winner's whole name, with its
+    justification. Its one amount is the total, for the comparison above it has the prices.
+  - *The sheet* (§8.2) prints a discount in words, repeats a line's head on each page it runs over, and keeps the
+    signatures with the figures. The request's and the sheet's prints share one flow, `printRfqPaper`.
+  - *The signed copy* is filed, filed again or taken off by one act. After each the focus goes to the button that files,
+    since the button pressed is gone.
+  - *The export's button* asks for `administrationRfq.export` itself, as no document lists that act. Among the
+    ready-made roles only the internal auditor's holds the key; the super-admin, who holds every key, and a role given
+    it by hand see the button too.
+  - *One viewer of a stored file,* `components/ModuleFileViewer.tsx`, for the purchase request's files, the supplier's
+    papers, a quotation's file and the signed copy, by the answer to the UI plan's one question. The first two keep
+    their words and behaviour; each still says "being scanned" of a blocked file, which the two new ones tell apart.
+  - *The policy's signal* reads the RFQs again too (§10 of the re-detail). The policy's page, P3.W3's, merged first, so
+    its two saves read them again from here on too, by `PROCUREMENT_POLICY_SUBTREES`: whoever saves the bands sees them
+    in the comparison with no signal received.
+  - *Words.* Drafts under OD-67 for the owner to read on staging: «ترسية طلب العروض», «تسجيل الترسية», «دون ترسية», «عرض
+    صالح واحد», «مبررات الاختيار», «أرساه», «الحد الأدنى لعدد العروض الصالحة» and «محضر الترسية الموقّع» first. The
+    headings of a unit price, a line's total, their sum and the adjustment say «قبل الضريبة», six of them where the
+    plan's wording had left it out. A quotation's own total includes its tax: its card, which shows no tax, says
+    «الإجمالي شامل الضريبة», and in the comparison and on the sheet it stands after the tax.
+  - *Corrected or stated in the re-detail:* a deleted file has no way back on the web (§4.3); what a refusal's index
+    counts, and whose act each is (§4.4); what the flags mean and where a line's note is (§7.6); the sheet (§8.2); the
+    record, the dialogs, the editor, the signed copy, the viewer and the digits of money (§9.4); the policy's topic
+    (§10); the specs (§12.1), the pins (§12.3) and the files (§13.2) this slice adds.
+  - *Files outside §13.2's list,* each with its row there now: `api/administration-keys.ts`, `lib/rfq-view.ts`,
+    `pages/RfqDetailPage.tsx`, `rfq-fixtures.ts` and `invalidation-registry.ts`, whose rows named other slices;
+    `QuotationLineFields.tsx` and `ReplaceQuotationFileDialog.tsx`, split from the listed components; the viewer with
+    the two components it serves; from the review, `components/RecordErrorState.tsx` and `screen-fixtures.tsx`; and
+    `lib/purchase-request-view.ts` with the purchase request's page, for one function that would have had a third copy.
+    `errors.ts` is on the list and did not change.
+  - *Looked at in Chromium,* on invented data behind a mocked API: each card, dialog and page in Arabic and in English,
+    at 1280 by 720, 390 and 360 pixels, in the dark theme and with Arabic-Indic digits chosen; a hundred lines of twenty
+    suppliers; a quotation changed and an RFQ ended under an open award; the keyboard alone; and the sheet before, after
+    and without an award, from two lines to a hundred. It changed these: on a phone the cards' buttons had left their
+    title one letter; a price was drawn away from its mark, and a chip broke over two lines; the winner's name was cut;
+    the signatures could stand alone on the sheet's last page, and its foot could make a page of its own; and with a
+    hundred lines the award's radios answered slowly, for every key drew every line again. After P3.W3 merged, a minimum
+    saved on the policy's page was in the RFQ's comparison on the way back to it. Not looked at: a screen reader,
+    another browser, a device, and a comparison open in another tab while the policy is saved, which waits for the
+    signal.
+  - *Tests.* Eight new specs, in §12.1, without a DOM, as P3.W1's: a case runs what a press would run, then draws the
+    page again over the state it left. So run the paper from an empty form to its recording, a stale save's merge, the
+    lost answers, the award's choices over a comparison read again, each refusal at its place, and each dialog's wait
+    for its re-read. What needs a real element, or a request under way, is held by pins on the source, and was pressed
+    in the browser, above.
+  - *Teeth.* A script took out or turned round each condition, statement and attribute of the code this slice wrote in
+    fifteen files, one at a time, 1,829 in all, and ran their specs. 500 passed unseen at first: most were a box's name,
+    direction, limit or red mark, and all of those have a case now. Of the rest, these had nothing to hold them and
+    gained it: four of the fields an edit sends; how long a read waits for a scan; the reads kept off a draft; a code
+    the server may gain later, which is no other rule's words; an edit's refusal placed by the stored lines; what an
+    unanswered save sent, forgotten once merged, and what a refused one sent, never counted; and the way to the
+    quotations, offered beside no other refusal. One was a fault: the replacement of a file said twice, in its alert and
+    at its box, that the file could not be read; the box alone says it now. About a hundred still pass, and change
+    nothing a reader meets: a check for the type's sake, two values that are empty together, an icon.
+  - *After the review* (2026-12-23). Thirteen faults, each fixed.
+    In the award: a line whose one valid offer was withdrawn under the open dialog asked for an answer and had none to
+    give, so nothing could be awarded; it goes without an award, and says so. The reason for a shortfall, once the
+    server had asked for it, stayed required whatever was chosen or read after, so a false one could be printed for
+    signature; the refusal asks for it only over the choices and the figures it was made on. A refusal that the re-read
+    had answered left the dialog silent; it says that nothing was recorded. An award that landed and whose answer was
+    lost told its own author, in red, that the act was no longer available; the dialog says whose award the record
+    shows.
+    On the pages: the line for a record not found under one branch's top bar, owed until now, is on both records and on
+    the quotation's editor, by `components/RecordErrorState.tsx`. A draft said that it could not be read again when only
+    its issue dialog's comparison had failed. The editor's Save turned grey with its reason a form away, at the top; it
+    is written beside it too. An offered quantity past its bounds was refused in two kinds of digits at once.
+    On the sheet, a cheaper offer that had expired stood unexplained under a dearer «أقل سعر» until the award; it says
+    so on every sheet.
+    In focus and layout: the two dialogs that take a file made their picker anew as they opened, and the focus they had
+    given it fell to the page; the file goes as the dialog closes now. A withdrawal left the focus nowhere; it goes to
+    the supplier's name. Long terms and notes were squeezed into columns that made a row taller than the screen. And a
+    long Arabic file name was cut at its beginning.
+    The words said here and in the CHANGELOG of tax on every price are corrected above. All of it was looked at again in
+    Chromium, in Arabic and in English, at 1280 and at 390 pixels wide, with the focus followed by keyboard through the
+    two dialogs and after a withdrawal. The script took out each condition, statement and attribute the review changed,
+    154 in all, and 23 more changes were made by hand to words, digits and order: three passed unseen and have a case
+    now, and four that still pass change nothing a reader meets.
+    Not changed: the editors of a purchase request and of an RFQ's draft keep the plain sentence when theirs is not
+    found, for no notice opens them.
+  - *After the recheck* (2026-12-23). An award answered by the server's own error may be stored all the same: once the
+    award is made, the server reads the RFQ for its answer, and that read may fail. The page read the RFQ again only at
+    a signal or when a second press was refused; coming back to the tab reads one only when its response time came, or a
+    signal was missed, while the tab was hidden. With no signal, the dialog went on saying that the server had failed,
+    over an award already made. It is read again at once now, as after no answer at all, and so are a recorded quotation
+    and the create of an RFQ, whose callbacks are the same (`maybeStored`). The RFQ's other acts are not: a second press
+    of one is refused, for the version or the status, and reads the RFQ then. Looked at in Chromium over a mocked API:
+    an award stored in the reader's own name, one in another's, one not stored, and one after which nothing could be
+    read.
+  - *After the last look* (2026-12-23), by three readers who had not built it, one of them in Chromium over the real API
+    and an empty database: every fault above is gone there, and the figures of the screen, the sheet, the file and the
+    database agree. Two small faults were left, both of words. A line whose offers were all withdrawn, and an RFQ whose
+    quotations were, were said to have been offered nothing: «لم يُقدَّم عرض لهذا البند.» and «لم يُقدَّم أي عرض.» on
+    the sheet three people sign, and «لم يُسجَّل أي عرض.» on the page, under the withdrawn quotation itself. They say
+    now that no offer stands: «لا يوجد عرض قائم لهذا البند.», «لا توجد عروض قائمة.», «بنود بلا عروض قائمة» and «لا توجد
+    عروض قائمة للمقارنة.». And a recording answered by the server's own error said only that the server had failed, over
+    its own quotation, by then read again into the list and in the way of the next Save; it says that the quotation may
+    have been recorded, with the way to the RFQ's quotations, as after a lost answer. Its sentence begins «لم يؤكد
+    الخادم الحفظ» for both. Seven sentences of this entry, of the re-detail and of the CHANGELOG said more than the
+    screens do, or pointed beside their line, and are corrected in place.
+  - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
+    eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
+    `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
+    acts are drawn but for `signedCopy`; the toasts' titles go from eight to sixteen; and the policy's topic and its
+    saves read two subtrees. In the review the unawarded and the cancelled sheet gained the expired offer's mark, which
+    their pins had held to nothing; an act gone after a lost answer is an RFQ that was cancelled, no longer an award;
+    and the RFQ's record hands a first read that failed to `RecordErrorState`, no longer to the shared `ErrorState`
+    itself. The navigation keeps its 175 rows. `realtime.spec.ts`, `errors.spec.ts` and the verbatim list of
+    `formal-arabic.spec.ts` did not move.
+  - *Left for others, as found:* the purchase request's and the supplier's viewers call a blocked file one still being
+    scanned; a create of an RFQ that the server's own error answered is titled «لم يُنشأ طلب عروض الأسعار», though the
+    queue, read again behind it, may show its draft; no editor of the app warns before it is left; a disabled button's
+    reason is a tooltip, which a phone and a keyboard do not show (the quotation's editor says its Save's in the open
+    since the review); the focus is lost when a button is disabled while it waits, and after an award recorded by
+    keyboard; an act that was stored and whose answer was lost, and that the record then no longer offers, is told in
+    red as no longer available, by each dialog of `useClosedWhenActGone` but the award's; the counts of recorded
+    quotations leave out the withdrawn ones, so a card may read «العروض المسجلة: 0 · العروض المسحوبة: 1»; the lead
+    time's bound is always in Latin digits; the supplier's note on a line is not in the exported file; and the foot, or
+    the signatures, can still stand alone on the last page of the RFQ's request and of the papers other modules print on
+    the same frame.
+  - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
+    copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
+    them.
+- **P2 built, its acceptance owed** (written at P3's close, 2026-12-23; "P2.W2 built" set it after P2.W2's merge, on
+  2026-11-29, and the P2 re-detail's §13 after the staging run too, which is still owed). Purchase requests are merged
+  in the eleven pull requests of the P2 re-detail's §3
+  ([administration-module-phase-2.md](administration-module-phase-2.md)): P2.0 (#804), P2.1 (#805), P2.2 (#807), P2.W0
+  (#809), P2.6 (#810), P2.3 (#811), P2.4 (#814), P2.5 (#817), P2.7 (#819), P2.W1 (#821) and P2.W2 (#822), whose one CI
+  job took 29m05s. The questions they left open were answered and built after them (#824, above). "P2.W2 built" says how
+  each criterion of the re-detail's §16 stands, and with this entry, written before the staging run and not after it, 14
+  is met too. Two are owed, 8, the contention run on staging, and 15, the owner's acceptance there: a "P2 closed" entry
+  records both here when they are given.
+- **P3 built, its acceptance owed** (2026-12-23). Requests for quotation, suppliers' quotations and the award are
+  merged, in the twelve slices of the re-detail's §3
+  ([administration-module-phase-3.md](administration-module-phase-3.md)), from the queue of approved lines to the signed
+  award sheet. Its criteria (§16 there) 1 to 14 are met but for two clauses: 9's exported file has been opened in
+  LibreOffice and not yet in Microsoft Excel itself, and 13's CI minutes are not in the pull requests before #964, and
+  are recorded below. 15, the owner's acceptance on staging, is not met: a "P3 closed" entry records it here, with their
+  words, when it is given.
+  - *How the criteria were checked.* Three readers read the code and the specs against each criterion's own words before
+    P3.W2 merged, a further pass read what that slice brings, and a clause held by reading alone, or by a test weaker
+    than it, got a test, in a new case or a wider one, in `administration-quotations.spec.ts`,
+    `administration-rfqs.spec.ts` and the web's new `list-exports-branch.spec.ts` (the re-detail's §12.2 names them).
+    None found a fault in the code. All but one were run against code broken on purpose, and failed; the one, of a file
+    moved between categories, pins what Files does today. Three more readers then checked this record against the code,
+    and their corrections are in it.
+  - *What the check corrected in the words.* Criterion 7 allowed nothing above `MONEY_MAX_AMOUNT`, and an award's total,
+    which adds up several suppliers' lines, may pass it. Criterion 2 said that `expired` is never stored, and an award
+    keeps the word among the reasons an offer did not count. Criterion 12 gave the policy's bands to an RFQ's readers in
+    the comparison alone, and the award sheet's answer carries that comparison. Criterion 11 and §1.4 item 15 named two
+    ways round the rules of an RFQ's files, and there is a third: Files' own edit moves a file into the quotations'
+    category, or out of it, without asking any category's types or size, so a quotation may stand on a file the upload
+    would have refused. No module bundle holds the keys it needs and Files audits it, so it is accepted by name and
+    pinned, and the fix is left to Files (row 16 of the findings below).
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#944) 9.7 / 59.5, P3.1 (#951) 9.7 / 55.8, P3.0 (#952) 10.9 / 57.1,
+    P3.2 (#956) 10.2 / 59.9, P3.3 (#958) 11.2 / 57.2, the answers to P3Q-6 and P3Q-7 (#959) 10.7 / 57.5, P3.5 (#961)
+    10.9 / 61.6, P3.4 (#963) 10.5 / 63.4, P3.W1 (#964) 10.0 / 55.0, P3.6 (#965) 8.8 / 50.5, the purchase requests'
+    screens (#966) 10.1 / 54.7, P3.7 (#967) 10.4 / 61.9, P3.8 (#970) 10.6 / 60.6, P3.W3 (#973) 14.4 / 55.4 and P3.W2
+    (#982) 11.3 / 56.8. The pull requests before #964 did not state theirs. A run stays near ten minutes; P3.W3's took
+    longer from start to end, though not in its jobs' own minutes.
+  - *The owner's answers.* P3Q-1 to P3Q-5, on 2026-12-22: «yes work with your recommendations». P3Q-6 (a), suppliers'
+    offers are not confidential inside the company, and P3Q-7 (a), the minimum counts the valid quotations of the whole
+    RFQ, the same day: «Do your recommendation». All seven are logged in §16.12.
+  - *To put to the owner with the close's report*, each built as a working default with no answer logged: an award
+    stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or
+    moved to other work; and a close with no offer left to award tells nobody. With them, the re-detail's §1.2 again,
+    whose three departures from the adopted words are that ECMS does not judge whether an offer complies, so that any
+    choice but the lowest price needs a written reason, that it keeps no record of how a request was sent, and that it
+    sends one reminder instead of one a day.
+  - *Owed before the acceptance.* On staging, §15's set-up: the ready-made roles of §9.3 given to test users for the
+    whole company (a role given at a branch, every branch included, hears neither of an approval nor of a close), the
+    signatories' names typed on the policy's page, and an approved purchase request of several lines. In production, the
+    check of who holds the five ready-made roles the phase widened, since each holder has the new keys from the deploy:
+    §9.3 set it before P3.0, the owner was asked for it on 2026-12-22, and no list is recorded. One exported comparison
+    opened in Microsoft Excel itself: only LibreOffice has read one, and a Windows whose list separator is a semicolon
+    may show it in one column. The module's Arabic names stay drafts until the owner has read them (OD-67).
+  - *Still owed from before.* P2's criterion 8, the contention run on staging, and 15, the owner's acceptance; and Phase
+    1's criterion 9, the owner's acceptance. P3 changes none of them. P2's closing entry is written with this one,
+    above.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs. Each
+    slice's own entry says what reverting it does.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

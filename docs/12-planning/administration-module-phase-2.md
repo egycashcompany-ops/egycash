@@ -1,12 +1,12 @@
 # Administrative Affairs — Phase 2: purchase requests (re-detail)
 
-**Status:** DRAFT v0.4 (2026-11-25), its design review recorded in §18 and its second drift check, on the engine PX-1
-built, in §1.2 E. This is the P2 re-detail that design §18 and §21 require before a phase's first pull request: the
-plan of record "re-checked against the code (a drift check) and re-detailed as a §19-shaped section" in a sibling file,
-whose design review "is the gate before that phase's first pull request"
-(`administration-module-decisions-and-phases.md:2018-2022`); design §22 records it. The platform slice P2
-builds on is re-detailed in [administration-module-phase-px1.md](administration-module-phase-px1.md), and its decision
-is ADR-041, Accepted (`docs/03-decisions/ADR-041-money-approvals-on-the-platform-engine.md`).
+**Status:** BUILT (2026-11-29; criteria 8 and 15 owed, design §22), its design review recorded in §18 and its second
+drift check, on the engine PX-1 built, in §1.2 E. This is the P2 re-detail that design §18 and §21 require before a
+phase's first pull request: the plan of record "re-checked against the code (a drift check) and re-detailed as a
+§19-shaped section" in a sibling file, whose design review "is the gate before that phase's first pull request"
+(`administration-module-decisions-and-phases.md:2018-2022`); design §22 records it. The platform slice P2 builds on is
+re-detailed in [administration-module-phase-px1.md](administration-module-phase-px1.md), and its decision is ADR-041,
+Accepted (`docs/03-decisions/ADR-041-money-approvals-on-the-platform-engine.md`).
 
 The design is FROZEN v1.0, in four files: §0–§3 in [administration-module-design.md](administration-module-design.md),
 §4–§7 in [administration-module-design-flows.md](administration-module-design-flows.md), §8–§14 in

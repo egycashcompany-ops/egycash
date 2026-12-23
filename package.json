@@ -5,7 +5,7 @@
   "description": "ECMS Platform — EGYCASH Enterprise Cash Management System",
   "type": "module",
   "engines": {
-    "node": ">=22 <23",
+    "node": ">=24 <25",
     "npm": ">=10"
   },
   "workspaces": [

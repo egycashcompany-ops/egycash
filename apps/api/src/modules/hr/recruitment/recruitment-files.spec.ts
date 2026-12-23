@@ -8,7 +8,12 @@ import { type AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ stream: null as unknown, size: 0, logged: vi.fn() }));
+const h = vi.hoisted(() => ({
+  stream: null as unknown,
+  size: 0,
+  opening: vi.fn(),
+  logged: vi.fn(),
+}));
 
 vi.mock('../../../infrastructure/logging/logger', () => ({ logger: { error: h.logged, warn: vi.fn(), info: vi.fn() } }));
 vi.mock('../../../platform/auth', () => ({
@@ -18,10 +23,13 @@ vi.mock('../../../platform/auth', () => ({
 vi.mock('../../../platform/files', () => ({
   fileService: {
     getById: async () => ({ entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: 'a' }, tags: [] }),
-    openStream: async () => ({
-      doc: { mime: 'image/jpeg', displayName: 'بطاقة', extension: '.jpg', size: h.size },
-      stream: h.stream,
-    }),
+    openStream: async () => {
+      await h.opening();
+      return {
+        doc: { mime: 'image/jpeg', displayName: 'بطاقة', extension: '.jpg', size: h.size },
+        stream: h.stream,
+      };
+    },
   },
 }));
 vi.mock('./applicants', () => ({ applicantService: { getById: async () => ({}) } }));
@@ -75,6 +83,30 @@ describe('reading a recruitment file', () => {
     await response.body?.getReader().read();
     reader.abort();
     await vi.waitFor(() => expect(endless.destroyed).toBe(true));
+    expect(h.logged).not.toHaveBeenCalled();
+  });
+
+  it('closes the file, and logs nothing, when the reader left before it was ready', async () => {
+    // Closing it raises an error too, as a file that could not be opened does.
+    const photo = new Readable({
+      read() {
+        this.push(randomBytes(65_536));
+      },
+      destroy(_error, done) {
+        done(new Error('the disk is gone'));
+      },
+    });
+    h.stream = photo;
+    const reader = new AbortController();
+    const left = new Promise<void>((resolve) => {
+      server.once('request', (_req, res) => res.once('close', () => resolve()));
+    });
+    h.opening.mockImplementationOnce(() => {
+      reader.abort();
+      return left;
+    });
+    await expect(fetch(url, { signal: reader.signal })).rejects.toThrow();
+    await vi.waitFor(() => expect(photo.destroyed).toBe(true));
     expect(h.logged).not.toHaveBeenCalled();
   });
 });

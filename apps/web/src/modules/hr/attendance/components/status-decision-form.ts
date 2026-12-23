@@ -13,7 +13,6 @@
 import {
   RecordStatusOfficerOutcomeSchema,
   STATUS_OFFICER_OUTCOMES,
-  type Locale,
   type RecordStatusOfficerOutcome,
   type StatusOfficerDayDto,
   type StatusOfficerOutcome,

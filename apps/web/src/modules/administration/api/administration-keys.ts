@@ -23,7 +23,7 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
-  /** The procurement policy and who signs the papers (P3.5); its page joins with P3.W3. */
+  /** The procurement policy and who signs the papers, read whole by its page (P3.5, P3.W3). */
   procurementPolicy: featureKey(ADMINISTRATION_MODULE, 'procurementPolicy'),
   /**
    * The purchase-request register and each request's record (P2.W1); the awaiting-decision list
@@ -108,6 +108,10 @@ export const rfqQuotationsKey = (rfqId: string): readonly unknown[] =>
 /** One RFQ's offers side by side (P3.W2) — under `rfqs` too: every act on it can move them. */
 export const rfqComparisonKey = (rfqId: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'rfqs', { comparison: rfqId });
+
+/** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
+export const procurementPolicyKey = (): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'procurementPolicy');
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

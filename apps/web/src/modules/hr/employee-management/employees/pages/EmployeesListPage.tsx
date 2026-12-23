@@ -5,6 +5,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  cairoYmd,
   joinNameList,
   splitNameList,
   EMPLOYEE_ID_CARD_FILTERS,
@@ -30,7 +31,11 @@ import { MultiSelect } from '../../../../../shared/ui/MultiSelect';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { useHealedGroupKeys } from '../../../../../shared/lib/useHealedGroupKeys';
 import { SEARCH_FITS_TEXT } from '../../../recruitment/job-offers/components/OfferFilters';
-import { PlusIcon, UploadIcon } from '../../../../../shared/ui/icons';
+import { DownloadIcon, PlusIcon, UploadIcon } from '../../../../../shared/ui/icons';
+import { toast } from '../../../../../shared/ui/toast/toast-store';
+import { errorMessage } from '../../../../../shared/lib/errors';
+import { saveBlob } from '../../../../../shared/lib/api-client';
+import { buildXlsx, xlsxFilename } from '../../../../../shared/lib/xlsx-writer';
 import { useEmployees } from '../api/employee-queries';
 import { IdCardDialog } from '../id-card/IdCardDialog';
 import { type EmployeeDto } from '@ecms/contracts';
@@ -44,6 +49,7 @@ const BulkPhotoUploadDialog = lazy(() =>
   import('../components/BulkPhotoUploadDialog').then((m) => ({ default: m.BulkPhotoUploadDialog })),
 );
 import { employeeColumns } from '../lib/employee-columns';
+import { employeesExcelOf } from '../lib/employees-excel';
 import {
   departmentGroupsIn,
   departmentIdsFor,
@@ -62,7 +68,7 @@ import {
   useJobTitleReferenceOptions,
   useSectionReferenceOptions,
 } from '../../../../organization/shared/references';
-import { type EmployeeListParams } from '../api/employee-api';
+import { exportEmployees, type EmployeeListParams } from '../api/employee-api';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
 
 /** The ID card states, in the order the filter offers them. */
@@ -123,6 +129,7 @@ export const EmployeesListPage = (): JSX.Element => {
   const canSettle = can('employee.viewCompensation');
   const [importOpen, setImportOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [cardOf, setCardOf] = useState<EmployeeDto | null>(null);
   // «هنخلي كل الفلترز multi زي checkbox كدا اقدر اختار اكتر من حاجه»: every filter is a comma list
   // in the URL, its picks ORed. A value the vocabulary does not carry (an old link) is dropped
@@ -234,6 +241,27 @@ export const EmployeesListPage = (): JSX.Element => {
   const { data, isLoading, isError, error, refetch } = useEmployees(params, view !== 'toSettle');
   const rows = data?.items ?? [];
 
+  /** «استخراج البيانات Excel»: everybody the filters match, in the screen's order, not one page. */
+  const exportExcel = async (): Promise<void> => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { rows: people } = await exportEmployees({
+        ...params,
+        page: undefined,
+        pageSize: undefined,
+      });
+      saveBlob(
+        buildXlsx(employeesExcelOf(people, t, locale)),
+        xlsxFilename(t('employees.module.title'), cairoYmd(new Date())),
+      );
+    } catch (failure) {
+      toast.error(errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /** The queue takes only the filters it actually supports — search and paging, nothing invented. */
   const queueParams = useMemo(
     () => ({ page, pageSize, ...(search === '' ? {} : { search }) }),
@@ -323,7 +351,22 @@ export const EmployeesListPage = (): JSX.Element => {
         title={t('employees.module.title')}
         breadcrumbs={[{ label: t('employees.module.title') }]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* Not over the settlement queue: another endpoint, whose rows this file does not hold. */}
+            {view !== 'toSettle' && (
+              <Can permission="employee.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  title={t('employees.export.hint')}
+                  loading={exporting}
+                  onClick={() => void exportExcel()}
+                >
+                  {t('employees.export.action')}
+                </Button>
+              </Can>
+            )}
             {/* Next to Direct Registration, because both answer "how do people get into the
                 registry" — one person at a time, or the whole roster at once. */}
             <Can permission="employee.importRoster">

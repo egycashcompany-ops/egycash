@@ -11,6 +11,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **«تصدير Excel» on the employees page** (the owner, 2026-12-23: «إمكانية استخراج البيانات Excel»). One
+  workbook of everybody the filters match, in the screen's order: the list's columns, the origin,
+  and what the owner chose beside them — the national ID whole, the phone, the address, the gender,
+  the birth date, the marital status, the education and the military service. No pay or insurance.
+  - Its own key, `employee.export`, which only the super admin holds until a role is given it. The
+    scope is the key's: a branch's exporter gets that branch.
+  - Each export leaves one audit row: who, when and how many people, never a number.
+  - `GET /hr/employees/export` takes the list's filters and sort, no page, and refuses past 10,000
+    people instead of cutting the file short.
+
+- **On a phone, ECMS offers to install itself** («ثبّت تطبيق ECMS»). A signed-in person
+  who opens ECMS in a phone's browser tab gets a popup. On Android, [تثبيت] opens the browser's own
+  install dialog (Chrome, Edge, Samsung Internet). On iPhone and iPad, which have no install
+  button, it shows the three steps: Share → «إضافة إلى الشاشة الرئيسية» → «إضافة». Nothing is
+  asked inside the installed app, on a desktop, or on the sign-in page, the portals and the public
+  application form. «ليس الآن» hides it for thirty days on that phone; the × until the tab is opened
+  again ([notifications service](docs/02-architecture/notifications-service.md),
+  `apps/web/src/platform/app/install-offer.ts`).
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
@@ -347,6 +366,57 @@ its entry here in the same PR.
     among the ready-made roles, the internal auditor's alone.
   - Rollback (RK-30): revert the change. It adds no key, collection or migration. Quotations, awards and
     signed copies already made stay, and are reached again when it is put back.
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy's page, «سياسة المشتريات».**
+  This is P3.W3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web,
+  and one row of the sidebar with its tile on the department's home. The API, the key and the data are
+  P3.5's.
+  - «شرائح القيمة» lists the value bands: up to which amount, and how many valid quotations before
+    an award. Bands are added and removed up to ten, the last one always for any higher amount. A
+    missing or wrong value is marked on its own band and nothing is sent.
+  - «توقيعات مستندات المشتريات» holds the title and the name of each of the three people who sign the
+    request for quotation and the award sheet, and has its own save. A name left blank prints a line
+    to sign by hand. Requests already issued keep the titles and names they were issued with.
+  - Two people may have the page open. When the bands were saved elsewhere meanwhile, the second to
+    save is told so, keeps what they typed, and chooses between saving over the other bands and
+    showing them. A save of the signatures sends only what was changed, so nobody's name is written
+    back by someone else's save.
+  - When a save fails or its answer is lost, the page says so and reads the policy again. If the last
+    save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
+    failure stays on the page.
+  - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
+    holder at one branch sees the row, and the page says that they have no permission.
+  - Rollback (RK-30): revert the change. The bands and the names already saved stay and keep working
+    through the API. The sidebar keeps the row, which then opens the page for an address that does not
+    exist.
+
+- **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
+  P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
+  API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
+  - **An approved purchase request** is told, beside its requester, to whoever may start a request for
+    quotation across the company and may open the purchase request: the procurement officer now hears of
+    it, as the manager did. Whoever was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
+    told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
+    awaiting award", the person who closed it included when they may award too. When there is no offer
+    left to award, because none was recorded or each was withdrawn, has expired or had its file deleted,
+    nobody is told.
+  - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
+    06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
+    the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
+    "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
+    pause it or run it now. Its first run also reminds of requests already past their day.
+  - "Across the company" is a role granted with the data scope "Whole company" / «الشركة كلها», which is
+    how the procurement roles are to be given. Someone who holds one of these keys at the scope "Branch"
+    is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
+    delegation.
+  - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
+    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
+    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
+    "no handler registered for job" each morning; then revert the change. An approved purchase request
+    is then told to the holders of its cancel key again, and a notice already sent for a request for
+    quotation opens the inbox. The notices sent and the two templates stay.
 
 - **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
   of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
@@ -393,7 +463,7 @@ its entry here in the same PR.
     الموقعة», kept without limit. It can be filed again or withdrawn.
   - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
     procurement manager's role gains it alone, so whoever holds that role has it from the first start.
-  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - A new event for automation: `administration.rfq.awarded`. An award sends no notice.
   - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
     awarded, and the signed copies stay in Files, where no screen or route of the module opens them
     until this is back. The next start takes the key off the ready-made role.
@@ -465,14 +535,14 @@ its entry here in the same PR.
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding tells nobody yet (P3.8).
+    Closing the bidding sends none: it is a notice, which comes with P3.8.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
 
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
   P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
-  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  the API. Its page is P3.W3's, and P3.6's award is judged by it, both above.
   - One policy for the whole company says how many quotations a purchase needs before its supplier is
     chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
     last one with no limit. It starts as one band, three quotations for any amount. The first start
@@ -577,6 +647,20 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **HR: «المنتهية خدمتهم» on the employees page listed the people still employed** (found while
+  building the Excel export, 2026-12-23). The screen sends the text «false», which the server read
+  as true. It now lists the people who have left, and the export follows it.
+
+- **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
+  accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the
+  server for a new challenge, which replaces the one the finger was answering, so a finger slower
+  than a few seconds was refused. The card now asks for none until the punch has its answer. The
+  message still shows when the prompt is closed or the finger does not match.
+
+- **HR: «ملفي» shows «تاريخ التعيين» as a date** (the owner, 2026-12-23). It showed the stored value,
+  «2021-11-08T00:00:00.000Z». It is now written in the reader's language and digits, as the other
+  dates on the page are.
 
 - **Administrative Affairs («الشئون الإدارية»): the purchase request's screens said what was not so,
   and lost what was typed** (found while reviewing the requests for quotation, 2026-12-23). The

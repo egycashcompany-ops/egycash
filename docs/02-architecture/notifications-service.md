@@ -314,6 +314,16 @@ nothing on its own.
 Screen (16.4+), which is what the manifest work shipped for. A plain iOS tab reports
 `unsupported`, and the preferences page says so rather than offering a switch that cannot work.
 
+The shell asks for the install itself (`apps/web/src/platform/app/install-offer.ts`). A
+signed-in person with ECMS open in a phone's browser tab gets a popup from AppShell: on Android,
+[تثبيت] opens the browser's own install dialog, offered only once the browser has fired
+`beforeinstallprompt` (it does not while the app is installed); on iPhone and iPad, which have no
+install event, the Share → «إضافة إلى الشاشة الرئيسية» steps. Nothing is asked inside the
+installed app or on a desktop, and it never opens over another dialog. «ليس الآن» hides it for
+thirty days on that phone, as the passkey and offline offers do; the × only until the tab is opened
+again. A tap outside does nothing: the popup opens unasked, and on a phone that tap would also land
+on what lies under it.
+
 ## 12. HR announcements (`hr.announcement`)
 
 Everything else the platform notifies about is a CONSEQUENCE — a leave request was decided,

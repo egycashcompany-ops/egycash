@@ -46,6 +46,9 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.
   'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
+  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, and whoever issued
+  // it, once its response day is over. It opens under `administrationRfq.view`.
+  'administration/rfq': (id) => `/administration/rfqs/${id}`,
   // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».

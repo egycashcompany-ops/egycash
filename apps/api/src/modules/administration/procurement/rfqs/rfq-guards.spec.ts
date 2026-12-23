@@ -292,7 +292,7 @@ describe('spec 10: every write is version-checked', () => {
     expect(method('issue').match(/new Date\(/g)).toHaveLength(1);
   });
 
-  it('a close and a cancel answer their rule after the load, and write the RFQ once', () => {
+  it('a close and a cancel answer their rule after the load, and write the RFQ once; a close tells after (P3.8)', () => {
     inOrder(method('closeBidding'), [
       'this.loadFor(',
       'closeRefusal(',
@@ -301,6 +301,7 @@ describe('spec 10: every write is version-checked', () => {
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditRfqStatusChanged(',
+      'notifyAwaitingAward(',
     ]);
     inOrder(method('cancel'), [
       'this.loadFor(',

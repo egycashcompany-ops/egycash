@@ -27,6 +27,7 @@ const PEOPLE_CLIENT = client('people-api.ts');
 const SUPPLIER_CLIENT = client('suppliers-api.ts');
 const REQUEST_CLIENT = client('purchase-requests-api.ts');
 const RFQ_CLIENT = client('rfqs-api.ts');
+const POLICY_CLIENT = client('procurement-policy-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -44,7 +45,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the eight routers the client targets', () => {
+  it('mounts the nine routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -55,10 +56,11 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), and may the
-    // RFQs' (P3.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1) and the policy's
+    // (P3.W3), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
+    expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -365,9 +367,33 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
+  it('the procurement policy: its read, the bands’ save and the signatories’ own — one policy, no id (P3.W3)', () => {
+    expect(declared(read('procurement/procurement-policy/procurement-policy.routes.ts'))).toEqual(
+      new Set(['get /', 'patch /', 'patch /signatories']),
+    );
+    expect(POLICY_CLIENT).toContain(
+      "get<AdministrationProcurementPolicyDto>('/administration/procurement-policy')",
+    );
+    expect(POLICY_CLIENT).toContain(
+      "patch<AdministrationProcurementPolicyDto>('/administration/procurement-policy', body)",
+    );
+    expect(POLICY_CLIENT).toContain(
+      "patch<void>('/administration/procurement-policy/signatories', body)",
+    );
+    // The bands' save answers the policy; the signatories' answers nothing, so the client reads no
+    // body of it (P3 plan §4.1).
+    const controller = read('procurement/procurement-policy/procurement-policy.controller.ts');
+    const answerOf = (handler: string): string =>
+      controller.slice(controller.indexOf(`export const ${handler} = `)).split('\n};')[0] ?? '';
+    expect(answerOf('updateAdministrationProcurementPolicy')).toContain(
+      'ok(res, toAdministrationProcurementPolicyDto(',
+    );
+    expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
     // The supplier's, the request's and the RFQ's one DELETE each remove a file's link (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT]) {
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

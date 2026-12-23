@@ -4,8 +4,8 @@
 // OWNER RULE: no placeholder surface is ever reachable. A screen is routed here in the SAME slice
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
-// purchase requests', P3.W1 the requests for quotation and P3.W2 their quotations, each route behind
-// the key its endpoint takes:
+// purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations and P3.W3 the
+// procurement policy, each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -32,6 +32,7 @@
 //                                                nesting .edit (from the record)
 //   /administration/rfqs/:id/quotations/:quotationId/edit  administrationRfq.view,     P3.W2
 //                                                nesting .edit (from the record)
+//   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
 // request, a request for quotation and a supplier's quotation are the three documents whose editor is
@@ -50,6 +51,7 @@ import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { ProcurementPolicyPage } from './pages/ProcurementPolicyPage';
 import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
 import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
@@ -218,6 +220,14 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationRfq.edit">
                 <QuotationEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="procurement-policy"
+          element={
+            <RequirePermission permission="administrationProcurementPolicy.manage">
+              <ProcurementPolicyPage />
             </RequirePermission>
           }
         />

@@ -19,7 +19,8 @@
 // and what the RFQ registers with the items and the purchase requests as its index loads; P3.4: the
 // quotations' collection and topic, their files' authorizer, and seven routes on the RFQs' router;
 // P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
-// the master-data administrator's bundle.
+// the master-data administrator's bundle; P3.8: the second scheduled task, the RFQs' daily sweep
+// `administration.rfqBiddingDue`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +31,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
-import { rfqFileAuthorizer } from './procurement/rfqs/index';
+import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -118,9 +119,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_warehouses',
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
-    // P2.7: the module's first scheduled task, the purchase requests' daily sweep (P2 plan §11.2).
+    // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
+      'administration.rfqBiddingDue',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -154,6 +156,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
     expect(task?.retry).toBeUndefined();
     const run = vi.spyOn(purchaseRequestSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
+  });
+
+  it('schedules the RFQs’ daily sweep beside it: its key, owner and hour, retried by default, run by the sweep (P3.8; P3 plan §11)', async () => {
+    const [, task] = administrationModule.scheduledTasks ?? [];
+    expect(task).toMatchObject({
+      key: 'administration.rfqBiddingDue',
+      description:
+        'Remind whoever issued a request for quotation, once, when its response day is over and bidding is still open',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(rfqSweeps, 'run').mockResolvedValue();
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();

@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
@@ -19,6 +20,7 @@ import {
   ADMINISTRATION_QUOTATION_STATUSES,
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
+  ADMINISTRATION_SIGNATORY_ROLES,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
@@ -110,6 +112,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   { name: 'a quotation refusal’s detail', keys: QUOTATION_REFUSAL_KEYS },
   { name: 'an award refusal’s detail', keys: AWARD_REFUSAL_KEYS },
+  // Who signs the purchasing papers, by role, and which papers each signs (P3.W3).
+  ...(['roles', 'signs'] as const).map((word) => ({
+    name: `signatory ${word}`,
+    keys: ADMINISTRATION_SIGNATORY_ROLES.map(
+      (role) => `administration.procurementPolicy.signatories.${word}.${role}`,
+    ),
+  })),
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -138,9 +147,16 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   // The sidebar rows' labels are the page titles (the routes spec holds them word for word).
   {
     name: 'nav row',
-    keys: ['home', 'warehouses', 'items', 'catalogs', 'suppliers', 'purchaseRequests', 'rfqs'].map(
-      (page) => `administration.nav.${page}`,
-    ),
+    keys: [
+      'home',
+      'warehouses',
+      'items',
+      'catalogs',
+      'suppliers',
+      'purchaseRequests',
+      'rfqs',
+      'procurementPolicy',
+    ].map((page) => `administration.nav.${page}`),
   },
 ];
 
@@ -204,31 +220,31 @@ describe('a toast’s title is read whole on a phone', () => {
   // the description (P3.W1).
   it.each(
     [
-      'created',
-      'updated',
-      'createFailed',
-      'createUnanswered',
-      'outcomes.issued',
-      'outcomes.biddingClosed',
-      'outcomes.cancelled',
-      'paper.failed',
-      // P3.W2.
-      'outcomes.quotationRecorded',
-      'outcomes.quotationSaved',
-      'outcomes.quotationFileReplaced',
-      'outcomes.quotationWithdrawn',
-      'outcomes.awarded',
-      'signedCopy.saved',
-      'signedCopy.removed',
-      'comparison.exportFailed',
-    ]
-      .map((key) => `administration.rfqs.${key}`)
-      .concat(
-        ['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
-          (key) => `administration.purchaseRequests.outcomes.${key}`,
-        ),
-      )
-      .map((key) => ({ key })),
+      ...[
+        'created',
+        'updated',
+        'createFailed',
+        'createUnanswered',
+        'outcomes.issued',
+        'outcomes.biddingClosed',
+        'outcomes.cancelled',
+        'paper.failed',
+        // P3.W2.
+        'outcomes.quotationRecorded',
+        'outcomes.quotationSaved',
+        'outcomes.quotationFileReplaced',
+        'outcomes.quotationWithdrawn',
+        'outcomes.awarded',
+        'signedCopy.saved',
+        'signedCopy.removed',
+        'comparison.exportFailed',
+      ].map((key) => `rfqs.${key}`),
+      ...['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
+        (key) => `purchaseRequests.outcomes.${key}`,
+      ),
+      'procurementPolicy.bands.saved',
+      'procurementPolicy.signatories.saved',
+    ].map((key) => ({ key: `administration.${key}` })),
   )('$key', ({ key }) => {
     for (const locale of LOCALES) {
       const title = translate(locale, key);
@@ -250,6 +266,15 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
         expect(words, locale).toContain(translate(locale, `nav.branchSwitcher.${choice}`));
       }
     }
+  });
+});
+
+describe('the sentence of a policy that takes no more bands', () => {
+  it('says the number the contract allows, in words in Arabic (P3.W3)', () => {
+    const key = 'administration.procurementPolicy.bands.full';
+    expect(translate('en', key)).toContain(` ${String(ADMINISTRATION_POLICY_MAX_BANDS)} `);
+    expect(ADMINISTRATION_POLICY_MAX_BANDS).toBe(10);
+    expect(translate('ar', key)).toContain('لعشر شرائح');
   });
 });
 

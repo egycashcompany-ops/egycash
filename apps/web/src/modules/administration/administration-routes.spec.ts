@@ -71,7 +71,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’ and the quotations’ — no act as a route, and an editor route only for those three', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’ and the policy’s — no act as a route, and an editor route only for the three documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -91,12 +91,14 @@ describe('the Administrative Affairs routes', () => {
         'rfqs/:id/edit',
         'rfqs/:id/quotations/new',
         'rfqs/:id/quotations/:quotationId/edit',
+        'procurement-policy',
       ].sort(),
     );
     // A request, an RFQ or a quotation of up to a hundred lines is edited on a page (design §13.4
     // rule 2, P2 plan §9.2, P3 plan §9.4); every other create and edit is a dialog, and no act —
     // submit, decide, return, cancel, issue, close the bidding, withdraw, award, print — is ever a
-    // route. An RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ.
+    // route. An RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ. The
+    // policy is one record, edited where it is read (P3.W3).
     for (const act of [
       'new',
       'edit',
@@ -179,6 +181,8 @@ describe('the Administrative Affairs routes', () => {
     ]) {
       expect(guardOf(editor), editor).toEqual(['administrationRfq.view', 'administrationRfq.edit']);
     }
+    // One key reads the policy and changes it (P3.W3).
+    expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
       for (const key of guardOf(path)) expect(key, path).toMatch(/^administration[A-Z]/u);
     }
@@ -221,7 +225,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s seven rows — the RFQ register last (P3.W1)', () => {
+  it('finds the module’s eight rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -230,6 +234,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/suppliers',
       '/administration/purchase-requests',
       '/administration/rfqs',
+      '/administration/procurement-policy',
     ]);
   });
 
@@ -262,6 +267,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/suppliers': 'administration.nav.suppliers',
       '/administration/purchase-requests': 'administration.nav.purchaseRequests',
       '/administration/rfqs': 'administration.nav.rfqs',
+      '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
     for (const row of NAV_ROWS) {
       const key = KEYS[row.route] as string;

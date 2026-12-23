@@ -1,6 +1,7 @@
 // «استعلام عن أشخاص» — everybody HR has a record of: applicants, employees and past applicants, on one page
 // with one search. It opens on everybody; a group or a state narrows it only when pressed, and what
-// is narrowing it is said above the people with a way to take it off. Read only.
+// is narrowing it is said above the people with a way to take it off. Read only; the notes on somebody
+// are read here and written on their page.
 //
 // The search and the pick live in the URL, so coming back from a person finds the same list. They
 // replace the address rather than add to it, so the back button always leaves the page.

@@ -18,6 +18,20 @@ its entry here in the same PR.
   and every field, under any name, that still holds one of their ids. Ids and counts only; nothing is
   changed, and the choice between linking and archiving them is the owner's
   ([design](docs/12-planning/gold-module-port.md)).
+- **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
+  لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
+  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
+    each with who wrote it and when.
+  - On the list, a person with notes has a mark with how many, and the newest three show while the
+    mouse rests on them. On a phone, a tap on the mark shows them.
+  - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the
+    group's own key). Only its writer changes or deletes a note, and every change is audited.
+  - A note is filed on the record it was written from and shows on every record that is certainly the
+    same person: one on an applicant is still there once they are employed. The permanent delete of
+    a person takes the notes filed on them.
+  - New collection `hr_inquiry_notes`; `POST /hr/inquiry/:group/:id/notes`, `PATCH` and `DELETE
+    /hr/inquiry/notes/:noteId`.
+
 - **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
   الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
   from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its
@@ -206,6 +220,10 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
+  الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
+  gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
 
 - **Attendance is a check-in and a check-out, with no working times in force** (the owner, 2026-12-23:
   «مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط»;

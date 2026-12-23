@@ -32,7 +32,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { type AppError, NotFoundError } from '../../../../shared/errors';
+import { NotFoundError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import { ensureCounter, nextNumber } from '../../shared/counter.model';
 import { ITEM_CODE_SERIES } from '../../shared/document-number';
@@ -42,6 +42,7 @@ import {
   explainDuplicate,
   masterSearchClause,
 } from '../../shared/master-data';
+import { refuseIf } from '../../shared/refusals';
 import { assertAdministrationOrgAuthority } from '../../shared/org-authority';
 import { administrationCatalogItemService, unitActiveFor } from '../catalog-items/index';
 import {
@@ -100,10 +101,6 @@ interface References {
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
-
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
 
 /**
  * The item counter, raised to the highest code already given and never lowered — at every boot,

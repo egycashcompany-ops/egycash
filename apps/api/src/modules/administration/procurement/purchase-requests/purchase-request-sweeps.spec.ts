@@ -68,7 +68,7 @@ vi.mock('../../../../infrastructure/logging/logger', () => ({
   logger: { warn: mocks.warn, info: mocks.info, error: vi.fn(), debug: vi.fn() },
 }));
 
-const { purchaseRequestSweeps, remindsOn, waitBeganAt } = await import('./purchase-request-sweeps');
+const { purchaseRequestSweeps } = await import('./purchase-request-sweeps');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (relative: string): string => readFileSync(join(HERE, relative), 'utf8');
@@ -189,38 +189,6 @@ describe('the declaration (P2 plan §11.2)', () => {
     expect(declaration).toContain("ownerService: 'administration'");
     expect(declaration).toContain('await purchaseRequestSweeps.run();');
     expect(declaration).not.toContain('retry');
-  });
-});
-
-describe('when a wait began (P2 plan §11.2)', () => {
-  it('is the round’s latest decision, else the submission', () => {
-    const submittedAt = new Date('2026-11-20T08:00:00.000Z');
-    expect(waitBeganAt({ submittedAt, approvalSteps: [] })).toEqual(submittedAt);
-    expect(
-      waitBeganAt({
-        submittedAt,
-        approvalSteps: [
-          entry(0, APPROVER, '2026-11-26T09:00:00.000Z'),
-          entry(1, SECOND, '2026-11-27T09:00:00.000Z'),
-        ],
-      } as unknown as AdministrationPurchaseRequestDoc),
-    ).toEqual(new Date('2026-11-27T09:00:00.000Z'));
-    expect(waitBeganAt({ submittedAt: null, approvalSteps: [] })).toBeNull();
-  });
-
-  it.each([
-    // Cairo is UTC+2 in November and UTC+3 in summer: the day turns at Cairo's midnight.
-    ['2026-11-28T21:59:59.999Z', '2026-11-29', true],
-    ['2026-11-28T22:00:00.000Z', '2026-11-29', false],
-    ['2026-07-15T20:59:59.999Z', '2026-07-16', true],
-    ['2026-07-15T21:00:00.000Z', '2026-07-16', false],
-    ['2026-11-29T05:00:00.000Z', '2026-11-29', false],
-  ])('a wait begun at %s is reminded on %s: %s', (at, today, reminded) => {
-    expect(remindsOn({ submittedAt: new Date(at), approvalSteps: [] }, today)).toBe(reminded);
-  });
-
-  it('a request with no wait on record is never reminded', () => {
-    expect(remindsOn({ submittedAt: null, approvalSteps: [] }, TODAY)).toBe(false);
   });
 });
 

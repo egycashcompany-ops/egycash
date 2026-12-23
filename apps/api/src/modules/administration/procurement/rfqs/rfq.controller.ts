@@ -31,9 +31,10 @@ import {
   toAdministrationRfqDto,
 } from '../../administration.mappers';
 import { uploadedFileName } from '../../shared/file-upload';
+import { type LinkedFileContent } from '../../shared/file-store';
 import { type AdministrationQuotationDoc } from '../quotations/index';
 import { sendRfqExport } from './rfq-export';
-import { administrationRfqFiles as files, type RfqFileContent } from './rfq-files';
+import { administrationRfqFiles as files } from './rfq-files';
 import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
 import { administrationRfqService as service } from './rfq.service';
@@ -197,7 +198,7 @@ export const replaceAdministrationQuotationFile = async (
 };
 
 /** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
-const sendFile = (res: Response, file: RfqFileContent): void => {
+const sendFile = (res: Response, file: LinkedFileContent): void => {
   res.setHeader('Content-Type', file.mime);
   res.setHeader(
     'Content-Disposition',

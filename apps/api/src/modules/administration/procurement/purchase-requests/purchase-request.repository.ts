@@ -5,8 +5,12 @@ import {
   CONTENT_EDITABLE,
   PR_CANCELLABLE,
 } from '@ecms/contracts';
-import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 import { CAIRO_TIME_ZONE } from '../../shared/cairo-day';
 import { collectionReady } from '../../shared/collection-ready';
 import {
@@ -17,8 +21,6 @@ import {
 import { statusesWhere } from '../../shared/lifecycle';
 import {
   AdministrationPurchaseRequestModel,
-  type AdministrationApprovalEntrySub,
-  type AdministrationApprovalRoundSub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './purchase-request.model';
@@ -38,12 +40,6 @@ export interface PurchaseRequestCounts {
 
 /** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
 const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
-
-/** What a decision or a return was judged on: the version read, and the round's entries then. */
-export interface ChainRead {
-  version: number;
-  entries: number;
-}
 
 /** What a decision sets beside its entries: the settling rung's status and stamp, or nothing. */
 export type DecisionSet = Partial<
@@ -71,7 +67,9 @@ export type ReturnSet = Pick<
   | 'returnReason'
 >;
 
-class AdministrationPurchaseRequestRepository extends BaseRepository<AdministrationPurchaseRequestDoc> {
+class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<AdministrationPurchaseRequestDoc> {
+  protected readonly awaitingDecision = statusesWhere(APPROVAL_PENDING);
+
   /** Awaited before every write: `ux_number` is what two submissions taking one number meet. */
   readonly ensureCollection = collectionReady(AdministrationPurchaseRequestModel);
 
@@ -259,16 +257,17 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     const cut = Object.fromEntries(
       change.cuts.map((entry, i) => [`lines.$[cut${String(i)}].cancelledQty`, entry.qty]),
     );
-    return this.chainWrite(
+    return this.appendToRound(
       id,
       read,
       {
-        $set: { ...change.set, updatedBy: new Types.ObjectId(by) },
-        $push: { approvalSteps: { $each: [...change.entries] } },
-        $inc: { ...cut, __v: 1 },
+        set: change.set,
+        entries: change.entries,
+        inc: cut,
+        arrayFilters: change.cuts.map((entry, i) => ({ [`cut${String(i)}._id`]: entry.lineId })),
       },
+      by,
       scope,
-      change.cuts.map((entry, i) => ({ [`cut${String(i)}._id`]: entry.lineId })),
     );
   }
 
@@ -284,46 +283,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationPurchaseRequestDoc | null> {
-    return this.chainWrite(
-      id,
-      read,
-      {
-        $set: { ...change.set, approvalSteps: [], updatedBy: new Types.ObjectId(by) },
-        $push: { approvalRounds: change.round },
-        $inc: { __v: 1 },
-      },
-      scope,
-      [],
-    );
-  }
-
-  /**
-   * A write on a request waiting on its chain (design §5.1.3, A): its filter holds the version the
-   * act was judged at, the pending set, and the round as it was read — no entry at the index the
-   * next one would take — so a decision or a return that lands first makes this one miss, and two
-   * appends never both land. The scope is the act's key's that found the request, so the filter
-   * reaches no row its load could not.
-   */
-  private async chainWrite(
-    id: string,
-    read: ChainRead,
-    change: UpdateQuery<AdministrationPurchaseRequestDoc>,
-    scope: ScopeSelector,
-    arrayFilters: Record<string, unknown>[],
-  ): Promise<AdministrationPurchaseRequestDoc | null> {
-    return this.model
-      .findOneAndUpdate(
-        this.baseFilter(scope, {
-          _id: new Types.ObjectId(id),
-          __v: read.version,
-          status: { $in: statusesWhere(APPROVAL_PENDING) },
-          [`approvalSteps.${String(read.entries)}`]: { $exists: false },
-        }),
-        change,
-        { returnDocument: 'after', ...(arrayFilters.length === 0 ? {} : { arrayFilters }) },
-      )
-      .lean<AdministrationPurchaseRequestDoc>()
-      .exec();
+    return this.archiveAndSet(id, read, change, by, scope);
   }
 
   // ── A request's files (P2.6; P2 plan §4.3) ─────────────────────────────────

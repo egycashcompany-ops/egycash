@@ -1,9 +1,10 @@
 // A purchase request's pure rules (P2 plan §4.2, §4.4, §7.3, §7.4, §8.4): who may raise one, what
 // a draft's edit may say of its lines, whose draft it is, what its record offers each reader, and —
-// from P2.4 — the pairs' refusals, an approver's cuts, a return's fold and who hears of a request
-// nobody can decide; from P2.5, who may cancel it and on what terms. No database and no clock: the
-// service reads the facts — the caller's employee as the directory answers, the department copy,
-// the items, the caller's grants, the engine's trail — and these decide.
+// from P2.4 — an approver's cuts and a return's fold; from P2.5, who may cancel it and on what
+// terms. The pairs, a rejection's reason and who hears of a request nobody can decide are every
+// document's, in `shared/` (P4.1). No database and no clock: the service reads the facts — the
+// caller's employee as the directory answers, the department copy, the items, the caller's grants,
+// the engine's trail — and these decide.
 import {
   APPROVAL_PENDING,
   ErrorCodes,
@@ -13,9 +14,6 @@ import {
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestStatus,
-  type AdministrationSeparationOfDutiesPair,
-  type ApprovalDecision,
-  type ApprovalLevel,
 } from '@ecms/contracts';
 import { AppError, ForbiddenError } from '../../../../shared/errors';
 import type { PlacementProblem } from '../../people/index';
@@ -25,6 +23,7 @@ import {
   type ActJudgement,
   type TransitionDef,
 } from '../../shared/lifecycle';
+import { inPairA1, inPairB1, type PairFacts } from '../../shared/separation-of-duties';
 import type { RfqCitation } from './purchase-request-citations';
 import {
   APPROVAL_OVERRIDE,
@@ -121,85 +120,7 @@ export const inactiveItemsRefusal = (indexes: readonly number[]): AppError | nul
   });
 };
 
-// ── The separation-of-duties pairs, as the record's acts read them (OD-21 B) ─
-
-/** What the pairs read of a request: the three roles of pair A1, and the current round. */
-export interface PairFacts {
-  requesterUserId: unknown;
-  createdBy: unknown;
-  submittedBy: unknown;
-  approvalSteps: readonly { deciderUserId: unknown }[];
-}
-
-/**
- * Pair A1's set (design §6.6): the request's requester, creator and submitter, each once — whom
- * no rung of its chain counts as an approver. On a purchase request the three are one person,
- * since only the requester creates, edits and submits it (P2 plan §1.2 item 22).
- */
-export const pairA1Of = (
-  request: Pick<PairFacts, 'requesterUserId' | 'createdBy' | 'submittedBy'>,
-): string[] => [
-  ...new Set(
-    [request.requesterUserId, request.createdBy, request.submittedBy].flatMap((id) =>
-      id === null || id === undefined ? [] : [String(id)],
-    ),
-  ),
-];
-
-/** Pair A1 (design §6.6): the request's requester, creator or submitter never decides or returns it. */
-export const inPairA1 = (request: PairFacts, userId: string): boolean =>
-  pairA1Of(request).includes(userId);
-
-/** Pair B1 (design §6.6): one person decides one rung per round — the current round only. */
-export const inPairB1 = (request: PairFacts, userId: string): boolean =>
-  request.approvalSteps.some(
-    (entry) => entry.deciderUserId !== null && String(entry.deciderUserId) === userId,
-  );
-
-/**
- * 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair, or null (design §6.6, OD-21 B):
- * A1 on every decision and every return, B1 on a decision only — a return decides no rung. Asked
- * of the caller's login id, whatever key, override or delegation they act under, so the pairs bind
- * override holders and delegates too. B1 reads the current round alone: a return archives the
- * round, and the next one starts with nobody barred by it.
- */
-export const separationOfDutiesRefusal = (
-  request: PairFacts,
-  userId: string,
-  act: { pairB1: boolean },
-): AppError | null => {
-  const pair: AdministrationSeparationOfDutiesPair | null = inPairA1(request, userId)
-    ? 'A1'
-    : act.pairB1 && inPairB1(request, userId)
-      ? 'B1'
-      : null;
-  if (pair === null) return null;
-  const message =
-    pair === 'A1'
-      ? 'the requester, creator or submitter of a request never decides or returns it'
-      : 'one person decides one rung of a round';
-  return new AppError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 403, message, {
-    details: [{ field: 'actor', code: pair, message }],
-  });
-};
-
 // ── A decision's own rules (P2 plan §7.2, §7.3) ─────────────────────────────
-
-/**
- * 422 `ADMINISTRATION_REASON_REQUIRED`, `comment` · `required`, or null: a rejection is final
- * (OD-72 B), and its comment is its reason (design §5.1.2 item 5), so a blank one is none. An
- * approval's comment stays optional.
- */
-export const rejectionReasonRefusal = (input: {
-  decision: ApprovalDecision;
-  comment: string | null;
-}): AppError | null => {
-  if (input.decision !== 'rejected' || (input.comment ?? '').trim() !== '') return null;
-  const message = 'a rejection gives its reason';
-  return new AppError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 422, message, {
-    details: [{ field: 'comment', code: 'required', message }],
-  });
-};
 
 /** A line as a cut reads it: its id and its counters. */
 export interface CutLine extends LineCounters {
@@ -284,32 +205,6 @@ export const foldCuts = <L extends LineCounters & { itemCode: string }>(
     .filter((line) => line.cancelledQty > 0)
     .map((line) => ({ itemCode: line.itemCode, from: line.qty, to: openQty(line) })),
 });
-
-// ── Nobody to decide it (PRQ-2 (b); P2 plan §8.6, §11.1) ────────────────────
-
-/** Where the stuck notice's readers are looked for: the request's branch, or the organization. */
-export type StuckAudience = { scope: 'branch'; branchId: string } | { scope: 'organization' };
-
-/**
- * Who hears of a request nobody can decide (PRQ-2 (b), the owner's answer of 2026-11-25): the
- * `approval.override` holders who reach every rung left, from the round's first unsettled rung to
- * the last pinned one. An override reaches a rung by its level (ADR-041 decision 6): held over a
- * branch it reaches that branch's `unit` and `branch` rungs, and a `department` or `organization`
- * rung needs the organization — a company department spans branches, which no branch audience
- * addresses. So the branch audience, which counts the organization's holders too, when every rung
- * left is a `unit` or `branch` rung, else the organization's. The daily sweep counts the same way
- * (P2.7), since it acts for nobody and cannot ask the trail where a request stopped.
- */
-export const stuckAudienceOf = (request: {
-  branchId: unknown;
-  chain: readonly { level: ApprovalLevel }[];
-  firstUnsettled: number;
-}): StuckAudience =>
-  request.chain
-    .slice(request.firstUnsettled)
-    .every((rung) => rung.level === 'unit' || rung.level === 'branch')
-    ? { scope: 'branch', branchId: String(request.branchId) }
-    : { scope: 'organization' };
 
 // ── A cancel and the requester's withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4) ──
 

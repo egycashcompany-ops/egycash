@@ -367,6 +367,36 @@ can.
 | also `drawers naming a stored vault by its id as a string`, `drawers sharing a cell … the vault named by a string id` (and number, and keys) | The second reading: real duplicates inside a vault, which the new indexes built over. Each group needs a decision from its ids and references. |
 | `drawers sharing a cell of one vault — ux_vault_cell cannot be built …` (or number, or keys) | Real duplicates holding the vault as an ObjectId; the index stays missing until they are resolved. |
 
+**What the boot log said (2026-12-13 to 2026-12-23, unchanged).** The first reading: 250 of 340
+drawers have no `vaultId` and all 92 live keys have no `drawerId` (`missing`, none a string), nothing
+names them under an ECMS field, and all three indexes are built. They carry the old standalone gold
+system's own field names instead — `vault` and `branch` on the drawers; `vault`, `drawer`, `branch`,
+`company`, `representative`, `handedOverBy` and `returnedBy` on the keys — from loads on 2026-06-24
+(170 drawers, 91 keys), 2026-07-07 (40 and 40 drawers) and 2026-07-09 (one key).
+
+**The comparison with today's vaults (2026-12-23).** The owner chooses between linking those rows and
+archiving them; `gold-legacy-rows.ts` (started from `server.ts` beside the integrity report, read
+only, every boot while any such row is left) logs what the choice turns on, as `gold legacy:` lines:
+
+| Line | What it says |
+| --- | --- |
+| `old drawers, by the vault they name` | Per vault id: whether it is a stored, live vault; its rows by the old system's own `isDeleted`, and those lacking a field ECMS requires; the loads they came in and how many a later load holds again. `ifLinked` puts them in the vault newest first, as `ux_vault_cell` / `ux_vault_number` would: how many are taken, how many refused, and the live keys on the refused. `itsDrawersToday`, `otherVaultsToday` and `otherOldVaults` count the drawers that are already there, in another vault of today, or in another old one. |
+| `a vault of today` | Per ECMS vault: its layout's cells, its own drawers and keys out, and the old ones naming it. |
+| `old keys` | What the live ones name in `drawer` (an old drawer, one of today's, nothing stored); drawers with several live old keys; how many have the same drawer today, and whether its key is already out; whether their vault, company, delegate and branch are still in ECMS. |
+| `fields holding an old drawer’s or key’s id` | Every field of every `gold_` collection, **under any name** and whether or not ECMS has a model for it, that holds one of those ids, as an ObjectId or a hex string; rows still in use apart from the rest. This is what the integrity report's zero could not say. |
+| `gold collections` | Rows per collection, those minted before this module existed, and the undeclared fields they carry. |
+
+- **The same drawer** is the same vault and the same **number**: a reshape moves a drawer to another
+  cell and keeps its number, so matching by cell would lose every drawer of a reshaped vault. Cells
+  are counted beside the numbers because the index holds them too, from 0 as ECMS counts them;
+  `rowsCountFrom` / `colsCountFrom` say where the old rows count from.
+- **Ids, counts, times, type names, field names and collection names only**, as above. Field names
+  are logged as values and nothing is called `keys`: the logger blanks fields by name
+  (`PII_REDACTION_PATHS`), and would have blanked those counts.
+- Each collection is read up to 20,000 rows (`readOver` says when it stopped short). When no such row
+  is left it logs nothing, and the file can go. Tested by `tests/integration/gold-legacy-rows.spec.ts`
+  on mongod 7.0.24 and 8.0.4.
+
 **Left for the owner** — decisions this change does not take:
 
 - what to do with drawers in no vault and keys on no drawer once the report has shown them. No

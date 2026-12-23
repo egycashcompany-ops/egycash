@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
+  فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
+  250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
+  vault they name is one of today's, the cells and numbers already taken in it, what each key names,
+  and every field, under any name, that still holds one of their ids. Ids and counts only; nothing is
+  changed, and the choice between linking and archiving them is the owner's
+  ([design](docs/12-planning/gold-module-port.md)).
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
   - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,

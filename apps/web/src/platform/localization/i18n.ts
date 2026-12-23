@@ -19760,6 +19760,53 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'administration.rfqs.paper.failed': 'The paper was not printed',
+  // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
+  // and names that sign the papers (administration-module-phase-3.md §4.6, §9.4).
+  'administration.nav.procurementPolicy': 'Procurement policy',
+  'administration.home.cards.procurementPolicy':
+    'How many quotations each value band needs, and who signs the purchasing papers.',
+  'administration.procurementPolicy.bands.title': 'Value bands',
+  'administration.procurementPolicy.bands.hint':
+    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason.',
+  'administration.procurementPolicy.bands.band': 'Band {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'Up to (EGP)',
+  'administration.procurementPolicy.bands.upToHint': 'This amount included.',
+  'administration.procurementPolicy.bands.anyHigher': 'Any higher amount',
+  'administration.procurementPolicy.bands.anyAmount': 'Any amount',
+  'administration.procurementPolicy.bands.minimum': 'Minimum quotations',
+  'administration.procurementPolicy.bands.bandUpTo': 'Band {{n}} — up to',
+  'administration.procurementPolicy.bands.bandMinimum': 'Band {{n}} — minimum quotations',
+  'administration.procurementPolicy.bands.add': 'Add band',
+  'administration.procurementPolicy.bands.remove': 'Remove band {{n}}',
+  'administration.procurementPolicy.bands.full': 'The policy takes at most 10 bands.',
+  'administration.procurementPolicy.bands.saved': 'Value bands saved',
+  'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
+  'administration.procurementPolicy.bands.stale':
+    'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
+  'administration.procurementPolicy.bands.staleShown':
+    'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'The value bands were saved elsewhere after they were opened here, and they could not be read again — the form still shows yours, and saving now would be refused again. Retry to read them again, or reload the page.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'A whole number from {{min}} to {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': 'At most {{amount}}.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'Must be more than the band before it ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'Purchasing paper signatures',
+  'administration.procurementPolicy.signatories.hint':
+    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'Procurement officer',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'Procurement manager',
+  'administration.procurementPolicy.signatories.roles.affairsManager':
+    'Administrative Affairs manager',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.affairsManager': 'Signs award sheets',
+  'administration.procurementPolicy.signatories.fields.title': 'Title',
+  'administration.procurementPolicy.signatories.fields.name': 'Name',
+  'administration.procurementPolicy.signatories.titleOf': "{{role}}'s title",
+  'administration.procurementPolicy.signatories.saved': 'Signatures saved',
 
   // ── Compliance and Risks — «الملفات» (docs/12-planning/compliance-files-design.md) ──────────
   'compliance.module.title': 'Compliance and Risks',
@@ -39451,6 +39498,52 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
+  // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
+  'administration.nav.procurementPolicy': 'سياسة المشتريات',
+  'administration.home.cards.procurementPolicy':
+    'عدد عروض الأسعار المطلوب لكل شريحة قيمة، ومن يوقّع مستندات المشتريات.',
+  'administration.procurementPolicy.bands.title': 'شرائح القيمة',
+  'administration.procurementPolicy.bands.hint':
+    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا.',
+  'administration.procurementPolicy.bands.band': 'الشريحة {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'حتى مبلغ (ج.م.)',
+  'administration.procurementPolicy.bands.upToHint': 'شاملًا هذا المبلغ.',
+  'administration.procurementPolicy.bands.anyHigher': 'أي مبلغ أعلى',
+  'administration.procurementPolicy.bands.anyAmount': 'أي مبلغ',
+  'administration.procurementPolicy.bands.minimum': 'الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.bandUpTo': 'الشريحة {{n}} — حتى مبلغ',
+  'administration.procurementPolicy.bands.bandMinimum': 'الشريحة {{n}} — الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.add': 'إضافة شريحة',
+  'administration.procurementPolicy.bands.remove': 'حذف الشريحة {{n}}',
+  'administration.procurementPolicy.bands.full': 'تتسع السياسة لعشر شرائح على الأكثر.',
+  'administration.procurementPolicy.bands.saved': 'حُفظت شرائح القيمة',
+  'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
+  'administration.procurementPolicy.bands.stale':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
+  'administration.procurementPolicy.bands.staleShown':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرض شرائحك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'عدد صحيح من {{min}} إلى {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': '{{amount}} على الأكثر.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'يجب أن يزيد على مبلغ الشريحة السابقة ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'توقيعات مستندات المشتريات',
+  'administration.procurementPolicy.signatories.hint':
+    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'مسؤول المشتريات',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'مدير المشتريات',
+  'administration.procurementPolicy.signatories.roles.affairsManager': 'مدير الشئون الإدارية',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.affairsManager':
+    'يوقّع محاضر ترسية عروض الأسعار',
+  'administration.procurementPolicy.signatories.fields.title': 'الصفة',
+  'administration.procurementPolicy.signatories.fields.name': 'الاسم',
+  'administration.procurementPolicy.signatories.titleOf': 'صفة {{role}}',
+  'administration.procurementPolicy.signatories.saved': 'حُفظت التوقيعات',
 
   // ── الالتزام والمخاطر — «الملفات» ────────────────────────────────────────────────────────
   'compliance.module.title': 'الالتزام والمخاطر',

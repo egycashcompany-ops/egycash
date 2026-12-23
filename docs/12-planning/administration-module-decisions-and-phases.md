@@ -5058,6 +5058,73 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds no key, collection or migration. RFQs already made stay as they are,
     reached through the API alone until the screens are back. The seed adds rows and removes none, so the sidebar keeps
     the register's row, which then opens the page for an address that does not exist.
+- **P3.W3 built** (2026-12-23). The procurement policy has its page, as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md) §9.4), from the slice's UI plan: «سياسة
+  المشتريات», with the value bands' card and the signatories' under it; the module's eighth navigation row, last, on
+  `administrationProcurementPolicy.manage` with the `settings` glyph (174 → 175); and its home tile. It is built before
+  P3.W2. No route, key, contract or stored field changes. Where the code had to choose what the re-detail leaves open:
+  - *One read, two forms.* The policy's `GET` serves both cards, and each has its own Save, as the API has two writes.
+    Saving one touches nothing in the other.
+  - *A wrong band is said before it is sent,* since the API's plain 400 names no box. What typing on cannot cure is
+    marked at once: a limit past the contract's ceiling, a minimum that is not 1 to 20. A limit not above the band
+    before it waits for a press, since 5,000 passes through 5 and 50 as it is typed. The later row is the wrong one, as
+    in the contract.
+  - *The bands of two holders are never merged.* An RFQ's lines carry ids and its editor merges them; the bands carry
+    none, and a limit moved by one holder and a band added by the other look the same. So the reader's bands stay
+    whole, and the words offer the two ways out: save again over what is stored, or show it. While nothing is typed the
+    card follows a newer policy by itself. *Rejected:* a merge by limit, which would leave a set of bands neither chose.
+  - *A stale save waits for its re-read,* as the RFQ's dialogs do: nothing is said and Save stays busy until the policy
+    was read again, and a re-read that failed is said, with a retry. A policy that arrives by itself after that ends
+    the sentence.
+  - *The boxes stay open while a save or its re-read is out,* as in the RFQ's editor, where the UI plan closed them.
+    What is typed then is kept, also what is typed back to the value from before.
+  - *A refusal is said until it is answered.* An edit after which nothing is left to save takes it away, since Save then
+    sleeps and no press could. The one whose policy is still unread stays, with its retry.
+  - *A row keeps its key and its text* while its limit is there, whatever is read under it: a band removed renumbers the
+    others, and a mark by number would pass to the next one.
+  - *The signatories have no version,* so the form holds each title and each name on its own: what someone else saved
+    shows in every box the reader has not typed in and is never sent back. A save cut short is a 500 that has changed
+    something, so after any failure the card reads the policy again, and what was stored is no longer a change. Its
+    alert is said at once and does not wait for that read: with no connection both fail, and a second Save completes the
+    first either way. For a moment after a save the page still holds the values from before it. They are not taken for
+    someone else's: a save that landed is stored from its answer on, and a box typed in since the press is the reader's.
+  - *Any script may sign.* The six boxes write from the right and take no Arabic-letters rule: a name on a paper is its
+    owner's to spell.
+  - *Corrected or stated in the re-detail:* the page's rules and the branch holder's refusal (§9.4); the card in place
+    of the generic settings page (§8.3); the slices past 500 lines (§3); the specs (§12.1), the pins (§12.3) and the
+    files (§13.2).
+  - *Files outside §13.2's list,* each with its row there now: `components/QuotationBandsCard.tsx`, since the page would
+    hold two forms; `lib/procurement-policy-form.ts`, the two forms' rules, pure; `api/procurement-policy-queries.ts`,
+    as every feature of the module has; and the policy's key in `api/administration-keys.ts`.
+  - *Looked at* in Chromium, on invented data behind a mocked API, in Arabic and in English, light and dark, at 1280 by
+    720 and at 390 and 360 pixels: one, three and ten bands; each message on its band; a stale save before and after its
+    re-read, the retry, and the saved bands shown; the box being typed in through all of that; a save of the signatures
+    cut short, one with no connection, and a name typed back while a save and its re-read are out; each card saved with
+    the other half typed; the branch holder's refusal; the tile and the row; and a reader of Arabic-Indic digits, who
+    gets them in the bands' numbers and counts, with the amounts in Latin. Not looked at: the page over a real API,
+    another browser, a device, and a paper printed after a name is cleared, which P3.W1's specs hold.
+  - *Tests.* Four new specs, in §12.1. The rules of both forms are pure and tested as such, the bands' against the
+    contract's own schema. The two cards are pressed as they are drawn and drawn again over what the press left, as
+    P3.W1's editor is. Held by a pin on the source, for want of a page: the scroll into view, and React's key of a row.
+    The first specs drew no page between a save's answer and its re-read, and a name typed back while the save was out
+    was lost there with every spec green. That is fixed, and three cases of the signatures' card now draw it.
+  - *Teeth.* As after P3.W1's recheck, a script took out, one at a time, each handler, statement and condition and the
+    main properties in the slice's new files, 289 in all; and 53 rules were broken by hand, such as a rebase over the
+    form the press sent, or the values from before a save taken for news. Over thirty passed at first. Cases were added,
+    and three trims of a text already trimmed were taken out of the code. Each now fails a spec but six. One re-reads
+    for ever after a failed read, and hangs its spec instead. Five change nothing a reader or the API meets: a count of
+    the bands that the open one settles by itself, two checks for null that the contract's schema repeats, and two empty
+    values that the request leaves out.
+  - *Pins that moved* (RK-17): §12.3's P3.W3 rows. The navigation goes from 174 to 175 and the module's rows from seven
+    to eight; the module's routes from fifteen paths to sixteen, with no guard more; the client's routers from eight to
+    nine; the policy's page joins the screens without filters. The untiled screens stay as they are. The home spec's
+    case of the RFQs' tile no longer calls it the last (left out of §12.3).
+  - *Left for others:* P3.W2 adds the RFQs' key to what the bands' save re-reads, once the comparison shows the bands.
+    The bound of 160 characters is written three times, in the contract, in the six settings and in these boxes: the
+    contract exports none. No editor of the app warns before it is left, as P3.W1 found, and this page does not either.
+  - *Rollback* (RK-30): revert the change. The bands and the names already saved stay and keep working through the API,
+    the names also on the generic settings page. The seed adds rows and removes none, so the sidebar keeps the policy's
+    row, which then opens the page for an address that does not exist.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

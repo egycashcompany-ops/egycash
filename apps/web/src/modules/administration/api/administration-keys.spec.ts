@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationRfqDetailDto,
 } from '@ecms/contracts';
@@ -26,6 +27,7 @@ import {
   departmentOptionsKey,
   itemKey,
   itemListKey,
+  procurementPolicyKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
@@ -49,6 +51,8 @@ import {
   rereadPurchaseRequest,
 } from './purchase-requests-queries';
 import * as requestsApi from './purchase-requests-api';
+import { PROCUREMENT_POLICY_SUBTREES, rereadProcurementPolicy } from './procurement-policy-queries';
+import * as policyApi from './procurement-policy-api';
 import { RFQ_ACT_REREADS, RFQ_SUBTREES, createRfqCallbacks, rereadRfq } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -56,6 +60,11 @@ import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof requestsApi>()),
   getPurchaseRequest: vi.fn(),
+}));
+
+vi.mock('./procurement-policy-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof policyApi>()),
+  getProcurementPolicy: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -123,6 +132,8 @@ describe('the module’s query keys', () => {
     // The queue's page is not the register's, nor what awaits a decision, under the same params.
     expect(awaitingSourcingKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
     expect(awaitingSourcingKey({ page: 1 })).not.toEqual(awaitingDecisionKey({ page: 1 }));
+    // The policy's own signal reaches the one read both its cards draw (P3.W3).
+    expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);
     // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.
     const search = supplierListKey({ picker: 'مورد', categoryId: '', isActive: true });
     expect(reachedBy('administration.supplier', search)).toBe(true);
@@ -150,6 +161,8 @@ describe('the module’s query keys', () => {
     expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     // An RFQ is shown beside the request lines it cites too, in what awaits sourcing (P3.W1).
     expect(RFQ_SUBTREES).toEqual([administrationKeys.rfqs, administrationKeys.purchaseRequests]);
+    // No other screen shows the policy (P3.W3).
+    expect(PROCUREMENT_POLICY_SUBTREES).toEqual([administrationKeys.procurementPolicy]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],
@@ -402,5 +415,35 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.NOT_FOUND, 'gone', 404));
     await expect(rereadPurchaseRequest(new QueryClient(), 'pr-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for the policy, which both its cards read again (P3.W3)', async () => {
+    const policy = (version: number): AdministrationProcurementPolicyDto => ({
+      version,
+      quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+      signatories: [],
+    });
+    const qc = new QueryClient();
+    const answers: ((dto: AdministrationProcurementPolicyDto) => void)[] = [];
+    vi.mocked(policyApi.getProcurementPolicy)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadProcurementPolicy(qc).then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    // Let go with none in its place: asked again, never called unread.
+    qc.removeQueries({ queryKey: procurementPolicyKey() });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(policy(4));
+    await expect(reading).resolves.toBe(4);
+    // Held and fresh, it is still read again; and a read that failed is a failure.
+    vi.mocked(policyApi.getProcurementPolicy).mockReset().mockResolvedValue(policy(5));
+    await expect(rereadProcurementPolicy(qc)).resolves.toMatchObject({ version: 5 });
+    vi.mocked(policyApi.getProcurementPolicy)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.FORBIDDEN, 'refused', 403));
+    await expect(rereadProcurementPolicy(new QueryClient())).rejects.toBeInstanceOf(ApiError);
   });
 });

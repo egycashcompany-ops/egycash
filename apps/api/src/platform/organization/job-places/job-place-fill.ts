@@ -18,8 +18,8 @@ import { unitOfWork } from '../../kernel/unit-of-work';
 import { auditService, type AuditEntry } from '../../audit';
 import {
   indexOrgChart,
+  placementEntries,
   type ChartDepartmentGroup,
-  type ChartSectionGroup,
 } from '../org-chart/org-chart.groups';
 import { loadOrgChart } from '../org-chart/org-chart.load';
 import { keyOf, labelPlaces, type PlaceKeyed } from '../org-chart/job-place-plan';
@@ -89,17 +89,7 @@ export const fillJobPlacesFromHolders = async (
         toFill.filter((d) => !touched.has(d.entry?.id ?? '')).map((d) => [d.entry?.id ?? '', d]),
       );
 
-      const departmentOfRow = new Map<string, ChartDepartmentGroup>();
-      const sectionOfRow = new Map<
-        string,
-        { department: ChartDepartmentGroup; section: ChartSectionGroup }
-      >();
-      for (const department of index.departments) {
-        for (const row of department.rows) departmentOfRow.set(row.id, department);
-        for (const section of department.sections) {
-          for (const row of section.rows) sectionOfRow.set(row.id, { department, section });
-        }
-      }
+      const entriesOf = placementEntries(index);
       const activeJobs = new Set(
         chart.jobs.filter((job) => job.status === 'active').map((job) => job.id),
       );
@@ -112,32 +102,17 @@ export const fillJobPlacesFromHolders = async (
           `${held.departmentId}|${held.sectionId ?? ''}|${held.jobTitleId}`.toLowerCase();
         if (seenTriples.has(triple)) continue;
         seenTriples.add(triple);
-        const department = departmentOfRow.get(held.departmentId.toLowerCase());
-        const entryId = department?.entry?.id ?? null;
-        // Gone; a name group (no entry, and the fill creates none); already marked or hand-edited; or a
-        // job that is not active — skipped, and counted.
+        const place: PlaceKeyed | null = entriesOf(held.departmentId, held.sectionId);
+        // Gone, or a name group (no entry, and the fill creates none); already marked or hand-edited;
+        // or a job that is not active — skipped, and counted.
         if (
-          department === undefined ||
-          entryId === null ||
-          !filling.has(entryId) ||
+          place === null ||
+          !filling.has(place.departmentCatalogId) ||
           !activeJobs.has(held.jobTitleId.toLowerCase())
         ) {
           skipped += 1;
           continue;
         }
-        const inSection =
-          held.sectionId === null ? undefined : sectionOfRow.get(held.sectionId.toLowerCase());
-        const sectionEntry =
-          inSection !== undefined && inSection.department === department
-            ? inSection.section.entry
-            : null;
-        const place: PlaceKeyed = {
-          departmentCatalogId: entryId,
-          sectionCatalogId:
-            sectionEntry !== null && sectionEntry.departmentCatalogId === entryId
-              ? sectionEntry.id
-              : null,
-        };
         const jobId = held.jobTitleId.toLowerCase();
         const set = placesByJob.get(jobId) ?? new Map<string, PlaceKeyed>();
         set.set(keyOf(place), place);

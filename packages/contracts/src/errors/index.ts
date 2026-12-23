@@ -100,6 +100,15 @@ export const ErrorCodes = {
   ORG_SECTION_NAME_TAKEN: 'ORG_SECTION_NAME_TAKEN',
   /** 422 — a ticked branch has no active row of the department linked to its company entry. */
   BRANCH_WITHOUT_DEPARTMENT: 'BRANCH_WITHOUT_DEPARTMENT',
+  // ── Reporting lines (P-ORG-4, ADR-047) ───────────────────────────────────────────────────────
+  /** 422 — a line names a box that is not on the chart, the box itself, or a branch twice. */
+  REPORTING_TARGET_INVALID: 'REPORTING_TARGET_INVALID',
+  /** 422 — the line would make a job answer to itself in some branch; the details name the jobs. */
+  REPORTING_LOOP: 'REPORTING_LOOP',
+  /** 403 — the caller would become somebody's manager: another holder of the key must do it. */
+  REPORTING_SELF_APPOINTMENT: 'REPORTING_SELF_APPOINTMENT',
+  /** 422 — other jobs answer to this job's place, so it cannot be removed until their lines change. */
+  JOB_PLACE_HAS_REPORTS: 'JOB_PLACE_HAS_REPORTS',
   /** 422 — a new job place in a group that is not editable, for an inactive job, or with a section
    *  outside its department. Places already stored are kept regardless. */
   JOB_PLACE_NOT_ALLOWED: 'JOB_PLACE_NOT_ALLOWED',

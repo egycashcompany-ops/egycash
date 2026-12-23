@@ -11,9 +11,12 @@ import { INVALIDATION_REGISTRY, keysForTopic } from '../../platform/realtime/inv
 import {
   administrationKeys,
   awaitingDecisionKey,
+  awaitingSourcingKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  rfqKey,
+  rfqListKey,
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
@@ -21,6 +24,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
 const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
+const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -73,8 +77,8 @@ describe('the procurement policy’s realtime row', () => {
   });
 });
 
-// P3.2: the RFQ topic, and the two subtrees it moves (P3 plan §10): its own, whose screens join with
-// P3.W1, and the purchase requests', whose awaiting-sourcing queue shows the RFQs citing each line.
+// P3.2: the RFQ topic, and the two subtrees it moves (P3 plan §10): its own, the RFQ screens' (P3.W1),
+// and the purchase requests', whose awaiting-sourcing queue shows the RFQs citing each line.
 describe('the RFQ’s realtime row', () => {
   const rfqs = [...administrationKeys.rfqs];
 
@@ -100,6 +104,51 @@ describe('the RFQ’s realtime row', () => {
     ]) {
       expect(keysForTopic(topic), topic).not.toContainEqual(rfqs);
     }
+  });
+
+  it('reaches the register, every record and the queue (P3.W1)', () => {
+    expect(rfqListKey({ page: 1 }).slice(0, 2)).toEqual(rfqs);
+    expect(rfqKey('rfq-1').slice(0, 2)).toEqual(rfqs);
+    expect(awaitingSourcingKey({ page: 1 }).slice(0, 2)).toEqual([
+      ...administrationKeys.purchaseRequests,
+    ]);
+  });
+
+  it('says what the signal says: every RFQ write re-reads both subtrees (P3.W1)', () => {
+    const hooks = [...RFQ_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>/gu)].map(
+      (m) => m[1] as string,
+    );
+    expect(hooks).toEqual([
+      'useCreateRfq',
+      'useUpdateRfq',
+      'useIssueRfq',
+      'useCloseRfqBidding',
+      'useCancelRfq',
+    ]);
+    const bodyOf = (hook: string): string => {
+      const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
+      return RFQ_QUERIES.slice(at, RFQ_QUERIES.indexOf(');\n', at));
+    };
+    // Which refusals re-read them too: a create's say the queue moved, or that its answer was lost
+    // (`createRfqCallbacks`, run in administration-keys.spec.ts); an act's say the RFQ did; and an
+    // edit's stale one is the default.
+    expect(RFQ_QUERIES).toMatch(
+      /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
+    );
+    for (const hook of hooks.slice(1)) expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
+    expect(bodyOf('useUpdateRfq')).not.toContain('_REREADS');
+    for (const hook of ['useIssueRfq', 'useCloseRfqBidding', 'useCancelRfq']) {
+      expect(bodyOf(hook), hook).toContain('RFQ_ACT_REREADS');
+    }
+    expect(RFQ_QUERIES).toMatch(
+      /const RFQ_SUBTREES = \[administrationKeys\.rfqs, administrationKeys\.purchaseRequests\] as const;/u,
+    );
+    // Nothing is written when the response time comes, so the open record asks by itself: then, or
+    // on the reader's return to a tab that was hidden, which asks for nothing meanwhile.
+    const record = RFQ_QUERIES.slice(RFQ_QUERIES.indexOf('export const useRfq = '));
+    expect(record).toMatch(/refetchInterval: \(query\) => dueRecheckDelay\(/u);
+    expect(record).toContain('refetchIntervalInBackground: false');
+    expect(record).toMatch(/refetchOnWindowFocus: \(query\) => dueCameUnread\(/u);
   });
 });
 

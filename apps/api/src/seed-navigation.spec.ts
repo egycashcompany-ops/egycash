@@ -109,7 +109,9 @@ describe('the seeded navigation catalog', () => {
     // 170 → 171: «تسجيل البصمات» in HR (/attendance/fingerprint-registration).
     // 171 → 172: «القطاعات والخطوط», after «القادة والأخصائيون» in ATM (atm-crew-lists.md §6.1).
     // 172 → 173: «استعلام عن أشخاص», before «المتقدمون» in HR (/inquiry).
-    expect(rows).toHaveLength(173);
+    // 173 → 174: Administrative Affairs' register of requests for quotation, «طلبات عروض الأسعار»
+    //   (P3.W1).
+    expect(rows).toHaveLength(174);
   });
 
   /**

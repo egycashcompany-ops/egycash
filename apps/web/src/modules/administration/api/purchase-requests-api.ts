@@ -1,14 +1,16 @@
 // The purchase requests' calls (ADR-013; P2 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/purchase-requests/purchase-request.routes.ts`
-// serves for the register, the record and its acts, and — from P2.W2 — the awaiting-decision list,
-// the register's grouped counts and the request's files. No request is deleted: it ends in a
-// terminal status; the one DELETE removes a file's link (P2 plan §4.1).
+// serves for the register, the record and its acts, from P2.W2 the awaiting-decision list, the
+// register's grouped counts and the request's files, and from P3.W1 the awaiting-sourcing list. No
+// request is deleted: it ends in a terminal status; the one DELETE removes a file's link (P2 plan
+// §4.1).
 //
 // Every single-request answer is the record, with this reader's acts, so a screen that wrote it
 // holds the request's new version and what it may do next. The one exception is a decision or a
 // return by a caller who may act but not read the request: the API answers 204 with no body
 // (design §22, P2.4 built), which these calls hand back as `undefined`.
 import {
+  type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestSummaryDto,
@@ -59,6 +61,18 @@ export const listPurchaseRequestsAwaitingDecision = (
 ): Promise<Paginated<AdministrationPurchaseRequestDto>> =>
   getPage<AdministrationPurchaseRequestDto>(
     `/administration/purchase-requests/awaiting-decision${buildQuery(params)}`,
+  );
+
+/**
+ * The approved lines the reader may still source, each under its request (P3.1): every line of the
+ * page's requests with something left to buy, and the RFQs that already cite it. `page` and
+ * `pageSize` only, as the list takes nothing else.
+ */
+export const listPurchaseRequestsAwaitingSourcing = (
+  params: AdministrationListParams,
+): Promise<Paginated<AdministrationPurchaseRequestAwaitingSourcingDto>> =>
+  getPage<AdministrationPurchaseRequestAwaitingSourcingDto>(
+    `/administration/purchase-requests/awaiting-sourcing${buildQuery(params)}`,
   );
 
 /** One request's record — under `.view` or `.approve`, each with its own scope. */

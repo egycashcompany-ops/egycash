@@ -19,6 +19,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate } from '../../../shared/lib/format';
 import { directoryKey } from '../../../platform/directory';
 import { purchaseRequestKey } from '../api/administration-keys';
+import { requestRefusalAlert, requestRefusalSentences } from '../lib/refusals';
 import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
 import {
   act,
@@ -38,6 +39,7 @@ import {
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
+  RefusalSentences,
   ReturnPurchaseRequestDialog,
   SubmitPurchaseRequestDialog,
   actOutcome,
@@ -54,6 +56,7 @@ vi.mock('react-dom', async () => {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
+const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
 const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
 const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
@@ -664,15 +667,16 @@ describe('the act dialogs', () => {
     // A race lost to a cancel or to the settling decision re-reads the record (the write hooks);
     // once it shows the act gone, the dialog closes with the sentence as its outcome, as a 204
     // closes with its own, rather than keeping a confirm that would only be refused again.
-    const hook = DIALOGS.slice(
-      DIALOGS.indexOf('const useClosedWhenActGone'),
-      DIALOGS.indexOf('}, [open, failure, request, key]);'),
+    // The hook is the RFQ dialogs' too since P3.W1 (`components/act-dialogs.ts`).
+    const hook = ACT_DIALOGS.slice(
+      ACT_DIALOGS.indexOf('const useClosedWhenActGone'),
+      ACT_DIALOGS.indexOf('}, [open, failure, record, key]);'),
     );
-    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, request, key)) return;');
+    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, record, key)) return;');
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
     expect(hook).toMatch(
-      /toast\.error\(t\(`\$\{P\}\.refusals\.movedTitle`\), t\(`\$\{P\}\.refusals\.moved`\)\);\n\s+onClose\(\);/u,
+      /toast\.error\(t\('administration\.purchaseRequests\.refusals\.movedTitle'\), moved\);\n\s+onClose\(\);/u,
     );
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
@@ -680,10 +684,12 @@ describe('the act dialogs', () => {
     // Watched by each of the four, for the act its button named.
     expect(
       DIALOGS.match(
-        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', onClose\);/gu,
+        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', t\(`\$\{P\}\.refusals\.moved`\), onClose\);/gu,
       ),
     ).toHaveLength(3);
-    expect(DIALOGS).toContain('useClosedWhenActGone(open, failure, request, act, onClose);');
+    expect(DIALOGS).toContain(
+      'useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);',
+    );
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
     // The frame's one disabled confirm stays the decision's «nothing left».
@@ -702,8 +708,9 @@ describe('the act dialogs', () => {
   });
 
   it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
-    expect(DIALOGS).toContain('if (isStaleRefusal(failure)) return t(`${P}.refusals.stale`);');
-    expect(DIALOGS).toContain('return requestRefusalAlert(failure, locale, t, shown);');
+    expect(DIALOGS).toMatch(
+      /alertOf\(failure, t\(`\$\{P\}\.refusals\.stale`\), \(error\) =>\n\s+requestRefusalAlert\(error, locale, t, shown\),/u,
+    );
     // The typing is cleared on opening only, never by a re-read underneath.
     expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
@@ -712,6 +719,45 @@ describe('the act dialogs', () => {
       "if (error !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });",
     );
     expect(FRAME).toMatch(/<p\s+ref=\{alertRef\}\s+role="alert"/u);
+  });
+
+  it('names the RFQ that holds a cancel by its number, whole, a link for a reader who may open it (P3.W1)', () => {
+    const cited = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'blocked', 422, [
+      { field: `rfqs.${'0'.repeat(23)}1`, code: 'cited', message: 'RFQ-2026-000004' },
+      { field: `rfqs.${'0'.repeat(23)}2`, code: 'cited', message: 'RFQ-2026-000009' },
+      { field: `rfqs.${'0'.repeat(23)}3`, code: 'cited', message: 'draft' },
+    ]);
+    const t = (key: string, params?: Record<string, string | number>): string =>
+      translate('ar', key, params);
+    const drawn = (keys: string[]): string =>
+      renderScreen({
+        element: <RefusalSentences sentences={requestRefusalSentences(cited, 'ar', t)} />,
+        route: '/',
+        path: '/',
+        keys,
+      });
+    const number = (n: string): string =>
+      `<span dir="ltr" class="whitespace-nowrap font-mono">${n}</span>`;
+    const linked = drawn([VIEW, 'administrationRfq.view']);
+    expect(linked).toContain(
+      `<a class="font-medium underline" href="/administration/rfqs/${'0'.repeat(23)}1" data-discover="true">${number('RFQ-2026-000004')}</a>`,
+    );
+    expect(linked).toContain(
+      `<a class="font-medium underline" href="/administration/rfqs/${'0'.repeat(23)}2" data-discover="true">${number('RFQ-2026-000009')}</a>`,
+    );
+    // The draft has no number, so nothing to open it by.
+    expect(linked.match(/<a /gu)).toHaveLength(2);
+    // Whoever cannot open an RFQ reads the same words and the same whole number.
+    const plain = drawn([VIEW]);
+    expect(plain).not.toContain('<a ');
+    expect(plain).toContain(number('RFQ-2026-000004'));
+    expect(text(linked)).toBe(requestRefusalAlert(cited, 'ar', t));
+    expect(text(plain)).toBe(text(linked));
+    // The cancel and the withdrawal are one dialog, and it draws the sentences in the frame's own
+    // alert — which still watches the text alone, so a re-render never scrolls the body.
+    expect(DIALOGS).toContain('errorContent={');
+    expect(FRAME).toContain('{errorContent ?? error}');
+    expect(FRAME).toContain('}, [error]);');
   });
 
   it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {

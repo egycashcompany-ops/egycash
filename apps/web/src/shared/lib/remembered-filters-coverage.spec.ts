@@ -48,6 +48,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
   ['modules/administration/pages/ItemsPage.tsx', []],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
+  ['modules/administration/pages/RfqsPage.tsx', []],
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
@@ -355,9 +356,15 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'modules/administration/pages/AwaitingDecisionPage.tsx',
     'a `page`-only list: what awaits a decision in the reader\u2019s reach takes a page and a page size, and offers no filter, sort or search',
   ],
+  [
+    'modules/administration/pages/AwaitingSourcingPage.tsx',
+    'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
+  ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
+  ['modules/administration/pages/RfqDetailPage.tsx'],
+  ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which

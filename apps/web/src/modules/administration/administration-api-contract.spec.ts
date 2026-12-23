@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ADMINISTRATION_PURCHASE_REQUEST_SORTS } from '@ecms/contracts';
 import { ITEM_PICKER_GRANTS } from './components/ItemPicker';
-import { CATEGORY_READ_KEYS } from './pages/SuppliersPage';
+import { CATEGORY_READ_KEYS } from './components/CatalogSelect';
+import { SUPPLIER_PICKER_GRANT } from './components/SupplierPicker';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API = resolve(HERE, '../../../../api/src/modules/administration');
@@ -25,6 +26,7 @@ const WAREHOUSE_CLIENT = client('warehouses-api.ts');
 const PEOPLE_CLIENT = client('people-api.ts');
 const SUPPLIER_CLIENT = client('suppliers-api.ts');
 const REQUEST_CLIENT = client('purchase-requests-api.ts');
+const RFQ_CLIENT = client('rfqs-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -42,7 +44,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the seven routers the client targets', () => {
+  it('mounts the eight routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -53,8 +55,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), and may the
+    // RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
+    expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -178,14 +182,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(SUPPLIER_CLIENT.match(/\bdel</gu)).toHaveLength(1);
   });
 
-  it('purchase requests: the register and its counts, the record, a draft’s create and edit, each act, what awaits a decision and the files — no request deleted (P2.W1, P2.W2)', () => {
+  it('purchase requests: the register and its counts, the record, a draft’s create and edit, each act, what awaits a decision or sourcing and the files — no request deleted (P2.W1, P2.W2, P3.W1)', () => {
     const routes = read('procurement/purchase-requests/purchase-request.routes.ts');
     const served = declared(routes);
-    // What P2.W1 calls, and P2.W2's: the summary, the awaiting-decision list and the files.
+    // What P2.W1 calls, P2.W2's — the summary, the awaiting-decision list and the files — and
+    // P3.W1's awaiting-sourcing list.
     for (const route of [
       'get /',
       'get /summary',
       'get /awaiting-decision',
+      'get /awaiting-sourcing',
       'get /:id',
       'post /',
       'patch /:id',
@@ -236,6 +242,15 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(REQUEST_CLIENT).toContain(
       '`/administration/purchase-requests/awaiting-decision${buildQuery(params)}`',
     );
+    // P3.W1: what the reader may still source — a literal segment the API registers before
+    // `/:id`, which would read it as an id and answer 400.
+    expect(REQUEST_CLIENT).toContain(
+      '`/administration/purchase-requests/awaiting-sourcing${buildQuery(params)}`',
+    );
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/awaiting-sourcing')).toBeGreaterThan(-1);
+    expect(registered('/awaiting-sourcing')).toBeLessThan(registered('/:id'));
     // A file: multipart, the file part named `file`, with the text fields the contract reads.
     expect(REQUEST_CLIENT).toContain('`/administration/purchase-requests/${id}/attachments`');
     for (const part of [
@@ -255,9 +270,47 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(REQUEST_CLIENT.match(/\bdel</gu)).toHaveLength(1);
   });
 
+  it('requests for quotation: the register, one, a draft’s create and edit, each act and the print — none deleted (P3.W1)', () => {
+    // Asked one by one, never as the router's whole list: the quotations' routes are at the same
+    // address (P3.4), and this client calls none of them before P3.W2.
+    const served = declared(read('procurement/rfqs/rfq.routes.ts'));
+    for (const route of [
+      'get /',
+      'get /:id',
+      'post /',
+      'patch /:id',
+      'post /:id/issue',
+      'post /:id/close-bidding',
+      'post /:id/cancel',
+      'post /:id/print',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    expect(RFQ_CLIENT).toContain(
+      'getPage<AdministrationRfqDto>(`/administration/rfqs${buildQuery(params)}`)',
+    );
+    expect(RFQ_CLIENT).toContain('get<AdministrationRfqDetailDto>(`/administration/rfqs/${id}`)');
+    expect(RFQ_CLIENT).toContain(
+      "post<AdministrationRfqDetailDto | undefined>('/administration/rfqs', body)",
+    );
+    expect(RFQ_CLIENT).toContain(
+      'patch<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}`, body)',
+    );
+    for (const act of ['issue', 'close-bidding', 'cancel', 'print']) {
+      expect(RFQ_CLIENT, act).toMatch(
+        new RegExp(`post<[^>]+>\\(\\s*\`/administration/rfqs/\\$\\{id\\}/${act}\``, 'u'),
+      );
+    }
+    // Every write answers 204 to a caller who may write and not read, the create's included; the
+    // print writes nothing, so it always answers its paper.
+    expect(read('procurement/rfqs/rfq.controller.ts')).toContain('noContent(res)');
+    expect(RFQ_CLIENT.match(/Promise<AdministrationRfqDetailDto \| undefined>/gu)).toHaveLength(5);
+    expect(RFQ_CLIENT).toContain('Promise<AdministrationRfqRequestPaperDto>');
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
     // The supplier's and the request's one DELETE each remove a file's link (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT]) {
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, RFQ_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });
@@ -282,6 +335,13 @@ describe('every gate a screen copies from the API is the one the API holds', () 
     expect(new Set(ITEM_PICKER_GRANTS)).toEqual(new Set(keys));
     // Both reads take that gate: the search and the resolve-by-id.
     expect(route.match(/authorizeAny\(\.\.\.ITEM_READ_KEYS\)/gu)).toHaveLength(2);
+  });
+
+  it('the supplier picker: the one key the supplier list takes (P3 plan §9.4)', () => {
+    const route = read('procurement/suppliers/supplier.routes.ts');
+    expect(/router\.get\(\s*'\/',\s*authenticate,\s*authorize\('([^']+)'\)/u.exec(route)?.[1]).toBe(
+      SUPPLIER_PICKER_GRANT,
+    );
   });
 });
 

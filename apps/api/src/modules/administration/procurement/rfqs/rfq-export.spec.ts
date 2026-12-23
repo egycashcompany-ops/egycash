@@ -351,8 +351,11 @@ describe('what a spreadsheet makes of the cells', () => {
     };
     const sizes = ['1/2', '3/4', '1 1/2', '1-2', '1.5.2026', '10:30', '50%', '0105'];
     expect(sizes.map(noted)).toEqual(sizes.map((size) => `'${size}`));
+    // As an Arabic keyboard types them, and as they were typed.
+    const arabic = ['١/٢', '١٠:٣٠', '٠١٠٥'];
+    expect(arabic.map(noted)).toEqual(arabic.map((size) => `'${size}`));
     // A plain number is read as what it is, and words are never taken for one.
-    const kept = ['80', '0.5', '0', 'مقاس 1/2', '1/2 بوصة', 'A4'];
+    const kept = ['80', '٨٠', '0.5', '0', 'مقاس 1/2', '1/2 بوصة', 'A4'];
     expect(kept.map(noted)).toEqual(kept);
     // The file's own dates and figures are not typed text: a date stays one.
     const [row] = rowsOf(compared({ offers: [offer()] }));

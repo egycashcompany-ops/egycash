@@ -15,7 +15,7 @@
 // the guard lets through: it is a value to add up, and an apostrophe would make it text. What a person
 // typed is kept from becoming one: a size of `1/2` would open as a date.
 import { type Response } from 'express';
-import { fromMinorUnits, type Locale } from '@ecms/contracts';
+import { asciiDigits, fromMinorUnits, type Locale } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { csvEscape, guardCsvFormula } from '../../../../shared/utils/csv';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
@@ -131,10 +131,13 @@ export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
 
 /**
  * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
- * alone, `1/2`, `10:30`, `50%`, `0105`. A plain number is read as the number it is.
+ * alone, `1/2`, `10:30`, `50%`, `0105`. Arabic digits count as the Latin ones do, since a reader whose
+ * spreadsheet is in Arabic has «١/٢» read as a date too. A plain number is read as the number it is.
  */
-const retyped = (text: string): boolean =>
-  /^\d[\d ./:%-]*$/.test(text) && !/^(0|[1-9]\d*)(\.\d+)?$/.test(text);
+const retyped = (text: string): boolean => {
+  const digits = asciiDigits(text);
+  return /^\d[\d ./:%-]*$/.test(digits) && !/^(0|[1-9]\d*)(\.\d+)?$/.test(digits);
+};
 
 const cellText = ({ typed, cell }: RfqExportColumn, row: OfferRow, locale: Locale): string => {
   const text = cell(row, locale);

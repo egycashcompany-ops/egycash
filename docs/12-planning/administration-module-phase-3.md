@@ -963,8 +963,9 @@ order, their language, the lines without offers and the file's name were settled
   so ATM's register and HR's attendance gain the guard, and the register, HR's decisions and the audit trail the quotes.
 - **What was typed stays text** (added in review, 2026-12-23). In the item, the unit, both notes and the supplier, a
   value of digits and their marks alone, `1/2`, `10:30`, `50%` or `0105`, takes the guard's apostrophe, for a
-  spreadsheet opens it as a date or another number, and a size may be all that tells two lines apart. A plain number
-  stays as it is.
+  spreadsheet opens it as a date or another number, and a size may be all that tells two lines apart. Arabic digits
+  count as Latin ones do (added in the review's recheck, the same day), since a spreadsheet in Arabic reads «١/٢» as a
+  date too; the text is written as it was typed. A plain number stays as it is, in either digits.
 - **The file** is `rfq-comparison-<number>.csv`, or `rfq-comparison-draft.csv` for an RFQ that has no number. It is
   `private, no-store`.
 - One audit row on `administration/rfq/export` (design §9.2; ATM's, `:137-145`): verb `export`, with `rowCount`,
@@ -1175,7 +1176,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-papers.spec.ts`, `rfq-events.spec.ts`, `shared/signatories.spec.ts` | new | P3.3, the first two changed in P3.6 | Which paper prints at each status, and the request's data for a draft, an issued and a cancelled RFQ; each event's name and payload; the six settings read into three signatories, in the order they sign (added while building, 2026-12-22) |
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2, the second changed in P3.6 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
 | `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that are not already both stored and in force, and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
-| `rfq-export.spec.ts` | new | P3.7 | The columns in both languages, a row per offer and none for a line without one, the mark, the escaping, the formula guard, both again where a semicolon or a tab splits, a typed size left as text, two-decimal amounts with a negative one still a number and the largest whole, a `HEAD` request, one audit row, whole, left part-way or broken |
+| `rfq-export.spec.ts` | new | P3.7 | The columns in both languages, a row per offer and none for a line without one, the mark, the escaping, the formula guard, both again where a semicolon or a tab splits, a typed size left as text, in Latin and in Arabic digits, two-decimal amounts with a negative one still a number and the largest whole, a `HEAD` request, one audit row, whole, left part-way or broken |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |

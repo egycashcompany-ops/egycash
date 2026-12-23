@@ -330,8 +330,8 @@ its entry here in the same PR.
     quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
     comparison gives it. The prices are before tax, and their headers say so. The headers and the names
     are in the reader's language. A line nobody offered for has no row, and its number is missing. A
-    typed size such as `1/2` stays text and does not open as a date. Each file taken is audited, also
-    when the download was cut short.
+    typed size such as `1/2` or «١/٢» stays text and does not open as a date. Each file taken is
+    audited, also when the download was cut short.
   - A new permission, `administrationRfq.export`, which opens the file by itself. The ready-made
     internal auditor's role gains it, and no other role does.
   - An award now keeps why each offer that did not count did not. A file or a supplier that changes

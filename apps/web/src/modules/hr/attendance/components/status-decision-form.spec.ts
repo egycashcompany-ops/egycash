@@ -249,11 +249,11 @@ describe('the refusal’s words', () => {
   it('joins several rules, each once', () => {
     const several = new ApiError('BUSINESS_RULE_VIOLATION', 'leave request violates: …', 422, [
       { code: 'balance', message: 'balance' },
-      { code: 'maxPerYear', message: 'maxPerYear' },
+      { code: 'overlap', message: 'overlap' },
       { code: 'balance', message: 'balance' },
     ]);
-    expect(refusalText(several, 'ar')).toBe('الرصيد غير كافٍ، يتجاوز الحد السنوي');
-    expect(refusalText(several, 'en')).toBe('Insufficient balance, Exceeds the yearly limit');
+    expect(refusalText(several, 'ar')).toBe('الرصيد غير كافٍ، يتداخل مع طلب قائم');
+    expect(refusalText(several, 'en')).toBe('Insufficient balance, Overlaps an existing request');
   });
 
   it('falls back to errorMessage when the details name no leave rule', () => {

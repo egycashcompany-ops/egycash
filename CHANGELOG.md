@@ -17,6 +17,26 @@ its entry here in the same PR.
   trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
   exported list move to the module's shared code before any order is built, so that the order uses
   the same code and not a copy of it.
+- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
+  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
+  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
+  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
+    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
+    keep it.
+  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
+    manager, and off the annual balance.
+  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
+    on that day, and the new grant is given then.
+  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
+    for a past period is filed like any other, back to the hire date, with a note that it is for a past
+    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
+    القرار». A day that a finished leave already took is refused.
+  - A day before 25 December filed after it is taken from the new year's balance once the old one has
+    nothing left, because what was left moved there.
+  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
+    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
+    year.
+  - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
   purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
   audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
@@ -32,8 +52,11 @@ its entry here in the same PR.
   ([design](docs/12-planning/gold-module-port.md)).
 - **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
   لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
-  - «ملاحظات» at the end of a person's page opens a window to write a note and read the ones there are,
-    each with who wrote it and when.
+  - On a person's page, «ملاحظات» is always open beside the phases: a box to write one and the ones there
+    are, each with who wrote it and when. The phases have two thirds of the room and the notes one, up to
+    a quarter on a wide screen; on a phone the notes come under the phases (the owner, 2026-12-23: «نطلع
+    الملاحظات جنبه يبقي تلتين وتلت مثلاً ! أو 3/4 و ربع»). «السبب» has a column in the phases only when a reason
+    was written.
   - On the list, a person with notes has a mark with how many, and the newest three show while the
     mouse rests on them. On a phone, a tap on the mark shows them.
   - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the

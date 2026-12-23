@@ -25,7 +25,7 @@ import { GroupDoors, NOTHING_PICKED, STATE_LABEL } from './components/GroupDoors
 import { journeyOf } from './components/journey';
 import { chaptersOf, nameOf, newestOf } from './components/person';
 import { layoutKey, readLayout } from './components/layout-pick';
-import { NotesButton } from './components/NotesButton';
+import { NotesPanel } from './components/NotesPanel';
 import { NoteText } from './components/NoteText';
 import { placePeek } from './components/peek-place';
 import { PeopleList } from './components/PeopleList';
@@ -178,6 +178,20 @@ describe('an application', () => {
     expect(html).toContain('/applicants/a1');
   });
 
+  it('has a column of reasons only when there is one to read', () => {
+    const header = `>${ar('inquiry.col.reason')}</span>`;
+    expect(story({})).toContain(header);
+    const step = {
+      id: 's1',
+      stage: { kind: 'screening' as const, name: null },
+      result: 'passed' as const,
+      at: null,
+      by: null,
+      reason: null,
+    };
+    expect(story({ steps: [step], ending: null })).not.toContain(header);
+  });
+
   it('says that no reason was written rather than leaving it blank', () => {
     const html = story({ steps: [], stage: null, ending: { reason: null, by: null, at: null } });
     expect(html).toContain(ar('pastApplications.history.noReason'));
@@ -258,11 +272,20 @@ describe('the notes', () => {
     expect(html).toMatch(/<\/a><button/);
   });
 
-  it('are counted on the button at the end of the person’s page', () => {
-    const button = (notes: InquiryNoteDto[]): string =>
-      render(<NotesButton group="applicants" id="a1" name="سامي" notes={notes} />);
-    expect(button([])).not.toContain('tabular-nums');
-    expect(button([note, { ...note, id: 'n2' }])).toContain('>2</span>');
+  it('are read on the person’s page with nothing to press, and counted', () => {
+    const panel = (notes: InquiryNoteDto[]): string =>
+      render(<NotesPanel group="applicants" id="a1" notes={notes} />);
+    expect(panel([])).toContain(ar('inquiry.notes.none'));
+    expect(panel([])).not.toContain('iq-count');
+    const html = panel([
+      note,
+      { ...note, id: 'n2', text: 'لا يفضّل الورديات الليلية', mine: false },
+    ]);
+    expect(html).toContain(note.text);
+    expect(html).toContain('لا يفضّل الورديات الليلية');
+    expect(html).toContain('>2</span>');
+    // Only the writer of a note may change it.
+    expect(html.split(`>${ar('common.edit')}<`)).toHaveLength(2);
   });
 
   it('say who wrote each and when, and that it was changed', () => {

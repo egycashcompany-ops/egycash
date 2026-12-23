@@ -3,6 +3,8 @@
 // lives here so balances/grants and eligibility share one implementation.
 import { Types } from 'mongoose';
 import {
+  ANNUAL_LEAVE_CODE,
+  isRequestableLeaveType,
   type CreateLeaveType,
   type LeaveTypeDto,
   type UpdateLeaveType,
@@ -31,11 +33,7 @@ export const toLeaveTypeDto = (doc: LeaveTypeDoc): LeaveTypeDto => ({
   gender: doc.gender,
   maxPerService: doc.maxPerService,
   allowedDuringProbation: doc.allowedDuringProbation,
-  minNoticeDays: doc.minNoticeDays,
   maxConsecutiveDays: doc.maxConsecutiveDays,
-  maxPerYearDays: doc.maxPerYearDays,
-  maxPerOccasionDays: doc.maxPerOccasionDays,
-  backdateDays: doc.backdateDays,
   requiresAttachment: doc.requiresAttachment,
   attachmentStage: doc.attachmentStage,
   allowHalfDay: doc.allowHalfDay,
@@ -114,6 +112,15 @@ class LeaveTypeService {
     return doc;
   }
 
+  /** The type of a leave somebody files: active, and not the annual balance itself (L11). */
+  async getRequestableById(id: string): Promise<LeaveTypeDoc> {
+    const doc = await this.getActiveById(id);
+    if (!isRequestableLeaveType(doc)) {
+      throw new BusinessRuleError('annual leave is a balance: file regular or casual leave');
+    }
+    return doc;
+  }
+
   /** The balance target of a request of this type (R11): own id, another type, or null. */
   resolveBalanceTypeId(type: LeaveTypeDoc): string | null {
     if (type.balanceSource === 'self') return String(type._id);
@@ -160,6 +167,10 @@ class LeaveTypeService {
         }
       }
     }
+    // Switched off, it would silently stop the yearly grant and the carryover (L11).
+    if (current.code === ANNUAL_LEAVE_CODE && input.active === false) {
+      throw new BusinessRuleError('the annual balance cannot be switched off');
+    }
     const merged = { ...current, ...patch } as LeaveTypeDoc;
     assertCoherent(merged);
     const updated = await leaveTypeRepository.updateById(id, patch as Partial<LeaveTypeDoc>, {
@@ -176,6 +187,23 @@ class LeaveTypeService {
       })),
     });
     return updated;
+  }
+
+  /**
+   * Switch the annual balance back on where somebody switched it off to take «سنوية» out of the
+   * request form, which it now never appears in (L11). Off, nobody is granted a year.
+   */
+  async ensureAnnualActive(): Promise<void> {
+    const annual = await LeaveTypeModel.findOneAndUpdate(
+      { code: ANNUAL_LEAVE_CODE, active: false, isDeleted: false },
+      { $set: { active: true }, $inc: { __v: 1 } },
+    ).exec();
+    if (annual === null) return;
+    await auditService.record({
+      entityRef: entityRef(String(annual._id)),
+      action: 'update',
+      changes: [{ field: 'active', old: false, new: true }],
+    });
   }
 
   /** Idempotent boot seed helper: create-if-missing by code (migration step ①). */

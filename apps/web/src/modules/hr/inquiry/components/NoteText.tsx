@@ -1,4 +1,4 @@
-// A note as it is read, in the window and on the card: what was written, who wrote it and when.
+// A note as it is read, on the person's page and on the card: what was written, who wrote it and when.
 import { type InquiryNoteDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';

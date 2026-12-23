@@ -66,7 +66,7 @@ const leave = (over: Partial<LeaveRequestDto>): LeaveRequestDto => {
     departmentId: null,
     sectionId: null,
     typeId: '64b000000000000000000012',
-    typeCode: 'ANNUAL',
+    typeCode: 'REGULAR',
     status,
     startDate: '2026-12-02',
     endDate: '2026-12-02',

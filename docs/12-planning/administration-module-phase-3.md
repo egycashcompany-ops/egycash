@@ -344,7 +344,7 @@ for one pull request, so it is cut by act, over P3.2, P3.3, P3.6, P3.7 and P3.8.
 | **P3.W3** the policy page | The bands editor, the signatories' card, the page's navigation row and tile | P3.5, P3.W1 | ~500 |
 
 - P3.8 waits for P3.W1 because every route in `ENTITY_ROUTES` is one the client declares
-  (`platform/notification-target.ts:36-59`; design §13.4 rule 4).
+  (`platform/notification-target.ts:39-72`; design §13.4 rule 4).
 - Ten slices pass CONTRIBUTING's 500 changed lines (`CONTRIBUTING.md:53`): P3.2 to P3.8 and P3.W1 to P3.W3, though P3.7,
   P3.8 and P3.W3 were planned at 500 or fewer: their tests take them over (seven here until 2026-12-23). A feature's
   coupled files travel together (design §18.4), and each pull request says which files hold it together.
@@ -1224,7 +1224,7 @@ Each screen then says the outcome, and that the reader cannot open the RFQ, and 
 ## 10. Realtime, audit and events
 
 - **Topics** (design §9.2), each with its web invalidation row in the same slice
-  (`apps/web/src/platform/realtime/invalidation-registry.ts:721-766`):
+  (`apps/web/src/platform/realtime/invalidation-registry.ts:724-769`):
 
   | Topic | Permission | Invalidates | Slice |
   |---|---|---|---|
@@ -1447,8 +1447,8 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | contracts `events/catalog.spec.ts:201-236` | 4 administration events | 7; `rfq` and `awarded` in the lexicon | P3.3, P3.6 |
 | contracts `platform/notification-target.spec.ts` | 7 routes | 8 | P3.8 |
 | `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :121-132` | 66, then 67 with a setting of Fleet's | 73, and `registerAdministrationSettings` | P3.3 |
-| `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:318-319, :520, :742, :749, :754, :757` | 76, then 77 with the same | 83 | P3.3 |
-| `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
+| `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:324-325, :544, :766, :773, :778, :781` | 76, then 77 with the same | 83 | P3.3 |
+| `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:240-252`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
 | `apps/api/src/seed-navigation.spec.ts:115`; `apps/api/tests/integration/auth-seed-login.spec.ts:67`, and its comment's sum `:370-379` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
 | the same `auth-seed-login.spec.ts:349-356` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
 | `apps/api/src/seed-navigation-administration.spec.ts:48-105, :143-154, :185-194` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |

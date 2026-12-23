@@ -1286,8 +1286,8 @@ describe('D6 rules (POST)', () => {
       ]);
       return res.vehiclelessRows.map((r) => r.id).sort();
     };
-    const original = atmCrewAssignmentRepository.dayVersion.bind(atmCrewAssignmentRepository);
-    const head = vi.spyOn(atmCrewAssignmentRepository, 'dayVersion');
+    const original = atmCrewAssignmentRepository.dayHead.bind(atmCrewAssignmentRepository);
+    const head = vi.spyOn(atmCrewAssignmentRepository, 'dayHead');
     try {
       // (1) The other desk commits while this board is read, BEFORE its head is: the rows the board
       // answers must be at least as new as its version — never older rows under the newer version.
@@ -1318,9 +1318,9 @@ describe('D6 rules (POST)', () => {
       // (2) The other desk commits after the head is read, before the board answers: newer rows
       // under the older version — that draft's save is 409, and the other desk's rows stay.
       head.mockImplementationOnce(async (branchId: string, date: string) => {
-        const version = await original(branchId, date);
+        const read = await original(branchId, date);
         theirs = await otherDesk();
-        return version;
+        return read;
       });
       const older = await board(D_RACE, A);
       expect(older.version).toBeLessThan(await headOf(A, D_RACE));

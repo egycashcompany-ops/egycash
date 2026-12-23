@@ -1024,8 +1024,13 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
 - **Not carried in v1** (told to the owner): «ألوان الأنواع» (the type colours stay editable on
   «البيانات المرجعية» → «أنواع التشغيل»), the direction box's «إضافة إلى القائمة», and the «محصنات»
   counts. («الطاقم الثابت» was on this list until the owner asked for it on 2026-12-08; it is the
-  bullet above.) Nothing downstream reads the ATM plan yet — not Control's crew lines, not the leader
-  pickers.
+  bullet above.) Control's crew lines and the leader pickers do not read the ATM plan; its own crew
+  does, below.
+- **«وقت نزول التشغيلة»** (2026-12-23, `atm-crew-board.md` §25) — «يبقى فيه زرار فوق بحدد الوقت اللى المفروض
+  التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر عندهم فى الموبايل». Each branch chooses one time on its
+  board; from then a saved day goes out at it, once: every leader and specialist on it reads their own
+  row on «تشغيلتي», a card of the home page, and is told by a notice. The scheduled task
+  `atm.crewRelease` looks every minute. The legacy had nothing of it.
 
 ## 7. Migration (ATM-7 — delivered)
 

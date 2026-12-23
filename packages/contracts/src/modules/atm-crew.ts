@@ -30,6 +30,7 @@ import {
 } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
 import { type AtmCrewSectorDto, type AtmCrewTypeDto } from './atm-crew-lists.js';
+import { type AtmCrewDayReleaseDto } from './atm-crew-release.js';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import type { AtmCrewPeopleSource } from './atm-departments.js';
 
@@ -420,6 +421,8 @@ export interface AtmCrewBoardDto {
    * and when no standing row holds a van of the branch.
    */
   projection: AtmCrewProjectionDto | null;
+  /** §25 — the branch's «وقت نزول التشغيلة», and what it means for this day. */
+  release: AtmCrewDayReleaseDto;
 }
 
 /** `POST /atm/crew-board`'s answer: the board as saved, and how many rows the save wrote. */

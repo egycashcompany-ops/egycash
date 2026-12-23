@@ -20,6 +20,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  ATM_CREW_RELEASE_NONE,
   AdministrationSettingKeys,
   AtmSettingKeys,
   FleetSettingKeys,
@@ -152,6 +153,8 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   [AtmSettingKeys.MaintenanceLeaderDepartmentIds]: { type: 'array', defaultValue: [] },
   // §21 (S13): the ATM crew's HR job titles, ticked on /atm/settings — none until the owner ticks.
   [AtmSettingKeys.CrewJobTitleIds]: { type: 'array', defaultValue: [] },
+  // §25: when a branch's crew plan goes out — set on the crew board, none until a branch chooses.
+  [AtmSettingKeys.CrewRelease]: { type: 'object', defaultValue: ATM_CREW_RELEASE_NONE },
   [AtmSettingKeys.MailBranchCategories]: { type: 'array', defaultValue: [] },
   [AtmSettingKeys.RegisterBranchCodes]: { type: 'array', defaultValue: [] },
   [AtmSettingKeys.RegisterBankLabels]: { type: 'array', defaultValue: [] },
@@ -208,7 +211,10 @@ const definition = (key: string): SettingDefinitionDto => {
     allowedScopes:
       key === SettingKeys.NotificationsEmailEnabled
         ? ['organization', 'branch', 'user']
-        : ['organization'],
+        : // When the ATM crew plan goes out is each branch's own, and the company's never.
+          key === AtmSettingKeys.CrewRelease
+          ? ['branch']
+          : ['organization'],
   };
 };
 
@@ -303,7 +309,7 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are eighty-four of them', () => {
+  it('covers every declared setting key, and there are eighty-five of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
     // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
@@ -319,8 +325,10 @@ describe('the fixture tracks the real registry', () => {
     // (docs/12-planning/administration-module-phase-3.md §8.3).
     // Eighty-four since 23 December: `hr.attendance.workingTimesEnabled`, whether attendance is
     // measured against working times at all, which ships off.
-    expect(DECLARED_KEYS).toHaveLength(84);
-    expect(new Set(DECLARED_KEYS).size).toBe(84);
+    // Eighty-five since 23 December too: `atm.crewRelease`, when a branch's ATM crew plan goes out to
+    // its leaders and specialists (docs/12-planning/atm-crew-board.md §25).
+    expect(DECLARED_KEYS).toHaveLength(85);
+    expect(new Set(DECLARED_KEYS).size).toBe(85);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -513,6 +521,22 @@ describe('every setting reaches the screen', () => {
     expect(untouched).toContain(translate('en', 'systemAdmin.settings.managed.empty'));
   });
 
+  it('says a setting each branch holds for itself is just that, whatever the caller’s branch chose', () => {
+    const key = AtmSettingKeys.CrewRelease;
+    for (const resolvedFrom of ['default', 'branch'] as const) {
+      const html = render({
+        resolved: [{ key, value: { time: null, dayBefore: true }, resolvedFrom }],
+        search: `?q=${key}`,
+      });
+      expect(html).toContain('Showing 1 of 85');
+      expect(html).toContain(translate('en', 'systemAdmin.settings.managed.perBranch'));
+      expect(html).toContain('href="/atm/crew-board"');
+      for (const untrue of ['managed.empty', 'managed.set', 'shadowed', `resolvedFrom.${resolvedFrom}`]) {
+        expect(html, untrue).not.toContain(`>${translate('en', `systemAdmin.settings.${untrue}`)}<`);
+      }
+    }
+  });
+
   it('marks a retired setting instead of offering a field for it', () => {
     for (const key of RETIRED_SETTINGS) {
       expect(markup).toContain(key);
@@ -521,7 +545,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 84 of 84');
+    expect(markup).toContain('Showing 85 of 85');
   });
 });
 
@@ -743,22 +767,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 84');
+    expect(markup).toContain('Showing 2 of 85');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 22 of 84');
+    expect(markup).toContain('Showing 22 of 85');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 84 of 84');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 85 of 85');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 84 of 84');
+    expect(other).toContain('Showing 85 of 85');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

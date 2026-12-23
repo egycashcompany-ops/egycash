@@ -1097,20 +1097,21 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   bar holds one branch says that it may be of another, and what to choose there; so does the purchase request's, and the
   quotation's editor (§11, "An RFQ's notice opens under the top bar's choice"; built in P3.W2, 2026-12-23).
   *From P3.W2* (2026-12-23) the quotations and the comparison are read from the issue on, each into a card of its own,
-  and one that failed is named in the line above the record, whose retry reads again only what failed. A draft has
-  neither card, and nothing its issue dialog could not read is said there. A quotation's row says its total, headed as
-  including tax since no tax stands beside it, its last valid day, its file with the state of its scan, and its acts; a
-  withdrawn one stays with its reason. The comparison has the policy's minimums beside the number of valid quotations,
-  the offers under each line in the order they were recorded, the lines nobody offered for by name, and each quotation's
-  totals; its header prints the award sheet, and exports. Once awarded, a sentence says that its marks are those of the
-  award. The award's card says what it came to against the policy, and who won each line and why, with no price but the
-  total; the signed copy's stands beside it. No signal says that a file's scan has answered, so the record asks again
-  while one is pending. The suppliers' terms and notes, 2,000 characters at most, keep a readable width in the
-  comparison, which scrolls sideways for them. A withdrawal or a replacement that takes its own button away leaves the
-  focus on the supplier's name (added in review, 2026-12-23).
+  and one that failed over what it held is told by the one line above the record, which does not say which, and whose
+  retry reads again only what failed; one never read says so in its own card. A draft has neither card, and nothing its
+  issue dialog could not read is said there. A quotation's row says its total, headed as including tax since no tax
+  stands beside it, its last valid day, its file with the state of its scan, and its acts; a withdrawn one stays with
+  its reason. The comparison has the policy's minimums beside the number of valid quotations, the offers under each line
+  in the order they were recorded, the lines with no standing offer by name, and each quotation's totals; its header
+  prints the award sheet, and exports. Once awarded, a sentence says that its marks are those of the award. The award's
+  card says what it came to against the policy, and who won each line and why, with no price but the total; the signed
+  copy's stands beside it. No signal says that a file's scan has answered, so the record asks again while one is
+  pending. The suppliers' terms and notes, 2,000 characters at most, keep a readable width in the comparison, which
+  scrolls sideways for them. A withdrawal or a replacement that takes its own button away leaves the focus on the
+  supplier's name (added in review, 2026-12-23).
 - **Money on these screens** is written in Latin digits for every reader, by the owner's recorded decision
-  (`apps/web/src/shared/lib/format.ts:334-384`); quantities, counts and dates follow the digits the reader chose
-  (stated in P3.W2, 2026-12-23).
+  (`apps/web/src/shared/lib/format.ts:147-161`, applied by its three money functions); quantities, counts and dates
+  follow the digits the reader chose (stated in P3.W2, 2026-12-23).
 - **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
   alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
   register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
@@ -1146,10 +1147,11 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   figures that do not agree is stopped before anything is sent. The body's `currency`, `tax` and `total` are required:
   the first is always the pound and is not a field of the form, and no tax is written as 0. The RFQ line's quantity
   bounds the offered one, far below the contract's own bound. A stale save merges field by field: what the reader
-  changed stays and the rest is the other save's. A recording whose answer was lost may have been stored, and the words
-  say so. When the act goes while the form is open, bidding closed or the quotation withdrawn, what is typed stays and
-  the save says why it cannot be made, in the open beside the button: the alert is at the head of a long form, and a
-  disabled button's tooltip shows on no phone (added in review, 2026-12-23).
+  changed stays and the rest is the other save's. A recording whose answer was lost, or was the server's own error, may
+  have been stored, and the words say so, with the way to the RFQ's quotations. When the act goes while the form is
+  open, bidding closed or the quotation withdrawn, what is typed stays and the save says why it cannot be made, in the
+  open beside the button: the alert is at the head of a long form, and a disabled button's tooltip shows on no phone
+  (added in review, 2026-12-23).
 - **Award dialog.** Per line, every unexpired offer with the lowest marked, and beside each its quotation's adjustment
   and notes. An offer that is not valid is listed with its reason and cannot be chosen. The lowest is chosen by default
   when exactly one can be; when two tie, none is, and the user picks. The justification field opens for any choice but a
@@ -1222,7 +1224,7 @@ Each screen then says the outcome, and that the reader cannot open the RFQ, and 
 ## 10. Realtime, audit and events
 
 - **Topics** (design §9.2), each with its web invalidation row in the same slice
-  (`apps/web/src/platform/realtime/invalidation-registry.ts:721-767`):
+  (`apps/web/src/platform/realtime/invalidation-registry.ts:721-766`):
 
   | Topic | Permission | Invalidates | Slice |
   |---|---|---|---|

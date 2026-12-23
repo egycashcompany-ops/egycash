@@ -40,7 +40,7 @@ import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { exportRfqComparison } from '../api/rfqs-api';
-import { actOf, formatYmd } from '../lib/purchase-request-view';
+import { formatYmd } from '../lib/purchase-request-view';
 import { readRefused } from '../lib/refusals';
 import { OFFER_MARK_TONE, invalidReasons, offerMarks, type OfferMark } from '../lib/rfq-view';
 import { type QuotationsRead } from './QuotationsCard';
@@ -551,7 +551,7 @@ export const RfqComparison = ({
   actions,
   className,
 }: {
-  rfq: Pick<AdministrationRfqDetailDto, 'id' | 'number' | 'availableActions'>;
+  rfq: Pick<AdministrationRfqDetailDto, 'id' | 'number'>;
   read: ComparisonRead;
   /** The read of the quotations' list, for the notes of their offers. */
   quotations: Pick<QuotationsRead, 'data' | 'error'>;
@@ -601,13 +601,8 @@ export const RfqComparison = ({
                 <Totals comparison={comparison} />
               </>
             ) : (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                {t(
-                  actOf(rfq, 'recordQuotation') === undefined
-                    ? `${R}.quotations.none`
-                    : `${R}.quotations.empty`,
-                )}
-              </p>
+              // Not the quotations' card's words: a withdrawn quotation was recorded, and stands no longer.
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.none`)}</p>
             )}
           </>
         )}

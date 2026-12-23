@@ -1,6 +1,6 @@
 // The comparison of an RFQ's offers (P3.W2), proven against what it draws: each offer under its line in
-// the server's order, with its marks beside what they are about and its own note; the lines nobody offered
-// for; each quotation's totals and whether it counts; what the policy asks while the server answers it, and
+// the server's order, with its marks beside what they are about and its own note; the lines with no
+// standing offer; each quotation's totals and whether it counts; what the policy asks while the server answers it, and
 // nothing of it once the RFQ ended; money in Latin digits beside counts in the reader's; and the file, for
 // who holds its key. The suite runs in node with no DOM, so the buttons are watched and a case runs what a
 // press would run.
@@ -23,7 +23,6 @@ import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import * as rfqsApi from '../api/rfqs-api';
 import { formatYmd } from '../lib/purchase-request-view';
-import { act } from '../purchase-request-fixtures';
 import {
   comparedQuotation,
   comparisonLine,
@@ -275,7 +274,7 @@ describe('the offers, line by line', () => {
     expect(refused).not.toContain('ماركة بديلة');
   });
 
-  it('names under the table the lines nobody offered for, by their place in the request', () => {
+  it('names under the table the lines with no standing offer, by their place in the request', () => {
     const html = drawn();
     const unoffered = html.split('data-comparison-unoffered=""')[1]?.split('</section>')[0] ?? '';
     expect(unoffered).toContain(ar(`${P}.linesWithoutOffers`));
@@ -410,24 +409,24 @@ describe('what the policy asks', () => {
     expect(part(drawn(), 'minimums')).toContain(ar(`${P}.valueNote`));
   });
 
-  it('says that no quotation was recorded, keeps the minimums and draws no empty table', () => {
+  it('says that no quotation stands, keeps the minimums and draws no empty table', () => {
     const none = rfqComparison({
       status: 'issued',
       lines: [comparisonLine({ offers: [] })],
       quotations: [],
       validQuotations: 0,
     });
-    const html = drawn(none);
-    expect(html).toContain(ar(`${R}.quotations.none`));
-    expect(html).not.toContain('<table');
-    expect(part(html, 'minimums')).toContain(ar(`${P}.bandHigher`));
-    expect(html).not.toContain(ar(`${P}.recorded`));
-    // In the words of the quotations' card above it, whoever reads.
-    expect(
-      drawn(none, {
-        rfq: { availableActions: [act('recordQuotation', 'administrationRfq.edit')] },
-      }),
-    ).toContain(ar(`${R}.quotations.empty`));
+    // The card above still shows the one that was withdrawn: to say here that none was ever recorded
+    // would contradict it.
+    for (const list of [[], [quotation({ status: 'withdrawn' })]]) {
+      const html = drawn(none, { list });
+      expect(html).toContain('لا توجد عروض قائمة للمقارنة.');
+      expect(html).not.toContain(ar(`${R}.quotations.none`));
+      expect(html).not.toContain(ar(`${R}.quotations.empty`));
+      expect(html).not.toContain('<table');
+      expect(part(html, 'minimums')).toContain(ar(`${P}.bandHigher`));
+      expect(html).not.toContain(ar(`${P}.recorded`));
+    }
   });
 });
 

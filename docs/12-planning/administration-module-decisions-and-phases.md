@@ -5510,10 +5510,11 @@ Repository-wide findings outside this module are listed for the owner in
     once, however many presses follow. What is typed stays when the act goes away, and a stale save rebases the form
     field by field on the quotation as it now is.
   - *The comparison draws and the server judges.* The offers of a line stand in the order they were recorded, whatever
-    their price: the lowest is a mark, and it may stand on an offer nobody can choose. The lines nobody offered for are
-    named under the table, which is shared and has no row for a group without rows. The table's name column stays in
-    place while it scrolls, so on a phone 360 pixels wide the supplier, the price and its mark are seen first. With a
-    hundred lines and twenty suppliers it draws two thousand offers in one table, not in pages.
+    their price: the lowest is a mark, and it may stand on an offer nobody can choose. The lines with no standing offer
+    are named under the table, which is shared and has no row for a group without rows. The line's item stays at the
+    start while the table scrolls sideways, and the columns are narrow enough that on a phone 360 pixels wide the
+    supplier, the price and its mark are seen before any scroll. With a hundred lines and twenty suppliers it draws two
+    thousand offers in one table, not in pages.
   - *A choice is asked where nobody can make it for the reader.* The award opens on the one lowest valid offer. A tie,
     or a lowest that cannot be chosen, is a missing value until it is answered, for a line sent out unanswered goes
     without an award for good; the module's rule is unchanged. The confirm waits while no line is awarded.
@@ -5531,7 +5532,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The signed copy* is filed, filed again or taken off by one act. After each the focus goes to the button that files,
     since the button pressed is gone.
   - *The export's button* asks for `administrationRfq.export` itself, as no document lists that act. Among the
-    ready-made roles only the internal auditor's holds the key, so nobody else sees the button.
+    ready-made roles only the internal auditor's holds the key; the super-admin, who holds every key, and a role given
+    it by hand see the button too.
   - *One viewer of a stored file,* `components/ModuleFileViewer.tsx`, for the purchase request's files, the supplier's
     papers, a quotation's file and the signed copy, by the answer to the UI plan's one question. The first two keep
     their words and behaviour; each still says "being scanned" of a blocked file, which the two new ones tell apart.
@@ -5611,6 +5613,17 @@ Repository-wide findings outside this module are listed for the owner in
     of one is refused, for the version or the status, and reads the RFQ then. Looked at in Chromium over a mocked API:
     an award stored in the reader's own name, one in another's, one not stored, and one after which nothing could be
     read.
+  - *After the last look* (2026-12-23), by three readers who had not built it, one of them in Chromium over the real API
+    and an empty database: every fault above is gone there, and the figures of the screen, the sheet, the file and the
+    database agree. Two small faults were left, both of words. A line whose offers were all withdrawn, and an RFQ whose
+    quotations were, read «لم يُقدَّم عرض لهذا البند.» and «لم يُسجَّل أي عرض.», on the sheet three people sign too, and
+    beside the withdrawn quotation on the page. They say now that no offer stands: «لا يوجد عرض قائم لهذا البند.», «لا
+    توجد عروض قائمة.», «بنود بلا عروض قائمة» and «لا توجد عروض قائمة للمقارنة.». And a recording answered by the
+    server's own error said only that the server had failed, over its own quotation, by then read again into the list
+    and in the way of the next Save; it says that the quotation may have been recorded, with the way to the RFQ's
+    quotations, as after a lost answer. Its sentence begins «لم يؤكد الخادم الحفظ» for both. Seven sentences of this
+    entry, of the re-detail and of the CHANGELOG said more than the screens do, or pointed beside their line, and are
+    corrected in place.
   - *Pins that moved* (RK-17): §12.3's P3.W2 rows, with those it had left out. The module's routes go from sixteen to
     eighteen and its editor guards from three to five; the home's untiled screens from nine to eleven; the calls of
     `rfqs-api.ts` gain thirteen and the module's third `del`; the hooks that write go from five to thirteen; an RFQ's
@@ -5624,9 +5637,11 @@ Repository-wide findings outside this module are listed for the owner in
     scanned; a create of an RFQ that the server's own error answered is titled «لم يُنشأ طلب عروض الأسعار», though the
     queue, read again behind it, may show its draft; no editor of the app warns before it is left; a disabled button's
     reason is a tooltip, which a phone and a keyboard do not show (the quotation's editor says its Save's in the open
-    since the review); the focus is lost when a button is disabled while it waits; the supplier's note on a line is not
-    in the exported file; and the foot, or the signatures, can still stand alone on the last page of the RFQ's request
-    and of the papers other modules print on the same frame.
+    since the review); the focus is lost when a button is disabled while it waits, and after an award recorded by
+    keyboard; an act that was stored and whose answer was lost is told in red as no longer available by every dialog of
+    `useClosedWhenActGone` but the award's; the lead time's bound is always in Latin digits; the supplier's note on a
+    line is not in the exported file; and the foot, or the signatures, can still stand alone on the last page of the
+    RFQ's request and of the papers other modules print on the same frame.
   - *Rollback* (RK-30): revert the change. It adds no key, collection, index or migration. Quotations, awards and signed
     copies already made stay as they are, and are reached again when it is put back; until then the API alone serves
     them.

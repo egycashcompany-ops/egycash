@@ -437,20 +437,21 @@ its entry here in the same PR.
     total on the paper; a quotation whose figures do not agree is not sent. A file can be replaced, and
     a quotation withdrawn with its reason.
   - «مقارنة العروض» puts the offers for each line side by side, with the lowest price marked, why
-    an offer cannot be chosen beside its supplier, the lines nobody offered for by name, and the
+    an offer cannot be chosen beside its supplier, the lines with no standing offer by name, and the
     number of quotations the policy asks for next to the number that count. The dialogs that issue a
     request and close its bidding say that number too.
   - «ترسية طلب العروض» chooses one offer for each line, or «دون ترسية». It opens on the lowest offer
     where one can be chosen, and leaves a tie, and a lowest that cannot be chosen, to the reader. It
     asks for «مبررات الاختيار» when another offer is chosen and for a reason when fewer quotations count
-    than the policy asks. If a quotation changes meanwhile, the choices stay and the line says what
-    changed. If the server fails or its answer is lost, the request is read again, and when it is found
-    awarded the page says by whom: the reader, or another user.
+    than the policy asks. If a quotation changes meanwhile, the choices stay, but for one that can no
+    longer be awarded, and the line says so. If the server fails or its answer is lost, the request is
+    read again, and when it is found awarded the page says by whom: the reader, or another user.
   - The award sheet prints from the close of bidding, on the department's letterhead, with three
     signature blocks. Its signed copy, «محضر الترسية الموقّع», is filed on the record, replaced or
     taken off. Until an award it says which offers have expired, beside the lowest it marks.
-  - Unit prices, line totals, their sum and a quotation's discount or addition are before tax and say
-    so. A quotation's own total includes its tax.
+  - Unit prices, line totals and their sum are before tax and say so. So is a quotation's discount or
+    addition, as the comparison, the quotation's page and the award sheet say. A quotation's own total
+    includes its tax.
   - When a request for quotation or a purchase request is not found while one branch is chosen in the top
     bar, its page says that it may belong to another branch, and to choose «الشركة كلها» / "The whole
     company" there, or «كل فروعي» / "All my sites". Choosing it opens the record. The page that records or

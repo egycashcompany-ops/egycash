@@ -1051,6 +1051,28 @@ describe('a new quotation', () => {
     expect(kept).not.toMatch(QUOTATIONS_LINK);
   });
 
+  it('that the server failed on may have been stored too: it says so, over the quotation it finds', async () => {
+    upload.mockResolvedValue(quotationFile());
+    record.mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    fillIn();
+    page.submit?.();
+    await settled();
+    expect(alertOf(creating())).toBe(ar(`${P}.recordUnknown`));
+    // The re-read brings the buyer's own quotation: its supplier is taken, and the page says why it may be.
+    const html = creating({ quotations: [STORED] });
+    expect(html).toContain(ar(`${P}.refusals.supplierTaken`));
+    expect(alertOf(html)).toBe(ar(`${P}.recordUnknown`));
+    expect(html).toMatch(QUOTATIONS_LINK);
+    // Another press sends nothing, and still says it.
+    record.mockClear();
+    page.submit?.();
+    await settled();
+    const again = creating({ quotations: [STORED] });
+    expect(record).not.toHaveBeenCalled();
+    expect(alertOf(again)).toBe(ar(`${P}.recordUnknown`));
+    expect(again).toMatch(QUOTATIONS_LINK);
+  });
+
   it('refused for what a box holds says it there until the box is changed, and never of another line', async () => {
     upload.mockResolvedValue(quotationFile());
     record.mockRejectedValue(

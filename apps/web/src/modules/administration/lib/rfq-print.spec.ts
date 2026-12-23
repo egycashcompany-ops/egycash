@@ -360,11 +360,11 @@ describe('the offers, line by line', () => {
     expect(sheet(html).match(/<table class="lines offers"/gu)).toHaveLength(3);
   });
 
-  it('say so where nobody offered, with no heads over nothing', () => {
+  it('say so where no offer stands, one withdrawn included, with no heads over nothing', () => {
     const none = rowsOf(tableOf(openSheet(), 'offers', 2));
     expect(none).toEqual([
       ['البند 3: دباسة ( ITM-00003 ) — الكمية المطلوبة: 2'],
-      ['لم يُقدَّم عرض لهذا البند.'],
+      ['لا يوجد عرض قائم لهذا البند.'],
     ]);
   });
 
@@ -460,7 +460,7 @@ describe('the quotations of the award sheet', () => {
     ]);
   });
 
-  it('are said to be none when none was received', () => {
+  it('are said to be none when none stands, one withdrawn included', () => {
     const html = openSheet({
       comparison: mixedComparison({
         lines: [comparisonLine({ offers: [] })],
@@ -468,7 +468,7 @@ describe('the quotations of the award sheet', () => {
         validQuotations: 0,
       }),
     });
-    expect(says(html)).toContain('لم يُقدَّم أي عرض.');
+    expect(says(html)).toContain('لا توجد عروض قائمة.');
     expect(sheet(html)).not.toContain('<table class="lines quotations"');
   });
 });

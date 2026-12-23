@@ -11,7 +11,7 @@
 // A NEW QUOTATION'S FILE IS HELD UNTIL SAVE, then uploaded and named by the recording, in one press. It
 // is uploaded once: a save refused for something else names the same upload again, until another file is
 // picked or the server refuses that one. An upload that failed recorded nothing, and says so; a
-// recording whose answer was lost may have been stored, and says that.
+// recording whose answer was lost, or was the server's own error, may have been stored, and says that.
 //
 // A STORED ONE'S FILE HAS A ROUTE OF ITS OWN (`ReplaceQuotationFileDialog`), and never its supplier. The
 // replacement moves the version, so its answer is what the next save is judged against, and no box
@@ -39,7 +39,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
+import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
@@ -317,11 +317,7 @@ const EditorForm = ({
     : uploadError !== null
       ? t(fileMissingKey(uploadError) ?? `${P}.uploadFailed`)
       : wordAt({ file: true });
-  const lost =
-    base === null &&
-    refusal !== null &&
-    !(refusal instanceof ApiError) &&
-    unansweredAs(refusal) === 'outcomeUnknown';
+  const lost = base === null && refusal !== null && maybeStored(refusal);
   const alert = ((): string | null => {
     if (whyNot !== null) return whyNot;
     // The file's place says that nothing was recorded; what the server said of it is said here.

@@ -19894,7 +19894,7 @@ const en: Record<string, string> = {
   'administration.rfqs.quotations.withdraw.again':
     'Another quotation can be recorded for the same supplier while bidding is open.',
   'administration.rfqs.quotations.recordUnknown':
-    'The server’s answer did not arrive, so this quotation may have been recorded. Look at the quotations of this request for quotation before saving again.',
+    'The server did not confirm the save, so this quotation may have been recorded. Look at the quotations of this request for quotation before saving again.',
   'administration.rfqs.quotations.uploadFailed':
     'The file could not be uploaded, so nothing was recorded. Try again.',
   'administration.rfqs.quotations.sections.file': 'Quotation file',
@@ -19991,7 +19991,8 @@ const en: Record<string, string> = {
   'administration.rfqs.comparison.required': 'Minimum required',
   'administration.rfqs.comparison.justification': 'Justification',
   'administration.rfqs.comparison.shortfallReason': 'Reason for awarding below the minimum',
-  'administration.rfqs.comparison.linesWithoutOffers': 'Lines no supplier offered for',
+  'administration.rfqs.comparison.linesWithoutOffers': 'Lines with no standing offer',
+  'administration.rfqs.comparison.none': 'There are no standing quotations to compare.',
   'administration.rfqs.comparison.notesUnread':
     'The suppliers’ notes on the lines could not be read.',
   'administration.rfqs.comparison.judgedAtAward':
@@ -20100,8 +20101,8 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.offers': 'Offers compared',
   'administration.rfqs.paper.award.quotations': 'Quotations received',
   'administration.rfqs.paper.award.award': 'Award',
-  'administration.rfqs.paper.award.noOffers': 'No offer was made for this line.',
-  'administration.rfqs.paper.award.noQuotations': 'No quotation was received.',
+  'administration.rfqs.paper.award.noOffers': 'No offer stands for this line.',
+  'administration.rfqs.paper.award.noQuotations': 'No quotation stands.',
   'administration.rfqs.paper.award.columns.supplier': 'Supplier',
   'administration.rfqs.paper.award.columns.offeredQty': 'Offered quantity',
   'administration.rfqs.paper.award.columns.unitPrice': 'Unit price before tax (EGP)',
@@ -39989,7 +39990,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.quotations.withdraw.again':
     'يمكن تسجيل عرض سعر آخر للمورد نفسه ما دام باب تقديم العروض مفتوحًا.',
   'administration.rfqs.quotations.recordUnknown':
-    'لم يصل رد الخادم، وربما سُجِّل عرض السعر هذا. راجع عروض الأسعار في طلب العروض قبل الحفظ مجددًا.',
+    'لم يؤكد الخادم الحفظ، وربما سُجِّل عرض السعر هذا. راجع عروض الأسعار في طلب العروض قبل الحفظ مجددًا.',
   'administration.rfqs.quotations.uploadFailed':
     'تعذّر رفع الملف، فلم يُسجَّل عرض السعر. أعد المحاولة.',
   'administration.rfqs.quotations.sections.file': 'ملف العرض',
@@ -40082,7 +40083,8 @@ const ar: Record<string, string> = {
   'administration.rfqs.comparison.required': 'الحد الأدنى المطلوب',
   'administration.rfqs.comparison.justification': 'مبررات الاختيار',
   'administration.rfqs.comparison.shortfallReason': 'سبب الترسية بعدد عروض أقل من الحد الأدنى',
-  'administration.rfqs.comparison.linesWithoutOffers': 'بنود لم يقدم أي مورد عرضًا لها',
+  'administration.rfqs.comparison.linesWithoutOffers': 'بنود بلا عروض قائمة',
+  'administration.rfqs.comparison.none': 'لا توجد عروض قائمة للمقارنة.',
   'administration.rfqs.comparison.notesUnread': 'تعذّرت قراءة ملاحظات الموردين على البنود.',
   'administration.rfqs.comparison.judgedAtAward': 'تُبيَّن العلامات كما كانت وقت الترسية.',
   'administration.rfqs.comparison.columns.supplier': 'المورد',
@@ -40184,8 +40186,8 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.offers': 'مقارنة العروض',
   'administration.rfqs.paper.award.quotations': 'العروض المقدمة',
   'administration.rfqs.paper.award.award': 'الترسية',
-  'administration.rfqs.paper.award.noOffers': 'لم يُقدَّم عرض لهذا البند.',
-  'administration.rfqs.paper.award.noQuotations': 'لم يُقدَّم أي عرض.',
+  'administration.rfqs.paper.award.noOffers': 'لا يوجد عرض قائم لهذا البند.',
+  'administration.rfqs.paper.award.noQuotations': 'لا توجد عروض قائمة.',
   'administration.rfqs.paper.award.columns.supplier': 'المورد',
   'administration.rfqs.paper.award.columns.offeredQty': 'الكمية المعروضة',
   'administration.rfqs.paper.award.columns.unitPrice': 'سعر الوحدة قبل الضريبة (بالجنيه)',

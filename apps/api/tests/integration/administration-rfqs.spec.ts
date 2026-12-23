@@ -2375,6 +2375,44 @@ describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', ()
     expect(passed.status, JSON.stringify(passed.body)).toBe(200);
     expect(data<AdministrationPurchaseRequestDetailDto>(passed).status).toBe('cancelled');
   });
+
+  it('what is left of it: a line an RFQ holds refuses, and a line none holds may be cancelled (P4.3; P4 plan §7.7)', async () => {
+    const pr = await approved([
+      { itemId: paper.id, qty: 10 },
+      { itemId: pens.id, qty: 4 },
+    ]);
+    // Something of the first line is ordered already, as an order would leave it.
+    await AdministrationPurchaseRequestModel.collection.updateOne(
+      { _id: new Types.ObjectId(pr.id) },
+      { $set: { 'lines.0.orderedQty': 6, orderStatus: 'partiallyOrdered' } },
+    );
+    const held = await draft(officer, { lines: [{ sources: [source(pr, 2)] }] });
+    const cancelLeft = (version: number, lines?: { lineId: string | undefined; qty: number }[]) =>
+      as(manager.token).post(`/purchase-requests/${pr.id}/cancel-remainder`, {
+        version,
+        reason: 'الباقي متوفر',
+        ...(lines === undefined ? {} : { lines }),
+      });
+    const [papers, penLine] = pr.lines;
+    for (const res of [
+      await cancelLeft(pr.version),
+      await cancelLeft(pr.version, [{ lineId: papers?.lineId, qty: 1 }]),
+    ]) {
+      refused(res, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [`rfqs.${held.id}:cited`]);
+    }
+    const passed = await cancelLeft(pr.version, [{ lineId: penLine?.lineId, qty: 4 }]);
+    expect(passed.status, JSON.stringify(passed.body)).toBe(200);
+    // Awarded, it holds nothing: what the award did not choose may go.
+    await plant(held.id, { status: 'awarded', number: 'RFQ-2025-000013' });
+    const rest = await cancelLeft(pr.version + 1);
+    expect(rest.status, JSON.stringify(rest.body)).toBe(200);
+    const after = data<AdministrationPurchaseRequestDetailDto>(rest);
+    expect(after.lines.map((line) => [line.orderedQty, line.cancelledQty])).toEqual([
+      [6, 4],
+      [0, 4],
+    ]);
+    expect(after).toMatchObject({ status: 'approved', orderStatus: 'fullyOrdered' });
+  });
 });
 
 describe('the item a line names (P3 plan §6.2)', () => {

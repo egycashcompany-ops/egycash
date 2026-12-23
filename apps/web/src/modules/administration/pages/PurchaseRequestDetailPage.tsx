@@ -22,7 +22,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
   type Locale,
@@ -98,7 +97,7 @@ const Fact = ({
 };
 
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
-type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
+type OpenAct = Exclude<RequestAct['key'], 'edit'> | null;
 
 /** The rounds a return archived (P2 plan §8.6): the trail reads the current round only. */
 const EarlierRounds = ({

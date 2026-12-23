@@ -117,7 +117,7 @@ describe('the record’s acts, from the server’s list alone', () => {
     expect([...acts.header, ...acts.panel]).toEqual([]);
   });
 
-  it('draws no button for a key the contracts do not name — no dialog would answer it', () => {
+  it('draws no button for an act no dialog here would answer: a key the contracts do not name, and the cancel of what is left until P4.W3 (P4.3)', () => {
     const acts = requestActs(
       purchaseRequestDetail({
         approvalTrail: pendingTrail({ viewerMayDecide: false, viewerStep: null }),
@@ -125,6 +125,10 @@ describe('the record’s acts, from the server’s list alone', () => {
       }),
     );
     expect(keysOf([...acts.header, ...acts.panel])).toEqual(['cancel']);
+    const partly = requestActs(
+      purchaseRequestDetail({ status: 'approved', availableActions: [act('cancelRemainder', X)] }),
+    );
+    expect([...partly.header, ...partly.panel]).toEqual([]);
   });
 });
 

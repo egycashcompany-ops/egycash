@@ -235,10 +235,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Approve Purchase requests',
         ar: 'اعتماد طلبات الشراء',
       },
-      // P2.5: a special key, labelled as the re-detail's §9.1 words it.
+      // P2.5: a special key, and P4 plan §9.1's words for it once it also cancels what is left.
       'administrationPurchaseRequest.cancel': {
-        en: 'Cancel purchase requests',
-        ar: 'إلغاء طلبات الشراء',
+        en: 'Cancel purchase requests, or what is left of them',
+        ar: 'إلغاء طلبات الشراء أو المتبقي منها',
       },
     });
   });
@@ -701,7 +701,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
   const gate = (route: { body: string }): string =>
     (/authorize(?:Any)?\(([^)]*)\)/.exec(route.body)?.[1] ?? '').replace(/\s+/g, ' ').trim();
 
-  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel, P2.7’s summary and P3.1’s queue', () => {
+  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel, P2.7’s summary, P3.1’s queue and P4.3’s cancel of what is left', () => {
     expect(
       routes
         .filter((r) => !r.path.includes('/attachments'))
@@ -725,12 +725,17 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       // Under the read key: the service admits a holder of `.cancel` over the Unit, or the
       // requester's own withdrawal (P2 plan §7.4).
       "POST /:id/cancel 'administrationPurchaseRequest.view'",
+      // P4.3 (P4 plan §4.2): what is left is the key holder's alone, never a withdrawal.
+      "POST /:id/cancel-remainder 'administrationPurchaseRequest.cancel'",
     ]);
     const body = (path: string): string => routes.find((r) => r.path === path)?.body ?? '';
     expect(body('/:id/submit')).toContain('body: SubmitAdministrationPurchaseRequestSchema');
     expect(body('/:id/decide')).toContain('body: DecideAdministrationPurchaseRequestSchema');
     expect(body('/:id/return')).toContain('body: ReturnAdministrationPurchaseRequestSchema');
     expect(body('/:id/cancel')).toContain('body: CancelAdministrationPurchaseRequestSchema');
+    expect(body('/:id/cancel-remainder')).toContain(
+      'body: CancelAdministrationPurchaseRequestRemainderSchema',
+    );
     expect(body('/awaiting-decision')).toContain(
       'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
     );

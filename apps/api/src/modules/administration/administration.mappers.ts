@@ -409,6 +409,9 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt ?? null),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason ?? null,
   availableActions: actions,
 });
 

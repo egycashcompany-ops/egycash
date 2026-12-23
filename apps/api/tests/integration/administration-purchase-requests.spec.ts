@@ -19,7 +19,10 @@
 // event on rows 7 and 8 only, and each row's write held by its own filter. P2.W1: the register's
 // sidebar row, the whole sidebar of a role holding only the seeded department requester bundle.
 // P3.1 (P3 plan §12.2): the awaiting-sourcing queue on requests approved through the chain and
-// planted as orders will leave them, and the sourceable-lines read the RFQ feature will call.
+// planted as orders will leave them, and the sourceable-lines read the RFQ feature will call. P4.3
+// (P4 plan §12.2): what an order claims of a request and gives back, in transactions like the
+// order's own, two of them at once included; the cancel of what is left; and the register by how far
+// each request is ordered.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { Types } from 'mongoose';
@@ -46,11 +49,18 @@ import { hasFileEntityAuthorizer } from '../../src/platform/files';
 import { FileCategoryModel } from '../../src/platform/files/file-category.model';
 import { FileModel } from '../../src/platform/files/file.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
+import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { NotificationTemplateModel } from '../../src/platform/notifications/notification-template.model';
 import { DepartmentModel } from '../../src/platform/organization';
 import { BranchModel } from '../../src/platform/organization/branches/branch.model';
-import { sourceableLines } from '../../src/modules/administration/procurement/purchase-requests';
+import {
+  PurchaseRequestClaimMissed,
+  claimPurchaseRequestLines,
+  giveBackPurchaseRequestLines,
+  sourceableLines,
+  type PurchaseRequestQuantity,
+} from '../../src/modules/administration/procurement/purchase-requests';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
@@ -3748,6 +3758,468 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       await cancelled(focalC.token, mine);
       const changed = await unitChange();
       expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    });
+  });
+
+  describe('what orders buy of it, and the cancel of what is left (P4.3; P4 plan §7.5, §7.7)', () => {
+    let at: { catalogId: string; copyId: string };
+    let focalP: Requester;
+    let rung: { id: string; email: string; token: string };
+    /** `.view` and `.cancel` over the requests' own copy. */
+    let holder: { id: string; email: string; token: string };
+    /** `.cancel` over the same copy, and nothing that opens a request. */
+    let blind: { id: string; email: string; token: string };
+
+    /** An approved request of 10 reams and 4 pens, or of the lines a case names. */
+    const approved = async (
+      lines: Record<string, unknown>[] = [line(paper, 10), line(pens, 4)],
+    ): Promise<AdministrationPurchaseRequestDetailDto> => {
+      const pr = await decided(rung.token, await pending(focalP, lines));
+      expect(pr.status).toBe('approved');
+      return pr;
+    };
+    /** `qty` of the request's line at `i`, as an order's source names it. */
+    const of = (
+      pr: AdministrationPurchaseRequestDetailDto,
+      qty: number,
+      i = 0,
+    ): PurchaseRequestQuantity => ({
+      purchaseRequestId: pr.id,
+      prLineId: pr.lines[i]?.lineId ?? '',
+      qty,
+    });
+    /** The order's transaction, as its submission and its ends will open it. */
+    const claim = (...sources: PurchaseRequestQuantity[]) =>
+      unitOfWork((session) => claimPurchaseRequestLines(sources, session));
+    const giveBack = (...sources: PurchaseRequestQuantity[]) =>
+      unitOfWork((session) => giveBackPurchaseRequestLines(sources, session));
+    /** What the database holds of it: how far each line went, and what the request says of itself. */
+    const progress = async (pr: { id: string }) => {
+      const row = await stored(pr.id);
+      return {
+        lines: row?.lines.map((one) => [one.orderedQty, one.cancelledQty]),
+        orderStatus: row?.orderStatus,
+        status: row?.status,
+        version: row?.__v,
+      };
+    };
+
+    const cancelRemainder = (
+      token: string,
+      pr: { id: string; version: number },
+      body: Record<string, unknown> = {},
+    ) =>
+      as(token).post(`/purchase-requests/${pr.id}/cancel-remainder`, {
+        version: pr.version,
+        reason: 'الباقي متوفر في المخزن',
+        ...body,
+      });
+    const BLOCKED = 'ADMINISTRATION_TRANSITION_BLOCKED';
+    /** How much its first detail says is open. */
+    const openSaid = (res: { body: unknown }): string | undefined =>
+      (res.body as { error: { details: { message: string }[] } }).error.details[0]?.message;
+
+    beforeAll(async () => {
+      at = await place(world.branchAId);
+      await writeChain(at.catalogId, world.branchAId, [unitRung]);
+      const home = { branchId: world.branchAId, departmentId: at.copyId };
+      focalP = await requester('progress-focal', 'department', home);
+      rung = await onUnit('p43-unit', world.branchAId, at);
+      holder = await world.person('p43-holder', [VIEW, CANCEL], 'department', home);
+      blind = await world.person('p43-blind', [CANCEL], 'department', home);
+    });
+
+    afterEach(() => {
+      setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', null);
+      vi.restoreAllMocks();
+    });
+
+    describe('a claim and a give-back', () => {
+      it('raise and lower each line, the version once each, and keep the order status beside them', async () => {
+        const pr = await approved();
+        expect(await claim(of(pr, 6), of(pr, 4, 1))).toEqual([
+          { id: pr.id, branchId: world.branchAId },
+        ]);
+        expect(await progress(pr)).toEqual({
+          lines: [
+            [6, 0],
+            [4, 0],
+          ],
+          orderStatus: 'partiallyOrdered',
+          status: 'approved',
+          version: pr.version + 1,
+        });
+        await claim(of(pr, 4));
+        expect(await progress(pr)).toMatchObject({ orderStatus: 'fullyOrdered' });
+        expect((await detailOf(holder.token, pr.id)).lines.map((one) => one.orderedQty)).toEqual([
+          10, 4,
+        ]);
+        // Two orders end without buying: the first gives back its share alone.
+        await giveBack(of(pr, 6), of(pr, 4, 1));
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [4, 0],
+            [0, 0],
+          ],
+          orderStatus: 'partiallyOrdered',
+        });
+        await giveBack(of(pr, 4));
+        expect(await progress(pr)).toMatchObject({
+          orderStatus: 'notOrdered',
+          version: pr.version + 4,
+        });
+      });
+
+      it('a claim takes up to what is left once a cut is off it, and not one more', async () => {
+        const sent = await pending(focalP, [line(paper, 10)]);
+        const pr = await decided(rung.token, sent, {
+          decision: 'approved',
+          cuts: [{ lineId: sent.lines[0]?.lineId, qty: 3 }],
+        });
+        await claim(of(pr, 5));
+        await expect(claim(of(pr, 3))).rejects.toBeInstanceOf(PurchaseRequestClaimMissed);
+        await claim(of(pr, 2));
+        expect(await progress(pr)).toMatchObject({ lines: [[7, 3]], orderStatus: 'fullyOrdered' });
+      });
+
+      it('one line that does not fit undoes them all, on every request before it', async () => {
+        const [one, two] = [await approved(), await approved()];
+        await expect(claim(of(one, 10), of(two, 1), of(two, 5, 1))).rejects.toBeInstanceOf(
+          PurchaseRequestClaimMissed,
+        );
+        for (const pr of [one, two]) {
+          expect(await progress(pr)).toMatchObject({
+            lines: [
+              [0, 0],
+              [0, 0],
+            ],
+            orderStatus: 'notOrdered',
+            version: pr.version,
+          });
+        }
+      });
+
+      it('a claim takes nothing of a request that no longer buys, nor of a line that is not there', async () => {
+        const pr = await approved();
+        await expect(
+          claim({ ...of(pr, 1), prLineId: String(new Types.ObjectId()) }),
+        ).rejects.toBeInstanceOf(PurchaseRequestClaimMissed);
+        for (const status of ['draft', 'pendingApproval', 'rejected', 'cancelled', 'closed']) {
+          await plant(pr.id, { status });
+          await expect(claim(of(pr, 1)), status).rejects.toBeInstanceOf(PurchaseRequestClaimMissed);
+        }
+        expect(await progress(pr)).toMatchObject({ version: pr.version });
+      });
+
+      it('a give-back returns what an order held whatever the request’s status, and never more than it held', async () => {
+        const pr = await approved();
+        await claim(of(pr, 3), of(pr, 2, 1));
+        await expect(giveBack(of(pr, 3), of(pr, 3, 1))).rejects.toMatchObject({ httpStatus: 500 });
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [3, 0],
+            [2, 0],
+          ],
+        });
+        await plant(pr.id, { status: 'closed' });
+        await giveBack(of(pr, 3), of(pr, 2, 1));
+        expect(await progress(pr)).toMatchObject({ orderStatus: 'notOrdered', status: 'closed' });
+      });
+
+      it('two claims at once on the last of a line: one takes it, the other finds it gone', async () => {
+        const pr = await approved([line(paper, 10)]);
+        const settled = await Promise.allSettled([claim(of(pr, 6)), claim(of(pr, 6))]);
+        expect(settled.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+        const lost = settled.find((one) => one.status === 'rejected');
+        expect(lost?.reason).toBeInstanceOf(PurchaseRequestClaimMissed);
+        expect(await progress(pr)).toMatchObject({ lines: [[6, 0]] });
+      });
+
+      it('two claims at once on one request that both fit: both are kept, and so are the last two give-backs, in either order of requests', async () => {
+        const [one, two] = [await approved(), await approved()];
+        await Promise.all([claim(of(one, 6), of(two, 1)), claim(of(two, 9), of(one, 4))]);
+        for (const pr of [one, two]) {
+          expect(await progress(pr)).toMatchObject({
+            lines: [
+              [10, 0],
+              [0, 0],
+            ],
+            orderStatus: 'partiallyOrdered',
+          });
+        }
+        await Promise.all([giveBack(of(one, 6), of(two, 1)), giveBack(of(two, 9), of(one, 4))]);
+        for (const pr of [one, two]) {
+          expect(await progress(pr)).toMatchObject({
+            orderStatus: 'notOrdered',
+            version: pr.version + 4,
+          });
+        }
+      });
+
+      it('a cancel that an order beat to the request answers that it is ordered, not that someone changed it (P4 plan §7.7)', async () => {
+        const pr = await approved();
+        const unordered = await administrationPurchaseRequestRepository.getById(pr.id);
+        await claim(of(pr, 1, 1));
+        vi.spyOn(administrationPurchaseRequestRepository, 'findById').mockResolvedValueOnce(
+          unordered,
+        );
+        refused(
+          await as(holder.token).post(`/purchase-requests/${pr.id}/cancel`, {
+            version: pr.version,
+            reason: 'لم يعد مطلوبًا',
+          }),
+          422,
+          BLOCKED,
+          ['lines.1.orderedQty:ordered'],
+        );
+        // Every order of it ended without buying: the plain cancel applies again.
+        await giveBack(of(pr, 1, 1));
+        const free = await detailOf(holder.token, pr.id);
+        expect(actsOf(free)).toEqual([`cancel:${CANCEL}:on`]);
+        const res = await as(holder.token).post(`/purchase-requests/${pr.id}/cancel`, {
+          version: free.version,
+          reason: 'لم يعد مطلوبًا',
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      });
+    });
+
+    describe('the cancel of what is left', () => {
+      it('takes every line’s open quantity: the request stays approved, stamped, and settles its order status — one audit row, no event, nobody told', async () => {
+        const pr = await approved();
+        expect(actsOf(await detailOf(holder.token, pr.id))).toEqual([`cancel:${CANCEL}:on`]);
+        await claim(of(pr, 6), of(pr, 4, 1));
+        const partly = await detailOf(holder.token, pr.id);
+        expect(actsOf(partly)).toEqual([`cancelRemainder:${CANCEL}:on`]);
+        expect(partly).toMatchObject({
+          remainderCancelledAt: null,
+          remainderCancelledByUserId: null,
+          remainderCancelReason: null,
+        });
+
+        const res = await cancelRemainder(holder.token, partly);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        const out = data<AdministrationPurchaseRequestDetailDto>(res);
+        expect(out).toMatchObject({
+          status: 'approved',
+          orderStatus: 'fullyOrdered',
+          version: partly.version + 1,
+          remainderCancelledByUserId: holder.id,
+          remainderCancelReason: 'الباقي متوفر في المخزن',
+          cancelledAt: null,
+          cancelReason: null,
+        });
+        expect(String((await stored(pr.id))?.updatedBy)).toBe(holder.id);
+        expect(out.remainderCancelledAt).not.toBeNull();
+        expect(out.lines.map((one) => [one.orderedQty, one.cancelledQty])).toEqual([
+          [6, 4],
+          [4, 0],
+        ]);
+        // Nothing is open, so neither cancel is offered, and the route says the same.
+        expect(actsOf(out)).toEqual([]);
+        refused(await cancelRemainder(holder.token, out), 422, BLOCKED, ['lines:nothingOpen']);
+
+        const rows = (await trail(pr.id)).filter((row) => row.action === 'cancel');
+        expect(rows.map((row) => row.changes)).toEqual([
+          [
+            { field: 'scope', old: null, new: 'remainder' },
+            { field: 'lines', old: null, new: [{ itemCode: paper.code, qty: 4 }] },
+            { field: 'orderStatus', old: 'partiallyOrdered', new: 'fullyOrdered' },
+            { field: 'reason', old: null, new: 'الباقي متوفر في المخزن' },
+          ],
+        ]);
+        expect(
+          heard.filter(
+            (e) =>
+              e.name === AdministrationEvents.PurchaseRequestCancelled &&
+              (e.payload as { purchaseRequestId?: string }).purchaseRequestId === pr.id,
+          ),
+        ).toEqual([]);
+        expect(await told(AdministrationTemplates.PurchaseRequestCancelled, pr.id)).toEqual([]);
+      });
+
+      it('takes the lines named and no more; the next one adds to it, and what an order gives back is open again', async () => {
+        const pr = await approved();
+        await claim(of(pr, 6));
+        const first = await cancelRemainder(
+          holder.token,
+          { id: pr.id, version: pr.version + 1 },
+          { lines: [{ lineId: pr.lines[0]?.lineId?.toUpperCase(), qty: 1 }], reason: 'رزمة تالفة' },
+        );
+        expect(first.status, JSON.stringify(first.body)).toBe(200);
+        const once = data<AdministrationPurchaseRequestDetailDto>(first);
+        expect(once.lines.map((one) => one.cancelledQty)).toEqual([1, 0]);
+        expect(once.orderStatus).toBe('partiallyOrdered');
+
+        const second = await cancelRemainder(holder.token, once);
+        expect(second.status, JSON.stringify(second.body)).toBe(200);
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [6, 4],
+            [0, 4],
+          ],
+          orderStatus: 'fullyOrdered',
+        });
+        await giveBack(of(pr, 2));
+        expect(await progress(pr)).toMatchObject({ orderStatus: 'partiallyOrdered' });
+        const reopened = await detailOf(holder.token, pr.id);
+        expect(actsOf(reopened)).toEqual([`cancelRemainder:${CANCEL}:on`]);
+        // The last one's stamp; the trail keeps each.
+        expect(reopened.remainderCancelReason).toBe('الباقي متوفر في المخزن');
+        expect((await trail(pr.id)).filter((row) => row.action === 'cancel')).toHaveLength(2);
+      });
+
+      it('answers the load, the status, the version, then its rules (P4 plan §4.3)', async () => {
+        const pr = await approved();
+        const strange = { id: String(new Types.ObjectId()), version: 0 };
+        refused(await cancelRemainder(holder.token, strange), 404, 'NOT_FOUND');
+        // Another copy's holder does not find it; a reader without the key does not reach the act.
+        const elsewhere = await world.person('p43-elsewhere', [VIEW, CANCEL], 'department', {
+          branchId: world.branchAId,
+          departmentId: deptA2,
+        });
+        refused(await cancelRemainder(elsewhere.token, pr), 404, 'NOT_FOUND');
+        refused(await cancelRemainder(focalP.token, pr), 403, 'FORBIDDEN');
+
+        const waiting = await pending(focalP);
+        refused(
+          await cancelRemainder(holder.token, { id: waiting.id, version: 99 }),
+          422,
+          'ADMINISTRATION_INVALID_TRANSITION',
+          ['status:pendingApproval'],
+        );
+        refused(
+          await cancelRemainder(holder.token, { id: pr.id, version: 99 }),
+          409,
+          'STALE_DOCUMENT',
+        );
+        // Nothing ordered yet: it is the cancel that ends it.
+        refused(await cancelRemainder(holder.token, pr), 422, BLOCKED, ['lines:nothingOrdered']);
+
+        await claim(of(pr, 8));
+        const ordered = await detailOf(holder.token, pr.id);
+        const lineId = pr.lines[0]?.lineId;
+        const over = await cancelRemainder(holder.token, ordered, {
+          lines: [
+            { lineId, qty: 3 },
+            { lineId: String(new Types.ObjectId()), qty: 1 },
+            { lineId, qty: 1 },
+          ],
+        });
+        refused(over, 422, BLOCKED, [
+          'lines.0.qty:qtyTooLarge',
+          'lines.1.lineId:unknownLine',
+          'lines.2.lineId:duplicateLine',
+        ]);
+        expect(openSaid(over)).toBe('2');
+        for (const body of [{ reason: ' ' }, { reason: undefined }, { lines: [] }]) {
+          refused(await cancelRemainder(holder.token, ordered, body), 400, 'VALIDATION_FAILED');
+        }
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [8, 0],
+            [0, 0],
+          ],
+          version: ordered.version,
+        });
+      });
+
+      it('a holder who may not open the request is answered 204, with no body', async () => {
+        const pr = await approved();
+        await claim(of(pr, 6));
+        const res = await cancelRemainder(blind.token, { id: pr.id, version: pr.version + 1 });
+        expect(res.status, JSON.stringify(res.body)).toBe(204);
+        expect(res.body).toEqual({});
+        expect(await progress(pr)).toMatchObject({ orderStatus: 'fullyOrdered' });
+      });
+
+      it('two at once: the second is 409 while something is still open, and 422 · nothingOpen once nothing is', async () => {
+        const pr = await approved();
+        await claim(of(pr, 6));
+        const seen = { id: pr.id, version: pr.version + 1 };
+        const some = { lines: [{ lineId: pr.lines[0]?.lineId, qty: 1 }] };
+        setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
+          const res = await cancelRemainder(holder.token, seen, some);
+          expect(res.status, JSON.stringify(res.body)).toBe(200);
+        });
+        refused(await cancelRemainder(holder.token, seen, some), 409, 'STALE_DOCUMENT');
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [6, 1],
+            [0, 0],
+          ],
+        });
+
+        const again = await detailOf(holder.token, pr.id);
+        setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
+          const res = await cancelRemainder(holder.token, again);
+          expect(res.status, JSON.stringify(res.body)).toBe(200);
+        });
+        refused(await cancelRemainder(holder.token, again), 422, BLOCKED, ['lines:nothingOpen']);
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [6, 4],
+            [0, 4],
+          ],
+        });
+      });
+
+      it('an order that claims first: what it took is not cancelled under it', async () => {
+        const pr = await approved();
+        await claim(of(pr, 6));
+        const seen = await detailOf(holder.token, pr.id);
+        const four = { lines: [{ lineId: pr.lines[0]?.lineId, qty: 4 }] };
+        setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
+          await claim(of(pr, 3));
+        });
+        const res = await cancelRemainder(holder.token, seen, four);
+        refused(res, 422, BLOCKED, ['lines.0.qty:qtyTooLarge']);
+        expect(openSaid(res)).toBe('1');
+        // Naming no line, the caller asked for whatever is left; it moved, so they look again.
+        const later = await detailOf(holder.token, pr.id);
+        setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
+          await claim(of(pr, 1, 1));
+        });
+        refused(await cancelRemainder(holder.token, later), 409, 'STALE_DOCUMENT');
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [9, 0],
+            [1, 0],
+          ],
+        });
+        // A cancel that lands first leaves the order nothing to claim.
+        const now = await detailOf(holder.token, pr.id);
+        expect((await cancelRemainder(holder.token, now)).status).toBe(200);
+        await expect(claim(of(pr, 1))).rejects.toBeInstanceOf(PurchaseRequestClaimMissed);
+      });
+    });
+
+    it('the register and its summary read by how far each request is ordered', async () => {
+      const [none, some, all] = [await approved(), await approved(), await approved()];
+      await claim(of(some, 1));
+      await claim(of(all, 10), of(all, 4, 1));
+      const mine = `&requesterUserId=${focalP.id}&search=`;
+      const ours = async (orderStatus: string) => {
+        const found = await listed(holder.token, `${mine}&orderStatus=${orderStatus}`);
+        return [none, some, all].filter((pr) => found.includes(pr.id)).map((pr) => pr.id);
+      };
+      expect(await ours('notOrdered')).toEqual([none.id]);
+      expect(await ours('partiallyOrdered')).toEqual([some.id]);
+      expect(await ours('partiallyOrdered,fullyOrdered')).toEqual([some.id, all.id]);
+      for (const orderStatus of ['notOrdered', 'partiallyOrdered,fullyOrdered']) {
+        const filters = `requesterUserId=${focalP.id}&orderStatus=${orderStatus}`;
+        const register = await as(holder.token).get(`/purchase-requests?pageSize=1&${filters}`);
+        const summary = await as(holder.token).get(`/purchase-requests/summary?${filters}`);
+        expect(summary.status, JSON.stringify(summary.body)).toBe(200);
+        expect(data<AdministrationPurchaseRequestSummaryDto>(summary).total).toBe(
+          (register.body as { meta: { totalItems: number } }).meta.totalItems,
+        );
+      }
+      refused(
+        await as(holder.token).get('/purchase-requests?orderStatus=ordered'),
+        400,
+        'VALIDATION_FAILED',
+      );
     });
   });
 

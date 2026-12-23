@@ -2,9 +2,11 @@
 // and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — the decisions, the
 // return and the awaiting-decision list — P2.4 — the cancel and the requester's withdrawal — P2.5
 // — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1, with
-// the RFQs that cite each line, which also hold their requests from a cancel — P3.2. A
-// request's files are `purchase-request-files.ts`'s (P2.6), its daily sweep
-// `purchase-request-sweeps.ts`'s (P2.7). Nothing is deleted: a request ends in a terminal status.
+// the RFQs that cite each line, which also hold their requests from a cancel — P3.2 — and the
+// cancel of what is left of one that is partly ordered — P4.3. A request's files are
+// `purchase-request-files.ts`'s (P2.6), its daily sweep `purchase-request-sweeps.ts`'s (P2.7), and
+// what orders claim of its lines `purchase-request-progress.ts`'s (P4.3). Nothing is deleted: a
+// request ends in a terminal status.
 //
 // THE REQUESTER IS THE CALLER (OD-16 A, design §7.3). The create reads the caller's own employee
 // through the directory, never a body field, and files the request on that employee's department
@@ -48,6 +50,7 @@ import {
   ymdToUtcDate,
   type ApprovalTrailDto,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -111,6 +114,7 @@ import {
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
+  auditPurchaseRequestRemainderCancelled,
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
 } from './purchase-request-audit';
@@ -126,6 +130,7 @@ import {
   PURCHASE_REQUEST_TRANSITIONS,
   cancelProblem,
   decisionTransition,
+  orderStatusOf,
   sourceableQty,
   submitProblem,
 } from './purchase-request-lifecycle';
@@ -148,6 +153,8 @@ import {
   invalidTransition,
   isRequester,
   purchaseRequestActions,
+  remainderOf,
+  remainderRefusal,
   requesterRefusal,
   unknownLinesRefusal,
 } from './purchase-request-rules';
@@ -198,6 +205,7 @@ const registerFilter = (
 ): Record<string, unknown> => {
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined) filter.status = { $in: query.status };
+  if (query.orderStatus !== undefined) filter.orderStatus = { $in: query.orderStatus };
   // A copy outside the reach adds no row: the scope is its own `$and` clause in the repository's
   // filter, so this only narrows it.
   if (query.departmentIds !== undefined) {
@@ -230,6 +238,9 @@ const assertSubmittable = (doc: AdministrationPurchaseRequestDoc): void => {
 };
 
 class AdministrationPurchaseRequestService {
+  /** Awaited by an order before the transaction that claims or gives back (P4.3). */
+  readonly ready = repository.ensureCollection;
+
   /** The register, within the reader's `.view` reach; every filter only narrows it. */
   async list(
     query: ListAdministrationPurchaseRequestsQuery,
@@ -354,6 +365,7 @@ class AdministrationPurchaseRequestService {
     const departmentId = String(doc.departmentId);
     return purchaseRequestActions({
       status: doc.status,
+      lines: doc.lines,
       userId: ctx.userId,
       requesterUserId: doc.requesterUserId,
       createdBy: doc.createdBy,
@@ -892,6 +904,81 @@ class AdministrationPurchaseRequestService {
     if (current === null) return new NotFoundError('purchase request not found');
     if (!PR_CANCELLABLE[current.status]) return invalidTransition(current.status);
     return cancelProblem(current.lines) ?? new StaleDocumentError();
+  }
+
+  /**
+   * The cancel of what is left of an approved request once something on it is ordered (OD-28 A; P4
+   * plan §4.2, §7.7): the chosen lines' open quantity, or every line's, moves to `cancelledQty`, and
+   * the request stays approved, since its orders are still to be received. The request is loaded
+   * under the cancel key's scope (404), which must cover its Unit (403); then its status (422), its
+   * version (409) and the act's rules (422), what an RFQ still holds of a chosen line last
+   * (OD-28.3). One conditional write (C); its miss is answered from the request as it stands. After
+   * it, the `cancel` row and the signal.
+   */
+  async cancelRemainder(
+    id: string,
+    input: CancelAdministrationPurchaseRequestRemainder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    const scope = scopeSelector(ctx, CANCEL);
+    const before = await repository.findById(id, scope);
+    if (before === null) throw new NotFoundError('purchase request not found');
+    if (!keyCoversUnit(ctx, CANCEL, String(before.branchId), String(before.departmentId))) {
+      throw new ForbiddenError('the cancel key does not cover this purchase request');
+    }
+    if (!PR_SOURCEABLE[before.status]) throw invalidTransition(before.status);
+    assertCurrentVersion(before, input.version);
+    refuseIf(remainderRefusal(before.lines, input.lines));
+    const cancelled = new Map(
+      remainderOf(before.lines, input.lines).map(({ lineId, qty }) => [lineId, qty]),
+    );
+    const citations = await rfqCitationsOf([String(before._id)]);
+    refuseIf(citedRefusal(citations.filter(({ prLineId }) => cancelled.has(prLineId))));
+
+    const cuts = before.lines.flatMap((line) => {
+      const qty = cancelled.get(String(line._id));
+      return qty === undefined ? [] : [{ lineId: line._id, itemCode: line.itemCode, qty }];
+    });
+    const left = before.lines.map((line) => ({
+      ...line,
+      cancelledQty: line.cancelledQty + (cancelled.get(String(line._id)) ?? 0),
+    }));
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseRequest.cancelRemainder.beforeWrite');
+    const after = await repository.cancelRemainderWrite(
+      id,
+      input.version,
+      {
+        set: {
+          orderStatus: orderStatusOf(left),
+          remainderCancelledAt: new Date(),
+          remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
+          remainderCancelReason: input.reason,
+        },
+        cuts,
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.remainderMiss(id, input, scope);
+
+    await auditPurchaseRequestRemainderCancelled(before, after, { reason: input.reason, cuts });
+    return after;
+  }
+
+  /**
+   * Why a remainder's cancel matched nothing, read from the request as it stands: 404, then 422 on
+   * its status or on what its lines have left — an order landed first and took it — else 409.
+   */
+  private async remainderMiss(
+    id: string,
+    input: CancelAdministrationPurchaseRequestRemainder,
+    scope: ScopeSelector,
+  ): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('purchase request not found');
+    if (!PR_SOURCEABLE[current.status]) return invalidTransition(current.status);
+    return remainderRefusal(current.lines, input.lines) ?? new StaleDocumentError();
   }
 
   /**

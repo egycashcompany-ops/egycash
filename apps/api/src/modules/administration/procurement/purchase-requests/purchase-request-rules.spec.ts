@@ -5,7 +5,9 @@
 // nothing removed. P2.5: the cancel table of §7.4 — who may end a request at each status, "before a
 // decision" for the requester's withdrawal, the reason where a row needs one, and the order those
 // refusals come in — and the record's cancel and withdrawal agreeing with what the route allows.
-// P3.2: the RFQs that still hold a request, each named in the refusal of its cancel. The pairs, a
+// P3.2: the RFQs that still hold a request, each named in the refusal of its cancel. P4.3: what is
+// left of a request that is partly ordered, what may be cancelled of it, and one of the two cancels
+// on the record, or neither. The pairs, a
 // rejection's reason and who hears of a stuck round are every approval document's, specified beside
 // them in `shared/` (P4.1).
 import {
@@ -30,6 +32,8 @@ import {
   invalidTransition,
   isRequester,
   purchaseRequestActions,
+  remainderOf,
+  remainderRefusal,
   requesterRefusal,
   unknownLinesRefusal,
   type ActionFacts,
@@ -125,6 +129,7 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
     const { keys = [VIEW, CREATE, EDIT], uncovered = [], unloaded = [], ...rest } = over;
     return {
       status: 'draft' as AdministrationPurchaseRequestStatus,
+      lines: [{ qty: 5, orderedQty: 0, cancelledQty: 0 }],
       userId: REQUESTER,
       requesterUserId: REQUESTER,
       createdBy: REQUESTER,
@@ -325,6 +330,39 @@ describe('the acts a record offers (P2 plan §4.4)', () => {
     expect(acts(facts({ status: 'approved', keys: [VIEW, EDIT, CANCEL] }))).toEqual([
       `cancel:${CANCEL}:on`,
     ]);
+  });
+
+  describe('approved, once something is ordered (P4.3; P4 plan §7.7)', () => {
+    const partly = [
+      { qty: 5, orderedQty: 5, cancelledQty: 0 },
+      { qty: 4, orderedQty: 1, cancelledQty: 1 },
+    ];
+    const approved = (over: Parameters<typeof facts>[0] = {}) =>
+      facts({ status: 'approved', keys: [VIEW, CANCEL], lines: partly, ...over });
+
+    it('the cancel of what is left, and not the cancel', () => {
+      expect(acts(approved())).toEqual([`cancelRemainder:${CANCEL}:on`]);
+      expect(acts(approved({ keys: [VIEW] }))).toEqual([]);
+    });
+
+    it('neither, once every line is ordered or cancelled in full', () => {
+      const lines = [
+        { qty: 5, orderedQty: 5, cancelledQty: 0 },
+        { qty: 4, orderedQty: 1, cancelledQty: 3 },
+      ];
+      expect(acts(approved({ lines }))).toEqual([]);
+    });
+
+    it('its route loads under the cancel key’s own scope: out of reach where that does not cover or does not find it, whatever `.view` reads', () => {
+      const outOfReach = [`cancelRemainder:${CANCEL}:outOfReach`];
+      expect(acts(approved({ uncovered: [CANCEL] }))).toEqual(outOfReach);
+      expect(acts(approved({ unloaded: [CANCEL] }))).toEqual(outOfReach);
+      expect(acts(approved({ viewReads: false }))).toEqual([`cancelRemainder:${CANCEL}:on`]);
+    });
+
+    it('its requester is offered nothing: what is left is no withdrawal', () => {
+      expect(acts(approved({ keys: [VIEW, CREATE, EDIT] }))).toEqual([]);
+    });
   });
 
   it.each(['rejected', 'cancelled', 'closed'] as const)(
@@ -607,5 +645,73 @@ describe('the RFQs that hold an approved request (OD-28.3; P3 plan §7.8)', () =
         cited('r2', 'cancelled', 'RFQ-2026-000002'),
       ]),
     ).toBeNull();
+  });
+});
+
+describe('what is left of a request, and its cancel (OD-28 A; P4 plan §4.4, §7.7; P4.3)', () => {
+  const ONE = '64a0000000000000000000d1';
+  const TWO = '64a0000000000000000000d2';
+  const THREE = '64a0000000000000000000d3';
+  const line = (_id: string, qty: number, orderedQty: number, cancelledQty = 0) => ({
+    _id,
+    qty,
+    orderedQty,
+    cancelledQty,
+  });
+  /** 3 left of the first, nothing of the second, 4 of the third. */
+  const lines = [line(ONE, 5, 2), line(TWO, 6, 4, 2), line(THREE, 5, 0, 1)];
+
+  it('takes every line’s whole open quantity when no line is named, and no line that has none', () => {
+    expect(remainderOf(lines, undefined)).toEqual([
+      { lineId: ONE, qty: 3 },
+      { lineId: THREE, qty: 4 },
+    ]);
+    expect(remainderRefusal(lines, undefined)).toBeNull();
+  });
+
+  it('or the lines named, up to what each has open, its id as the database spells it', () => {
+    const sent = [{ lineId: THREE.toUpperCase(), qty: 4 }];
+    expect(remainderOf(lines, sent)).toEqual([{ lineId: THREE, qty: 4 }]);
+    expect(remainderRefusal(lines, sent)).toBeNull();
+  });
+
+  it('while nothing is ordered it is refused, for that is the cancel: lines · nothingOrdered', () => {
+    const untouched = [line(ONE, 5, 0), line(TWO, 5, 0, 5)];
+    for (const sent of [undefined, [{ lineId: ONE, qty: 1 }]]) {
+      expect(answer(remainderRefusal(untouched, sent))).toEqual({
+        code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        status: 422,
+        details: ['lines:nothingOrdered'],
+      });
+    }
+  });
+
+  it('with every line ordered or cancelled in full there is nothing to cancel: lines · nothingOpen', () => {
+    const full = [line(ONE, 5, 5), line(TWO, 6, 4, 2), line(THREE, 5, 0, 5)];
+    for (const sent of [undefined, [{ lineId: ONE, qty: 1 }]]) {
+      expect(answer(remainderRefusal(full, sent))?.details).toEqual(['lines:nothingOpen']);
+    }
+  });
+
+  it('names every line sent that fails, by its place in what was sent, and how much is open', () => {
+    const refusal = remainderRefusal(lines, [
+      { lineId: ONE, qty: 4 },
+      { lineId: '64a0000000000000000000d9', qty: 1 },
+      { lineId: THREE, qty: 4 },
+      { lineId: THREE, qty: 1 },
+      { lineId: TWO, qty: 1 },
+    ]);
+    expect(answer(refusal)).toEqual({
+      code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      status: 422,
+      details: [
+        'lines.0.qty:qtyTooLarge',
+        'lines.1.lineId:unknownLine',
+        'lines.3.lineId:duplicateLine',
+        'lines.4.qty:qtyTooLarge',
+      ],
+    });
+    expect(refusal?.details?.[0]?.message).toBe('3');
+    expect(refusal?.details?.[3]?.message).toBe('0');
   });
 });

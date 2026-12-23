@@ -1,6 +1,6 @@
 // "Which RFQs cite this purchase request?" (OD-28.3; P3 plan §7.7, §7.8) — asked by the
-// awaiting-sourcing queue, for the hint beside each line, and by the cancel of an approved request,
-// which an RFQ still holding it refuses.
+// awaiting-sourcing queue, for the hint beside each line, and by the cancel of an approved request or
+// of what is left of it, which an RFQ still holding it refuses.
 //
 // The question runs against the import direction: the RFQ feature imports this one (its sources, the
 // branch snapshot), so this one never imports it back. It is inverted, as the item's unit lock and

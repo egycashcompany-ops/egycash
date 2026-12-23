@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
+  is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
+  A purchase order will take what it buys from the lines of the requests behind it, and give it
+  back when it is rejected, returned or cancelled; two orders can never take the same units.
+  Whoever may cancel a request may then cancel what no order has taken, with a reason, unless a
+  request for quotation still holds it, and the request stays approved for what is coming. The
+  orders and the button come in later slices. Until then a request's lines say «المخفَّض أو
+  الملغى» where they said «مقدار التخفيض», and a cancel that an order holds back says so in
+  words.
 - **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
   4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
   has an approval chain of its own, by a number it keeps whatever is added or removed beside it.

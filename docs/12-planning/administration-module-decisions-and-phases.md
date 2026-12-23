@@ -5813,6 +5813,22 @@ Repository-wide findings outside this module are listed for the owner in
     gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
   - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
     again, for the reader who holds `approval.configure`.
+- **P4.3 built** (2026-12-23). What orders take of a purchase request and give back, and the cancel of what is left of
+  one, as the P4 re-detail's §4.4, §7.5 and §7.7 say. No order calls the claim yet: P4.5a and P4.5b do. Where the code
+  had to choose, or shows more than the re-detail says:
+  - *A claim counts the lines that pass.* The database reads a comparison with a line that is not there as true, so the
+    claim's filter asks that exactly one line with that id has the quantity open.
+  - *One helper moves a line's counter.* An approver's cut, the claim, the give-back and this cancel each raise a
+    counter through an array filter by line id, so the four are written once.
+  - *The claim does not say which line failed.* It throws one error, a stale document's, and the order that asked reads
+    its sources again to answer, as §7.5 has it.
+  - *A cancel of what is left that loses to an order* is judged again on the lines as they stand: it answers that more
+    was asked than is open, with what is open, or that nothing is. Only a change that leaves its quantities good answers
+    409.
+  - *The act with no button.* The record's answer lists it from this slice, and the screens draw no button before P4.W3,
+    which builds its dialog. The record draws the acts it names, as the RFQ's does.
+  - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
+    in that refusal come with P4.4, which has the orders to ask.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

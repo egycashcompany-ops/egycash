@@ -15,7 +15,6 @@
 //     the way the filter does, so a figure and the filter's choice name the same department; a
 //     month ('YYYY-MM') is said in the reader's words.
 import {
-  ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   orgUnitGroupKeys,
   type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
@@ -85,7 +84,7 @@ export const unnumberedKey = (status: AdministrationPurchaseRequestStatus): stri
     ? 'administration.purchaseRequests.unnumbered'
     : 'administration.purchaseRequests.noNumber';
 
-/** How far a line still reaches: what approvers left of its quantity (OD-17 (ii)). */
+/** How far a line still reaches: its quantity less what was cut or cancelled of it (P4 plan §7.7). */
 export const remainingQty = (
   line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
 ): number => line.qty - line.cancelledQty;
@@ -112,27 +111,40 @@ export const roundStepCaption = (
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/** A listed act whose key is one of the record's own acts. */
+/**
+ * The acts the record draws, in the contracts' order. The cancel of what is left (P4.3) is not one
+ * until its dialog is built, with P4's other cancels (P4.W3).
+ */
+export const REQUEST_RECORD_ACTS = [
+  'edit',
+  'submit',
+  'decide',
+  'return',
+  'cancel',
+  'withdraw',
+] as const satisfies readonly AdministrationPurchaseRequestAction[];
+
+/** A listed act the record has a button for. */
 export type RequestAct = AdministrationAvailableActionDto & {
-  key: AdministrationPurchaseRequestAction;
+  key: (typeof REQUEST_RECORD_ACTS)[number];
 };
 
 /** Where the record draws each listed act. */
 export interface RequestActs {
-  /** The header's buttons, in the contracts' order (`ADMINISTRATION_PURCHASE_REQUEST_ACTIONS`). */
+  /** The header's buttons, in the order of `REQUEST_RECORD_ACTS`. */
   header: RequestAct[];
   /** The approval panel's buttons: the decision and the return while the panel offers them. */
   panel: RequestAct[];
 }
 
 const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct =>
-  (ADMINISTRATION_PURCHASE_REQUEST_ACTIONS as readonly string[]).includes(act.key);
+  (REQUEST_RECORD_ACTS as readonly string[]).includes(act.key);
 
 /**
  * The record's buttons, from what the server listed and nothing else. The panel draws its
  * `actions` only while `viewerMayDecide || viewerMayOverride`; otherwise a listed decision or
- * return comes up to the header, so every listed act is drawn exactly once. A key the contracts
- * do not name is no act this screen has a dialog for, so it draws no button.
+ * return comes up to the header, so every listed act is drawn exactly once. A key that is not in
+ * `REQUEST_RECORD_ACTS` is no act this screen has a dialog for, so it draws no button.
  */
 export const requestActs = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
@@ -143,8 +155,7 @@ export const requestActs = (
   const header: RequestAct[] = [];
   const panel: RequestAct[] = [];
   // In the contracts' order, whatever order the list came in: a screen shows the acts so.
-  const order = (key: AdministrationPurchaseRequestAction): number =>
-    ADMINISTRATION_PURCHASE_REQUEST_ACTIONS.indexOf(key);
+  const order = (key: RequestAct['key']): number => REQUEST_RECORD_ACTS.indexOf(key);
   const listed = request.availableActions
     .filter(isRequestAct)
     .sort((a, b) => order(a.key) - order(b.key));

@@ -365,6 +365,18 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     ).toEqual([{ key: 'administration.purchaseRequests.reasons.decided', place: null }]);
   });
 
+  it('says once that part of the request is ordered, however many of its lines are (P4.3)', () => {
+    const ordered = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.orderedQty', code: 'ordered' },
+      { field: 'lines.12.orderedQty', code: 'ordered' },
+    ]);
+    const said = { key: `${R}.ordered`, place: null };
+    expect(requestRefusalWords(ordered)).toEqual([said, said]);
+    // Of the request, not of a line: the dialog numbers no line, and a form that does marks none.
+    expect(requestRefusalAlert(ordered, 'ar', t)).toBe(t(`${R}.ordered`));
+    expect(requestRefusalAlert(ordered, 'ar', t, () => true)).toBe(t(`${R}.ordered`));
+  });
+
   it('names each RFQ that still holds the request, by its number or as a draft (P3.2)', () => {
     const rfq = (n: number) => `rfqs.${String(n).padStart(24, '0')}`;
     const cited = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [

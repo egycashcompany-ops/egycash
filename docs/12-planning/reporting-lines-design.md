@@ -274,55 +274,52 @@ direct managers. List reads answer null and pay nothing.
 
 ### 4.5 Personnel actions and personal lines (PR 3)
 
-`employment.personalManagerId: ObjectId | null` (an **employee**), indexed with status by an explicit step in
-`employee.migration.ts` (the boot builds a new employee index only when told to).
+`employment.personalManagerId: ObjectId | null` (an **employee**), with a partial index over the few who have one.
 
-**The question.** A promotion, a transfer, a change of operating branch and every exit carry an optional
-`reports` decision:
+**The question.** A promotion, a transfer, a change of operating branch, a failed probation and every exit carry an
+optional `reports` decision:
 
 ```ts
-{ follow: true }                  // «تنتقل معه» — not on an exit
+{ follow: true }                  // «تنتقل معه» — not on an exit or a failed probation
 { toEmployeeId: string }          // «تبقى للمسمى، لشاغل آخر له» or «تنتقل إلى موظف بمسمى آخر»
 { leaveVacant: true }             // «تبقى للمسمى شاغرًا»
 ```
 
-- It is about the employee's **sole** reports (E-3). The dialog reads them and shows the question when there are any.
+- It is about the employee's **sole** reports (E-3), read whether or not the switch is on: these are the managers the
+  profiles show. `GET /hr/reporting-lines/employees/:id/reports` gives the dialog their names, how many a colleague shares,
+  and who else holds the same job.
 - The server requires it (`REPORTS_DECISION_REQUIRED`, 422, with the count) when there are sole reports and the action
-  changes the employee's box or working branch, or is an exit. An answer nobody needed is ignored.
-- `toEmployeeId` must be a serving employee, not the employee, not the caller (E-2), and not somebody who answers to
-  one of those reports at any level (`REPORTING_LOOP`).
-- It is applied with the action, on its effective date, to the sole reports of that day, **after** the employee is
-  saved: the reports are read before the change; the answers the chart gives after it are worked out on the same
-  snapshot with the employee's new place laid over it.
-  - `follow` and `toEmployeeId` write `personalManagerId` on each report, except where the chart alone already gives
-    exactly that person.
-  - `leaveVacant` clears the personal lines, and the file managers, that named the employee.
-  - An answer that cannot be applied any more (the named person has left, or would close a loop), or no answer at all
-    when none was needed on the day it was scheduled, is applied as `leaveVacant`: the chart answers, nobody is
-    orphaned, and the action does not fail. The change list says so.
-- A probation failure takes the same decision instead of being refused.
-- The exit's present `directReports` shape stays accepted, so scheduled exits still apply: `reassignToEmployeeId` reads
-  as `toEmployeeId`, `leaveUnassigned` as `leaveVacant`. Both shapes together are refused.
-- The bulk write lives in `employee.repository.ts` (`job-defaults-guards.spec.ts` keeps bulk writes out of the action
-  service), and `ACTION_AFFECTED_FIELDS` maps the new change entries.
+  changes the employee's box or working branch, or ends their service. An answer nobody needed is ignored.
+- `toEmployeeId` must be a serving employee, not the employee, not the caller (E-2), and must not answer, at any level, to
+  one of those who would answer to them (`REPORTING_LOOP`). It may be one of the reports: the senior who takes over; the
+  others answer to them, and they go back to the chart.
+- It is applied with the action, on its effective date, to the sole reports of that day: the reports are read before the
+  change, and the lines worked out and written **after** the employee is saved (`reports-decision.ts`, pure).
+  - `follow` and `toEmployeeId` write `personalManagerId` on each report, except where the chart alone already gives exactly
+    that person.
+  - `leaveVacant` clears the personal lines, and the managers on file, that named the employee.
+  - An answer that no longer stands (the named person has left, or would close a circle), or none where none was needed on
+    the day it was recorded, is applied as `leaveVacant`: the chart answers and the action goes through. The action's change
+    list says what was done, and each report's own audit says whom they were given to.
+- The exit's older `directReports` shape stays accepted, so scheduled exits still apply: `reassignToEmployeeId` reads as
+  `toEmployeeId`, `leaveUnassigned` as `leaveVacant`. Both shapes together are refused.
 
-**A report's own move** (E-8): an action that changes an employee's box or working branch clears their own
-`personalManagerId` and records it. The transfer's `managerId`, when one is sent, is then written as the new personal
-line of the employee that login belongs to.
+**A report's own move** (E-8): an action that changes an employee's job, department, section or working branch clears their
+own `personalManagerId` and records it, unless the transfer names a manager.
 
-**«تغيير المدير»** sets the personal line: `managerEmployeeId`, any serving employee but the caller, or null for
-«الرجوع إلى تبعية الشجرة». The present `managerId` shape stays accepted for actions already scheduled and is mapped the
-same way. Nothing writes `employment.managerId` any more except a hire from an offer, direct registration and a rehire;
-it answers only where the chart has no line (§4.3 step 3).
+**«تغيير المدير»** sets the personal line: `managerEmployeeId`, any serving employee but the caller, or null for «الرجوع إلى
+تبعية الشجرة». The older `managerId` (a login) stays accepted and is mapped the same way.
 
-**When a job is filled again** (Q-RL-3). A personal line written by `toEmployeeId` also stores the box and branch it
-came from (`employment.personalManagerFrom`). A promotion, a transfer, a change of operating branch or a hire that puts
-somebody in that box and branch is told how many people are waiting, and carries `takeBack: boolean`; true clears those
-lines. The line dialog shows how many of a box's employees have a personal line, with «إعادتهم إلى الشجرة»
-(`clear-personal`), for everything else.
+**The manager on file moves with the line.** Until PR 4 the requests are sent by `employment.managerId`, so every write here
+sets it to the same manager's login beside the personal line. After PR 4 nothing reads it but §4.3 step 3.
 
-**The roster import** asks nobody. It clears a moved person's own personal line, leaves their former reports to the
-chart, and brings the officers' page keys in line once at its end (§4.7).
+**When a job is filled again** (Q-RL-3, not built: the owner has not answered). A personal line written by `toEmployeeId`
+would also store the box and branch it came from, and whoever fills that box is asked whether the people return. Until then
+the line dialog shows how many of a box's people have a personal line, with «إعادتهم إلى الشجرة»
+(`POST /:placeId/clear-personal`).
+
+**The roster import** asks nobody. It clears the personal line of somebody it moves, and, for somebody it marks as having
+left, the personal lines that named them; the chart answers for all of them.
 
 ### 4.6 What each reader does with it (PR 4)
 
@@ -464,7 +461,7 @@ does not exist.
 |---|---|
 | 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
 | 2 (built) | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
-| 3 | §4.5: personal lines, the question, «تغيير المدير», taking people back, the import. |
+| 3 (built, but for Q-RL-3) | §4.5: personal lines, the question, «تغيير المدير», the import. |
 | 4 | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
 | 5 | §4.7: absences, the groups page, and the switch's button. |
 

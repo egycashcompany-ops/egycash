@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **What happens to a manager's people when the manager moves or leaves** (part 3 of the reporting lines;
+  owner, 2026-12-23: «تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله»).
+  - A promotion, a transfer, a change of operating branch, a failed probation and an exit now ask, when
+    somebody answers to that employee alone: they follow, they go to another holder of the job, they go
+    to an employee with another job, or they stay with the job, vacant. Nothing is chosen for the user,
+    and the action is not recorded without an answer.
+  - An action dated ahead is worked out again on its day: if the employee named has left meanwhile, the
+    people go back to the org chart and the action still applies.
+  - «تغيير المدير» names one employee as the manager, with an account or without («تبعية خاصة» on the
+    profile), or goes back to the org chart. It ends when the employee moves.
+  - The reporting-line window counts the people of a job with a manager of their own, and can return them
+    all to the chart.
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its

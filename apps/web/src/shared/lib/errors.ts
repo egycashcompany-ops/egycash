@@ -23,6 +23,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The job cannot be placed here: the job or the section is stopped, or the section is not in this department.',
     JOB_PLACE_HAS_REPORTS:
       'Other jobs report to this one here. Change who they report to, then remove it from this place.',
+    REPORTS_DECISION_REQUIRED:
+      'Other employees report to this employee alone. Choose what happens to them.',
     REPORTING_TARGET_INVALID:
       'This job cannot be chosen: it is stopped, no longer in this place, or is the job itself.',
     REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
@@ -327,6 +329,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يمكن وضع الوظيفة في هذا المكان: الوظيفة أو القسم موقوف، أو القسم لا يتبع هذه الإدارة.',
     JOB_PLACE_HAS_REPORTS:
       'توجد وظائف أخرى تتبع هذه الوظيفة هنا. غيّر تبعيتها أولًا ثم أزِل الوظيفة من هذا المكان.',
+    REPORTS_DECISION_REQUIRED:
+      'يتبع هذا الموظفَ وحده موظفون آخرون. اختر ما الذي يحدث لتبعيتهم.',
     REPORTING_TARGET_INVALID:
       'لا يمكن اختيار هذه الوظيفة: هي موقوفة، أو لم تعد في هذا المكان، أو هي الوظيفة نفسها.',
     REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',

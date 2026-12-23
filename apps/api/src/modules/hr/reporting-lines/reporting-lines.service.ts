@@ -5,12 +5,10 @@
 // asks HR the one thing it cannot know, whether a change makes its author a manager
 // (`self-appointment.ts`). The preview asks the same, so it refuses what the save would.
 import {
-  REPORTING_PEOPLE_NAMED,
+  type ClearPersonalLinesDto,
   type EmployeeReportingDto,
   type OrgChartDto,
   type PreviewReportingLine,
-  type ReportingPeopleDto,
-  type ReportingPersonDto,
   type ReportingPreviewDto,
   type ReportingPreviewGroupDto,
   type ReportingStateDto,
@@ -22,48 +20,15 @@ import {
   orgChartService,
   withLine,
 } from '../../../platform/organization';
+import { auditService } from '../../../platform/audit';
+import { NotFoundError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
+import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { currentOperatingBranch } from '../shared/operating-branch';
-import { loadReportingCompany, type ReportingCompany } from './reporting-snapshot';
-import { resolveReporting, type ReportingAnswer } from './reporting-tree';
+import { namingPeople } from './reporting-people';
+import { loadReportingCompany } from './reporting-snapshot';
+import { resolveReporting } from './reporting-tree';
 import { judgeAuthor } from './self-appointment';
-
-const NAMELESS = { ar: '', en: '' };
-
-const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id) => b.includes(id));
-
-/** Names people out of a company already read. */
-const naming = ({ chart, employees }: ReportingCompany) => {
-  const jobs = new Map(chart.jobs.map((job) => [job.id, job.name]));
-  const branches = new Map(chart.branches.map((branch) => [branch.id, branch.name]));
-  const person = (id: string): ReportingPersonDto[] => {
-    const employee = employees.get(id);
-    if (employee === undefined) return [];
-    return [
-      {
-        employeeId: id,
-        code: employee.code,
-        name: employee.personal.fullNameAr,
-        jobTitle: jobs.get(String(employee.employment.jobTitleId)) ?? null,
-        branch: branches.get(currentOperatingBranch(employee)) ?? null,
-      },
-    ];
-  };
-  const people = (ids: readonly string[]): ReportingPeopleDto => ({
-    count: ids.length,
-    named: ids.slice(0, REPORTING_PEOPLE_NAMED).flatMap(person),
-  });
-  return {
-    people,
-    branch: (id: string) => branches.get(id) ?? NAMELESS,
-    /** Null when the managers themselves receive the requests. */
-    handledBy: (answer: ReportingAnswer): ReportingPeopleDto | null =>
-      answer.direct.length > 0 && sameIds(answer.direct, answer.deciders)
-        ? null
-        : people(answer.deciders),
-  };
-};
 
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
@@ -79,7 +44,7 @@ class ReportingLinesService {
     const judged = judgeReportingLine(company.chart, company.boxes, asked, line);
     const placeId = judged.place.id;
     const after = judgeAuthor(company, withLine(company.chart, placeId, judged.line), ctx.userId);
-    const names = naming(company);
+    const names = namingPeople(company);
     const holders = after.holdersOf(placeId);
 
     let personalCount = 0;
@@ -117,6 +82,44 @@ class ReportingLinesService {
     };
   }
 
+  /**
+   * «إعادتهم إلى الشجرة»: end the personal lines of the people in a box, so the chart answers for
+   * them again. The file's manager goes with a line that was written beside it.
+   */
+  async clearPersonal(ctx: AuthContext, placeId: string): Promise<ClearPersonalLinesDto> {
+    const company = await loadReportingCompany();
+    const box = placeId.toLowerCase();
+    if (!company.boxes.has(box)) throw new NotFoundError('this job is no longer in this place');
+    const named = resolveReporting(company.snapshot)
+      .holdersOf(box)
+      .flatMap((id) => {
+        const line = company.employees.get(id)?.employment.personalManagerId;
+        return line == null ? [] : [{ id, managerId: String(line) }];
+      });
+    await employeeRepository.setManagerLines(
+      named.map(({ id, managerId }) => ({
+        employeeId: id,
+        personalManagerId: null,
+        ...(company.fileManagerOf(id) === managerId ? { managerId: null } : {}),
+      })),
+      ctx.userId,
+    );
+    await auditService.recordMany(
+      named.map(({ id, managerId }) => ({
+        entityRef: { moduleId: 'hr', entityType: 'employee', entityId: id },
+        action: 'update' as const,
+        changes: [
+          {
+            field: 'employment.personalManagerId',
+            old: company.employees.get(managerId)?.code ?? null,
+            new: null,
+          },
+        ],
+      })),
+    );
+    return { cleared: named.length };
+  }
+
   /** How far the chart is from complete. */
   async state(): Promise<ReportingStateDto> {
     const company = await loadReportingCompany();
@@ -145,7 +148,7 @@ class ReportingLinesService {
     if (employeeIds.length === 0) return new Map();
     const company = await loadReportingCompany();
     const tree = resolveReporting(company.snapshot);
-    const names = naming(company);
+    const names = namingPeople(company);
     return new Map(
       employeeIds.flatMap((id) => {
         const answer = tree.answerFor(id);

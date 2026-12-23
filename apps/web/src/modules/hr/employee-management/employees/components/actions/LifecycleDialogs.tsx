@@ -9,6 +9,7 @@ import { Field, Checkbox, Input, Textarea } from '../../../../../../shared/ui/fo
 import { toast } from '../../../../../../shared/ui/toast/toast-store';
 import { useEmploymentAction } from '../../api/employee-queries';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
+import { useReportsQuestion } from './ReportsQuestion';
 
 interface DialogProps {
   employee: EmployeeDto;
@@ -178,6 +179,7 @@ export const ProbationFailDialog = ({ employee, open, onClose }: DialogProps): J
   const [reason, setReason] = useState('');
   const [eligibleForRehire, setEligibleForRehire] = useState(false);
   const { pending, run } = useSubmit(employee, onClose);
+  const reports = useReportsQuestion(employee.id, { asks: open, leaving: true });
 
   return (
     <ActionDialog
@@ -193,10 +195,17 @@ export const ProbationFailDialog = ({ employee, open, onClose }: DialogProps): J
           toast.error(t('employees.actions.reasonRequired'));
           return;
         }
+        if (reports.missing) {
+          toast.error(t('employees.reports.required'));
+          return;
+        }
         void run({
           type: 'probationFail',
           reason: reason.trim(),
           eligibleForRehire,
+          ...(reports.decision === undefined || 'follow' in reports.decision
+            ? {}
+            : { reports: reports.decision }),
           version: employee.version,
           ...common,
         });
@@ -210,6 +219,7 @@ export const ProbationFailDialog = ({ employee, open, onClose }: DialogProps): J
         onChange={(e) => setEligibleForRehire(e.target.checked)}
         label={t('employees.actions.exit.eligibleForRehire')}
       />
+      {reports.panel}
       {fields}
     </ActionDialog>
   );

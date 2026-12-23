@@ -274,10 +274,11 @@ export const useEmployeeNationalIdCard = (id: string) =>
     enabled: id !== '',
   });
 
-export const useSubordinates = (id: string) =>
+/** Asked by a dialog that is about to move or lose this employee — '' asks nothing. */
+export const useManagerReports = (id: string) =>
   useQuery({
-    queryKey: [MODULE, FEATURE, 'subordinates', id],
-    queryFn: () => api.listSubordinates(id),
+    queryKey: [MODULE, FEATURE, 'manager-reports', id],
+    queryFn: () => api.getManagerReports(id),
     enabled: id !== '',
   });
 
@@ -323,11 +324,12 @@ export const useAttachActionDocument = (id: string) =>
 const useInvalidateAfterAction = (id: string) => {
   const qc = useQueryClient();
   return () => {
-    void qc.invalidateQueries({ queryKey: detailKey(MODULE, FEATURE, id) });
+    // Every profile, not this one alone: whoever they manage, or managed, answers to somebody else now.
+    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'detail'] });
+    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'manager-reports'] });
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'actions', id] });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
-    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'subordinates', id] });
   };
 };
 

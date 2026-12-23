@@ -18,7 +18,6 @@ import { useAppSelector } from '../../../../../../store';
 import { Field, Checkbox, Input, Select, Textarea } from '../../../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../../../shared/ui/SearchableSelect';
 import { MoneyInput } from '../../../../../../shared/ui/MoneyInput';
-import { SearchInput } from '../../../../../../shared/ui/SearchInput';
 import { toast } from '../../../../../../shared/ui/toast/toast-store';
 import { localized, orgUnitLabel } from '../../../../../../shared/lib/format';
 import {
@@ -28,9 +27,10 @@ import {
   useSectionOptions,
 } from '../../../../../organization/shared/references';
 import { OfferPicker } from '../OfferPicker';
-import { useEmployees, useExitAction, useRehireAction, useSubordinates } from '../../api/employee-queries';
+import { useExitAction, useRehireAction } from '../../api/employee-queries';
 import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
+import { useReportsQuestion } from './ReportsQuestion';
 
 interface DialogProps {
   employee: EmployeeDto;
@@ -42,25 +42,18 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
   const t = useT();
   const action = useExitAction(employee.id);
   const { fields, common } = useActionCommonFields(employee.id);
-  const subordinates = useSubordinates(open ? employee.id : '');
+  const reports = useReportsQuestion(employee.id, { asks: open, leaving: true });
   const [type, setType] = useState<EmployeeExitType>('resignation');
   const [reason, setReason] = useState('');
   const [eligibleForRehire, setEligibleForRehire] = useState(true);
-  const [reportsMode, setReportsMode] = useState<'reassign' | 'unassign'>('reassign');
-  const [reassignTerm, setReassignTerm] = useState('');
-  const [reassignTo, setReassignTo] = useState<{ id: string; code: string } | null>(null);
-  const candidates = useEmployees(
-    reassignTerm.trim().length >= 2 ? { search: reassignTerm, employed: true, pageSize: 8 } : { pageSize: 0 },
-  );
-  const reportCount = subordinates.data?.length ?? 0;
 
   const submit = async (): Promise<void> => {
     if (type === 'termination' && reason.trim() === '') {
       toast.error(t('employees.actions.reasonRequired'));
       return;
     }
-    if (reportCount > 0 && reportsMode === 'reassign' && reassignTo === null) {
-      toast.error(t('employees.actions.exit.reassignRequired'));
+    if (reports.missing) {
+      toast.error(t('employees.reports.required'));
       return;
     }
     try {
@@ -68,14 +61,9 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
         type,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
         eligibleForRehire,
-        ...(reportCount > 0
-          ? {
-              directReports:
-                reportsMode === 'reassign' && reassignTo !== null
-                  ? { reassignToEmployeeId: reassignTo.id }
-                  : { leaveUnassigned: true },
-            }
-          : {}),
+        ...(reports.decision === undefined || 'follow' in reports.decision
+          ? {}
+          : { reports: reports.decision }),
         version: employee.version,
         ...common,
       });
@@ -117,67 +105,7 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
         label={t('employees.actions.exit.eligibleForRehire')}
       />
 
-      {reportCount > 0 && (
-        <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
-          <p className="text-sm text-amber-800 dark:text-amber-200">
-            {t('employees.actions.exit.reports', { count: reportCount })}
-          </p>
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                checked={reportsMode === 'reassign'}
-                onChange={() => setReportsMode('reassign')}
-              />
-              {t('employees.actions.exit.reassign')}
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                checked={reportsMode === 'unassign'}
-                onChange={() => setReportsMode('unassign')}
-              />
-              {t('employees.actions.exit.unassign')}
-            </label>
-          </div>
-          {reportsMode === 'reassign' && (
-            <>
-              <SearchInput
-                value={reassignTerm}
-                onChange={setReassignTerm}
-                placeholder={t('employees.actions.exit.reassignSearch')}
-              />
-              {reassignTerm.trim().length >= 2 && (
-                <ul className="max-h-32 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900">
-                  {(candidates.data?.items ?? [])
-                    .filter((c) => c.id !== employee.id && c.userId !== null)
-                    .map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          className="w-full px-3 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                          onClick={() => {
-                            setReassignTo({ id: c.id, code: c.code });
-                            setReassignTerm('');
-                          }}
-                        >
-                          <span className="font-mono text-xs" dir="ltr">{c.code}</span>
-                          <span className="ms-2">{c.personal.fullNameAr}</span>
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              )}
-              {reassignTo !== null && (
-                <p className="text-sm">
-                  {t('employees.actions.exit.reassignTo')}{' '}
-                  <span className="font-mono text-xs" dir="ltr">{reassignTo.code}</span>
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      {reports.panel}
       {fields}
     </ActionDialog>
   );

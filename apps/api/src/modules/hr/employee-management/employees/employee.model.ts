@@ -64,8 +64,16 @@ export interface EmploymentDetails {
   /** Section within the department (ADR-015 hierarchy); null when none was specified. */
   sectionId: Types.ObjectId | null;
   branchId: Types.ObjectId;
-  /** Reporting manager — null when none is set. */
+  /**
+   * The manager typed on the file, by LOGIN — null when none is set. The org chart's lines come first
+   * (P-ORG-4 §4.3); this answers only where the chart has none.
+   */
   managerId: Types.ObjectId | null;
+  /**
+   * «تبعية خاصة»: the one EMPLOYEE this person answers to, whatever the org chart says. Absent on rows
+   * from before P-ORG-4, which reads as null.
+   */
+  personalManagerId?: Types.ObjectId | null;
   employmentType: EmploymentType;
   /** Compensation — null when none was set. */
   salary: EmployeeMoney | null;
@@ -287,6 +295,7 @@ const employmentSchema = new Schema<EmploymentDetails>(
     sectionId: { type: Schema.Types.ObjectId, default: null },
     branchId: { type: Schema.Types.ObjectId, required: true },
     managerId: { type: Schema.Types.ObjectId, default: null },
+    personalManagerId: { type: Schema.Types.ObjectId, default: null },
     employmentType: { type: String, enum: EMPLOYMENT_TYPES, required: true },
     salary: {
       type: new Schema<EmployeeMoney>(
@@ -618,6 +627,14 @@ employeeSchema.index({ 'personal.nationalId': 1 }, { name: 'ix_nationalId' });
 employeeSchema.index({ 'idCard.receivedCount': -1 }, { name: 'ix_idCard_receivedCount' });
 // Direct reports (subordinates endpoint / exit direct-reports decision).
 employeeSchema.index({ 'employment.managerId': 1, status: 1 }, { name: 'ix_managerId_status' });
+// Whom a leaver's personal lines named (`clearPersonalLinesTo`). Most people have none.
+employeeSchema.index(
+  { 'employment.personalManagerId': 1 },
+  {
+    name: 'ix_personalManagerId',
+    partialFilterExpression: { 'employment.personalManagerId': { $type: 'objectId' } },
+  },
+);
 // «الموظفين» as it opens (`EmployeesListPage`: the employed view, newest hire first) and every
 // status view of it — `listEmployees`, a page sorted `{ hiredAt, _id }` inside `isDeleted: false`
 // and the view's statuses, and the total beside it. Without it each opening read every employed

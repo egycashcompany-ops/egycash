@@ -3,6 +3,9 @@ import { type Request, type Response } from 'express';
 import { type PreviewReportingLine, type SetReportingLine } from '@ecms/contracts';
 import { authContext } from '../../../platform/auth';
 import { ok, validated } from '../../../platform/web';
+import { hasPermission, scopeSelector } from '../../../shared/types';
+import { employeeRepository } from '../employee-management/employees/employee.repository';
+import { managerMovesService } from './manager-moves.service';
 import { reportingLinesService } from './reporting-lines.service';
 
 /** One box's line — answers with the fresh chart, which the page puts straight into its cache. */
@@ -18,4 +21,20 @@ export const previewReportingLine = async (req: Request, res: Response): Promise
 
 export const getReportingState = async (_req: Request, res: Response): Promise<void> => {
   ok(res, await reportingLinesService.state());
+};
+
+export const clearPersonalLines = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, { placeId: string }>(req);
+  ok(res, await reportingLinesService.clearPersonal(authContext(req), params.placeId));
+};
+
+/** Whom a manager's move or exit concerns: read by whoever may record either, for an employee in reach. */
+export const getManagerReports = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, { id: string }>(req);
+  const key = hasPermission(ctx, 'employee.manageActions')
+    ? 'employee.manageActions'
+    : 'employee.exit';
+  await employeeRepository.getById(params.id, scopeSelector(ctx, key));
+  ok(res, await managerMovesService.reportsOf(params.id, ctx.userId));
 };

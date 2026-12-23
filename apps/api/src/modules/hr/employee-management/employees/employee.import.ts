@@ -94,6 +94,10 @@ export const applyImportedHistory = async (
  * each one. So the change is written as state, like the history above it, and the audit entry the
  * caller records is what says a person set it and when.
  *
+ * A MOVE ENDS «تبعية خاصة», as an action's does (P-ORG-4 E-8): a manager named for this employee alone
+ * was an answer about the old place, so the chart answers again. Nobody is asked, because a roster has
+ * nobody to ask: the people under the one who moved stay with the chart too.
+ *
  * A `$set` OF EXACTLY THE CHANGED PATHS, never the whole document: a field the file has nothing to
  * say about is not in `set`, so it cannot be touched — which is the property the whole feature rests
  * on. `updatedBy` moves with it so the record does not claim it changed by itself.
@@ -121,6 +125,9 @@ export const applyImportedUpdate = async (
     ...(moved === null ? {} : { $push: { operatingBranchMoves: moved.move } }),
   } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
   await EmployeeModel.collection.updateOne({ _id }, update);
+  if (PLACEMENT_PATHS.some((path) => set[path] !== undefined)) {
+    await clearPersonalLines({ _id });
+  }
   if (moved !== null) {
     await emit(
       HrEmployeeEvents.EmployeeOperatingBranchChanged,
@@ -133,6 +140,17 @@ export const applyImportedUpdate = async (
       { reliable: true, actorId: by },
     );
   }
+};
+
+/** What says where somebody sits on the org chart. */
+const PLACEMENT_PATHS = ['employment.jobTitleId', 'departmentId', 'sectionId', 'branchId'] as const;
+
+/** End the personal lines of the employees matched, with the manager on the file written beside each. */
+const clearPersonalLines = async (whose: mongo.Filter<mongo.BSON.Document>): Promise<void> => {
+  await EmployeeModel.collection.updateMany(
+    { ...whose, 'employment.personalManagerId': { $type: 'objectId' } },
+    { $set: { 'employment.personalManagerId': null, 'employment.managerId': null } },
+  );
 };
 
 /** The operating-branch move a roster's new appointment branch makes today — or null, when none. */
@@ -202,5 +220,7 @@ export const applyImportedExit = async (
       },
     },
   );
+  // Nobody is asked about their people: the ones they were named for go back to the chart.
+  await clearPersonalLines({ 'employment.personalManagerId': id });
   return true;
 };

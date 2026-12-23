@@ -5717,7 +5717,9 @@ Repository-wide findings outside this module are listed for the owner in
   details the adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the
   cost of changing it later; two depart from the adopted words: an order records no channel (OD-31 A), as P3's request
   does not, and it carries two company signatures and the supplier's, which OD-59 (i) keeps to other papers.
-  - *The design review*, @@REVIEW@@
+  - *The design review*, Full preset, on 2026-12-23, had two rounds and a second run of its last stage: 118 findings, no
+    Blocker; one was dropped, since OD-28 decides it, and every other that was valid is fixed, none contested or left
+    open (the re-detail's §18).
   - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.4 or §8.3: nothing
     closes in P4, since every close needs a receipt, so the route, both `.closed` events and their writers move to P5; a
     policy's band stores the number that names its approval type, so that a band added in the middle moves no chain, and

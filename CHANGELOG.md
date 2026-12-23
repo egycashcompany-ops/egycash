@@ -255,12 +255,13 @@ its entry here in the same PR.
     codes, and the HTTP status that image previews go by is unchanged.
   - **For developers.** `csvEscape` and `guardCsvFormula` now live in
     `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
-    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
-    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
-    Nothing calls it before P3.4. A list written to a file is downloaded with
-    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
-    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
-    takes a file name made from that.
+    them, and no file they write changed with the move; P3.7, below, then made both stricter. New
+    `fileService.statesOf(ids)`: the state and link facts of files a module holds by id
+    (`FileState`), read without the caller's file permissions: HR's «استعلام عن أشخاص» and P3.4's
+    quotations read it. A list written to a file is downloaded with the new `downloadExport`, which
+    sends the branch; `downloadBlob` is for one named file. The attendance export answers with
+    `X-Active-Branch`, the branch it was cut to, and `downloadExport` takes a file name made from
+    that.
   - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
     stored.
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
@@ -530,8 +531,8 @@ its entry here in the same PR.
     quotation opens the inbox. The notices sent and the two templates stay.
 
 - **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
-  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
-  the comparison's screen (P3.W2).
+  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button is
+  P3.W2's, above.
   - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
     opens, in whatever status the request is: one row per offer, with its line, its supplier, the
     quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
@@ -548,16 +549,17 @@ its entry here in the same PR.
     the award.
   - An offer whose file was found infected and then archived is marked for both, and refused for both.
   - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
-    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
-    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
-    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
-    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and
+    in ATM's register and HR's attendance days' export, where such a formula gains an apostrophe
+    before it, as does a line of a note that begins with a dash. In this file, ATM's register, the
+    audit trail's and HR's attendance decisions, text that holds a semicolon or a tab is quoted, so
+    it stays in its cell.
   - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
     start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
-  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
-  No screen reads it yet (P3.W2).
+  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the
+  API. Its screens are P3.W2's, above.
   - `GET /administration/rfqs/:id/comparison`, under `administrationRfq.view`, sets the offers side by
     side, line by line, in whatever status the request is. It marks each line's lowest price, and says
     which offers have expired, cover less than was asked for, or cannot be chosen because their file
@@ -605,8 +607,8 @@ its entry here in the same PR.
     until the screens are back; the sidebar keeps the new row, which then opens no page.
 
 - **Administrative Affairs («الشئون الإدارية»): suppliers' quotations are recorded.** This is P3.4 of
-  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
-  screen reads it yet (P3.W2), and nothing compares or awards the offers before P3.6.
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. Its
+  screens are P3.W2's, above, and P3.6 compares and awards the offers.
   - Under `/administration/rfqs/:id/quotations`: the list, the upload of a supplier's paper, the
     recording, its correction, a new file for it, its withdrawal with a reason, and the file itself.
     `administrationRfq.view` reads and `administrationRfq.edit` writes; no key is added.
@@ -615,8 +617,9 @@ its entry here in the same PR.
     that does not add up, an adjustment without a note, and more than was asked for; everything wrong
     is named at once. A supplier has one standing quotation per request, and a file backs one.
   - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
-    file replaced only if it was found infected. A file archived or deleted in Files takes no new
-    version: the replacement is shown disabled, with its reason.
+    file replaced, on the request's own screens and routes, only if it was found infected. A file
+    archived or deleted in Files takes no new version: while bidding is open the replacement is
+    shown disabled, with its reason, and afterwards it is not offered.
   - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
     الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
     and not 500, here and on the suppliers' and the purchase requests' uploads.
@@ -629,8 +632,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
   printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
-  contracts, the API and one part of the system settings page. No screen of the module reads it yet
-  (P3.W1).
+  contracts, the API and one part of the system settings page. Its screens are P3.W1's, above.
   - `POST /administration/rfqs/:id/issue`, under `administrationRfq.create`, sends a draft to its
     suppliers: it takes the year's next number, «RFQ-2026-000001», and its words are fixed from then
     on. A draft that lacks a line, a supplier, a subject or a response time to come is refused, with
@@ -640,13 +642,13 @@ its entry here in the same PR.
     required. A draft is still cancelled without one. The cancel frees the purchase requests it held.
   - `POST …/print`, under `.view`, answers what the request's paper says for one invited supplier: no
     price, and no other supplier. A draft's has no number, and a cancelled request's says when it
-    was cancelled, without the reason. Printing changes nothing. The award sheet comes with P3.6.
+    was cancelled, without the reason. Printing changes nothing. The award sheet is P3.6's, above.
   - Six settings name who signs: a title and a name for the procurement officer, the procurement
     manager and the Administrative Affairs manager. They are in the system settings page under the
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding sends none: it is a notice, which comes with P3.8.
+    Closing the bidding sends none: it is a notice, P3.8's, above.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
@@ -674,8 +676,8 @@ its entry here in the same PR.
     settings. The next start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
-  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
-  screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. Its
+  screens are P3.W1's, above, and P3.3 sends a request.
   - Under `/administration/rfqs`: a register (by status, by the start of a number or any part of the
     subject, newest first), the record, and a draft's create, edit and cancel. A draft is made from
     chosen lines of approved purchase requests, of any department and branch, and belongs to the
@@ -698,8 +700,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
   This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
-  contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is
-  added.
+  contracts and the API. Its screen is P3.W1's, above. No key, page, collection or index is added.
   - `GET /administration/purchase-requests/awaiting-sourcing`, under
     `administrationPurchaseRequest.view` and its scope, lists the approved requests that orders have
     not claimed in full, the oldest approval first, by page (50 requests unless asked otherwise).
@@ -707,7 +708,7 @@ its entry here in the same PR.
   - A line's quantity there is what is left of it: what was asked for, less what the approvers cut
     and less what is ordered. A line with nothing left is not listed. Nothing is ordered before
     Phase 4, so until then only the cuts lower it.
-  - The read a request for quotation will take its lines from, inside the server only, for P3.2.
+  - The read a request for quotation takes its lines from, inside the server only.
   - Rollback (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
 
 - **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design

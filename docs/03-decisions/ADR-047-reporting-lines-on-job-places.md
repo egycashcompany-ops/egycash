@@ -1,4 +1,4 @@
-# ADR-046: A job place may carry a reporting line, and other flows read it
+# ADR-047: A job place may carry a reporting line, and other flows read it
 
 **Status:** Accepted (the owner approved the behaviour on 2026-12-23; design review recorded in
 [reporting-lines-design.md](../12-planning/reporting-lines-design.md) §10) · **Date:** 2026-12-23 · **Relates to:**
@@ -24,13 +24,15 @@ managers are the people who hold that place, computed when they are needed and s
 
 - **The line is on the place, not on the title.** One title in two sections answers to two different heads.
 - **It names places, never people.** Whoever holds the superior place is the manager, from the day they hold it. The
-  same-branch holder comes first, then any holder; of several, any one decides.
+  holders in the employee's own branch come first; with none there, the holders elsewhere if one branch has them all; of
+  several, any one decides. Otherwise the job is vacant for that employee and the next one up answers.
 - **It is acyclic in every branch.** A save that closes a loop is refused.
 - **A place that others answer to cannot be removed.** Moving it inside its department keeps its identity and its line.
 - **One resolver** answers for every reader (leave, punch corrections, absences, reviews, notices, the profile). A flow
   does not walk the lines itself, and does not read `employment.managerId` for this question.
 - **Exceptions to the chart are explicit:** a personal line on one employee, or an exception group for people with
   nobody above them. Both are data somebody wrote, shown as such.
+- **Lines route nothing until they are switched on**, once for the company, when the chart has been filled in.
 - **What ADR-038 decided otherwise stands.** Places are still not enforced on registration, transfer, promotion or
   hiring, and still carry no headcount, seat or vacancy. "Vacant" here means that nobody holds the place today; it
   reserves nothing.
@@ -42,9 +44,10 @@ managers are the people who hold that place, computed when they are needed and s
 - ⚠️ Where a person sits now matters. An employee whose title is not placed in their department has no line, and their
   requests go to HR as before. The profile says so.
 - ⚠️ A chart edit changes who may decide other people's requests. It takes its own permission
-  (`reportingLine.manage`) and is audited.
-- ⚠️ Reading a manager costs a pass over the employed people. That is right for a company of about a thousand; a
-  much larger one would need a stored answer, and a new ADR.
+  (`jobTitle.manageReporting`), is audited, and cannot give the editor reports of
+  their own.
+- ⚠️ Reading a manager costs a pass over the employed people. That is right for a company of under two
+  thousand; a much larger one would need a stored answer, and a new ADR.
 
 ## Alternatives considered
 

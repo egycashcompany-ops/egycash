@@ -90,9 +90,13 @@ describe('an employee’s own box', () => {
     expect(own([person('t', 'tech', NETWORK)])).toBe('b-tech-net');
   });
 
-  it('is the title’s only box in the department, whatever section was registered', () => {
+  it('is the title’s only box in the department for somebody with no section', () => {
     expect(own([person('h', 'head', null)])).toBe('b-head');
-    expect(own([person('h', 'head', NETWORK)])).toBe('b-head');
+  });
+
+  it('is never another section’s: that would also hand them the people under it', () => {
+    expect(own([person('h', 'head', NETWORK)])).toBe('notOnChart');
+    expect(own([person('m', 'itm', SUPPORT)])).toBe('notOnChart');
   });
 
   it('is unknown when the title is in several sections and none is theirs', () => {
@@ -123,16 +127,27 @@ describe('the chart’s answer', () => {
     });
   });
 
-  it('is every holder elsewhere when the branch has none — any one of them decides', () => {
+  it('is the holders elsewhere when one branch has them all — any one of them decides', () => {
     const people = [
       head('head-b', { branchId: ALEX }),
-      head('head-a', { branchId: CAIRO }),
+      head('head-a', { branchId: ALEX }),
       tech('t', { branchId: TANTA }),
     ];
     expect(answer(people, 't')).toMatchObject({
+      gap: null,
       direct: ['head-b', 'head-a'],
       deciders: ['head-b', 'head-a'],
     });
+  });
+
+  it('is vacant, and goes up, when several other branches each have their own', () => {
+    const people = [
+      itm(),
+      head('alex', { branchId: ALEX }),
+      head('cairo'),
+      tech('t', { branchId: TANTA }),
+    ];
+    expect(answer(people, 't')).toMatchObject({ gap: 'vacant', direct: [], deciders: ['itm1'] });
   });
 
   it('follows the branch’s exception, at the first level and at the ones above', () => {
@@ -258,6 +273,7 @@ describe('a personal line, and the manager on the file', () => {
     expect(answer(people, 't')).toMatchObject({ source: 'chart', direct: ['h'] });
     expect(answer(people, 't', boxes({ 'b-tech': null }))).toMatchObject({
       source: 'file',
+      gap: 'noLine',
       direct: ['itm1'],
       deciders: ['itm1'],
     });
@@ -294,11 +310,14 @@ describe('the other way round', () => {
       expect(tree.directReportsOf(manager.id)).toEqual(named('direct'));
       expect(tree.decidedBy(manager.id)).toEqual(named('deciders'));
     }
-    // Three technicians here, three of Tanta's (whose head is vacant), not the ones with a line of
-    // their own; the Alexandria head cannot act, so the IT manager decides for that branch.
-    expect(tree.directReportsOf('head-cairo')).toHaveLength(6);
+    // Three technicians of the branch, not the one with a line of their own nor the network's.
+    // Tanta has no head and two other branches do, so its people go up; Alexandria's head cannot
+    // act, so theirs do too.
+    expect(tree.directReportsOf('head-cairo')).toHaveLength(3);
     expect(tree.decidedBy('head-alex')).toEqual([]);
-    expect(tree.decidedBy('itm1')).toContain('tech-alex-0');
+    expect(tree.decidedBy('itm1')).toEqual(
+      expect.arrayContaining(['tech-alex-0', 'tech-tanta-0', 'tech-cairo-4']),
+    );
     expect(tree.holdersOf('b-head')).toEqual(['head-cairo', 'head-alex']);
   });
 });

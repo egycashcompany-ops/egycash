@@ -1,13 +1,14 @@
-// Who each employee answers to, worked out from the org chart's lines (P-ORG-4, ADR-046) — the one
+// Who each employee answers to, worked out from the org chart's lines (P-ORG-4, ADR-047) — the one
 // place that knows the rule. PURE: a snapshot in, answers out; `reporting-snapshot.ts` loads it.
 //
 // THE RULE (design §4.3), for an employee E who works in branch b:
 //
 //   1. a PERSONAL line — «تبعية خاصة», one named manager — while that person is employed;
-//   2. the CHART: the box above E's own box, for b. Its holders working in b, or all its holders
-//      when b has none;
-//   3. the FILE: the manager typed on E's own record, while E's box has no line. What the system did
-//      before the chart had lines, and nothing else reads it;
+//   2. the CHART: the box above E's own box, for b. Its holders working in b; with none there, all
+//      its holders when they work in ONE branch — a head at headquarters serves everybody — and
+//      nobody when they work in several: another branch's manager is not Maadi's;
+//   3. the FILE: the manager typed on E's own record, while there is no box above E's. What the
+//      system did before the chart had lines, and nothing else reads it;
 //   4. nobody: HR.
 //
 // TWO ANSWERS, NOT ONE. `direct` is who stands above E — the name the profile shows, account or not.
@@ -60,7 +61,7 @@ export interface ReportingSnapshot {
 
 export type ReportingSource = 'personal' | 'chart' | 'file' | 'none';
 
-/** Why there is no direct manager — or, beside the chart's own answer, null. */
+/** Why the chart names nobody; null when it does, or when a personal line speaks instead. */
 export type ReportingGap = 'notOnChart' | 'ambiguous' | 'noLine' | 'top' | 'vacant';
 
 export interface ReportingAnswer {
@@ -112,7 +113,11 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     else list.push(box);
   }
 
-  /** Design §4.2: the section's own box, else the title's only box in the department. */
+  /**
+   * Design §4.2: the box in their own section; with no section, the title's only box in the
+   * department. A title that sits elsewhere in the department is not theirs: taking it would also
+   * make them the manager of the people under it.
+   */
   const ownBox = (person: ReportingPerson): OwnBox => {
     if (person.jobTitleId === null || person.departmentCatalogId === null) {
       return { gap: 'notOnChart' };
@@ -121,7 +126,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     const exact = boxes.find((box) => box.sectionCatalogId === person.sectionCatalogId);
     const [only] = boxes;
     if (exact !== undefined) return { box: exact };
-    if (only === undefined) return { gap: 'notOnChart' };
+    if (only === undefined || person.sectionCatalogId !== null) return { gap: 'notOnChart' };
     return boxes.length === 1 ? { box: only } : { gap: 'ambiguous' };
   };
 
@@ -136,11 +141,12 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     else list.push(person);
   }
 
-  /** Who holds a box for somebody working in `branchId`: the branch's own, else everybody's. */
-  const holdersFor = (boxId: string, branchId: string, except: string): ReportingPerson[] => {
-    const holders = (holdersByBox.get(boxId) ?? []).filter((holder) => holder.id !== except);
-    const here = holders.filter((holder) => holder.branchId === branchId);
-    return here.length > 0 ? here : holders;
+  /** Who holds a box for somebody working in a branch (rule 2). */
+  const holdersFor = (boxId: string, person: ReportingPerson): ReportingPerson[] => {
+    const holders = (holdersByBox.get(boxId) ?? []).filter((holder) => holder.id !== person.id);
+    const here = holders.filter((holder) => holder.branchId === person.branchId);
+    if (here.length > 0) return here;
+    return new Set(holders.map((holder) => holder.branchId)).size === 1 ? holders : [];
   };
 
   const ids = (list: readonly ReportingPerson[]): string[] => list.map((person) => person.id);
@@ -153,7 +159,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     let at = boxId;
     while (at !== null && !seen.has(at)) {
       seen.add(at);
-      const canDecide = able(holdersFor(at, person.branchId, person.id));
+      const canDecide = able(holdersFor(at, person));
       if (canDecide.length > 0) return ids(canDecide);
       at = superiorOf(boxById.get(at)?.line ?? null, person.branchId);
     }
@@ -203,7 +209,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     }
 
     if (superiorBoxId !== null) {
-      const direct = ids(holdersFor(superiorBoxId, person.branchId, person.id));
+      const direct = ids(holdersFor(superiorBoxId, person));
       return {
         source: 'chart',
         gap: direct.length === 0 ? 'vacant' : null,
@@ -213,6 +219,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
       };
     }
 
+    const gap = 'gap' in own ? own.gap : 'noLine';
     if (line?.isTop === true) {
       return { source: 'none', gap: 'top', superiorBoxId: null, ...NOBODY };
     }
@@ -223,18 +230,13 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     if (named !== undefined) {
       return {
         source: 'file',
-        gap: null,
+        gap,
         superiorBoxId: null,
         direct: [named.id],
         deciders: decidersThrough(named, person),
       };
     }
-    return {
-      source: 'none',
-      gap: 'gap' in own ? own.gap : 'noLine',
-      superiorBoxId: null,
-      ...NOBODY,
-    };
+    return { source: 'none', gap, superiorBoxId: null, ...NOBODY };
   };
 
   const having = (employeeId: string, list: 'direct' | 'deciders'): string[] =>

@@ -889,6 +889,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A download given up halfway no longer leaves its file open on the server.** A signed download
+  whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
+  until the api restarted, and a process may hold only so many. The recruitment pictures were fixed
+  with the move to Node.js 24; both now go through one helper (`infrastructure/http/send-file.ts`).
+  The card of a hand-added person is closed too when its audit row cannot be written.
+
 - **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
   «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
   through. One in three of those who got in had been refused first, mostly over how the code was

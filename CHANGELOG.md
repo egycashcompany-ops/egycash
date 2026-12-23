@@ -889,6 +889,16 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **IT › «شبكة أجهزة البصمة»: the same action pressed twice at the same moment is always one command**
+  (found as a random CI failure, 2026-12-23). ECMS wrote both and took the later one back by its time,
+  which is stamped before the write: when the earlier-stamped one landed last, both stayed, and the
+  machine was asked twice.
+  - The database now takes one and refuses the other, whose press is answered with the first, as
+    before: `it_fp_commands.ux_open_fold_key`, unique over open commands. It is on a new field that
+    only these presses carry, so the deploy step builds it whatever is open at the time, and moves,
+    added machines, sync times and the leavers check queue their commands as they did.
+  - A branch server's «running» that arrives behind the command's outcome no longer opens it again.
+
 - **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
   «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
   through. One in three of those who got in had been refused first, mostly over how the code was

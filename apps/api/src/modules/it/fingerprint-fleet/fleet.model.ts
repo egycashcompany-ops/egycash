@@ -14,7 +14,7 @@
 // and commands. A machine's branch is the one HR › Attendance › Devices gives its serial, else the
 // reporting account's branch; a machine with neither is seen only organization-wide.
 import { Schema, model, type Types } from 'mongoose';
-import { type SealedValue } from '@ecms/contracts';
+import { type ItFpCommandStatus, type SealedValue } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
 // ── Servers ─────────────────────────────────────────────────────────────────────────────────
@@ -167,6 +167,13 @@ export const ItFpMachineModel = model<ItFpMachineDoc>('ItFpMachine', machineSche
 
 // ── Commands ────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A command that has not reached an outcome yet. `ux_open_fold_key` is partial on this list, so a
+ * change to it needs that index under a new name (docs/05-database/database-design.md, «Replacing
+ * an index»).
+ */
+export const OPEN_STATUSES: ItFpCommandStatus[] = ['waiting', 'sent', 'queued', 'running'];
+
 export interface ItFpCommandDoc extends BaseDocFields {
   kind: string;
   machineKey: string;
@@ -185,6 +192,8 @@ export interface ItFpCommandDoc extends BaseDocFields {
   removalId: Types.ObjectId | null;
   /** What the kind carries besides the person (name, role, finger, machine settings). Never a comm key. */
   params: Record<string, unknown> | null;
+  /** What makes a dashboard press the same request as another; null = never folded. See its index. */
+  foldKey: string | null;
   requestedByName: string | null;
   sentAt: Date | null;
   finishedAt: Date | null;
@@ -206,6 +215,7 @@ const commandSchema = new Schema<ItFpCommandDoc>(
     transferId: { type: Schema.Types.ObjectId, default: null },
     removalId: { type: Schema.Types.ObjectId, default: null },
     params: { type: Schema.Types.Mixed, default: null },
+    foldKey: { type: String, default: null },
     requestedByName: { type: String, default: null },
     sentAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
@@ -216,6 +226,28 @@ const commandSchema = new Schema<ItFpCommandDoc>(
 commandSchema.index({ serverId: 1, status: 1 }, { name: 'ix_server_status' });
 commandSchema.index({ machineKey: 1, createdAt: -1 }, { name: 'ix_machine_recent' });
 commandSchema.index({ branchId: 1, createdAt: -1 }, { name: 'ix_branch_recent' });
+/**
+ * ONE OPEN COMMAND PER PRESS, decided by the database: of two presses of the same action at the
+ * same moment, the second insert is refused (E11000) and its press is answered with the first. No
+ * read after the write can decide it, because `createdAt` is stamped before the insert gets here:
+ * the row written last may carry the earlier time. A command that ends leaves the filter, and its
+ * key is free again.
+ *
+ * Its own field, not `{ machineKey, kind, userId, params.finger }`, for two reasons. Other ways of
+ * queueing a command may hold several open ones alike (two machines added to one branch server, one
+ * person moved to two branches, a leaver's deletion beside one asked for here), and they carry no
+ * key. And open duplicates written before this index have none either, so they cannot stop it from
+ * being built — which matters here, as every action builds this collection's indexes first
+ * (`ensure.commands`) and would fail with them.
+ */
+commandSchema.index(
+  { foldKey: 1 },
+  {
+    name: 'ux_open_fold_key',
+    unique: true,
+    partialFilterExpression: { foldKey: { $type: 'string' }, status: { $in: [...OPEN_STATUSES] } },
+  },
+);
 
 export const ItFpCommandModel = model<ItFpCommandDoc>('ItFpCommand', commandSchema, 'it_fp_commands');
 

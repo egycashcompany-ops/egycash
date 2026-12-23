@@ -205,6 +205,7 @@ declare, and adopting it is a change of its own.
 | `COOKIE_SECURE` | `true` |
 | `STORAGE_DRIVER` | `railway` (local disk rooted at the volume; Railway injects `RAILWAY_VOLUME_MOUNT_PATH`) |
 | `MONGO_QUERY_TIME_LIMIT_MS` | optional; default `30000` (30 s), the api's ceiling on one database read (MongoDB `maxTimeMS`, 0 to 600000); `0` turns it off. A read stopped there logs `mongo operation stopped at its time limit` (command, collection, duration); a request that fails on it answers 503 `QUERY_TIMEOUT` and logs `query time limit reached` (path). The worker and the operator CLIs never set it |
+| `ATM_CREW_LISTS_IMPORT` | leave unset. Set for one release only, to load the ATM crew's sectors and lines once at boot, and removed after it ([atm-crew-lists.md §4.2](../12-planning/atm-crew-lists.md)). The boot log says `atm: crew lists added` with the counts |
 | `VITE_APP_VERSION` / `VITE_APP_BUILD` | leave unset — see below |
 
 `PORT` is injected by Railway and honored automatically. Changing `VITE_API_BASE_URL` or
@@ -500,7 +501,9 @@ stays silent for every imported car until the number is filled in.
 employee code or person's name) — never enters the repository: not as data a deploy imports, not
 in a spec, fixture, comment, document, CHANGELOG line or commit message. Real data reaches the
 product only through the database: an import reads a file the operator places on the service's
-private volume for the run (the operator CLIs below, `--file`), or an upload screen. Specs and
+private volume for the run (the operator CLIs below, `--file`), or an upload screen. A short list that
+holds no secret and nobody's data (the ATM sectors' and lines' names) may come in a private variable
+instead, set for one release and removed after it: `ATM_CREW_LISTS_IMPORT` (§3). Specs and
 examples use the reserved synthetic shapes in the header of `scripts/check-secrets.mjs`; CI runs
 that guard over the tree and, on a pull request, over every commit and commit message. Names the
 papers print (signatories, the ID card's signer) are settings, saved from their screens — and so

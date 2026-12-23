@@ -109,6 +109,21 @@ Every insert goes through the new models, which set `__v: 0`, and keeps `_id` an
 already taken is skipped and logged. `operations-boundary.ts` keeps `shiftTypesInOrder` for this alone
 and loses its sector functions and `shiftTypesByIds`.
 
+### 4.2 The owner's sheets
+
+The owner, 2026-12-22: «انا مديك الشيتات اصلا عشان انت تضيفها». `importAtmCrewLists()` runs after 4.1 and
+adds the sheets' sectors and lines, in the sheets' order and spelling.
+
+- **The names are not in the repository.** They are JSON in the api's private variable
+  `ATM_CREW_LISTS_IMPORT`: `[{ "branch", "sector", "lines": [] }]`, the branch by its Arabic name. The
+  variable is set for one release and removed after it. Empty, the step does nothing.
+- **All or none**, in one transaction, by the rules of the page's own form (`CreateAtmCrewSectorSchema`),
+  audited under the seeded administrator.
+- **Never twice, and nobody's work undone.** If any sector of the list is in its branch already, nothing is
+  written: it was loaded, or someone typed it. So a later boot does not bring back a renamed sector.
+- A text that is not such a list, or a branch that is not exactly one active branch, writes nothing and
+  logs an error. The logs hold counts, places in the list, and the branches' names.
+
 ## 5. API
 
 ### 5.1 October (CL-1)

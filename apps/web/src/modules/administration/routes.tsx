@@ -3,8 +3,9 @@
 //
 // OWNER RULE: no placeholder surface is ever reachable. A screen is routed here in the SAME slice
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
-// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, and P2.W1 and P2.W2 the
-// purchase requests', each route behind the key its endpoint takes:
+// through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
+// purchase requests', and P3.W1 the requests for quotation, each route behind the key its endpoint
+// takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -15,29 +16,41 @@
 //   /administration/purchase-requests            administrationPurchaseRequest.view    P2.W1
 //   /administration/purchase-requests/awaiting-decision  administrationPurchaseRequest.approve
 //                                                (from the register, the home's count) P2.W2
+//   /administration/purchase-requests/awaiting-sourcing  administrationPurchaseRequest.view
+//                                                (from the register, the RFQs')       P3.W1
 //   /administration/purchase-requests/new        administrationPurchaseRequest.view,   P2.W1
 //                                                nesting .create (from the register)
 //   /administration/purchase-requests/:id        administrationPurchaseRequest.view    P2.W1
 //                                                or .approve (from the register, a notice)
 //   /administration/purchase-requests/:id/edit   administrationPurchaseRequest.view,   P2.W1
 //                                                nesting .edit (from the record)
+//   /administration/rfqs            administrationRfq.view                                P3.W1
+//   /administration/rfqs/:id        administrationRfq.view    (from the register)         P3.W1
+//   /administration/rfqs/:id/edit   administrationRfq.view, nesting .edit                 P3.W1
+//                                                (from the record, or the queue's create)
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request is the one document whose editor is a page, since it holds up to a hundred lines, each
-// with an item search (P2 plan §9.2); its acts — submit, decide, return, cancel — are dialogs on
-// its record. Every key is this module's own: no route gates on another module's key.
+// request and a request for quotation are the two documents whose editor is a page, since each
+// holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4); their acts — submit, decide, return and
+// cancel, issue and close the bidding — are dialogs on the record. A request for quotation has no
+// `new`: it is made from the queue's lines. Every key is this module's own: no route gates on
+// another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
 import { AdministrationHomePage } from './pages/AdministrationHomePage';
 import { AwaitingDecisionPage } from './pages/AwaitingDecisionPage';
+import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
 import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
+import { RfqDetailPage } from './pages/RfqDetailPage';
+import { RfqEditorPage } from './pages/RfqEditorPage';
+import { RfqsPage } from './pages/RfqsPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -103,13 +116,22 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* The literals `awaiting-decision` and `new` before `:id`, which would swallow them. An
-            approver who holds the approve key alone opens the list from the home's count. */}
+        {/* The literals `awaiting-decision`, `awaiting-sourcing` and `new` before `:id`, which would
+            swallow them. An approver who holds the approve key alone opens the first from the home's
+            count. */}
         <Route
           path="purchase-requests/awaiting-decision"
           element={
             <RequirePermission permission="administrationPurchaseRequest.approve">
               <AwaitingDecisionPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="purchase-requests/awaiting-sourcing"
+          element={
+            <RequirePermission permission="administrationPurchaseRequest.view">
+              <AwaitingSourcingPage />
             </RequirePermission>
           }
         />
@@ -143,6 +165,32 @@ export default function AdministrationRoutes(): JSX.Element {
             <RequirePermission permission="administrationPurchaseRequest.view">
               <RequirePermission permission="administrationPurchaseRequest.edit">
                 <PurchaseRequestEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rfqs"
+          element={
+            <RequirePermission permission="administrationRfq.view">
+              <RfqsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rfqs/:id"
+          element={
+            <RequirePermission permission="administrationRfq.view">
+              <RfqDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rfqs/:id/edit"
+          element={
+            <RequirePermission permission="administrationRfq.view">
+              <RequirePermission permission="administrationRfq.edit">
+                <RfqEditorPage />
               </RequirePermission>
             </RequirePermission>
           }

@@ -21,7 +21,8 @@
 // month's count. The counts wait while the rows wait, and are not asked while the rows are not:
 // unread names leave the band dashed and the figures a line saying so, with the table's retry. The
 // departments' figures fold copies by those names, so they wait for them too. A holder of the
-// approve key is offered what awaits a decision in their reach.
+// approve key is offered what awaits a decision in their reach, and every reader what is still to be
+// bought (P3.W1).
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -43,7 +44,7 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
 import { Input, Select } from '../../../shared/ui/form';
-import { ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
+import { BoxIcon, ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
@@ -277,6 +278,15 @@ export const PurchaseRequestsPage = (): JSX.Element => {
                   {t('administration.purchaseRequests.awaiting.title')}
                 </Button>
               </Can>
+              {/* No gate of its own: what is still to be bought is read under this page's key. */}
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<BoxIcon className="h-4 w-4" />}
+                onClick={() => navigate('/administration/purchase-requests/awaiting-sourcing')}
+              >
+                {t('administration.purchaseRequests.sourcing.title')}
+              </Button>
               <Can permission="administrationPurchaseRequest.create">
                 <Button
                   size="sm"

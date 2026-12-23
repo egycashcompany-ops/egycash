@@ -62,6 +62,11 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/PurchaseRequestsPage.tsx',
     link: /navigate\('\/administration\/purchase-requests\/awaiting-decision'\)/u,
   },
+  // What is still to be bought, opened from the requests' register and the RFQs' (P3.W1).
+  '/administration/purchase-requests/awaiting-sourcing': {
+    page: 'pages/PurchaseRequestsPage.tsx',
+    link: /navigate\('\/administration\/purchase-requests\/awaiting-sourcing'\)/u,
+  },
   // A purchase request's editor for a new one, opened from the register's action (P2.W1).
   '/administration/purchase-requests/new': {
     page: 'pages/PurchaseRequestsPage.tsx',
@@ -76,6 +81,16 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
   '/administration/purchase-requests/:id/edit': {
     page: 'pages/PurchaseRequestDetailPage.tsx',
     link: /navigate\(`\/administration\/purchase-requests\/\$\{request\.id\}\/edit`\)/u,
+  },
+  // An RFQ's record, opened from its register's row (P3.W1).
+  '/administration/rfqs/:id': {
+    page: 'pages/RfqsPage.tsx',
+    link: /navigate\(`\/administration\/rfqs\/\$\{rfq\.id\}`\)/u,
+  },
+  // An RFQ draft's editor, opened from its record's edit act (P3.W1).
+  '/administration/rfqs/:id/edit': {
+    page: 'pages/RfqDetailPage.tsx',
+    link: /navigate\(`\/administration\/rfqs\/\$\{rfq\.id\}\/edit`\)/u,
   },
 };
 
@@ -115,7 +130,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens and the purchase-request register, in order (P2.W1)', () => {
+  it('are the five Phase 1 screens and the two procurement registers, in order (P2.W1, P3.W1)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -123,6 +138,7 @@ describe('the rows', () => {
       ['Units and categories', 'وحدات القياس والتصنيفات', '/administration/catalogs'],
       ['Suppliers', 'الموردون', '/administration/suppliers'],
       ['Purchase requests', 'طلبات الشراء', '/administration/purchase-requests'],
+      ['Requests for quotation', 'طلبات عروض الأسعار', '/administration/rfqs'],
     ]);
   });
 
@@ -162,6 +178,7 @@ describe('the rows', () => {
       'tag',
       'company',
       'clipboard',
+      'chat',
     ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);
   });

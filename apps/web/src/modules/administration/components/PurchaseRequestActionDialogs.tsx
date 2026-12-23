@@ -20,15 +20,19 @@
 // A DECISION OR A RETURN MAY ANSWER 204 with no body: the caller may act on the request but not
 // read it (design §22, P2.4 built). The dialog then closes and says so; nothing is read from the
 // answer, and the record's own re-read shows the request is out of reach.
-import { useEffect, useState } from 'react';
+//
+// WHAT EVERY ACT'S DIALOG SHARES — a refusal said in the dialog, and the dialog closed once its act
+// is gone — is `components/act-dialogs.ts`, for the RFQ's dialogs too (P3.W1).
+import { Fragment, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type ApprovalDecision,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { useCan } from '../../../platform/rbac/Can';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { Field, Input, Textarea } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
@@ -49,14 +53,16 @@ import {
   returnBody,
   submitBody,
 } from '../lib/purchase-request-form';
-import { actGoneAfterRefusal, cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
+import { cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
 import {
-  isStaleRefusal,
   requestRefusalAlert,
   requestRefusalAt,
+  requestRefusalSentences,
   requestRefusalWords,
+  type RefusalSentence,
 } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { alertOf, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.purchaseRequests';
 
@@ -70,36 +76,63 @@ interface ActDialogProps {
 }
 
 /** The alert's sentence for a refused press, or nothing. */
-const alertOf = (
+const requestAlert = (
   failure: unknown,
   locale: Locale,
   t: Translate,
   shown?: (place: { line: number } | { cut: number }) => boolean,
-): string | null => {
-  if (failure === null) return null;
-  if (isStaleRefusal(failure)) return t(`${P}.refusals.stale`);
-  return requestRefusalAlert(failure, locale, t, shown);
-};
+): string | null =>
+  alertOf(failure, t(`${P}.refusals.stale`), (error) =>
+    requestRefusalAlert(error, locale, t, shown),
+  );
 
 /**
- * A refused press re-read the record, which no longer lists this act enabled: the dialog closes,
- * saying why as its outcome. Watched on the record handed in, which the re-read replaces. The toast
- * cuts its title to one line, so the title is short and the sentence is its description, which
- * wraps.
+ * The cancel's refusal as the alert draws it (P3 plan §9.4): each sentence in its own words, and an
+ * RFQ it names by the number it carries, whole and left to right — a link to the RFQ for a reader
+ * who may open one, in the alert's own red. The sentence is cut at that number; one that does not
+ * hold it stays as it is written.
  */
-const useClosedWhenActGone = (
-  open: boolean,
-  failure: unknown,
-  request: AdministrationPurchaseRequestDetailDto,
-  key: AdministrationPurchaseRequestAction,
-  onClose: () => void,
-): void => {
-  const t = useT();
-  useEffect(() => {
-    if (!actGoneAfterRefusal(open, failure, request, key)) return;
-    toast.error(t(`${P}.refusals.movedTitle`), t(`${P}.refusals.moved`));
-    onClose();
-  }, [open, failure, request, key]);
+export const RefusalSentences = ({
+  sentences,
+}: {
+  sentences: readonly RefusalSentence[];
+}): JSX.Element => {
+  const can = useCan();
+  const mayOpen = can('administrationRfq.view');
+  return (
+    <>
+      {sentences.map(({ text, rfq }, index) => {
+        const at = rfq === undefined ? -1 : text.indexOf(rfq.number);
+        if (rfq === undefined || at === -1) {
+          return (
+            <Fragment key={text}>
+              {index > 0 && ' '}
+              {text}
+            </Fragment>
+          );
+        }
+        const number = (
+          <span dir="ltr" className="whitespace-nowrap font-mono">
+            {rfq.number}
+          </span>
+        );
+        return (
+          <Fragment key={text}>
+            {index > 0 && ' '}
+            {text.slice(0, at)}
+            {mayOpen ? (
+              <Link to={`/administration/rfqs/${rfq.id}`} className="font-medium underline">
+                {number}
+              </Link>
+            ) : (
+              number
+            )}
+            {text.slice(at + rfq.number.length)}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 };
 
 /**
@@ -124,7 +157,7 @@ export const SubmitPurchaseRequestDialog = ({
     if (open) setFailure(null);
   }, [open]);
   const required = useRequiredFields([], open);
-  useClosedWhenActGone(open, failure, request, 'submit', onClose);
+  useClosedWhenActGone(open, failure, request, 'submit', t(`${P}.refusals.moved`), onClose);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -145,7 +178,7 @@ export const SubmitPurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={submit.isPending}
-      error={alertOf(failure, locale, t)}
+      error={requestAlert(failure, locale, t)}
       saveLabel={t(`${P}.dialogs.submit.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -192,7 +225,7 @@ export const DecidePurchaseRequestDialog = ({
     ],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'decide', onClose);
+  useClosedWhenActGone(open, failure, request, 'decide', t(`${P}.refusals.moved`), onClose);
   const nothingLeft = approving && cutsLeaveNothing(request.lines, cuts);
   const words = requestRefusalWords(failure);
   const serverCutWord = (lineId: string): string | undefined => {
@@ -226,7 +259,7 @@ export const DecidePurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={decide.isPending}
-      error={alertOf(failure, locale, t, (place) => 'cut' in place && approving)}
+      error={requestAlert(failure, locale, t, (place) => 'cut' in place && approving)}
       saveLabel={
         decision === null
           ? t(`${P}.dialogs.decide.confirm`)
@@ -379,7 +412,7 @@ export const ReturnPurchaseRequestDialog = ({
     [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'return', onClose);
+  useClosedWhenActGone(open, failure, request, 'return', t(`${P}.refusals.moved`), onClose);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -403,7 +436,7 @@ export const ReturnPurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={ret.isPending}
-      error={alertOf(failure, locale, t)}
+      error={requestAlert(failure, locale, t)}
       saveLabel={t(`${P}.dialogs.return.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
@@ -449,7 +482,13 @@ export const CancelPurchaseRequestDialog = ({
       : [],
     open,
   );
-  useClosedWhenActGone(open, failure, request, act, onClose);
+  useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);
+  // The sentences, so the alert can draw the RFQs they name.
+  const refusal = alertOf<RefusalSentence[]>(
+    failure,
+    [{ text: t(`${P}.refusals.stale`) }],
+    (error) => requestRefusalSentences(error, locale, t),
+  );
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -470,7 +509,8 @@ export const CancelPurchaseRequestDialog = ({
       required={required}
       onSave={save}
       busy={cancel.isPending}
-      error={alertOf(failure, locale, t)}
+      error={refusal === null ? null : refusal.map((sentence) => sentence.text).join(' ')}
+      errorContent={refusal === null ? undefined : <RefusalSentences sentences={refusal} />}
       saveLabel={t(`${P}.acts.${act}`)}
       saveVariant="danger"
       dismissLabel={t('common.close')}

@@ -10,7 +10,7 @@
 // Every name, van and id is invented; this file boots its own database.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import mongoose, { Types } from 'mongoose';
 import {
@@ -42,6 +42,7 @@ import { AtmStandingCrewModel } from '../../src/modules/atm/standing-crew/standi
 import { AtmCrewLineModel } from '../../src/modules/atm/crew-lists/crew-line.model';
 import { AtmCrewSectorModel } from '../../src/modules/atm/crew-lists/crew-sector.model';
 import { AtmCrewTypeModel } from '../../src/modules/atm/crew-lists/crew-type.model';
+import { importAtmCrewLists } from '../../src/modules/atm/crew-lists/crew-lists.import';
 import { migrateAtmCrewLists } from '../../src/modules/atm/crew-lists/crew-lists.migration';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { type AuthContext } from '../../src/shared/types';
@@ -666,5 +667,42 @@ describe('the boot step (§4.1)', () => {
     expect(later.types[0]?.isActive).toBe(false);
     expect(later.sectors.map((s) => s.name)).toEqual(['ب قديم', 'أ قديم', 'أضيف لاحقا']);
     expect(later.sectors[0]?.branchId).toBe(A);
+  });
+
+  // §4.2 — the owner's sheets, from the private variable: all or none, once.
+  it('loads the list a release carries: by the branch’s name, in its order, and never twice', async () => {
+    const admins = vi.spyOn(userService, 'findByEmail').mockResolvedValue({
+      _id: oid(adminId),
+    } as never);
+    const load = (list: unknown) => importAtmCrewLists(JSON.stringify(list));
+    const mine = (dto: AtmCrewListsDto) =>
+      dto.sectors
+        .filter((sector) => sector.name.startsWith('حمولة'))
+        .map((sector) => [sector.branchId, sector.name, names(sector)]);
+    const first = { branch: 'قوائم أ', sector: 'حمولة ١', lines: ['خط س 1', ' خط  س 2 ', 'س 1'] };
+    const second = { branch: 'فرع قوائم ب', sector: 'حمولة ٢', lines: ['26 يوليو'] };
+
+    // Nothing at all: not a list, a branch that is not there beside one that is, no list.
+    await importAtmCrewLists('[{');
+    await load([{ ...first, note: 'x' }]);
+    await load([first, { ...second, branch: 'فرع لا وجود له' }]);
+    await importAtmCrewLists('');
+    expect(mine(await page())).toEqual([]);
+
+    await load([first, second]);
+    const loaded = [
+      [A, 'حمولة ١', ['خط س 1', 'خط س 2']],
+      [B, 'حمولة ٢', ['26 يوليو']],
+    ];
+    expect(mine(await page())).toEqual(loaded);
+
+    // The next boot, one sector renamed since: neither it nor anything new is written.
+    const renamed = (await page()).sectors.find((sector) => sector.name === 'حمولة ٢')!;
+    await okay(
+      call('patch', `${LISTS}/sectors/${renamed.id}`, admin, { name: 'حمولة ثانية', version: 0 }),
+    );
+    await load([first, second, { ...second, sector: 'حمولة ٣' }]);
+    expect(mine(await page())).toEqual([loaded[0], [B, 'حمولة ثانية', ['26 يوليو']]]);
+    admins.mockRestore();
   });
 });

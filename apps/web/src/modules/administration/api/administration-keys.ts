@@ -28,7 +28,7 @@ export const administrationKeys = {
    * and the register's grouped counts (P2.W2).
    */
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
-  /** The RFQ register and each RFQ's record (P3.2); their screens join with P3.W1. */
+  /** The RFQ register and each RFQ's record (P3.2, P3.W1). */
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
 } as const;
 
@@ -83,6 +83,21 @@ export const awaitingDecisionKey = (params: object): readonly unknown[] =>
 /** The register's grouped counts under its filters (P2.W2) — under `purchaseRequests` too. */
 export const purchaseRequestSummaryKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { summary: params });
+
+/**
+ * One page of what the reader may still source (P3.W1) — a purchase-request read, so it sits under
+ * `purchaseRequests`: that document's signal and every RFQ write, which books or frees its lines,
+ * re-read it.
+ */
+export const awaitingSourcingKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { sourcing: params });
+
+export const rfqListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'rfqs', params);
+
+/** One RFQ's record (P3.W1) — under `rfqs`, so the branch signal and its acts re-read it. */
+export const rfqKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'rfqs', id);
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

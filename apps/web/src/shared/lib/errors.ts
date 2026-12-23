@@ -243,7 +243,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'This cannot be done as the document stands — a rule of the document refuses it.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'This item’s unit cannot change: a purchase request line already names it in that unit.',
+      'This item’s unit cannot change: a purchase request or a request for quotation already names it in that unit.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'Nobody can approve this document now: no approval chain applies to its department, or nobody but its requester holds the step it would wait on.',
@@ -450,7 +450,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء يذكره بهذه الوحدة.',
+      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو في طلب عروض أسعار يذكره بهذه الوحدة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'لا يوجد الآن من يعتمد هذا المستند: لا تنطبق على إدارته سلسلة اعتماد، أو لا يشغل مستوى الاعتماد المنتظر أحد غير مقدم الطلب.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:

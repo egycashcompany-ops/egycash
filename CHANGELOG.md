@@ -73,6 +73,10 @@ its entry here in the same PR.
     sectors through the reference data's permission needs this one.
   - **After the release:** today's sectors are there with no branch, shown to every branch as before.
     Give each its branch, then add its lines.
+  - **The owner's sheets are loaded once at boot** (the owner: «انا مديك الشيتات اصلا عشان انت تضيفها»),
+    all or none, from the api's private variable `ATM_CREW_LISTS_IMPORT`
+    ([§4.2](docs/12-planning/atm-crew-lists.md)). Their names are not in the repository, and a sector
+    that is there already stops the load, so nothing anybody changed is undone.
 
 - **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
   card correction for car license … like national id card»). The licence photo window on the
@@ -341,6 +345,31 @@ its entry here in the same PR.
   - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
     awarded, and the signed copies stay in Files, where no screen or route of the module opens them
     until this is back. The next start takes the key off the ready-made role.
+
+- **Administrative Affairs («الشئون الإدارية»): the screens for requests for quotation.** This is
+  P3.W1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web, and one
+  row of the sidebar. The API, the keys and the data are P3.1's to P3.3's.
+  - «بانتظار الشراء» lists the approved lines still to be bought, under their purchase requests,
+    with the requests for quotation that already cite each. Ticking lines and pressing «إنشاء طلب عروض
+    أسعار» makes a draft and opens its editor. The button is held back, and says why, while the top
+    bar is on another branch than the buyer's own. The page is opened from the two registers.
+  - «طلبات عروض الأسعار», a new row in the sidebar and a tile on the department's home, is the
+    register: by status, and by number or subject.
+  - The record shows the lines with the requests they came from, the invited suppliers, the response
+    time, who did what and when, and one button per act the reader may take: edit, issue, close the
+    bidding, cancel. A page left open offers the close by itself once the response time has come,
+    and says so, with a retry, when it could not be read again.
+  - The editor takes the subject, the response time on Cairo's clock, notes, more lines from the
+    purchase requests with a quantity for each, and up to twenty suppliers, found by code or name
+    and by what they supply. Two people may edit one draft: the second to save keeps what the first
+    changed in the lines and the suppliers, and is asked to check it before saving again, and to
+    take some off where the two together pass the most a request takes.
+  - Each invited supplier has a printed request of its own, on the department's letterhead: no
+    price, «مسودة» on a draft, «ملغى» with its date on a cancelled one, and Latin digits.
+  - A purchase request's cancel that is refused because a request for quotation holds it now shows
+    that request's number unbroken, and opens it for whoever may.
+  - Rollback (RK-30): revert the change. Requests already made stay, reached through the API alone
+    until the screens are back; the sidebar keeps the new row, which then opens no page.
 
 - **Administrative Affairs («الشئون الإدارية»): suppliers' quotations are recorded.** This is P3.4 of
   Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No

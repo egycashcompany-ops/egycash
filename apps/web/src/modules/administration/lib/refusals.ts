@@ -16,6 +16,10 @@ import {
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
   type AdministrationPurchaseRequestSubmitProblem,
+  type AdministrationRfqCloseProblem,
+  type AdministrationRfqIssueProblem,
+  type AdministrationRfqPrintProblem,
+  type AdministrationRfqSourceProblem,
   type AdministrationRfqStatus,
   type ApiErrorDetail,
   type Locale,
@@ -186,8 +190,10 @@ export interface RequestRefusalWord {
   /** The catalog key that words it. */
   key: string;
   place: RequestRefusalPlace;
-  /** What the sentence names: the RFQ that holds the request. */
+  /** What the sentence names: the RFQ that holds the request, by its number. */
   params?: Record<string, string>;
+  /** That RFQ's id, for the screen that may open it (P3.W1). */
+  rfqId?: string;
 }
 
 // Each vocabulary is held to the contracts' own, so a code renamed there fails to compile here
@@ -224,12 +230,13 @@ const CITED_DRAFT = `${CITED_DRAFTS}.one`;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
-const RFQ_DETAIL = /^rfqs\.[0-9a-f]{24}$/u;
+const RFQ_DETAIL = /^rfqs\.([0-9a-f]{24})$/u;
 
 const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
   const field = detail.field ?? '';
   const line = LINE_DETAIL.exec(field);
   const cut = CUT_DETAIL.exec(field);
+  const rfqId = RFQ_DETAIL.exec(field)?.[1];
   switch (code) {
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
       if (field === 'requester' && isOneOf(REQUESTER_PROBLEMS, detail.code)) {
@@ -249,10 +256,10 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
         return { key: 'administration.purchaseRequests.reasons.decided', place: null };
       }
       // An RFQ still holds the request, one detail each (OD-28.3; P3 plan §7.8).
-      if (RFQ_DETAIL.test(field) && detail.code === CITED) {
+      if (rfqId !== undefined && detail.code === CITED) {
         return detail.message === DRAFT
           ? { key: CITED_DRAFT, place: null }
-          : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message } };
+          : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message }, rfqId };
       }
       if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
         return { key: `${REQUEST}.${detail.code}`, place: { line: Number(line[1]) } };
@@ -304,36 +311,71 @@ export const requestRefusalAt = (
         : 'cut' in word.place && word.place.cut === place.cut,
   )?.key;
 
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** One sentence of the alert box and, where it names one, the RFQ it names (P3.W1). */
+export interface RefusalSentence {
+  text: string;
+  rfq?: { id: string; number: string };
+}
+
+/** Each sentence once, in the order first said. */
+const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
+  sentences.filter(
+    (sentence, index) => sentences.findIndex((one) => one.text === sentence.text) === index,
+  );
+
 /**
- * The alert box's sentence: the details this form shows beside no box, in the reader's words — a
+ * The alert box's sentences: the details this form shows beside no box, in the reader's words — a
  * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
  * drafts that hold a request in one that counts them, else the code's own sentence. `shown` says
  * which places the form draws beside a box.
  */
-export const requestRefusalAlert = (
+export const requestRefusalSentences = (
   error: unknown,
   locale: Locale,
-  t: (key: string, params?: Record<string, string | number>) => string,
+  t: Translate,
   shown: (place: { line: number } | { cut: number }) => boolean = () => false,
-): string => {
+): RefusalSentence[] => {
   const alone = requestRefusalWords(error).filter(
     (word) => word.place === null || !shown(word.place),
   );
-  if (alone.length === 0) return errorMessage(error, locale);
+  if (alone.length === 0) return [{ text: errorMessage(error, locale) }];
   const drafts = alone.filter((word) => word.key === CITED_DRAFT).length;
-  const sentences = alone.map((word) => {
-    if (word.key === CITED_DRAFT) {
-      return t(pluralKey(CITED_DRAFTS, locale, drafts), { count: drafts });
-    }
-    return word.place !== null && 'line' in word.place
-      ? t(`${REQUEST}.onLine`, {
-          n: formatNumber(word.place.line + 1, locale),
-          words: t(word.key),
-        })
-      : t(word.key, word.params);
-  });
-  return [...new Set(sentences)].join(' ');
+  return onceEach(
+    alone.map((word): RefusalSentence => {
+      if (word.key === CITED_DRAFT) {
+        return { text: t(pluralKey(CITED_DRAFTS, locale, drafts), { count: drafts }) };
+      }
+      if (word.place !== null && 'line' in word.place) {
+        return {
+          text: t(`${REQUEST}.onLine`, {
+            n: formatNumber(word.place.line + 1, locale),
+            words: t(word.key),
+          }),
+        };
+      }
+      const number = word.params?.number;
+      return {
+        text: t(word.key, word.params),
+        ...(word.rfqId === undefined || number === undefined
+          ? {}
+          : { rfq: { id: word.rfqId, number } }),
+      };
+    }),
+  );
 };
+
+/** The same sentences as one text, for the box that draws them plain. */
+export const requestRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  shown?: (place: { line: number } | { cut: number }) => boolean,
+): string =>
+  requestRefusalSentences(error, locale, t, shown)
+    .map((sentence) => sentence.text)
+    .join(' ');
 
 /**
  * Which places the editor draws beside a box: a line's, while the line the refused save sent at
@@ -360,4 +402,224 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${REQUEST}.chain.${code}`),
   `${REQUEST}.branchOutOfReach`,
   `${REQUEST}.onLine`,
+];
+
+// ── An RFQ's refusals (P3 plan §4.4, §9.4; P3.W1) ───────────────────────────
+//
+// An RFQ's refusals name its lines, their sources and its suppliers by their index in the body sent
+// (`lines.<i>.sources.<j>.qty`, `supplierIds.<k>`), so whoever words one keeps what it sent. Three
+// screens word them: the queue, whose reader never saw the lines numbered and is told which ITEM is
+// meant; the editor, beside each box; and the record's dialogs, in their alert, by the item too and
+// the purchase request a bad source is of, since the record does not number its lines. A detail nobody
+// words here leaves the code's own sentence, which `FRIENDLY` holds for every code an RFQ act answers.
+
+const RFQ = 'administration.rfqs.refusals';
+
+/**
+ * Where one detail of an RFQ's refusal is said: in a line's head (`line`), beside one of its sources
+ * (`source`), under that source's quantity (`qty`), or on an invited supplier (`supplier`).
+ */
+export interface RfqRefusalPlace {
+  line?: number;
+  source?: number;
+  qty?: true;
+  supplier?: number;
+}
+
+export interface RfqRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for what no box of any screen shows. */
+  place: RfqRefusalPlace | null;
+}
+
+// Held to the contracts' own vocabularies, as the request's are above.
+const RFQ_OWN_REQUESTER_PROBLEMS = [
+  'noEmployee',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
+/** Said in the purchase request's own words: they name the reader's placement, not a document. */
+const RFQ_SHARED_REQUESTER_PROBLEMS = [
+  'unplaced',
+  'placementMismatch',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
+const SOURCE_PROBLEMS = [
+  'notSourceable',
+  'duplicateSource',
+] as const satisfies readonly AdministrationRfqSourceProblem[];
+const QTY_TOO_LARGE = 'qtyTooLarge' satisfies AdministrationRfqSourceProblem;
+const MIXED_ITEMS = 'mixedItems' satisfies AdministrationRfqSourceProblem;
+const RFQ_NO_LINES = 'noLines' satisfies AdministrationRfqIssueProblem;
+const NO_SUPPLIERS = 'noSuppliers' satisfies AdministrationRfqIssueProblem;
+const MISSING = 'missing' satisfies AdministrationRfqIssueProblem;
+const NOT_FUTURE = 'notFuture' satisfies AdministrationRfqIssueProblem;
+const NOT_REACHED = 'notReached' satisfies AdministrationRfqCloseProblem;
+const PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationRfqPrintProblem;
+const NOT_INVITED = 'notInvited' satisfies AdministrationRfqPrintProblem;
+
+const SOURCE_DETAIL = /^lines\.(\d+)\.sources\.(\d+)(\.qty)?$/u;
+const RFQ_LINE_DETAIL = /^lines\.(\d+)\.(itemId|sources)$/u;
+const SUPPLIER_DETAIL = /^supplierIds\.(\d+)$/u;
+
+const rfqWording = (code: string, detail: ApiErrorDetail): RfqRefusalWord | null => {
+  const field = detail.field ?? '';
+  const source = SOURCE_DETAIL.exec(field);
+  const line = RFQ_LINE_DETAIL.exec(field);
+  const supplier = SUPPLIER_DETAIL.exec(field);
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
+      if (source !== null) {
+        const place = { line: Number(source[1]), source: Number(source[2]) };
+        if (source[3] !== undefined) {
+          return detail.code === QTY_TOO_LARGE
+            ? { key: `${RFQ}.qtyTooLarge`, place: { ...place, qty: true } }
+            : null;
+        }
+        return isOneOf(SOURCE_PROBLEMS, detail.code)
+          ? { key: `${RFQ}.${detail.code}`, place }
+          : null;
+      }
+      if (line !== null && line[2] === 'sources' && detail.code === MIXED_ITEMS) {
+        return { key: `${RFQ}.mixedItems`, place: { line: Number(line[1]) } };
+      }
+      if (field === 'requester' && isOneOf(RFQ_OWN_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${RFQ}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'requester' && isOneOf(RFQ_SHARED_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'lines' && detail.code === RFQ_NO_LINES) {
+        return { key: `${RFQ}.noLines`, place: null };
+      }
+      if (field === 'supplierIds' && detail.code === NO_SUPPLIERS) {
+        return { key: `${RFQ}.noSuppliers`, place: null };
+      }
+      if (field === 'subject' && detail.code === MISSING) {
+        return { key: `${RFQ}.subjectMissing`, place: null };
+      }
+      if (field === 'responseDueAt') {
+        if (detail.code === MISSING) return { key: `${RFQ}.responseDueMissing`, place: null };
+        if (detail.code === NOT_FUTURE) return { key: `${RFQ}.responseDuePassed`, place: null };
+        // The close, before its time: the record's own reason beside the disabled button.
+        if (detail.code === NOT_REACHED) {
+          return { key: 'administration.rfqs.reasons.beforeDue', place: null };
+        }
+      }
+      if (field === 'kind' && detail.code === PAPER_NOT_AVAILABLE) {
+        return { key: `${RFQ}.paperNotAvailable`, place: null };
+      }
+      if (field === 'supplierId' && detail.code === NOT_INVITED) {
+        return { key: `${RFQ}.notInvited`, place: null };
+      }
+      return null;
+    // A line's item, or an invited supplier, retired since it was chosen.
+    case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
+      if (line !== null && line[2] === 'itemId') {
+        return { key: `${RFQ}.itemInactive`, place: { line: Number(line[1]) } };
+      }
+      return supplier === null
+        ? null
+        : { key: `${RFQ}.supplierInactive`, place: { supplier: Number(supplier[1]) } };
+    case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
+      return field === 'requester' ? { key: `${RFQ}.requester.exited`, place: null } : null;
+    // The create files a draft on the buyer's own branch, under the top bar's choice (ADR-028).
+    case ErrorCodes.VALIDATION_FAILED:
+      return field === 'branchId' && detail.code === 'OUT_OF_REACH'
+        ? { key: `${RFQ}.branchOutOfReach`, place: null }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of an RFQ's refusal this module words, each with its place, in the order sent. */
+export const rfqRefusalWords = (error: unknown): RfqRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = rfqWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+const samePlace = (a: RfqRefusalPlace, b: RfqRefusalPlace): boolean =>
+  a.line === b.line && a.source === b.source && a.qty === b.qty && a.supplier === b.supplier;
+
+/** The catalog key of the first detail placed there, for the box that draws it. */
+export const rfqRefusalAt = (
+  words: readonly RfqRefusalWord[],
+  place: RfqRefusalPlace,
+): string | undefined =>
+  words.find((word) => word.place !== null && samePlace(word.place, place))?.key;
+
+/** What an RFQ's alert is told by the screen that shows it. */
+export interface RfqRefusalOptions {
+  /** Which places the screen draws beside a box; none when it draws none. */
+  shown?: (place: RfqRefusalPlace) => boolean;
+  /** The supplier at an index of what was sent, or of the record: its sentence names it. */
+  supplierName?: (index: number) => string | undefined;
+  /**
+   * The item of the line at an index, on a screen whose reader never saw the lines numbered; the
+   * line's number says which one everywhere else.
+   */
+  itemName?: (line: number) => string | undefined;
+  /**
+   * The number of the purchase request a line's source is of, beside its item: a line may join
+   * several, and the reader has to know which one to take off.
+   */
+  requestNumber?: (line: number, source: number) => string | undefined;
+}
+
+/**
+ * The alert's sentence for an RFQ's refusal: the details the screen shows beside no box, each
+ * sentence once, in the order sent, else the code's own. A line's words say which line — by its
+ * number, or by its item where the screen names items, with the request of a bad source where it
+ * names those too — and two bad sources of one line that would read alike are said once.
+ */
+export const rfqRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  { shown = () => false, supplierName, itemName, requestNumber }: RfqRefusalOptions = {},
+): string => {
+  const alone = rfqRefusalWords(error).filter((word) => word.place === null || !shown(word.place));
+  if (alone.length === 0) return errorMessage(error, locale);
+  const sentences = alone.map(({ key, place }): string => {
+    if (place?.supplier !== undefined) {
+      const name = supplierName?.(place.supplier);
+      return name === undefined ? errorMessage(error, locale) : t(key, { name });
+    }
+    if (place?.line === undefined) return t(key);
+    const item = itemName?.(place.line);
+    if (item === undefined) {
+      return t(`${REQUEST}.onLine`, { n: formatNumber(place.line + 1, locale), words: t(key) });
+    }
+    const number =
+      place.source === undefined ? undefined : requestNumber?.(place.line, place.source);
+    return number === undefined
+      ? t(`${RFQ}.onItem`, { item, words: t(key) })
+      : t(`${RFQ}.onSource`, { item, number, words: t(key) });
+  });
+  return [...new Set(sentences)].join(' ');
+};
+
+/** Every catalog key `rfqRefusalWords` can answer — what the module's i18n spec checks. */
+export const RFQ_REFUSAL_KEYS: readonly string[] = [
+  ...RFQ_OWN_REQUESTER_PROBLEMS.map((code) => `${RFQ}.requester.${code}`),
+  ...RFQ_SHARED_REQUESTER_PROBLEMS.map((code) => `${REQUEST}.requester.${code}`),
+  `${RFQ}.requester.exited`,
+  `${RFQ}.branchOutOfReach`,
+  ...SOURCE_PROBLEMS.map((code) => `${RFQ}.${code}`),
+  `${RFQ}.qtyTooLarge`,
+  `${RFQ}.mixedItems`,
+  `${RFQ}.itemInactive`,
+  `${RFQ}.supplierInactive`,
+  `${RFQ}.noLines`,
+  `${RFQ}.noSuppliers`,
+  `${RFQ}.subjectMissing`,
+  `${RFQ}.responseDueMissing`,
+  `${RFQ}.responseDuePassed`,
+  'administration.rfqs.reasons.beforeDue',
+  `${RFQ}.paperNotAvailable`,
+  `${RFQ}.notInvited`,
+  `${RFQ}.onItem`,
+  `${RFQ}.onSource`,
 ];

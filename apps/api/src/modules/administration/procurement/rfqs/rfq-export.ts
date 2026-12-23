@@ -12,7 +12,8 @@
 // said is left empty.
 //
 // EVERY CELL passes the formula guard, then the escaping. A negative adjustment is a number, which
-// the guard lets through: it is a value to add up, and an apostrophe would make it text.
+// the guard lets through: it is a value to add up, and an apostrophe would make it text. What a person
+// typed is kept from becoming one: a size of `1/2` would open as a date.
 import { type Response } from 'express';
 import { fromMinorUnits, type Locale } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
@@ -31,6 +32,8 @@ interface OfferRow extends ComparedOffer {
 interface RfqExportColumn {
   ar: string;
   en: string;
+  /** Free text, which stays text: see `retyped`. */
+  typed?: true;
   cell: (row: OfferRow, locale: Locale) => string;
 }
 
@@ -45,30 +48,46 @@ const pounds = (minor: number): string => fromMinorUnits(minor).toFixed(2);
 export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
   { ar: 'رقم البند', en: 'Line number', cell: ({ no }) => String(no) },
   { ar: 'كود الصنف', en: 'Item code', cell: ({ line }) => line.itemCode },
-  { ar: 'الصنف', en: 'Item', cell: ({ line }, locale) => line.itemName[locale] },
-  { ar: 'الوحدة', en: 'Unit', cell: ({ line }, locale) => line.unitName?.[locale] ?? '' },
-  { ar: 'ملاحظات البند', en: 'Line notes', cell: ({ line }) => line.notes ?? '' },
+  { ar: 'الصنف', en: 'Item', typed: true, cell: ({ line }, locale) => line.itemName[locale] },
+  {
+    ar: 'الوحدة',
+    en: 'Unit',
+    typed: true,
+    cell: ({ line }, locale) => line.unitName?.[locale] ?? '',
+  },
+  { ar: 'ملاحظات البند', en: 'Line notes', typed: true, cell: ({ line }) => line.notes ?? '' },
   { ar: 'كود المورد', en: 'Supplier code', cell: ({ by }) => by.quotation.supplier.code },
-  { ar: 'المورد', en: 'Supplier', cell: ({ by }, locale) => by.quotation.supplier.name[locale] },
+  {
+    ar: 'المورد',
+    en: 'Supplier',
+    typed: true,
+    cell: ({ by }, locale) => by.quotation.supplier.name[locale],
+  },
   { ar: 'الكمية المطلوبة', en: 'Requested quantity', cell: ({ line }) => String(line.qty) },
   { ar: 'الكمية المعروضة', en: 'Offered quantity', cell: ({ offer }) => String(offer.offeredQty) },
   {
-    ar: 'سعر الوحدة (بالجنيه)',
-    en: 'Unit price (EGP)',
+    // Before tax, as are the two after it: a reader who adds them up does not reach the paper's total.
+    ar: 'سعر الوحدة قبل الضريبة (بالجنيه)',
+    en: 'Unit price before tax (EGP)',
     cell: ({ offer }) => pounds(offer.unitPriceMinor),
   },
   {
-    ar: 'إجمالي البند (بالجنيه)',
-    en: 'Line total (EGP)',
+    ar: 'إجمالي البند قبل الضريبة (بالجنيه)',
+    en: 'Line total before tax (EGP)',
     cell: ({ offer }) => pounds(offer.lineTotalMinor),
   },
   {
     // The whole quotation's, so it repeats on each of its rows.
-    ar: 'خصم أو إضافة على العرض كله (بالجنيه)',
-    en: 'Adjustment to the whole quotation (EGP)',
+    ar: 'خصم أو إضافة على العرض كله قبل الضريبة (بالجنيه)',
+    en: 'Adjustment to the whole quotation before tax (EGP)',
     cell: ({ by }) => pounds(by.quotation.adjustmentMinor),
   },
-  { ar: 'ملاحظات العرض', en: 'Quotation notes', cell: ({ by }) => by.quotation.notes ?? '' },
+  {
+    ar: 'ملاحظات العرض',
+    en: 'Quotation notes',
+    typed: true,
+    cell: ({ by }) => by.quotation.notes ?? '',
+  },
   {
     ar: 'مدة التوريد (بالأيام)',
     en: 'Lead time (days)',
@@ -110,6 +129,18 @@ export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
   { ar: 'تمت الترسية', en: 'Awarded', cell: ({ awarded }, locale) => flag(awarded, locale) },
 ];
 
+/**
+ * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
+ * alone, `1/2`, `10:30`, `50%`, `0105`. A plain number is read as the number it is.
+ */
+const retyped = (text: string): boolean =>
+  /^\d[\d ./:%-]*$/.test(text) && !/^(0|[1-9]\d*)(\.\d+)?$/.test(text);
+
+const cellText = ({ typed, cell }: RfqExportColumn, row: OfferRow, locale: Locale): string => {
+  const text = cell(row, locale);
+  return typed === true && retyped(text) ? `'${text}` : text;
+};
+
 const csvLine = (cells: readonly string[]): string =>
   `${cells.map((cell) => csvEscape(guardCsvFormula(cell))).join(',')}\n`;
 
@@ -122,7 +153,7 @@ export const rfqExportLines = (
   rows: comparison.lines.flatMap(({ line, offers }, at) =>
     offers.map((offer) => {
       const row = { ...offer, line, no: at + 1 };
-      return csvLine(RFQ_EXPORT_COLUMNS.map(({ cell }) => cell(row, locale)));
+      return csvLine(RFQ_EXPORT_COLUMNS.map((column) => cellText(column, row, locale)));
     }),
   ),
 });

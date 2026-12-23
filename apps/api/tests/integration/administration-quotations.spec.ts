@@ -2342,14 +2342,18 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
         200,
       );
     };
-    // The third found infected, and its supplier retired beside it; the fourth past its day.
-    await setFile(third.quotationFile.fileId, { scanStatus: 'blocked' });
+    // The third found infected, then archived, and its supplier retired beside it; the fourth past
+    // its day.
+    await setFile(third.quotationFile.fileId, { scanStatus: 'blocked', status: 'archived' });
     await retire(infected, false);
     await plantQuotation(fourth.id, { validUntil: yesterday() });
     await closed(rfq);
     const after = await awarded(rfq, [choice(rfq, 0, cheap, 'الأرخص ملفه مصاب')]);
     expect((await storedRfq(rfq.id))?.invalidQuotations).toEqual([
-      { quotationId: new Types.ObjectId(third.id), reasons: ['fileBlocked', 'supplierInactive'] },
+      {
+        quotationId: new Types.ObjectId(third.id),
+        reasons: ['fileUnavailable', 'fileBlocked', 'supplierInactive'],
+      },
       { quotationId: new Types.ObjectId(fourth.id), reasons: ['expired'] },
     ]);
     const sheet = async () =>
@@ -2370,7 +2374,7 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
     expect(said(before)).toEqual([
       [false, false, false, false, false, true],
       [false, false, false, false, false, false],
-      [false, false, true, true, true, false],
+      [false, true, true, true, true, false],
       [true, false, false, false, false, false],
     ]);
     expect(before.quotations.map((one) => one.valid)).toEqual([true, true, false, false]);
@@ -2380,7 +2384,7 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
     await setBands([null, 9]);
     await setFile(cheap.quotationFile.fileId, { scanStatus: 'blocked' });
     await retire(other, false);
-    await setFile(third.quotationFile.fileId, { scanStatus: 'clean' });
+    await setFile(third.quotationFile.fileId, { scanStatus: 'clean', status: 'active' });
     await retire(infected, true);
     // Awarded on the first two offers' last day, long ago.
     const day = new Date('2020-01-31T00:00:00.000Z');
@@ -2409,8 +2413,9 @@ describe('the award (RF4; P3 plan §4.2, §7.5)', () => {
       expect([read.awards, read.awardFigures]).toEqual([after.awards, after.awardFigures]);
 
       // Awarded before the reasons were stored (P3.7): the row has no such field, and needs none. The
-      // valid ones still read as they were; of the others the day still speaks, and the file and the
-      // supplier say what they are today.
+      // valid ones still read as they were, and the day still tells which of the others had expired.
+      // A supplier retired since the award is not why the third did not count, and is not said to be.
+      await retire(infected, false);
       await AdministrationRfqModel.collection.updateOne(
         { _id: new Types.ObjectId(rfq.id) },
         { $unset: { invalidQuotations: '' } },
@@ -2545,9 +2550,9 @@ describe('the comparison taken away as a file (P3 plan §8.4)', () => {
             Supplier: one.supplier.supplierId === named.id ? `'${typed}` : one.supplier.name.en,
             'Requested quantity': String(line.qty),
             'Offered quantity': String(one.offeredQty),
-            'Unit price (EGP)': one.unitPrice.toFixed(2),
-            'Line total (EGP)': one.lineTotal.toFixed(2),
-            'Adjustment to the whole quotation (EGP)': by?.adjustment.toFixed(2),
+            'Unit price before tax (EGP)': one.unitPrice.toFixed(2),
+            'Line total before tax (EGP)': one.lineTotal.toFixed(2),
+            'Adjustment to the whole quotation before tax (EGP)': by?.adjustment.toFixed(2),
             'Quotation notes': guarded(by?.notes),
             'Lead time (days)': '',
             'Valid until': '2099-06-30',
@@ -2563,13 +2568,13 @@ describe('the comparison taken away as a file (P3 plan §8.4)', () => {
         }),
       ),
     );
-    expect(rows.map((row) => [row['Line number'], row['Unit price (EGP)']])).toEqual([
+    expect(rows.map((row) => [row['Line number'], row['Unit price before tax (EGP)']])).toEqual([
       ['1', '100.00'],
       ['1', '90.50'],
       ['2', '900.00'],
     ]);
     // A spreadsheet adds the discount up, minus and all; the note that starts as it does is text.
-    expect(await valuesOf(res, 'Adjustment to the whole quotation (EGP)')).toEqual([
+    expect(await valuesOf(res, 'Adjustment to the whole quotation before tax (EGP)')).toEqual([
       -50.25, 0, -50.25,
     ]);
     expect(await valuesOf(res, 'Quotation notes')).toEqual([
@@ -2615,7 +2620,7 @@ describe('the comparison taken away as a file (P3 plan §8.4)', () => {
         الصنف: 'ورق تصوير',
         الوحدة: 'رزمة',
         المورد: suppliers[0]?.name.ar,
-        'سعر الوحدة (بالجنيه)': '100.00',
+        'سعر الوحدة قبل الضريبة (بالجنيه)': '100.00',
         'صالح حتى': '2099-06-30',
         'عرض صالح': 'نعم',
         'تمت الترسية': 'لا',
@@ -2675,19 +2680,28 @@ describe('the comparison taken away as a file (P3 plan §8.4)', () => {
     const rfq = await issued();
     const quotation = await quoted(rfq, 0, [MONEY_MAX_AMOUNT / 10, null]);
     // The contracts trim what is typed; a row planted or brought in another way may begin with these.
-    const starts = ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\t=1+1', '\r=1+1', '\n=1+1'];
-    for (const typed of starts) {
+    const starts = [
+      ['=1+1', "'=1+1"],
+      ['+1+1', "'+1+1"],
+      ['-1+1', "'-1+1"],
+      ['@SUM(A1)', "'@SUM(A1)"],
+      ['\t=1+1', `"'\t'=1+1"`],
+      ['\r=1+1', `"'\r'=1+1"`],
+      ['\n=1+1', `"'\n'=1+1"`],
+      // Nor does it begin a cell where the semicolon separates them.
+      ['x;=1+1', `"x;'=1+1"`],
+    ] as const;
+    for (const [typed, cell] of starts) {
       await plantQuotation(quotation.id, {
         notes: typed,
         'supplier.name': { ar: typed, en: typed },
         adjustmentMinor: -100 * MONEY_MAX_AMOUNT,
       });
       const res = await exported(rfq);
-      const [cell] = [`'${typed}`].map((one) => (/[\r\n]/.test(one) ? `"${one}"` : one));
-      expect(res.text, JSON.stringify(typed)).toContain(`,${cell ?? ''},10,10,`);
-      expect(res.text, JSON.stringify(typed)).toContain(`,-1000000000000.00,${cell ?? ''},`);
-      expect(await valuesOf(res, 'Line total (EGP)')).toEqual([MONEY_MAX_AMOUNT]);
-      expect(await valuesOf(res, 'Adjustment to the whole quotation (EGP)')).toEqual([
+      expect(res.text, JSON.stringify(typed)).toContain(`,${cell},10,10,`);
+      expect(res.text, JSON.stringify(typed)).toContain(`,-1000000000000.00,${cell},`);
+      expect(await valuesOf(res, 'Line total before tax (EGP)')).toEqual([MONEY_MAX_AMOUNT]);
+      expect(await valuesOf(res, 'Adjustment to the whole quotation before tax (EGP)')).toEqual([
         -MONEY_MAX_AMOUNT,
       ]);
     }

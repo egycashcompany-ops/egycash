@@ -5007,8 +5007,9 @@ Repository-wide findings outside this module are listed for the owner in
     asked for no shortfall reason. The re-detail's lists of specs and of pins, and its row on the refusals' words, left
     P3.6 out or named it where nothing changed, and are corrected. The eighth said that why an offer did not count is
     written nowhere after an award. In part it was: §7.6 then said where, and that `valid`, not a file or supplier flag,
-    is what a reprinted sheet reads. The award kept no reason of its own; it was decided on 2026-12-23 that it should,
-    and P3.7 stores it (below).
+    is what a reprinted sheet reads. The award kept no reason of its own, which was left to the owner. No answer of
+    theirs is logged (§16.12). P3.7 stores the reasons as a working default (below), and the re-detail's criterion 15
+    puts it to the owner at P3's close.
   - *The recheck of those fixes* found one gap, in the re-detail alone. §8.2's table, from which P3.W2 will compose the
     award sheet, named neither the award's date nor `valid` as the mark of the offers that did not count. It names both
     now, and the cancel's date on a cancelled sheet, whose offers' expiry is judged on that day. The paper's data
@@ -5169,16 +5170,16 @@ Repository-wide findings outside this module are listed for the owner in
     the shape of what P3.6 stored, for the same reading; and the reasons in the award's audit row, which no comparison
     reads.
   - *An award without the reasons* needs no migration, and production has none (P3Q-5). Its valid offers read with no
-    flag, `expired` is still judged on its day, and the file and the supplier of any other offer say what they are
-    today, as in P3.6: there alone may an offer be not valid with nothing beside it (stated in §7.6). A lean read gives
-    such a row no field at all, whatever the schema's default, so the model marks it as one that may be absent.
+    flag. Any other is expired or not on the award's day, and says nothing of its file or its supplier: there alone may
+    an offer be not valid with nothing beside it (stated in §7.6). A lean read gives such a row no field at all,
+    whatever the schema's default, so the model marks it as one that may be absent.
   - *One row per offer, literally.* A line nobody offered for has no row, and `rowCount` counts offers. The line's
     number is a column, the one the request's paper prints, so a gap in the numbers is that line. *Rejected:* a row of
     blanks, which a reader would count as an offer, and which every filter on the flags would have to leave out.
   - *Two columns §8.4 did not name,* the line's notes and the quotation's. One item asked for twice differs by its
     line's notes alone, and an adjustment is explained only in its quotation's. The quotation's tax and terms, and an
-    offer's own note, stay out: §8.4 asks for none of them. The unit prices, line totals and adjustment name the pound
-    in their headers.
+    offer's own note, stay out: §8.4 asks for none of them. The headers of the unit price, the line total and the
+    adjustment name the pound, and say that they are before tax.
   - *The headers are in the reader's language,* as HR's attendance report writes its own, with the names and the yes and
     no: the account's `locale`, declared beside each column. *Rejected:* English for everybody. ATM's headers are the
     workbook's that its file replaces, and the audit export's are the names of fields; this file replaces no sheet. Its
@@ -5198,23 +5199,52 @@ Repository-wide findings outside this module are listed for the owner in
   - *`.export` opens the file alone,* one key per route: its holder needs no `.view`, and does not read the RFQ with it.
     A department's grant takes the file of its branch's RFQs, as it reads them, a delegate's too, and an `own` grant
     none.
-  - *Files outside §13's list:* `apps/api/src/shared/utils/csv.ts` with its spec, for the line feed, and ATM's
-    `atm-efficiency-register.md`, whose DEC-17 lists what the guard stops. The first has its row in §13.1 now.
-  - *Tests.* `rfq-export.spec.ts` is new, 32 cases. `administration-quotations.spec.ts` gains 10: the file read back by
-    a spreadsheet library and compared with the comparison, cell by cell, in both languages; every status; a name and
-    notes that are formulas, or hold quotes, commas and line breaks; the largest amounts and their negative; `HEAD`; a
-    refusal and a failed read; a client that leaves before the first byte; and who may take it. The path of §12.2 now
-    ends with the export. The case of an awarded RFQ read later is rewritten: four offers, one that fails twice over and
-    one expired, everything about them changed since, and the comparison and the sheet are what they were; then the
-    stored reasons taken off, as P3.6 left such a row.
+  - *Files outside §13's list:* `apps/api/src/shared/utils/csv.ts` with its spec, for the line feed and then for the
+    other separators (below), and ATM's `atm-efficiency-register.md`, whose DEC-17 lists what the guard stops. The first
+    has its row in §13.1 now.
+  - *Tests.* `rfq-export.spec.ts` is new, 43 cases. `administration-quotations.spec.ts` gains 10: the file read back by
+    a spreadsheet library and compared with the comparison, cell by cell, and its first row again in Arabic, whose
+    headers and cells the unit spec holds whole; every status; a name and notes that are formulas, or hold quotes,
+    commas and line breaks; the largest amounts and their negative; `HEAD`; a refusal and a failed read; a client that
+    leaves before the first byte; and who may take it. The path of §12.2 now ends with the export. The case of an
+    awarded RFQ read later is rewritten: four offers, one that fails twice over and one expired, everything about them
+    changed since, and the comparison and the sheet are what they were; then the stored reasons taken off, as P3.6 left
+    such a row.
   - *Teeth.* The unit specs were run with each of these rules taken out, thirty-five in all, and seen to fail: the mark,
     the guard, the escaping, the two decimals, the line's number, the language of the headers, of each name and of the
     flags, each empty cell, a lead time of 0, a column that reads its neighbour's flag, `HEAD`, `no-store`, a draft's
     name, the count and the completion of a download cut short, its audit row, that row's entity and number, the stored
     flags, an award without them, every reason and not the first, the invalid ones alone, the key on the route and in
     the load, the bundle, and the line feed. One survived, a test of the status before the stored lists are read, which
-    nothing needs since an award alone writes them, and is gone.
-  - *Pins that moved* (RK-17): §12.3's P3.7 rows, two of them new to the table. The module has its new key and label.
+    nothing needed then, since an award alone writes them. It went, and the review brought it back (below).
+  - *The review.* Three lenses, behaviour, plan and the file itself, read `3d7b426f9`. Their nine findings were checked
+    against the code, and each held.
+    - *A spreadsheet need not split on the comma.* In LibreOffice 24.2, whose dialog splits on the comma, the semicolon
+      and the tab together, a note that held a semicolon moved the rest of its row by a column. Where the semicolon
+      splits alone, as in Excel under many locales, a note `x;=1+1;y` ran; so did a formula on a note's second line,
+      which the finding had not named, since the quotes around it are not seen there. The shared escaping now quotes a
+      cell that holds a semicolon or a tab, and the shared guard stops whatever could begin a cell inside one (§8.4).
+      The same notes, taken through this file and opened again in both languages, split on the three together and on
+      each alone: no row moved where the comma splits, and nothing ran. Excel itself was not tried. *Rejected:* every
+      cell quoted, as in HR's report, which is not seen where the semicolon splits; and a guard of the module's own.
+    - *A size such as `1/2` opened as a date,* where a line's note may be all that tells it from another. What was typed
+      and is digits and their marks alone now takes the guard's apostrophe.
+    - *The figures did not say that they are before tax,* so a reader who added them up missed the tax without a word of
+      it. Their three headers say so. *Rejected:* the quotation's tax and total as columns, which §8.4 does not ask for.
+    - *An infected file that someone had then archived* was unavailable and not blocked, so an award would have stored
+      for good that it was not. The comparison is now given the file's state and its scan apart, and both flags are
+      raised, stored, and named when an award chooses such an offer.
+    - *An award made before this slice* showed today's file and supplier beside an offer it had not counted, which the
+      contract and §8.2 would have had P3.W2 print as the award's reason. It shows neither now. An RFQ still being
+      compared is in neither list too, so the test of the status is back, and a spec fails without it.
+    - *Two rules had no test:* each Arabic header over its own column, which was compared with itself, and today's file
+      and supplier flags on a cancelled RFQ. Both are pinned, the headers as literals.
+    - *Two records were wrong.* The CHANGELOG said that an older award reads as it did. P3.6's entry above had lost that
+      storing the reasons was left to the owner; it says so again, and that no answer is logged.
+    - Each fix, and each rule above, was taken out again, in seventy runs. Two passed: the item among the columns of
+      typed text, which has its case now, and a reading of the valid list for the flags, which changed no answer and is
+      gone.
+  - *Pins that moved* (RK-17): §12.3's P3.7 rows, three of them new to the table. The module has its new key and label.
     The auditor's bundle, pinned to read and nothing else, reads and exports, and no other bundle exports. The RFQ
     router goes from twenty routes to twenty-one and the RFQ's loads from three to four. The flags of an awarded RFQ,
     pinned as today's, are the stored ones. The page registry's report goes from 496 of 526 keys to 497 of 527.

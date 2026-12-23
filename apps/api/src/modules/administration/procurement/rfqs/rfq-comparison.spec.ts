@@ -2,7 +2,7 @@
 // offered; a partial offer, the lowest and its ties, and the lowest that may not be chosen; each flag
 // a file, a supplier or a date raises, and the valid quotations that are left; expiry on the Cairo
 // day, to the minute; and an ended RFQ that reads as it ended, whatever today says.
-import type { AdministrationQuotationStatus, ScanStatus } from '@ecms/contracts';
+import type { AdministrationQuotationStatus, FileStatus, ScanStatus } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import type { AdministrationQuotationDoc } from '../quotations/index';
@@ -50,13 +50,16 @@ const quotation = (
     ...over,
   }) as unknown as AdministrationQuotationDoc;
 
+/** A file's state in Files. */
+const file = (scanStatus: ScanStatus, status: FileStatus = 'active') => ({ status, scanStatus });
+
 /** Everything as it should be: each file clean, each supplier active. */
 const healthy = (
   quotations: AdministrationQuotationDoc[],
   over: Partial<ComparisonFacts> = {},
 ): ComparisonFacts => ({
   quotations,
-  scans: new Map(quotations.map((one) => [String(one.quotationFile.fileId), 'clean' as const])),
+  files: new Map(quotations.map((one) => [String(one.quotationFile.fileId), file('clean')])),
   activeSuppliers: new Set(quotations.map((one) => String(one.supplierId))),
   now: NOW,
   ...over,
@@ -132,14 +135,14 @@ describe('the lowest offer (Terms)', () => {
   it('stays the lowest though it may not be chosen: a price is never removed by a file or a supplier', () => {
     const quotations = [quotation([[PAPER, 400]]), quotation([[PAPER, 500]])];
     const [cheap, dear] = quotations as [AdministrationQuotationDoc, AdministrationQuotationDoc];
-    const scans = (state: ScanStatus | null) =>
+    const files = (state: ReturnType<typeof file>) =>
       new Map([
         [String(cheap.quotationFile.fileId), state],
-        [String(dear.quotationFile.fileId), 'clean' as const],
+        [String(dear.quotationFile.fileId), file('clean')],
       ]);
     for (const over of [
-      { scans: scans(null) },
-      { scans: scans('blocked') },
+      { files: files(file('clean', 'archived')) },
+      { files: files(file('blocked')) },
       { activeSuppliers: new Set([String(dear.supplierId)]) },
     ]) {
       expect(offersOf(0, quotations, over)).toEqual([
@@ -178,19 +181,18 @@ describe('a valid quotation (Terms)', () => {
   };
   it('is in date, its file active and not infected, its supplier active; one still scanned passes', () => {
     const one = quotation([[PAPER, 500]]);
-    const fileId = String(one.quotationFile.fileId);
+    const filed = (state: ReturnType<typeof file>) =>
+      only({ files: new Map([[String(one.quotationFile.fileId), state]]) }, one);
     for (const state of ['clean', 'pending'] as const) {
-      expect(only({ scans: new Map([[fileId, state]]) }, one)).toEqual({ ...NONE, valid: true });
+      expect(filed(file(state))).toEqual({ ...NONE, valid: true });
     }
-    expect(only({ scans: new Map([[fileId, 'blocked']]) }, one)).toEqual({
-      ...NONE,
-      fileBlocked: true,
-      valid: false,
-    });
-    // Archived or deleted, or one Files did not answer.
-    for (const scans of [new Map([[fileId, null]]), new Map<string, ScanStatus | null>()]) {
-      expect(only({ scans }, one)).toEqual({ ...NONE, fileUnavailable: true, valid: false });
-    }
+    expect(filed(file('blocked'))).toEqual({ ...NONE, fileBlocked: true, valid: false });
+    const unavailable = { ...NONE, fileUnavailable: true, valid: false };
+    expect(filed(file('clean', 'archived'))).toEqual(unavailable);
+    // Deleted, or never there: Files does not answer it.
+    expect(only({ files: new Map() }, one)).toEqual(unavailable);
+    // Found infected, then archived: one does not hide the other, for an award stores both.
+    expect(filed(file('blocked', 'archived'))).toEqual({ ...unavailable, fileBlocked: true });
     expect(only({ activeSuppliers: new Set() })).toEqual({
       ...NONE,
       supplierInactive: true,
@@ -255,7 +257,10 @@ describe('an ended RFQ reads as it ended (P3 plan §7.6)', () => {
     const [chosen, other] = quotations;
     return {
       ...facts,
-      scans: new Map([...facts.scans, [String(other?.quotationFile.fileId), null]]),
+      files: new Map([
+        ...facts.files,
+        [String(other?.quotationFile.fileId), file('clean', 'archived')],
+      ]),
       activeSuppliers: new Set(
         [...facts.activeSuppliers].filter((one) => one !== String(chosen?.supplierId)),
       ),
@@ -293,25 +298,27 @@ describe('an ended RFQ reads as it ended (P3 plan §7.6)', () => {
     );
   });
 
-  it('awarded before the reasons were stored: the valid ones bear no flag, and any other today’s', () => {
+  it('awarded before the reasons were stored: expired on the award’s day or not, and no reason but that', () => {
     const quotations = offers();
     const awarded = awardedTo(quotations);
     // As a lean read answers the row: the field is not there, whatever the schema's default.
     delete awarded.invalidQuotations;
-    const judged = compareOffers(awarded, since(quotations)).quotations;
-    expect(judged.map(({ quotation: _, ...one }) => one)).toEqual([
-      { ...NONE, valid: true },
-      { ...NONE, valid: true },
-      // Its file is clean today, so nothing says why it did not count.
-      { ...NONE, valid: false },
-    ]);
-    // Its expiry is still read on the award's day, and its supplier today.
-    const gone = { ...since(quotations), activeSuppliers: new Set<string>() };
-    expect(compareOffers(awarded, gone).quotations[2]).toMatchObject({
-      ...NONE,
-      supplierInactive: true,
-      valid: false,
-    });
+    // Every file infected and archived since, and every supplier retired: none of it is why the
+    // third did not count, so none of it is said.
+    const spoiled: ComparisonFacts = {
+      ...healthy(quotations, { now: LATER, activeSuppliers: new Set() }),
+      files: new Map(
+        quotations.map((one) => [String(one.quotationFile.fileId), file('blocked', 'archived')]),
+      ),
+    };
+    for (const facts of [since(quotations), spoiled]) {
+      const judged = compareOffers(awarded, facts).quotations;
+      expect(judged.map(({ quotation: _, ...one }) => one)).toEqual([
+        { ...NONE, valid: true },
+        { ...NONE, valid: true },
+        { ...NONE, valid: false },
+      ]);
+    }
     const early = quotation([[PAPER, 300]], {
       status: 'notSelected',
       validUntil: new Date('2026-12-21T00:00:00.000Z'),
@@ -328,11 +335,35 @@ describe('an ended RFQ reads as it ended (P3 plan §7.6)', () => {
   it('cancelled: expiry on the day of the cancel, the same lowest, and no count of valid ones', () => {
     const cancelled = rfq({ status: 'cancelled', cancelledAt: NOW });
     const compared = compareOffers(cancelled, healthy(offers(), { now: LATER }));
-    expect(compared.quotations.map(({ expired, valid }) => [expired, valid])).toEqual([
-      [false, null],
-      [false, null],
-      [false, null],
+    expect(compared.quotations.map(({ quotation: _, ...judged }) => judged)).toEqual([
+      { ...NONE, valid: null },
+      { ...NONE, valid: null },
+      { ...NONE, valid: null },
     ]);
     expect(compared.lines[0]?.offers.map(({ lowest }) => lowest)).toEqual([false, false, true]);
+  });
+
+  it('cancelled: the file and the supplier are today’s, as information, and still nothing is judged', () => {
+    const quotations = offers();
+    const [infected, archived, retired] = quotations.map((one) => ({
+      fileId: String(one.quotationFile.fileId),
+      supplierId: String(one.supplierId),
+    }));
+    const today: ComparisonFacts = {
+      ...healthy(quotations, { now: LATER }),
+      files: new Map([
+        [infected?.fileId ?? '', file('blocked')],
+        [archived?.fileId ?? '', file('clean', 'archived')],
+        [retired?.fileId ?? '', file('clean')],
+      ]),
+      activeSuppliers: new Set([infected?.supplierId ?? '', archived?.supplierId ?? '']),
+    };
+    const cancelled = rfq({ status: 'cancelled', cancelledAt: NOW });
+    const judged = compareOffers(cancelled, today).quotations;
+    expect(judged.map(({ quotation: _, ...one }) => one)).toEqual([
+      { ...NONE, fileBlocked: true, valid: null },
+      { ...NONE, fileUnavailable: true, valid: null },
+      { ...NONE, supplierInactive: true, valid: null },
+    ]);
   });
 });

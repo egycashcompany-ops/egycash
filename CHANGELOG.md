@@ -328,16 +328,23 @@ its entry here in the same PR.
   - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
     opens, in whatever status the request is: one row per offer, with its line, its supplier, the
     quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
-    comparison gives it. The headers and the names are in the reader's language. A line nobody offered
-    for has no row, and its number is missing. Each file taken is audited, also when the download was
-    cut short.
+    comparison gives it. The prices are before tax, and their headers say so. The headers and the names
+    are in the reader's language. A line nobody offered for has no row, and its number is missing. A
+    typed size such as `1/2` stays text and does not open as a date. Each file taken is audited, also
+    when the download was cut short.
   - A new permission, `administrationRfq.export`, which opens the file by itself. The ready-made
     internal auditor's role gains it, and no other role does.
   - An award now keeps why each offer that did not count did not. A file or a supplier that changes
     later no longer changes what the comparison, its file or a reprinted award sheet says of an
-    awarded request. An award made before this still reads as it did.
-  - A cell that begins with a line break is guarded like one that begins with `=`, in this file and in
-    ATM's register and HR's attendance exports.
+    awarded request. An award made before this kept no reasons: its offers no longer show the state of
+    their file or supplier, and one that did not count shows only whether it had expired by the day of
+    the award.
+  - An offer whose file was found infected and then archived is marked for both, and refused for both.
+  - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
+    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
+    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
+    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
   - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
     start takes the key off the ready-made role.
 

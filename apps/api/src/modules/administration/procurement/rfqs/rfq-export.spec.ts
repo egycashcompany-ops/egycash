@@ -1,7 +1,8 @@
 // The comparison's CSV file (P3 plan §8.4, §12.1), read back as a spreadsheet reads it: its columns in
 // both languages; a row per offer, and none for a line nobody offered for; the mark, the escaping and
-// the formula guard; an amount that stays a number, a negative one too; what a HEAD request gets; and
-// one audit row for each download, whole, left part-way or broken.
+// the formula guard, whatever a spreadsheet splits on; an amount that stays a number, a negative one
+// too, and a typed size that stays text; what a HEAD request gets; and one audit row for each
+// download, whole, left part-way or broken.
 import { EventEmitter } from 'node:events';
 import { MONEY_MAX_AMOUNT, toMinorUnits, type Locale } from '@ecms/contracts';
 import type { Response } from 'express';
@@ -19,6 +20,7 @@ const { RFQ_EXPORT_COLUMNS, rfqExportFileName, rfqExportLines, sendRfqExport } =
 const RFQ = '64a0000000000000000000f9';
 
 interface LineFacts {
+  itemName: { ar: string; en: string };
   notes: string | null;
   unitName: { ar: string; en: string } | null;
 }
@@ -86,8 +88,8 @@ const compared = (
     })),
   }) as unknown as RfqComparison;
 
-/** The file's cells as a spreadsheet splits them (RFC 4180), the mark taken off. */
-const cellsOf = (csv: string): string[][] => {
+/** The file's cells as a spreadsheet splits them on `separators` (RFC 4180), the mark taken off. */
+const cellsOf = (csv: string, separators = ','): string[][] => {
   const rows: string[][] = [[]];
   let cell = '';
   let quoted = false;
@@ -97,7 +99,7 @@ const cellsOf = (csv: string): string[][] => {
       cell += '"';
       i += 1;
     } else if (char === '"') quoted = !quoted;
-    else if (!quoted && (char === ',' || char === '\n')) {
+    else if (!quoted && (separators.includes(char) || char === '\n')) {
       rows.at(-1)?.push(cell);
       cell = '';
       if (char === '\n') rows.push([]);
@@ -130,38 +132,40 @@ const readAs = (cell: string): number | 'formula' | 'text' => {
 
 describe('the columns (P3 plan §8.4)', () => {
   it('stand in this order, headed in the reader’s language', () => {
-    expect(RFQ_EXPORT_COLUMNS.map(({ en }) => en)).toEqual([
-      'Line number',
-      'Item code',
-      'Item',
-      'Unit',
-      'Line notes',
-      'Supplier code',
-      'Supplier',
-      'Requested quantity',
-      'Offered quantity',
-      'Unit price (EGP)',
-      'Line total (EGP)',
-      'Adjustment to the whole quotation (EGP)',
-      'Quotation notes',
-      'Lead time (days)',
-      'Valid until',
-      'Valid',
-      'Expired',
-      'File unavailable',
-      'File blocked',
-      'Supplier retired',
-      'Partial quantity',
-      'Lowest price',
-      'Awarded',
-    ]);
-    const headers = (locale: Locale) => cellsOf(rfqExportLines(compared(), locale).header)[0];
-    expect(headers('en')).toEqual(
-      RFQ_EXPORT_COLUMNS.map(({ en }, at) => (at ? en : `\uFEFF${en}`)),
-    );
-    expect(headers('ar')).toEqual(
-      RFQ_EXPORT_COLUMNS.map(({ ar }, at) => (at ? ar : `\uFEFF${ar}`)),
-    );
+    // Written out in both: an Arabic header over another column's figures would mislead its reader.
+    const columns = [
+      ['Line number', 'رقم البند'],
+      ['Item code', 'كود الصنف'],
+      ['Item', 'الصنف'],
+      ['Unit', 'الوحدة'],
+      ['Line notes', 'ملاحظات البند'],
+      ['Supplier code', 'كود المورد'],
+      ['Supplier', 'المورد'],
+      ['Requested quantity', 'الكمية المطلوبة'],
+      ['Offered quantity', 'الكمية المعروضة'],
+      ['Unit price before tax (EGP)', 'سعر الوحدة قبل الضريبة (بالجنيه)'],
+      ['Line total before tax (EGP)', 'إجمالي البند قبل الضريبة (بالجنيه)'],
+      [
+        'Adjustment to the whole quotation before tax (EGP)',
+        'خصم أو إضافة على العرض كله قبل الضريبة (بالجنيه)',
+      ],
+      ['Quotation notes', 'ملاحظات العرض'],
+      ['Lead time (days)', 'مدة التوريد (بالأيام)'],
+      ['Valid until', 'صالح حتى'],
+      ['Valid', 'عرض صالح'],
+      ['Expired', 'منتهي الصلاحية'],
+      ['File unavailable', 'ملف العرض غير متاح'],
+      ['File blocked', 'ملف العرض محظور'],
+      ['Supplier retired', 'المورد موقوف'],
+      ['Partial quantity', 'كمية جزئية'],
+      ['Lowest price', 'أقل سعر'],
+      ['Awarded', 'تمت الترسية'],
+    ];
+    expect(RFQ_EXPORT_COLUMNS.map(({ en, ar }) => [en, ar])).toEqual(columns);
+    const headers = (locale: Locale) =>
+      cellsOf(rfqExportLines(compared(), locale).header.slice(1))[0];
+    expect(headers('en')).toEqual(columns.map(([en]) => en));
+    expect(headers('ar')).toEqual(columns.map(([, ar]) => ar));
   });
 
   it('say one offer whole, in Arabic and in English, the same figures and dates in both', () => {
@@ -257,15 +261,16 @@ describe('what a spreadsheet makes of the cells', () => {
   });
 
   it.each([
-    ['=', '=HYPERLINK("https://example.com","عرض")'],
-    ['+', '+1+1'],
-    ['-', '-1+1'],
-    ['@', '@SUM(A1:A9)'],
-    ['a tab', '\t=1+1'],
-    ['a carriage return', '\r=1+1'],
-    ['a line break', '\n=1+1'],
-    ['a line break of two characters', '\r\n=1+1'],
-  ])('shows a supplier’s name and a note that begin with %s as text, whole', (_, typed) => {
+    ['=', '=HYPERLINK("https://example.com","عرض")', `'=HYPERLINK("https://example.com","عرض")`],
+    ['+', '+1+1', "'+1+1"],
+    ['-', '-1+1', "'-1+1"],
+    ['@', '@SUM(A1:A9)', "'@SUM(A1:A9)"],
+    // The formula after it is guarded as well, for it may begin a cell of its own (below).
+    ['a tab', '\t=1+1', "'\t'=1+1"],
+    ['a carriage return', '\r=1+1', "'\r'=1+1"],
+    ['a line break', '\n=1+1', "'\n'=1+1"],
+    ['a line break of two characters', '\r\n=1+1', "'\r\n'=1+1"],
+  ])('shows a supplier’s name and a note that begin with %s as text, whole', (_, typed, shown) => {
     const [row] = rowsOf(
       compared({
         line: { notes: typed },
@@ -274,7 +279,7 @@ describe('what a spreadsheet makes of the cells', () => {
     );
     for (const column of ['Supplier', 'Line notes', 'Quotation notes'] as const) {
       expect(readAs(typed), 'the guard has something to stop').toBe('formula');
-      expect(row?.[column], column).toBe(`'${typed}`);
+      expect(row?.[column], column).toBe(shown);
       expect(readAs(row?.[column] ?? ''), column).toBe('text');
     }
   });
@@ -294,10 +299,70 @@ describe('what a spreadsheet makes of the cells', () => {
     });
   });
 
+  describe('that does not split on the comma alone', () => {
+    const TYPED = [
+      'شامل النقل; الضمان سنة',
+      'أبيض\tمقاس A4',
+      'x;=1+1;y',
+      'x\t=1+1\ty',
+      'x\n=1+1\ny',
+    ];
+    const typed = (text: string) =>
+      compared({
+        line: { notes: text },
+        offers: [offer({ supplier: text, quotationNotes: `${text};"=1+1` })],
+      });
+
+    it.each(TYPED)('keeps %j in its cell where the semicolon and the tab split too', (text) => {
+      const csv = file(typed(text)).slice(1);
+      const [, row, ...more] = cellsOf(csv, ',;\t');
+      expect(row).toHaveLength(RFQ_EXPORT_COLUMNS.length);
+      expect(more).toEqual([]);
+      // The same row as the comma alone gives.
+      expect([row]).toEqual(cellsOf(csv).slice(1));
+    });
+
+    it.each(TYPED)('begins no cell with a formula where it cuts %j apart', (text) => {
+      const csv = file(typed(text));
+      // The quotes stand inside what such a reader takes for one cell, so they hold nothing together:
+      // the text is cut at each separator and line break, and a pair of quotes it opens with is empty.
+      for (const cut of [/[;\r\n]/, /[\t\r\n]/]) {
+        const cells = csv.split(cut).map((cell) => cell.replace(/^(?:"")+/, ''));
+        expect(cells.filter((cell) => readAs(cell) === 'formula')).toEqual([]);
+      }
+    });
+  });
+
+  it('leaves a typed size as text, which a spreadsheet would open as a date', () => {
+    const noted = (text: string) => {
+      const [row] = rowsOf(
+        compared({
+          line: {
+            itemName: { ar: text, en: text },
+            notes: text,
+            unitName: { ar: text, en: text },
+          },
+          offers: [offer({ supplier: text, quotationNotes: text })],
+        }),
+      );
+      const { Item, Unit, Supplier, 'Line notes': line, 'Quotation notes': whole } = row ?? {};
+      expect([Item, Unit, Supplier, whole]).toEqual([line, line, line, line]);
+      return line;
+    };
+    const sizes = ['1/2', '3/4', '1 1/2', '1-2', '1.5.2026', '10:30', '50%', '0105'];
+    expect(sizes.map(noted)).toEqual(sizes.map((size) => `'${size}`));
+    // A plain number is read as what it is, and words are never taken for one.
+    const kept = ['80', '0.5', '0', 'مقاس 1/2', '1/2 بوصة', 'A4'];
+    expect(kept.map(noted)).toEqual(kept);
+    // The file's own dates and figures are not typed text: a date stays one.
+    const [row] = rowsOf(compared({ offers: [offer()] }));
+    expect(row?.['Valid until']).toBe('2026-12-31');
+  });
+
   it('adds up a negative adjustment: the guard sees its minus and lets the number through', () => {
     const adjusted = (adjustmentMinor: number) => {
       const [row] = rowsOf(compared({ offers: [offer({ adjustmentMinor })] }));
-      return row?.['Adjustment to the whole quotation (EGP)'] ?? '';
+      return row?.['Adjustment to the whole quotation before tax (EGP)'] ?? '';
     };
     expect([-50_00, -5, 0, 1, 50_00].map(adjusted)).toEqual([
       '-50.00',
@@ -327,9 +392,9 @@ describe('what a spreadsheet makes of the cells', () => {
       }),
     );
     expect(row).toMatchObject({
-      'Unit price (EGP)': '1000000000000.00',
-      'Line total (EGP)': '999999999999.99',
-      'Adjustment to the whole quotation (EGP)': '-1000000000000.00',
+      'Unit price before tax (EGP)': '1000000000000.00',
+      'Line total before tax (EGP)': '999999999999.99',
+      'Adjustment to the whole quotation before tax (EGP)': '-1000000000000.00',
     });
   });
 });

@@ -1839,8 +1839,9 @@ export interface AdministrationRfqOfferDto {
   leadTimeDays: number | null;
   /**
    * This and the three below say why its quotation is not `valid`. Once awarded, they are what the
-   * award judged and stored; once cancelled, expiry is judged on the date of the cancel, and the file
-   * and the supplier are as they are today.
+   * award judged and stored; an award made before P3.7 stored no reason, so a quotation it did not
+   * count is `expired` or bears none. Once cancelled, expiry is judged on the date of the cancel, and
+   * the file and the supplier are as they are today.
    */
   expired: boolean;
   fileBlocked: boolean;

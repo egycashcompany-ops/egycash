@@ -678,15 +678,15 @@ class AdministrationRfqService {
   /** Its offers as they compare at `now`, or as they did when it ended. */
   private async compare(rfq: AdministrationRfqDoc, now: Date): Promise<RfqComparison> {
     const listed = await quotations.ofRfq(String(rfq._id));
-    const [scans, suppliers] = await Promise.all([
-      files.scanStates(listed),
+    const [states, suppliers] = await Promise.all([
+      files.states(listed),
       supplierSnapsOf(listed.map(({ supplierId }) => String(supplierId))),
     ]);
     const active = [...suppliers].filter(([, one]) =>
       supplierActiveFor(one.supplier, 'newReference'),
     );
     const activeSuppliers = new Set(active.map(([supplierId]) => supplierId));
-    return compareOffers(rfq, { quotations: listed, scans, activeSuppliers, now });
+    return compareOffers(rfq, { quotations: listed, files: states, activeSuppliers, now });
   }
 
   /** The comparison as it is answered: with the policy's bands while the RFQ has not ended. */

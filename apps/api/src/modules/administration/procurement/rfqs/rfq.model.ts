@@ -125,7 +125,7 @@ export interface AdministrationRfqDoc extends BaseDocFields {
   validQuotationIds: Types.ObjectId[];
   /**
    * The live quotations that did not count. Absent on an RFQ stored before P3.7, whose comparison
-   * then reads them as they are today (P3 plan §7.6).
+   * then names no file or supplier as the reason (P3 plan §7.6).
    */
   invalidQuotations?: AdministrationRfqInvalidQuotationSub[];
   shortfallReason: string | null;

@@ -5801,9 +5801,14 @@ Repository-wide findings outside this module are listed for the owner in
     in.
   - *A band put in the middle.* The page adds a row before the open one alone, and a limit must rise, so a band goes in
     the middle by typing its limit over the next one's and that one's in the new row. The new row then takes the number
-    of the stored band it now is, and the row typed over is looked at the same way. A row whose limit only moved keeps
-    its number. The review found that, before this, each later band's chain went to the band below it, which is what
-    §1.4 item 3 has the numbers for.
+    of the stored band it now is, and the row typed over is looked at the same way. The review found that, before this,
+    each later band's chain went to the band below it, which is what §1.4 item 3 has the numbers for.
+  - *A band whose row was taken out* is the row typed over with its limit: whoever takes out the wrong row and types
+    its limit over the one left has mended the slip, and each order goes to the desk it went to. So the first band
+    raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
+    keeps its own.
+  - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own.
   - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
     left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
     as.

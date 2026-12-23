@@ -324,6 +324,9 @@ describe('a band’s approval number', () => {
     // Found by a read that an earlier press sent it in, though a later one sent something else.
     const again = failedBands(pressedBands(typing(lost, 0, { minimum: '4' })));
     expect(numbers(readBands(typing(again, 2, { upTo: '95000' }), four))).toEqual([2, 3, 4, 1]);
+    // Also where the later press sent that band with another limit.
+    const other = failedBands(pressedBands(typing(lost, 2, { upTo: '95000' })));
+    expect(numbers(readBands(other, four))).toEqual([2, 3, 4, 1]);
   });
 
   it('goes back to each stored band once the bands are typed back by other rows', () => {
@@ -336,6 +339,31 @@ describe('a band’s approval number', () => {
     expect(bandsChanged(back)).toBe(false);
     expect(numbers(back)).toEqual([2, 3, 1]);
     expect(numbers(typing(back, 2, { minimum: '9' }))).toEqual([2, 3, 1]);
+  });
+
+  it('is the stored band’s of its limit where that one’s row was taken out, whichever row it is typed over', () => {
+    const held = opened();
+    // Meant to take out the second band, took out the first, and typed the first over what was left.
+    const slip = [{ upTo: '5000' }, { minimum: '1' }].reduce<HeldBands>(
+      (current, text) => typing(current, 0, text),
+      withoutBand(held, keys(held)[0] ?? ''),
+    );
+    expect(numbers(slip)).toEqual([2, 1]);
+    expect(numbers(typing(withBand(slip), 1, { upTo: '60000' }))).toEqual([2, null, 1]);
+    // The first typed up to the second's limit, and the second taken out: the second is what is left.
+    const up = typing(withoutBand(held, keys(held)[1] ?? ''), 0, { upTo: '50000' });
+    expect(numbers(up)).toEqual([3, 1]);
+    // A band taken off by typing the ones after it over: each keeps its chain, down to the last.
+    const four = opened(
+      stored(1, [...THREE.slice(0, 2), { ...band(100_000, 2), approvalBand: 4 }, band(null, 3)]),
+    );
+    const down = withoutBand(
+      typing(typing(four, 0, { upTo: '50000' }), 1, { upTo: '100000' }),
+      keys(four)[2] ?? '',
+    );
+    expect(numbers(down)).toEqual([3, 4, 1]);
+    // A limit that no band is stored with leaves the row its number.
+    expect(numbers(typing(slip, 0, { upTo: '5500' }))).toEqual([3, 1]);
   });
 
   it('stays with its limit when a band is put in the middle by typing over the limits after it', () => {
@@ -379,6 +407,27 @@ describe('a band’s approval number', () => {
       null,
       1,
     ]);
+  });
+
+  it('stays with the row it was sent with, where the policy a stale save met gives its band another limit', () => {
+    // 20,000 put in the middle, as the case above does, with 2 offers from 50,000 on.
+    const inserted = (held: HeldBands) =>
+      pressedBands(
+        [
+          { index: 1, text: { upTo: '20000' } },
+          { index: 2, text: { upTo: '50000' } },
+          { index: 2, text: { minimum: '2' } },
+        ].reduce((current, { index, text }) => typing(current, index, text), withBand(held)),
+      );
+    const moved = stored(2, [band(5000, 1), band(55_000, 2), band(null, 3)]);
+    const theirs = inserted(opened());
+    expect(numbers(theirs)).toEqual([2, null, 3, 1]);
+    expect(numbers(readBands(theirs, moved, true))).toEqual([2, null, 3, 1]);
+    // The same where it is a save of the reader's own, whose answer was lost: they had raised the
+    // 50,000 to 55,000, and then put 20,000 in its box and 50,000 in the new row.
+    const own = inserted(losing(typing(opened(), 1, { upTo: '55000' })));
+    expect(isOwnSave(own, moved)).toBe(true);
+    expect(numbers(readBands(own, moved, true))).toEqual([2, null, 3, 1]);
   });
 
   it('is not taken by a limit on its way through a stored one', () => {

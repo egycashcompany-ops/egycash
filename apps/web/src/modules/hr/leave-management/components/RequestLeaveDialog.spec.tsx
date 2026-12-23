@@ -38,9 +38,9 @@ vi.mock('react', async (importOriginal) => {
 
 const type = (over: Partial<LeaveTypeDto>): LeaveTypeDto =>
   ({
-    id: 't-annual',
-    code: 'ANNUAL',
-    name: { ar: 'إجازة سنوية', en: 'Annual leave' },
+    id: 't-regular',
+    code: 'REGULAR',
+    name: { ar: 'إجازة اعتيادي', en: 'Regular leave' },
     active: true,
     allowHalfDay: false,
     requiresAttachment: false,
@@ -48,6 +48,7 @@ const type = (over: Partial<LeaveTypeDto>): LeaveTypeDto =>
     ...over,
   }) as LeaveTypeDto;
 const TYPES = [
+  type({ id: 't-annual', code: 'ANNUAL', name: { ar: 'إجازة سنوية', en: 'Annual leave' } }),
   type({}),
   type({
     id: 't-sick',
@@ -83,6 +84,15 @@ beforeEach(() => {
   seed.typeId = null;
 });
 
+describe('RequestLeaveDialog — the types', () => {
+  it('offers the types somebody can ask for, and «سنوية» is not one', () => {
+    const html = render('');
+    expect(html).toContain('إجازة اعتيادي');
+    expect(html).toContain('إجازة مرضية');
+    expect(html).not.toContain('إجازة سنوية');
+  });
+});
+
 describe('RequestLeaveDialog — the supporting document', () => {
   it("offers the medical certificate for a type that needs one, in the leave files' types", () => {
     const html = render('t-sick');
@@ -102,7 +112,7 @@ describe('RequestLeaveDialog — the supporting document', () => {
   });
 
   it('offers no file for a type that needs none', () => {
-    const html = render('t-annual');
+    const html = render('t-regular');
     expect(html).not.toContain(ar('leave.request.attachment'));
     expect(html).not.toContain('type="file"');
   });

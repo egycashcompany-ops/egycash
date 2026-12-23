@@ -29,16 +29,18 @@ const MARK: Record<Standing, ReactNode> = {
 
 export const Road = ({ stops }: { stops: readonly Stop[] }): JSX.Element => {
   const t = useT();
+  /** Only somebody refused has one: without it, its column would be an empty third of the panel. */
+  const why = stops.some((stop) => stop.reason != null);
   const said = (one: (stop: Stop) => unknown, key: string): string =>
     stops.some((stop) => one(stop) != null) ? t(`inquiry.col.${key}`) : '';
   return (
-    <>
+    <div className="iq-way" data-why={why}>
       <div className="iq-cols iq-stops" aria-hidden>
         <span className="iq-first">{t('inquiry.col.phase')}</span>
         <span>{said((s) => s.result, 'result')}</span>
         <span>{said((s) => s.by, 'by')}</span>
         <span>{said((s) => s.at, 'at')}</span>
-        <span>{said((s) => s.reason, 'reason')}</span>
+        {why && <span className="iq-why-col">{t('inquiry.col.reason')}</span>}
       </div>
       <ol className="iq-road">
         {stops.map(({ id, title, tone, result, by, at, reason }) => (
@@ -58,7 +60,7 @@ export const Road = ({ stops }: { stops: readonly Stop[] }): JSX.Element => {
           </li>
         ))}
       </ol>
-    </>
+    </div>
   );
 };
 

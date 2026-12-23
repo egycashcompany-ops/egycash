@@ -21,8 +21,9 @@
 //     box being typed in is never rebuilt and what is half typed never tidied.
 //   • A ROW GOES BACK WITH ITS APPROVAL NUMBER (P4 plan §6.4), which is the band's and no change of its
 //     own: a band sent without one is new to the server, and its orders wait for a chain of their own.
-//     A limit typed in a new row that is stored already is that stored band: a save's, one taken out
-//     by mistake, or one typed over to put a new band below it.
+//     A row at the limit of a stored band is that band, a new row or one typed over: a save's, one
+//     taken out by mistake, or one typed over to put a new band below it. The one exception is a band
+//     that another row still holds by its number.
 //
 // THE SIGNATURES are six values with no version, saved one by one:
 //   • THE FORM IS FLAT, a title and a name per role: with one entry per role, a name nobody touched
@@ -168,11 +169,13 @@ export const bandsChanged = (held: Pick<HeldBands, 'base' | 'rows' | 'unsure'>):
   bandsTyped(held) || held.unsure.some((sent) => !sameBands(bandsOf(held.rows), sent));
 
 /**
- * The rows, each with its approval number: the one it holds, while the policy has it. One without —
- * added here, or its band removed by someone else meanwhile — is the stored band of just its limit,
- * if there is one, and takes its number even from a row typed over since: a band is put in the middle
- * by typing its limit over the next one's and that one's in a new row. The row it was taken from is
- * then looked at the same way. One whose limit moved keeps its number while no other row claims it.
+ * The rows, each with its approval number: the one it holds, while the policy has it. One typed over
+ * with the limit of another stored band, which no row holds, is that band: its own row was taken out,
+ * and the wrong one typed over. One without a number — added here, or its band removed by someone else
+ * meanwhile — is the stored band of just its limit, if there is one, and takes its number even from a
+ * row typed over since: a band is put in the middle by typing its limit over the next one's and that
+ * one's in a new row. The row it was taken from is then looked at the same way. Any other whose limit
+ * moved keeps its number.
  */
 export const numberedRows = ({
   base: { quotationBands },
@@ -186,9 +189,20 @@ export const numberedRows = ({
     if (approvalBand === null || !stored || holders.has(approvalBand)) without.push(row);
     else holders.set(approvalBand, row);
   }
-  // A row put on the band of its own limit is never moved again, so the list comes to an end.
+  const bandAt = (row: BandRow) => quotationBands.find(({ upTo }) => upTo === limitOf(row));
+  // A row put on the band of its own limit is never moved again, so both lists come to an end. A
+  // number that one gives up here may be the next one's, so the list starts again.
+  const unheld = ([number, row]: [number, BandRow]): boolean => {
+    const band = bandAt(row);
+    return band !== undefined && band.approvalBand !== number && !holders.has(band.approvalBand);
+  };
+  for (let next = [...holders].find(unheld); next; next = [...holders].find(unheld)) {
+    const [number, row] = next;
+    holders.delete(number);
+    holders.set(bandAt(row)?.approvalBand ?? number, row);
+  }
   for (const row of without) {
-    const band = quotationBands.find(({ upTo }) => upTo === limitOf(row));
+    const band = bandAt(row);
     const holder = band && holders.get(band.approvalBand);
     if (band === undefined || (holder !== undefined && limitOf(holder) === band.upTo)) continue;
     holders.set(band.approvalBand, row);
@@ -200,14 +214,18 @@ export const numberedRows = ({
 
 /**
  * The rows with the numbers a policy gives what the last press sent, each by the limit it was sent
- * with and not by what its box holds by now. A row added since has none yet.
+ * with and not by what its box holds by now. A number it was sent with is its own while the policy has
+ * it, though the stored limit moved meanwhile. A row added since has none yet.
  */
-const numberedAsPressed = ({ rows, pressed }: HeldBands, base: StoredBands): BandRow[] => {
+const numberedAsPressed = (
+  { rows, pressed, base: pressedOver }: HeldBands,
+  base: StoredBands,
+): BandRow[] => {
   const sent = rows.map((row) => ({
     ...row,
     upTo: String(pressed.find(({ key }) => key === row.key)?.upTo ?? ''),
   }));
-  const numbered = numberedRows({ base, rows: sent });
+  const numbered = numberedRows({ base, rows: numberedRows({ base: pressedOver, rows: sent }) });
   return rows.map((row, index) => ({
     ...row,
     approvalBand: numbered[index]?.approvalBand ?? null,
@@ -243,19 +261,26 @@ export const isOwnSave = ({ base, unsure }: HeldBands, read: StoredBands): boole
  * since, which is then still to save. Each takes the approval number its band is stored with, by the
  * press that sent it and not by its limit, which may have been typed over since: a band that was new
  * and stayed without its number would be sent as another new one, off the chain set for it meanwhile.
+ * Where that was an earlier press than the last, a number the last one sent stays with the row it was
+ * sent with, and the earlier one gives only what no row holds.
  */
 export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => {
   const sent = [held.pressed, ...held.unsure].find((one) => sameBands(one, stored.quotationBands));
   const given = new Map(
     sent?.map(({ key }, index) => [key, stored.quotationBands[index]?.approvalBand]),
   );
+  const byLast = sent === held.pressed;
+  const rows = byLast ? held.rows : numberedAsPressed(held, stored);
+  const kept = new Set(rows.map(({ approvalBand }) => approvalBand));
+  const numberOf = ({ key, approvalBand }: BandRow): number | null => {
+    const number = given.get(key) ?? null;
+    if (byLast) return number ?? approvalBand;
+    return approvalBand ?? (kept.has(number) ? null : number);
+  };
   return {
     ...held,
     base: stored,
-    rows: held.rows.map((row) => ({
-      ...row,
-      approvalBand: given.get(row.key) ?? row.approvalBand,
-    })),
+    rows: rows.map((row) => ({ ...row, approvalBand: numberOf(row) })),
     own: true,
     unsure: [],
     round: held.round + 1,

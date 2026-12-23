@@ -50,6 +50,8 @@ of the phase's code pull requests; a **pair** two acts design §6.6 gives to dif
   (`procurement/purchase-requests/purchase-request-lifecycle.ts:235-242`); no rule here uses it.
 - A **band** is one row of the procurement policy: amounts up to a limit, with their minimum of quotations and, from P4,
   their **approval number**, which names the approval type of that band's orders (§6.4).
+- A line's **store** is the warehouse it is delivered to (`deliveryWarehouseId`). The screens, the paper and the export
+  call it what the module's screens already do, «المخزن» / "Warehouse".
 - The **net total** is the sum of an order's line totals, before tax and before any amount for the whole paper. It is
   `totalMinor`, and it picks the band. The **final total** adds the order's adjustment and tax, and is what the supplier
   will ask for.
@@ -158,11 +160,11 @@ On 2026-11-24 the owner adopted every recommended default as the working answer 
 - **P5:** goods receipts, and with them everything only a receipt makes possible: an order's close and its short-close
   (`/:id/close`), a PR's close, the events `administration.purchaseOrder.closed` and
   `administration.purchaseRequest.closed`, the registry of receipts against an order, every value of `receiptStatus` but
-  `notReceived`, the keeper's list of what is due at a store, a reminder of a late delivery, and pair A2. Until then an
-  issued order stays `issued`, and a PR ordered whole stays `approved` (§1.4 item 1). **P5 also owes a way to settle an
-  order whose goods came before the opening count,** without adding the stock twice and without giving its claim back: a
-  receipt that moves no stock, or a receipt followed by an approved adjustment out (design §18.1, A11). P5's re-detail
-  chooses (P4Q-1).
+  `notReceived`, the refusal that takes the place of the boxes to tick of §9.4, the keeper's list of what is due at a
+  store, a reminder of a late delivery, and pair A2. Until then an issued order stays `issued`, and a PR ordered whole
+  stays `approved` (§1.4 item 1). **P5 also owes a way to settle an order whose goods came before the opening count,**
+  without adding the stock twice and without giving its claim back: a receipt that moves no stock, or a receipt followed
+  by an approved adjustment out (design §18.1, A11). P5's re-detail chooses (P4Q-1).
 - **P8 and P9:** invoices against orders, the split-purchase report, supplier purchases and the module's dashboard.
 - **When the owner asks:** an order with no RFQ behind it (P4Q-2), a second approval key for a higher desk (P4Q-3).
 
@@ -214,10 +216,10 @@ of `27e2cc50`; a citation of a design file that this change also edits names the
 7. **What the PR's chain does moves to shared code first.** The pairs (`purchase-request-rules.ts:127-184`), the
    rejection's reason (`:193-202`), the stuck audience (`:288-312`), the append to the trail and the round's archive
    (`purchase-request.repository.ts:43-72`, `:246-327`), the day a wait is reminded on
-   (`purchase-request-sweeps.ts:50-64`) and the trail's DTO (`administration.mappers.ts:376-403`) are written in the PR
-   feature or for it alone, and so is the signed copy in the RFQ's (`rfq-files.ts:418-560`). The order needs each. P4.1
-   lifts them to the module's `shared/`, with no change of behavior and before any order exists. *Rejected:* a second
-   copy; a move inside the slice that also uses it, whose review could not tell the two apart.
+   (`purchase-request-sweeps.ts:50-64`) and the trail's DTO (`administration.mappers.ts:332-343, :402-408`) are written
+   in the PR feature or for it alone, and so is the signed copy in the RFQ's (`rfq-files.ts:418-560`). The order needs
+   each. P4.1 lifts them to the module's `shared/`, with no change of behavior and before any order exists. *Rejected:*
+   a second copy; a move inside the slice that also uses it, whose review could not tell the two apart.
 8. **Senior management has a page of its own for waiting decisions,** built after the design (`27e2cc50`). A type
    registers a desk (`apps/api/src/platform/approvals/decision-desk.ts:14-43`), the page lists what waits on the
    company's own rung or on the reader, and a decision taken there is the document's own act. Orders join it (§11.4):
@@ -227,9 +229,9 @@ of `27e2cc50`; a citation of a design file that this change also edits names the
    orders off the one page the general manager reads.
 9. **One award may feed several orders,** so the quantity offered on a quotation's line is a bound over all of them
    (P4Q-8). Two submissions that each read the other as a draft would both pass. Each submission therefore touches its
-   RFQ's version (`rfq.repository.ts:121-135` is the precedent) before it sums the live orders' quantities, in the same
-   transaction: the second to commit conflicts, is retried and sees the first. *Rejected:* a counter on the quotation,
-   which is frozen at the award; a check outside the transaction.
+   RFQ's version (`rfq.repository.ts:121-135` is the precedent) before it sums what the live orders hold of each
+   quotation line (§7.5), in the same transaction: the second to commit conflicts, is retried and sees the first.
+   *Rejected:* a counter on the quotation, which is frozen at the award; a check outside the transaction.
 10. **One write per PR, not per source.** Design §5.1.3 claims a source at a time. Two lines of one order may cite the
     same PR line, for two stores (item 12's split), and MongoDB refuses two array filters that meet on one element,
     while each part tested alone would pass a sum that is over. Quantities are summed per PR line, and each PR is
@@ -282,15 +284,15 @@ are given in production.
 
 | # | Question, and why it arises | P4 builds: the recommendation | Rejected |
 |---|---|---|---|
-| P4Q-1 | Do real orders start when P4 ships? PRQ-3 and P3Q-5 say that the roles go to production with P4. No question told the owner that an order cannot be **received** in ECMS before P5: it stays `issued`, and its request `approved` | (a) Yes. The orders stay open, and P5 receives them. Goods that arrive before P5 are recorded as receipts there, and are left out of the opening count. **The limit:** they can be left out only while they are kept apart and unused. For goods already mixed with older stock, or used, P5 brings a way to settle the order without adding them twice (§1.3). Until then, an order whose goods have arrived is not cancelled (§15 step 9) | (b) Wait for P5: the chain asked for stays on paper another phase. (c) Close by hand as "received outside the system": a second way to receive, with no stock behind it |
+| P4Q-1 | Do real orders start when P4 ships? PRQ-3 and P3Q-5 say that the roles go to production with P4. No question told the owner that an order cannot be **received** in ECMS before P5: it stays `issued`, and its request `approved` | (a) Yes. The orders stay open, and P5 receives them. Goods that arrive before P5 are recorded as receipts there, and are left out of the opening count. **The limit:** they can be left out only while they are kept apart and unused. For goods already mixed with older stock, or used, P5 brings a way to settle the order without adding them twice (§1.3). Until then, what has arrived is not cancelled (§15 step 9) | (b) Wait for P5: the chain asked for stays on paper another phase. (c) Close by hand as "received outside the system": a second way to receive, with no stock behind it |
 | P4Q-2 | May an order be written straight from an approved request, without an RFQ? OD-27 speaks of the PR, not of the RFQ | (a) No. A single supplier means an RFQ with one invitation, and the award's written reason for fewer quotations than the policy asks (P3Q-1) | (b) Yes, with typed prices and a reason: it goes round the three quotations, and leaves pair B3 nobody to check. (c) Yes, under an amount: a limit nobody has named. `rfqId` may be null in the model, so either can come later |
-| P4Q-3 | How many value bands at the start, and who approves each? OD-18 A was adopted without amounts | (a) One band for any amount, as the policy has today, with one approval at the company's level. Bands are added on the policy page, with no code | (b) Two or three now: nobody has named the amounts. **The limit of (a) and (b) alike:** every band uses one key, and the ready-made role at "Whole company" may approve every band. To keep a band for the general manager, either a second key is added (OD-71 B), or the affairs manager is given roles made by hand in place of the ready-made one: its other keys over the whole company, and the order's `.approve` alone at the department's level |
-| P4Q-4 | An award may take part of a quotation. What does the order say of that paper's tax and of its discount or delivery charge? | (a) The buyer types them for this order. They come filled in when the order takes the whole quotation. A charge or a discount needs a note. The paper prints the net total, the charge, the tax and the final total; the band is judged on the net total. The approver sees the quotation's own figures, what the other orders of the same quotation already carry, and a mark when the sum passes the quotation's | (b) Shared out by value: figures the supplier never offered. (c) The net alone: the paper would not say what will be billed. (d) Refuse a sum above the quotation's: a delivery charge truly billed twice could not be written |
+| P4Q-3 | How many value bands at the start, and who approves each? OD-18 A was adopted without amounts | (a) One band for any amount, as the policy has today, with one approval at the company's level. Bands are added on the policy page, with no code; the orders of a new band are refused until its chain is set on `/system/approvals` (§6.4) | (b) Two or three now: nobody has named the amounts. **The limit of (a) and (b) alike:** every band uses one key, and the ready-made role at "Whole company" may approve every band. To keep a band for the general manager, either a second key is added (OD-71 B), or the affairs manager is given roles made by hand in place of the ready-made one: its other keys over the whole company, and the order's `.approve` alone at the department's level |
+| P4Q-4 | An award may take part of a quotation. What does the order say of that paper's tax and of its discount or delivery charge? | (a) The buyer types them for this order. They come filled in when the order takes the whole quotation. A charge or a discount needs a note. The paper prints the net total, the charge, the tax and the final total; the band is judged on the net total. The approver sees the quotation's own figures, what the other orders of the same quotation already carry, and a mark when together they carry more than it said (§6.2) | (b) Shared out by value: figures the supplier never offered. (c) The net alone: the paper would not say what will be billed. (d) Refuse a sum above the quotation's: a delivery charge truly billed twice could not be written |
 | P4Q-5 | A supplier's offer may expire between the award and the order (P3-R8) | (a) Allowed with a written note that the supplier still holds the price. The approvers see the note and the last valid day. It is judged at the submission alone | (b) Refused, and a new RFQ: weeks lost for a price that a phone call confirms. (c) Allowed in silence: nobody would know |
 | P4Q-6 | Whose signatures does the printed order carry? OD-59 (i) keeps wet signatures to receipt, issue, dispatch and the count result, so by the adopted words an order prints its approvals alone | (a) «مسؤول المشتريات» and «مدير المشتريات», as on the request for quotation; a block for the supplier's name, signature, stamp and date; and each approval as a printed line with its name and date | (b) The affairs manager's too, as on the award sheet: their approval is already printed. (c) The printed lines alone, as adopted: the supplier is asked to sign a paper the company did not |
 | P4Q-7 | Who is told, beside the approvers and the buyer? | (a) Whoever may write orders, when an RFQ is awarded; whoever may issue them, when one is approved; and the request's owner, when what they asked for is in an issued order, when that order is cancelled, or when the rest of their request is | (b) The approvers and the buyer alone: each of those would have to look for it |
-| P4Q-8 | May one award be ordered in more than one order, and again after an order is cancelled, or after one is rejected? Design §5.5 sends a cancelled or rejected order to a new RFQ or a direct order; P4 changes that (C11) | (a) Yes to each, up to the quantity offered on each line, whatever the number of orders. The approver of the next order sees the earlier ones of that quotation, and the reason one was rejected | (b) One order per award: a cancelled order would cost a new round of quotations for a price already chosen. (c) Again after a cancel, and not after a rejection: an order rejected for its delivery date would cost the same round |
-| P4Q-9 | OD-18 asks for a check of split purchases, and no phase has it. An award ordered in two is one way to split: P3 counts its quotations on the whole award, and P4 picks a band for each order | (a) A report with the reports phase. Until then the approver sees the other orders of the same award with their totals, and saving a second band on the policy page says that split purchases are not looked for: that is the moment to bring the check forward | (b) A check across awards on the approver's screen now: with one band, nothing can be split under a limit |
+| P4Q-8 | May one award be ordered in more than one order, and again after an order is cancelled, or after one is rejected? Design §5.5 sends a cancelled or rejected order to a new RFQ or a direct order; P4 changes that (C11) | (a) Yes to each, up to the quantity offered on each line, whatever the number of orders. The approver of the next order sees the earlier ones of that award, and the reason one was rejected | (b) One order per award: a cancelled order would cost a new round of quotations for a price already chosen. (c) Again after a cancel, and not after a rejection: an order rejected for its delivery date would cost the same round |
+| P4Q-9 | OD-18 asks for a check of split purchases, and no phase has it. An award ordered in two is one way to split: P3 counts its quotations on the whole award, and P4 picks a band for each order | (a) A report with the reports phase. Until then the approver sees the other orders of the same award with their totals, and from the second band on the policy page says that split purchases are not looked for: that is the moment to bring the check forward | (b) A check across awards on the approver's screen now: with one band, nothing can be split under a limit |
 
 ## 3. Delivery plan: pull requests
 
@@ -302,7 +304,7 @@ contracts and tests.
 |---|---|---|---|
 | **P4.0** the audit verb | `administrationPrint` and its two labels. Nothing writes it. Merged and deployed before its first writer (RK-29) | — | ~60 |
 | **P4.1** shared code | The lifts of §1.4 item 7 and §13: approval rules, trail writes and DTO; the signed copy; the series counter; the CSV cells. No change of behavior | — | ~1,300, mostly moved |
-| **P4.2** the bands | The approval number on a policy row, the ten types, `bandFor`; the policy page shows each band's chains. API and web together, since the body is strict | — | ~350 |
+| **P4.2** the bands | The approval number on a policy row, the ten types, `bandFor`; the key `administrationPurchaseOrder.approve` and its page, without which no chain of these types can be saved; the policy page shows each band's chains. API and web together, since each refuses the other's old form | — | ~350 |
 | **P4.3** a request's progress | In the PR feature: the claim, the give-back and `orderStatus`; the PR's remainder cancel with its route; the words of `ordered` and of a cancelled quantity | — | ~600 |
 | **P4.4** order drafts | Contracts, model, indexes, the whole transition table; the award's reader; create, edit, cancel a draft, list, detail; keys, page, bundles, topic; the item lock, the warehouse hold; the orders on an RFQ's and a PR's record | P4.1, P4.2 | ~1,400 |
 | **P4.5a** decisions and ways out | Decide, return, the cancel after submission, each with its give-back; the trail; the awaiting list; pair B3; the events `.approved`, `.rejected`, `.cancelled`. No order can reach them yet: the tests write theirs | P4.3, P4.4 | ~850 |
@@ -319,7 +321,9 @@ contracts and tests.
   gives them back. Merged first, it would leave an order that could never end, and requests that could be neither
   ordered nor cancelled. P4.5a therefore merges before P4.5b: until the submission is there no order leaves its draft,
   so what P4.5a adds is reached by its tests alone, on orders their fixture writes; P4.5b then runs the same cases
-  through the route.
+  through the route. The screens need no such order: no real order is written before all of P4 is deployed (§15), and
+  until a band has a chain its orders are refused, so an order submitted on staging between P4.W2 and P4.W3 is ended
+  through the API.
 - **The sizes are the code's alone.** P3's slices came to three to five times their planned lines once tests and
   documents were counted (design §22's P3 closing entry). Every slice but P4.0 and P4.2 will pass CONTRIBUTING's 500
   changed lines (`CONTRIBUTING.md:62`); each pull request states its size and names the files that hold it together
@@ -342,7 +346,7 @@ All paths are under `/api/v1/administration`. Literal segments are declared befo
 
 | Method and path | Gate | Body or query | Slice |
 |---|---|---|---|
-| `GET /purchase-orders` | `administrationPurchaseOrder.view` | `status` (comma list), `supplierId`, `rfqId`, `purchaseRequestId`, `from`, `to`, `search` (the start of the number, or any part of the supplier's name), `page`, `pageSize` (default 25); newest first | P4.4 |
+| `GET /purchase-orders` | `administrationPurchaseOrder.view` | `status` (comma list), `supplierId`, `rfqId`, `purchaseRequestId`, `from`, `to` (Cairo days of the order's creation, both included), `search` (the start of the number, or any part of the supplier's name), `page`, `pageSize` (default 25); newest first | P4.4 |
 | `GET /purchase-orders/award` | `.create` or `.edit` | `rfqId`, `purchaseOrderId?` (the draft being edited); what may be ordered of an award now (§7.8) | P4.4 |
 | `GET /purchase-orders/awaiting-decision` | `.approve` | `page`, `pageSize` | P4.5a |
 | `GET /purchase-orders/export` | `.export` | the register's filters; `text/csv` | P4.7 |
@@ -357,6 +361,7 @@ All paths are under `/api/v1/administration`. Literal segments are declared befo
 | `POST /purchase-orders/:id/issue` | `.issue` | `{ version }` | P4.6 |
 | `POST /purchase-orders/:id/print` | `.print` | `{}` | P4.6 |
 | `POST`, `DELETE`, `GET /purchase-orders/:id/signed-copy` | `.issue` to write; `.view` or `.approve` to read | multipart with `version`; `?version=`; the bytes | P4.6 |
+| `GET /purchase-requests`, `GET /purchase-requests/summary` (changed) | as built | gain the filter `orderStatus` (comma list) | P4.3 |
 | `POST /purchase-requests/:id/cancel-remainder` | `administrationPurchaseRequest.cancel` | `{ version, reason, lines?: [{ lineId, qty }] }` | P4.3 |
 | `GET`, `PATCH /procurement-policy` (changed) | as built, `administrationProcurementPolicy.manage` | a band carries `approvalBand`, and is answered with its `chains` (§6.4) | P4.2 |
 
@@ -380,12 +385,17 @@ The order is P3's plan §4.2:
    (`purchase-request.service.ts:964-980`): under `.approve`'s scope, then the override's, and never by
    `keyReachesBranch`. An approver on a `unit` or `department` rung holds the key below the branch, and would otherwise
    be refused on the order they are asked to decide.
-3. The order's status: 422 `ADMINISTRATION_INVALID_TRANSITION`, `status` · the current one.
+3. The order's status: 422 `ADMINISTRATION_INVALID_TRANSITION`, `status` · the current one. A decision and a return
+   answer it as the PR's do, 422 `ADMINISTRATION_APPROVAL_NOT_PENDING` with the same detail; a print is refused as §4.4
+   says.
 4. The version: 409 `STALE_DOCUMENT`.
-5. The reason, where the act needs one: 422 `ADMINISTRATION_REASON_REQUIRED`.
+5. On a decision and a return, the pairs (§7.6): 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`. Then the reason, where the
+   act needs one: 422 `ADMINISTRATION_REASON_REQUIRED`.
 6. The act's rules (§4.4), every failed one of a code reported at once.
-7. `ensureCollection()` of each collection the act writes, then the test hook, then the write. A write that matches
-   nothing reads again what it judged and answers in the order of steps 3, 4 and 6.
+7. `ensureCollection()` of the order's collection, and, before a transaction that also writes an RFQ or a PR, the
+   `ready()` that `rfqs` and `purchase-requests` each export for theirs (as `quotations.ready`,
+   `procurement/quotations/quotation.service.ts:46`); then the test hook, then the write. A write that matches nothing
+   reads again what it judged and answers in the order of steps 3, 4 and 6.
 8. After the commit, in this order: the audit rows, the signals, the notices (best effort), the event.
 9. The answer: the order as `.view` or `.approve` reads it, or 204 when the caller holds neither within reach.
 
@@ -396,7 +406,7 @@ The order is P3's plan §4.2:
 | cancel | `draft`, `pendingApproval`, `approved`, `issued` | the order's | the order |
 | cancel a remainder | `approved`, `issued` | the order's | the order |
 | issue | `approved` | the order's | the order |
-| print | §8.3's table | none | the paper |
+| print | §8.3's table; any other status is refused as §4.4 says, `status` · `notAvailable` | none | the paper |
 | signed copy: file, withdraw | `issued`, `closed`; to withdraw, `issued` alone | the order's | the order |
 | a PR's remainder cancel | the PR is `approved` | the PR's | the PR |
 
@@ -404,7 +414,7 @@ The order is P3's plan §4.2:
 |---|---|---|
 | **Create** (row 1) | — | The buyer's placement first, with the PR create's refusals (P2's plan §4.2, §4.4); the branch is that copy's: 403 unless `.create` reaches it, 400 `OUT_OF_REACH` when the top bar leaves it out (`rfq.service.ts:256-285`). The RFQ must be one the caller reads (`administrationRfq.view`), else 404; that is the only test of the two branches, for one department buys for all (P3Q-2). Then the lines (§4.4). `awardedByUserId`, the supplier's and the items' snapshots, the prices, the terms and the offer's last day come from the award (§7.8). Audit `create`. |
 | **Edit** | V | `writeConditions` is the draft. The lines are judged as sent; snapshots are read again. Audit `update` with the changed fields, none if nothing changed. |
-| **Submit** (row 2) | T | *Outside:* the draft is complete (§4.4); the policy, its band for the net total, that band's type; the buyer's Unit; the chain, whose first rung somebody may decide, leaving out the creator, the submitter and the awarder; the year's counter (`ensureSeriesCounter`). *Inside, in this order:* the number, at the first submission only; the order, filtered on `{ _id, status: 'draft', __v }`; the RFQ's touch, then the sum of the live orders on each quotation line (§7.8); each PR's claim, then its `orderStatus` (§7.5). Audit `statusChange` with the number, the band's type and the sources. Event `.submitted`. |
+| **Submit** (row 2) | T | *Outside:* the draft is complete (§4.4); the policy, its band for the net total, that band's type; the order's Unit (§7.6); the chain, whose first rung somebody may decide, leaving out the creator, the submitter and the awarder; the year's counter (`seriesCounterOf`, §6.6). *Inside, in this order:* the number, at the first submission only; the order, filtered on `{ _id, status: 'draft', __v }`; the RFQ's touch, then the sum of the live orders on each quotation line (§7.8); each PR's claim, then its `orderStatus` (§7.5). Audit `statusChange` with the number, the band's type and the sources. Event `.submitted`. |
 | **Decide** (rows 3, 4) | A; A + T to reject | Pairs A1, B1 and B3. The engine is asked once, before the transaction; `unitOfWork` may run its callback twice, so the entry, the stamps and the names are worked out before it. A settling approval stamps `approved`. A rejection needs its comment, and gives every claim back. Audit `approvalDecision`, with what was given back. Events `.approved`, `.rejected`. |
 | **Return** (row 5) | A + T | Pair A1. The round is archived, the claims are given back, the pin and `approvalRequestType` are cleared; the number is kept. No event. |
 | **Cancel** (rows 9 to 12) | V for a draft; T | A reason, but for a draft that never took a number. From a live status the claims are given back in the same transaction. Audit `cancel`. Event `.cancelled`, but none for a draft. |
@@ -412,7 +422,7 @@ The order is P3's plan §4.2:
 | **Issue** (row 6) | C | Nothing is judged again but the status: a supplier or an item retired since does not stop it (design §5.6), nor does an offer that has expired. Stamps `issued`. Event `.issued`. |
 | **Print** | — | One `$inc` of `printCount` with `lastPrintedAt`, its filter the statuses of §8.3; the version stays. Audit `administrationPrint`, then the signal. A preview writes nothing. |
 | **The signed copy** | C | The RFQ's flow, lifted in P4.1 (`rfq-files.ts:418-560`). Audit `update`, field `signedCopy`. |
-| **A PR's remainder cancel** | C | One document: the lines and `orderStatus` in one write under `__v` (§7.7). Audit `cancel` with `scope: 'remainder'`. |
+| **A PR's remainder cancel** | C | Loaded under `administrationPurchaseRequest.cancel`'s scope (404); then that key must cover the PR's Unit, its branch and its department copy (`keyCoversUnit`, as the PR's cancel asks), else 403. One document: the lines and `orderStatus` in one write under `__v` (§7.7). Audit `cancel` with `scope: 'remainder'`. |
 
 ### 4.3 Files
 
@@ -436,7 +446,7 @@ gains these lists.
 | create, edit, submit | a source the RFQ's line does not have; one named twice on a line | 422 the same | `lines.<i>.sources.<j>` · `notSource`, `duplicateSource` |
 | create, edit, submit | the PR can no longer be ordered from | 422 the same | `lines.<i>.sources.<j>` · `notSourceable` |
 | create, edit, submit | more than the PR line's open quantity, summed over the order | 422 the same | `lines.<i>.sources.<j>.qty` · `qtyTooLarge`, `message` what is left |
-| create, edit, submit | more than was offered, over this order and the live ones | 422 the same | `lines.<i>.qty` · `overOffered`, `message` what is left |
+| create, edit, submit | more than was offered, over this order and the live ones (§7.5) | 422 the same | `lines.<i>.qty` · `overOffered`, `message` what is left |
 | create, edit, submit | an unknown warehouse; a retired warehouse, item or supplier | 404; 422 `ADMINISTRATION_REFERENCE_INACTIVE` | `lines.<i>.deliveryWarehouseId`, `lines.<i>.itemId`, `supplierId` · `inactive` |
 | create, edit, submit | a charge or a discount without its note; a final total below zero, or an amount past `MONEY_MAX_AMOUNT` | 422 `…_TRANSITION_BLOCKED` | `adjustmentNote` · `required`; `finalTotal` · `negative`, `tooLarge` |
 | submit | no line; a line without a warehouse; no delivery date, or one already past | 422 the same | `lines` · `noLines`; `lines.<i>.deliveryWarehouseId` · `missing`; `expectedDeliveryAt` · `missing`, `past` |
@@ -444,7 +454,8 @@ gains these lists.
 | submit | the order's department copy left its branch | 422 the same | `departmentId` · `copyMoved` |
 | submit | no chain for the band; a chain with nobody on it; a first rung only the barred could decide | 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING` | `approval` · `noChain`, `unstaffed`, `noEligibleApprover`, `message` the band's number |
 | decide, return | the engine's refusals | as the PR's | — |
-| decide, return | a pair | 403 `ADMINISTRATION_SEPARATION_OF_DUTIES` | `actor` · `A1`, `B1`, `B3` |
+| decide | a pair | 403 `ADMINISTRATION_SEPARATION_OF_DUTIES` | `actor` · `A1`, `B1`, `B3` |
+| return | the pair A1 | 403 the same | `actor` · `A1` |
 | cancel, return, reject; both remainders | no reason | 422 `ADMINISTRATION_REASON_REQUIRED` | `reason` · `required`; a rejection's is `comment` |
 | cancel a remainder | a line the order does not have, or one sent twice; more than is left | 422 `…_TRANSITION_BLOCKED` | `lines.<i>.lineId` · `unknownLine`, `duplicateLine`; `lines.<i>.qty` · `qtyTooLarge` |
 | cancel a remainder | it would leave the order with nothing | 422 the same | `lines` · `nothingLeft`: the act is the cancel |
@@ -456,6 +467,9 @@ gains these lists.
 | signed copy: read, withdraw | there is none, or it was deleted in Files | 404 `NOT_FOUND` | — |
 | warehouse: retire (changed) | an order that has not ended names it | 422 `ADMINISTRATION_DEACTIVATION_BLOCKED` | the hold `openDocument` |
 | item: change its unit (changed) | an order that is not cancelled has a line that names it | 422 `ADMINISTRATION_ITEM_UNIT_LOCKED` | the lock `purchaseOrderLine` |
+
+**A limit shared by several places** of one order, two lines split by store for instance, names every source or line
+that shares it, and `message` is what is left to this order as a whole.
 
 **Available actions.** Judged on the server, as the PR's and the RFQ's are. A reader who holds none of an act's keys
 does not see it.
@@ -482,11 +496,12 @@ draft or leaves it, and its screen says whom to ask.
 
 | File | Adds | Slice |
 |---|---|---|
-| `modules/administration-procurement.ts` | `ADMINISTRATION_PURCHASE_ORDER_STATUSES`, `…_RECEIPT_STATUSES`, the guard sets of §7.4; the acts and reasons; the problem lists of §4.4; the schemas of §4.1 and the DTOs of §6.7; `approvalBand` on a policy's band, `ADMINISTRATION_PURCHASE_ORDER_BAND_TYPES`, the ten types; `cancelRemainder` in `ADMINISTRATION_PURCHASE_REQUEST_ACTIONS`, its problems and its schema; `orderTotals`, the one sum the server judges by and the form shows, over `quotationTotals` (`:1576`) | P4.2 to P4.7 |
+| `modules/administration-procurement.ts` | `ADMINISTRATION_PURCHASE_ORDER_STATUSES`, `…_RECEIPT_STATUSES`, the guard sets of §7.4; the acts and reasons; the problem lists of §4.4; the schemas of §4.1 and the DTOs of §6.7; `approvalBand` on a policy's band, `ADMINISTRATION_PURCHASE_ORDER_BAND_TYPES`, the ten types; `cancelRemainder` in `ADMINISTRATION_PURCHASE_REQUEST_ACTIONS`, its problems and its schema; `orderStatus` in the query of the purchase requests' register, and so in its summary's; `orderTotals`, the one sum the server judges by and the form shows, over `quotationTotals` (`:1576`) | P4.2 to P4.7 |
 | `modules/administration.ts` | `'purchaseOrder'` in the document kinds and `purchaseOrder: 'PO'` in the prefixes (`:83-90`); `'purchaseOrderLine'` in the item locks (`:250`); `'B3'` in the pairs (`:276`); five events and their payloads; eleven templates (§11) | P4.3 to P4.8 |
 | `events/catalog.ts` | the entity `purchaseOrder` («أمر شراء»); five entries, each `stable` with its emitter; every action word exists | P4.5a to P4.6 |
 | `platform/audit.ts` | `administrationPrint`, last in the list | P4.0 |
-| `modules/executive.ts` | the detail kind `purchaseOrder`, whose `total` may be null; the figure `purchaseOrdersAwaiting` | P4.8 |
+| `modules/executive.ts` | the detail kind `purchaseOrder`, whose `finalTotal` and supplier's name are both null for a reader who may not open the order | P4.8 |
+| `platform/company-figures.ts` | the figure `purchaseOrdersAwaiting`, a count by branch | P4.8 |
 | `platform/notification-target.ts` | `administration/purchaseOrder` → `/administration/purchase-orders/<id>` | P4.8 |
 | `errors/index.ts` | doc comments only | with their acts |
 
@@ -521,7 +536,7 @@ design §2.1's.
 | approval | `approvalRequestType`, `approvalWorkflowId`, `approvalChainShape` (`ApprovalStep[]`), `approvalSteps`, `approvalRounds`, in the PR's shapes, lifted in P4.1 |
 | `signatories` | `{ role, title, name }[]`, taken at each submission (§8.4) |
 | `signedCopy`, `printCount`, `lastPrintedAt` | the filed acknowledgment; the prints of record |
-| stamps | `submitted`, `approved`, `rejected`, `returned`, `issued`, `cancelled`, `remainderCancelled`, each `At` and `ByUserId`; the reasons of the last five but `issued` |
+| stamps | `submittedAt` and `submittedBy`, as on a PR; `approved`, `rejected`, `returned`, `issued`, `cancelled` and `remainderCancelled`, each `At` and `ByUserId`; `returnReason`, `cancelReason`, `remainderCancelReason`. A rejection's reason is its entry's `comment`, as on a PR |
 
 It stores no channel (§1.2), no requester, whose request the source names, and no figure of the band's limit: OD-32 A
 allows no excess, so nothing would read it. The buyer is `createdBy`.
@@ -534,12 +549,15 @@ allows no excess, so nothing would read it. The buyer is `createdBy`.
 - **`totalMinor` is not a quotation's.** On a quotation it includes tax; on an order it does not (design §2.5). The API
   names them `total` on a quotation, and `netTotal` and `finalTotal` on an order, so that no screen shows one as the
   other.
-- **After a remainder cancel** the three stay as approved. The record says beside them what was cancelled, and what is
-  still ordered comes to.
+- **After a remainder cancel** the line totals, the net total and the final total stay as approved. The record says
+  beside them what was cancelled, and what is still ordered comes to.
 - **The charge and the tax stand outside the band,** so an order may carry an amount no limit judged. The approver sees
-  the order's final total, and beside it the quotation's own adjustment and tax. The mark compares the quotation's with
-  the sum over its live orders, this one included, so that two orders which each carry the whole delivery charge are
-  marked (P4-R3).
+  the order's final total, and beside it the quotation's own adjustment and tax. **The mark** is the server's, worked
+  out over every live order of the quotation, this one included, whether the reader may open each or not; it names no
+  order and no figure. It is set on the tax when the sum is above the quotation's. It is set on the adjustment when the
+  sum is above the quotation's and above zero, or when the live orders take the whole of a quotation that gives a
+  discount and carry less of that discount than was offered. So two orders that each carry the whole delivery charge are
+  marked, and a first part of a discount is not (P4-R3).
 
 ### 6.3 A line
 
@@ -561,21 +579,30 @@ A row of the policy becomes `{ upToMinor, minimumQuotations, approvalBand }`.
   nothing of the row's place: the page orders rows by their limit.
 - A row saved before P4 has none and reads as its place, first row 1. The next save of the bands stores it. No
   migration.
-- The `PATCH` carries the number of each row it keeps. A row without one is new, and takes the lowest number that no row
-  holds and that has no chain, active or not, so that a new band refuses its orders until somebody sets who decides them
-  (OD-19 A). When every free number has a chain, it takes the lowest free one, and comes with that chain. Two rows with
-  one number are a plain 400.
+- The `PATCH` carries each row's number, and `null` on a new row. The field is required, so the body of a page loaded
+  before this slice, which has none, is a plain 400 and moves no band off its chain. A new row takes the lowest number
+  that no row holds and that has no chain, active or not, so that a new band refuses its orders until somebody sets who
+  decides them (OD-19 A). When every free number has a chain, it takes the lowest free one, and comes with that chain.
+  Two rows with one number are a plain 400.
+- **So a band is saved first, and its chain is set right after,** on the number the page then shows. A chain set
+  beforehand on a free number is passed over. Between one band and two, the orders refused meanwhile are the small ones,
+  since the open band keeps its number and its chain.
 - `bandFor(bands, totalMinor)`, lifted from `rfq-rules.ts:162`, answers the row for a net total, its limit included; the
   award reads its minimum, the order its type.
 - **The policy's read answers each band's `chains`:** the active chains of its type, each with its department and
   branch, or none, and its rungs by level and label, from the platform's list of workflows. The page shows them beside
-  the band. A submission takes the one that fits the buyer's Unit, as it does for any type, so a band may have a chain
-  and still refuse a buyer of another department; the refusal says which band. No approver is named. *Rejected:* a yes
-  or no, which would hide a chain that is switched off or set for another department, and could not show an
+  the band. A submission takes the one that fits the order's Unit (§7.6), as it does for any type, so a band may have a
+  chain and still refuse an order written in another department; the refusal says which band. A band whose only chain is
+  switched off shows as having none. No approver is named. The platform keeps its own list of chains behind
+  `approval.configure`, since a chain says who may decide what
+  (`apps/api/src/platform/approvals/approval.routes.ts:19-21`); this read departs from that on purpose: its reader sets
+  the amounts that choose the chain, and it answers the order's ten types alone, with no approver and no permission key.
+  *Rejected:* a yes or no, which would hide that a chain is set for another department, and could not show an
   administrator that a band has the wrong one.
 - An order already submitted keeps the type and the chain it was submitted under, whatever becomes of the band.
-- **Saving a second band** says on the page that purchases split to stay under a limit are not looked for yet (P4Q-9).
-- The API and the page ship in one pull request, since the body is strict and an older page would be refused.
+- **From the second band on,** the page says that purchases split to stay under a limit are not looked for yet (P4Q-9).
+- The API and the page ship in one pull request, since each refuses the other's old form. The band the policy answers is
+  a type of its own, with `chains`; the RFQ's comparison goes on answering the limit and the minimum alone.
 
 ### 6.5 Indexes
 
@@ -593,26 +620,30 @@ repository-wide spec asks (`regex-literal-guard.spec.ts`). `ux_number` joins `NU
 
 ### 6.6 Numbering
 
-`PO-{YYYY}-{seq:6}` from the counter row `purchaseOrder:{YYYY}`, through `shared/document-number.ts` as it stands, taken
-as the submission's first write. A submission that fails gives its number back with everything else, so the series has
-no gap; a returned order keeps its number and takes no second one. `ensurePurchaseOrderNumberCounter` joins the seed.
-Twenty submissions at once wait for one another on the counter's row while each writes up to a hundred PRs twice
-(P4-R4).
+`PO-{YYYY}-{seq:6}` from the counter row `purchaseOrder:{YYYY}`, through `shared/document-number.ts` as P4.1 leaves it,
+with the one `seriesCounterOf`, taken as the submission's first write. A submission that fails gives its number back
+with everything else, so the series has no gap; a returned order keeps its number and takes no second one.
+`ensurePurchaseOrderNumberCounter` joins the seed. Twenty submissions at once wait for one another on the counter's row
+while each writes up to a hundred PRs twice (P4-R4).
 
 ### 6.7 DTOs
 
 - **Register row:** number, status, `receiptStatus`, supplier, RFQ number, `finalTotal`, expected delivery, branch,
   buyer, dates of creation and issue.
-- **Record:** the row, the lines with their sources and PR numbers, the three totals, the terms and notes, the award's
-  facts (the quotation's lines total, adjustment, tax and total, its last day, the reasons the award recorded), the
-  other orders of the same quotation, the trail with its rounds, the stamps, the signed copy with its scan state, the
-  print stamp, `availableActions`. One DTO serves `.view` and `.approve`: whoever decides an order sees all of it. **The
-  other orders** come with their number, status, net total, charge, tax and final total, and the reason of one that was
-  rejected; a draft is left out, and so is an order the reader may not open.
+- **Record:** the row, the lines with their sources and PR numbers, the order's money (`netTotal`, `adjustment` with
+  `adjustmentNote`, `tax`, `finalTotal`), the terms and notes, the award's facts (the quotation's lines total,
+  adjustment, tax and total, its last day, the reasons the award recorded), the mark of §6.2 (`aboveQuotation: {
+  adjustment, tax }`), the other orders of the same award, the trail with its rounds, the stamps, the signed copy with
+  its scan state, the print stamp, `availableActions`. One DTO serves `.view` and `.approve`: whoever decides an order
+  sees all of it. **The other orders** are those of the RFQ, whichever supplier each is for. They come with their
+  number, supplier, status, net total, charge, tax and final total, and the reason of one that was rejected; a draft is
+  left out, and so is an order the reader may not open.
 - **Awaiting row:** number, supplier, final total, buyer, lines, how long it has waited.
 - **What may be ordered** (§7.8), the **paper** (§8.3).
 - **On other documents.** An RFQ's record and a PR's list the orders that cite them: number and status alone, never a
-  price (OD-73 A), and only to whoever may open the order.
+  price (OD-73 A), and only to whoever may open the order. An RFQ's comparison gains `sourceableQty` on each line: what
+  is still to buy of its sources together, read without scope through `sourcesNow`, and null once the RFQ has ended. The
+  award dialog reads it (P4.4).
 
 ### 6.8 Censuses
 
@@ -622,6 +653,12 @@ Twenty submissions at once wait for one another on the counter's row while each 
   `department`-scoped `.view` and shows what it reads: every order of the branch, since the order has no department for
   scope. Both procurement bundles are given at the company's level, and an approver on a lower rung opens orders by that
   rule.
+- **The block over each branch document** (`administration-scope-guards.spec.ts:335-387`) holds the RFQ's own lists: its
+  loads, the keys of its acts, three moves, three touches, and the link in its `-files.ts`. P4.4 turns them into a row
+  per document; the order's row grows with each slice's acts, and names its files from P4.6. The order's `departmentId`
+  is declared `{ type: Schema.Types.ObjectId, default: null }`, as that spec asks of a reference-only department
+  (`:478-483`), and its create always sets it. `rfq-award-reader.ts` joins the files that import `quotations`
+  (`:429-448`), and hands them `String(rfq._id)`.
 - **Org-catalog merge:** the merge walks every schema's `departmentId` and moves the order's with the copy's, as it does
   the PR's.
 - **Workforce reset and the name census:** no row. No P4 field stores an employee.
@@ -632,8 +669,11 @@ Twenty submissions at once wait for one another on the counter's row while each 
 
 `purchase-order-lifecycle.ts` holds design §5.6's thirteen rows in the shape of `shared/lifecycle.ts`,
 `purchase-order-rules.ts` the pure rules, `purchase-order-progress.ts` the arithmetic of claims.
-`purchase-request-progress.ts`, new in the PR feature, is the only writer of `orderedQty` and `orderStatus` (§7.5); it
-asks `orderStatusOf`, which is in `purchase-request-lifecycle.ts` since P2.
+`purchase-request-progress.ts`, new in the PR feature, is the only file that moves `orderedQty` once a request is
+approved, and it builds the claim's and the give-back's filters and updates (§7.5); the raw writes stay in
+`purchase-request.repository.ts`, as the PR's guard spec asks. A draft's own writes start both fields, and the
+remainder's cancel stores `orderStatus` (§7.7). It asks `orderStatusOf`, which is in `purchase-request-lifecycle.ts`
+since P2.
 
 ### 7.2 The order
 
@@ -658,9 +698,9 @@ finds it failing.
 
 ### 7.3 What an order is judged on, and when
 
-- **At the draft:** the lines a create or an edit sends are refused by §4.4's codes, on what is read at that moment.
-  Lines it does not send are not judged again, and the record shows what has changed since. A draft holds no quantity,
-  so passing here promises nothing.
+- **At the draft:** the lines a create or an edit sends are refused by §4.4's codes, on what is read at that moment. An
+  edit that leaves `lines` out does not judge the stored lines again, and the record shows what has changed since. A
+  draft holds no quantity, so passing here promises nothing.
 - **At the submission, for good:** the open quantities, the offered quantity, the references still in use, the offer's
   last day, the band and its chain, the money. Each is stored, or is in the audit row, as it was judged.
 - **At a decision:** the pairs and the rung. A price, a supplier or an offer that changed since does not move the order;
@@ -701,6 +741,12 @@ with their first readers.
 their sources still holds, its cancelled part taken off. The integration tests assert it after every case (§12.2). It
 stays true in P5 if a short-close gives back what was not received.
 
+**What is ordered of a quotation line** is the sum of `qty − cancelledQty` over the lines that name it on the orders in
+`PO_COUNTS_AS_ORDERED`, so a cancelled remainder may be ordered again from the same award (P4Q-8). What may still be
+ordered of it is the smaller of two figures: the offered quantity less that sum, and its sources' open quantities
+together. The submission reads the sum after it has written its own order, so the sum already holds this order, and the
+test is that it is not above the offer.
+
 - **A claim** is one update per PR, the PRs in ascending id. Its filter holds the PR's `_id`, `PR_SOURCEABLE`, and for
   each claimed line, in one top-level `$expr` that finds the line by id, `orderedQty + q ≤ qty − cancelledQty`;
   `$elemMatch` cannot compare two fields of one element. It raises each line's `orderedQty` through an array filter by
@@ -715,8 +761,10 @@ stays true in P5 if a short-close gives back what was not received.
   is the part of a line's `cancelledQty` that falls on source *i*, the newest source first (OD-25). A source holds
   `qty_i − alloc_i(C)`, which a cancel, a return or a rejection gives back. A remainder cancel of *c* gives back
   `alloc_i(C + c) − alloc_i(C)`.
-- **The default split of a draft** fills the sources oldest first, each up to its open quantity, until the offered
-  quantity is reached. The buyer may change it (§1.2).
+- **The default split of a draft** fills the sources oldest first, until what is left of the offer is reached. Each
+  source is filled up to the smaller of two figures: its open quantity, and what the RFQ cites of it less what the live
+  orders of that award already hold of it. The buyer may change the split (§1.2), and may take a source above what the
+  RFQ cited, up to its open quantity.
 
 Two orders that end the last two claims on one PR write the same PR, so one conflicts and is retried. That is what P5's
 close will stand on (design §5.4).
@@ -730,9 +778,10 @@ close will stand on (design §5.4).
   today (`approvalUnitOf`, whose `copyMoved` refusal loses its PR typing in P4.1).
 - **Who may not decide.** The creator, the submitter (A1) and the awarder (B3); on a decision, also whoever decided
   another rung of the round (B1). B3 does not bind a return: the pair is about approving one's own choice, and a return
-  approves nothing (design §6.6 checks it when a rung is decided). One function gives the barred, and the submission's
-  check of the first rung, the reminder's audience, the stuck notice, the desk and the available actions all read it;
-  otherwise an order could wait on a rung only its awarder stands on.
+  approves nothing (design §6.6 checks it when a rung is decided). One function, told the act, gives the barred: A1, B1
+  and B3 for a decision, A1 for a return, A1 and B3 for the stuck notice. The submission's check of the first rung, the
+  reminder's audience, the stuck notice, the desk and the available actions all read it; otherwise an order could wait
+  on a rung only its awarder stands on.
 - **Whoever only edited a draft** may approve it: A1, as adopted, names the creator and the submitter.
 - **The smallest office that can buy** is two people: one who awards, writes and submits, and an approver who did none
   of these. Each further rung needs another person.
@@ -743,26 +792,30 @@ close will stand on (design §5.4).
   quantity, all of it by default, moves to `cancelledQty`. OD-28.3 binds it: a chosen line that an RFQ in `RFQ_HOLDS_PR`
   cites refuses it. `orderStatus` is worked out again in the same write, and the PR stays `approved` (§1.4 item 1).
 - **`cancelledQty` has two sources from now on,** an approver's cut and this act. The label and the comments that say
-  "cut" say "cut or cancelled"; a stamp and a reason tell the last remainder cancel, and the audit row each one.
+  "cut" say "cut or cancelled"; `remainderCancelledAt`, `remainderCancelledByUserId` and `remainderCancelReason`, new on
+  the PR and answered by its detail, tell the last remainder cancel, and the audit row each one.
 - **The cancel, once something is ordered,** is refused as before, and now names the orders. A cancel that loses to a
   claim misses on its version; its second read must answer `ordered`, not "someone changed it".
 - **After every order of a PR ends without buying,** `orderedQty` is 0 again, `orderStatus` is `notOrdered`, and the
   plain cancel applies.
 - **The queue** (P3's plan §7.7) subtracts what is ordered already. Its hint says, beside an awarded RFQ, the number of
   the live order that holds the line, or that a draft order already names it (design §4.2.3), or that the award is not
-  ordered yet.
+  ordered yet. A reader who may not open that order is told that an order holds the line, without its number: the line
+  carries `order: { state, number }`, whose `state` is `ordered`, `drafted` or `notOrdered`, and whose `number` may be
+  null.
 
 ### 7.8 What the order reads of an award
 
-`rfqs` exports two functions for the order feature, and the function that registers its answer to "which orders cite
-this RFQ?"; it uses nothing else of it:
+`rfqs` exports to the order feature the two functions below, `signalRfq` (§10.1), the `ready()` of §4.2 step 7, and the
+function that registers its answer to "which orders cite this RFQ?". The order feature uses nothing else of it:
 
-- **`awardOf(rfqId, reader)`** answers an awarded RFQ: its number, awarder and lines with their sources; per winning
-  quotation the supplier, the reference, terms, notes, last valid day, adjustment, tax and total; per won line the
-  quotation line, the offered quantity and the unit price. A null reader reads without scope what an order already
-  cites.
+- **`awardOf(rfqId, reader)`** answers an awarded RFQ: its number, branch, awarder, `shortfallReason`, and lines with
+  their sources and their snapshot of the item and unit; per winning quotation the supplier, the reference, terms,
+  notes, last valid day, adjustment, tax and total; per won line the quotation line, the offered quantity, the unit
+  price and the award's `justification`. A null reader reads without scope what an order already cites.
 - **`touchAwarded(rfqId, session)`** raises the RFQ's version while it is `awarded`, and throws on a miss. It makes two
-  submissions of one award meet on one row (§1.4 item 9).
+  submissions of one award meet on one row (§1.4 item 9). It asks no scope, since the order already cites the RFQ: it
+  calls the repository's `touch`, whose scope may from now on be `undefined`, the system's own.
 
 `GET /purchase-orders/award` joins the first with the PRs' open quantities and the live orders': per supplier, each won
 line with what was offered, what is ordered, what may still be ordered, and its sources with their open quantities and
@@ -837,8 +890,8 @@ door. It is the module's first paper of record.
   (`apps/web/src/modules/atm/components/settlements/PrintReceiptDialog.tsx`); a browser that blocks it is said so, and
   nothing is counted. A request that fails closes the tab. From the second print on, a dialog says first how many times
   it was printed and when last; the paper says nothing of it.
-- **Nothing is read at the print** but the order: the paper is its stored snapshot plus its decisions. A draft has no
-  signatories stored yet, so its preview shows the ones in force.
+- **Nothing is read at the print** but the order: the paper is its stored snapshot plus its decisions. A draft's preview
+  shows the signatories in force, a returned one's too: its next submission stores them again (§8.4).
 - **The words are formal Arabic,** the figures Latin. The composer `lib/purchase-order-print.ts` takes the shared parts
   of `lib/rfq-print.ts` (table, terms, signature blocks), which move beside the letterhead in P4.W4, and imports the
   print door itself, so it joins `print-window.spec.ts` and both lists of `browser-files-latin.spec.ts`.
@@ -886,7 +939,7 @@ One resource, `administrationPurchaseOrder`, «أوامر الشراء» / "Purc
 | `.create` | Create and submit purchase orders · «إنشاء أوامر الشراء وتقديمها» | P4.4 |
 | `.edit` | Edit draft purchase orders · «تعديل مسودات أوامر الشراء» | P4.4 |
 | `.close` | Close, short-close and cancel purchase orders · «إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها» | P4.4 |
-| `.approve` | Approve purchase orders · «اعتماد أوامر الشراء» | P4.4, for the detail's read; decides from P4.5a |
+| `.approve` | Approve purchase orders · «اعتماد أوامر الشراء» | P4.2, with the page, so that a chain can name it; opens an order from P4.4; decides from P4.5a |
 | `.print` | Print purchase orders · «طباعة أوامر الشراء» | P4.6 |
 | `.issue` | Issue purchase orders to suppliers · «إصدار أوامر الشراء للموردين» | P4.6 |
 | `.export` | Export purchase orders · «تصدير أوامر الشراء» | P4.7 |
@@ -903,12 +956,12 @@ One resource, `administrationPurchaseOrder`, «أوامر الشراء» / "Purc
 |---|---|---|---|
 | `purchase-orders` | `PurchaseOrdersPage` | `.view` | P4.W1 |
 | `purchase-orders/awaiting-decision` | `AwaitingDecisionPage`, told which document | `.approve` | P4.W3 |
-| `purchase-orders/new?rfqId=…` | `PurchaseOrderEditorPage` | `.create` | P4.W2 |
+| `purchase-orders/new?rfqId=…&quotationId=…` | `PurchaseOrderEditorPage` | `.create` | P4.W2 |
 | `purchase-orders/:id` | `PurchaseOrderDetailPage` | `.view` or `.approve` | P4.W1 |
 | `purchase-orders/:id/edit` | `PurchaseOrderEditorPage` | `.view`, then `.edit` | P4.W2 |
 
-- Literal segments come before `:id`. `new` with no `rfqId` says that an order starts from an awarded RFQ, and links to
-  the RFQs filtered on "awarded".
+- Literal segments come before `:id`. `new` with an `rfqId` alone shows the award's winning suppliers, a button each;
+  with neither, it says that an order starts from an awarded RFQ, and links to the RFQs filtered on "awarded".
 - **The navigation row** `administration.purchase-orders` comes after the RFQs' and before the policy's, which stays
   last. Its icon `cart` is new: `CartIcon` in `apps/web/src/shared/ui/icons.tsx` and its entry in
   `platform/navigation/app-icon.tsx`.
@@ -932,7 +985,7 @@ The seven ready-made roles exist since Phase 1. P4 adds keys to four:
 - They are given at "Whole company" scope (P3Q-2, §15).
 - **A present holder gains the keys at the deploy** (`ensureManagedRole`), as with every phase. Who holds them in
   production is still to be answered by the owner (P3's closing entry); §15 lists the check before the first release
-  that carries a key, P4.4's.
+  that gives a role a key, P4.4's. P4.2 declares `.approve` and gives it to nobody.
 
 ### 9.4 Page notes
 
@@ -941,8 +994,8 @@ Every page follows the pages P2 and P3 built, through the ui-consistency checkli
 **Register** (P4.W1), after `RfqsPage`.
 
 - Columns: number (a dash for a draft), status, supplier, RFQ, final total, delivery date, buyer, created. Filters:
-  status, supplier, dates, search; `rfqId` and `purchaseRequestId` arrive in the link and show as a chip that can be
-  taken off.
+  status, supplier, dates of creation, search; `rfqId` and `purchaseRequestId` arrive in the link and show as a chip
+  that can be taken off.
 - The branch shows only when the reader sees more than one. The export button comes with P4.W4.
 
 **Record** (P4.W1, then each act's slice), after `RfqDetailPage`, with the PR's `ApprovalChainPanel` and
@@ -953,10 +1006,9 @@ Every page follows the pages P2 and P3 built, through the ui-consistency checkli
   up: net, charge or discount, tax, final.
 - *Lines:* item, quantity, price, total, store, and the sources with their PR numbers; an opened line shows what each
   source holds. A cancelled part says how much and what is left.
-- *The award beside it:* what the quotation said of tax, adjustment and total, a mark when its live orders together
-  carry more of either (§6.2), the offer's last day with the buyer's note when it had passed, and the reasons the award
-  recorded. Then the other orders of the same quotation, with their totals and the reason of one that was rejected. A
-  link opens the RFQ for whoever holds its key.
+- *The award beside it:* what the quotation said of tax, adjustment and total, the mark of §6.2, the offer's last day
+  with the buyer's note when it had passed, and the reasons the award recorded. Then the other orders of the same award,
+  each with its supplier, its totals and the reason if it was rejected. A link opens the RFQ for whoever holds its key.
 - *The trail*, its earlier rounds, the stamps, the signed copy, the prints.
 - An order returned for amendment says what was asked, who asked, and that its quantities went back.
 - **A draft whose lines were taken since** shows it on the line, from the award's reading; the submission is what judges
@@ -965,9 +1017,10 @@ Every page follows the pages P2 and P3 built, through the ui-consistency checkli
 **Editor** (P4.W2), after the quotation's editor, which keeps an unanswered save and merges by line. The RFQ's editor
 does neither, and is not the one to copy.
 
-- It opens from the award: one button per winning supplier, "Write the order", and none for a supplier whose lines are
-  all ordered. The form comes filled in: the lines with what may still be ordered, the default split over the sources
-  (§7.5), the terms. When the order would take the whole quotation, the tax and the adjustment too.
+- It opens for one supplier of an award, from "Write the order" on the RFQ's record or on `new` (§9.2); a supplier whose
+  lines are all ordered has no button. The form comes filled in: the lines with what may still be ordered, the default
+  split over the sources (§7.5), the terms. When the order would take the whole quotation, the tax and the adjustment
+  too.
 - **The store** is chosen once above the lines and applied to all, and can be changed on a line. A line whose need
   belongs to several branches can be split in two or more, each with its store and its sources. The picker
   `components/WarehousePicker.tsx` is new: it searches active warehouses, by name, code and branch. It reads `GET
@@ -975,14 +1028,16 @@ does neither, and is not the one to copy.
   made by hand without it is told so in the picker's place.
 - **The adjustment** is typed as a direction and an amount, with its note, as on a quotation.
 - **The offer's last day,** when it has passed, shows above the form with the note it asks for (P4Q-5).
-- **Submit** opens a dialog: the final total, and the band's chain by its rungs, or that the band has none and who sets
-  it. A refused line is marked on its row with what is left.
+- **Submit** opens a dialog with the net and the final total. It names no band and no chain, since a buyer cannot read
+  the policy (§9.1). A submission that finds no chain, or nobody to decide it, is refused with the band's number (§4.4),
+  and the screen says who sets one. A refused line is marked on its row with what is left.
 - **A draft cannot be deleted.** Whoever lacks `.close` is told who may cancel it.
 
 **Decide, return, cancel, remainder** (P4.W3). The dialogs are the PR's, their parts lifted into shared ones by
 document: the decision's choice, the reason, the chain's sentences. The remainder's dialog lists each line with what is
-left, all of it chosen. **On an issued order** the cancel and the remainder's cancel each have a box to tick, that
-nothing of what is cancelled has arrived, and stay disabled without it: until P5 the system cannot know (§7.3). The
+left. A request's opens with all of it chosen (§7.7); an order's opens with nothing chosen, and says that cancelling
+everything is the cancel (§4.4). **On an issued order** the cancel and the remainder's cancel each have a box to tick,
+that nothing of what is cancelled has arrived, and stay disabled without it: until P5 the system cannot know (§7.3). The
 awaiting page is the PR's with its columns by document: supplier, final total, buyer, how long it has waited.
 
 **Paper and issue** (P4.W4). «طباعة» as §8.3; «إصدار للمورد» asks for one confirmation, and says that the printed paper
@@ -1018,8 +1073,8 @@ that whoever chose the offer does not approve its order; `ADMINISTRATION_APPROVA
   `procurement/purchase-requests/purchase-request-audit.ts:53-60`.
 - **An act that claims or gives back also signals each cited PR,** on that PR's own branch. A requester holds the PR's
   `.view` and no order key, so nothing else would refresh what they see. `signalPurchaseRequest` is exported for it.
-- **A submission also signals its RFQ.** It raises the RFQ's version (§7.8), which whoever has that record open must
-  hold to file the award's signed copy.
+- **A submission also signals its RFQ,** through `signalRfq` on the RFQ's own branch, after the commit. It raises the
+  RFQ's version (§7.8), which whoever has that record open must hold to file the award's signed copy.
 - **Whoever holds `.approve` alone joins no room** and reads anew on returning to the tab or opening the page, as a PR's
   approver does until PC-7.
 
@@ -1083,8 +1138,8 @@ Each goes to the audience its act names, read after the commit, and nobody is le
 | `administration.purchaseOrder.returned` | `workflow` | returned for amendment | the buyer |
 | `administration.purchaseOrder.cancelled` | `workflow` | cancelled while it awaited a decision | the approvers it was waiting on |
 | `administration.rfq.awaitingOrder` | `workflow` | an RFQ is awarded | the holders of `administrationPurchaseOrder.create` at organization scope who may open the RFQ |
-| `administration.purchaseRequest.ordered` | `workflow` | an order that names it is issued | the requester, once per PR |
-| `administration.purchaseRequest.orderCancelled` | `workflow` | an issued order that named it is cancelled | the requester, once per PR |
+| `administration.purchaseRequest.ordered` | `workflow` | an order that names it is issued | the requester of each PR the order names, one notice per PR and order |
+| `administration.purchaseRequest.orderCancelled` | `workflow` | an issued order that named it is cancelled | the requester of each PR the order names, one notice per PR and order |
 | `administration.purchaseRequest.remainderCancelled` | `workflow` | what was left of it is cancelled | the requester |
 
 | Template | Subject en / ar | Body en / ar |
@@ -1138,8 +1193,8 @@ wrote (`components/RecordErrorState.tsx`).
   the order's own `decide` is enabled.
 - **The figure** `purchaseOrdersAwaiting`, a count by branch, beside the PRs'. No figure of money is added:
   `isGuardedFigure` would hide it from most readers, and nobody has asked for one.
-- The two sentences that say the module holds no amounts (`company-figures.ts:1-2`, `modules/executive.ts:180`) and
-  `executive-module-design.md` are corrected with it.
+- The sentence that says the module holds no amounts (`company-figures.ts:1-2`), the comment that calls a desk's name
+  the engine's request type (`modules/executive.ts:180`) and `executive-module-design.md` are corrected with it.
 
 ## 12. Tests
 
@@ -1153,13 +1208,13 @@ thresholds as they are.
 
 | Spec | Is | Slice | Checks |
 |---|---|---|---|
-| `shared/separation-of-duties.spec.ts`, `shared/approval-trail.spec.ts`, `shared/refusals.spec.ts`, `shared/csv-cells.spec.ts` | new | P4.1 | The cases of the PR's and the RFQ's specs, moved with their functions. The features' own specs keep every other case, changed only in their imports and in the path a source scan reads, which is what shows that the lift changed nothing. The signed copy's cases stay in `rfq-files.spec.ts`, which runs the shared flow through the RFQ |
-| `procurement-policy.spec.ts`; `modules/administration-procurement.spec.ts` (contracts) | changed | P4.2 | `approvalBand`: a row without one reads as its place; a new row takes the lowest free number that has no chain, and the lowest free one when each has; two alike refused; a row taken out and put back; the chains of each band, a switched-off one left out; the list of types as long as the most bands. `bandFor` at, below and above each limit |
+| `shared/separation-of-duties.spec.ts`, `shared/approval-trail.spec.ts`, `shared/refusals.spec.ts`, `shared/csv-cells.spec.ts` | new | P4.1 | The cases of the PR's and the RFQ's specs, moved with their functions. The features' own specs keep every other case. They change only in their imports, in the paths their source scans read, and in the guard cases §12.3 names for P4.1, which is what shows that the lift changed nothing. The signed copy's cases stay in `rfq-files.spec.ts`, which runs the shared flow through the RFQ |
+| `procurement-policy.spec.ts`; `modules/administration-procurement.spec.ts` (contracts) | changed | P4.2 | `approvalBand`: a row stored without one reads as its place; a body without the field refused; a new row takes the lowest free number that has no chain, and the lowest free one when each has; two alike refused; a row taken out and put back; the chains of each band, a switched-off one left out; the list of types as long as the most bands. `bandFor` at, below and above each limit |
 | `purchase-request-progress.spec.ts` | new | P4.3 | the claim's filter, field by field; the give-back's; the second write that stores what `orderStatusOf` answers |
-| `purchase-request-lifecycle.spec.ts`, `purchase-request-rules.spec.ts`, `purchase-request-guards.spec.ts` | changed | P4.3 | the remainder's cancel: its state, its problems, one cancel or the other or neither among the acts; the one file that writes `orderedQty` and `orderStatus` |
+| `purchase-request-lifecycle.spec.ts`, `purchase-request-rules.spec.ts`, `purchase-request-guards.spec.ts` | changed | P4.3 | the remainder's cancel: its state, its problems, one cancel or the other or neither among the acts; the one file that moves `orderedQty` after the approval |
 | `purchase-order-lifecycle.spec.ts` | new | P4.4, changed to P4.7 | Specs 1 to 6: design §5.6's thirteen rows and no other; `from` equals the guard set; rows 7, 8 and 13 without a route and `closed` without a writer, by name; the acts per status and slice |
-| `purchase-order-rules.spec.ts` | new | P4.4 to P4.5b | Every refusal of §4.4, one case per code, each failed rule reported at once; the totals, with an adjustment of each sign, one without its note, a sum out of range answered and never thrown; the mark over two orders that each carry the whole charge; the offer's last day, the day after, and across Cairo's midnight; the barred of the first rung |
-| `purchase-order-progress.spec.ts` | new | P4.4, P4.5a, P4.7 | The default split, oldest first; `alloc` over one source, several, a cancel in two steps and one in one step alike; what a cancel after a remainder cancel gives back; no give-back below zero |
+| `purchase-order-rules.spec.ts` | new | P4.4 to P4.5b | Every refusal of §4.4, one case per code, each failed rule reported at once; a limit shared by two stores; the totals, with an adjustment of each sign, one without its note, a sum out of range answered and never thrown; the mark over two orders that each carry the whole charge, a discount taken in part, and one left out of the last order; the offer's last day, the day after, and across Cairo's midnight; the barred of the first rung |
+| `purchase-order-progress.spec.ts` | new | P4.4, P4.5a, P4.7 | The default split, oldest first, with a source cited for less than is open; `alloc` over one source, several, a cancel in two steps and one in one step alike; what a cancel after a remainder cancel gives back; no give-back below zero |
 | `purchase-order-guards.spec.ts` | new | P4.4 to P4.7 | Specs 8 to 13, in the shape of `rfq-guards.spec.ts`: one writer of `status`; no write without a version or a status, but the print's; the three pairs on every decide path, and A1 alone on the return; the order of §4.2 in the submission's transaction; PRs written in ascending id; no production file sets a test hook |
 | `purchase-order-audit.spec.ts`, `purchase-order-events.spec.ts`, `purchase-order-paper.spec.ts` | new | P4.4 to P4.6 | Each act's row and signals, the RFQ's and each PR's among them; each payload, with no amount; §8.3's table, status by status |
 | `purchase-order-files.spec.ts` | new | P4.6 | The authorizer by key and status; the signed copy filed, filed again and withdrawn, on the order's own guard sets |
@@ -1173,7 +1228,8 @@ thresholds as they are.
 
 A new file, `apps/api/tests/integration/administration-purchase-orders.spec.ts`, over the world of
 `helpers/administration-fixtures.ts`, which gains `awardedRfq()`, a chain for a band and, for P4.5a, an order written as
-submitted with its claims; P4.5b runs those cases through the route and drops it. The PR's remainder cancel extends
+submitted, or as issued, with its claims; P4.5b runs those cases through the route, and keeps the fixture for the issued
+order alone, which P4.6 drops once its route makes one. The PR's remainder cancel extends
 `administration-purchase-requests.spec.ts`; the policy's cases extend the RFQs' file. If the new file passes the shard's
 time, it is split by act.
 
@@ -1188,9 +1244,11 @@ about something else still fails on a lost claim.
 - **The pairs.** The creator, the submitter and the awarder are each refused, through the override and a delegate's key
   too, and the awarder is let return. A band whose first rung has only the awarder on it is refused at the submission.
 - **Giving back.** Reject, return and cancel each give back in the act's own transaction; a remainder's cancel gives
-  back from the newest source; a second one, and then a cancel of the order, give back the rest and no more.
+  back from the newest source; a second one, and then a cancel of the order, give back the rest and no more; what a
+  remainder's cancel freed is ordered again from the same award.
 - **The other orders of an award.** A second order after a rejected one shows its approver the first, with its reason;
-  the charge of the two together is marked; a reader who may not open the first does not see it.
+  the charge of the two together is marked; a reader who may not open the first is not shown that order, and still sees
+  the mark. Two orders of one award to two suppliers are each on the other's record.
 - **Prices.** Neither the RFQ's nor the PR's record, nor a notice, nor an event names one.
 
 **Races.** Hooks: `purchaseOrder.submit`, `.decide`, `.return`, `.issue`, `.print`, `.cancel`, `.cancelRemainder` and
@@ -1217,15 +1275,19 @@ search, before it moves it.
 
 | Pin | Today | After P4 | Slice |
 |---|---|---|---|
-| Module `administration.module.spec.ts`: keys, pages, prefixes, collections (`:62-120`) | 21 keys; pages 10 to 70; 9 prefixes; 10 collections | 29; page 65; 10; 11 | P4.4 to P4.7 |
+| Module `administration.module.spec.ts`: keys, pages, prefixes, collections (`:62-120`) | 21 keys; pages 10 to 70; 9 prefixes; 10 collections | 29; page 65; 10; 11 | P4.2 to P4.7 |
 | the same: scheduled tasks (`:123`), file entities (`:130-145`) | 2; 3 | 3; 4 | P4.8; P4.6 |
 | the same: bundles (`:342-557`), with the auditor's one key that is no `.view` (`:514`) | — | §9.3; two such keys | P4.4, P4.6, P4.7 |
 | the same: topics (`:604-620`) | 9 | 10 | P4.4 |
 | the same: route census (`:676-866`), approval types (`:747-751`), the item locks | the PR's one type; 2 locks | the order's router and the PR's new route; eleven types; 3 locks | P4.2 to P4.7 |
 | the same, or beside it: the warehouse's holds | no registrant | the first | P4.4 |
 | Module `administration-indexes.spec.ts` | 10 models; two numbers in `NUMBER_UNIQUES` (`:165`); the seed's steps in order | 11; three; the counter's step after the RFQ's | P4.4, P4.5b |
-| Module `administration-scope-guards.spec.ts:46-131, :316-387, :430-441` | two kinds of branch document; reference-only departments | §6.8 | P4.4 |
+| Module `administration-scope-guards.spec.ts:46-131, :316-387, :429-448` | two kinds of branch document; reference-only departments | §6.8 | P4.4 |
 | Module `administration-isolation.spec.ts:141-178` | the pairs that never import one another | and `purchase-requests`, `quotations` and `rfqs` never import `purchase-orders`, nor `purchase-orders` `quotations` | P4.4 |
+| Module `purchase-request-guards.spec.ts:84-119, :205-227`; `rfq-guards.spec.ts:55-59, :343-369`; `administration-scope-guards.spec.ts:375-377` | three raw writes and the chain's write in the PR's repository; the signed copy's steps in `rfq-files.ts` | the same rules, read from `shared/approval-host.ts` and `shared/signed-papers.ts` | P4.1 |
+| Module `administration-indexes.spec.ts:477-499` | the writes its scan knows, by name | also the claim, the give-back, the PR's remainder cancel, the print's count and the shared signed copy's link | P4.3 to P4.6 |
+| Module `procurement/rfqs/rfq-guards.spec.ts:89-92` | two files touch an RFQ | three, with `rfq-award-reader.ts` | P4.4 |
+| Module `administration.module.spec.ts:209-238`, the names of the PR's keys | "Cancel purchase requests" / «إلغاء طلبات الشراء» | §9.1's label | P4.3 |
 | Module `administration.seed.spec.ts:64-97` | 9 templates; the files that send, by name | 20; and the order's | P4.8 |
 | Module `shared/document-number.spec.ts` | two real kinds | three | P4.5b |
 | API integration `administration-catalog.spec.ts:158-230` | the seven ready-made roles, key by key | §9.3 | P4.4, P4.6, P4.7 |
@@ -1238,15 +1300,16 @@ search, before it moves it.
 | contracts `modules/administration.spec.ts` | 2 kinds and prefixes; 2 item locks; 7 events; 9 templates; pairs A1, B1 | 3; 3; 12; 20; and B3 | P4.4 to P4.8 |
 | contracts `events/catalog.spec.ts:201-220` | 7 | 12; `purchaseOrder` in the lexicon | P4.5a to P4.6 |
 | `apps/api/src/platform/kernel/event-publishers.spec.ts:88-105` | — | the order's emitters | P4.5a to P4.6 |
-| contracts `platform/notification-target.spec.ts:32-47`; the labels of `platform/audit.ts` | two of the module's routes; — | three; the new verb in both languages | P4.8; P4.0 |
+| contracts `platform/notification-target.spec.ts:32-47`; web `modules/system-admin/system-admin-i18n.spec.ts:221-233`, which asks a label for every verb | two of the module's routes; — | three; the new verb in both languages | P4.8; P4.0 |
 | Web module `administration-routes.spec.ts:75-145, :228-326` | 18 paths; 8 rows and tiles; 11 screens with neither | 23; 9; 15 | P4.W1 to P4.W3 |
 | Web module `administration-api-contract.spec.ts:48-64` | 9 routers | 10, with the order's client; one more PR act | P4.W1 to P4.W4 |
 | Web module `administration-realtime.spec.ts:42-150`; `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | the supplier's row; every topic mapped | and `purchaseOrders`; the order's | P4.4 |
+| Web module `administration-realtime.spec.ts:263-288` | the PR's eight write hooks, by name | nine, with the remainder's cancel | P4.W3 |
 | Web module `api/administration-keys.spec.ts:182-208` | 7 subtrees | 8 | P4.W1 |
 | Web module `pages/home-screen.spec.tsx`, `lib/procurement-policy-form.spec.ts`, `components/quotation-bands-card.spec.tsx`, `components/signatories-card.spec.tsx` | the tiles; a band's two fields; what each role signs | a tile and a count; three fields; the order | P4.W1, P4.W3, P4.2, P4.W4 |
 | Web module `pages/purchase-request-detail-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx` | — | the cards, the column, the filter, the hint | P4.W1, P4.W3 |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :365-384`; `print-window.spec.ts:138-161`; `browser-files-latin.spec.ts:39-86, :101-105`; `errors.spec.ts:282-345` | — | the new pages; the order's composer in all three lists; the wider words | P4.W1 to P4.W4 |
-| `scripts/check-page-registry.mjs`'s report | 153 pages; 506 of 536 keys | 154; 514 of 544 | P4.4 to P4.7 |
+| `scripts/check-page-registry.mjs`'s report | 153 pages; 506 of 536 keys | 154; 514 of 544 | P4.2 to P4.7 |
 
 **Unchanged, and checked to be:** the settings' two counts (74 and 85), since P4 adds none; the workforce reset's 21
 untouched collections; `docs/06-security/permission-matrix.generated.md`; the verbatim papers of
@@ -1262,7 +1325,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 
 | File | Is | Slice | Purpose |
 |---|---|---|---|
-| `packages/contracts/src/platform/audit.ts` | changed | P4.0 | the verb and its labels |
+| `packages/contracts/src/platform/audit.ts`; `apps/web/src/platform/localization/i18n.ts` | changed | P4.0 | the verb; its label in both languages, `systemAdmin.users.audit.administrationPrint` |
 | `shared/separation-of-duties.ts` | new | P4.1 | the pairs, their facts and their one refusal, from `purchase-request-rules.ts:127-184`; B3 joins in P4.5a |
 | `shared/approval-trail.ts`, `shared/approval-host.ts` | new | P4.1 | the sub-schemas, the entries and the DTO of a trail, the stuck audience, the wait and its Cairo day; the repository base with the append and the archive of a round, each with an optional session. From the PR feature's model, repository, rules, service and sweeps, and the mappers |
 | `shared/signed-papers.ts`, `shared/file-store.ts`, `shared/file-link.ts` | new | P4.1 | §8.1's category and §8.2's flow; a category's cache, the version a new file follows and a linked file's bytes; the link's shape and schema. From `rfq-files.ts` and `rfq.model.ts` |
@@ -1272,22 +1335,23 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `procurement/procurement-policy/`: model, repository, service, `index.ts` | changed | P4.2 | §6.4; `bandFor` exported; each band's chains |
 | `shared/approvals.ts`, `administration.module.ts` | changed | P4.2, P4.5b | the ten types, registered at load; `approvalUnitOf`'s problem, typed for both documents once the order has its own list |
 | `procurement/purchase-requests/purchase-request-progress.ts` | new | P4.3 | the claim, the give-back, `orderStatus` |
-| `procurement/purchase-requests/`: model, repository, rules, lifecycle, service, controller, routes, audit, `index.ts` | changed | P4.3, P4.4 | the remainder's cancel; the orders' numbers in the cancel's refusal, through a registry the order feature answers; the queue's hint |
+| `procurement/purchase-requests/`: model, repository, rules, lifecycle, service, controller, routes, audit, `index.ts` | changed | P4.3, P4.4 | the remainder's cancel; the register's filter `orderStatus`; the orders' numbers in the cancel's refusal, through a registry the order feature answers; the queue's hint |
 | `procurement/purchase-orders/`: `purchase-order.model.ts`, `.repository.ts`, `.service.ts`, `.controller.ts`, `.routes.ts`, `purchase-order-lifecycle.ts`, `purchase-order-rules.ts`, `purchase-order-progress.ts`, `purchase-order-audit.ts`, `index.ts` | new | P4.4, then changed | the document and its acts |
 | `procurement/purchase-orders/purchase-order-item-lock.ts`, `purchase-order-warehouse-hold.ts`, `purchase-order-citations.ts` | new | P4.4 | the registrants: an item's unit, a warehouse's retirement, the orders of a PR and of an RFQ |
 | `procurement/purchase-orders/purchase-order-approval.ts`, `purchase-order-events.ts` | new | P4.5a, P4.5b | the band, the chain and the barred; the events |
 | `procurement/purchase-orders/purchase-order-paper.ts`, `purchase-order-files.ts` | new | P4.6 | the paper's data; the authorizer and the signed copy |
 | `procurement/purchase-orders/purchase-order-export.ts` | new | P4.7 | §8.5 |
 | `procurement/purchase-orders/purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-order-desk.ts`, `purchase-order-figures.ts` | new | P4.8 | §11 |
-| `procurement/rfqs/rfq-award-reader.ts`, `rfq-orders.ts`; `rfq.service.ts`, `rfq.repository.ts`, `rfq.controller.ts`, `index.ts` | new; changed | P4.4 | `awardOf`, `touchAwarded`; the registry the orders of an RFQ are answered through, and the record that asks it |
+| `procurement/rfqs/rfq-award-reader.ts`, `rfq-orders.ts`; `rfq.service.ts`, `rfq.repository.ts`, `rfq.controller.ts`, `index.ts` | new; changed | P4.4 | `awardOf`, `touchAwarded`; the registry the orders of an RFQ are answered through, and the record that asks it; what is still to buy of a compared line |
 | `procurement/rfqs/rfq-notices.ts`; `procurement/purchase-requests/purchase-request-notices.ts` | changed | P4.8 | the award's notice; the requester's three |
 | `warehouses/warehouses/warehouse-holds.ts` | changed | P4.4 | its words: the first registrant is an order |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `administration-roles.ts`, `shared/test-hooks.ts` | changed | each | registration, seeds, mapping, bundles, hooks |
 | `company-figures.ts` | changed | P4.8 | the figure |
 | `apps/api/src/platform/realtime/realtime-registry.ts` | changed | P4.4 | the topic |
 | `apps/api/src/seed-navigation.ts` | changed | P4.W1 | the row |
-| the seven contract files of §5 | changed | §5 | contracts |
-| comments that turn false: `purchase-request.model.ts:52-54`, `purchase-request-lifecycle.ts:112`, `warehouse-holds.ts:8, :23`, `administration-roles.ts:79-81`; contracts `modules/administration-procurement.ts:300, :314, :758`, `modules/administration-warehouses.ts:32-33`, `modules/administration.ts:282-286`, `modules/executive.ts:180` | changed | with their facts | each names P4 as to come, or an order as absent |
+| the eight contract files of §5 | changed | §5 | contracts |
+| `scripts/measure-purchase-request-contention.mjs` | changed | P4.5b | a claim in the measured submission (P4-R4) |
+| comments that turn false: `purchase-request.model.ts:52-54`, `purchase-request-lifecycle.ts:8, :112, :219-220, :246`, `warehouse-holds.ts:8, :23`, `administration-roles.ts:79-81`; contracts `modules/administration-procurement.ts:295, :300, :314, :758`, `modules/administration-warehouses.ts:32-33`, `modules/administration.ts:282-286`, `modules/executive.ts:180` | changed | with their facts | each names P4 as to come, or an order as absent |
 
 ### 13.2 Web
 
@@ -1361,12 +1425,13 @@ operator's, and none is done for them:
 1. The API and the worker are deployed from one commit of `main` that holds all of P4, and the seed's log shows the
    order's five indexes.
 2. The holders of the ready-made procurement roles are listed, since each gained P4's keys at the deploy (§9.3). It has
-   been owed since P3, and is needed before P4.4 is deployed, the first slice that carries a key.
+   been owed since P3, and is needed before P4.4 is deployed, the first slice that gives a key to a role.
 3. Units, categories, items, warehouses and suppliers are typed (OD-68 B).
 4. On the policy page: the bands, their minimum of quotations, the signatories' titles and names.
-5. On `/system/approvals`: a chain for purchase requests, and one for **each** band the policy has. A band without one
-   refuses its orders (OD-19 A), and the policy page shows each band's. A band kept for the company's top has its rung
-   at the company's level (OD-69 A).
+5. On `/system/approvals`: a chain for purchase requests, and one for **each** band the policy has. The bands are saved
+   first, since a chain set beforehand on a free number is passed over (§6.4). A band without a chain refuses its orders
+   (OD-19 A), and the policy page shows each band's. A band kept for the company's top has its rung at the company's
+   level (OD-69 A).
 6. The roles, at "Whole company" / «الشركة كلها». A role given over a branch, even over every branch, is told of
    nothing. The general manager's own role carries no key of the module: to decide orders they are given `.approve`, by
    a module role or one made by hand. **Whatever role carries an order's `.approve` carries `administrationRfq.view`
@@ -1376,8 +1441,9 @@ operator's, and none is done for them:
 8. One full rehearsal on staging, from the request to the signed copy. It also discharges what earlier phases still owe
    there (criterion 17).
 9. The buyers and the storekeepers are told three things (P4Q-1). An order stays open until P5 ships its receipts. Goods
-   that arrive before then are kept apart, and left out of the opening count, wherever that is possible. **An order any
-   of whose goods have arrived is not cancelled, whole or in part:** before P5 the system cannot tell, and what is
+   that arrive before then are kept apart, and left out of the opening count, wherever that is possible. **What has
+   arrived is never cancelled:** an order with any of its goods delivered is not cancelled whole, and only the quantity
+   that has not come may be cancelled, by the remainder's cancel. Before P5 the system cannot tell, and what is
    cancelled can be bought a second time.
 
 **Rollback** (RK-30). Each pull request rolls back as a whole, by a revert.
@@ -1400,8 +1466,8 @@ operator's, and none is done for them:
 Design §18.3's row for P4, widened with thresholds:
 
 1. **P4.0 and P4.1.** The verb is deployed before its first writer. The lifts change no behavior: the specs of the PR
-   and the RFQ pass, changed only in their imports, in the cases that moved with their functions, and in the paths their
-   source scans read.
+   and the RFQ pass, changed only in their imports, in the cases that moved with their functions, in the paths their
+   source scans read, and in the guard cases §12.3 names for P4.1.
 2. **The machine.** Rows 1 to 6 and 9 to 12 behave as §7.2 tables them, and no other edge exists; rows 7, 8 and 13 have
    no route and `closed` no writer; design §5.16's specs pass.
 3. **The band.** An order is decided on the chain of the type stamped at its submission, the band of its net total. No
@@ -1424,7 +1490,7 @@ Design §18.3's row for P4, widened with thresholds:
 11. **The signed copy.** Filed and withdrawn only as §8.2 says, and read under the order's own rule on every path.
 12. **Who reads what.** An amount of an order reaches only whoever may open it: not a requester, a notice, an event, the
     RFQ's or the PR's record, or another reader of senior management's page. An order's approver sees the award beside
-    it, and the other orders of that quotation they may open.
+    it, and the other orders of that award they may open.
 13. **The export.** One audit row per download, within `.export`'s own scope; the order's own amounts are on its first
     row alone; the file opens in Excel with its Arabic.
 14. **The notices.** Each act tells the audience §11.1 names, and nobody else. An order that still waits is reminded
@@ -1445,13 +1511,13 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 |---|---|---|---|---|
 | P4-R1 | **Two orders pass a test that only the sum of both would fail** (write skew): on a PR line, on a quotation's line, or in ending a PR's last claims | M | H | Every act that starts or ends a claim writes each PR it names, and every submission writes its RFQ before it sums that RFQ's live orders (§7.5, §7.8); the races of §12.2; the invariant after every case |
 | P4-R2 | **Real orders cannot be received before P5.** They stay open, goods that arrive are on paper alone, and those mixed with older stock cannot be left out of the opening count | H | M | P4Q-1, told to the owner before the roles are given; §15 step 9; the settlement P5 owes (§1.3) |
-| P4-R3 | **A charge or a tax the band never judged**, since both stand outside it, or one billed on each of two orders | M | M | the approver sees the final total, the quotation's own figures and what its other orders carry, with a mark when the sum is larger (§6.2); both are in the audit row |
+| P4-R3 | **A charge or a tax the band never judged**, since both stand outside it, or one billed on each of two orders | M | M | the approver sees the final total, the quotation's own figures and what its other orders carry, with the mark of §6.2; both are in the audit row |
 | P4-R4 | **Submissions wait on one another.** The year's counter is the first write of a transaction that then writes the RFQ and up to a hundred PRs (RK-33) | L | M | one write per PR and one more for its status; twenty at once in the tests; the staging measurement P2 still owes is run with claims in it, for which `scripts/measure-purchase-request-contention.mjs` learns a claim in P4.5b |
 | P4-R5 | **A forgotten draft keeps a warehouse from retiring**, and its writer cannot cancel it | M | L | the refusal's words tell the reader to look in the orders of that warehouse; the register's filter on drafts; a `.close` holder cancels it |
 | P4-R6 | **One key approves every band,** so a chain cannot keep a large order from whoever may approve at the company's level | M | M | P4Q-3 says it to the owner, with the two ways round it |
 | P4-R7 | **A band comes with an old chain,** which happens only when every free number has one | L | M | a new band takes a number without a chain first; the policy page shows each band's chains by their rungs (§6.4) |
 | P4-R8 | **An issued order is cancelled after its goods came,** and what it held is bought again. Before P5 nothing stored can refuse it | M | H | the box to tick in both dialogs, with the reason (§9.4); §15 step 9; the audit row; P5's receipts end it |
-| P4-R9 | **A lift changes what P2 and P3 built** | M | M | P4.1 is a pull request of its own, before any order, held to the old specs unchanged |
+| P4-R9 | **A lift changes what P2 and P3 built** | M | M | P4.1 is a pull request of its own, before any order, held to the old specs, changed only as criterion 1 says |
 | P4-R10 | **Pull requests above 500 lines:** twelve of the fourteen (§3) | H | L | a feature's coupled files travel together (design §18.4); each states its size |
 | P4-R11 | **A first print spent on a tab that never opened** | M | L | the tab opens before the request (§8.3); the counter tells copies apart, and a lost original is a copy like any other |
 | P4-R12 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §1.2 and §2 say what each costs to change; none needs a migration |

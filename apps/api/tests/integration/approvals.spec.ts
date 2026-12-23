@@ -48,7 +48,7 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
-import { addDays, cairoToday } from '../../src/modules/hr/shared/business-date';
+import { addDays, cairoToday, leaveYearOf } from '../../src/modules/hr/shared/business-date';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -64,6 +64,7 @@ let CATALOG_ID = '';
 let DEPARTMENT_ID = '';
 let JOB_TITLE_ID = '';
 let ANNUAL_ID = '';
+let REGULAR_ID = '';
 /** Sick leave: `requiresAttachment` at the default `beforeApproval` stage, and reserves nothing. */
 let SICK_ID = '';
 /** The role behind every `leave.approve` grant, for cases that empty a rung and fill it again. */
@@ -182,13 +183,13 @@ const activateEssLogin = async (emp: EmployeeDto): Promise<{ userId: string; tok
   return { userId: String(userId), token: (full.body.data as { accessToken: string }).accessToken };
 };
 
-/** The first day from offset `from` that annual leave counts (fixed offsets land on weekends). */
+/** The first day from offset `from` that regular leave counts (fixed offsets land on weekends). */
 const countableDay = async (employeeId: string, from: number): Promise<string> => {
   for (let off = from; off < from + 10; off += 1) {
     const day = dayOffsetIso(off);
     const res = await request(app)
       .get(`/api/v1/hr/employees/${employeeId}/leave-eligibility`)
-      .query({ typeId: ANNUAL_ID, start: day, end: day })
+      .query({ typeId: REGULAR_ID, start: day, end: day })
       .set(auth(adminToken));
     expect(res.status).toBe(200);
     if ((res.body.data as LeaveEligibilityDto).days > 0) return day;
@@ -196,14 +197,14 @@ const countableDay = async (employeeId: string, from: number): Promise<string> =
   throw new Error(`no countable day within 10 days of offset ${String(from)}`);
 };
 
-/** Next leave-year headroom, for a run late in the year whose spans spill past Dec 31. */
+/** Next leave-year headroom, for a run late in the year whose spans spill past 24 December. */
 const grantNextYearHeadroom = async (employeeId: string): Promise<void> => {
   const res = await request(app)
     .post(`/api/v1/hr/employees/${employeeId}/leave-balances/adjust`)
     .set(auth(adminToken))
     .send({
       typeId: ANNUAL_ID,
-      year: new Date().getUTCFullYear() + 1,
+      year: leaveYearOf(cairoToday()) + 1,
       days: 15,
       reason: 'test headroom across the year boundary',
     });
@@ -252,7 +253,7 @@ let lapsedApprover: Person;
 let suspendedApproverId = '';
 
 /**
- * One single-day leave, filed by the employee on the first countable day from `from`: annual, by
+ * One single-day leave, filed by the employee on the first countable day from `from`: regular, by
  * the suite's shared employee, unless `by` names another employee, their session or another type.
  */
 const file = async (
@@ -263,7 +264,7 @@ const file = async (
   const res = await request(app)
     .post('/api/v1/hr/leave-requests')
     .set(auth((by.ess ?? ess).token))
-    .send({ typeId: by.typeId ?? ANNUAL_ID, startDate: day, endDate: day });
+    .send({ typeId: by.typeId ?? REGULAR_ID, startDate: day, endDate: day });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body.data as LeaveRequestDto;
 };
@@ -330,8 +331,11 @@ beforeAll(async () => {
     jobGrade: 'G5',
   });
   const types = await request(app).get('/api/v1/hr/leave-types').set(auth(adminToken));
-  ANNUAL_ID = (types.body.data as LeaveTypeDto[]).find((t) => t.code === 'ANNUAL')?.id ?? '';
-  expect(ANNUAL_ID).not.toBe('');
+  const idOf = (code: string): string =>
+    (types.body.data as LeaveTypeDto[]).find((t) => t.code === code)?.id ?? '';
+  ANNUAL_ID = idOf('ANNUAL');
+  REGULAR_ID = idOf('REGULAR');
+  expect([ANNUAL_ID, REGULAR_ID]).not.toContain('');
   SICK_ID = (types.body.data as LeaveTypeDto[]).find((t) => t.code === 'SICK')?.id ?? '';
   expect(SICK_ID).not.toBe('');
 
@@ -1260,7 +1264,7 @@ describe('a leave request nobody on its chain can approve goes to HR (PXQ-1, lea
   const reservedIn = async (employeeId: string, day: string): Promise<number> => {
     const res = await request(app)
       .get(`/api/v1/hr/employees/${employeeId}/leave-balances`)
-      .query({ year: Number(day.slice(0, 4)) })
+      .query({ year: leaveYearOf(new Date(day)) })
       .set(auth(adminToken));
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const row = (res.body.data as LeaveBalanceDto[]).find((b) => b.typeCode === 'ANNUAL');

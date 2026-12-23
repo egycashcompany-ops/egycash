@@ -836,7 +836,8 @@ contract type and so its own shape version: `platform.myApplications` (row 2), `
 `hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1 — 2 since «الأرقام» (8 December
 2026), when `MeDto` gained `digits`: a copy saved before then reads `afterUpdate` until one online
 open writes `me` again. `hr.myAttendancePeriod` is at 2 since 23 December 2026, when a scan gained
-`place`, the person's own position at their own phone punch.
+`place`, the person's own position at their own phone punch. `hr.leaveTypes` is at 2 since the same
+day, when the type lost its notice, past-days, yearly and per-time limits.
 
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache
@@ -1015,11 +1016,10 @@ substitute for a missed check-in, never an offline check-in. Rule 1 is enforced,
   never be replayed.
 
 Not queued:
-- **Leave.** A request held up to 72 hours can cross the 3-day notice or the backdating limit
-  before it reaches the server, and only HR filing on someone's behalf may override those soft
-  rules (decision L8 of [leave-management-design](./leave-management-design.md)), so the employee
-  could not put it right. The form also needs the eligibility preflight, which is an online answer,
-  and a resend after a lost reply would be refused as overlapping the request it created (422).
+- **Leave.** The form needs the eligibility preflight, which is an online answer, and a resend after
+  a lost reply would be refused as overlapping the request it created (422). The notice and
+  backdating limits that were a reason too are gone (decision L13 of
+  [leave-management-design](./leave-management-design.md)).
 - The IT vehicle check: §8 Q4.
 
 **An item** is a `queue:<id>` record, encrypted like every record:

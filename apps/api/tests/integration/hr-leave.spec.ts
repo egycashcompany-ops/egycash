@@ -4,9 +4,9 @@
 // pro-rated grants, the eligibility preflight, the request lifecycle (self-service submit →
 // relationship-based manager approval → HR override), the atomic reservation gate + release
 // on reject/cancel, casual-deducts-annual accounting (R11), the sick certificate gate +
-// tiered paidBreakdown on backdated completion (R4/R7), soft-vs-hard rules (L8), the
-// own scope (C1-R), status-affecting unpaid leave driving onLeave and back (R5/§1.2),
-// holiday-aware day counting, and exit settlement (R12).
+// tiered paidBreakdown on backdated completion (R4/R7), the leave year from 25 December (L12), a
+// request for a past period (L13), the own scope (C1-R), status-affecting unpaid leave driving
+// onLeave and back (R5/§1.2), holiday-aware day counting, and exit settlement (R12).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -21,6 +21,7 @@ import {
   type LeaveLedgerEntryDto,
   type LeaveRequestDto,
   type LeaveTypeDto,
+  type SettlementLeaveBalanceDto,
   type WorkCalendarDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -32,7 +33,16 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
-import { addDays, cairoToday, leaveYearOf } from '../../src/modules/hr/shared/business-date';
+import {
+  addDays,
+  cairoToday,
+  dateOnlyIso,
+  leaveYearEnd,
+  leaveYearOf,
+  leaveYearStart,
+} from '../../src/modules/hr/shared/business-date';
+import { migrateLeaveModule } from '../../src/modules/hr/leave-management/leave.migration';
+import { LeaveTypeModel } from '../../src/modules/hr/leave-management/leave-types/leave-type.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -88,10 +98,11 @@ const nextNid = (male: boolean): string => {
   return `290010101${serial3}${male ? '1' : '2'}0`;
 };
 
-// Offsets from the CAIRO business "today" — the engine validates against cairoToday(), and
-// between 21:00 and 24:00 UTC a UTC-based "today" is already yesterday in Cairo (backdate rules
-// would reject spans starting "today").
+// Offsets from the CAIRO business "today", the day the engine reads: between 21:00 and 24:00 UTC a
+// UTC-based "today" is already yesterday in Cairo.
 const dayOffsetIso = (n: number): string => addDays(cairoToday(), n).toISOString().slice(0, 10);
+/** The leave year (from 25 December, L12) the day at an offset is taken from. */
+const leaveYearAt = (n: number): number => leaveYearOf(addDays(cairoToday(), n));
 
 /** In-process event handlers (grant-on-hire) are fire-and-forget — let them land. */
 const settle = async (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 200));
@@ -227,14 +238,14 @@ const countableOffset = async (employeeId: string, tId: string, from: number): P
 };
 
 /** Year-boundary guard: give the NEXT leave-year some annual headroom so spans that spill past
- *  Dec 31 (when CI runs late in the year) can still reserve their split portions. */
+ *  24 December (when CI runs late in the year) can still reserve their split portions. */
 const grantNextYearHeadroom = async (employeeId: string): Promise<void> => {
   const res = await request(app)
     .post(`/api/v1/hr/employees/${employeeId}/leave-balances/adjust`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({
       typeId: typeId('ANNUAL'),
-      year: new Date().getUTCFullYear() + 1,
+      year: leaveYearOf(cairoToday()) + 1,
       days: 15,
       reason: 'test headroom across the year boundary',
     });
@@ -314,6 +325,22 @@ describe('seeded catalog + work calendar (§2/§5, L4)', () => {
     for (const code of ['ANNUAL', 'REGULAR', 'CASUAL', 'SICK', 'MATERNITY', 'HAJJ', 'UNPAID']) {
       expect(codes).toContain(code);
     }
+    // The owner's four (L11), 2026-12-23: fully paid, the manager approves, off the annual balance.
+    for (const [code, ar] of [
+      ['UMRAH', 'إجازة عمرة'],
+      ['EXAMS', 'إجازة امتحانات'],
+      ['MARRIAGE', 'إجازة زواج'],
+      ['DEATH', 'إجازة وفاة'],
+    ]) {
+      expect(TYPES.find((t) => t.code === code)).toMatchObject({
+        name: { ar },
+        balanceSource: 'none',
+        payModel: 'paid',
+        approvalShape: 'managerOnly',
+        requiresAttachment: false,
+        active: true,
+      });
+    }
     const casual = TYPES.find((t) => t.code === 'CASUAL');
     expect(casual?.balanceSource).toBe('otherType');
     expect(casual?.balanceTypeId).toBe(typeId('ANNUAL'));
@@ -330,6 +357,34 @@ describe('seeded catalog + work calendar (§2/§5, L4)', () => {
     const sick = TYPES.find((t) => t.code === 'SICK');
     expect(sick?.payModel).toBe('tiered');
     expect(sick?.requiresAttachment).toBe(true);
+  });
+
+  it('keeps «سنوية» as the balance alone: nobody files it, and it cannot be switched off (L11)', async () => {
+    const day = dayOffsetIso(0);
+    const filed = await submit({
+      typeId: typeId('ANNUAL'),
+      startDate: day,
+      endDate: day,
+      employeeId: manager.id,
+    });
+    expect(filed.status, JSON.stringify(filed.body)).toBe(422);
+    const probe = await request(app)
+      .get(`/api/v1/hr/employees/${manager.id}/leave-eligibility`)
+      .query({ typeId: typeId('ANNUAL'), start: day, end: day })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(probe.status).toBe(422);
+    const annual = TYPES.find((t) => t.code === 'ANNUAL') as LeaveTypeDto;
+    const off = await request(app)
+      .patch(`/api/v1/hr/leave-types/${annual.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ active: false, version: annual.version });
+    expect(off.status, JSON.stringify(off.body)).toBe(422);
+  });
+
+  it('switches «سنوية» back on at start-up where it was switched off before (L11)', async () => {
+    await LeaveTypeModel.updateOne({ code: 'ANNUAL' }, { $set: { active: false } }).exec();
+    await migrateLeaveModule();
+    expect((await LeaveTypeModel.findOne({ code: 'ANNUAL' }).lean().exec())?.active).toBe(true);
   });
 
   it('serves the merged work calendar (Fri+Sat weekend + seeded holidays)', async () => {
@@ -351,19 +406,17 @@ describe('grants (§4, L3) + eligibility preflight', () => {
   });
 
   it('previews days, balance-after and violations without writing', async () => {
-    // Up to seven days, two weeks out — but inside THIS year, whose balance the hire granted. Next
-    // year's is granted on 1 January, so from mid-December a span two weeks out drew on nothing
-    // and the preview rightly said so. The span then ends on 31 December and starts no sooner than
-    // the annual type's three days' notice. In the last days of December no such span holds a
-    // working day; that residue is the year-end grant's to answer, not this preview's.
+    // Seven days, two weeks out — but inside THIS leave year, whose balance the hire granted. Next
+    // year's is granted on 25 December, so from mid-December the span ends on the year's last day
+    // instead, and reaches back into the days before today when that is near.
     const today = cairoToday();
     const daysLeft = Math.round(
-      (Date.UTC(leaveYearOf(today), 11, 31) - today.getTime()) / 86_400_000,
+      (leaveYearEnd(leaveYearOf(today)).getTime() - today.getTime()) / 86_400_000,
     );
     const end = Math.min(20, daysLeft);
-    const start = Math.max(3, Math.min(14, end - 6));
+    const start = end - 6;
     const res = await eligibility(manager.id, {
-      typeId: typeId('ANNUAL'),
+      typeId: typeId('REGULAR'),
       start: dayOffsetIso(start),
       end: dayOffsetIso(end),
     });
@@ -375,7 +428,7 @@ describe('grants (§4, L3) + eligibility preflight', () => {
     expect(res.violations).toEqual([]);
     // The request form sends both half-day flags, false included: `false` is not a half day.
     const flagged = await eligibility(manager.id, {
-      typeId: typeId('ANNUAL'),
+      typeId: typeId('REGULAR'),
       start: dayOffsetIso(start),
       end: dayOffsetIso(end),
       halfDayStart: 'false',
@@ -396,14 +449,14 @@ describe('grants (§4, L3) + eligibility preflight', () => {
       probe += 1;
     }
     const day = dayOffsetIso(probe);
-    const before = await eligibility(manager.id, { typeId: typeId('ANNUAL'), start: day, end: day });
+    const before = await eligibility(manager.id, { typeId: typeId('REGULAR'), start: day, end: day });
     expect(before.days).toBe(1);
     const created = await request(app)
       .post('/api/v1/hr/holidays')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ date: day, name: { ar: 'عطلة اختبار', en: 'Test holiday' } });
     expect(created.status).toBe(201);
-    const after = await eligibility(manager.id, { typeId: typeId('ANNUAL'), start: day, end: day });
+    const after = await eligibility(manager.id, { typeId: typeId('REGULAR'), start: day, end: day });
     expect(after.days).toBe(0);
     await request(app)
       .delete(`/api/v1/hr/holidays/${(created.body as { data: { id: string } }).data.id}`)
@@ -422,17 +475,17 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
   });
 
   it('walks submit → pendingManager → manager approves by RELATIONSHIP (no leave permission)', async () => {
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 14);
-    // Reserved in the leave year of the day asked: from mid-December on, today + 14 is next year's
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 14);
+    // Reserved in the leave year of the day asked: late in the year, today + 14 is next year's
     // (as in «releases the reservation on rejection» below).
-    const year = Number(dayOffsetIso(day).slice(0, 4));
+    const year = leaveYearAt(day);
     const probe = await eligibility(emp.id, {
-      typeId: typeId('ANNUAL'),
+      typeId: typeId('REGULAR'),
       start: dayOffsetIso(day),
       end: dayOffsetIso(day),
     }, ess.token);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
       ess.token,
     );
     expect(res.status).toBe(201);
@@ -460,9 +513,9 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
 
   it('rejects overlapping submissions (R2)', async () => {
     // The first test's request occupies its probed day — any span crossing it must 422.
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 14);
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 14);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day - 1), endDate: dayOffsetIso(day + 1) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day - 1), endDate: dayOffsetIso(day + 1) },
       ess.token,
     );
     expect(res.status).toBe(422);
@@ -470,9 +523,9 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
   });
 
   it('blocks the subject from deciding their own request (C7)', async () => {
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 30);
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 30);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
       ess.token,
     );
     expect(res.status).toBe(201);
@@ -485,13 +538,13 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
   });
 
   it('releases the reservation on rejection (§4)', async () => {
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 45);
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 45);
     // The days are reserved in the leave year of the day asked — from mid-November on, today + 45
-    // is next year's, so the balance read is that year's, never the calendar's current one.
-    const year = Number(dayOffsetIso(day).slice(0, 4));
+    // is next year's, so the balance read is that year's, never the current one's.
+    const year = leaveYearAt(day);
     const before = await annualBalance(emp.id, year);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
       ess.token,
     );
     expect(res.status).toBe(201);
@@ -503,12 +556,12 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
   });
 
   it('lets the requester cancel a pending request, releasing days', async () => {
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 60);
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 60);
     // As above: the balance of the leave year the day falls in.
-    const year = Number(dayOffsetIso(day).slice(0, 4));
+    const year = leaveYearAt(day);
     const before = await annualBalance(emp.id, year);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
       ess.token,
     );
     expect(res.status).toBe(201);
@@ -538,7 +591,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
 
   it('blocks an over-balance request through the atomic gate (L5)', async () => {
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(80), endDate: dayOffsetIso(220), employeeId: emp.id },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(-220), endDate: dayOffsetIso(-80), employeeId: emp.id },
       adminToken,
     );
     expect(res.status).toBe(422);
@@ -546,7 +599,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
   });
 });
 
-describe('policy rules — casual/annual accounting, soft overrides, gender (R11, L8)', () => {
+describe('policy rules — casual/annual accounting, gender (R11)', () => {
   let emp: EmployeeDto;
   let ess: { userId: string; token: string };
 
@@ -556,9 +609,9 @@ describe('policy rules — casual/annual accounting, soft overrides, gender (R11
     await grantNextYearHeadroom(emp.id);
   });
 
-  it('deducts casual leave from the ANNUAL balance (R11) and enforces per-occasion softly (L8)', async () => {
+  it('deducts casual leave from the ANNUAL balance (R11), with no cap on a single leave (L13)', async () => {
     // Grow the span until it holds MORE than 2 countable days, whatever the weekend/holiday
-    // alignment — that makes maxPerOccasion (2) bite deterministically.
+    // alignment: «عارضة» was refused past two days a time before the owner took the limits out.
     const start = dayOffsetIso(7);
     let endOffset = 9;
     let days = 0;
@@ -572,26 +625,18 @@ describe('policy rules — casual/annual accounting, soft overrides, gender (R11
       if (days <= 2) endOffset += 1;
     }
     expect(days).toBeGreaterThan(2);
-    const end = dayOffsetIso(endOffset);
-
-    // Over-per-occasion is SOFT (L8): blocks self-service…
-    const selfOver = await submit({ typeId: typeId('CASUAL'), startDate: start, endDate: end }, ess.token);
-    expect(selfOver.status).toBe(422);
-    expect(refusedRules(selfOver)).toContain('maxPerOccasion');
-    // …but HR on-behalf overrides soft rules (never hard ones).
-    const hrOver = await submit(
-      { typeId: typeId('CASUAL'), startDate: start, endDate: end, employeeId: emp.id },
-      adminToken,
+    const filed = await submit(
+      { typeId: typeId('CASUAL'), startDate: start, endDate: dayOffsetIso(endOffset) },
+      ess.token,
     );
-    expect(hrOver.status).toBe(201);
-    const created = hrOver.body.data as LeaveRequestDto;
-    // R11 — the casual request reserves against the ANNUAL balance (whichever leave-year the
-    // span falls into).
-    const year = new Date().getUTCFullYear();
+    expect(filed.status, JSON.stringify(filed.body)).toBe(201);
+    expect((filed.body.data as LeaveRequestDto).days).toBe(days);
+    // R11 — the casual request reserves against the ANNUAL balance, in the leave years its days
+    // fall in.
+    const year = leaveYearOf(cairoToday());
     const thisYear = await annualBalance(emp.id, year);
-    const nextYear = (await balances(emp.id, year + 1)).find((b) => b.typeCode === 'ANNUAL');
-    expect(thisYear.reserved + (nextYear?.reserved ?? 0)).toBeGreaterThan(0);
-    expect(created.days).toBeGreaterThan(2);
+    const nextYear = await annualBalance(emp.id, year + 1);
+    expect(thisYear.reserved + nextYear.reserved).toBe(days);
   });
 
   it('enforces the gender restriction from the personal snapshot', async () => {
@@ -601,6 +646,221 @@ describe('policy rules — casual/annual accounting, soft overrides, gender (R11
     );
     expect(res.status).toBe(422);
     expect(refusedRules(res)).toContain('gender');
+  });
+});
+
+// «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها» and «يقدر يقدم على أجازة بفترة سابقة
+// عادي» (owner, 2026-12-23).
+describe('the leave year from 25 December, and a request for a past period (L12, L13)', () => {
+  let emp: EmployeeDto;
+  let ess: { userId: string; token: string };
+  /** The current leave year: today's. The one before it is closed. */
+  const year = leaveYearOf(cairoToday());
+
+  const ledger = async (): Promise<LeaveLedgerEntryDto[]> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/employees/${emp.id}/leave-ledger`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.data as LeaveLedgerEntryDto[];
+  };
+  const adjust = async (inYear: number, days: number): Promise<void> => {
+    const res = await request(app)
+      .post(`/api/v1/hr/employees/${emp.id}/leave-balances/adjust`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ typeId: typeId('ANNUAL'), year: inYear, days, reason: 'رصيد للاختبار' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  };
+  /** The `nth` working day before the current leave year began. */
+  const closedDay = async (nth: number): Promise<string> => {
+    let found = 0;
+    for (let back = 1; back < 40; back += 1) {
+      const day = dateOnlyIso(addDays(leaveYearStart(year), -back));
+      const probe = await eligibility(emp.id, { typeId: typeId('REGULAR'), start: day, end: day });
+      if (probe.days > 0) found += 1;
+      if (found === nth) return day;
+    }
+    throw new Error('no working day before the leave year');
+  };
+  const fileDay = async (day: string): Promise<LeaveRequestDto> => {
+    const res = await submit({ typeId: typeId('REGULAR'), startDate: day, endDate: day }, ess.token);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.data as LeaveRequestDto;
+  };
+
+  beforeAll(async () => {
+    // The salary is for the settlement of the exit below, which reads the pay of its month.
+    emp = await regEmployee({
+      managerId: managerAuth.userId,
+      salary: { amount: 10_000, currency: 'EGP' },
+    });
+    ess = await activateEssLogin(emp);
+  });
+
+  it('grants a year from 25 December to 24 December', async () => {
+    const grants = (await ledger()).filter((entry) => entry.kind === 'grant');
+    expect(grants.map((grant) => [grant.year, grant.effectiveFrom, grant.effectiveTo])).toEqual([
+      [year, `${String(year - 1)}-12-25`, `${String(year)}-12-24`],
+    ]);
+  });
+
+  it('says that the days from 25 December wait for that day, not that the balance ran out', async () => {
+    const probe = await eligibility(emp.id, {
+      typeId: typeId('REGULAR'),
+      start: dateOnlyIso(leaveYearStart(year + 1)),
+      end: dateOnlyIso(addDays(leaveYearStart(year + 1), 6)),
+    });
+    expect(probe.violations).toEqual([{ rule: 'yearNotOpen', severity: 'hard', detail: null }]);
+  });
+
+  it('cuts a request that crosses 25 December between the two years’ balances', async () => {
+    await adjust(year + 1, 10);
+    // A week each side of the boundary holds working days in both, whatever day it falls on.
+    const start = dateOnlyIso(addDays(leaveYearStart(year + 1), -7));
+    const end = dateOnlyIso(addDays(leaveYearStart(year + 1), 6));
+    const res = await submit({ typeId: typeId('REGULAR'), startDate: start, endDate: end }, ess.token);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const filed = res.body.data as LeaveRequestDto;
+    const reserved = (await ledger()).filter((entry) => entry.kind === 'reserve');
+    expect(
+      reserved
+        .map((entry) => [entry.year, entry.effectiveFrom, entry.effectiveTo])
+        .sort((a, b) => Number(a[0]) - Number(b[0])),
+    ).toEqual([
+      [year, start, `${String(year)}-12-24`],
+      [year + 1, `${String(year)}-12-25`, end],
+    ]);
+    expect(reserved.reduce((sum, entry) => sum + entry.days, 0)).toBe(filed.days);
+
+    const cancelled = await request(app)
+      .post(`/api/v1/hr/leave-requests/${filed.id}/cancel`)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .send({ version: filed.version });
+    expect(cancelled.status).toBe(200);
+    expect((await annualBalance(emp.id, year)).reserved).toBe(0);
+    expect((await annualBalance(emp.id, year + 1)).reserved).toBe(0);
+  });
+
+  it('takes a day of a closed year from the current balance, where what was left moved', async () => {
+    const day = await closedDay(1);
+    const before = await annualBalance(emp.id, year);
+    const probe = await eligibility(
+      emp.id,
+      { typeId: typeId('REGULAR'), start: day, end: day },
+      ess.token,
+    );
+    expect(probe).toMatchObject({ days: 1, available: before.available, violations: [] });
+
+    const filed = await fileDay(day);
+    expect(filed.status).toBe('pendingManager');
+    expect((await annualBalance(emp.id, year)).reserved).toBe(1);
+    // Fully past: the approval completes it, and the day is spent from the same balance.
+    const approved = await decide(filed.id, 'approve', filed.version, managerAuth.token);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect((await rereadRequest(filed.id)).status).toBe('completed');
+    const after = await annualBalance(emp.id, year);
+    expect([after.reserved, after.consumed]).toEqual([0, 1]);
+
+    // The day is taken: filed again, it would be deducted twice.
+    const again = await submit(
+      { typeId: typeId('CASUAL'), startDate: day, endDate: day },
+      ess.token,
+    );
+    expect(again.status).toBe(422);
+    expect(refusedRules(again)).toEqual(['overlap']);
+  });
+
+  it('takes it from its own year while that year still has it, and moves it on when it is refused', async () => {
+    await adjust(year - 1, 1);
+    const filed = await fileDay(await closedDay(2));
+    expect((await annualBalance(emp.id, year - 1)).reserved).toBe(1);
+
+    const before = await annualBalance(emp.id, year);
+    const rejected = await decide(filed.id, 'reject', filed.version, managerAuth.token);
+    expect(rejected.status).toBe(200);
+    // The closed year keeps nothing: its day is carried to the year the employee takes from.
+    expect(await annualBalance(emp.id, year - 1)).toMatchObject({ reserved: 0, available: 0 });
+    expect((await annualBalance(emp.id, year)).available).toBe(before.available + 1);
+  });
+
+  it('moves no more than the carryover cap, whatever was released before', async () => {
+    const setCarryover = async (body: Record<string, unknown>): Promise<void> => {
+      const { __v: version } = (await LeaveTypeModel.findById(typeId('ANNUAL')).lean().exec()) as {
+        __v: number;
+      };
+      const res = await request(app)
+        .patch(`/api/v1/hr/leave-types/${typeId('ANNUAL')}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...body, version });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    await adjust(year - 1, 2);
+    const filed = [await fileDay(await closedDay(3)), await fileDay(await closedDay(4))];
+    const before = await annualBalance(emp.id, year);
+    await setCarryover({ carryoverMode: 'cap', carryoverCapDays: 2 });
+    try {
+      for (const { id, version } of filed) {
+        expect((await decide(id, 'reject', version, managerAuth.token)).status).toBe(200);
+      }
+    } finally {
+      await setCarryover({ carryoverMode: 'carryAll', carryoverCapDays: null });
+    }
+    // One day moved in the case above, so the cap leaves room for one of these two.
+    expect((await annualBalance(emp.id, year)).available).toBe(before.available + 1);
+    expect((await annualBalance(emp.id, year - 1)).available).toBe(1);
+  });
+
+  it('files any past period back to the hire date, and none before it', async () => {
+    const res = await submit(
+      { typeId: typeId('UMRAH'), startDate: '2024-03-03', endDate: '2024-03-05' },
+      ess.token,
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const before = await submit(
+      { typeId: typeId('UMRAH'), startDate: '2023-12-27', endDate: '2024-01-02' },
+      ess.token,
+    );
+    expect(before.status).toBe(422);
+    expect(refusedRules(before)).toEqual(['beforeHire']);
+  });
+
+  it('counts a day that moved to the next year once when the employee exits', async () => {
+    const { version } = await rereadEmployee(emp.id);
+    const exited = await request(app)
+      .post(`/api/v1/hr/employees/${emp.id}/actions/exit`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ type: 'resignation', eligibleForRehire: true, version });
+    expect(exited.status, JSON.stringify(exited.body)).toBe(201);
+    await settle();
+    const res = await request(app)
+      .get(`/api/v1/hr/employees/${emp.id}/settlement`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const lost = (res.body.data as { expiredLeave: SettlementLeaveBalanceDto[] }).expiredLeave;
+    // Of the closed year only the day over the cap was lost; the two that moved are in the current.
+    expect(lost.find((row) => row.year === year - 1)?.expiredDays).toBe(1);
+  });
+
+  it('leaves the days of a leave returned from on its first day free', async () => {
+    const other = await regEmployee({ managerId: managerAuth.userId });
+    const session = await activateEssLogin(other);
+    const file = (start: string, end: string) =>
+      submit({ typeId: typeId('UMRAH'), startDate: start, endDate: end }, session.token);
+    const res = await file(dayOffsetIso(0), dayOffsetIso(6));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const filed = res.body.data as LeaveRequestDto;
+    expect((await decide(filed.id, 'approve', filed.version, managerAuth.token)).status).toBe(200);
+    const returned = await request(app)
+      .post(`/api/v1/hr/leave-requests/${filed.id}/return`)
+      .set('Authorization', `Bearer ${managerAuth.token}`)
+      .send({
+        actualReturnDate: dayOffsetIso(0),
+        version: (await rereadRequest(filed.id)).version,
+      });
+    expect(returned.status, JSON.stringify(returned.body)).toBe(200);
+    // It took no day, so a leave that starts before it is filed over the same days.
+    const again = await file(dayOffsetIso(-6), dayOffsetIso(6));
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
   });
 });
 
@@ -801,16 +1061,20 @@ describe('status-affecting leave (L2/R5) + exit settlement (R12)', () => {
     expect(returned.status).toBe(200);
     expect((returned.body.data as LeaveRequestDto).status).toBe('completed');
     expect((await rereadEmployee(emp.id)).status).not.toBe('onLeave');
+    // The days given back are free to ask for again.
+    const day = dayOffsetIso(1);
+    const again = await eligibility(emp.id, { typeId: typeId('UNPAID'), start: day, end: day });
+    expect(again.violations.map((v) => v.rule)).not.toContain('overlap');
   });
 
   it('settles open leave and expires balances when the employee exits (R12)', async () => {
     const emp = await regEmployee({ managerId: managerAuth.userId });
     const ess = await activateEssLogin(emp);
-    // From December on, today + 30 falls in next year's leave year, which holds no balance yet.
+    // From late November on, today + 30 falls in next year's leave year, which holds no balance yet.
     await grantNextYearHeadroom(emp.id);
-    const day = await countableOffset(emp.id, typeId('ANNUAL'), 30);
+    const day = await countableOffset(emp.id, typeId('REGULAR'), 30);
     const res = await submit(
-      { typeId: typeId('ANNUAL'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
+      { typeId: typeId('REGULAR'), startDate: dayOffsetIso(day), endDate: dayOffsetIso(day) },
       ess.token,
     );
     expect(res.status).toBe(201);
@@ -842,10 +1106,10 @@ describe('the all-requests list filters take several', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       return res.body.data as LeaveRequestDto;
     };
-    const pendingDay = await countableOffset(emp.id, typeId('ANNUAL'), 14);
-    const pending = await file('ANNUAL', dayOffsetIso(pendingDay), dayOffsetIso(pendingDay));
-    const cancelDay = await countableOffset(emp.id, typeId('ANNUAL'), 30);
-    const toCancel = await file('ANNUAL', dayOffsetIso(cancelDay), dayOffsetIso(cancelDay));
+    const pendingDay = await countableOffset(emp.id, typeId('REGULAR'), 14);
+    const pending = await file('REGULAR', dayOffsetIso(pendingDay), dayOffsetIso(pendingDay));
+    const cancelDay = await countableOffset(emp.id, typeId('REGULAR'), 30);
+    const toCancel = await file('REGULAR', dayOffsetIso(cancelDay), dayOffsetIso(cancelDay));
     const cancelled = await request(app)
       .post(`/api/v1/hr/leave-requests/${toCancel.id}/cancel`)
       .set('Authorization', `Bearer ${ess.token}`)
@@ -863,18 +1127,18 @@ describe('the all-requests list filters take several', () => {
       return (res.body.data as LeaveRequestDto[]).map((r) => r.id);
     };
 
-    expect(await ids({ typeId: `${typeId('ANNUAL')},${typeId('SICK')}` })).toEqual(
+    expect(await ids({ typeId: `${typeId('REGULAR')},${typeId('SICK')}` })).toEqual(
       expect.arrayContaining([pending.id, toCancel.id, sick.id]),
     );
-    const annual = await ids({ typeId: typeId('ANNUAL') });
-    expect(annual).toEqual(expect.arrayContaining([pending.id, toCancel.id]));
-    expect(annual).not.toContain(sick.id);
+    const regular = await ids({ typeId: typeId('REGULAR') });
+    expect(regular).toEqual(expect.arrayContaining([pending.id, toCancel.id]));
+    expect(regular).not.toContain(sick.id);
 
     expect(await ids({ status: 'pendingManager,cancelled' })).toEqual(
       expect.arrayContaining([pending.id, toCancel.id, sick.id]),
     );
     expect(await ids({ status: 'cancelled' })).toEqual([toCancel.id]);
-    expect(await ids({ status: 'pendingManager', typeId: typeId('ANNUAL') })).toEqual([pending.id]);
+    expect(await ids({ status: 'pendingManager', typeId: typeId('REGULAR') })).toEqual([pending.id]);
 
     const bad = await request(app)
       .get('/api/v1/hr/leave-requests')

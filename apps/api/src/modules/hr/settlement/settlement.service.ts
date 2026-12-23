@@ -28,14 +28,14 @@ import {
 } from '@ecms/contracts';
 import { BusinessRuleError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
-import { dateOnlyIso, toDateOnly } from '../shared/business-date';
+import { dateOnlyIso, leaveYearOf, toDateOnly } from '../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../employee-management/employees';
 import { compensationService } from '../payroll/compensation';
 import { payrollAdjustmentService } from '../payroll/adjustments';
 import { payrollRunService } from '../payroll/runs/payroll-run.service';
 import { employeeLoanService } from '../employee-loans';
 import { toEmployeeLoanDto } from '../employee-loans/employee-loan.mapper';
-import { leaveBalanceService } from '../leave-management/leave-balances';
+import { leaveBalanceService, MOVED_TO_CARRYOVER_NOTE } from '../leave-management/leave-balances';
 
 /**
  * The three amounts that need a policy decision before they can exist (design §5).
@@ -260,14 +260,17 @@ class SettlementService {
         latest === null || period.hiredAt > latest ? period.hiredAt : latest,
       null,
     );
-    const fromYear = hiredAt === null ? Number.NEGATIVE_INFINITY : hiredAt.getUTCFullYear();
+    const fromYear =
+      hiredAt === null ? Number.NEGATIVE_INFINITY : leaveYearOf(toDateOnly(hiredAt));
 
     // Summed per type and year: one exit writes at most one entry per balance, but a rehire inside
-    // the same calendar year can produce a second, and two rows for one type-and-year would read
+    // the same leave year can produce a second, and two rows for one type-and-year would read
     // as two separate losses.
     const byKey = new Map<string, SettlementLeaveBalanceDto>();
     for (const row of page.items) {
       if (row.kind !== 'expire' || row.days <= 0 || row.year < fromYear) continue;
+      // Days that moved to the next leave year were not lost; the exit expires them there.
+      if (row.note === MOVED_TO_CARRYOVER_NOTE) continue;
       const typeId = String(row.typeId);
       const key = `${typeId}:${String(row.year)}`;
       const found = byKey.get(key);

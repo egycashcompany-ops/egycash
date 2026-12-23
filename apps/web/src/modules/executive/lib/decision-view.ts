@@ -1,6 +1,6 @@
 // What a request awaiting a decision is called, and how long it has waited — one wording for the
 // decisions page, the overview's short list and the printed brief.
-import { type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
+import { isPastPeriodLeave, type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import {
   formatDate,
   formatNumber,
@@ -48,6 +48,10 @@ export const decisionMeta = (
     decision.departmentName === null ? null : localized(decision.departmentName, locale),
     branchName,
     days,
+    detail.kind === 'leaveRequest' &&
+    isPastPeriodLeave({ startDate: detail.startDate, filedAt: decision.waitingSince })
+      ? t('leave.request.pastPeriod')
+      : null,
   ]
     .filter((part) => part !== null && part !== '')
     .join(' · ');

@@ -266,11 +266,7 @@ const LEAVE_TYPES_FIXTURE = [
     gender: 'female',
     maxPerService: 3,
     allowedDuringProbation: false,
-    minNoticeDays: 1,
     maxConsecutiveDays: 15,
-    maxPerYearDays: 21,
-    maxPerOccasionDays: 7,
-    backdateDays: 3,
     requiresAttachment: false,
     attachmentStage: 'beforeApproval',
     allowHalfDay: true,
@@ -346,7 +342,8 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     fixture: MY_LEAVE_BALANCES_FIXTURE,
     shapeHash: 'bdd91e7adc49fa80',
   },
-  'hr.leaveTypes': { shapeVersion: 1, fixture: LEAVE_TYPES_FIXTURE, shapeHash: '06188dbb8c599a17' },
+  // 2: the notice, past-days and yearly and per-time limits left the type (23 December 2026).
+  'hr.leaveTypes': { shapeVersion: 2, fixture: LEAVE_TYPES_FIXTURE, shapeHash: '4aba4d801730e787' },
 };
 
 describe('the registered set', () => {

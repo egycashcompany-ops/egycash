@@ -16,6 +16,7 @@ import { EARLY_SOFT, FIG, INK, INK2, INK3, RowMenu, SOFT, StatusIcon, statusTone
 import { clock, hm, numeral, readerDigits } from './view-format';
 import { useViewLabels } from './view-labels';
 import { hourLabel, pct, ticksOf, trackRangeFor, type TrackRange, type TrackScan } from './roster';
+import { ScanOrigin } from './scan-origin';
 import type { EmployeeDay, ScanEntry } from './view-types';
 
 const GLYPH: Record<Tone, string> = {
@@ -214,8 +215,8 @@ export const DayTimelineList = ({
                             {sc.time}
                             {sc.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{numeral(sc.dayOffset)}</sup>}
                           </span>
-                          <span className={cn('rounded-full px-1.5 text-[10.5px] font-semibold', SOFT[ROLE_TONE[sc.role]])}>{tt(`attendanceView.role.${sc.role}`)}</span>
-                          <span className={INK3}>{sc.device ?? tt(`attendanceView.source.${sc.source}`)}</span>
+                          <span className={cn('shrink-0 whitespace-nowrap rounded-full px-1.5 text-[10.5px] font-semibold', SOFT[ROLE_TONE[sc.role]])}>{tt(`attendanceView.role.${sc.role}`)}</span>
+                          <ScanOrigin scan={sc} />
                         </li>
                       ))}
                     </ol>

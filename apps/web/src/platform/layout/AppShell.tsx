@@ -10,6 +10,7 @@ import { NavPrefsProvider, useNavPrefs } from '../navigation/NavPrefs';
 import { useMyApplications } from '../navigation/me-applications-queries';
 import { flattenApps } from '../navigation/nav-model';
 import { OfflineBanner } from '../offline/OfflineBanner';
+import { InstallAppPrompt } from '../app/InstallAppPrompt';
 
 // Record the current page into Recents (for the palette + future surfaces).
 const RecentTracker = (): null => {
@@ -72,6 +73,8 @@ const Shell = (): JSX.Element => {
         </main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {/* A phone with ECMS open in a browser tab is offered the install (`app/install-offer.ts`). */}
+      <InstallAppPrompt />
     </div>
   );
 };

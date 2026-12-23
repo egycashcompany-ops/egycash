@@ -17,6 +17,7 @@ import { reportRequestOutcome, startConnectivity } from './platform/offline/conn
 import { reconnect } from './platform/offline/reconnect';
 import { startOffline } from './platform/offline/start';
 import { startPendingSignOut } from './platform/auth/pending-sign-out';
+import { startInstallOffer } from './platform/app/install-offer';
 import './styles.css';
 
 // This page signs out: the store and the cache. One state flip — RequireAuth then renders a single
@@ -72,6 +73,9 @@ setActiveBranch(readStoredBranch());
 // (`platform/auth/pending-sign-out.ts`). After the connectivity store, which says whether this
 // page is online.
 startPendingSignOut({ signedOutHere: signOutHere });
+
+// `beforeinstallprompt` can fire before the first render: the install offer keeps it from here.
+startInstallOffer();
 
 // A tab opened before a deploy asks for chunks that deploy removed (`platform/app/stale-build.ts`).
 // Vite announces EVERY failed dynamic import with this event — the screens React lazy-loads and the

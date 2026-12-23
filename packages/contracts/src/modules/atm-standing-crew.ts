@@ -16,8 +16,8 @@
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
-import { type OperationsSectorDto, type OperationsShiftTypeDto } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
+import { type AtmCrewSectorDto, type AtmCrewTypeDto } from './atm-crew-lists.js';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import type { AtmCrewPeopleSource } from './atm-departments.js';
 import {
@@ -43,7 +43,7 @@ export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
 /**
  * `POST /atm/standing-crew` — the whole page of one branch under its version (SC-6, §22.7.3): a live
  * row of the page's vans no `id` names is deleted. `version` is the page branch's head as read;
- * `filedAs` the page's, sent back exactly — a link changed since the read answers 409 stale.
+ * `filedAs` the page's, sent back: its own branch alone (`SaveAtmCrewPlanSchema`).
  * `vehicleIds` the vans the page drew (its answer's `vans`): Fleet never moves the head, so a van
  * holding standing rows that joined the branch since the read is told by it from one whose rows the
  * desk emptied — 409 stale (SC-4; code review of §22, 2026-12-09). `rowsStamp` the answer's, sent
@@ -92,9 +92,9 @@ export interface AtmStandingCrewDto {
   canPlan: boolean;
   /** The page branch's head; 0 before its first save. */
   version: number;
-  /** The page branch, then every source linked to it — sent back by the save. */
+  /** The page's branch alone — sent back by the save. */
   filedAs: string[];
-  /** Every active ATM van filed as the branch, in Fleet's vehicle-code order (SC-4, SC-28). */
+  /** Every active ATM van of the branch, in Fleet's vehicle-code order (SC-4, SC-28). */
   vans: AtmStandingVanDto[];
   /** Today's workshop, as context only — never enforced (SC-20). */
   workshopVehicleIds: string[];
@@ -108,9 +108,10 @@ export interface AtmStandingCrewDto {
   /** The branch's ATM crew and the seated outsiders, each with `availability: null` (SC-27). */
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;
-  sectors: OperationsSectorDto[];
+  /** As the board's (`AtmCrewBoardDto`). */
+  sectors: AtmCrewSectorDto[];
   directions: string[];
-  shiftTypes: OperationsShiftTypeDto[];
+  shiftTypes: AtmCrewTypeDto[];
 }
 
 /** `POST /atm/standing-crew`'s answer: the page as saved, and how many rows the save wrote. */

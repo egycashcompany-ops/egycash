@@ -44,6 +44,7 @@ import { auditService } from '../audit';
 import { rbacService } from '../rbac';
 import { settingsService } from '../settings';
 import { userService, type UserDoc } from '../users';
+import { openPendingTotpSecret, sealPendingTotpSecret, totpSecretOf } from '../users/totp-secret';
 import { directoryProfileService } from '../directory/directory-profile.service';
 import { sendTextMessage } from '../messaging/text-message';
 import { emit, subscribe } from '../kernel/event-bus';
@@ -600,7 +601,14 @@ class AuthService {
       throw new BusinessRuleError('TOTP is already enabled', ErrorCodes.AUTH_TOTP_ALREADY_ENABLED);
     }
     const secret = authenticator.generateSecret();
-    await getCache().set(this.pendingTotpKey(userId), secret, PENDING_TOTP_TTL_SECONDS);
+    // Sealed in the cache too (DB-4), and refused when the store has no usable key: an enrolment
+    // whose secret could not be stored is not started. The answer below is the one deliberate
+    // plaintext exit — the enrolling person's authenticator app needs it.
+    await getCache().set(
+      this.pendingTotpKey(userId),
+      await sealPendingTotpSecret(userId, secret),
+      PENDING_TOTP_TTL_SECONDS,
+    );
     return {
       secret,
       otpauthUrl: authenticator.keyuri(user.email ?? user.username ?? String(user._id), 'ECMS', secret),
@@ -616,10 +624,12 @@ class AuthService {
   }
 
   private async enableTotp(userId: string, code: string): Promise<TotpEnabledDto> {
-    const secret = await getCache().get(this.pendingTotpKey(userId));
-    if (secret === null) {
+    const pending = await getCache().get(this.pendingTotpKey(userId));
+    if (pending === null) {
       throw new BusinessRuleError('No pending TOTP enrollment', ErrorCodes.AUTH_TOTP_INVALID);
     }
+    // Sealed, or the plaintext a release before wrote during the deploy overlap.
+    const secret = await openPendingTotpSecret(userId, pending);
     if (!authenticator.verify({ token: code, secret })) {
       throw new UnauthenticatedError(ErrorCodes.AUTH_TOTP_INVALID, 'Invalid TOTP code');
     }
@@ -656,13 +666,16 @@ class AuthService {
       return { ...completed, backupCodes: enabled.backupCodes };
     }
 
-    const totp = user.security.totp;
-    if (!totp.enabled || totp.secret === null) {
+    // Keyed on `enabled` alone: an enabled account whose secret is missing still takes its backup
+    // codes, and its six-digit code is a server error (`totpSecretOf`), not "TOTP is not enabled".
+    if (!user.security.totp.enabled) {
       throw new BusinessRuleError('TOTP is not enabled', ErrorCodes.AUTH_TOTP_INVALID);
     }
     const isTotpCode = /^\d{6}$/.test(code);
+    // The secret is opened for a six-digit code only. A backup code never touches the store, so it
+    // stays a way in even when a key is stranded.
     const valid = isTotpCode
-      ? authenticator.verify({ token: code, secret: totp.secret })
+      ? authenticator.verify({ token: code, secret: await totpSecretOf(user) })
       : await userService.consumeBackupCode(claims.sub, sha256(code.toUpperCase()));
     if (!valid) {
       await auditService.record({
@@ -682,10 +695,14 @@ class AuthService {
       throw new BusinessRuleError('TOTP is enforced for privileged accounts (Review R13)');
     }
     const user = await userService.getById(ctx.userId);
-    if (!user.security.totp.enabled || user.security.totp.secret === null) {
+    if (!user.security.totp.enabled) {
       throw new BusinessRuleError('TOTP is not enabled', ErrorCodes.AUTH_TOTP_INVALID);
     }
-    if (!authenticator.verify({ token: code, secret: user.security.totp.secret })) {
+    // A malformed code is refused before anything is opened.
+    if (
+      !/^\d{6}$/.test(code) ||
+      !authenticator.verify({ token: code, secret: await totpSecretOf(user) })
+    ) {
       throw new UnauthenticatedError(ErrorCodes.AUTH_TOTP_INVALID, 'Invalid TOTP code');
     }
     await userService.setTotp(ctx.userId, { enabled: false, secret: null, backupCodeHashes: [] });

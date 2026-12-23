@@ -84,7 +84,7 @@ const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve,
 
 afterEach(() => {
   request.mockReset();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('a preference saved by the reader', () => {

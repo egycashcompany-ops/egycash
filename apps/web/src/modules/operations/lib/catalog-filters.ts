@@ -28,7 +28,7 @@
 import { asciiDigits, objectId } from '@ecms/contracts';
 
 /** The kinds, in the screen's order — `OPERATIONS_CATALOG_KINDS` (pages/CatalogsPage.tsx). */
-export type CatalogKind = 'banks' | 'branches' | 'currencies' | 'areas' | 'shiftTypes' | 'sectors';
+export type CatalogKind = 'banks' | 'branches' | 'currencies' | 'areas' | 'shiftTypes';
 
 /** The kinds that take the search and the status filter: the lists that grow. */
 export const CATALOG_SEARCHABLE: readonly CatalogKind[] = ['banks', 'branches', 'areas'];

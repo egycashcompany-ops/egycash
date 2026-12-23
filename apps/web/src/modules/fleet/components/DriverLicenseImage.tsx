@@ -23,13 +23,16 @@ import { printLicenceRecord } from './vehicle-print';
 import {
   useDeleteDriverLicenseImage,
   useRosterDay,
+  useUploadDriverLicenceImageByEmployee,
   useUploadDriverLicenseImage,
   useVehicleTypes,
 } from '../api/fleet-queries';
-import { useEmployeeName } from './EmployeeName';
+import { useEmployeeName, useEmployeeRecord } from './EmployeeName';
 import { ZoomableImage } from './ZoomableImage';
 import { vehicleTodayFrom, type VehicleToday } from './vehicle-today';
 import { latinDate } from '../lib/fleet-figures';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
+import { inReach, type ReaderBranches } from '../lib/reader-branches';
 
 /** What the file picker offers and what the server's category accepts — kept in step deliberately. */
 export const DRIVER_LICENSE_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
@@ -176,7 +179,9 @@ export const DriverLicenseImagePreviewDialog = ({
   driver: FleetDriverProfileDto | null;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // Deleting the scan is a full writer's only (owner, 2026-12-22): a branch user outside the
+  // full-edit branch may upload or replace it, and never delete it.
+  const fullEdit = useFleetFullEdit();
   const fileId = driver?.licenseImage?.fileId ?? null;
   const { url, loading, failed } = useDriverLicenseImageUrl(driver?.id ?? '', open ? fileId : null);
   const { name, code } = useEmployeeName(driver?.employeeId ?? '');
@@ -207,7 +212,7 @@ export const DriverLicenseImagePreviewDialog = ({
             <Button variant="secondary" onClick={onClose}>
               {t('common.close')}
             </Button>
-            {can('fleetDriver.manage') && (
+            {fullEdit('fleetDriver.manage') === true && (
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 {t('fleet.drivers.licenseImage.delete')}
               </Button>
@@ -304,11 +309,13 @@ export const DriverLicenseImageCell = ({
   onPreview: (driver: FleetDriverProfileDto) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const fullEdit = useFleetFullEdit();
   const upload = useUploadDriverLicenseImage();
   const [inputKey, setInputKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
-  const mayManage = can('fleetDriver.manage');
+  // The server's answer, not the bare key: a branch user outside the full-edit branch is offered
+  // `DriverLicenceImageNarrow` instead (owner, 2026-12-22).
+  const mayManage = fullEdit('fleetDriver.manage') === true;
 
   const pick = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
@@ -391,6 +398,169 @@ export const DriverLicenseImageCell = ({
 };
 
 /**
+ * «استبدال صورة الرخصة؟» — the question a branch user is asked before his picture takes the place of
+ * the one on file (owner, 2026-12-14). Nothing is sent until «استبدال»; «إلغاء» drops the file.
+ * The old picture is not lost: the server keeps it as an earlier version of the file.
+ */
+export const DriverLicenceReplaceDialog = ({
+  open,
+  fileName,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  /** The file the reader picked — named, so he sees it is the one he meant. */
+  fileName: string;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      title={t('fleet.drivers.licenseImage.replaceTitle')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            {t('common.cancel')}
+          </Button>
+          <Button data-driver-licence-replace-confirm="true" loading={busy} onClick={onConfirm}>
+            {t('fleet.drivers.licenseImage.replaceConfirm')}
+          </Button>
+        </>
+      }
+    >
+      <p
+        data-driver-licence-replace-question="true"
+        className="text-sm text-slate-600 dark:text-slate-300"
+      >
+        {t('fleet.drivers.licenseImage.replaceBody', { name: fileName })}
+      </p>
+    </Dialog>
+  );
+};
+
+/**
+ * The licence-picture cell of a branch user outside the full-edit branch (owner, 2026-12-22):
+ * «يقدر يرفع صورة رخصه بس لسواق». Upload when there is no picture — on a driver with no file too,
+ * which then gets a file carrying the picture alone — and, beside the eye, replace when there is
+ * one, after «استبدال صورة الرخصة؟». There is NEVER a bin: a branch user does not delete it.
+ *
+ * Offered only on a driver of `reach` (the server's own reach for the key, so no button answers
+ * 404). Anywhere else the reader sees what a reader sees: the eye on a picture, «—» without one.
+ */
+export const DriverLicenceImageNarrow = ({
+  employeeId,
+  driver,
+  reach,
+  onPreview,
+}: {
+  employeeId: string;
+  /** His Fleet file, or `null` — a driver with no file yet. */
+  driver: FleetDriverProfileDto | null;
+  reach: ReaderBranches;
+  onPreview: (driver: FleetDriverProfileDto) => void;
+}): JSX.Element => {
+  const t = useT();
+  const person = useEmployeeRecord(employeeId);
+  const upload = useUploadDriverLicenceImageByEmployee();
+  const [inputKey, setInputKey] = useState(0);
+  // The file picked to REPLACE the one on file, held until he answers the question.
+  const [held, setHeld] = useState<File | null>(null);
+  const offered = inReach(reach, person?.branchId);
+
+  const send = async (file: File): Promise<void> => {
+    try {
+      // The file the screen read: a picture put there since answers 409, never a silent replace.
+      await upload.mutateAsync({ employeeId, file, version: driver?.version ?? null });
+      toast.success(t('fleet.drivers.licenseImage.uploaded'));
+    } catch {
+      // Said by the global toast: the mutation declares no `onError` of its own.
+    } finally {
+      setHeld(null);
+      // Remount the input so picking the SAME file again still fires a change event.
+      setInputKey((k) => k + 1);
+    }
+  };
+  const pick = (file: File | undefined): void => {
+    if (file === undefined) return;
+    if (driver?.licenseImage == null) void send(file);
+    else setHeld(file);
+  };
+  const fileInput = (labelKey: string): JSX.Element => (
+    <input
+      key={inputKey}
+      type="file"
+      accept={DRIVER_LICENSE_IMAGE_ACCEPT}
+      className="hidden"
+      disabled={upload.isPending}
+      aria-label={t(labelKey)}
+      title={t(labelKey)}
+      onChange={(e) => pick(e.target.files?.[0])}
+    />
+  );
+
+  if (!offered) {
+    return driver === null ? (
+      <span className="text-slate-400">—</span>
+    ) : (
+      <DriverLicenseImageCell driver={driver} onPreview={onPreview} />
+    );
+  }
+
+  if (driver?.licenseImage == null) {
+    return (
+      <label
+        data-driver-licence-narrow-upload={employeeId}
+        className={`${IMAGE_EMPTY_BOX} relative`}
+        title={t('fleet.drivers.licenseImage.upload')}
+      >
+        <CloudUploadIcon className="h-4 w-4" />
+        {fileInput('fleet.drivers.licenseImage.upload')}
+      </label>
+    );
+  }
+
+  return (
+    <span data-driver-licence-narrow-box={employeeId} className={IMAGE_GROUP}>
+      <button
+        type="button"
+        data-driver-license-view={driver.id}
+        className={actionTone('view')}
+        aria-label={t('fleet.drivers.licenseImage.view')}
+        title={t('fleet.drivers.licenseImage.view')}
+        onClick={() => onPreview(driver)}
+      >
+        <EyeIcon className="h-4 w-4" />
+      </button>
+      <label
+        data-driver-licence-narrow-replace={employeeId}
+        className={`${actionTone('upload')} relative cursor-pointer`}
+        title={t('fleet.drivers.licenseImage.replace')}
+      >
+        <ArrowUpFromLineIcon className="h-4 w-4" />
+        {fileInput('fleet.drivers.licenseImage.replace')}
+      </label>
+      <DriverLicenceReplaceDialog
+        open={held !== null}
+        fileName={held?.name ?? ''}
+        busy={upload.isPending}
+        onConfirm={() => {
+          if (held !== null) void send(held);
+        }}
+        onCancel={() => {
+          setHeld(null);
+          setInputKey((k) => k + 1);
+        }}
+      />
+    </span>
+  );
+};
+
+/**
  * The edit dialog's licence-image field: a thumbnail with view / delete / replace when a scan
  * exists, an upload button when it does not.
  *
@@ -404,12 +574,12 @@ export const DriverLicenseImageField = ({
   driver: FleetDriverProfileDto;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const fullEdit = useFleetFullEdit();
   const upload = useUploadDriverLicenseImage();
   const [inputKey, setInputKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const mayManage = can('fleetDriver.manage');
+  const mayManage = fullEdit('fleetDriver.manage') === true;
   const fileId = driver.licenseImage?.fileId ?? null;
   const { url, loading } = useDriverLicenseImageUrl(driver.id, fileId);
 

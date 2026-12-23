@@ -32,7 +32,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { goldPortalAccountService } from '../../src/modules/gold/portal-accounts/portal-account.service';
 import { SoftAuthenticator, type AuthenticationBend } from './helpers/soft-authenticator';
-import { freshCode } from './helpers/totp';
+import { freshCode } from './helpers/totp-codes';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;

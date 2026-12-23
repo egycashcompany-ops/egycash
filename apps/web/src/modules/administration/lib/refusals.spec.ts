@@ -2,9 +2,16 @@
 // dialogs' server-error mapping. Each refusal is built as the API sends it (its code and its
 // `details`, the shapes `packages/contracts/src/errors/index.ts` documents), and each detail lands
 // on the form's own box for that field, in words the catalog holds in both languages.
-import { describe, expect, it } from 'vitest';
-import { ErrorCodes } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ADMINISTRATION_RFQ_CLOSE_PROBLEMS,
+  ADMINISTRATION_RFQ_ISSUE_PROBLEMS,
+  ADMINISTRATION_RFQ_PRINT_PROBLEMS,
+  ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
+  ErrorCodes,
+  type Locale,
+} from '@ecms/contracts';
+import { ApiError, patch } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { translate } from '../../../platform/localization/i18n';
 import {
@@ -12,19 +19,28 @@ import {
   REQUEST_REFUSAL_KEYS,
   carryEdits,
   fieldRefusal,
-  linesShownOnForm,
+  maybeStored,
   refusalFieldKeys,
   requestRefusalAlert,
   requestRefusalAt,
+  requestRefusalSentences,
   requestRefusalWords,
+  RFQ_REFUSAL_KEYS,
+  rfqRefusalAlert,
+  rfqRefusalAt,
+  rfqRefusalWords,
 } from './refusals';
 
-const refused = (code: string, details: { field?: string; code: string }[], status = 422) =>
+const refused = (
+  code: string,
+  details: { field?: string; code: string; message?: string }[],
+  status = 422,
+) =>
   new ApiError(
     code,
     'server english',
     status,
-    details.map((detail) => ({ ...detail, message: 'server english' })),
+    details.map((detail) => ({ message: 'server english', ...detail })),
   );
 
 describe('a refusal lands on the box it names', () => {
@@ -124,7 +140,7 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
   });
 
-  it('an item’s unit that a purchase request line already names in it', () => {
+  it('an item’s unit that a purchase request or an RFQ already names in it', () => {
     expect(
       refusalFieldKeys(
         refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
@@ -132,6 +148,15 @@ describe('a refusal lands on the box it names', () => {
         ]),
       ),
     ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    // Beside the box and in the alert, in either language: both documents hold the unit (P3.W1).
+    const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
+    const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');
+    for (const words of [box('ar'), errorMessage(locked, 'ar')]) {
+      expect(words).toContain('طلب شراء أو في طلب عروض أسعار');
+    }
+    for (const words of [box('en'), errorMessage(locked, 'en')]) {
+      expect(words).toMatch(/a purchase request or a request for quotation/iu);
+    }
     // A lock the contracts do not name is left to the alert's sentence.
     expect(
       refusalFieldKeys(
@@ -252,7 +277,7 @@ describe('a purchase request’s refusal, each detail in its place', () => {
           { field: 'lines.2.itemId', code: 'inactive' },
         ]),
       ),
-    ).toEqual([{ key: `${R}.itemInactive`, place: { line: 2 } }]);
+    ).toEqual([{ key: `${R}.itemInactive`, place: { line: 2, part: 'itemId' } }]);
     expect(
       requestRefusalWords(
         refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
@@ -263,10 +288,10 @@ describe('a purchase request’s refusal, each detail in its place', () => {
         ]),
       ),
     ).toEqual([
-      { key: `${R}.unknownLine`, place: { line: 0 } },
-      { key: `${R}.notPositive`, place: { line: 1 } },
-      { key: `${R}.itemMissing`, place: { line: 3 } },
-      { key: `${R}.itemInactive`, place: { line: 4 } },
+      { key: `${R}.unknownLine`, place: { line: 0, part: 'lineId' } },
+      { key: `${R}.notPositive`, place: { line: 1, part: 'qty' } },
+      { key: `${R}.itemMissing`, place: { line: 3, part: 'itemId' } },
+      { key: `${R}.itemInactive`, place: { line: 4, part: 'itemId' } },
     ]);
   });
 
@@ -327,6 +352,59 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     ).toEqual([{ key: 'administration.purchaseRequests.reasons.decided', place: null }]);
   });
 
+  it('names each RFQ that still holds the request, by its number or as a draft (P3.2)', () => {
+    const rfq = (n: number) => `rfqs.${String(n).padStart(24, '0')}`;
+    const cited = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: rfq(1), code: 'cited', message: 'RFQ-2026-000004' },
+      { field: rfq(2), code: 'cited', message: 'draft' },
+      { field: rfq(3), code: 'cited', message: 'draft' },
+    ]);
+    expect(requestRefusalWords(cited)).toEqual([
+      {
+        key: `${R}.cited`,
+        place: null,
+        params: { number: 'RFQ-2026-000004' },
+        rfqId: '0'.repeat(23) + '1',
+      },
+      { key: `${R}.citedDrafts.one`, place: null },
+      { key: `${R}.citedDrafts.one`, place: null },
+    ]);
+    // The cancel's dialog draws no box for it: the alert says each number, then the drafts in one
+    // sentence that counts them — cancelling one of two must not bring the same words back.
+    const alert = requestRefusalAlert(cited, 'ar', t);
+    expect(alert).toBe(
+      `${t(`${R}.cited`, { number: 'RFQ-2026-000004' })} ${t(`${R}.citedDrafts.two`)}`,
+    );
+    // Sentence by sentence for the dialog that opens an RFQ from its number (P3.W1): a draft, which
+    // has none, names no RFQ to open.
+    expect(requestRefusalSentences(cited, 'ar', t)).toEqual([
+      {
+        text: t(`${R}.cited`, { number: 'RFQ-2026-000004' }),
+        rfq: { id: '0'.repeat(23) + '1', number: 'RFQ-2026-000004' },
+      },
+      { text: t(`${R}.citedDrafts.two`) },
+    ]);
+    const drafts = (count: number, locale: 'ar' | 'en'): string =>
+      requestRefusalAlert(
+        refused(
+          ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+          Array.from({ length: count }, (_, i) => ({
+            field: rfq(i + 1),
+            code: 'cited',
+            message: 'draft',
+          })),
+        ),
+        locale,
+        (key, params) => translate(locale, key, params),
+      );
+    expect(drafts(1, 'en')).toContain('is on a draft request for quotation');
+    expect(drafts(3, 'en')).toContain('is on 3 draft requests for quotation');
+    expect(drafts(3, 'ar')).toContain('3 مسودات');
+    expect(drafts(3, 'ar')).not.toContain('{{');
+    expect(alert).toContain('RFQ-2026-000004');
+    expect(alert).not.toContain('{{');
+  });
+
   it('leaves the code’s own sentence to a detail it does not word — a status, a pair, a blank reason', () => {
     for (const error of [
       refused(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, [
@@ -369,25 +447,6 @@ describe('a purchase request’s refusal, each detail in its place', () => {
       errorMessage(lines, 'ar'),
     );
   });
-
-  it('keeps a line’s refusal beside its line in the editor, and out of the alert', () => {
-    const retired = refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, [
-      { field: 'lines.0.itemId', code: 'inactive' },
-    ]);
-    // The line the save sent at 0 is still on the form: the alert says the code's own sentence,
-    // never the line's words, which stand beside the line.
-    const onForm = linesShownOnForm(['new-1', 'a2'], [{ key: 'new-1' }, { key: 'a2' }]);
-    const alert = requestRefusalAlert(retired, 'ar', t, onForm);
-    expect(alert).toBe(errorMessage(retired, 'ar'));
-    expect(alert).not.toContain(t(`${R}.itemInactive`));
-    // Removed since the save: no box left beside it, so the alert says it with its number.
-    const removed = linesShownOnForm(['new-1', 'a2'], [{ key: 'a2' }]);
-    expect(requestRefusalAlert(retired, 'ar', t, removed)).toBe(
-      t(`${R}.onLine`, { n: '1', words: t(`${R}.itemInactive`) }),
-    );
-    // A cut is never a line of the editor's.
-    expect(onForm({ cut: 0 })).toBe(false);
-  });
 });
 
 describe('every word a request’s refusal can take exists in both languages', () => {
@@ -395,5 +454,184 @@ describe('every word a request’s refusal can take exists in both languages', (
     for (const locale of ['ar', 'en'] as const) {
       expect(translate(locale, key), `${locale}: ${key}`).not.toBe(key);
     }
+  });
+});
+
+// ── An RFQ's refusals (P3.W1) ───────────────────────────────────────────────
+
+describe('an RFQ’s refusal, worded where the screen can say it', () => {
+  const Q = 'administration.rfqs.refusals';
+  const R = 'administration.purchaseRequests.refusals';
+  const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
+  const INACTIVE = ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE;
+  const t = (key: string, params?: Record<string, string | number>): string =>
+    translate('ar', key, params);
+
+  const ROWS = [
+    // The create, in the queue.
+    [BLOCKED, 'requester', 'noEmployee', `${Q}.requester.noEmployee`, null],
+    [BLOCKED, 'requester', 'unplaced', `${R}.requester.unplaced`, null],
+    [BLOCKED, 'requester', 'placementMismatch', `${R}.requester.placementMismatch`, null],
+    [
+      ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
+      'requester',
+      'exited',
+      `${Q}.requester.exited`,
+      null,
+    ],
+    [ErrorCodes.VALIDATION_FAILED, 'branchId', 'OUT_OF_REACH', `${Q}.branchOutOfReach`, null],
+    // The lines and their sources, by a create, an edit and the issue.
+    [BLOCKED, 'lines.2.sources.1', 'notSourceable', `${Q}.notSourceable`, { line: 2, source: 1 }],
+    [
+      BLOCKED,
+      'lines.0.sources.3',
+      'duplicateSource',
+      `${Q}.duplicateSource`,
+      { line: 0, source: 3 },
+    ],
+    [
+      BLOCKED,
+      'lines.0.sources.1.qty',
+      'qtyTooLarge',
+      `${Q}.qtyTooLarge`,
+      { line: 0, source: 1, qty: true },
+    ],
+    [BLOCKED, 'lines.1.sources', 'mixedItems', `${Q}.mixedItems`, { line: 1 }],
+    [INACTIVE, 'lines.1.itemId', 'inactive', `${Q}.itemInactive`, { line: 1 }],
+    [INACTIVE, 'supplierIds.4', 'inactive', `${Q}.supplierInactive`, { supplier: 4 }],
+    // What a draft lacks when it is issued.
+    [BLOCKED, 'lines', 'noLines', `${Q}.noLines`, null],
+    [BLOCKED, 'supplierIds', 'noSuppliers', `${Q}.noSuppliers`, null],
+    [BLOCKED, 'subject', 'missing', `${Q}.subjectMissing`, null],
+    [BLOCKED, 'responseDueAt', 'missing', `${Q}.responseDueMissing`, null],
+    [BLOCKED, 'responseDueAt', 'notFuture', `${Q}.responseDuePassed`, null],
+    // The close, and a paper.
+    [BLOCKED, 'responseDueAt', 'notReached', 'administration.rfqs.reasons.beforeDue', null],
+    [BLOCKED, 'kind', 'notAvailable', `${Q}.paperNotAvailable`, null],
+    [BLOCKED, 'supplierId', 'notInvited', `${Q}.notInvited`, null],
+  ] as const;
+
+  it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
+    '$field · $detail',
+    ({ code, field, detail, key, place }) => {
+      const error = refused(code, [{ field, code: detail }]);
+      expect(rfqRefusalWords(error)).toEqual([{ key, place }]);
+      expect(RFQ_REFUSAL_KEYS).toContain(key);
+      if (place !== null) expect(rfqRefusalAt(rfqRefusalWords(error), place)).toBe(key);
+    },
+  );
+
+  it('words every problem the contracts name for a source, an issue, a close and a print', () => {
+    const worded = ROWS.map(([, , detail]): string => detail);
+    for (const problem of [
+      ...ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
+      ...ADMINISTRATION_RFQ_ISSUE_PROBLEMS,
+      ...ADMINISTRATION_RFQ_CLOSE_PROBLEMS,
+      ...ADMINISTRATION_RFQ_PRINT_PROBLEMS,
+    ]) {
+      expect(worded, problem).toContain(problem);
+    }
+  });
+
+  it('says everything one issue lacks in one alert, in the order sent', () => {
+    const issue = refused(BLOCKED, [
+      { field: 'subject', code: 'missing' },
+      { field: 'responseDueAt', code: 'notFuture' },
+      { field: 'supplierIds', code: 'noSuppliers' },
+      { field: 'lines.0.sources.1.qty', code: 'qtyTooLarge' },
+    ]);
+    expect(rfqRefusalAlert(issue, 'ar', t)).toBe(
+      [
+        t(`${Q}.subjectMissing`),
+        t(`${Q}.responseDuePassed`),
+        t(`${Q}.noSuppliers`),
+        t(`${R}.onLine`, { n: '1', words: t(`${Q}.qtyTooLarge`) }),
+      ].join(' '),
+    );
+  });
+
+  it('names a line by its number, or by its item where the lines were never numbered', () => {
+    const two = refused(BLOCKED, [
+      { field: 'lines.1.sources.0', code: 'notSourceable' },
+      { field: 'lines.1.sources.2', code: 'notSourceable' },
+    ]);
+    // Two bad sources of one line read alike: said once.
+    expect(rfqRefusalAlert(two, 'ar', t)).toBe(
+      t(`${R}.onLine`, { n: '2', words: t(`${Q}.notSourceable`) }),
+    );
+    const byItem = rfqRefusalAlert(two, 'ar', t, {
+      itemName: (line) => (line === 1 ? 'ورق تصوير' : undefined),
+    });
+    expect(byItem).toBe(t(`${Q}.onItem`, { item: 'ورق تصوير', words: t(`${Q}.notSourceable`) }));
+    expect(byItem).not.toContain('{{');
+    // With each source's request named too, the two are two again.
+    const bySource = rfqRefusalAlert(two, 'ar', t, {
+      itemName: () => 'ورق تصوير',
+      requestNumber: (line, source) => (line === 1 ? ['PR-1', 'PR-2', 'PR-3'][source] : undefined),
+    });
+    const said = (number: string): string =>
+      t(`${Q}.onSource`, { item: 'ورق تصوير', number, words: t(`${Q}.notSourceable`) });
+    expect(bySource).toBe(`${said('PR-1')} ${said('PR-3')}`);
+    expect(bySource).not.toContain('{{');
+  });
+
+  it('names a retired supplier, and falls back when nobody can say which', () => {
+    const retired = refused(INACTIVE, [{ field: 'supplierIds.1', code: 'inactive' }]);
+    const named = rfqRefusalAlert(retired, 'ar', t, {
+      supplierName: (index) => ['المورد الأول', 'المورد الثاني'][index],
+    });
+    expect(named).toBe(t(`${Q}.supplierInactive`, { name: 'المورد الثاني' }));
+    expect(named).toContain('المورد الثاني');
+    expect(rfqRefusalAlert(retired, 'ar', t)).toBe(errorMessage(retired, 'ar'));
+  });
+
+  it('leaves to the box what a box shows, and says in the alert what lost its box', () => {
+    const error = refused(BLOCKED, [
+      { field: 'lines.0.sources.0', code: 'notSourceable' },
+      { field: 'lines.1.sources.0', code: 'duplicateSource' },
+    ]);
+    // The second line was removed since the save.
+    expect(rfqRefusalAlert(error, 'ar', t, { shown: (place) => place.line === 0 })).toBe(
+      t(`${R}.onLine`, { n: '2', words: t(`${Q}.duplicateSource`) }),
+    );
+    // Every detail stands beside its box: the alert keeps the code's own sentence.
+    expect(rfqRefusalAlert(error, 'ar', t, { shown: () => true })).toBe(errorMessage(error, 'ar'));
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    for (const error of [
+      refused(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, [{ field: 'status', code: 'awarded' }]),
+      refused(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, [{ field: 'reason', code: 'required' }]),
+      refused(ErrorCodes.FORBIDDEN, [], 403),
+      refused(BLOCKED, [{ field: 'lines.0.sources.0.qty', code: 'somethingNew' }]),
+      refused(BLOCKED, [{ field: 'lines.0.sources.0', code: 'somethingNew' }]),
+      refused(BLOCKED, [{ field: 'award', code: 'noQuotation' }]),
+      refused(INACTIVE, [{ field: 'categoryIds.0', code: 'inactive' }]),
+      refused(ErrorCodes.VALIDATION_FAILED, [{ field: 'branchId', code: 'invalid_type' }], 400),
+    ]) {
+      expect(rfqRefusalWords(error)).toEqual([]);
+      expect(rfqRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
+    }
+    expect(rfqRefusalWords(new Error('offline'))).toEqual([]);
+  });
+});
+
+describe('whether a save that failed may have been stored', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  /** What a save meets when the network drops, sent with the browser online or not. */
+  const dropped = (onLine: boolean): Promise<unknown> => {
+    vi.stubGlobal('navigator', { onLine });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    return patch('/x', {}).catch((error: unknown) => error);
+  };
+
+  it('is so when it left and no answer came, or the server broke; a refusal stored nothing', async () => {
+    expect(maybeStored(await dropped(true))).toBe(true);
+    expect(maybeStored(await dropped(false))).toBe(false);
+    expect(maybeStored(refused(ErrorCodes.INTERNAL, [], 500))).toBe(true);
+    expect(maybeStored(refused(ErrorCodes.STALE_DOCUMENT, [], 409))).toBe(false);
+    expect(maybeStored(refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, []))).toBe(false);
   });
 });

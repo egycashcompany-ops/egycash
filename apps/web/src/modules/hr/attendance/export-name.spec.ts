@@ -3,7 +3,7 @@
 // does not say which day and which branch it is about has to be opened to be identified.
 import { describe, expect, it } from 'vitest';
 import type { OrgUnitOptionDto } from '@ecms/contracts';
-import { exportFileName, soleBranchName } from './export-name';
+import { exportedBranches, exportFileName, soleBranchName } from './export-name';
 
 const branch = (id: string, ar: string, en: string): OrgUnitOptionDto => ({
   id,
@@ -69,5 +69,22 @@ describe('the branch in the name', () => {
   it('is nothing when the options have not loaded, or name a branch that is gone', () => {
     expect(soleBranchName(['b-1'], undefined, 'ar')).toBeUndefined();
     expect(soleBranchName(['b-9'], BRANCHES, 'ar')).toBeUndefined();
+  });
+});
+
+describe('the branches the file holds', () => {
+  it('are the page‘s filter while the server names no branch', () => {
+    expect(exportedBranches([], null)).toEqual([]);
+    expect(exportedBranches(['b-1', 'b-2'], null)).toEqual(['b-1', 'b-2']);
+  });
+
+  it('are the branch the server narrowed it to alone, filtered on the page or not', () => {
+    // A file with no branch in its name would read as the whole company's.
+    expect(exportedBranches([], 'b-1')).toEqual(['b-1']);
+    expect(exportedBranches(['b-1', 'b-2'], 'b-1')).toEqual(['b-1']);
+  });
+
+  it('are the filter still when it leaves that branch out', () => {
+    expect(exportedBranches(['b-2'], 'b-1')).toEqual(['b-2']);
   });
 });

@@ -86,7 +86,8 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   both out of production until 2026-12-13; `tests/integration/partial-index-filters.spec.ts` now
   builds every declared index on an empty database. «Has a subdocument» is `$type: 'object'`, and
   the query spreads the same exported filter (`atm_register_entries.ix_sealed_combination_key`,
-  `sealedCombinationFilter`).
+  `sealedCombinationFilter`; `users.ix_totp_secret_key`, `sealedTotpFilter`;
+  `fleet_fuel_cards.ix_sealed_pin_key`, `sealedPinFilter`).
 - A list's index ends with `_id`. `BaseRepository.list` always closes its order with `_id`
   (`{ <field>, _id }`, one direction), so an index whose keys stop at the sort field narrows the
   read but never gives its order: the page is sorted in memory. Equality keys first, then the sort
@@ -121,6 +122,39 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
                 "permissionVersion": 7 } }
 ```
 Indexes: `ux_email`, `ix_companyId_branchId_status`.
+
+**`security.totp` — two-step sign-in, the secret sealed at rest (DB-4).** `setTotp`, `resetTotp`
+and `setTotpRequired(true)` each replace the whole subdocument, so a write that carries no ref (the
+release before this one's) leaves none behind. `setTotpRequired(false)` sets only `required`, and a
+used backup code only `$pull`s its hash: neither touches either copy of the secret.
+
+```jsonc
+"security": { "totp": {
+  "enabled": true,
+  "secret": "…",          // LEGACY plaintext, DB-4 step 1 of 2 only: written beside secretRef for
+                          // one release so a rollback signs everybody in. Step 2 removes the path
+                          // ($unset — never null on an enabled account, which the release before
+                          // reads as "TOTP is off")
+  "secretRef": { "provider": "platformCrypto", "keyId": "…", "ref": { … } },
+                          // the secret sealed under `users:<id>:security.totp.secret`; null when
+                          // TOTP is off; absent on an account last written before it existed
+  "backupCodeHashes": ["…"],   // SHA-256
+  "required": false } }
+```
+
+- `ix_totp_secret_key` on `security.totp.secretRef.keyId`, partial on `sealedTotpFilter()`
+  (`{ 'security.totp.secretRef': { $type: 'object' } }`, `user.model.ts`). The nightly re-wrap
+  `platform.users.rotateTotpSecretKeys` (02:55, deleted accounts included) reads "every sealed
+  secret not on the current key" through it. Built by the pre-deploy index sync in `apply` mode
+  (§1.3).
+- The api seals every plaintext-only secret at each boot (`sealLegacyTotpSecrets`), keeping the
+  plaintext, with a compare-and-set on "still a plaintext, still no ref" and `timestamps: false`.
+  No plaintext is ever in a filter: the slow-query log and the profiler record filter values.
+- The enrolment's pending secret lives in Redis (`totp:pending:<id>`, ten minutes), sealed under
+  `users:<id>:security.totp.pending`.
+- `secrets-at-rest.cli.ts` counts the states from the raw collection (`plaintextOnly`,
+  `sealedOnly`, `both`, `bothMismatch`, `unopenable`, `enabledWithoutSecret`, `byKeyId`); counts
+  and ObjectIds only ([deployment guide](../09-guides/railway-deployment.md) §4d).
 
 ### sessions  *(auth)*
 
@@ -731,6 +765,52 @@ Two of its nine indexes came from the Atlas Performance Advisor (2026-12-14):
 
 Every index of the register, with its reader:
 [ATM efficiency register §5.1](../12-planning/atm-efficiency-register.md).
+
+## 4B. Fleet — the fuel card's sealed PIN
+
+### fleet_fuel_cards
+
+Only the PIN's fields are described here (DB-6); the rest is in `fuel-card.model.ts`.
+
+```jsonc
+{ "password": null,       // LEGACY: the PIN in the clear. No write of this release puts a string
+                          // here. A string is a card the api's boot has not sealed yet, or a PIN
+                          // typed on an earlier release after a rollback — either way it is the
+                          // newest, and it wins over the ref until the boot seals it
+  "passwordRef": { "provider": "platformCrypto", "keyId": "…", "ref": { … } },
+                          // the PIN sealed under `fleet_fuel_cards:<id>:password`; null on a card
+                          // with none; absent on a card last written before it existed
+  "passwordKeptRefs": []  // the PINs the card had before, each a ref sealed under the same context,
+                          // oldest first; empty on most cards. Not the card's PIN: nothing shows
+                          // them, and `hasPassword` does not count them
+}
+```
+
+- The context names the card, so a ref copied onto another card does not open. «تصحيح أرقام
+  الكروت» therefore opens a PIN in memory and seals it again for the card that receives the number,
+  the kept ones too; a PIN that will not open rolls its unit back.
+- A ref that will not open is a server error at `GET /fleet/fuel-cards/:id/password`, never «no PIN».
+  Typing the PIN again on the card replaces it, and drops any kept ref that will not open.
+- `ix_sealed_pin_key` on `passwordRef.keyId`, partial on `sealedPinFilter()`
+  (`{ passwordRef: { $type: 'object' } }`, `fuel-card.model.ts`). The nightly re-wrap
+  `fleet.rotateFuelCardPinKeys` (02:40, deleted cards included) reads "every sealed PIN not on the
+  current key" through it, then the kept refs with no index of their own: there are about 430 cards.
+  Built by the pre-deploy index sync in `apply` mode (§1.3).
+- **The api's boot seals every string in `password` and sets it to null** (`sealLegacyFuelCardPins`,
+  every boot, not awaited, deleted cards included), with a compare-and-set on `__v` as read and
+  `timestamps: false`; it does not move `__v`. Where the string is not the PIN already sealed, it
+  becomes the card's PIN and the sealed one joins `passwordKeptRefs`. No PIN is ever in a filter.
+- **A PIN that another replaces is kept, whichever release it was typed on.** An edit window loaded
+  from the earlier release demands a PIN too, and can be saved on this one, so a typed PIN does not
+  prove that the one before it was wrong. It is a list and not one slot because, after a restore or
+  where the typed PIN was the right one, the next rollback replaces the right PIN. Each PIN is in it
+  once, at its latest place, and the card's own never; it grows by one ref for each different PIN a
+  card has had. `secrets-at-rest.cli.ts --restore-kept-pin <card id>` swaps the card's PIN and the
+  last kept one that opens, putting the one it replaces first, so repeated runs reach each of them
+  and come round to the start; that write does move `__v`.
+- The same command counts the states from the raw collection (`withPin`, `plaintextOnly`,
+  `sealedOnly`, `both`, `bothMismatch`, `kept`, `unopenable`, `byKeyId`); counts and ObjectIds only
+  ([deployment guide](../09-guides/railway-deployment.md) §4d).
 
 ## 5. Data lifecycle & operations
 

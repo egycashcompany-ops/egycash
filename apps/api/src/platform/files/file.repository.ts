@@ -1,6 +1,6 @@
 // Data access for files + version groups (ADR-003).
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
-import { type EntityRef } from '@ecms/contracts';
+import { type EntityRef, type FileStatus, type ScanStatus } from '@ecms/contracts';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { NotFoundError } from '../../shared/errors';
 import { FileModel, type FileDoc } from './file.model';
@@ -26,6 +26,19 @@ export interface LiveFileFilter {
   mimePrefix?: string | undefined;
   /** Leave out files carrying any of these tags. */
   excludeTags?: readonly string[] | undefined;
+}
+
+/** What an owning module judges and links one of its files by — see `fileService.statesOf`. */
+export interface FileState {
+  entityRef: EntityRef;
+  categoryId: string;
+  isLatest: boolean;
+  status: FileStatus;
+  scanStatus: ScanStatus;
+  originalName: string;
+  mime: string;
+  size: number;
+  uploadedAt: Date;
 }
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -190,19 +203,44 @@ class FileRepository extends BaseRepository<FileDoc> {
     return new Map(docs.map((doc) => [String(doc._id), doc.uploadedAt]));
   }
 
-  async entityIdsWithLiveFiles(
+  /** The state of each of these files, by id; one with no live row is missing from the answer. */
+  async statesByIds(ids: readonly string[]): Promise<Map<string, FileState>> {
+    if (ids.length === 0) return new Map();
+    const docs = await this.model
+      .find({ _id: { $in: [...ids] }, isDeleted: false } as QueryFilter<FileDoc>)
+      .select({
+        entityRef: 1,
+        categoryId: 1,
+        isLatest: 1,
+        status: 1,
+        scanStatus: 1,
+        originalName: 1,
+        mime: 1,
+        size: 1,
+        uploadedAt: 1,
+      })
+      .lean<Array<Omit<FileState, 'categoryId'> & Pick<FileDoc, '_id' | 'categoryId'>>>()
+      .exec();
+    return new Map(
+      docs.map(({ _id, categoryId, ...state }) => [
+        String(_id),
+        { ...state, categoryId: String(categoryId) },
+      ]),
+    );
+  }
+
+  private liveOnEntities(
     moduleId: string,
     entityTypes: readonly string[],
     entityIds: readonly string[],
-    filter: LiveFileFilter = {},
-  ): Promise<Set<string>> {
-    if (entityIds.length === 0) return new Set<string>();
+    filter: LiveFileFilter,
+  ): QueryFilter<FileDoc> {
     const exclude = filter.excludeTags ?? [];
     const tags = {
       ...(filter.tag === undefined ? {} : { $in: [filter.tag] }),
       ...(exclude.length === 0 ? {} : { $nin: [...exclude] }),
     };
-    const found = await this.model.distinct('entityRef.entityId', {
+    return {
       isDeleted: false,
       isLatest: true,
       status: 'active',
@@ -216,8 +254,37 @@ class FileRepository extends BaseRepository<FileDoc> {
       ...(filter.mimePrefix === undefined
         ? {}
         : { mime: { $regex: `^${escapeRegex(filter.mimePrefix)}` } }),
-    } as QueryFilter<FileDoc>);
+    } as QueryFilter<FileDoc>;
+  }
+
+  async entityIdsWithLiveFiles(
+    moduleId: string,
+    entityTypes: readonly string[],
+    entityIds: readonly string[],
+    filter: LiveFileFilter = {},
+  ): Promise<Set<string>> {
+    if (entityIds.length === 0) return new Set<string>();
+    const found = await this.model.distinct(
+      'entityRef.entityId',
+      this.liveOnEntities(moduleId, entityTypes, entityIds, filter),
+    );
     return new Set(found.map((value) => String(value)));
+  }
+
+  /** The newest matching live file of each entity: entity id → file id. */
+  async newestIdByEntity(
+    moduleId: string,
+    entityType: string,
+    entityIds: readonly string[],
+    filter: LiveFileFilter,
+  ): Promise<Map<string, string>> {
+    if (entityIds.length === 0) return new Map();
+    const files = await this.model
+      .find(this.liveOnEntities(moduleId, [entityType], entityIds, filter), { entityRef: 1 })
+      .sort({ uploadedAt: 1, _id: 1 })
+      .lean<Pick<FileDoc, '_id' | 'entityRef'>[]>()
+      .exec();
+    return new Map(files.map((file) => [String(file.entityRef.entityId), String(file._id)]));
   }
 
   /** The filter behind `liveIdsInCategory` and `countLiveInCategory`. */

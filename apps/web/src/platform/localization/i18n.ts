@@ -1369,6 +1369,49 @@ const en: Record<string, string> = {
   'applicants.export.failed': 'Export failed',
 
   // Past applicants (before ECMS) and who applied before
+  'inquiry.title': 'People inquiry',
+  'inquiry.search': 'Name, code, phone or national ID',
+  'inquiry.back': 'Back',
+  'inquiry.show': 'Who to show',
+  'inquiry.count': 'Results: {{n}}',
+  'inquiry.remove': 'Remove {{name}}',
+  'inquiry.nowAt': 'Now at: {{phase}}',
+  'inquiry.group.all': 'Everyone',
+  'inquiry.layout': 'Layout',
+  'inquiry.col.name': 'Name',
+  'inquiry.col.job': 'Job',
+  'inquiry.col.branch': 'Branch',
+  'inquiry.col.standing': 'Where they stand',
+  'inquiry.col.phase': 'Phase',
+  'inquiry.col.result': 'Result',
+  'inquiry.col.by': 'Decided by',
+  'inquiry.col.at': 'Date',
+  'inquiry.col.reason': 'Reason',
+  'inquiry.layout.lines': 'Lines',
+  'inquiry.layout.cards': 'Cards',
+  'inquiry.layout.path': 'Path',
+  'inquiry.group.applicants': 'Applicants',
+  'inquiry.group.employees': 'Employees',
+  'inquiry.group.past': 'Past applicants',
+  'inquiry.is.applicants': 'Applicant',
+  'inquiry.is.employees': 'Employee',
+  'inquiry.is.past': 'Past applicant',
+  'inquiry.state.employed': 'Employed',
+  'inquiry.state.exited': 'Left',
+  'inquiry.empty': 'Nobody found',
+  'inquiry.noAccess': 'You do not have access to applicants or employees.',
+  'inquiry.applied': 'Applied',
+  'inquiry.step.passed': 'Passed',
+  'inquiry.step.rejected': 'Rejected',
+  'inquiry.step.open': 'Waiting for a decision',
+  'inquiry.step.declined': 'Offer refused by the applicant',
+  'inquiry.step.closed': 'Closed without a decision',
+  'inquiry.hired': 'Hired',
+  'inquiry.rehired': 'Hired again',
+  'inquiry.details': 'Details',
+  'inquiry.openFile': 'Open file',
+  'inquiry.unconfirmed': 'An older record carries the same name and has not been confirmed.',
+  'inquiry.review': 'Review',
   'pastApplications.title': 'Past applicants',
   'pastApplications.mark.rejected': 'Rejected before',
   'pastApplications.mark.rejected.hint':
@@ -3075,6 +3118,53 @@ const en: Record<string, string> = {
   'attendance.dayStatus.noRecord': 'No record',
   'attendance.dayStatus.substituteDay': 'Substitute day',
   'attendance.dayStatus.mission': 'Mission',
+  'attendance.fpReg.title': 'Fingerprint registration',
+  'attendance.fpReg.none': 'No fingerprint machines at your branch',
+  'attendance.fpReg.noneHint': 'IT adds the machines. Ask them if yours should be here.',
+  'attendance.fpReg.recent': 'Recent registrations',
+  'attendance.fpReg.recentNone': 'Nothing registered yet.',
+  'attendance.fpReg.adminLocked': 'Admin · IT only',
+  'attendance.fpReg.peopleFailed': 'The people on this machine could not be loaded.',
+  'attendance.fpReg.tryAgain': 'Try again',
+  'attendance.fpReg.step.machine': 'Device',
+  'attendance.fpReg.step.person': 'Person',
+  'attendance.fpReg.step.finger': 'Fingerprint',
+  'attendance.fpReg.step.transfer': 'Transfer',
+  'attendance.fpReg.ask.branch': 'Which branch?',
+  'attendance.fpReg.ask.machine': 'Which device?',
+  'attendance.fpReg.ask.person': 'Who is it?',
+  'attendance.fpReg.ask.finger': 'Which finger?',
+  'attendance.fpReg.ask.transferBranch': 'Transfer to which branch?',
+  'attendance.fpReg.ask.transferMachine': 'To which devices?',
+  'attendance.fpReg.code': 'Employee code',
+  'attendance.fpReg.search': 'Name or code',
+  'attendance.fpReg.anotherFinger': 'Another finger',
+  'attendance.fpReg.nextPerson': 'Next person',
+  'attendance.fpReg.next': 'Next',
+  'attendance.fpReg.start': 'Start',
+  'attendance.fpReg.registered': '{{name}} is registered',
+  'attendance.fpReg.press.wait': 'Getting the device ready…',
+  'attendance.fpReg.press.now': 'Press your finger on the device',
+  'attendance.fpReg.press.failed': 'The fingerprint was not registered',
+  'attendance.fpReg.state.ready': 'Ready',
+  'attendance.fpReg.state.serverOffline': 'Offline',
+  'attendance.fpReg.state.off': 'Turned off',
+  'attendance.fpReg.state.unreachable': 'Not answering',
+  'attendance.fpReg.why.id': 'Enter the code.',
+  'attendance.fpReg.why.idBad': 'The code cannot start with 0.',
+  'attendance.fpReg.why.idTaken': 'This code belongs to {{name}}.',
+  'attendance.fpReg.why.name': 'Enter the name.',
+  'attendance.fpReg.transfer.submit': 'Transfer ({{n}})',
+  'attendance.fpReg.transfer.has': 'Already on it',
+  'attendance.fpReg.transfer.unavailable': 'Transfers are not set up yet. Ask IT.',
+  'attendance.fpReg.transfer.recent': 'Transferred from {{machine}}',
+  'attendance.fpReg.transfer.status.exporting': 'Reading…',
+  'attendance.fpReg.transfer.status.importing': 'Sending…',
+  'attendance.fpReg.transfer.status.done': 'Transferred',
+  'attendance.fpReg.transfer.status.failed': 'Not transferred',
+  'attendance.fpReg.transfer.block.algorithm': 'Not compatible',
+  'attendance.fpReg.transfer.block.admin': 'Admin · IT only',
+  'attendance.fpReg.transfer.block.otherPerson': 'Code in use by someone else',
   'attendance.devices.title': 'Punch devices',
   'attendance.devices.subtitle':
     'Machine IDs that scanned but are not linked to any employee. Their scans are kept and are not counted anywhere until an ID is linked or ignored.',
@@ -9002,6 +9092,15 @@ const en: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'Delete image',
   'fleet.vehicles.licenseImage.uploaded': 'License image saved.',
   'fleet.vehicles.licenseImage.deleted': 'License image deleted.',
+  'fleet.vehicles.licenseImage.fix': 'Straighten the licence',
+  'fleet.vehicles.licenseImage.fixed':
+    'The licence was cut out and turned upright. The previous photo is kept in its history.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'The licence was cut out and turned upright, but part of it is outside the photo. Consider scanning it again.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'The licence could not be found in this photo (its QR code was not read). The photo was left unchanged.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'The card reader is not available right now. Please try again later.',
   'fleet.vehicles.licenseImage.pending': 'Selected: {{name}} — uploaded once the vehicle is saved.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'The vehicle was created, but the license image could not be uploaded. Try again from its row.',
@@ -9196,6 +9295,20 @@ const en: Record<string, string> = {
   'fleet.drivers.licenseImage.deleteTitle': 'Delete the license image?',
   'fleet.drivers.licenseImage.deleteBody':
     'The scan is removed from the driver profile. The driver, the license number and its expiry date are untouched.',
+  // «يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» (owner, 2026-12-22): what a branch
+  // user outside the full-edit branch may do on a driver — the licence date, and the image
+  // (upload or replace, never delete).
+  'fleet.drivers.licenseImage.replaceTitle': 'Replace the license image?',
+  'fleet.drivers.licenseImage.replaceBody':
+    'The new image «{{name}}» takes the place of the one on file. The earlier image stays in the file history.',
+  'fleet.drivers.licenseImage.replaceConfirm': 'Replace',
+  'fleet.drivers.licenseExpiry.edit': 'Edit the license expiry date',
+  'fleet.drivers.licenseExpiry.title': 'License expiry date',
+  'fleet.drivers.licenseExpiry.subtitle': 'Driver: {{name}}',
+  'fleet.drivers.licenseExpiry.window':
+    'A day from {{first}} to {{last}}, that is up to 20 years from today.',
+  'fleet.drivers.licenseExpiry.outOfWindow': 'Enter a day from {{first}} to {{last}}.',
+  'fleet.drivers.licenseExpiry.saved': 'License expiry date saved.',
   'fleet.drivers.specialization.cashTransport': 'Cash transport',
   'fleet.drivers.specialization.atm': 'ATM',
   'fleet.drivers.specialization.both': 'Both',
@@ -10074,6 +10187,25 @@ const en: Record<string, string> = {
   'fleet.violations.periodChip': 'From {{from}} to {{to}}',
   'fleet.violations.periodFrom': 'From {{from}}',
   'fleet.violations.periodTo': 'Up to {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5): a branch user names the driver of a «مجهول» fine.
+  'fleet.violations.nameDriver.action': 'Name the driver',
+  'fleet.violations.nameDriver.title': 'Name the driver',
+  'fleet.violations.nameDriver.hint':
+    'Choose the driver of this violation from the drivers of the car’s branch.',
+  'fleet.violations.nameDriver.choose': 'Driver',
+  'fleet.violations.nameDriver.placeholder': 'Choose a driver',
+  'fleet.violations.nameDriver.noChoices': 'The car’s branch has no drivers to choose from.',
+  'fleet.violations.nameDriver.exited': 'Left work',
+  'fleet.violations.nameDriver.next': 'Next',
+  'fleet.violations.nameDriver.back': 'Back',
+  'fleet.violations.nameDriver.confirm':
+    'Name {{name}} as the driver of this violation? This cannot be undone from this screen.',
+  'fleet.violations.nameDriver.saved': 'The driver was named.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'This violation already has a driver, or it changed since you opened it.',
+  'fleet.violations.nameDriver.outsideBranch':
+    'This driver is not one of the drivers of the car’s branch.',
+  'fleet.violations.namedByYou': 'Named by you',
   'fleet.violations.rollup.vehicleCount': 'Vehicle count',
   'fleet.violations.rollup.vehicleAmount': 'Vehicle amount',
   'fleet.violations.rollup.driverCount': 'Driver count',
@@ -10178,6 +10310,9 @@ const en: Record<string, string> = {
   'fleet.settings.keys.fuelCardBalanceRed': 'Fuel-card balance — red below (EGP)',
   'fleet.settings.keys.defaultBranchNameHint':
     'Matched against live branch names (Arabic or English). The create form preselects it; a branch is still required.',
+  'fleet.settings.keys.fullEditBranchName': 'Branch that edits cars and drivers in full',
+  'fleet.settings.keys.fullEditBranchNameHint':
+    'Matched against live branch names (Arabic or English). A user whose grant covers this branch, or the whole company, edits cars and drivers in full. Any other branch user edits no car, and on a driver only the license expiry date and image. A name that matches no active branch exempts nobody. Only a holder of this screen for the whole company changes it.',
   'fleet.settings.keys.refuseExpiredLicence':
     'Refuse planning a driver or vehicle with an expired licence',
   'fleet.settings.keys.refuseExpiredLicenceHint':
@@ -12739,7 +12874,10 @@ const en: Record<string, string> = {
   'systemAdmin.settings.departments.operations': 'Operations',
   'systemAdmin.settings.departments.atm': 'ATM',
   'systemAdmin.settings.departments.it': 'IT',
+  'systemAdmin.settings.departments.administration': 'Administrative Affairs',
   'systemAdmin.settings.departments.other': 'Other',
+  'systemAdmin.settings.sections.administration.more': 'Other settings',
+  'systemAdmin.settings.sections.administration.signatories': 'Purchasing paper signatures',
   'systemAdmin.settings.sections.atm.mail': 'Maintenance mail',
   'systemAdmin.settings.sections.atm.maintenance': 'Maintenance',
   'systemAdmin.settings.sections.atm.crew': 'Crew',
@@ -12767,6 +12905,18 @@ const en: Record<string, string> = {
   'systemAdmin.settings.sections.operations.crew': 'Crew',
   'systemAdmin.settings.sections.operations.more': 'Other settings',
   'systemAdmin.settings.sections.other.more': 'Other settings',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerName':
+    "Administrative Affairs manager's name",
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerTitle':
+    "Administrative Affairs manager's title",
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerName':
+    "Procurement manager's name",
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerTitle':
+    "Procurement manager's title",
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerName':
+    "Procurement officer's name",
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerTitle':
+    "Procurement officer's title",
   'systemAdmin.settings.keys.atm.branchLinks': 'Branches that work together',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
@@ -12802,6 +12952,8 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.fleet.alarm.yellowKm': 'Yellow maintenance alarm (km remaining)',
   'systemAdmin.settings.keys.fleet.availability.useHrLeave':
     'Count HR leave in driver availability',
+  'systemAdmin.settings.keys.fleet.edit.fullEditBranchName':
+    'Branch that edits vehicles and drivers in full',
   'systemAdmin.settings.keys.fleet.fuel.price.diesel': 'Diesel price per litre (EGP)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol80': 'Petrol 80 price per litre (EGP)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol92': 'Petrol 92 price per litre (EGP)',
@@ -12868,8 +13020,20 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.operations.cashTransferOperationIds':
     'Cash-transfer vehicle operations',
   'systemAdmin.settings.keys.operations.crewDepartmentIds': 'Operations crew departments',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerName':
+    'The Administrative Affairs manager who signs award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
+    "The job title printed above the Administrative Affairs manager's name in the signature block of award sheets.",
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
+    'The procurement manager who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
+    "The job title printed above the procurement manager's name in the signature block of requests for quotation and award sheets.",
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
+    'The procurement officer who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
+    "The job title printed above the procurement officer's name in the signature block of requests for quotation and award sheets.",
   'systemAdmin.settings.descriptions.atm.branchLinks':
-    'In ATM only, a linked branch works as another: its users see that branch\'s ATM data, and what they record is filed under it. Nothing outside ATM changes.',
+    "In ATM only, a linked branch works as another: its users see that branch's ATM data, and what they record is filed under it. The crew screens are not included: each branch has its own. Nothing outside ATM changes.",
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'The Outlook category put on a maintenance mail to show which branch it was filed under. Used only for a branch that has no category of its own in ATM Settings; with none, the mail is still marked read.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
@@ -12926,6 +13090,8 @@ const en: Record<string, string> = {
     'A vehicle\'s maintenance alarm turns yellow when it has this many kilometres or fewer left before its next service. The maintenance interval itself is set for each vehicle type in Fleet Settings.',
   'systemAdmin.settings.descriptions.fleet.availability.useHrLeave':
     'When on, a driver on approved leave in Human Resources is unavailable for the roster on those days. When off, leave is ignored; unavailability recorded in Fleet still applies.',
+  'systemAdmin.settings.descriptions.fleet.edit.fullEditBranchName':
+    'The branch, by its Arabic or English name, whose users edit the Vehicles and Drivers screens in full; so does a user whose grant covers the whole company. Other branch users edit no vehicle, and on a driver only the license expiry date and image. If no active branch matches, only company-wide users edit.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.diesel':
     'A diesel fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol80':
@@ -14445,6 +14611,10 @@ const en: Record<string, string> = {
     'an archived sector — it is not given to another vehicle',
   'operations.crewPlan.swap.reason.archivedSectorPair':
     'the sector on {{row}} is archived and stays there — so the two sectors are not exchanged',
+  'operations.crewPlan.swap.reason.stoppedLine':
+    'a stopped line, or none of its sector’s lines — it is not given to another vehicle',
+  'operations.crewPlan.swap.reason.boundPair':
+    'the sector and its line move together, and one of them cannot be given to another vehicle',
   'operations.crewPlan.swap.summary': 'Moved: {{moved}} — Kept back: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'Moved: {{moved}} — Replaced: {{replaced}} — Kept back: {{kept}}',
@@ -14895,27 +15065,6 @@ const en: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'Cyan',
   'operations.catalogs.shiftType.colours.pink': 'Pink',
   'operations.catalogs.shiftType.colours.olive': 'Olive',
-  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data. "Sectors", never
-  // "Zones": the ATM map's polygons are the zones.
-  'operations.catalogs.tab.sectors': 'Sectors',
-  'operations.catalogs.sector.add': 'Add a sector',
-  'operations.catalogs.sector.edit': 'Edit the sector',
-  'operations.catalogs.sector.empty': 'No sectors yet',
-  'operations.catalogs.sector.name': 'Name (Arabic)',
-  'operations.catalogs.sector.nameEn': 'Name (English)',
-  'operations.catalogs.sector.nameTaken': 'Another sector has this name.',
-  'operations.catalogs.sector.dragToOrder': 'Drag the row to change its order',
-  'operations.catalogs.sector.moveUp': 'Move up',
-  'operations.catalogs.sector.moveDown': 'Move down',
-  'operations.catalogs.sector.orderSaved': 'The order was saved',
-  'operations.catalogs.sector.orderHint':
-    'Drag the rows into the order in which the ATM crew board lists the sectors.',
-  'operations.catalogs.sector.archive': 'Archive',
-  'operations.catalogs.sector.restore': 'Restore',
-  'operations.catalogs.sector.archived':
-    'The sector was archived — the rows that hold it keep it, and it is not offered for a new row.',
-  'operations.catalogs.sector.restored':
-    'The sector was restored — the ATM crew board offers it again.',
   'operations.nav.captainReport': 'Captain report',
   'operations.cards.captainReport': "The period's completed shipments, by captain",
   'operations.nav.bankReport': 'Bank report',
@@ -17354,7 +17503,7 @@ const en: Record<string, string> = {
   'atm.settings.mailbox.unmatchedReasons': 'Why mail was left unread',
   'atm.settings.links.title': 'Branches that work together',
   'atm.settings.links.hint':
-    'The first branch sees and works on the second branch’s ATM data, and everything it records is filed under the second branch.',
+    'The first branch sees and works on the second branch’s ATM data, and everything it records is filed under the second branch. The crew screens are not included: each branch keeps its own crew board, standing crew, leaders and sectors.',
   'atm.settings.links.row': '{{branch}} → works as {{target}}',
   'atm.settings.links.none': 'No branches are linked.',
   'atm.settings.links.branch': 'Branch',
@@ -18570,7 +18719,13 @@ const en: Record<string, string> = {
   'atm.crew.sector.choose': 'Choose the sector',
   'atm.crew.sector.none': 'No sector',
   'atm.crew.sector.archived': '{{name}} (archived)',
-  'atm.crew.sector.empty': 'No sectors yet — add them on Reference data → Sectors',
+  'atm.crew.sector.empty': 'No sectors for this branch yet — add them on Sectors and lines',
+  'atm.crew.line.choose': 'Choose the line',
+  'atm.crew.line.search': 'Search for a line',
+  'atm.crew.line.empty': 'No line to choose — add them on Sectors and lines',
+  'atm.crew.line.noMatch': 'No line matches the search',
+  'atm.crew.line.notALine':
+    '"{{name}}" is not one of this sector’s lines — it stays as saved until you choose a line',
   'atm.crew.vehicles.title': 'ATM vehicles',
   'atm.crew.vehicles.subtitle': "The branch's vehicles with no crew in this shift",
   'atm.crew.vehicles.none': 'No other ATM vehicle is free in this branch',
@@ -18596,7 +18751,7 @@ const en: Record<string, string> = {
   'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
   'atm.crew.saved': 'ATM crew plan saved ({{count}})',
   'atm.crew.error.ATM_CREW_PLAN_STALE':
-    'The board changed while you worked: another desk saved it, or the branch links changed. Its changes are now shown with yours; review them, then save again.',
+    'The board changed while you worked: another desk saved it. Its changes are now shown with yours; review them, then save again.',
   'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'This day has passed — its board is view only',
   'atm.crew.error.ATM_CREW_VEHICLE_TAKEN':
     'Vehicle {{code}} is assigned in the same shift in another branch',
@@ -18604,6 +18759,9 @@ const en: Record<string, string> = {
     '{{name}} is assigned in the same shift in another branch',
   'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'The chosen sector is archived — choose another',
   'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'The chosen type is archived — choose another',
+  'atm.crew.error.ATM_CREW_DIRECTION_NOT_A_LINE':
+    'Could not save: a direction is not one of its sector’s lines',
+  'atm.crew.error.ATM_CREW_SECTOR_NEEDS_BRANCH': 'Set the sector’s branch before adding its lines',
   'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'Could not save: check the marked row',
   'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'Could not save: check the marked row',
   'atm.crew.refusal.vehicle.NOT_ACTIVE': 'Vehicle {{code}} is not active in Fleet',
@@ -18632,6 +18790,9 @@ const en: Record<string, string> = {
     "The row is no longer on this branch's board — refresh the page",
   'atm.crew.refusal.plan.TOO_SMALL': 'A direction must contain at least one letter or digit',
   'atm.crew.refusal.plan.TOO_BIG': 'A direction typed by hand is at most 80 characters',
+  'atm.crew.refusal.direction.NOT_A_LINE':
+    'The direction is not one of the chosen sector’s lines — choose one of its lines',
+  'atm.crew.refusal.direction.NOT_ACTIVE': 'The chosen line is stopped — choose another',
   'atm.crew.refusal.OUT_OF_REACH':
     'This branch is outside your access — refresh the page and choose a branch',
   'atm.crew.fileStem': 'atm-crew-board',
@@ -18646,10 +18807,12 @@ const en: Record<string, string> = {
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
   'atm.crew.standing.why.sector': 'the sector is archived or deleted',
   'atm.crew.standing.why.type': 'the type is archived or deleted',
+  'atm.crew.standing.why.line': 'the line is stopped',
+  'atm.crew.standing.why.notALine': 'the direction is not one of its sector’s lines',
   'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
   'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
-    'The standing crew changed while you worked: another desk saved it, the branch links changed, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
+    'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
   'atm.nav.standingCrew': 'ATM standing crew',
   'atm.cards.standingCrew':
@@ -18665,6 +18828,66 @@ const en: Record<string, string> = {
   'atm.standingCrew.sheet': 'Standing crew',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
+  // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
+  'atm.nav.crewLists': 'Sectors and lines',
+  'atm.cards.crewLists': "Each branch's sectors and their lines, and the ATM crew types.",
+  'atm.crewLists.title': 'Sectors and lines',
+  'atm.crewLists.tab.sectors': 'Sectors and lines',
+  'atm.crewLists.tab.types': 'Types',
+  'atm.crewLists.allBranches': 'All branches',
+  'atm.crewLists.noBranch': 'No branch — offered to every branch',
+  'atm.crewLists.rule':
+    'Each branch picks from its own sectors and their lines. A stopped one is not offered for a new row; the rows that hold it keep it.',
+  'atm.crewLists.counts': 'Sectors: {{sectors}} · Lines: {{lines}}',
+  'atm.crewLists.lineCount': 'Lines: {{count}}',
+  'atm.crewLists.empty': 'No sectors yet',
+  'atm.crewLists.emptyHint': 'Add a sector to its branch, then add its lines inside it.',
+  'atm.crewLists.viewOnly':
+    'You can read the sectors, lines and types; changing them needs the permission to manage them.',
+  'atm.crewLists.saved': 'Saved',
+  'atm.crewLists.orderSaved': 'The order was saved',
+  'atm.crewLists.dragToOrder': 'Drag the line to change its order',
+  'atm.crewLists.stop': 'Stop',
+  'atm.crewLists.start': 'Start again',
+  'atm.crewLists.stopped':
+    '"{{name}}" was stopped — the rows that hold it keep it, and it is not offered for a new row.',
+  'atm.crewLists.started': '"{{name}}" was started again — the crew boards offer it.',
+  'atm.crewLists.sector.add': 'Add a sector',
+  'atm.crewLists.sector.edit': 'Edit the sector',
+  'atm.crewLists.sector.name': 'Sector name',
+  'atm.crewLists.sector.nameEn': 'Name (English)',
+  'atm.crewLists.sector.nameTaken': 'This branch already has a sector with this name.',
+  'atm.crewLists.sector.added': 'The sector "{{name}}" was added',
+  'atm.crewLists.sector.branchHint':
+    'When the branch changes, only the new branch is offered the sector and its lines.',
+  'atm.crewLists.sector.setBranch': 'Set the branch',
+  'atm.crewLists.sector.looseHint':
+    'Every branch is offered this sector. Set its branch to add its lines.',
+  'atm.crewLists.sector.earlier': 'Move the sector earlier',
+  'atm.crewLists.sector.later': 'Move the sector later',
+  'atm.crewLists.line.edit': 'Edit the line',
+  'atm.crewLists.line.name': 'Line name',
+  'atm.crewLists.line.nameTaken': 'This sector already has a line with this name.',
+  'atm.crewLists.line.renameHint':
+    'The name changes in the standing crew and on the planned days from today too.',
+  'atm.crewLists.line.up': 'Move up',
+  'atm.crewLists.line.down': 'Move down',
+  'atm.crewLists.lines.add': 'Add lines',
+  'atm.crewLists.lines.addTo': 'Add lines to "{{sector}}"',
+  'atm.crewLists.lines.names': 'Lines',
+  'atm.crewLists.lines.namesHint':
+    'Write each line on its own row, or paste the column of lines from an Excel file as it is.',
+  'atm.crewLists.lines.count': 'Number of lines: {{count}}',
+  'atm.crewLists.lines.columns':
+    'Some rows hold more than one cell. Paste the column of lines alone.',
+  'atm.crewLists.lines.tooMany': 'At most {{max}} lines at a time.',
+  'atm.crewLists.lines.tooLong': 'One of the lines is longer than {{max}} characters.',
+  'atm.crewLists.lines.added': 'Lines added: {{count}}',
+  'atm.crewLists.lines.noneAdded': 'No line was added',
+  'atm.crewLists.lines.skipped': 'Already in the sector: {{names}}',
+  'atm.crewLists.lines.skippedMore': 'Already in the sector: {{names}}, and {{count}} more',
+  'atm.crewLists.lines.empty':
+    'No lines yet — the direction is chosen from the areas or typed, as before.',
   'atm.nav.crewRoles': 'Leaders and specialists',
   'atm.cards.crewRoles': 'Set who leads and who is a specialist on the ATM crews.',
   'atm.crewRoles.title': 'Leaders and specialists',
@@ -19043,7 +19266,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request line already names this item in this unit — keep the unit.',
+    'A purchase request or a request for quotation already names this item in this unit — keep the unit.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -19167,6 +19390,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'Earlier rounds',
   'administration.purchaseRequests.round': 'Round {{n}} — returned on {{date}}',
   'administration.purchaseRequests.returnedNotice': 'Returned for amendment',
+  'administration.purchaseRequests.unread':
+    'This request could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseRequests.fields.requester': 'Requester',
   'administration.purchaseRequests.fields.employeeCode': 'Employee code',
   'administration.purchaseRequests.fields.jobTitle': 'Job title',
@@ -19225,7 +19450,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'In {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'This request cannot be edited now',
   'administration.purchaseRequests.editor.stale':
-    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.purchaseRequests.editor.staleUnread':
     'This request was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.purchaseRequests.errors.wholeQty': 'A whole number from 1 to 1,000,000.',
@@ -19270,6 +19495,18 @@ const en: Record<string, string> = {
     'This request’s department no longer lies in its branch, so it cannot be decided — ask an administrator.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'These reductions leave nothing on any line — reject the request instead.',
+  'administration.purchaseRequests.refusals.cited':
+    'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
+  'administration.purchaseRequests.refusals.citedDrafts.one':
+    'This request is on a draft request for quotation — take its lines off the draft, or cancel the draft, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.two':
+    'This request is on two draft requests for quotation — take its lines off both, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.few':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.many':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.other':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -19286,10 +19523,12 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'Nobody but you can decide the approval step this request would wait on. Ask an administrator to give that step to a second person, or to remove it from your department’s chain; or ask another focal point of your department to raise the request.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or all branches, and save again.',
+    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
   'administration.purchaseRequests.refusals.onLine': 'Line {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
@@ -19345,6 +19584,186 @@ const en: Record<string, string> = {
   'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
+  // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
+  // its acts' dialogs, the editor with its supplier picker and its lines dialog, and the printed
+  // request (administration-module-phase-3.md §8.2, §9.4). `administration.paper.*` is the
+  // letterhead every paper of the department shares.
+  'administration.nav.rfqs': 'Requests for quotation',
+  'administration.home.cards.rfqs':
+    'What suppliers are asked to price, who was invited, and when their quotations are due.',
+  'administration.purchaseRequests.sourcing.title': 'Awaiting sourcing',
+  'administration.purchaseRequests.sourcing.empty':
+    'No approved request line in your reach is still to be bought.',
+  'administration.purchaseRequests.sourcing.stillToBuy': 'Still to buy',
+  'administration.purchaseRequests.sourcing.lineAwarded': 'This line was awarded',
+  'administration.purchaseRequests.sourcing.lineNotAwarded': 'This line was not awarded',
+  'administration.rfqs.create': 'Create a request for quotation',
+  'administration.rfqs.created': 'Draft saved',
+  'administration.rfqs.createdUnread': 'Your access does not open requests for quotation.',
+  'administration.rfqs.createFailed': 'Request for quotation not created',
+  'administration.rfqs.createUnanswered': 'The server did not answer',
+  'administration.rfqs.updated': 'Request for quotation saved',
+  'administration.rfqs.sourcesFull':
+    'A request for quotation takes at most 100 purchase request lines.',
+  'administration.rfqs.unnumbered': 'Draft',
+  'administration.rfqs.noNumber': 'No number',
+  'administration.rfqs.searchPlaceholder': 'Number or subject',
+  'administration.rfqs.empty.filtered': 'No requests for quotation match these filters.',
+  'administration.rfqs.empty.none': 'No requests for quotation yet.',
+  'administration.rfqs.empty.noneCreate':
+    'No requests for quotation yet — start one from “Awaiting sourcing”.',
+  'administration.rfqs.columns.number': 'Number',
+  'administration.rfqs.columns.status': 'Status',
+  'administration.rfqs.columns.subject': 'Subject',
+  'administration.rfqs.columns.branch': 'Branch',
+  'administration.rfqs.columns.responseDue': 'Response time',
+  'administration.rfqs.columns.lines': 'Lines',
+  'administration.rfqs.columns.suppliers': 'Invited suppliers',
+  'administration.rfqs.columns.created': 'Created',
+  'administration.rfqs.columns.issued': 'Issued',
+  'administration.rfqs.columns.citations': 'Requests for quotation',
+  'administration.rfqs.status.draft': 'Draft',
+  'administration.rfqs.status.issued': 'Issued',
+  'administration.rfqs.status.evaluating': 'Under evaluation',
+  'administration.rfqs.status.awarded': 'Awarded',
+  'administration.rfqs.status.cancelled': 'Cancelled',
+  'administration.rfqs.sections.request': 'Request for quotation',
+  'administration.rfqs.sections.lines': 'Lines',
+  'administration.rfqs.sections.suppliers': 'Invited suppliers',
+  'administration.rfqs.fields.subject': 'Subject',
+  'administration.rfqs.fields.branch': 'Branch',
+  'administration.rfqs.fields.responseDueAt': 'Response time',
+  'administration.rfqs.fields.notes': 'Notes',
+  'administration.rfqs.fields.createdAt': 'Created on',
+  'administration.rfqs.fields.createdBy': 'Created by',
+  'administration.rfqs.fields.issuedAt': 'Issued on',
+  'administration.rfqs.fields.issuedBy': 'Issued by',
+  'administration.rfqs.fields.biddingClosedAt': 'Bidding closed on',
+  'administration.rfqs.fields.biddingClosedBy': 'Closed by',
+  'administration.rfqs.fields.cancelledAt': 'Cancelled on',
+  'administration.rfqs.fields.cancelledBy': 'Cancelled by',
+  'administration.rfqs.fields.cancelReason': 'Reason for cancellation',
+  'administration.rfqs.lines.itemCode': 'Item code',
+  'administration.rfqs.lines.item': 'Item',
+  'administration.rfqs.lines.unit': 'Unit',
+  'administration.rfqs.lines.qty': 'Quantity',
+  'administration.rfqs.lines.notes': 'Notes',
+  'administration.rfqs.lines.sources': 'From purchase requests',
+  'administration.rfqs.unread':
+    'This request for quotation could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.rfqs.noLines': 'This request for quotation has no lines yet.',
+  'administration.rfqs.noSuppliers': 'No supplier is invited yet.',
+  'administration.rfqs.acts.edit': 'Edit request for quotation',
+  'administration.rfqs.acts.issue': 'Issue request for quotation',
+  'administration.rfqs.acts.closeBidding': 'Close bidding',
+  'administration.rfqs.acts.cancel': 'Cancel request for quotation',
+  'administration.rfqs.reasons.outOfReach':
+    'Your permission for this act does not reach this request for quotation — its branch, or the branch chosen in the top bar.',
+  'administration.rfqs.reasons.beforeDue': 'Bidding can be closed once the response time has come.',
+  'administration.rfqs.dialogs.issue.title': 'Issue the request for quotation',
+  'administration.rfqs.dialogs.issue.confirm': 'Issue',
+  'administration.rfqs.dialogs.issue.body':
+    'The request for quotation takes its number and is issued to its invited suppliers ({{count}}); it cannot be edited after that.',
+  'administration.rfqs.dialogs.closeBidding.title': 'Close bidding',
+  'administration.rfqs.dialogs.closeBidding.body':
+    'No quotation can be added to this request for quotation once bidding is closed.',
+  'administration.rfqs.dialogs.cancel.title': 'Cancel the request for quotation',
+  'administration.rfqs.dialogs.cancel.body':
+    'A cancelled request for quotation stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.rfqs.outcomes.issued': 'Request for quotation issued',
+  'administration.rfqs.outcomes.biddingClosed': 'Bidding closed',
+  'administration.rfqs.outcomes.cancelled': 'Request for quotation cancelled',
+  'administration.rfqs.outcomes.gone': 'You can no longer open this request for quotation.',
+  'administration.rfqs.editor.editTitle': 'Edit request for quotation',
+  'administration.rfqs.editor.cairoTime': 'Cairo time',
+  'administration.rfqs.editor.pastDue':
+    'This time has passed — the draft can be saved with it, but not issued until it is changed.',
+  'administration.rfqs.editor.halfTyped': 'Complete the date and the time, or clear the box.',
+  'administration.rfqs.editor.totalQty': 'Total quantity',
+  'administration.rfqs.editor.stillToBuy': 'Still to buy: {{qty}} {{unit}}',
+  'administration.rfqs.editor.sourceQty': 'Line {{n}} — quantity from {{number}}',
+  'administration.rfqs.editor.removeSource': 'Line {{n}} — remove {{number}}',
+  'administration.rfqs.editor.addLines': 'Add lines from purchase requests',
+  'administration.rfqs.editor.addNoAccess':
+    'Adding lines needs the right to view purchase requests.',
+  'administration.rfqs.editor.noLines':
+    'No lines yet — add them from the approved purchase requests.',
+  'administration.rfqs.editor.notEditable': 'This request for quotation cannot be edited now',
+  'administration.rfqs.editor.stale':
+    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.rfqs.editor.staleUnread':
+    'This request for quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.rfqs.editor.sourcesOver':
+    'A request for quotation takes at most 100 purchase request lines. Purchase request lines to take off before saving: {{over}}.',
+  'administration.rfqs.editor.suppliersOver':
+    'At most 20 suppliers are invited. Suppliers to take off before saving: {{over}}.',
+  'administration.rfqs.picking.confirm': 'Add the selected lines',
+  'administration.rfqs.picking.selected': 'Lines selected: {{count}}',
+  'administration.rfqs.picking.alreadyHere': 'Already on this request for quotation',
+  'administration.rfqs.suppliers.placeholder': 'Search suppliers by code or name',
+  'administration.rfqs.suppliers.noResults': 'No active supplier matches.',
+  'administration.rfqs.suppliers.noAccess': 'Inviting suppliers needs the right to view suppliers.',
+  'administration.rfqs.suppliers.clearPick': 'Clear the supplier',
+  'administration.rfqs.suppliers.invited': 'Invited',
+  'administration.rfqs.suppliers.full': 'At most 20 suppliers are invited.',
+  'administration.rfqs.refusals.requester.noEmployee':
+    'Your login is linked to no employee, so it cannot create a request for quotation — ask HR.',
+  'administration.rfqs.refusals.requester.exited':
+    'HR records you as having left the company, so you cannot create a request for quotation — ask HR.',
+  'administration.rfqs.refusals.branchOutOfReach':
+    'Your branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), to create a request for quotation.',
+  'administration.rfqs.refusals.notSourceable':
+    'The purchase request line can no longer be bought, or is out of your reach.',
+  'administration.rfqs.refusals.qtyTooLarge':
+    'The quantity is more than is still to buy on the purchase request line.',
+  'administration.rfqs.refusals.duplicateSource':
+    'This purchase request line is already on the request for quotation — keep it once.',
+  'administration.rfqs.refusals.mixedItems':
+    'A line holds one item only — take off what is for another item.',
+  'administration.rfqs.refusals.itemInactive':
+    'This item is retired, so a request for quotation cannot take it.',
+  'administration.rfqs.refusals.supplierInactive':
+    'Supplier {{name}} is retired — take it off the invited suppliers.',
+  'administration.rfqs.refusals.onItem': 'Item {{item}}: {{words}}',
+  'administration.rfqs.refusals.onSource': 'Item {{item}}, from {{number}}: {{words}}',
+  'administration.rfqs.refusals.noLines': 'Add at least one line before issuing.',
+  'administration.rfqs.refusals.noSuppliers': 'Invite at least one supplier before issuing.',
+  'administration.rfqs.refusals.subjectMissing': 'Write the subject before issuing.',
+  'administration.rfqs.refusals.responseDueMissing': 'Set the response time before issuing.',
+  'administration.rfqs.refusals.responseDuePassed':
+    'The response time has passed — set one still to come.',
+  'administration.rfqs.refusals.paperNotAvailable':
+    'This paper cannot be printed as the request for quotation stands now.',
+  'administration.rfqs.refusals.notInvited':
+    'This supplier is no longer invited to this request for quotation.',
+  'administration.rfqs.refusals.stale':
+    'This request for quotation changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.rfqs.refusals.staleUnread':
+    'This request for quotation changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.rfqs.refusals.moved':
+    'This request for quotation changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.paper.banner': 'Administrative Affairs',
+  'administration.paper.department.procurement': 'Procurement',
+  'administration.rfqs.paper.title': 'Request for quotation',
+  'administration.rfqs.paper.draft': 'Draft',
+  'administration.rfqs.paper.cancelled': 'Cancelled',
+  'administration.rfqs.paper.cancelledOn': 'Cancelled on',
+  'administration.rfqs.paper.to': 'To',
+  'administration.rfqs.paper.subject': 'Subject',
+  'administration.rfqs.paper.branch': 'Branch',
+  'administration.rfqs.paper.date': 'Date',
+  'administration.rfqs.paper.responseDueAt': 'Response time',
+  'administration.rfqs.paper.columns.n': 'No.',
+  'administration.rfqs.paper.columns.item': 'Item',
+  'administration.rfqs.paper.columns.unit': 'Unit',
+  'administration.rfqs.paper.columns.qty': 'Quantity',
+  'administration.rfqs.paper.columns.notes': 'Notes',
+  'administration.rfqs.paper.notes': 'Notes',
+  'administration.rfqs.paper.signature.name': 'Name',
+  'administration.rfqs.paper.signature.sign': 'Signature',
+  'administration.rfqs.paper.popupBlocked':
+    'The browser blocked the print window. Allow pop-ups for this site and try again.',
+  'administration.rfqs.paper.failed': 'The paper was not printed',
 
   // ── Compliance and Risks — «الملفات» (docs/12-planning/compliance-files-design.md) ──────────
   'compliance.module.title': 'Compliance and Risks',
@@ -21154,6 +21573,49 @@ const ar: Record<string, string> = {
   'applicants.export.failed': 'فشل التصدير',
 
   // Past applicants (before ECMS) and who applied before
+  'inquiry.title': 'استعلام عن أشخاص',
+  'inquiry.search': 'الاسم أو الكود أو الهاتف أو الرقم القومي',
+  'inquiry.back': 'رجوع',
+  'inquiry.show': 'من يُعرض',
+  'inquiry.count': 'عدد النتائج: {{n}}',
+  'inquiry.remove': 'إزالة {{name}}',
+  'inquiry.nowAt': 'الآن في: {{phase}}',
+  'inquiry.group.all': 'الكل',
+  'inquiry.layout': 'طريقة العرض',
+  'inquiry.col.name': 'الاسم',
+  'inquiry.col.job': 'الوظيفة',
+  'inquiry.col.branch': 'الفرع',
+  'inquiry.col.standing': 'الموقف الحالي',
+  'inquiry.col.phase': 'المرحلة',
+  'inquiry.col.result': 'النتيجة',
+  'inquiry.col.by': 'صاحب القرار',
+  'inquiry.col.at': 'التاريخ',
+  'inquiry.col.reason': 'السبب',
+  'inquiry.layout.lines': 'أسطر',
+  'inquiry.layout.cards': 'بطاقات',
+  'inquiry.layout.path': 'مسار',
+  'inquiry.group.applicants': 'المتقدمون',
+  'inquiry.group.employees': 'الموظفون',
+  'inquiry.group.past': 'المتقدمون السابقون',
+  'inquiry.is.applicants': 'متقدم',
+  'inquiry.is.employees': 'موظف',
+  'inquiry.is.past': 'متقدم سابق',
+  'inquiry.state.employed': 'على رأس العمل',
+  'inquiry.state.exited': 'منتهي الخدمة',
+  'inquiry.empty': 'لا توجد نتائج',
+  'inquiry.noAccess': 'ليست لديك صلاحية لعرض المتقدمين أو الموظفين.',
+  'inquiry.applied': 'تقدَّم بطلب',
+  'inquiry.step.passed': 'اجتاز',
+  'inquiry.step.rejected': 'مرفوض',
+  'inquiry.step.open': 'بانتظار القرار',
+  'inquiry.step.declined': 'رفض المتقدم العرض',
+  'inquiry.step.closed': 'أُغلقت دون قرار',
+  'inquiry.hired': 'تم التعيين',
+  'inquiry.rehired': 'أُعيد تعيينه',
+  'inquiry.details': 'البيانات',
+  'inquiry.openFile': 'فتح الملف',
+  'inquiry.unconfirmed': 'يوجد سجل أقدم بالاسم نفسه لم يؤكَّد بعد.',
+  'inquiry.review': 'مراجعة',
   'pastApplications.title': 'المتقدِّمون السابقون',
   'pastApplications.mark.rejected': 'مرفوض سابقًا',
   'pastApplications.mark.rejected.hint':
@@ -22837,6 +23299,53 @@ const ar: Record<string, string> = {
   'attendance.dayStatus.noRecord': 'لا يوجد تسجيل',
   'attendance.dayStatus.substituteDay': 'بدل',
   'attendance.dayStatus.mission': 'مأمورية',
+  'attendance.fpReg.title': 'تسجيل البصمات',
+  'attendance.fpReg.none': 'لا توجد أجهزة بصمة في فرعك',
+  'attendance.fpReg.noneHint': 'تقنية المعلومات هي التي تضيف الأجهزة. تواصل معهم إذا كان يجب أن يظهر جهازك هنا.',
+  'attendance.fpReg.recent': 'آخر التسجيلات',
+  'attendance.fpReg.recentNone': 'لم يتم تسجيل أي بصمة بعد.',
+  'attendance.fpReg.adminLocked': 'مسؤول · لتقنية المعلومات فقط',
+  'attendance.fpReg.peopleFailed': 'تعذر تحميل الأشخاص المسجلين على هذا الجهاز.',
+  'attendance.fpReg.tryAgain': 'حاول مرة أخرى',
+  'attendance.fpReg.step.machine': 'الجهاز',
+  'attendance.fpReg.step.person': 'الشخص',
+  'attendance.fpReg.step.finger': 'البصمة',
+  'attendance.fpReg.step.transfer': 'النقل',
+  'attendance.fpReg.ask.branch': 'أي فرع؟',
+  'attendance.fpReg.ask.machine': 'أي جهاز؟',
+  'attendance.fpReg.ask.person': 'من الشخص؟',
+  'attendance.fpReg.ask.finger': 'أي إصبع؟',
+  'attendance.fpReg.ask.transferBranch': 'النقل إلى أي فرع؟',
+  'attendance.fpReg.ask.transferMachine': 'إلى أي الأجهزة؟',
+  'attendance.fpReg.code': 'الكود الوظيفي',
+  'attendance.fpReg.search': 'الاسم أو الكود',
+  'attendance.fpReg.anotherFinger': 'إصبع آخر',
+  'attendance.fpReg.nextPerson': 'الشخص التالي',
+  'attendance.fpReg.next': 'التالي',
+  'attendance.fpReg.start': 'ابدأ',
+  'attendance.fpReg.registered': 'تم تسجيل {{name}}',
+  'attendance.fpReg.press.wait': 'جارٍ تجهيز الجهاز…',
+  'attendance.fpReg.press.now': 'ضع إصبعك على الجهاز',
+  'attendance.fpReg.press.failed': 'لم يتم تسجيل البصمة',
+  'attendance.fpReg.state.ready': 'جاهز',
+  'attendance.fpReg.state.serverOffline': 'غير متصل',
+  'attendance.fpReg.state.off': 'متوقف',
+  'attendance.fpReg.state.unreachable': 'لا يستجيب',
+  'attendance.fpReg.why.id': 'أدخل الكود.',
+  'attendance.fpReg.why.idBad': 'لا يمكن أن يبدأ الكود بصفر.',
+  'attendance.fpReg.why.idTaken': 'هذا الكود مسجل باسم {{name}}.',
+  'attendance.fpReg.why.name': 'أدخل الاسم.',
+  'attendance.fpReg.transfer.submit': 'نقل البصمة ({{n}})',
+  'attendance.fpReg.transfer.has': 'مسجل عليه',
+  'attendance.fpReg.transfer.unavailable': 'لم يتم إعداد نقل البصمات بعد. تواصل مع تقنية المعلومات.',
+  'attendance.fpReg.transfer.recent': 'نقل من {{machine}}',
+  'attendance.fpReg.transfer.status.exporting': 'جارٍ القراءة…',
+  'attendance.fpReg.transfer.status.importing': 'جارٍ الإرسال…',
+  'attendance.fpReg.transfer.status.done': 'تم النقل',
+  'attendance.fpReg.transfer.status.failed': 'لم يتم النقل',
+  'attendance.fpReg.transfer.block.algorithm': 'غير متوافق',
+  'attendance.fpReg.transfer.block.admin': 'مسؤول · لتقنية المعلومات فقط',
+  'attendance.fpReg.transfer.block.otherPerson': 'الكود مسجل لشخص آخر',
   'attendance.devices.title': 'أجهزة البصمة',
   'attendance.devices.subtitle':
     'أرقام البصمة التي سجّلت حضورًا دون ارتباط بأي موظف. تُحفظ عمليات التسجيل الخاصة بها ولا تُحتسب في أي رقم حتى يتم ربط الرقم أو تجاهله.',
@@ -28597,6 +29106,15 @@ const ar: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'حذف الصورة',
   'fleet.vehicles.licenseImage.uploaded': 'تم حفظ صورة الرخصة.',
   'fleet.vehicles.licenseImage.deleted': 'تم حذف صورة الرخصة.',
+  'fleet.vehicles.licenseImage.fix': 'تعديل صورة الرخصة',
+  'fleet.vehicles.licenseImage.fixed':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة. الصورة السابقة محفوظة في سجلها.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة، لكن جزءًا منها خارج الصورة. يُستحسن إعادة تصويرها.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'تعذّر العثور على الرخصة في هذه الصورة (لم يُقرأ رمز QR). لم تُغيَّر الصورة.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'قارئ البطاقات غير متاح حاليًا. يُرجى المحاولة لاحقًا.',
   'fleet.vehicles.licenseImage.pending': 'تم اختيار: {{name}} — سترفع بعد حفظ السيارة.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'تم إنشاء السيارة، لكن تعذّر رفع صورة الرخصة. أعد المحاولة من صف السيارة.',
@@ -28789,6 +29307,18 @@ const ar: Record<string, string> = {
   'fleet.drivers.licenseImage.deleteTitle': 'حذف صورة الرخصة؟',
   'fleet.drivers.licenseImage.deleteBody':
     'تُزال الصورة من ملف السائق فقط. السائق ورقم الرخصة وتاريخ انتهائها لا تتأثر.',
+  // «يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» (المالك، 2026-12-22).
+  'fleet.drivers.licenseImage.replaceTitle': 'استبدال صورة الرخصة؟',
+  'fleet.drivers.licenseImage.replaceBody':
+    'ستحلّ الصورة الجديدة «{{name}}» محلّ الصورة الحالية، وتبقى الصورة السابقة محفوظة في سجل الملف.',
+  'fleet.drivers.licenseImage.replaceConfirm': 'استبدال',
+  'fleet.drivers.licenseExpiry.edit': 'تعديل تاريخ انتهاء الرخصة',
+  'fleet.drivers.licenseExpiry.title': 'تاريخ انتهاء الرخصة',
+  'fleet.drivers.licenseExpiry.subtitle': 'السائق: {{name}}',
+  'fleet.drivers.licenseExpiry.window':
+    'يُقبل تاريخ من {{first}} حتى {{last}}، أي حتى 20 عامًا من اليوم.',
+  'fleet.drivers.licenseExpiry.outOfWindow': 'أدخل تاريخًا من {{first}} حتى {{last}}.',
+  'fleet.drivers.licenseExpiry.saved': 'تم حفظ تاريخ انتهاء الرخصة.',
   'fleet.drivers.specialization.cashTransport': 'نقل أموال',
   'fleet.drivers.specialization.atm': 'صراف آلي',
   'fleet.drivers.specialization.both': 'الاثنان',
@@ -29655,6 +30185,23 @@ const ar: Record<string, string> = {
   'fleet.violations.periodChip': 'من {{from}} إلى {{to}}',
   'fleet.violations.periodFrom': 'من {{from}}',
   'fleet.violations.periodTo': 'حتى {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5).
+  'fleet.violations.nameDriver.action': 'حدد السائق',
+  'fleet.violations.nameDriver.title': 'تحديد السائق',
+  'fleet.violations.nameDriver.hint': 'اختر سائق هذه المخالفة من سائقي فرع السيارة.',
+  'fleet.violations.nameDriver.choose': 'السائق',
+  'fleet.violations.nameDriver.placeholder': 'اختر السائق',
+  'fleet.violations.nameDriver.noChoices': 'لا يوجد سائقون في فرع السيارة.',
+  'fleet.violations.nameDriver.exited': 'ترك العمل',
+  'fleet.violations.nameDriver.next': 'التالي',
+  'fleet.violations.nameDriver.back': 'رجوع',
+  'fleet.violations.nameDriver.confirm':
+    'هل تريد تسجيل {{name}} سائقًا لهذه المخالفة؟ لا يمكن التراجع عن ذلك من هذه الشاشة.',
+  'fleet.violations.nameDriver.saved': 'تم تحديد السائق.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'حُدِّد سائق هذه المخالفة من قبل، أو عُدِّلت بعد فتحها.',
+  'fleet.violations.nameDriver.outsideBranch': 'هذا السائق ليس من سائقي فرع السيارة.',
+  'fleet.violations.namedByYou': 'حددته أنت',
   'fleet.violations.rollup.vehicleCount': 'عدد مخالفات السيارة',
   'fleet.violations.rollup.vehicleAmount': 'مبلغ السيارة',
   'fleet.violations.rollup.driverCount': 'عدد مخالفات السائقين',
@@ -29755,6 +30302,9 @@ const ar: Record<string, string> = {
   'fleet.settings.keys.fuelCardBalanceRed': 'الحد الأحمر لرصيد بطاقة الوقود (ج.م.)',
   'fleet.settings.keys.defaultBranchNameHint':
     'يُطابق أسماء الفروع الفعلية (عربي أو إنجليزي). نموذج الإضافة يختاره تلقائياً، والفرع مطلوب في كل الأحوال.',
+  'fleet.settings.keys.fullEditBranchName': 'الفرع الذي يعدّل السيارات والسائقين بالكامل',
+  'fleet.settings.keys.fullEditBranchNameHint':
+    'يُطابق أسماء الفروع الفعلية (عربي أو إنجليزي). من تشمل صلاحيته هذا الفرع أو الشركة كلها يعدّل السيارات والسائقين بالكامل، وأي مستخدم لفرع آخر لا يعدّل أي سيارة، ولا يعدّل في السائق إلا تاريخ انتهاء الرخصة وصورتها. والاسم الذي لا يطابق فرعًا نشطًا لا يستثني أحدًا. ولا يغيّره إلا من يملك صلاحية هذه الشاشة على مستوى الشركة كلها.',
   'fleet.settings.keys.refuseExpiredLicence': 'رفض تخطيط السائق أو السيارة برخصة منتهية',
   'fleet.settings.keys.refuseExpiredLicenceHint':
     'عند الإيقاف تكتفي شاشة تعيين السيارات بالتنبيه. قبل التفعيل راجِع قائمة «منهم رخصة منتهية» في شاشة تعيين السيارات وصحِّح التواريخ القديمة. الرخصة التي لا تاريخ لها لا تمنع التخطيط أبدًا.',
@@ -32259,7 +32809,10 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.departments.operations': 'العمليات',
   'systemAdmin.settings.departments.atm': 'الصراف الآلي',
   'systemAdmin.settings.departments.it': 'تقنية المعلومات',
+  'systemAdmin.settings.departments.administration': 'الشئون الإدارية',
   'systemAdmin.settings.departments.other': 'أخرى',
+  'systemAdmin.settings.sections.administration.more': 'إعدادات أخرى',
+  'systemAdmin.settings.sections.administration.signatories': 'توقيعات مستندات المشتريات',
   'systemAdmin.settings.sections.atm.mail': 'بريد الصيانة',
   'systemAdmin.settings.sections.atm.maintenance': 'الصيانة',
   'systemAdmin.settings.sections.atm.crew': 'طاقم التشغيلة',
@@ -32287,6 +32840,17 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.sections.operations.crew': 'الطاقم',
   'systemAdmin.settings.sections.operations.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.other.more': 'إعدادات أخرى',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerName':
+    'اسم مدير الشئون الإدارية',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerTitle':
+    'صفة مدير الشئون الإدارية',
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerName': 'اسم مدير المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerTitle':
+    'صفة مدير المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerName':
+    'اسم مسؤول المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerTitle':
+    'صفة مسؤول المشتريات',
   'systemAdmin.settings.keys.atm.branchLinks': 'فروع تعمل معًا',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
@@ -32321,6 +32885,8 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.fleet.alarm.yellowKm': 'حد الإنذار الأصفر للصيانة (كم متبقية)',
   'systemAdmin.settings.keys.fleet.availability.useHrLeave':
     'احتساب إجازات الموارد البشرية في إتاحة السائقين',
+  'systemAdmin.settings.keys.fleet.edit.fullEditBranchName':
+    'الفرع الذي يعدّل السيارات والسائقين بالكامل',
   'systemAdmin.settings.keys.fleet.fuel.price.diesel': 'سعر لتر السولار (بالجنيه)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol80': 'سعر لتر بنزين 80 (بالجنيه)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol92': 'سعر لتر بنزين 92 (بالجنيه)',
@@ -32391,8 +32957,20 @@ const ar: Record<string, string> = {
     'ساعات الهدوء مفعّلة افتراضيًا',
   'systemAdmin.settings.keys.operations.cashTransferOperationIds': 'تشغيل مركبات نقل الأموال',
   'systemAdmin.settings.keys.operations.crewDepartmentIds': 'إدارات طاقم العمليات',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerName':
+    'اسم مدير الشئون الإدارية الذي يوقّع محاضر ترسية عروض الأسعار، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير الشئون الإدارية في خانة التوقيعات بمحاضر ترسية عروض الأسعار.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
+    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
+    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
   'systemAdmin.settings.descriptions.atm.branchLinks':
-    'في الصراف الآلي فقط، يعمل الفرع المرتبط باسم فرع آخر: يرى مستخدموه بيانات الصراف الآلي الخاصة بذلك الفرع، ويُسجَّل ما يُدخلونه باسمه. ولا يتغيّر شيء خارج الصراف الآلي.',
+    'في الصراف الآلي فقط، يعمل الفرع المرتبط باسم فرع آخر: يرى مستخدموه بيانات الصراف الآلي الخاصة بذلك الفرع، ويُسجَّل ما يُدخلونه باسمه. ولا يشمل ذلك التشغيلة، فلكل فرع تشغيلته. ولا يتغيّر شيء خارج الصراف الآلي.',
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'التصنيف الذي يُضاف في Outlook إلى رسالة الصيانة ليبيّن الفرع الذي سُجِّلت عليه. يُستخدم فقط للفرع الذي ليس له تصنيف في «إعدادات الصراف الآلي»، وإن لم يوجد تصنيف تُعلَّم الرسالة مقروءة دون تصنيف.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
@@ -32449,6 +33027,8 @@ const ar: Record<string, string> = {
     'يتحول إنذار الصيانة إلى اللون الأصفر عندما تبلغ المسافة المتبقية على الصيانة التالية للسيارة هذا العدد من الكيلومترات أو أقل. أما فترة الصيانة فتُحدَّد لكل نوع سيارة في إعدادات الحركة.',
   'systemAdmin.settings.descriptions.fleet.availability.useHrLeave':
     'عند التفعيل يُعدّ السائق الحاصل على إجازة معتمدة في الموارد البشرية غير متاح للتعيين خلال أيامها. وعند الإيقاف تُتجاهل الإجازات، ويظل عدم الإتاحة المسجَّل في الحركة نافذًا.',
+  'systemAdmin.settings.descriptions.fleet.edit.fullEditBranchName':
+    'الفرع، باسمه العربي أو الإنجليزي، الذي يعدّل مستخدموه شاشتي السيارات والسائقين بالكامل، وكذلك من تشمل صلاحيته الشركة كلها. أما مستخدمو الفروع الأخرى فلا يعدّلون أي سيارة، ولا يعدّلون في السائق إلا تاريخ انتهاء الرخصة وصورتها. وإذا لم يطابق الاسم فرعًا نشطًا فلا يعدّل إلا من تشمل صلاحيته الشركة كلها.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.diesel':
     'يُحسب عدد اللترات في إيصال وقود السولار بقسمة مبلغ الإيصال على هذا السعر. يُسعَّر الإيصال بالقيمة السارية عند حفظه، والقيمة صفر تترك عدد اللترات فارغًا.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol80':
@@ -33899,6 +34479,9 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.archivedSector': 'قطاع موقوف — لا يُعطى لسيارة أخرى',
   'operations.crewPlan.swap.reason.archivedSectorPair':
     'قطاع {{row}} موقوف ويبقى عليها — فلا يُبادَل القطاعان',
+  'operations.crewPlan.swap.reason.stoppedLine':
+    'خط موقوف أو ليس من خطوط قطاعه — لا يُعطى لسيارة أخرى',
+  'operations.crewPlan.swap.reason.boundPair': 'ينتقل القطاع مع خطه، وأحدهما لا يُعطى لسيارة أخرى',
   'operations.crewPlan.swap.summary': 'نُقل: {{moved}} — بقي: {{kept}}',
   'operations.crewPlan.swap.summaryReplaced':
     'نُقل: {{moved}} — استُبدل: {{replaced}} — بقي: {{kept}}',
@@ -34328,26 +34911,6 @@ const ar: Record<string, string> = {
   'operations.catalogs.shiftType.colours.cyan': 'سماوي فاتح',
   'operations.catalogs.shiftType.colours.pink': 'وردي فاتح',
   'operations.catalogs.shiftType.colours.olive': 'زيتوني',
-  // «القطاعات» (2026-12-01) — «القطاع» في لوحة تشغيلة الصراف الآلي كبيانات مرجعية.
-  'operations.catalogs.tab.sectors': 'القطاعات',
-  'operations.catalogs.sector.add': 'إضافة قطاع',
-  'operations.catalogs.sector.edit': 'تعديل قطاع',
-  'operations.catalogs.sector.empty': 'لا توجد قطاعات بعد',
-  'operations.catalogs.sector.name': 'الاسم (عربي)',
-  'operations.catalogs.sector.nameEn': 'الاسم (إنجليزي)',
-  'operations.catalogs.sector.nameTaken': 'يوجد قطاع آخر بهذا الاسم.',
-  'operations.catalogs.sector.dragToOrder': 'اسحب الصف لتغيير ترتيبه',
-  'operations.catalogs.sector.moveUp': 'نقل لأعلى',
-  'operations.catalogs.sector.moveDown': 'نقل لأسفل',
-  'operations.catalogs.sector.orderSaved': 'تم حفظ الترتيب',
-  'operations.catalogs.sector.orderHint':
-    'اسحب الصفوف بالترتيب الذي تعرض به لوحة تشغيلة الصراف الآلي القطاعات.',
-  'operations.catalogs.sector.archive': 'إيقاف',
-  'operations.catalogs.sector.restore': 'تفعيل',
-  'operations.catalogs.sector.archived':
-    'تم إيقاف القطاع — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد.',
-  'operations.catalogs.sector.restored':
-    'تم تفعيل القطاع — يُعرض في لوحة تشغيلة الصراف الآلي من جديد.',
   'operations.nav.captainReport': 'تقرير القادة',
   'operations.cards.captainReport': 'الشحنات المكتملة خلال الفترة، حسب القائد',
   'operations.nav.bankReport': 'تقرير البنوك',
@@ -36710,7 +37273,7 @@ const ar: Record<string, string> = {
   'atm.settings.mailbox.unmatchedReasons': 'أسباب ترك رسائل غير مقروءة',
   'atm.settings.links.title': 'فروع تعمل معاً',
   'atm.settings.links.hint':
-    'يرى الفرع الأول بيانات الصراف الآلي الخاصة بالفرع الثاني ويعمل عليها، وكل ما يُسجّله يُحفظ باسم الفرع الثاني.',
+    'يرى الفرع الأول بيانات الصراف الآلي الخاصة بالفرع الثاني ويعمل عليها، وكل ما يُسجّله يُحفظ باسم الفرع الثاني. ولا يشمل ذلك التشغيلة: لكل فرع لوحته وطاقمه الثابت وقادته وقطاعاته.',
   'atm.settings.links.row': '{{branch}} ← يعمل باسم {{target}}',
   'atm.settings.links.none': 'لا توجد فروع مرتبطة.',
   'atm.settings.links.branch': 'الفرع',
@@ -37901,7 +38464,13 @@ const ar: Record<string, string> = {
   'atm.crew.sector.choose': 'اختر القطاع',
   'atm.crew.sector.none': 'بدون قطاع',
   'atm.crew.sector.archived': '{{name}} (موقوف)',
-  'atm.crew.sector.empty': 'لا توجد قطاعات بعد — تُضاف من «البيانات المرجعية» ← «القطاعات»',
+  'atm.crew.sector.empty': 'لا توجد قطاعات لهذا الفرع بعد — تُضاف من «القطاعات والخطوط»',
+  'atm.crew.line.choose': 'اختر الخط',
+  'atm.crew.line.search': 'بحث عن خط',
+  'atm.crew.line.empty': 'لا يوجد خط للاختيار — تُضاف الخطوط من «القطاعات والخطوط»',
+  'atm.crew.line.noMatch': 'لا يوجد خط يطابق البحث',
+  'atm.crew.line.notALine':
+    '«{{name}}» ليس من خطوط هذا القطاع — يبقى محفوظًا كما هو حتى تختار خطًا',
   'atm.crew.vehicles.title': 'سيارات الصراف الآلي',
   'atm.crew.vehicles.subtitle': 'سيارات الفرع التي لا طاقم عليها في هذه الوردية',
   'atm.crew.vehicles.none': 'لا توجد سيارة صراف آلي أخرى متاحة في هذا الفرع',
@@ -37927,12 +38496,14 @@ const ar: Record<string, string> = {
   'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
   'atm.crew.saved': 'تم حفظ تشغيلة الصراف الآلي ({{count}})',
   'atm.crew.error.ATM_CREW_PLAN_STALE':
-    'تغيّرت اللوحة في أثناء عملك: حفظها مكتب آخر، أو تغيّر ربط الفروع. عُرضت تغييراتها مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+    'تغيّرت اللوحة في أثناء عملك: حفظها مكتب آخر. عُرضت تغييراتها مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
   'atm.crew.error.ATM_CREW_DAY_IN_PAST': 'هذا يوم مضى — لوحته للعرض فقط',
   'atm.crew.error.ATM_CREW_VEHICLE_TAKEN': 'السيارة {{code}} معيَّنة في الوردية نفسها في فرع آخر',
   'atm.crew.error.ATM_CREW_PERSON_TAKEN': '{{name}} معيَّن في الوردية نفسها في فرع آخر',
   'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR': 'القطاع المختار موقوف — اختر قطاعًا آخر',
   'atm.crew.error.ATM_CREW_UNKNOWN_SHIFT_TYPE': 'النوع المختار موقوف — اختر نوعًا آخر',
+  'atm.crew.error.ATM_CREW_DIRECTION_NOT_A_LINE': 'تعذَّر الحفظ: اتجاه ليس من خطوط قطاعه',
+  'atm.crew.error.ATM_CREW_SECTOR_NEEDS_BRANCH': 'حدّد فرع القطاع قبل إضافة خطوطه',
   'atm.crew.error.ATM_CREW_VEHICLE_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
   'atm.crew.error.ATM_CREW_PERSON_REFUSED': 'تعذَّر الحفظ: راجع الصف المحدَّد',
   'atm.crew.refusal.vehicle.NOT_ACTIVE': 'السيارة {{code}} ليست نشطة في «الحركة»',
@@ -37958,6 +38529,9 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.plan.UNKNOWN_ROW': 'الصف لم يعد في لوحة هذا الفرع — حدّث الصفحة',
   'atm.crew.refusal.plan.TOO_SMALL': 'يجب أن يحتوي الاتجاه على حرف أو رقم واحد على الأقل',
   'atm.crew.refusal.plan.TOO_BIG': 'الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر',
+  'atm.crew.refusal.direction.NOT_A_LINE':
+    'الاتجاه ليس من خطوط القطاع المختار — اختر خطًا من خطوطه',
+  'atm.crew.refusal.direction.NOT_ACTIVE': 'الخط المختار موقوف — اختر خطًا آخر',
   'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
   'atm.crew.fileStem': 'atm-crew-board',
   // ── «الطاقم الثابت» على لوحة تشغيلة الصراف الآلي (docs/12-planning/atm-crew-board.md §22.9، §22.11، S14.5) ──
@@ -37971,10 +38545,12 @@ const ar: Record<string, string> = {
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
   'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
   'atm.crew.standing.why.type': 'النوع موقوف أو محذوف',
+  'atm.crew.standing.why.line': 'الخط موقوف',
+  'atm.crew.standing.why.notALine': 'الاتجاه ليس من خطوط قطاعه',
   'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
   'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
-    'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو تغيّر ربط الفروع، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+    'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──
   'atm.nav.standingCrew': 'الطاقم الثابت للصراف الآلي',
   'atm.cards.standingCrew':
@@ -37990,6 +38566,60 @@ const ar: Record<string, string> = {
   'atm.standingCrew.sheet': 'الطاقم الثابت',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
+  // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
+  'atm.nav.crewLists': 'القطاعات والخطوط',
+  'atm.cards.crewLists': 'قطاعات كل فرع وخطوطها، وأنواع تشغيلة الصراف الآلي.',
+  'atm.crewLists.title': 'القطاعات والخطوط',
+  'atm.crewLists.tab.sectors': 'القطاعات والخطوط',
+  'atm.crewLists.tab.types': 'الأنواع',
+  'atm.crewLists.allBranches': 'كل الفروع',
+  'atm.crewLists.noBranch': 'بدون فرع — تظهر لكل الفروع',
+  'atm.crewLists.rule':
+    'يختار كل فرع في التشغيلة من قطاعاته وخطوطها. الموقوف لا يُعرض لصف جديد، وتحتفظ به الصفوف التي تحمله.',
+  'atm.crewLists.counts': 'القطاعات: {{sectors}} · الخطوط: {{lines}}',
+  'atm.crewLists.lineCount': 'الخطوط: {{count}}',
+  'atm.crewLists.empty': 'لا توجد قطاعات بعد',
+  'atm.crewLists.emptyHint': 'أضف القطاع إلى فرعه، ثم أضف خطوطه داخله.',
+  'atm.crewLists.viewOnly':
+    'يمكنك الاطلاع على القطاعات والخطوط والأنواع؛ أما تعديلها فيحتاج صلاحية إدارتها.',
+  'atm.crewLists.saved': 'تم الحفظ',
+  'atm.crewLists.orderSaved': 'تم حفظ الترتيب',
+  'atm.crewLists.dragToOrder': 'اسحب الخط لتغيير ترتيبه',
+  'atm.crewLists.stop': 'إيقاف',
+  'atm.crewLists.start': 'تفعيل',
+  'atm.crewLists.stopped': 'تم إيقاف «{{name}}» — تحتفظ به الصفوف التي تحمله، ولا يُختار لصف جديد.',
+  'atm.crewLists.started': 'تم تفعيل «{{name}}» — يُعرض في التشغيلة من جديد.',
+  'atm.crewLists.sector.add': 'إضافة قطاع',
+  'atm.crewLists.sector.edit': 'تعديل القطاع',
+  'atm.crewLists.sector.name': 'اسم القطاع',
+  'atm.crewLists.sector.nameEn': 'الاسم (إنجليزي)',
+  'atm.crewLists.sector.nameTaken': 'يوجد في هذا الفرع قطاع آخر بهذا الاسم.',
+  'atm.crewLists.sector.added': 'تمت إضافة القطاع «{{name}}»',
+  'atm.crewLists.sector.branchHint': 'عند تغيير الفرع يظهر القطاع بخطوطه للفرع الجديد وحده.',
+  'atm.crewLists.sector.setBranch': 'تحديد الفرع',
+  'atm.crewLists.sector.looseHint': 'يظهر هذا القطاع لكل الفروع. حدّد فرعه لتضيف خطوطه.',
+  'atm.crewLists.sector.earlier': 'تقديم القطاع',
+  'atm.crewLists.sector.later': 'تأخير القطاع',
+  'atm.crewLists.line.edit': 'تعديل الخط',
+  'atm.crewLists.line.name': 'اسم الخط',
+  'atm.crewLists.line.nameTaken': 'يوجد في هذا القطاع خط آخر بهذا الاسم.',
+  'atm.crewLists.line.renameHint':
+    'يتغيَّر الاسم أيضًا في الطاقم الثابت وفي أيام التشغيلة من اليوم فصاعدًا.',
+  'atm.crewLists.line.up': 'نقل لأعلى',
+  'atm.crewLists.line.down': 'نقل لأسفل',
+  'atm.crewLists.lines.add': 'إضافة خطوط',
+  'atm.crewLists.lines.addTo': 'إضافة خطوط إلى «{{sector}}»',
+  'atm.crewLists.lines.names': 'الخطوط',
+  'atm.crewLists.lines.namesHint': 'اكتب كل خط في سطر، أو الصق عمود الخطوط من ملف الإكسل كما هو.',
+  'atm.crewLists.lines.count': 'عدد الخطوط: {{count}}',
+  'atm.crewLists.lines.columns': 'بعض الصفوف فيها أكثر من خانة. الصق عمود الخطوط وحده.',
+  'atm.crewLists.lines.tooMany': 'الحد الأقصى {{max}} خط في المرة الواحدة.',
+  'atm.crewLists.lines.tooLong': 'أحد الخطوط أطول من {{max}} حرفًا.',
+  'atm.crewLists.lines.added': 'الخطوط المضافة: {{count}}',
+  'atm.crewLists.lines.noneAdded': 'لم يُضَف أي خط',
+  'atm.crewLists.lines.skipped': 'موجودة في القطاع من قبل: {{names}}',
+  'atm.crewLists.lines.skippedMore': 'موجودة في القطاع من قبل: {{names}}، وعدد {{count}} غيرها',
+  'atm.crewLists.lines.empty': 'لا توجد خطوط بعد — يُختار الاتجاه من المناطق أو يُكتب كما كان.',
   'atm.nav.crewRoles': 'القادة والأخصائيون',
   'atm.cards.crewRoles': 'تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي.',
   'atm.crewRoles.title': 'القادة والأخصائيون',
@@ -38347,7 +38977,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'يذكر بند في طلب شراء هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
+    'يذكر بند في طلب شراء أو في طلب عروض أسعار هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -38468,6 +39098,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'الجولات السابقة',
   'administration.purchaseRequests.round': 'الجولة {{n}} — أُعيدت في {{date}}',
   'administration.purchaseRequests.returnedNotice': 'أُعيد الطلب للتعديل',
+  'administration.purchaseRequests.unread':
+    'تعذّرت قراءة هذا الطلب من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseRequests.fields.requester': 'مقدم الطلب',
   'administration.purchaseRequests.fields.employeeCode': 'كود الموظف',
   'administration.purchaseRequests.fields.jobTitle': 'المسمى الوظيفي',
@@ -38524,7 +39156,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'بوحدة {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'لا يمكن تعديل هذا الطلب الآن',
   'administration.purchaseRequests.editor.stale':
-    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.purchaseRequests.editor.staleUnread':
     'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.purchaseRequests.errors.wholeQty': 'عدد صحيح من 1 إلى 1,000,000.',
@@ -38555,7 +39187,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
-  'administration.purchaseRequests.outcomes.gone': 'ولم يعد بإمكانك فتح هذا الطلب.',
+  'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
   'administration.purchaseRequests.refusals.requester.unplaced':
@@ -38569,6 +39201,18 @@ const ar: Record<string, string> = {
     'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن البت فيه — راجع مسؤول النظام.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
+  'administration.purchaseRequests.refusals.cited':
+    'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
+  'administration.purchaseRequests.refusals.citedDrafts.one':
+    'هذا الطلب مدرج في مسودة طلب عروض أسعار — احذف بنوده من المسودة أو ألغِ المسودة أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.two':
+    'هذا الطلب مدرج في مسودتين لطلبات عروض أسعار — احذف بنوده منهما أو ألغِهما أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.few':
+    'هذا الطلب مدرج في {{count}} مسودات لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.many':
+    'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.other':
+    'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',
@@ -38584,10 +39228,12 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'لا يوجد غيرك من يستطيع البت في مستوى الاعتماد الذي سينتظره هذا الطلب. اطلب من مسؤول النظام إسناد هذا المستوى إلى شخص آخر، أو حذفه من سلسلة اعتماد إدارتك، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك أو اختر كل الفروع، ثم احفظ مرة أخرى.',
+    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
@@ -38641,6 +39287,178 @@ const ar: Record<string, string> = {
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
+  // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
+  // واختيار الموردين وبنود طلبات الشراء، والورقة المطبوعة.
+  'administration.nav.rfqs': 'طلبات عروض الأسعار',
+  'administration.home.cards.rfqs':
+    'ما يُطلب من الموردين تسعيره، ومن دُعي منهم، وموعد استلام عروضهم.',
+  'administration.purchaseRequests.sourcing.title': 'بانتظار الشراء',
+  'administration.purchaseRequests.sourcing.empty': 'لا يوجد بند معتمد ضمن نطاقك بانتظار الشراء.',
+  'administration.purchaseRequests.sourcing.stillToBuy': 'المتبقي للشراء',
+  'administration.purchaseRequests.sourcing.lineAwarded': 'تمت ترسية هذا البند',
+  'administration.purchaseRequests.sourcing.lineNotAwarded': 'لم تتم ترسية هذا البند',
+  'administration.rfqs.create': 'إنشاء طلب عروض أسعار',
+  'administration.rfqs.created': 'حُفظت المسودة',
+  'administration.rfqs.createdUnread': 'لا تتيح لك صلاحيتك فتح طلبات عروض الأسعار.',
+  'administration.rfqs.createFailed': 'لم يُنشأ طلب عروض الأسعار',
+  'administration.rfqs.createUnanswered': 'لم يصل رد الخادم',
+  'administration.rfqs.updated': 'حُفظ طلب العروض',
+  'administration.rfqs.sourcesFull':
+    'يتسع طلب عروض الأسعار لمئة بند من بنود طلبات الشراء على الأكثر.',
+  'administration.rfqs.unnumbered': 'مسودة',
+  'administration.rfqs.noNumber': 'بلا رقم',
+  'administration.rfqs.searchPlaceholder': 'الرقم أو الموضوع',
+  'administration.rfqs.empty.filtered': 'لا توجد طلبات عروض أسعار مطابقة لعوامل التصفية.',
+  'administration.rfqs.empty.none': 'لا توجد طلبات عروض أسعار بعد.',
+  'administration.rfqs.empty.noneCreate':
+    'لا توجد طلبات عروض أسعار بعد — ابدأ من «بانتظار الشراء».',
+  'administration.rfqs.columns.number': 'الرقم',
+  'administration.rfqs.columns.status': 'الحالة',
+  'administration.rfqs.columns.subject': 'الموضوع',
+  'administration.rfqs.columns.branch': 'الفرع',
+  'administration.rfqs.columns.responseDue': 'موعد استلام العروض',
+  'administration.rfqs.columns.lines': 'البنود',
+  'administration.rfqs.columns.suppliers': 'الموردون المدعوون',
+  'administration.rfqs.columns.created': 'تاريخ الإنشاء',
+  'administration.rfqs.columns.issued': 'تاريخ الإصدار',
+  'administration.rfqs.columns.citations': 'طلبات عروض الأسعار',
+  'administration.rfqs.status.draft': 'مسودة',
+  'administration.rfqs.status.issued': 'صادر',
+  'administration.rfqs.status.evaluating': 'قيد التقييم',
+  'administration.rfqs.status.awarded': 'تمت الترسية',
+  'administration.rfqs.status.cancelled': 'ملغى',
+  'administration.rfqs.sections.request': 'طلب العروض',
+  'administration.rfqs.sections.lines': 'البنود',
+  'administration.rfqs.sections.suppliers': 'الموردون المدعوون',
+  'administration.rfqs.fields.subject': 'الموضوع',
+  'administration.rfqs.fields.branch': 'الفرع',
+  'administration.rfqs.fields.responseDueAt': 'موعد استلام العروض',
+  'administration.rfqs.fields.notes': 'ملاحظات',
+  'administration.rfqs.fields.createdAt': 'تاريخ الإنشاء',
+  'administration.rfqs.fields.createdBy': 'أنشأه',
+  'administration.rfqs.fields.issuedAt': 'تاريخ الإصدار',
+  'administration.rfqs.fields.issuedBy': 'أصدره',
+  'administration.rfqs.fields.biddingClosedAt': 'تاريخ إغلاق باب تقديم العروض',
+  'administration.rfqs.fields.biddingClosedBy': 'أغلقه',
+  'administration.rfqs.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.rfqs.fields.cancelledBy': 'ألغاه',
+  'administration.rfqs.fields.cancelReason': 'سبب الإلغاء',
+  'administration.rfqs.lines.itemCode': 'كود الصنف',
+  'administration.rfqs.lines.item': 'الصنف',
+  'administration.rfqs.lines.unit': 'الوحدة',
+  'administration.rfqs.lines.qty': 'الكمية',
+  'administration.rfqs.lines.notes': 'ملاحظات',
+  'administration.rfqs.lines.sources': 'من طلبات الشراء',
+  'administration.rfqs.unread':
+    'تعذّرت قراءة طلب العروض من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.rfqs.noLines': 'لا توجد بنود في طلب العروض بعد.',
+  'administration.rfqs.noSuppliers': 'لم يُدعَ أي مورد بعد.',
+  'administration.rfqs.acts.edit': 'تعديل طلب العروض',
+  'administration.rfqs.acts.issue': 'إصدار طلب العروض',
+  'administration.rfqs.acts.closeBidding': 'إغلاق باب تقديم العروض',
+  'administration.rfqs.acts.cancel': 'إلغاء طلب العروض',
+  'administration.rfqs.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى طلب العروض هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.rfqs.reasons.beforeDue': 'لا يُغلق باب تقديم العروض قبل حلول موعد استلام العروض.',
+  'administration.rfqs.dialogs.issue.title': 'إصدار طلب العروض',
+  'administration.rfqs.dialogs.issue.confirm': 'إصدار',
+  'administration.rfqs.dialogs.issue.body':
+    'يأخذ طلب العروض رقمه ويصدر للموردين المدعوين ({{count}})، ولا يمكن تعديله بعد ذلك.',
+  'administration.rfqs.dialogs.closeBidding.title': 'إغلاق باب تقديم العروض',
+  'administration.rfqs.dialogs.closeBidding.body':
+    'لا يمكن إضافة أي عرض إلى طلب العروض بعد إغلاق باب تقديم العروض.',
+  'administration.rfqs.dialogs.cancel.title': 'إلغاء طلب العروض',
+  'administration.rfqs.dialogs.cancel.body':
+    'يبقى طلب العروض الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.rfqs.outcomes.issued': 'صدر طلب العروض',
+  'administration.rfqs.outcomes.biddingClosed': 'أُغلق باب تقديم العروض',
+  'administration.rfqs.outcomes.cancelled': 'أُلغي طلب العروض',
+  'administration.rfqs.outcomes.gone': 'لم يعد بإمكانك فتح طلب العروض هذا.',
+  'administration.rfqs.editor.editTitle': 'تعديل طلب عروض الأسعار',
+  'administration.rfqs.editor.cairoTime': 'بتوقيت القاهرة',
+  'administration.rfqs.editor.pastDue':
+    'مضى هذا الموعد — يمكن حفظ المسودة به، ولا يمكن إصدارها قبل تغييره.',
+  'administration.rfqs.editor.halfTyped': 'أكمل التاريخ والوقت، أو امسح الخانة.',
+  'administration.rfqs.editor.totalQty': 'إجمالي الكمية',
+  'administration.rfqs.editor.stillToBuy': 'المتبقي للشراء: {{qty}} {{unit}}',
+  'administration.rfqs.editor.sourceQty': 'البند {{n}} — الكمية من {{number}}',
+  'administration.rfqs.editor.removeSource': 'البند {{n}} — إزالة {{number}}',
+  'administration.rfqs.editor.addLines': 'إضافة بنود من طلبات الشراء',
+  'administration.rfqs.editor.addNoAccess': 'تتطلب إضافة البنود صلاحية عرض طلبات الشراء.',
+  'administration.rfqs.editor.noLines': 'لا توجد بنود بعد — أضفها من طلبات الشراء المعتمدة.',
+  'administration.rfqs.editor.notEditable': 'لا يمكن تعديل طلب عروض الأسعار هذا الآن',
+  'administration.rfqs.editor.stale':
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.rfqs.editor.staleUnread':
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.rfqs.editor.sourcesOver':
+    'يتسع طلب عروض الأسعار لمئة بند من بنود طلبات الشراء على الأكثر. عدد بنود طلبات الشراء التي يلزم حذفها قبل الحفظ: {{over}}.',
+  'administration.rfqs.editor.suppliersOver':
+    'يُدعى عشرون موردًا على الأكثر. عدد الموردين الذين يلزم حذفهم قبل الحفظ: {{over}}.',
+  'administration.rfqs.picking.confirm': 'إضافة البنود المحددة',
+  'administration.rfqs.picking.selected': 'عدد البنود المحددة: {{count}}',
+  'administration.rfqs.picking.alreadyHere': 'مدرج في طلب العروض هذا',
+  'administration.rfqs.suppliers.placeholder': 'ابحث عن مورد بالكود أو الاسم',
+  'administration.rfqs.suppliers.noResults': 'لا يوجد مورد نشط مطابق.',
+  'administration.rfqs.suppliers.noAccess': 'تتطلب دعوة الموردين صلاحية عرض الموردين.',
+  'administration.rfqs.suppliers.clearPick': 'إزالة المورد المختار',
+  'administration.rfqs.suppliers.invited': 'مدعو',
+  'administration.rfqs.suppliers.full': 'يُدعى عشرون موردًا على الأكثر.',
+  'administration.rfqs.refusals.requester.noEmployee':
+    'حسابك غير مرتبط بموظف، فلا يمكنه إنشاء طلب عروض أسعار — راجع الموارد البشرية.',
+  'administration.rfqs.refusals.requester.exited':
+    'تُسجّلك الموارد البشرية ضمن من تركوا العمل، فلا يمكنك إنشاء طلب عروض أسعار — راجع الموارد البشرية.',
+  'administration.rfqs.refusals.branchOutOfReach':
+    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء طلب عروض أسعار.',
+  'administration.rfqs.refusals.notSourceable':
+    'بند طلب الشراء لم يعد متاحًا للشراء، أو هو خارج نطاق صلاحيتك.',
+  'administration.rfqs.refusals.qtyTooLarge': 'الكمية أكبر من المتبقي للشراء في بند طلب الشراء.',
+  'administration.rfqs.refusals.duplicateSource':
+    'بند طلب الشراء هذا مدرج من قبل في طلب العروض — أبقِه مرة واحدة.',
+  'administration.rfqs.refusals.mixedItems':
+    'يضم البند الواحد صنفًا واحدًا فقط — احذف ما يخص صنفًا آخر.',
+  'administration.rfqs.refusals.itemInactive': 'هذا الصنف موقوف، فلا يُدرج في طلب عروض أسعار.',
+  'administration.rfqs.refusals.supplierInactive':
+    'المورد {{name}} موقوف — احذفه من الموردين المدعوين.',
+  'administration.rfqs.refusals.onItem': 'الصنف {{item}}: {{words}}',
+  'administration.rfqs.refusals.onSource': 'الصنف {{item}}، من {{number}}: {{words}}',
+  'administration.rfqs.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.noSuppliers': 'أضف موردًا واحدًا على الأقل قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.subjectMissing': 'اكتب موضوع طلب العروض قبل إصداره.',
+  'administration.rfqs.refusals.responseDueMissing': 'حدد موعد استلام العروض قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.responseDuePassed': 'انقضى موعد استلام العروض — حدد موعدًا لاحقًا.',
+  'administration.rfqs.refusals.paperNotAvailable':
+    'لا يمكن طباعة هذه الورقة في الوضع الحالي لطلب العروض.',
+  'administration.rfqs.refusals.notInvited':
+    'لم يعد هذا المورد ضمن الموردين المدعوين إلى طلب العروض.',
+  'administration.rfqs.refusals.stale':
+    'تغيّر طلب العروض بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.rfqs.refusals.staleUnread':
+    'تغيّر طلب العروض بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.rfqs.refusals.moved':
+    'تغيّر طلب العروض بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.paper.banner': 'الشئون الإدارية',
+  'administration.paper.department.procurement': 'المشتريات',
+  'administration.rfqs.paper.title': 'طلب عروض أسعار',
+  'administration.rfqs.paper.draft': 'مسودة',
+  'administration.rfqs.paper.cancelled': 'ملغى',
+  'administration.rfqs.paper.cancelledOn': 'تاريخ الإلغاء',
+  'administration.rfqs.paper.to': 'السادة /',
+  'administration.rfqs.paper.subject': 'الموضوع',
+  'administration.rfqs.paper.branch': 'الفرع',
+  'administration.rfqs.paper.date': 'التاريخ',
+  'administration.rfqs.paper.responseDueAt': 'موعد استلام العروض',
+  'administration.rfqs.paper.columns.n': 'م',
+  'administration.rfqs.paper.columns.item': 'الصنف',
+  'administration.rfqs.paper.columns.unit': 'الوحدة',
+  'administration.rfqs.paper.columns.qty': 'الكمية',
+  'administration.rfqs.paper.columns.notes': 'ملاحظات',
+  'administration.rfqs.paper.notes': 'ملاحظات',
+  'administration.rfqs.paper.signature.name': 'الاسم',
+  'administration.rfqs.paper.signature.sign': 'التوقيع',
+  'administration.rfqs.paper.popupBlocked':
+    'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+  'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
 
   // ── الالتزام والمخاطر — «الملفات» ────────────────────────────────────────────────────────
   'compliance.module.title': 'الالتزام والمخاطر',

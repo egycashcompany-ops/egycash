@@ -8,17 +8,18 @@
 import { useEffect, useState } from 'react';
 import { type FleetVehicleDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { EyeIcon, PrinterIcon } from '../../../shared/ui/icons';
+import { EyeIcon, PrinterIcon, WandIcon } from '../../../shared/ui/icons';
 import { ZoomableImage } from './ZoomableImage';
 import { IMAGE_EMPTY_BOX, IMAGE_GROUP, actionTone } from './row-actions-look';
 import { ArrowUpFromLineIcon, CloudUploadIcon, Trash2Icon } from './row-action-icons';
 import { fetchVehicleLicenseImage } from '../api/fleet-api';
 import {
   useDeleteVehicleLicenseImage,
+  useFixVehicleLicenseImage,
   useUploadVehicleLicenseImage,
 } from '../api/fleet-queries';
 
@@ -131,10 +132,44 @@ export const LicenseImagePreviewDialog = ({
   typeName: string;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
-  const fileId = vehicle?.licenseImage?.fileId ?? null;
+  // A full writer's only (owner, 2026-12-22): a branch user outside the full-edit branch reads the
+  // scan and changes nothing — no wand, no delete.
+  const fullEdit = useFleetFullEdit();
+  // The page hands this dialog the vehicle it was opened with, and does not hand it a new one when
+  // the wand files the cut. So the cut's file is remembered here, and the picture is fetched by it
+  // at once: the licence changes in front of the reader, without closing and opening again.
+  const [fixedFile, setFixedFile] = useState<{ vehicleId: string; fileId: string } | null>(null);
+  const fileId =
+    fixedFile !== null && fixedFile.vehicleId === vehicle?.id
+      ? fixedFile.fileId
+      : (vehicle?.licenseImage?.fileId ?? null);
   const { url, loading, failed } = useLicenseImageUrl(vehicle?.id ?? '', open ? fileId : null);
   const [confirming, setConfirming] = useState(false);
+  const fix = useFixVehicleLicenseImage();
+  // The wand, like the national ID card's: the reader finds the licence by its QR code, cuts it
+  // out and stands it upright; the photo before stays as the file's earlier version.
+  const mayFix =
+    fullEdit('fleetVehicle.edit') === true && vehicle !== null && vehicle.status !== 'disposed';
+
+  const straighten = async (): Promise<void> => {
+    if (vehicle === null) return;
+    const result = await fix.mutateAsync(vehicle.id);
+    if (result.outcome === 'fixed') {
+      const cutFileId = result.vehicle.licenseImage?.fileId;
+      if (cutFileId !== undefined) setFixedFile({ vehicleId: vehicle.id, fileId: cutFileId });
+      toast.success(
+        t(
+          result.notWhole
+            ? 'fleet.vehicles.licenseImage.fixedNotWhole'
+            : 'fleet.vehicles.licenseImage.fixed',
+        ),
+      );
+    } else if (result.outcome === 'notFound') {
+      toast.error(t('fleet.vehicles.licenseImage.fixNotFound'));
+    } else {
+      toast.error(t('fleet.vehicles.licenseImage.fixUnavailable'));
+    }
+  };
 
   return (
     <>
@@ -158,7 +193,19 @@ export const LicenseImagePreviewDialog = ({
             <Button variant="secondary" onClick={onClose}>
               {t('common.close')}
             </Button>
-            {can('fleetVehicle.edit') && vehicle?.status !== 'disposed' && (
+            {mayFix && url !== null && (
+              <Button
+                variant="secondary"
+                data-vehicle-license-fix={vehicle.id}
+                loading={fix.isPending}
+                leftIcon={<WandIcon className="h-4 w-4" />}
+                onClick={() => void straighten()}
+                title={t('fleet.vehicles.licenseImage.fix')}
+              >
+                {t('fleet.vehicles.licenseImage.fix')}
+              </Button>
+            )}
+            {fullEdit('fleetVehicle.edit') === true && vehicle?.status !== 'disposed' && (
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 {t('fleet.vehicles.licenseImage.delete')}
               </Button>
@@ -224,7 +271,7 @@ export const VehicleLicenseImageCell = ({
   onPrint?: (vehicle: FleetVehicleDto) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const fullEdit = useFleetFullEdit();
   const upload = useUploadVehicleLicenseImage();
   const [inputKey, setInputKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -236,8 +283,12 @@ export const VehicleLicenseImageCell = ({
   // scan could not be deleted from the screen even though `DELETE …/license-image` would have
   // done it — and the comment that used to sit here asserted the opposite, which is how it
   // survived. Bringing the car back to active is now also an option; this is the other half.
-  const mayUpload = can('fleetVehicle.edit') && vehicle.status !== 'disposed';
-  const mayDelete = can('fleetVehicle.edit');
+  //
+  // Both ask the SERVER's answer, not the bare key (owner, 2026-12-22): «ميعرفش يعدل على اى حاجه فى
+  // شاشة السيارات» — a branch user outside the full-edit branch gets the eye and the printer only.
+  const fullWriter = fullEdit('fleetVehicle.edit') === true;
+  const mayUpload = fullWriter && vehicle.status !== 'disposed';
+  const mayDelete = fullWriter;
 
   const pick = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;

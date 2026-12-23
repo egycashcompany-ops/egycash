@@ -222,10 +222,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This category cannot go under that parent: categories have two levels, and a category with subcategories stays at the top.',
     ADMINISTRATION_STOCK_LEVELS_ORDER:
       'The stock levels are out of order: where set, minimum ≤ reorder point ≤ maximum.',
-    // An item's unit or category, one of a supplier's categories (P1b.1), or a purchase request
-    // line's item (P2.W1): said of whatever the record names, never of one kind of record.
+    // An item's unit or category, one of a supplier's categories (P1b.1), a purchase request line's
+    // item (P2.W1), or an RFQ's supplier (P3.2): said of whatever the record names, never of one kind.
     ADMINISTRATION_REFERENCE_INACTIVE:
-      'A unit, category or item chosen is retired, so no record can be given it anew — choose an active one.',
+      'A unit, category, item or supplier chosen is retired, so no record can be given it anew — choose an active one.',
     ADMINISTRATION_SUBCATEGORY_REQUIRED:
       'The category chosen has subcategories — file the item under one of them.',
     // A warehouse's keeper, or a purchase request's requester (P2.W1): said of whoever the record
@@ -243,7 +243,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'This cannot be done as the document stands — a rule of the document refuses it.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'This item’s unit cannot change: a purchase request line already names it in that unit.',
+      'This item’s unit cannot change: a purchase request or a request for quotation already names it in that unit.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'Nobody can approve this document now: no approval chain applies to its department, or nobody but its requester holds the step it would wait on.',
@@ -438,7 +438,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_STOCK_LEVELS_ORDER:
       'حدود المخزون غير مرتبة: عند تحديدها يكون الحد الأدنى ≤ حد إعادة الطلب ≤ الحد الأقصى.',
     ADMINISTRATION_REFERENCE_INACTIVE:
-      'وحدة أو تصنيف أو صنف مما اخترته موقوف، فلا يُسنَد إلى أي سجل من جديد — اختر بديلًا نشطًا.',
+      'وحدة أو تصنيف أو صنف أو مورد مما اخترته موقوف، فلا يُسنَد إلى أي سجل من جديد — اختر بديلًا نشطًا.',
     ADMINISTRATION_SUBCATEGORY_REQUIRED: 'للتصنيف المختار تصنيفات فرعية — أدرج الصنف تحت أحدها.',
     ADMINISTRATION_EMPLOYEE_EXITED: 'ترك الموظف المذكور هنا العمل، فلا يمكن تنفيذ هذا الإجراء له.',
     ADMINISTRATION_DEACTIVATION_BLOCKED:
@@ -450,7 +450,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء يذكره بهذه الوحدة.',
+      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو في طلب عروض أسعار يذكره بهذه الوحدة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'لا يوجد الآن من يعتمد هذا المستند: لا تنطبق على إدارته سلسلة اعتماد، أو لا يشغل مستوى الاعتماد المنتظر أحد غير مقدم الطلب.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:

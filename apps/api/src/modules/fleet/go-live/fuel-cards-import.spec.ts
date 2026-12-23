@@ -7,8 +7,11 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { FleetFuelCardModel } from '../fuel-cards/fuel-card.model';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type SecretRef } from '@ecms/contracts';
+import { platformCryptoStore, resetSecretStore, setSecretStore } from '../../../platform/secrets';
+import { FleetFuelCardModel, type FleetFuelCardDoc } from '../fuel-cards/fuel-card.model';
+import { pinContext } from '../fuel-cards/fuel-card-pin';
 import {
   applyFuelCards,
   FUEL_CARDS_FILE,
@@ -191,6 +194,10 @@ describe('planFuelCards — where each card goes', () => {
 });
 
 describe('applyFuelCards — a failure names its card by the last four', () => {
+  // The step seals each PIN before it writes the card (DB-6).
+  beforeEach(() => setSecretStore(platformCryptoStore));
+  afterEach(() => resetSecretStore());
+
   it('masks the number in the failure AND in the message the database gave', async () => {
     vi.spyOn(FleetFuelCardModel, 'create').mockRejectedValue(
       new Error(`E11000 duplicate key error dup key: { number: "${numberOf(3)}" }`),
@@ -201,5 +208,39 @@ describe('applyFuelCards — a failure names its card by the last four', () => {
     expect(outcome.failures).toEqual([
       '•••• 0003: E11000 duplicate key error dup key: { number: "•••• 0003" }',
     ]);
+  });
+
+  it('writes the PIN sealed, and a card with none with no ref', async () => {
+    const create = vi.spyOn(FleetFuelCardModel, 'create').mockResolvedValue([] as never);
+    const rows = [row({ number: numberOf(3) }), row({ number: numberOf(4), password: null })];
+    const plan = planFuelCards(rows, new Map(), new Set(), new Set());
+    expect(await applyFuelCards(plan, '0123456789abcdef01234567')).toEqual({
+      created: 2,
+      failures: [],
+    });
+    const [sealed, none] = create.mock.calls.map(
+      ([doc]) => doc as unknown as Pick<FleetFuelCardDoc, '_id' | 'password' | 'passwordRef'>,
+    );
+    expect([sealed?.password, none?.password, none?.passwordRef]).toEqual([null, null, null]);
+    expect(
+      await platformCryptoStore.open(
+        sealed?.passwordRef as SecretRef,
+        pinContext(String(sealed?._id)),
+      ),
+    ).toBe('0000');
+  });
+
+  it('reports a PIN that cannot be sealed as that card’s failure, and goes on', async () => {
+    const create = vi.spyOn(FleetFuelCardModel, 'create').mockResolvedValue([] as never);
+    vi.spyOn(platformCryptoStore, 'seal').mockRejectedValueOnce(
+      new Error(`synthetic seal failure on ${numberOf(3)}`),
+    );
+    const rows = [row({ number: numberOf(3) }), row({ number: numberOf(4) })];
+    const plan = planFuelCards(rows, new Map(), new Set(), new Set());
+    expect(await applyFuelCards(plan, '0123456789abcdef01234567')).toEqual({
+      created: 1,
+      failures: ['•••• 0003: synthetic seal failure on •••• 0003'],
+    });
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

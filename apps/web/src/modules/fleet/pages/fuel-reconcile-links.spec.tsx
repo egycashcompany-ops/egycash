@@ -416,10 +416,10 @@ describe('«كروت في الشيت وليست في النظام»', () => {
 
   it('the page offers «إضافة» only with both grants — the card opens at the sheet’s balance', () => {
     // As the server asks: `fleetFuelCard.create` for the card, `fleetFuelCharge.approve` for the
-    // money it opens with.
+    // money it opens with — each organization-wide, the reconcile being a company-wide tool (A2).
     const PAGE = readFileSync(join(HERE, 'FuelReconcilePage.tsx'), 'utf8');
     expect(PAGE).toContain(
-      "mayAdd={can('fleetFuelCard.create') && can('fleetFuelCharge.approve')}",
+      "mayAdd={orgWide('fleetFuelCard.create') && orgWide('fleetFuelCharge.approve')}",
     );
   });
 

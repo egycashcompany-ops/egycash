@@ -105,8 +105,43 @@ All 403s are audited (permission probing is a signal).
 ## 3. Data protection
 
 - **In transit:** TLS everywhere (Railway-terminated), HSTS.
-- **At rest:** provider disk encryption; secrets (connector credentials) encrypted at
-  application level (AES-256-GCM, key from environment) before storage in settings.
+- **At rest:** the database provider's disk encryption, and beneath it:
+  - **Sealed by the platform secret store** — envelope encryption, AES-256-GCM, a data key per
+    value under a master key from `PLATFORM_ENCRYPTION_KEYS`
+    ([platform crypto](../02-architecture/platform-crypto.md),
+    [secret store](../02-architecture/secret-store.md)). Each value is bound to its record and
+    field, so a copy moved to another record does not open. Sealed: the automation credentials,
+    the ATM register's safe-door combination, the maintenance mailbox's client secret, the SMS
+    token, **every fuel card's PIN** (DB-6, since 2026-12), and **every account's TOTP secret**
+    (DB-4, since 2026-12), with the enrolment's pending secret in the cache. IT's fingerprint
+    transfers and removal backups are sealed with the same primitive directly. Every key that was
+    ever active is kept for as long as a backup could be restored (platform crypto, «Keep every key
+    that was ever active»).
+  - **The TOTP secret is still stored in the clear too, for one release** (DB-4 step 1 of 2): the
+    plaintext is written beside the sealed copy so that rolling back to the release before signs
+    everybody in. Step 2 removes it after a soak the owner decides. Until then a copy of the
+    database still reveals every TOTP secret.
+  - **A fuel card's PIN is stored only sealed** (DB-6). The api seals at its boot any PIN an earlier
+    release left in the clear and clears it; there is no second copy. An earlier release rolled back
+    to stores the PINs typed on it in the clear, until this one boots again and seals them. A PIN
+    that another replaces stays on the card, sealed, and only an operator can bring it back. The PIN
+    is shown only to `fleetFuelCard.reveal`, and an edit that changes it is audited without either
+    value. **Its reveal is a `GET` that writes no audit row**, unlike the register combination's:
+    the open exception recorded in
+    [ADR-034](../03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md). **Not covered:** the full
+    photo of a card shows its PIN sticker, and Files stores it as it is (it opens for the same
+    grant); and the PINs committed to the repository before 2026-12 are in its git history, so they
+    have to be changed with the bank.
+  - **Hashed, never stored:** passwords (argon2id), TOTP backup codes, refresh tokens and offline
+    check secrets (SHA-256).
+  - **What sealing protects against:** a database-only compromise — an Atlas user, Data Explorer,
+    a backup copy or an export. **Not** a compromise of the Railway environment, where the master
+    keys live, nor of the running api, which opens what it needs. Snapshots, the point-in-time
+    window and dumps taken before step 2 keep the plaintext TOTP secrets, and those taken before
+    DB-6 the plaintext PINs, until they age out.
+  - **Production does not boot without a usable key**, because signing in depends on it: an api
+    whose active key is not in the ring stops before it listens, and Railway keeps the deployment
+    before it serving ([deployment guide](../09-guides/railway-deployment.md) §4d).
 - **PII handling:** national IDs, phones, addresses classified as PII → redacted from system logs
   (Pino redaction paths), never in URLs, masked by default in list views
   (`298*******4567`) with `*.viewSensitive`-style permissions for full display where required.

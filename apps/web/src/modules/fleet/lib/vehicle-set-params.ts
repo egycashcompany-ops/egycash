@@ -70,6 +70,8 @@ export const OPERATION_READERS = [
   'fleetMaintenance.view',
   'fleetRoster.view',
   'fleetViolation.view',
+  // A branch user who only names «مجهول» drivers (owner, 2026-12-14): the route reads him in.
+  'fleetViolation.nameDriver',
   'fleetCatalog.manage',
 ] as const;
 /** Who may read the vehicle registry the codes filter offers (its list endpoint's guard). */

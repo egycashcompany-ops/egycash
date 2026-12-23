@@ -83,7 +83,7 @@ vi.mock('./api/settings-api', async () => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   saved.bodies = [];
 });
 

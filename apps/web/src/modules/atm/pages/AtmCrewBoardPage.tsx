@@ -7,7 +7,7 @@
 // operations`, the documented exception of §10.3), told by `CrewPlanScopeProvider value="atm"` which
 // screen it is on, over its OWN row model (`lib/atm-crew-plan.ts`). The changes, each the owner's:
 //   · A1 «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — «القطاع» before «الاتجاه»,
-//     from «القطاعات» of «البيانات المرجعية» (`SectorPicker`);
+//     from the branch's own «القطاعات والخطوط» (`SectorPicker`), «الاتجاه» from its lines (`LinePicker`);
 //   · A2 «الملاحظات هنشيلها» — no notes, anywhere: the table, Excel, the swap's fields, «تراجع»;
 //   · A3 «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه يبقى
 //     يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» — every van opens as its morning row;
@@ -21,7 +21,7 @@
 //   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس» — one person a slot
 //     (`capacity={1}`); B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a
 //     specialist too, a specialist's slot never a leader (`atmResolveDrop`, the slot list's `offer`,
-//     `ATM_SWAP_MODEL`);
+//     `atmSwapModel`);
 //   · §21 «احتياطي» — «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة», «خانة القائد
 //     بس»: the reserves at the very end of «القادة» under «الاحتياطي · N» (`atmPoolListing`, P8), in
 //     their own tone with their own word (P9, `RESERVE_LOOK`), last in «القائد»'s list, refused by

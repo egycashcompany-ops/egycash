@@ -20,6 +20,7 @@ import {
   PreviewNotificationTemplateSchema,
   RegisterApplicantSchema,
   SetSettingSchema,
+  UpdateAtmCrewSectorSchema,
   UpdateEmployeeLoanSchema,
   UpdateEmployeePersonalSchema,
   UpdateFleetVehicleSchema,
@@ -29,7 +30,6 @@ import {
   UpdateOperationsBankBranchSchema,
   UpdateOperationsBankSchema,
   UpdateOperationsCurrencySchema,
-  UpdateOperationsSectorSchema,
   UpdateOperationsShiftTypeSchema,
   UpdatePayrollAdjustmentSchema,
   UpdateShiftSchema,
@@ -40,6 +40,7 @@ describe('an update leaves out what it does not name', () => {
   // Zod 4 applies a key's default inside `.partial()`; zod 3 left an absent key absent, so an
   // update that names one field never wrote the others back to their defaults.
   const updates = {
+    UpdateAtmCrewSectorSchema,
     UpdateEmployeeLoanSchema,
     UpdateFleetVehicleSchema,
     UpdateLeaveTypeSchema,
@@ -48,7 +49,6 @@ describe('an update leaves out what it does not name', () => {
     UpdateOperationsBankBranchSchema,
     UpdateOperationsBankSchema,
     UpdateOperationsCurrencySchema,
-    UpdateOperationsSectorSchema,
     UpdateOperationsShiftTypeSchema,
     UpdatePayrollAdjustmentSchema,
     UpdateShiftSchema,
@@ -73,11 +73,11 @@ describe('an update leaves out what it does not name', () => {
   });
 
   it('a key that is sent still parses, its default included when it is sent empty', () => {
-    expect(UpdateOperationsSectorSchema.parse({ version: 2, nameEn: null })).toStrictEqual({
+    expect(UpdateAtmCrewSectorSchema.parse({ version: 2, nameEn: null })).toStrictEqual({
       version: 2,
       nameEn: null,
     });
-    expect(UpdateOperationsSectorSchema.parse({ version: 2, nameEn: undefined })).toStrictEqual({
+    expect(UpdateAtmCrewSectorSchema.parse({ version: 2, nameEn: undefined })).toStrictEqual({
       version: 2,
       nameEn: undefined,
     });

@@ -22,7 +22,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Textarea } from '../../../../../shared/ui/form';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
-import { PlusIcon, DownloadIcon, HistoryIcon } from '../../../../../shared/ui/icons';
+import { PlusIcon, DownloadIcon } from '../../../../../shared/ui/icons';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { formatDate, formatNumber, localized } from '../../../../../shared/lib/format';
 import { ApplicantStatusBadge } from '../components/ApplicantStatusBadge';
@@ -224,14 +224,6 @@ export const ApplicantsListPage = (): JSX.Element => {
         breadcrumbs={[{ label: t('recruitment.title'), to: '/' }, { label: t('recruitment.nav.applicants') }]}
         actions={
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<HistoryIcon className="h-4 w-4" />}
-              onClick={() => navigate('past')}
-            >
-              {t('pastApplications.title')}
-            </Button>
             <PastApplicationsUploadButton />
             <Can permission="applicant.export">
               <Button variant="secondary" size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={runExport}>

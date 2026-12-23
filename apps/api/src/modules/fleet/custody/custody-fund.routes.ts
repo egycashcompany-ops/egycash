@@ -26,6 +26,7 @@ import {
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
+import { fleetOrgWideOnly } from '../fleet-reach';
 import { asyncHandler, validate } from '../../../platform/web';
 import {
   cancelCustodyReplenishment,
@@ -53,6 +54,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/summary',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     asyncHandler(custodyFundSummary),
   );
   // «سجل العهدة»: the count chip first — `/ledger` must not read `summary` as anything.
@@ -60,6 +62,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/ledger/summary',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: FleetCustodyLedgerSummaryQuerySchema }),
     asyncHandler(custodyLedgerSummary),
   );
@@ -67,6 +70,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/ledger',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: ListFleetCustodyLedgerQuerySchema }),
     asyncHandler(listCustodyLedger),
   );
@@ -74,18 +78,21 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/replenish/candidates',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     asyncHandler(custodyReplenishCandidates),
   );
   router.get(
     '/settle/candidates',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     asyncHandler(custodySettleCandidates),
   );
   router.get(
     '/operations/:id',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ params: IdParamSchema }),
     asyncHandler(getCustodyOperation),
   );
@@ -94,6 +101,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     validate({ body: CreateFleetCustodyChargeSchema }),
     asyncHandler(chargeCustody),
   );
@@ -102,6 +110,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     validate({ body: CreateFleetCustodyReplenishmentSchema }),
     asyncHandler(replenishCustody),
   );
@@ -110,6 +119,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     validate({ body: CreateFleetCustodySettlementSchema }),
     asyncHandler(settleCustody),
   );
@@ -118,6 +128,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     validate({ params: IdParamSchema, body: ConfirmFleetCustodyTransferSchema }),
     asyncHandler(confirmCustodyTransfer),
   );
@@ -126,6 +137,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     validate({ params: IdParamSchema, body: CancelFleetCustodyReplenishmentSchema }),
     asyncHandler(cancelCustodyReplenishment),
   );
@@ -134,6 +146,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.delete'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.delete'),
     validate({ params: IdParamSchema, body: DeleteFleetCustodyOperationSchema }),
     asyncHandler(deleteCustodyOperation),
   );
@@ -142,6 +155,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/deleted',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: ListFleetCustodyDeletedQuerySchema }),
     asyncHandler(listCustodyDeleted),
   );
@@ -149,6 +163,7 @@ export const buildFleetCustodyFundRouter = (): Router => {
     '/deleted/:id',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ params: IdParamSchema }),
     asyncHandler(getCustodyDeletedOperation),
   );

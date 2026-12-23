@@ -3,8 +3,10 @@
 // so a write invalidates exactly its own subtree. The realtime rows repeat the prefixes as literals
 // (`platform/realtime/invalidation-registry.ts` imports nothing): `catalogs` and `items` for the two
 // catalog topics, `items` for the item topic, `warehouses` for the warehouse topic, `suppliers` for
-// the supplier topic and the item-category topic (a supplier row names its categories), and
-// `purchaseRequests` for the purchase-request topic (P2.W1).
+// the supplier topic and the item-category topic (a supplier row names its categories),
+// `purchaseRequests` for the purchase-request topic (P2.W1), and `rfqs` for the RFQ topic and the
+// supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints.
+// `procurementPolicy` is for the policy topic (P3.5).
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -19,11 +21,15 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
+  /** The procurement policy and who signs the papers (P3.5); its page joins with P3.W3. */
+  procurementPolicy: featureKey(ADMINISTRATION_MODULE, 'procurementPolicy'),
   /**
    * The purchase-request register and each request's record (P2.W1); the awaiting-decision list
    * and the register's grouped counts (P2.W2).
    */
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
+  /** The RFQ register and each RFQ's record (P3.2, P3.W1). */
+  rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */
@@ -77,6 +83,21 @@ export const awaitingDecisionKey = (params: object): readonly unknown[] =>
 /** The register's grouped counts under its filters (P2.W2) — under `purchaseRequests` too. */
 export const purchaseRequestSummaryKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { summary: params });
+
+/**
+ * One page of what the reader may still source (P3.W1) — a purchase-request read, so it sits under
+ * `purchaseRequests`: that document's signal and every RFQ write, which books or frees its lines,
+ * re-read it.
+ */
+export const awaitingSourcingKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { sourcing: params });
+
+export const rfqListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'rfqs', params);
+
+/** One RFQ's record (P3.W1) — under `rfqs`, so the branch signal and its acts re-read it. */
+export const rfqKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'rfqs', id);
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

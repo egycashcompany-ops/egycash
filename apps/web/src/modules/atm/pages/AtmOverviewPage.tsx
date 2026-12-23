@@ -197,6 +197,14 @@ export const ATM_SHORTCUTS: Shortcut[] = [
     icon: BadgeIcon,
     permission: 'atmCrew.view',
   },
+  /** Each branch's sectors, their lines, and the types (atm-crew-lists.md §6.1) — no legacy screen. */
+  {
+    to: '/atm/crew-lists',
+    titleKey: 'atm.nav.crewLists',
+    descKey: 'atm.cards.crewLists',
+    icon: LayersIcon,
+    permission: 'atmCrewLists.view',
+  },
   /** The maintenance mailbox and the branches that work as one (2026-10-28) — no legacy screen. */
   {
     to: '/atm/settings',

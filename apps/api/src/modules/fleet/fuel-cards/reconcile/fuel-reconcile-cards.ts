@@ -27,6 +27,7 @@ import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { FleetVehicleModel, type FleetVehicleDoc } from '../../vehicles/vehicle.model';
 import { isVehicleWritable } from '../../vehicles/vehicle-status';
+import { sealPin } from '../fuel-card-pin';
 import { fleetFuelCardMovementRepository, fleetFuelCardRepository } from '../fuel-card.repository';
 import { FleetFuelCardModel, type FleetFuelCardDoc } from '../fuel-card.model';
 import {
@@ -103,6 +104,10 @@ export const addFuelSheetCard = async (
   const by = ctx.userId;
   let created: FleetFuelCardDoc | null = null;
   let sessionId = '';
+  // The card's id first — the PIN is sealed under a context that names it (DB-6) — and both BEFORE
+  // the transaction: a store that is a network call away must not hold one open.
+  const cardId = new Types.ObjectId();
+  const passwordRef = await sealPin(String(cardId), input.password);
   await unitOfWork(async (session) => {
     created = null;
     const reading = await fleetFuelReconciliationRepository.findLive(id, session);
@@ -136,6 +141,7 @@ export const addFuelSheetCard = async (
     const at = new Date();
     const card = await fleetFuelCardRepository.create(
       {
+        _id: cardId,
         vehicleId: input.vehicleId === null ? null : new Types.ObjectId(input.vehicleId),
         // A card on a car is named by the car; the label is only for a card on none.
         label: input.vehicleId === null ? (input.label ?? null) : null,
@@ -143,7 +149,8 @@ export const addFuelSheetCard = async (
         name,
         number,
         expiresAt: input.expiresAt,
-        password: input.password,
+        password: null,
+        passwordRef,
         balance: row.balance,
         requestedAmount: null,
         requestedAt: null,

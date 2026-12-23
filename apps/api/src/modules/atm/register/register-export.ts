@@ -23,8 +23,8 @@ import {
 import { type Types } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { branchRepository } from '../../../platform/organization';
-import { csvEscape } from '../../../platform/audit/audit.export';
 import { scopeSelector, type AuthContext } from '../../../shared/types';
+import { csvEscape, guardCsvFormula } from '../../../shared/utils/csv';
 import { drainingWriter } from '../../../shared/utils/draining-writer';
 import { isHeadRequest, streamRows, type StreamedRows } from '../../../shared/utils/stream-rows';
 import { loadAtmBranchLinks } from '../shared/atm-context';
@@ -43,16 +43,8 @@ export const REGISTER_EXPORT_HEADERS: readonly string[] = [
   'Data incomplete',
 ];
 
-/**
- * DEC-17: a cell that starts with `= + - @ TAB CR` is prefixed with `'` so a spreadsheet shows it
- * as text — except a lone `-` and a plain number (`-5` is a value, not a formula).
- */
-export const guardCsvFormula = (value: string): string => {
-  if (value === '' || value === '-') return value;
-  if (!/^[=+\-@\t\r]/.test(value)) return value;
-  if (/^[+-]?\d+(\.\d+)?$/.test(value)) return value;
-  return `'${value}`;
-};
+// DEC-17's formula guard, written once in `shared/utils/csv`; re-exported for the attendance report.
+export { guardCsvFormula };
 
 /** Branch id → the name column A shows (the exporter's language); a branch gone reads ''. */
 export type RegisterExportBranchNames = ReadonlyMap<string, string>;

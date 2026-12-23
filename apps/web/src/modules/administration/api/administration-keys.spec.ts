@@ -7,14 +7,20 @@
 // cancels the fetch it joined.
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import {
+  ErrorCodes,
+  type AdministrationPurchaseRequestDetailDto,
+  type AdministrationRfqDetailDto,
+} from '@ecms/contracts';
+import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
+import { rfqDetail } from '../rfq-fixtures';
 import {
   administrationKeys,
   awaitingDecisionKey,
+  awaitingSourcingKey,
   catalogListKey,
   departmentNamesKey,
   departmentOptionsKey,
@@ -23,6 +29,9 @@ import {
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  rfqKey,
+  rfqListKey,
+  supplierListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
@@ -40,11 +49,18 @@ import {
   rereadPurchaseRequest,
 } from './purchase-requests-queries';
 import * as requestsApi from './purchase-requests-api';
+import { RFQ_ACT_REREADS, RFQ_SUBTREES, createRfqCallbacks, rereadRfq } from './rfqs-queries';
+import * as rfqsApi from './rfqs-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof requestsApi>()),
   getPurchaseRequest: vi.fn(),
+}));
+
+vi.mock('./rfqs-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof rfqsApi>()),
+  getRfq: vi.fn(),
 }));
 
 const under = (key: readonly unknown[], prefix: readonly unknown[]): boolean =>
@@ -79,13 +95,14 @@ describe('the module’s query keys', () => {
       true,
     );
     // A request's branch signal reaches its register and its record (P2.W1), the register's
-    // counts and what awaits a decision (P2.W2), and nothing else moves them: no item, unit or
-    // category write changes a request's own snapshots.
+    // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
+    // unit or category write moves them: none changes a request's own snapshots.
     for (const key of [
       purchaseRequestListKey({ page: 1 }),
       purchaseRequestKey('pr-1'),
       purchaseRequestSummaryKey({ status: [] }),
       awaitingDecisionKey({ page: 1, pageSize: 25 }),
+      awaitingSourcingKey({ page: 1, pageSize: 25 }),
     ]) {
       expect(reachedBy('administration.purchaseRequest', key), JSON.stringify(key)).toBe(true);
       for (const topic of [
@@ -96,6 +113,19 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
+    // An RFQ's signal reaches its register and its record, and the queue that shows which RFQs
+    // cite a line (P3.W1); a request's reaches no RFQ, whose record keeps what it copied.
+    for (const key of [rfqListKey({ page: 1 }), rfqKey('rfq-1')]) {
+      expect(reachedBy('administration.rfq', key), JSON.stringify(key)).toBe(true);
+      expect(reachedBy('administration.purchaseRequest', key), JSON.stringify(key)).toBe(false);
+    }
+    expect(reachedBy('administration.rfq', awaitingSourcingKey({ page: 1 }))).toBe(true);
+    // The queue's page is not the register's, nor what awaits a decision, under the same params.
+    expect(awaitingSourcingKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
+    expect(awaitingSourcingKey({ page: 1 })).not.toEqual(awaitingDecisionKey({ page: 1 }));
+    // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.
+    const search = supplierListKey({ picker: 'مورد', categoryId: '', isActive: true });
+    expect(reachedBy('administration.supplier', search)).toBe(true);
   });
 
   it('keep the reads no write changes out of the written subtrees', () => {
@@ -118,12 +148,16 @@ describe('the module’s query keys', () => {
     expect(ITEM_SUBTREES).toEqual([administrationKeys.items]);
     expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses]);
     expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
+    // An RFQ is shown beside the request lines it cites too, in what awaits sourcing (P3.W1).
+    expect(RFQ_SUBTREES).toEqual([administrationKeys.rfqs, administrationKeys.purchaseRequests]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],
       warehouses: ['administration', 'warehouses'],
       suppliers: ['administration', 'suppliers'],
+      procurementPolicy: ['administration', 'procurementPolicy'],
       purchaseRequests: ['administration', 'purchaseRequests'],
+      rfqs: ['administration', 'rfqs'],
     });
   });
 });
@@ -186,6 +220,75 @@ describe('a write’s answer', () => {
   });
 });
 
+describe('an RFQ write’s refusal', () => {
+  const rereadAfter = (code: string, rereadOn?: readonly string[]): unknown[] => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    writeCallbacks(qc, RFQ_SUBTREES, rereadOn).onError(new ApiError(code, 'refused', 422));
+    return spy.mock.calls.map(([filters]) => filters?.queryKey);
+  };
+  const both = [administrationKeys.rfqs, administrationKeys.purchaseRequests];
+  /** What a create re-reads once it lands, or once `error` refused it. */
+  const rereadAfterCreate = (error?: Error): unknown[] => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const { onSuccess, onError } = createRfqCallbacks(qc);
+    if (error === undefined) onSuccess();
+    else onError(error);
+    return spy.mock.calls.map(([filters]) => filters?.queryKey);
+  };
+  /** A create that met no answer, as the api client hands it back. */
+  const unanswered = async (onLine: boolean): Promise<Error> => {
+    vi.stubGlobal('navigator', { onLine });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    try {
+      await rfqsApi.createRfq({ lines: [] });
+    } catch (error) {
+      if (error instanceof Error) return error;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    throw new Error('the create was answered');
+  };
+
+  it('re-reads the queue once a create lands, or when it says the queue has moved, and on no other refusal', () => {
+    expect(rereadAfterCreate()).toEqual(both);
+    // A line no longer sourceable, a quantity over what is left, or a retired item.
+    for (const code of [
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]) {
+      expect(rereadAfterCreate(new ApiError(code, 'refused', 422)), code).toEqual(both);
+    }
+    // A create carries no version, so it is never stale; a body refused says nothing moved.
+    for (const code of [ErrorCodes.STALE_DOCUMENT, ErrorCodes.VALIDATION_FAILED]) {
+      expect(rereadAfterCreate(new ApiError(code, 'refused', 422)), code).toEqual([]);
+    }
+  });
+
+  it('re-reads the queue when a create’s answer was lost, which may have saved its draft', async () => {
+    const lost = await unanswered(true);
+    expect(unansweredAs(lost)).toBe('outcomeUnknown');
+    expect(rereadAfterCreate(lost)).toEqual(both);
+    // One that never left the browser saved nothing.
+    const kept = await unanswered(false);
+    expect(unansweredAs(kept)).toBe('notSent');
+    expect(rereadAfterCreate(kept)).toEqual([]);
+  });
+
+  it('re-reads the record when an act finds it moved, and keeps the dialog’s other refusals still', () => {
+    for (const code of [ErrorCodes.STALE_DOCUMENT, ErrorCodes.ADMINISTRATION_INVALID_TRANSITION]) {
+      expect(rereadAfter(code, RFQ_ACT_REREADS), code).toEqual(both);
+    }
+    // What the draft still lacks, or a missing reason, changed nothing.
+    expect(rereadAfter(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, RFQ_ACT_REREADS)).toEqual([]);
+    expect(rereadAfter(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, RFQ_ACT_REREADS)).toEqual([]);
+    // An edit names none, so its stale refusal alone re-reads, which the editor rebases on.
+    expect(rereadAfter(ErrorCodes.STALE_DOCUMENT)).toEqual(both);
+    expect(rereadAfter(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION)).toEqual([]);
+  });
+});
+
 describe('the editor’s re-read after a stale save', () => {
   /** Each read of the record, answered when the case says. */
   const reads = (): ((dto: AdministrationPurchaseRequestDetailDto) => void)[] => {
@@ -234,6 +337,64 @@ describe('the editor’s re-read after a stale save', () => {
     // Answered by the read that is still running, never a cancellation: the editor rebases on it.
     await expect(reading).resolves.toBe(3);
     unsubscribe();
+  });
+
+  it('does the same for an RFQ, whose editor rebases as the request’s does (P3.W1)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const key = rfqKey('rfq-1');
+    qc.setQueryData(key, rfqDetail({ version: 1 }));
+    const open = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => rfqsApi.getRfq('rfq-1'),
+      staleTime: Infinity,
+    });
+    const unsubscribe = open.subscribe(() => undefined);
+    const answers: ((dto: AdministrationRfqDetailDto) => void)[] = [];
+    vi.mocked(rfqsApi.getRfq)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    writeCallbacks(qc, RFQ_SUBTREES).onError(new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409));
+    const reading = rereadRfq(qc, 'rfq-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    createRealtimeInvalidator(qc, {
+      isHidden: () => false,
+      throttled: [],
+      isStaleOnly: () => false,
+    }).invalidate(keysForTopic('administration.rfq'));
+    expect(answers).toHaveLength(2);
+    await new Promise((settled) => setTimeout(settled, 0));
+    expect(answers).toHaveLength(2);
+    answers[0]?.(rfqDetail({ version: 2 }));
+    answers[1]?.(rfqDetail({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    unsubscribe();
+    // And a read that failed is still a failure.
+    vi.mocked(rfqsApi.getRfq)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.NOT_FOUND, 'gone', 404));
+    await expect(rereadRfq(new QueryClient(), 'rfq-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('asks for the RFQ again when the read it joined was let go with none in its place', async () => {
+    // The installed TanStack Query hands a cancelled read's caller the one that replaced it, so the
+    // case above passes without the catch; a read dropped with its query has none to be handed.
+    const qc = new QueryClient();
+    const answers: ((dto: AdministrationRfqDetailDto) => void)[] = [];
+    vi.mocked(rfqsApi.getRfq)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadRfq(qc, 'rfq-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: rfqKey('rfq-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(rfqDetail({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
   });
 
   it('still rejects a read that failed, so the editor says it could not read it again', async () => {

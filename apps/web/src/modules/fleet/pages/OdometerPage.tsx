@@ -13,9 +13,10 @@
 //
 // «إضافة بيان الفرع فى شاشة العدادات + الفلتر» (owner 2026-12-08): «الفرع» is the CAR's branch
 // today, joined onto every row by the server as on «الصيانة» — a column right after «السيارة»
-// (plain text, no arrow), a filter always on the bar right after the car filter, and a column of
-// the Excel file right after the car code. A car that moved shows its old readings under its new
-// branch, the same branch the filter matches.
+// (plain text, no arrow), a filter on the bar right after the car filter (for a reader with more
+// than one branch to choose between — fleet A7), and a column of the Excel file right after the
+// car code. A car that moved shows its old readings under its new branch, the same branch the
+// filter matches.
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -73,6 +74,7 @@ import { readList, writeList } from '../../../shared/lib/list-param';
 import { CatalogMultiSelect } from '../components/CatalogMultiSelect';
 import { VehicleSetChip } from '../components/VehicleSetChip';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import { useBranchNames } from '../../organization/shared/references';
 import { localized } from '../../../shared/lib/format';
 import {
@@ -200,14 +202,18 @@ export const OdometerPage = (): JSX.Element => {
   const notes = sp.get('notes') ?? '';
   // The cars a dashboard figure was counted over — «النوع» · «التشغيل» · «الفرع» — resolved by the
   // server against the registry (deleted cars included), so the readings here are the ones it counted.
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetOdometer.view');
   const vehicleSet = {
     typeIds: readList(sp, 'type'),
     operationIds: readList(sp, 'operation'),
-    branchIds: readList(sp, 'branch'),
+    branchIds: branchFilter.branchIds,
   };
   const narrowedToSet = hasVehicleSet(vehicleSet);
-  // «الفرع» is always on the bar; «النوع» and «التشغيل» are drawn only while a link narrows by
-  // THEM — so picking a branch neither pops two empty controls nor asks for the types list.
+  // «الفرع» is on the bar for a reader with a choice; «النوع» and «التشغيل» only while a link
+  // narrows by THEM — so picking a branch neither pops two empty controls nor asks for the types
+  // list.
   const narrowedByKind = vehicleSet.typeIds.length > 0 || vehicleSet.operationIds.length > 0;
   // The types list and the operations catalog are their own endpoints' (TYPE_READERS /
   // OPERATION_READERS), not this screen's guard: never asked for without them.
@@ -963,21 +969,24 @@ export const OdometerPage = (): JSX.Element => {
                 }
               />
             </FilterWithIcon>
-            {/* «الفرع» — always on the bar, several at once, right after the cars, as on
-                «الصيانة». Below a computer's width a fixed width and `shrink-0`, so the note box
+            {/* «الفرع» — on the bar for a reader with a choice, several at once, right after the
+                cars, as on «الصيانة». Below a computer's width a fixed width and `shrink-0`, so the note box
                 still takes the leftover. `BranchFilterSelect` takes no width of its own, so its
                 trigger is sized from here. */}
-            <FilterWithIcon
-              icon={FILTER_ICON.branch}
-              tone="text-violet-600 dark:text-violet-300"
-              className="w-40 shrink-0 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
-            >
-              <BranchFilterSelect
-                clearable
-                value={vehicleSet.branchIds}
-                onChange={(ids) => patch({ branch: writeList(ids) })}
-              />
-            </FilterWithIcon>
+            {branchFilter.visible && (
+              <FilterWithIcon
+                icon={FILTER_ICON.branch}
+                tone="text-violet-600 dark:text-violet-300"
+                className="w-40 shrink-0 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+              >
+                <BranchFilterSelect
+                  clearable
+                  offered={branchFilter.offered}
+                  value={vehicleSet.branchIds}
+                  onChange={(ids) => patch({ branch: writeList(ids) })}
+                />
+              </FilterWithIcon>
+            )}
             {/* Either bound alone is a valid question ("from the 1st", "up to the 18th"), and the
                 same date in both is one day — the server's `to` covers the whole day it names. */}
             {dateBound('odometer-from', 'fleet.odometer.fromDate', from, 'from')}
@@ -1044,7 +1053,7 @@ export const OdometerPage = (): JSX.Element => {
             {/* The type and operation a dashboard link narrowed the readings to — shown only while
                 they do, so a remembered one is never a filter with nothing on the bar saying so.
                 The same controls the registry (type) and the maintenance screen (operation) use.
-                The branch has its own control, always on the bar, above. */}
+                The branch has its own control above (for a reader with a choice). */}
             {narrowedByKind && (
               <>
                 {sets.types ? (

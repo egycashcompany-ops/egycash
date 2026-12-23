@@ -55,7 +55,8 @@ export const pageOf = <T,>(items: T[], totalItems = items.length): Paginated<T> 
 
 /**
  * The screen's markup, rendered at `path` under `route`, for a reader holding `keys`, with the
- * cache seeded by `seed` — and `failing` keys answering as failed reads.
+ * cache seeded by `seed` — and `failing` keys answering as failed reads, each keeping what it was
+ * seeded with, as a re-read that fails does.
  */
 export const renderScreen = ({
   element,
@@ -64,6 +65,8 @@ export const renderScreen = ({
   keys,
   seed = [],
   failing = [],
+  failure = new Error('boom'),
+  me = {},
 }: {
   element: ReactElement;
   route: string;
@@ -71,6 +74,10 @@ export const renderScreen = ({
   keys: readonly string[];
   seed?: readonly (readonly [readonly unknown[], unknown])[];
   failing?: readonly (readonly unknown[])[];
+  /** What the failed reads met. */
+  failure?: Error;
+  /** What this reader has beside the keys: a home branch, for a rule that reads one. */
+  me?: Partial<MeDto>;
 }): string => {
   const qc = new QueryClient({
     // `retryOnMount: false`, or a failed read would be shown as loading again on mount.
@@ -80,20 +87,19 @@ export const renderScreen = ({
   });
   for (const [key, value] of seed) qc.setQueryData(key, value);
   for (const key of failing) {
-    // A read that failed, as TanStack Query keeps one: no data, an error, status `error`.
-    qc.getQueryCache()
-      .build(qc, { queryKey: key })
-      .setState({
-        status: 'error',
-        error: new Error('boom'),
-        fetchStatus: 'idle',
-      });
+    // A read that failed, as TanStack Query keeps one: an error and status `error`, over the data
+    // it held if it held any.
+    qc.getQueryCache().build(qc, { queryKey: key }).setState({
+      status: 'error',
+      error: failure,
+      fetchStatus: 'idle',
+    });
   }
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
       locale: { locale: 'ar' as Locale, dir: 'rtl' as const },
-      auth: { me: meWith(keys), status: 'signedIn' as const },
+      auth: { me: { ...meWith(keys), ...me }, status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
   });

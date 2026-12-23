@@ -25,7 +25,7 @@ import {
   withUnknownOption,
   type DriverPickOption,
 } from '../lib/driver-filter-selection';
-import { useEmployeeRecords, useFleetPeopleMap } from './EmployeeName';
+import { useEmployeeRecords, usePickableDrivers } from './EmployeeName';
 
 export const DriverPickerFilter = ({
   value,
@@ -72,11 +72,14 @@ export const DriverPickerFilter = ({
    *
    * The seats no longer narrow anything because the roster IS the seats: every person on it holds
    * a job title that requires a driving test, which is what `jobTitleIds` was for.
+   *
+   * HIS BRANCHES' DRIVERS ONLY (fleet A5): `usePickableDrivers`. A driver already picked from
+   * elsewhere keeps his chip — `known` below reads the whole roster.
    */
-  const roster = useFleetPeopleMap();
+  const roster = usePickableDrivers();
   const matches = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    const all = [...roster.values()];
+    const all = roster;
     const found =
       term === ''
         ? all

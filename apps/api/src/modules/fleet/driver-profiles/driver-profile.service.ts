@@ -15,11 +15,23 @@ import {
   type FleetCatalogKind,
   type ListFleetDriversQuery,
   type Paginated,
+  type SetFleetDriverLicenseExpiry,
   type UpdateFleetDriverProfile,
 } from '@ecms/contracts';
 import { Types, type QueryFilter } from 'mongoose';
-import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
+import {
+  ConflictError,
+  NotFoundError,
+  StaleDocumentError,
+  ValidationError,
+} from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
+import {
+  assertDriverInReach,
+  branchInReach,
+  driverInReach,
+  type FleetBranches,
+} from '../fleet-reach';
 import { auditService } from '../../../platform/audit';
 import {
   getDirectoryEmployee,
@@ -30,7 +42,7 @@ import { emit } from '../../../platform/kernel/event-bus';
 import { fileService, type FileDoc, type UploadedBinary } from '../../../platform/files';
 import { diffChanges } from '../../../shared/utils/diff';
 import { fleetCatalogItemRepository } from '../catalogs/catalog-item.repository';
-import { resolveDriverDocsCategoryId } from './driver-files';
+import { licenceWriteContext, resolveDriverDocsCategoryId } from './driver-files';
 import { fleetDriverProfileRepository } from './driver-profile.repository';
 import {
   matchesFleetFilters,
@@ -38,7 +50,7 @@ import {
   sortDriverRows,
   type DriverProfileFacts,
 } from './driver-roster';
-import { drivingSeatRoster } from './driving-seat-roster';
+import { drivingSeatEmployeeIds, drivingSeatRoster } from './driving-seat-roster';
 import { DRIVER_PROFILE_KIND, type FleetDriverProfileDoc } from './driver-profile.model';
 
 /**
@@ -173,20 +185,38 @@ const assertCatalogRef = async (
 };
 
 class FleetDriverProfileService {
-  async create(input: CreateFleetDriverProfile, by: string): Promise<FleetDriverProfileDoc> {
-    const employee = await getDirectoryEmployee(input.employeeId);
+  /**
+   * What a new driver file asks, whoever opens it: the driver inside the reach, a known employee
+   * (400, `field` names where the id came from), still employed (409), and no file yet (409).
+   */
+  private async assertEnrollable(
+    employeeId: string,
+    reach: FleetBranches,
+    field: string,
+  ): Promise<void> {
+    // A3 — a driver of another branch is not one this writer may open a file for: 404, as a profile
+    // outside the reach answers — asked FIRST, so to a branch writer an id of another branch and an
+    // id nobody has answer alike (an organization-wide writer still hears «employee not found»).
+    await assertDriverInReach(reach, employeeId);
+    const employee = await getDirectoryEmployee(employeeId);
     if (employee === null) {
-      throw new ValidationError([
-        { field: 'body.employeeId', code: 'UNKNOWN', message: 'employee not found' },
-      ]);
+      throw new ValidationError([{ field, code: 'UNKNOWN', message: 'employee not found' }]);
     }
     if (employee.status === 'exited') {
       throw new ConflictError('an exited employee cannot be enrolled as a driver');
     }
-    const existing = await fleetDriverProfileRepository.findDriverByEmployeeId(input.employeeId);
+    const existing = await fleetDriverProfileRepository.findDriverByEmployeeId(employeeId);
     if (existing !== null) {
       throw new ConflictError(`employee ${employee.code} already has a driver profile`);
     }
+  }
+
+  async create(
+    input: CreateFleetDriverProfile,
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    await this.assertEnrollable(input.employeeId, reach, 'body.employeeId');
 
     const doc = await fleetDriverProfileRepository.create(
       {
@@ -241,7 +271,10 @@ class FleetDriverProfileService {
    * What it buys is a page that cannot lie: a filter is applied to the whole roster, never to one
    * fetched page of it.
    */
-  async listRoster(query: ListFleetDriversQuery): Promise<
+  async listRoster(
+    query: ListFleetDriversQuery,
+    reach: FleetBranches,
+  ): Promise<
     Paginated<{
       employeeId: string;
       branchId: string | null;
@@ -276,6 +309,9 @@ class FleetDriverProfileService {
       },
     }));
 
+    // The reader's branches first (A1: a driver is his HR branch's), then «الفرع» inside them — a
+    // pick outside the reach therefore empties the page instead of naming another branch's drivers.
+    rows = rows.filter((row) => branchInReach(reach, row.branchId));
     rows = rows.filter((row) => matchesRosterBranch(row.branchId, query.branchId));
     // The HR half of the filter bar, already resolved to ids by the browser (FR-11): Fleet narrows
     // its own roster by them and asks HR nothing more.
@@ -466,16 +502,20 @@ class FleetDriverProfileService {
     });
   }
 
-  async getById(id: string): Promise<FleetDriverProfileDoc> {
-    return fleetDriverProfileRepository.getById(id);
+  /** One profile — 404, as a missing one, when its driver's HR branch is outside the reach (A3). */
+  async getById(id: string, reach: FleetBranches): Promise<FleetDriverProfileDoc> {
+    const doc = await fleetDriverProfileRepository.getById(id);
+    if (!(await driverInReach(reach, String(doc.employeeId)))) throw new NotFoundError();
+    return doc;
   }
 
   async update(
     id: string,
     input: UpdateFleetDriverProfile,
     by: string,
+    reach: FleetBranches,
   ): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+    const before = await this.getById(id, reach);
     const set: Partial<FleetDriverProfileDoc> = {};
     if (input.licenseNumber !== undefined) set.licenseNumber = input.licenseNumber;
     if (input.licenseExpiresAt !== undefined) set.licenseExpiresAt = input.licenseExpiresAt;
@@ -501,16 +541,135 @@ class FleetDriverProfileService {
     if (input.area !== undefined) set.area = input.area ?? null;
     if (input.isActive !== undefined) set.isActive = input.isActive;
 
-    const updated = await fleetDriverProfileRepository.updateById(id, set, {
-      by,
-      version: input.version,
-    });
+    return this.writeAndAudit(before, set, by, input.version);
+  }
+
+  /** The write every profile edit makes: one versioned update (409 when stale), then its audit row. */
+  private async writeAndAudit(
+    before: FleetDriverProfileDoc,
+    set: Partial<FleetDriverProfileDoc>,
+    by: string,
+    version: number,
+  ): Promise<FleetDriverProfileDoc> {
+    const id = String(before._id);
+    const updated = await fleetDriverProfileRepository.updateById(id, set, { by, version });
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
       changes: diffChanges(snapshot(before), snapshot(updated)),
     });
     return updated;
+  }
+
+  // ── The licence's two facts, for a branch user (owner, 2026-12-14 and 2026-12-22) ──────────
+  //
+  // By the EMPLOYEE, not the file: «السائقين» lists every person in a driving seat, and a person
+  // nobody has filed yet is a row too. The first fact recorded opens his file with that fact
+  // alone, every other field empty — what `create` would store from an employee id and that one
+  // field. Only for a person in a driving seat (M7): a branch user must not open a hidden file for
+  // anyone else of his branch.
+
+  /** A file carrying only what `fields` gives, for a driver of the reach who has none yet. */
+  private async openBareFile(
+    employeeId: string,
+    fields: { licenseExpiresAt?: Date },
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    await this.assertEnrollable(employeeId, reach, 'params.employeeId');
+    if (!(await drivingSeatEmployeeIds()).includes(employeeId)) throw new NotFoundError();
+    const doc = await fleetDriverProfileRepository.create(
+      {
+        employeeId: new Types.ObjectId(employeeId),
+        kind: DRIVER_PROFILE_KIND,
+        licenseNumber: null,
+        licenseExpiresAt: fields.licenseExpiresAt ?? null,
+        jobId: null,
+        specializationId: null,
+        licenseTypeId: null,
+        specialization: null,
+        area: null,
+        isActive: true,
+        licenseImage: null,
+      },
+      { by },
+    );
+    await auditService.record({
+      entityRef: entityRef(String(doc._id)),
+      action: 'create',
+      changes: diffChanges({}, snapshot(doc)),
+    });
+    return doc;
+  }
+
+  /**
+   * «تعديل تاريخ انتهاء الرخصة» — the date alone, never emptied (the schema refuses it). `version` is
+   * the file the client read, `null` for «no file yet»: a file opened or withdrawn since is 409.
+   * The audit row is the full edit's; no domain event, as no profile edit emits one.
+   */
+  async setLicenseExpiry(
+    employeeId: string,
+    input: SetFleetDriverLicenseExpiry,
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    await assertDriverInReach(reach, employeeId);
+    const before = await fleetDriverProfileRepository.findDriverByEmployeeId(employeeId);
+    if (before === null) {
+      if (input.version !== null) throw new StaleDocumentError();
+      return this.openBareFile(employeeId, { licenseExpiresAt: input.licenseExpiresAt }, by, reach);
+    }
+    if (input.version === null) throw new StaleDocumentError();
+    return this.writeAndAudit(
+      before,
+      { licenseExpiresAt: input.licenseExpiresAt },
+      by,
+      input.version,
+    );
+  }
+
+  /**
+   * «رفع صورة رخصة السائق أو تغييرها» — upload, or replace (the old one stays in the file's history);
+   * never delete. The picture is held to the category's rules BEFORE a file is opened for it, and a
+   * file opened here is withdrawn again if the upload then fails, so the driver is as he was.
+   *
+   * `version` is the file the client read, `null` for «no file yet»: a file opened, changed or
+   * withdrawn since is 409, so a picture someone else put there is never replaced without the
+   * screen's question.
+   *
+   * The Files service is handed a copy of the caller's context that may write THIS file's picture
+   * and nothing else (`licenceWriteContext`): the platform's own file routes never carry it.
+   */
+  async putLicenseImageForEmployee(
+    ctx: AuthContext,
+    employeeId: string,
+    binary: UploadedBinary,
+    version: number | null,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    await assertDriverInReach(reach, employeeId);
+    await fileService.assertAcceptable(await resolveDriverDocsCategoryId(), binary);
+    const existing = await fleetDriverProfileRepository.findDriverByEmployeeId(employeeId);
+    if (
+      (existing === null) !== (version === null) ||
+      (existing !== null && existing.__v !== version)
+    )
+      throw new StaleDocumentError();
+    const profile = existing ?? (await this.openBareFile(employeeId, {}, ctx.userId, reach));
+    const id = String(profile._id);
+    try {
+      return await this.setLicenseImage(licenceWriteContext(ctx, id), id, binary, reach);
+    } catch (error) {
+      if (existing === null) await this.withdrawBareFile(profile, ctx.userId);
+      throw error;
+    }
+  }
+
+  /** Undo `openBareFile` after the picture it was opened for was refused. */
+  private async withdrawBareFile(profile: FleetDriverProfileDoc, by: string): Promise<void> {
+    const id = String(profile._id);
+    await fleetDriverProfileRepository.softDeleteById(id, { by });
+    await auditService.record({ entityRef: entityRef(id), action: 'delete' });
   }
 
   // ── Licence image (Files owns the bytes, the profile owns the link) ───────
@@ -529,8 +688,9 @@ class FleetDriverProfileService {
     ctx: AuthContext,
     id: string,
     binary: UploadedBinary,
+    reach: FleetBranches,
   ): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+    const before = await this.getById(id, reach);
     // `== null` covers both "no image yet" (null) and "row predates the field" (undefined);
     // `=== null` would send a legacy profile down the REPLACE path with nothing to replace.
     const current = before.licenseImage ?? null;
@@ -615,8 +775,9 @@ class FleetDriverProfileService {
   async readLicenseImage(
     ctx: AuthContext,
     id: string,
+    reach: FleetBranches,
   ): Promise<{ buffer: Buffer; mime: string; fileName: string }> {
-    const profile = await fleetDriverProfileRepository.getById(id);
+    const profile = await this.getById(id, reach);
     if (profile.licenseImage == null) {
       throw new NotFoundError('this driver has no license image');
     }
@@ -633,8 +794,12 @@ class FleetDriverProfileService {
    * follows. A profile with no image is not an error to delete from: it is a no-op worth refusing
    * so the UI never shows a delete action that does nothing.
    */
-  async deleteLicenseImage(ctx: AuthContext, id: string): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+  async deleteLicenseImage(
+    ctx: AuthContext,
+    id: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    const before = await this.getById(id, reach);
     if (before.licenseImage == null) {
       throw new ConflictError('this driver has no license image to delete');
     }

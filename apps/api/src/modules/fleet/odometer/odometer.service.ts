@@ -40,6 +40,7 @@ import {
   vehicleSetPart,
 } from '../vehicles/vehicle.repository';
 import { resolveVehicleFilterIds } from '../vehicles/vehicle-set';
+import { carIdsInReach, type FleetBranches } from '../fleet-reach';
 import { fleetVehicleTypeRepository } from '../vehicle-types/vehicle-type.repository';
 import { isVehicleWritable } from '../vehicles/vehicle-status';
 import { computeAlarms } from '../maintenance/maintenance-alarm';
@@ -497,8 +498,13 @@ class FleetOdometerService {
    * where the readings went backwards. One read, the same `$group` (`newest` = the alarm's
    * `newestReading`).
    */
-  async latestReadingsOfFleet(): Promise<FleetVehicleLatestReadingDto[]> {
-    const ids = (await fleetVehicleRepository.idsMatching({})).map(String);
+  async latestReadingsOfFleet(reach: FleetBranches): Promise<FleetVehicleLatestReadingDto[]> {
+    // The reader's cars only (A1): the live registry inside the reach.
+    const inReach = await carIdsInReach(reach);
+    const allowed = inReach === undefined ? undefined : new Set(inReach);
+    const ids = (await fleetVehicleRepository.idsMatching({}))
+      .map(String)
+      .filter((id) => allowed === undefined || allowed.has(id));
     const latest = await fleetOdometerRepository.latestReadings(ids);
     return [...latest.values()].map((row) => ({
       vehicleId: row.vehicleId,
@@ -1077,6 +1083,12 @@ class FleetOdometerService {
    * figure, which on a book typo is some other day entirely: deleting car 219's 118,722 of 30 July
    * found the open period of 29 September as its «previous» row and re-linked nothing.
    */
+  /** The car a reading is on — what the branch rule asks before a write (`null`: an old-book row). */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    const doc = await fleetOdometerRepository.getById(id);
+    return doc.vehicleId == null ? null : String(doc.vehicleId);
+  }
+
   async softDelete(id: string, by: string): Promise<void> {
     const relinked = await unitOfWork(async (session) => {
       const entry = await fleetOdometerRepository.getById(id);

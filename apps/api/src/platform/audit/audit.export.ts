@@ -4,6 +4,7 @@
 import { type Response } from 'express';
 import { SettingKeys, type ExportAuditLogsQuery } from '@ecms/contracts';
 import { currentBranchId, type AuthContext } from '../../shared/types';
+import { csvEscape } from '../../shared/utils/csv';
 import { drainingWriter } from '../../shared/utils/draining-writer';
 import { isHeadRequest, streamRows, type StreamedRows } from '../../shared/utils/stream-rows';
 import { settingsService } from '../settings';
@@ -24,10 +25,8 @@ const CSV_COLUMNS = [
   'changes',
 ] as const;
 
-export const csvEscape = (value: unknown): string => {
-  const s = value === null || value === undefined ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+// Written once in `shared/utils/csv`; re-exported for the exports that import it from here.
+export { csvEscape };
 
 // The masking rule moved to `audit.masking` in P11 so the LIST endpoint applies it too — it used
 // to live here, which quietly made it the CSV's rule rather than the audit stream's, and left the

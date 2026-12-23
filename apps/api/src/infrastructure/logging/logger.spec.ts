@@ -10,6 +10,7 @@ import {
   PERSONAL_DATA_FIELD_NAMES,
   PII_REDACTION_PATHS,
   REGISTER_SECRET_FIELD_NAMES,
+  TOTP_SECRET_PATHS,
 } from './logger';
 
 const captureLine = (log: (instance: Logger) => void): Record<string, unknown> => {
@@ -111,6 +112,45 @@ describe('a password and a TOTP code sent for a step-up (a passkey, an offline P
     expect(body.password).toBe('[REDACTED]');
     expect(body.totpCode).toBe('[REDACTED]');
     expect(body.unlockMethod).toBe('pin');
+    expect(JSON.stringify(line)).not.toContain(FAKE);
+  });
+});
+
+describe('an account’s TOTP secret and the enrolment’s otpauthUrl (DB-4)', () => {
+  /** A user document's security block as a lean read returns it, with a synthetic secret. */
+  const security = () => ({
+    failedLogins: 0,
+    totp: { enabled: true, secret: FAKE, secretRef: { provider: 'platformCrypto', keyId: 'a' } },
+  });
+
+  it('is on the list: the secret three ways deep, the URL at the root and one level', () => {
+    for (const path of TOTP_SECRET_PATHS) expect(PII_REDACTION_PATHS).toContain(path);
+  });
+
+  it.each([
+    ['a user document at the root', () => ({ _id: 'u-1', security: security() })],
+    ['a user document one level deep', () => ({ user: { _id: 'u-1', security: security() } })],
+    [
+      'a user document two levels deep',
+      () => ({ result: { user: { _id: 'u-1', security: security() } } }),
+    ],
+  ])('redacts the secret in %s, and keeps what is beside it', (_label, payload) => {
+    const line = captureLine((log) => {
+      log.info(payload(), 'user');
+    });
+    expect(JSON.stringify(line)).not.toContain(FAKE);
+    expect(JSON.stringify(line)).toContain('[REDACTED]');
+    expect(JSON.stringify(line)).toContain('"keyId":"a"');
+    expect(JSON.stringify(line)).toContain('"failedLogins":0');
+  });
+
+  it('redacts an otpauthUrl at the root and one level deep', () => {
+    const url = `otpauth://totp/ECMS:someone?secret=${FAKE}&issuer=ECMS`;
+    const line = captureLine((log) => {
+      log.info({ otpauthUrl: url, enrollment: { otpauthUrl: url, secret: FAKE } }, 'enrol');
+    });
+    expect(line.otpauthUrl).toBe('[REDACTED]');
+    expect((line.enrollment as Record<string, unknown>).otpauthUrl).toBe('[REDACTED]');
     expect(JSON.stringify(line)).not.toContain(FAKE);
   });
 });

@@ -87,6 +87,7 @@ import {
   type FleetDriverProfileDto,
   type FleetDriverRowDto,
   type FleetDriverUnavailabilityDto,
+  type FleetEditRightsDto,
   type FleetExpectedReadingDto,
   type FleetOdometerBracketDto,
   type FleetGrievanceDto,
@@ -99,9 +100,11 @@ import {
   type FleetFixedRosterDto,
   type SaveFleetFixedRoster,
   type FleetVehicleDto,
+  type FleetVehicleLicenseFixDto,
   type FleetVehicleLatestReadingDto,
   type FleetVehicleTypeDto,
   type FleetViolationDto,
+  type FleetViolationDriverChoiceDto,
   type FleetViolationsListMeta,
   type FleetViolationRollupDto,
   type FleetViolationRollupQuery,
@@ -124,6 +127,7 @@ import {
   type MoveFleetViolations,
   type SetRollupCollected,
   type UpdateFleetViolation,
+  type NameFleetViolationDriver,
   type FleetLicensingRowDto,
   type FleetPersonDto,
   type SetFleetLicensingMark,
@@ -224,6 +228,9 @@ export const uploadVehicleLicenseImage = (id: string, file: File): Promise<Fleet
  */
 export const fetchVehicleLicenseImage = (id: string): Promise<Blob> =>
   fetchBlob(`/fleet/vehicles/${id}/license-image`);
+/** The wand: the licence cut out of its photo and stood upright, as the photo's next version. */
+export const fixVehicleLicenseImage = (id: string): Promise<FleetVehicleLicenseFixDto> =>
+  post<FleetVehicleLicenseFixDto>(`/fleet/vehicles/${id}/license-image/fix`, {});
 export const deleteVehicleLicenseImage = (id: string): Promise<FleetVehicleDto> =>
   del<FleetVehicleDto>(`/fleet/vehicles/${id}/license-image`);
 
@@ -255,6 +262,43 @@ export const fetchDriverLicenseImage = (id: string): Promise<Blob> =>
   fetchBlob(`/fleet/drivers/${id}/license-image`);
 export const deleteDriverLicenseImage = (id: string): Promise<FleetDriverProfileDto> =>
   del<FleetDriverProfileDto>(`/fleet/drivers/${id}/license-image`);
+
+// ── «السيارات» and «السائقين» for a branch user (owner, 2026-12-22) ──────────
+/**
+ * May the caller make each full write on the two screens? The server answers from his grants and
+ * the full-edit branch it resolves by name; the browser never resolves that branch itself.
+ */
+export const getFleetEditRights = (): Promise<FleetEditRightsDto> =>
+  get<FleetEditRightsDto>('/fleet/edit-rights');
+
+/** What the licence-date form sends: one calendar day, and the file's version (`null`: no file). */
+export interface DriverLicenseExpiryBody {
+  licenseExpiresAt: string;
+  version: number | null;
+}
+
+/** «تعديل تاريخ انتهاء الرخصة» — the date alone, by the driver's EMPLOYEE (a row with no file too). */
+export const setDriverLicenseExpiry = (
+  employeeId: string,
+  body: DriverLicenseExpiryBody,
+): Promise<FleetDriverProfileDto> =>
+  patch<FleetDriverProfileDto>(`/fleet/drivers/employee/${employeeId}/license-expiry`, body);
+
+/**
+ * «رفع صورة رخصة السائق أو تغييرها» — upload or replace, never delete, by the EMPLOYEE. `version` is
+ * the file the screen read (`null`: no file), so a picture put there since answers 409 instead of
+ * being replaced without the screen's question.
+ */
+export const uploadDriverLicenceImageByEmployee = (
+  employeeId: string,
+  file: File,
+  version: number | null,
+): Promise<FleetDriverProfileDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('version', version === null ? '' : String(version));
+  return upload<FleetDriverProfileDto>(`/fleet/drivers/employee/${employeeId}/license-image`, form);
+};
 
 // ── Driver unavailability — التمامات (§2.4) ─────────────────────────────────
 export const listUnavailability = (
@@ -516,6 +560,18 @@ export const setRollupCollected = (body: SetRollupCollected): Promise<{ changed:
 export const setGrievance = (body: SetFleetGrievance): Promise<FleetGrievanceDto> =>
   put<FleetGrievanceDto>('/fleet/violations/grievance', body);
 export const deleteViolation = (id: string): Promise<void> => del<void>(`/fleet/violations/${id}`);
+/**
+ * «حدد السائق» (owner, 2026-12-14, B3): a «مجهول» fine gets a driver of its car's branch, once. The
+ * server answers 409 when it is no longer «مجهول» at this version, and 400 `DRIVER_OUTSIDE_BRANCH`
+ * when the driver is not one of that branch's drivers.
+ */
+export const nameViolationDriver = (
+  id: string,
+  body: NameFleetViolationDriver,
+): Promise<FleetViolationDto> => patch<FleetViolationDto>(`/fleet/violations/${id}/driver`, body);
+/** The naming dialog's only list: the drivers of the fine's car's branch, current or departed. */
+export const violationDriverChoices = (id: string): Promise<FleetViolationDriverChoiceDto[]> =>
+  get<FleetViolationDriverChoiceDto[]>(`/fleet/violations/${id}/driver-choices`);
 
 /**
  * What the boot-time go-live steps recorded — the vehicle import, the drivers' licence scans.

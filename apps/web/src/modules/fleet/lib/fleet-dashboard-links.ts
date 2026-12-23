@@ -591,7 +591,15 @@ export interface PeriodEcho {
   vehicleScope: FleetDashboardVehicleScopeDto;
 }
 
-export const periodLinks = ({ range, vehicleScope }: PeriodEcho) => {
+/**
+ * `custodyScreen`: whether the reader may open «مصروفات العهدة» — a company-wide tool (A2), its key
+ * held organization-wide (`useCanOrgWide`). Without it the custody figures open the custody receipts
+ * instead, never a link onto the 403 page.
+ */
+export const periodLinks = (
+  { range, vehicleScope }: PeriodEcho,
+  { custodyScreen = true }: { custodyScreen?: boolean } = {},
+) => {
   /** `{set}` — the filters as each period screen reads them (D10). */
   const set = {
     type: vehicleScope.typeIds,
@@ -616,7 +624,7 @@ export const periodLinks = ({ range, vehicleScope }: PeriodEcho) => {
     vehicleScope.branchId === null &&
     vehicleScope.scopeBranches === null;
   const custodySpend = (metric: string, kind?: FleetCustodySource): DashLink | null =>
-    onlyCodes
+    onlyCodes && custodyScreen
       ? at(
           'custody-expenses',
           { source: kind, ...dates, vehicleCodes: vehicleScope.vehicleCodes },
@@ -709,8 +717,8 @@ export const periodLinks = ({ range, vehicleScope }: PeriodEcho) => {
     opexFuel: (): DashLink | null => over('receipts', 'opex.fuel', { kind: 'fuel' }),
     /**
      * «العهدة»'s period figures (D20): «مصروفات العهدة» (a kind of its own for a bar) on the spend
-     * screen when nothing but codes narrows — it reads no type, operation or branch — else the
-     * custody receipts under the whole set.
+     * screen when nothing but codes narrows — it reads no type, operation or branch — and the reader
+     * may open it (`custodyScreen`), else the custody receipts under the whole set.
      */
     custodySpend,
     /**

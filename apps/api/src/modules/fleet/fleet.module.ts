@@ -2,7 +2,12 @@
 // Delivered incrementally exactly as HR was: this slice registers vehicles, vehicle types and
 // catalogs; FL-3..FL-6 add drivers, odometer/maintenance, roster, accidents/violations — each
 // extending THIS manifest, never adding a second one.
-import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
+import {
+  FLEET_ORG_WIDE_SCREENS,
+  declarePermissions,
+  type PageDef,
+  type PermissionDef,
+} from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildFleetVehicleTypesRouter } from './vehicle-types';
 import { buildFleetSettingsRouter } from './settings/fleet-settings.routes';
@@ -13,6 +18,7 @@ import { buildFleetGoLiveRouter } from './go-live/go-live.routes';
 import { vehicleFileAuthorizer } from './vehicles/vehicle-files';
 import { driverProfileFileAuthorizer } from './driver-profiles/driver-files';
 import { buildFleetDriversRouter } from './driver-profiles/driver-profile.routes';
+import { buildFleetEditRightsRouter } from './edit-rights/edit-rights.routes';
 import { fleetDriverProfileService } from './driver-profiles/driver-profile.service';
 import { buildFleetAvailabilityRouter } from './availability/unavailability.routes';
 import { buildFleetDriverExtrasRouter } from './driver-extras/driver-extra.routes';
@@ -33,6 +39,7 @@ import { buildFleetCustodyFundRouter } from './custody/custody-fund.routes';
 import { buildFleetVehicleContractsRouter } from './vehicle-contracts/vehicle-contract.routes';
 import { receiptFileAuthorizer } from './receipts/receipt-files';
 import { fuelCardFileAuthorizer, fuelCardThumbFileAuthorizer } from './fuel-cards/fuel-card-files';
+import { rotateFuelCardPinKeys } from './fuel-cards/fuel-card-pin';
 import { noticeFileAuthorizer } from './notices/notice-files';
 import { dealershipFileAuthorizer } from './dealership/dealership-files';
 import { vehicleContractFileAuthorizer } from './vehicle-contracts/vehicle-contract-files';
@@ -115,6 +122,20 @@ const driverPermissions = declarePermissions(
     {
       action: 'manage',
       name: { en: 'Manage driver profiles', ar: 'إدارة ملفات السائقين' },
+    },
+    // A branch user outside the full-edit branch edits no driver, but keeps the licence's two facts
+    // current (owner, 2026-12-14 and 2026-12-22): its date, and its picture (upload or replace,
+    // never delete). Each also opens a file for a driver who has none, with that one fact on it.
+    {
+      action: 'editLicenseExpiry',
+      name: { en: "Edit a driver's licence expiry date", ar: 'تعديل تاريخ انتهاء رخصة السائق' },
+    },
+    {
+      action: 'uploadLicenseImage',
+      name: {
+        en: "Upload or replace a driver's licence picture",
+        ar: 'رفع صورة رخصة السائق أو تغييرها',
+      },
     },
   ],
   'fleet.drivers',
@@ -231,6 +252,15 @@ const violationPermissions = declarePermissions(
     {
       action: 'grievance',
       name: { en: 'Set the yearly grievance figure', ar: 'تسجيل تظلم سنوي' },
+    },
+    // A branch user who may not read the ledger still knows who drove his branch's car: he names
+    // the driver of an «مجهول» fine, once, from his branch's drivers (owner, 2026-12-14, B1).
+    {
+      action: 'nameDriver',
+      name: {
+        en: 'Name the driver of an unknown violation',
+        ar: 'تحديد سائق المخالفة المجهولة',
+      },
     },
   ],
   'fleet.violations',
@@ -572,6 +602,8 @@ export const fleetModule: ModuleManifest = {
     { prefix: '/fleet/settings', router: buildFleetSettingsRouter() },
     { prefix: '/fleet/catalog-items', router: buildFleetCatalogRouter() },
     { prefix: '/fleet/drivers', router: buildFleetDriversRouter() },
+    // Which full writes on «السيارات» and «السائقين» the caller may make (owner, 2026-12-22).
+    { prefix: '/fleet/edit-rights', router: buildFleetEditRightsRouter() },
     { prefix: '/fleet/availability', router: buildFleetAvailabilityRouter() },
     { prefix: '/fleet/driver-extras', router: buildFleetDriverExtrasRouter() },
     { prefix: '/fleet/odometer', router: buildFleetOdometerRouter() },
@@ -641,6 +673,10 @@ export const fleetModule: ModuleManifest = {
     noticeFileAuthorizer,
     vehicleContractFileAuthorizer,
   ],
+  // The company-wide tools' menu rows (A2): listed only to an organization-wide holder of the
+  // row's key, as their routes answer — «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and
+  // «مطابقة أرصدة الكروت».
+  orgWideScreens: FLEET_ORG_WIDE_SCREENS,
   eventSubscriptions: [
     {
       // Design §9.1 — leaving the company leaves the driver pool. Event-driven, no HR import.
@@ -675,6 +711,21 @@ export const fleetModule: ModuleManifest = {
       ownerService: 'fleet',
       handler: async () => {
         await maintenanceAlarmSweep();
+      },
+    },
+    {
+      // The fuel cards' share of the nightly re-wrap (DB-6, DEC-33): the documented key rotation
+      // drops the retired key once nothing is left on it, and a PIN still sealed under it would
+      // then not open. One run covers every card, deleted ones and kept PINs included.
+      key: 'fleet.rotateFuelCardPinKeys',
+      description:
+        'Re-wrap the fuel-card PINs still sealed under a retired key. Touches the data key only — no plaintext exists at any point.',
+      // Nightly, after the automation sweep (02:30), before the ATM (02:45), SMS key (02:50) and
+      // TOTP (02:55) ones.
+      cron: '40 2 * * *',
+      ownerService: 'fleet',
+      handler: async () => {
+        await rotateFuelCardPinKeys();
       },
     },
   ],

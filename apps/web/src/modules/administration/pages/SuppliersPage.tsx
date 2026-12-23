@@ -35,7 +35,7 @@ import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
 import { localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationSuppliers } from '../api/suppliers-queries';
-import { CatalogSelect } from '../components/CatalogSelect';
+import { CATEGORY_READ_KEYS, CatalogSelect } from '../components/CatalogSelect';
 import { SupplierFormDialog } from '../components/SupplierFormDialog';
 import { maskPhone, supplierCategoryNames } from '../lib/supplier-view';
 
@@ -43,14 +43,6 @@ import { maskPhone, supplierCategoryNames } from '../lib/supplier-view';
 const REMEMBERED_FILTERS = ['active', 'category', 'q', 'size', 'sort'] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
-
-/** The keys the categories' read admits (`item-category.routes.ts`): who gets a category filter. */
-export const CATEGORY_READ_KEYS = [
-  'administrationItem.view',
-  'administrationCatalog.manage',
-  'administrationSupplier.create',
-  'administrationSupplier.edit',
-];
 
 export const SuppliersPage = (): JSX.Element => {
   const t = useT();

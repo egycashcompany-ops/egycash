@@ -10,6 +10,7 @@ import {
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
+import { fleetOrgWideOnly } from '../fleet-reach';
 import { asyncHandler, validate } from '../../../platform/web';
 import {
   createLicenseExpense,
@@ -46,6 +47,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/summary',
     authenticate,
     authorize('fleetLicenseExpense.view'),
+    fleetOrgWideOnly('fleetLicenseExpense.view'),
     validate({ query: FleetLicenseExpenseSummaryQuerySchema }),
     asyncHandler(licenseExpenseSummary),
   );
@@ -53,6 +55,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/',
     authenticate,
     authorize('fleetLicenseExpense.view'),
+    fleetOrgWideOnly('fleetLicenseExpense.view'),
     validate({ query: ListFleetLicenseExpensesQuerySchema }),
     asyncHandler(listLicenseExpenses),
   );
@@ -60,6 +63,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/:id',
     authenticate,
     authorize('fleetLicenseExpense.view'),
+    fleetOrgWideOnly('fleetLicenseExpense.view'),
     validate({ params: IdParamSchema }),
     asyncHandler(getLicenseExpense),
   );
@@ -67,6 +71,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/',
     authenticate,
     authorize('fleetLicenseExpense.create'),
+    fleetOrgWideOnly('fleetLicenseExpense.create'),
     validate({ body: CreateFleetLicenseExpenseSchema }),
     asyncHandler(createLicenseExpense),
   );
@@ -74,6 +79,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/:id',
     authenticate,
     authorize('fleetLicenseExpense.edit'),
+    fleetOrgWideOnly('fleetLicenseExpense.edit'),
     validate({ body: UpdateFleetLicenseExpenseSchema, params: IdParamSchema }),
     asyncHandler(updateLicenseExpense),
   );
@@ -81,6 +87,7 @@ export const buildFleetLicenseExpensesRouter = (): Router => {
     '/:id',
     authenticate,
     authorize('fleetLicenseExpense.delete'),
+    fleetOrgWideOnly('fleetLicenseExpense.delete'),
     validate({ params: IdParamSchema }),
     asyncHandler(deleteLicenseExpense),
   );

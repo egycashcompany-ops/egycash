@@ -37,7 +37,6 @@ import {
   type FleetFuelReconcileNewCardDto,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
@@ -84,6 +83,7 @@ import {
   sheetRefusalOf,
   useReconcileCount,
 } from '../lib/fuel-reconcile-words';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 
 const PAGE = cn(BOARD_FONT, 'space-y-5 text-slate-900 antialiased dark:text-slate-100');
 
@@ -151,7 +151,8 @@ export const ReconcileResult = ({
   /** «إضافة» a sheet-only card. */
   onAdd: (row: FleetFuelReconcileNewCardDto) => void;
 }): JSX.Element => {
-  const can = useCan();
+  // The links and the added cards are company-wide writes (A2): their keys organization-wide.
+  const orgWide = useCanOrgWide();
   const lines = result.differs;
   const ticked = tickedLines(lines, selection);
   // 6a: a row whose ✓ asks first opens the confirm for that row alone.
@@ -231,7 +232,7 @@ export const ReconcileResult = ({
         result={result}
         results={sheet.linkResults}
         refused={sheet.linkRefused}
-        mayDecide={can('fleetFuelCard.edit')}
+        mayDecide={orgWide('fleetFuelCard.edit')}
         busy={sheet.linkBusy}
         onDecide={onDecideLinks}
         onHistory={onHistory}
@@ -241,7 +242,7 @@ export const ReconcileResult = ({
         company={result.company}
         added={sheet.added}
         // The new card opens at the sheet's balance: money on a card — the balance grant too.
-        mayAdd={can('fleetFuelCard.create') && can('fleetFuelCharge.approve')}
+        mayAdd={orgWide('fleetFuelCard.create') && orgWide('fleetFuelCharge.approve')}
         onAdd={onAdd}
       />
       <ReconcileFolds
@@ -292,9 +293,10 @@ export const ReconcileResult = ({
 
 export const FuelReconcilePage = (): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // Deciding on the sheet is company-wide (A2): the approve key organization-wide.
+  const orgWide = useCanOrgWide();
   const count = useReconcileCount();
-  const mayDecide = can('fleetFuelCharge.approve');
+  const mayDecide = orgWide('fleetFuelCharge.approve');
   const [company, setCompany] = useState<FleetFuelCardCompany | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [sheetDate, setSheetDate] = useState('');

@@ -46,6 +46,9 @@ describe('the operator CLIs reach the deployed image', () => {
     'src/weapon-licence-backfill.cli.ts',
     // The index sync is not run by hand at all — Railway runs it before every api deploy.
     'src/sync-indexes.cli.ts',
+    // The sealed-secrets count (DB-4, DB-6): its whole point is the live database and each service's own
+    // key ring, so it runs on the api's and the worker's shells, never through tsx.
+    'src/secrets-at-rest.cli.ts',
   ];
 
   it('builds every go-live CLI, not only the long-running services', () => {

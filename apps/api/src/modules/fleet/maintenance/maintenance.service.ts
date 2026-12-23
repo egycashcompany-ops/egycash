@@ -563,6 +563,12 @@ class FleetMaintenanceService {
     return this.withJoins(updated);
   }
 
+  /** The car a visit is on — what the branch rule asks before a write (`null`: an old-book visit). */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    const doc = await fleetMaintenanceRepository.getById(id);
+    return doc.vehicleId == null ? null : String(doc.vehicleId);
+  }
+
   async softDelete(id: string, by: string): Promise<void> {
     await fleetMaintenanceRepository.getById(id);
     await fleetMaintenanceRepository.softDeleteById(id, { by });

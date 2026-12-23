@@ -4,15 +4,62 @@ import { type Request, type Response } from 'express';
 import {
   type CreateFleetDriverProfile,
   type ListFleetDriversQuery,
+  type SetFleetDriverLicenseExpiry,
+  type SetFleetDriverLicenseImageFields,
   type UpdateFleetDriverProfile,
 } from '@ecms/contracts';
 import { created, ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { ValidationError } from '../../../shared/errors';
+import { type AuthContext } from '../../../shared/types';
 import { toDriverProfileDto } from '../fleet.mappers';
+import {
+  fleetBranchesBoth,
+  fleetReadBranches,
+  fleetWriteBranches,
+  type FleetBranches,
+} from '../fleet-reach';
 import { fleetDriverProfileService } from './driver-profile.service';
 
 type IdParam = { id: string };
+type EmployeeParam = { employeeId: string };
+
+/**
+ * Where a narrow licence action reaches: the drivers `manage` writes, and the drivers the narrow
+ * key writes AND the caller reads (`fleetDriver.view`), so the narrow key alone reaches nobody
+ * (M8). Each key keeps to its own reach: holding `manage` somewhere never lifts the narrow key's
+ * cut elsewhere. A key not held reaches nothing; the command bar narrows the whole, once.
+ */
+const licenceReach = (
+  ctx: AuthContext,
+  narrow: 'fleetDriver.editLicenseExpiry' | 'fleetDriver.uploadLicenseImage',
+): FleetBranches => {
+  const manage = fleetWriteBranches(ctx, 'fleetDriver.manage');
+  const own = fleetBranchesBoth(
+    fleetWriteBranches(ctx, narrow),
+    fleetReadBranches(ctx, 'fleetDriver.view'),
+  );
+  if (manage === 'all' || own === 'all') return 'all';
+  const either = [...new Set([...manage, ...own])];
+  const active = ctx.activeBranchId ?? null;
+  return active !== null && either.includes(active) ? [active] : either;
+};
+
+/** The one file part every licence upload carries; a request without it is a named 400. */
+const licencePart = (req: Request) => {
+  const uploaded = req.file;
+  if (uploaded === undefined) {
+    throw new ValidationError([
+      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
+    ]);
+  }
+  return {
+    originalName: uploaded.originalname,
+    mime: uploaded.mimetype,
+    size: uploaded.size,
+    buffer: uploaded.buffer,
+  };
+};
 
 /**
  * The registry — every DRIVER, with what Fleet knows about them.
@@ -27,7 +74,10 @@ type IdParam = { id: string };
  */
 export const listDriverProfiles = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetDriversQuery>(req);
-  okPage(res, await fleetDriverProfileService.listRoster(query), (row) => ({
+  // A1 — the reader's drivers only: their HR branch inside `fleetDriver.view`'s reach (the top bar
+  // folded in), as «السيارات» lists the reader's cars.
+  const reach = fleetReadBranches(authContext(req), 'fleetDriver.view');
+  okPage(res, await fleetDriverProfileService.listRoster(query, reach), (row) => ({
     employeeId: row.employeeId,
     profile: row.profile === null ? null : toDriverProfileDto(row.profile),
   }));
@@ -35,18 +85,60 @@ export const listDriverProfiles = async (req: Request, res: Response): Promise<v
 
 export const getDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  ok(res, toDriverProfileDto(await fleetDriverProfileService.getById(params.id)));
+  const reach = fleetReadBranches(authContext(req), 'fleetDriver.view');
+  ok(res, toDriverProfileDto(await fleetDriverProfileService.getById(params.id, reach)));
 };
 
 export const createDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<CreateFleetDriverProfile>(req);
-  const doc = await fleetDriverProfileService.create(body, authContext(req).userId);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.create(
+    body,
+    ctx.userId,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   created(res, toDriverProfileDto(doc));
 };
 
 export const updateDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<UpdateFleetDriverProfile, never, IdParam>(req);
-  const doc = await fleetDriverProfileService.update(params.id, body, authContext(req).userId);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.update(
+    params.id,
+    body,
+    ctx.userId,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
+  ok(res, toDriverProfileDto(doc));
+};
+
+/** «تعديل تاريخ انتهاء الرخصة» — the date alone, by the driver's employee id (a bare file if none). */
+export const setDriverLicenseExpiry = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<SetFleetDriverLicenseExpiry, never, EmployeeParam>(req);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.setLicenseExpiry(
+    params.employeeId,
+    body,
+    ctx.userId,
+    licenceReach(ctx, 'fleetDriver.editLicenseExpiry'),
+  );
+  ok(res, toDriverProfileDto(doc));
+};
+
+/** «رفع صورة رخصة السائق أو تغييرها» — upload or replace, never delete (a bare file if none). */
+export const putDriverLicenseImageForEmployee = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<SetFleetDriverLicenseImageFields, never, EmployeeParam>(req);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.putLicenseImageForEmployee(
+    ctx,
+    params.employeeId,
+    licencePart(req),
+    body.version,
+    licenceReach(ctx, 'fleetDriver.uploadLicenseImage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };
 
@@ -63,12 +155,17 @@ export const uploadDriverLicenseImage = async (req: Request, res: Response): Pro
       { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
     ]);
   }
-  const doc = await fleetDriverProfileService.setLicenseImage(ctx, params.id, {
-    originalName: uploaded.originalname,
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const doc = await fleetDriverProfileService.setLicenseImage(
+    ctx,
+    params.id,
+    {
+      originalName: uploaded.originalname,
+      mime: uploaded.mimetype,
+      size: uploaded.size,
+      buffer: uploaded.buffer,
+    },
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };
 
@@ -79,7 +176,12 @@ export const uploadDriverLicenseImage = async (req: Request, res: Response): Pro
  */
 export const getDriverLicenseImage = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  const image = await fleetDriverProfileService.readLicenseImage(authContext(req), params.id);
+  const ctx = authContext(req);
+  const image = await fleetDriverProfileService.readLicenseImage(
+    ctx,
+    params.id,
+    fleetReadBranches(ctx, 'fleetDriver.view'),
+  );
   res.setHeader('Content-Type', image.mime);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(image.fileName)}"`);
   // Private document: no shared cache may keep a copy.
@@ -89,6 +191,11 @@ export const getDriverLicenseImage = async (req: Request, res: Response): Promis
 
 export const deleteDriverLicenseImage = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  const doc = await fleetDriverProfileService.deleteLicenseImage(authContext(req), params.id);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.deleteLicenseImage(
+    ctx,
+    params.id,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };

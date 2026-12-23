@@ -41,6 +41,7 @@ import { roleAssignmentRepository, roleRepository } from '../rbac/rbac.repositor
 import { sectionRepository } from '../organization/sections/section.repository';
 import { userRepository } from './user.repository';
 import { type UserDoc } from './user.model';
+import { sealTotpSecret } from './totp-secret';
 
 /** The seeded role whose last holder must never be retired — the account that can fix everything. */
 const SUPER_ADMIN_ROLE_KEY = 'super-admin';
@@ -1097,7 +1098,13 @@ class UserService {
     const update = required
       ? {
           $set: {
-            'security.totp': { enabled: false, secret: null, backupCodeHashes: [], required: true },
+            'security.totp': {
+              enabled: false,
+              secret: null,
+              secretRef: null,
+              backupCodeHashes: [],
+              required: true,
+            },
           },
         }
       : { $set: { 'security.totp.required': false } };
@@ -1118,6 +1125,7 @@ class UserService {
         'security.totp': {
           enabled: false,
           secret: null,
+          secretRef: null,
           backupCodeHashes: [],
           required: current.security.totp.required,
         },
@@ -1337,12 +1345,28 @@ class UserService {
     return updated.security.permissionVersion;
   }
 
+  /**
+   * The one writer of an enrolment (DB-4, step 1 of 2). A secret is sealed under the account's
+   * context (`totp-secret.ts`), refused when the store has no usable key, and the plaintext is
+   * still written beside the ref for one release, so going back to the release before signs
+   * everybody in. The whole subdocument is replaced, as before: a release that writes no ref
+   * leaves none behind, and `required` goes with it (`hr-only-access.ts` writes it after).
+   */
   async setTotp(
     userId: string,
     totp: { enabled: boolean; secret: string | null; backupCodeHashes: string[] },
   ): Promise<void> {
+    const secretRef = totp.secret === null ? null : await sealTotpSecret(userId, totp.secret);
     const updated = await userRepository.updateSecurity(userId, {
-      $set: { 'security.totp': totp },
+      $set: {
+        'security.totp': {
+          enabled: totp.enabled,
+          // The rollback copy, removed by step 2.
+          secret: totp.secret,
+          secretRef,
+          backupCodeHashes: totp.backupCodeHashes,
+        },
+      },
     });
     if (updated === null) throw new NotFoundError();
     await auditService.record({

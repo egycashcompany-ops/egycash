@@ -902,6 +902,11 @@ class FleetAccidentService {
    * each of their other source files is restored too and no figure is left counting half of one.
    * Every voided transfer stays on its file, as the deleted file itself stays in the database.
    */
+  /** The car a file is on — what the branch rule asks before a write (`null`: an old-book file). */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    return vehicleIdOf(await fleetAccidentRepository.getById(id));
+  }
+
   async softDelete(id: string, by: string): Promise<void> {
     // Read and deleted in ONE transaction, always: whether the file is part of a transfer is
     // decided on the state the delete lands on, so a transfer committing onto it — or drawing on

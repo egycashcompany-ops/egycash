@@ -22,6 +22,7 @@ import {
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
+  type StatusOfficerJobHoldingDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -149,6 +150,21 @@ class StatusOfficerGroupService {
       membersOf(input, units, PREVIEW_SAMPLE),
     ]);
     return { memberCount, sample: await namedEmployees(sample) };
+  }
+
+  /**
+   * The jobs employed people hold, and where — what the editor needs to offer a branch only the jobs
+   * it has: «كل حاجه تكون موجوده للفرع المختار بس». Company-wide, as the screen is.
+   */
+  async jobHoldings(): Promise<StatusOfficerJobHoldingDto[]> {
+    const id = (value: unknown): string | null => (value == null ? null : String(value));
+    const rows = await employeeRepository.jobHoldings();
+    return rows.map((row) => ({
+      branchId: String(row.branchId),
+      departmentId: id(row.departmentId),
+      sectionId: id(row.sectionId),
+      jobTitleId: String(row.jobTitleId),
+    }));
   }
 
   /**

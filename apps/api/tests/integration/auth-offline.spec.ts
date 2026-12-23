@@ -51,7 +51,7 @@ import { env } from '../../src/infrastructure/config/env';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { SoftAuthenticator } from './helpers/soft-authenticator';
-import { freshCode } from './helpers/totp';
+import { freshCode } from './helpers/totp-codes';
 
 const PASSWORD = 'Str0ng#Pass!';
 const NEW_PASSWORD = 'An0ther#Pass!';

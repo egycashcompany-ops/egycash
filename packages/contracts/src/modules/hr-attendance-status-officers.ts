@@ -241,6 +241,19 @@ export interface StatusOfficerGroupPreviewDto {
 }
 
 /**
+ * A job employed people hold, and where: one row per branch, department, section and job title
+ * found together on their files. Once branches are chosen, the group editor offers only the jobs
+ * those branches have — the ones the structure places in their departments and sections, and the
+ * ones somebody there holds (design §4.1).
+ */
+export interface StatusOfficerJobHoldingDto {
+  branchId: string;
+  departmentId: string | null;
+  sectionId: string | null;
+  jobTitleId: string;
+}
+
+/**
  * The settings tab's three searches: the officers (serving employees, each marked with whether they
  * can sign in), the managers (logins) and the employees (include, exclude).
  */

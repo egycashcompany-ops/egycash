@@ -1,7 +1,6 @@
 // The ATM → Operations boundary (docs/12-planning/atm-crew-board.md §8.3, §2.3), pinned by its
-// SOURCE: «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — the ATM crew board reads
-// Operations' catalogs («المناطق», «القطاعات», «أنواع التشغيل») and the direction store rule, and
-// nothing else of Operations: no crew row, no setting, no service that writes. Read as text, so this
+// SOURCE: ATM reads Operations' «المناطق», its cash-transfer types and the direction store rule, and
+// nothing else of Operations — the sectors are ATM's own (atm-crew-lists.md CL-2): no crew row, no setting, no service that writes. Read as text, so this
 // spec imports nothing of either module.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,14 +12,13 @@ const specifiers = [...source.matchAll(/from\s+'([^']+)'/g)].map((match) => matc
 /** The Operations files and folders the boundary may read. */
 const ALLOWED = [
   /^\.\.\/operations\/areas\/[\w.-]+$/,
-  /^\.\.\/operations\/sectors\/[\w.-]+$/,
   /^\.\.\/operations\/shift-types\/[\w.-]+$/,
   /^\.\.\/operations\/operations\.mappers$/,
   /^\.\.\/operations\/crew\/crew-direction$/,
 ];
 
 describe('atm/operations-boundary.ts', () => {
-  it('imports only the areas, sectors and shift-types folders, the mappers and the direction rule', () => {
+  it('imports only the areas and shift-types folders, the mappers and the direction rule', () => {
     const operations = specifiers.filter((s) => s.startsWith('../operations/'));
     expect(operations.length).toBeGreaterThan(0);
     expect(operations.filter((s) => !ALLOWED.some((rule) => rule.test(s)))).toEqual([]);

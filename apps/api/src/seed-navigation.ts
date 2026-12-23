@@ -150,6 +150,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'cog',
         permission: 'recruitmentForm.manage',
       },
+      // «استعلام عن أشخاص»: applicants, employees and past applicants in one search.
+      {
+        en: 'People inquiry',
+        ar: 'استعلام عن أشخاص',
+        route: '/inquiry',
+        icon: 'search',
+        permission: 'inquiry.view',
+      },
       {
         en: 'Applicants',
         ar: 'المتقدمون',
@@ -266,6 +274,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/attendance/punch-attempts',
         icon: 'alert',
         permission: 'attendanceAttempt.view',
+      },
+      // «تسجيل البصمات»: people and fingers onto the reader's own branch's machines, nothing else.
+      {
+        en: 'Fingerprint Registration',
+        ar: 'تسجيل البصمات',
+        route: '/attendance/fingerprint-registration',
+        icon: 'fingerprint',
+        permission: 'attendanceFingerprint.register',
       },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
@@ -545,6 +561,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         // anyone having to be taught it.
         icon: 'x',
         previousIcon: 'tag',
+        // Opened by `fleetViolation.nameDriver` too — `SHARED_NAVIGATION_ROWS` in the contracts
+        // (`FLEET_VIOLATION_READ_KEYS`): a branch user who names an «مجهول» fine's driver.
         permission: 'fleetViolation.view',
       },
       {
@@ -1395,6 +1413,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'badge',
         permission: 'atmCrew.view',
       },
+      // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1) — its own page and key.
+      {
+        en: 'Sectors and Lines',
+        ar: 'القطاعات والخطوط',
+        route: '/atm/crew-lists',
+        icon: 'layers',
+        permission: 'atmCrewLists.view',
+      },
       // The maintenance mailbox and the branches that work together (the owner, 2026-10-28),
       // behind the page's one key — organization scope is the services' check, not the row's.
       {
@@ -1467,6 +1493,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/administration/purchase-requests',
         icon: 'clipboard',
         permission: 'administrationPurchaseRequest.view',
+      },
+      // The register of the requests for quotation (P3.W1) — what suppliers are asked to price. The
+      // lines still to buy, which a draft is made from, have no row (OD-62 A): the two registers open
+      // them. An RFQ's record and its editor are opened from here.
+      {
+        en: 'Requests for quotation',
+        ar: 'طلبات عروض الأسعار',
+        route: '/administration/rfqs',
+        icon: 'chat',
+        permission: 'administrationRfq.view',
       },
     ],
   },

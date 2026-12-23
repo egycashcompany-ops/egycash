@@ -104,7 +104,7 @@ describe('standingLeftOffLines', () => {
     ]);
   });
 
-  it('the direction’s plan keys; an archived sector or type', () => {
+  it('the direction’s plan keys; an archived sector or type, a stopped line, no line', () => {
     expect(
       standingLeftOffLines(
         [
@@ -112,6 +112,8 @@ describe('standingLeftOffLines', () => {
           entry({ what: 'direction', code: 'TOO_BIG' }),
           entry({ what: 'sectorId', code: 'NOT_ACTIVE' }),
           entry({ what: 'shiftTypeId', code: 'NOT_ACTIVE' }),
+          entry({ what: 'direction', code: 'NOT_ACTIVE' }),
+          entry({ what: 'direction', code: 'NOT_A_LINE' }),
         ],
         nameOf,
         vanName,
@@ -122,6 +124,8 @@ describe('standingLeftOffLines', () => {
       line('ATM-T71', 'morning', t('atm.crew.refusal.plan.TOO_BIG')),
       line('ATM-T71', 'morning', t('atm.crew.standing.why.sector')),
       line('ATM-T71', 'morning', t('atm.crew.standing.why.type')),
+      line('ATM-T71', 'morning', t('atm.crew.standing.why.line')),
+      line('ATM-T71', 'morning', t('atm.crew.standing.why.notALine')),
     ]);
   });
 

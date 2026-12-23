@@ -186,6 +186,7 @@ declare, and adopting it is a change of its own.
 | `REDIS_URL` | `${{Redis.REDIS_URL}}?family=0` |
 | `JWT_ACCESS_SECRET` | long random secret (required in production) |
 | `STORAGE_SIGNING_SECRET` | long random secret (required in production) |
+| `PLATFORM_ENCRYPTION_KEYS` / `PLATFORM_ENCRYPTION_ACTIVE_KEY` | the master key ring that seals stored secrets — `id:<base64 of 32 random bytes>` entries, comma-separated (`openssl rand -base64 32`) — and the id of its active key. **The same values on both services.** Production refuses the published dev key, and the app does not start when the active id is not in the ring (§4d) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_SECURE` | your mail provider |
 | `NOTIFICATIONS_EMAIL_FROM` | e.g. `EGYCASH <no-reply@yourdomain>` |
 | `WHATSAPP_PROVIDER` | `disabled` until Meta/Twilio credentials exist (`meta`/`twilio` + `WHATSAPP_API_TOKEN`, `WHATSAPP_ACCOUNT_ID`, `WHATSAPP_FROM_NUMBER`) |
@@ -204,6 +205,7 @@ declare, and adopting it is a change of its own.
 | `COOKIE_SECURE` | `true` |
 | `STORAGE_DRIVER` | `railway` (local disk rooted at the volume; Railway injects `RAILWAY_VOLUME_MOUNT_PATH`) |
 | `MONGO_QUERY_TIME_LIMIT_MS` | optional; default `30000` (30 s), the api's ceiling on one database read (MongoDB `maxTimeMS`, 0 to 600000); `0` turns it off. A read stopped there logs `mongo operation stopped at its time limit` (command, collection, duration); a request that fails on it answers 503 `QUERY_TIMEOUT` and logs `query time limit reached` (path). The worker and the operator CLIs never set it |
+| `ATM_CREW_LISTS_IMPORT` | leave unset. Set for one release only, to load the ATM crew's sectors and lines once at boot, and removed after it ([atm-crew-lists.md §4.2](../12-planning/atm-crew-lists.md)). The boot log says `atm: crew lists added` with the counts |
 | `VITE_APP_VERSION` / `VITE_APP_BUILD` | leave unset — see below |
 
 `PORT` is injected by Railway and honored automatically. Changing `VITE_API_BASE_URL` or
@@ -343,13 +345,63 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > an outcome becomes its last four) and IT's (`go-live:it-mask-outcomes:v1`: every phone number,
 > SIM serial and device serial, tag, printed label or IMEI in an `it_go_live_runs` outcome becomes
 > its last four, the api only, right after Fleet's) — IT's register restart, consumable types and
-> screen grants, and HR's working-hours grants. Each is versioned in its run collection, so a
-> redeploy repeats none of them; each writes its outcome (counts only) where
+> screen grants, HR's working-hours grants, Fleet's «حدد السائق» grant
+> (`violation-name-driver-grants`, the api only, below) and Fleet's driver licence grant
+> (`driver-licence-narrow-grants`, the api only, right after it, below). Each is versioned in its
+> run collection, so a redeploy repeats none of them; each writes its outcome (counts only) where
 > `GET /api/v1/fleet/go-live` or its own collection shows it. The Fleet seed also still runs the
 > reset (`go-live:reset:v2`, once per database) and the house vocabulary (create-if-missing, every
 > boot); both read only code. On a database that never went live (a developer's, a fresh
 > install, CI), the five Fleet repairs close at once as `notLive` and write nothing; IT's clean
 > records zeros where there is no IT run row.
+>
+> **«حدد السائق» is given once, from the database (owner, 2026-12-14, B6).** The release that adds
+> `fleetViolation.nameDriver` (a branch user names the driver of an «مجهول» fine) runs
+> `go-live:violation-name-driver-grants:v1` once, on the api only, on Fleet's run lease
+> (`fleet_go_live_runs`). It reads only roles. It looks for the role the branch users share: a role
+> that grants `fleetOdometer.view`, has at least one active assignment at BRANCH scope over named
+> branches, and none at organization scope or over every branch. It never touches an
+> organization-wide role, a delegation, `super-admin`, `platform-admin` or an HR-only role.
+> Production could not be inspected before the release, and the owner expects exactly one such
+> role, so the step is conservative. Its outcomes, all `done` and all counts only:
+>
+> - **exactly one role** (the expected first boot): that role gains the key and nothing else —
+>   `{ matchedRoles: 1, rolesChanged: 1, holders }`, `holders` being the number of people who hold
+>   the role. The role change is audited under the seeding admin;
+> - **more than one role: HOLD** — nothing changes, `{ held: true, matchedRoles, rolesChanged: 0 }`
+>   and a log warning. A held run is finished: give the key by hand on the roles screen;
+> - **no role** — nothing changes, `{ matchedRoles: 0, rolesChanged: 0 }`. Give the key by hand if
+>   it is needed (on a developer's or a fresh database this is the normal outcome).
+>
+> With no seeded admin it records a `no-admin` refusal, claims nothing and tries again at the next
+> boot; on an error it records `reason: 'error'` and the next boot retries after the lease. A
+> redeploy repeats nothing, and a key an administrator removes later stays removed. The checks are
+> in §4c.
+>
+> **The driver licence keys are given once, from the database (owner, 2026-12-22: «التحديث
+> يديهم»).** The release that keeps branch users outside «المهندسين» from editing «السيارات» and
+> «السائقين» adds two keys, `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة السائق») and
+> `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو تغييرها»). It runs
+> `go-live:driver-licence-narrow-grants:v1` once, on the api only, on Fleet's run lease
+> (`fleet_go_live_runs`), started right after the «حدد السائق» step. It picks the role by the SAME
+> rule as that step (the same code, `selectNameDriverRoles`), so it finds the same role unless the
+> roles changed in between. It never touches an organization-wide role, a delegation,
+> `super-admin`, `platform-admin` or an HR-only role. Its outcomes, all `done` and all counts only:
+>
+> - **exactly one role** (the expected first boot, when the «حدد السائق» step's row shows
+>   `matchedRoles: 1`): that role gains the two keys and nothing else —
+>   `{ matchedRoles: 1, rolesChanged: 1, holders, roleHoldsDriverView }`. `holders` is the number
+>   of people who hold the role. `roleHoldsDriverView` is `true` when the role also grants
+>   `fleetDriver.view`; without it the two keys reach no driver. The role change is audited under
+>   the seeding admin;
+> - **more than one role: HOLD** — nothing changes, `{ held: true, matchedRoles, rolesChanged: 0 }`
+>   and a log warning. A held run is finished: give the two keys by hand on the roles screen;
+> - **no role** — nothing changes, `{ matchedRoles: 0, rolesChanged: 0 }`. Give the keys by hand if
+>   they are needed (on a developer's or a fresh database this is the normal outcome).
+>
+> No seeded admin, an error, a redeploy and a key removed later behave as in the «حدد السائق»
+> step. The same release adds the setting `fleet.edit.fullEditBranchName` (default «المهندسين»):
+> nothing to set on Railway, and nothing is written for it at boot. The checks are in §4c.
 >
 > **The two one-off copies of the signatories ran and are gone.** PR-1 shipped a step that copied
 > the names the papers printed into their settings (Fleet's custody papers, licence-expense memo
@@ -449,7 +501,9 @@ stays silent for every imported car until the number is filled in.
 employee code or person's name) — never enters the repository: not as data a deploy imports, not
 in a spec, fixture, comment, document, CHANGELOG line or commit message. Real data reaches the
 product only through the database: an import reads a file the operator places on the service's
-private volume for the run (the operator CLIs below, `--file`), or an upload screen. Specs and
+private volume for the run (the operator CLIs below, `--file`), or an upload screen. A short list that
+holds no secret and nobody's data (the ATM sectors' and lines' names) may come in a private variable
+instead, set for one release and removed after it: `ATM_CREW_LISTS_IMPORT` (§3). Specs and
 examples use the reserved synthetic shapes in the header of `scripts/check-secrets.mjs`; CI runs
 that guard over the tree and, on a pull request, over every commit and commit message. Names the
 papers print (signatories, the ID card's signer) are settings, saved from their screens — and so
@@ -524,6 +578,205 @@ booleans only:
 8. Contracts generated since the deploy whose pinned template's placeholders hold
    `company.signatoryName` but whose frozen `variables` have it empty: 0 (a count). Above 0, the
    previous deployment generated them during the overlap (§4b): HR amends each one.
+
+**After the «حدد السائق» deploy** (Fleet, `fleetViolation.nameDriver`), on production — counts
+and booleans only:
+
+1. `GET /api/v1/fleet/go-live`, read by a user who holds `fleetVehicle.create` or
+   `fleetDriver.manage` organization-wide, lists `go-live:violation-name-driver-grants:v1` as
+   `done`. Its outcome is counts only, never a name or an id.
+2. The expected outcome is `{ matchedRoles: 1, rolesChanged: 1, holders }`, with `holders` equal to
+   the number of branch users the owner named. A later boot leaves the row as it is: the run is not
+   repeated.
+3. `held: true` (more than one role matched) or `matchedRoles: 0` (none did): nothing was changed.
+   Give the key by hand on the roles screen to the role the branch users share, then check 4.
+4. The number of roles that grant `fleetViolation.nameDriver`, other than `super-admin`: 1. No
+   organization-wide role and no delegation gained it.
+5. When the step gave the key (check 2): one audit entry, an `update` of that role, its actor the
+   seeding admin. A key given by hand is audited under whoever gave it.
+6. A branch user who holds the role opens «المخالفات» and sees only the «مجهول» drivers' fines of
+   his branch, with «حدد السائق»; the organization-wide users see the screen as before.
+
+**After the driver licence deploy** (Fleet, «السيارات» and «السائقين» for a branch user), on
+production — counts and booleans only:
+
+1. `GET /api/v1/fleet/go-live`, read as above, lists `go-live:driver-licence-narrow-grants:v1` as
+   `done`. Its outcome is counts and one boolean only, never a name or an id.
+2. The expected outcome is `{ matchedRoles: 1, rolesChanged: 1, holders, roleHoldsDriverView: true }`,
+   with `holders` equal to the number of branch users the owner named, and to the «حدد السائق»
+   row's `holders` when no one joined or left the role in between. A later boot leaves the row as
+   it is.
+3. `held: true` (more than one role matched) or `matchedRoles: 0` (none did): nothing was changed.
+   Give the two keys by hand on the roles screen to the role the branch users share, then check 4.
+   `roleHoldsDriverView: false`: the keys were given, but they act only beside `fleetDriver.view`;
+   the owner decides whether that role should read «السائقين».
+4. The number of roles that grant `fleetDriver.editLicenseExpiry`, and the number that grant
+   `fleetDriver.uploadLicenseImage`, other than `super-admin`: 1 each. No organization-wide role and
+   no delegation gained them.
+5. When the step gave the keys (check 2): one audit entry, an `update` of that role, its actor the
+   seeding admin.
+6. «إعدادات الحركة» shows «الفرع الذي يعدّل السيارات والسائقين بالكامل» = «المهندسين», and the name
+   matches an active branch on `/system`. A user of «المهندسين» still edits «السيارات» and
+   «السائقين» as before; so do the organization-wide users.
+7. A branch user who holds the role (and no grant over «المهندسين») sees «السيارات» with no add,
+   edit, status, delete or picture action. On «السائقين» he sees, on his branch's drivers only, the
+   pen of «تاريخ انتهاء الرخصة» and the upload or replace of «صورة رخصة السائق», and no delete.
+
+## 4d. Secrets sealed at rest — the key ring, the boot refusal and the count
+
+**The key ring.** `PLATFORM_ENCRYPTION_KEYS` and `PLATFORM_ENCRYPTION_ACTIVE_KEY` (§3) carry the
+same values on the **app** and the **worker**: the worker's nightly sweeps re-wrap what the api
+opens. Rotating a key and dropping an old one follow
+[platform crypto](../02-architecture/platform-crypto.md), and every key that was ever active is
+kept outside Railway for as long as a backup could be restored.
+
+**The app does not start in production without a usable key** (since DB-4 step 1, which seals the
+TOTP secret). When the active key id is not in the ring, or a key is not 32 bytes, the api stops
+before it listens and before the boot writes anything, logging `api boot failed` with a message
+that names the two variables. The deploy fails its `/health/ready` healthcheck and Railway keeps
+the deployment before it serving, so nobody is locked out. Fix the variables on the app service and
+redeploy. The worker does not make this check.
+
+**The count.** From a service shell:
+
+```bash
+node apps/api/dist/secrets-at-rest.cli.js                     # dry run: counts only, writes nothing
+node apps/api/dist/secrets-at-rest.cli.js --report ids.json   # and the ids to look at
+node apps/api/dist/secrets-at-rest.cli.js --write             # app shell only: seal and repair
+node apps/api/dist/secrets-at-rest.cli.js --restore-kept-pin <card id>   # alone; see DB-6 below
+```
+
+It does not boot the platform, so it runs on the app's and the worker's shells alike, with no other
+variable to set (`HR_PROVISION_MISSING_LOGINS` stays as it is). It prints:
+
+- `secrets at rest: the secret store on this service`: `provider`, `available`, `currentKeyId` and
+  `keyRing`, which lists each key id with its key check (16 hex digits of an HMAC of the key, never
+  the key).
+- `secrets at rest: TOTP secrets`: `{ scanned, enabled, plaintextOnly, sealedOnly, both,
+  bothMismatch, unopenable, enabledWithoutSecret, byKeyId }`, deleted accounts included.
+  `unopenable` is counted on that service's own ring.
+- `secrets at rest: fuel-card PINs`: `{ scanned, withPin, plaintextOnly, sealedOnly, both,
+  bothMismatch, kept, unopenable, byKeyId }`, deleted cards included. `scanned` is every card,
+  `kept` the cards that hold a PIN they had before beside their own (below); `unopenable` and
+  `byKeyId` count the kept ones too.
+
+`--write` seals every plaintext-only secret with the boot's own step, then gives every account
+whose ref will not open, or opens to another secret, a new ref sealed from the plaintext. It then
+seals and clears every fuel-card PIN still in the clear, with the boot's own step again, counts
+both again, and exits 1 if anything failed. It seals under the shell's own active key, so it runs
+on the **app**'s shell, and it refuses before connecting when the store has no usable key.
+`--report` writes ObjectIds only — accounts grouped as `unopenable`, `mismatch` and
+`enabledWithoutSecret`, fuel cards as `unopenable` and `kept` — to a file that lasts as long as the
+shell's container.
+
+**After the deploy of DB-4 step 1**, on production:
+
+1. The app's new deployment is live: its log shows `api listening` and no `api boot failed`. If the
+   deploy failed, the deployment before it is still serving (see above).
+2. The first boot logs `users: plaintext TOTP secrets sealed` with
+   `{ scanned, sealed, raced, failed, keyId }`, `failed` 0. A later boot logs it only when it found
+   something to seal: a rollback and a return write plaintext-only rows again.
+3. On the **app**'s shell, the count reads `plaintextOnly` 0, `bothMismatch` 0, `unopenable` 0 and
+   `enabledWithoutSecret` 0, with every ref in `byKeyId` on the active key. `sealedOnly` stays 0
+   until step 2.
+4. On the **worker**'s shell, the same command shows the same `currentKeyId`, the same `check` for
+   every key id and the same counts as the app's. An `unopenable` there that the app does not show
+   means the two rings differ: correct the worker's variables before its next nightly run.
+5. The next morning the worker's log has `users: TOTP secret key rotation pass` with
+   `rotated: 0, failed: 0`. A `rotation pass skipped` warning instead means the worker's store has
+   no usable key: correct its `PLATFORM_ENCRYPTION_*` variables (step 4 shows what is wrong).
+6. A TOTP account signs in with a six-digit code and with a backup code, and passes a step-up
+   (adding a passkey).
+
+A count that is not 0: `--report` names the accounts, and `--write` on the app's shell repairs
+`bothMismatch` and an `unopenable` ref that has a plaintext beside it. An account counted in
+`enabledWithoutSecret`, or `unopenable` with no plaintext, cannot be repaired: it signs in with a
+backup code only, and enrols again after an administrator resets its two-step sign-in (the reset
+also removes its passkeys and signs it out).
+
+**Rolling back.** Going back from step 1 to the release before it changes nothing for anybody: the
+plaintext is still written and read. Step 2, after a soak the owner decides, stops writing and
+reading it and removes it. From then on, **never redeploy anything older than step 1**: record step
+1's deployment id.
+
+### The fuel-card PINs (DB-6)
+
+The release that seals them has no second copy: the api's first boot on it seals every PIN and
+clears the one in the clear, and that cannot be undone from the database. The keys are then the only
+way to read a PIN.
+
+**A deploy that fails its healthcheck may have sealed the PINs already:** the sealing starts before
+the app listens. The deployment that goes on serving then reads every sealed PIN as missing, though
+nobody rolled anything back. If the failed deployment's log has the sealing line below, or cards that
+had a PIN show none, treat the deployment still serving as one rolled back to («Rolling back», below)
+and get this release live again.
+
+**Before the deploy:**
+
+1. The key ring is escrowed: every key id in `PLATFORM_ENCRYPTION_KEYS`, with its value and its key
+   check, is kept somewhere the owner controls outside Railway
+   ([platform crypto](../02-architecture/platform-crypto.md), «Keep every key that was ever active»).
+2. The count, run on the **app**'s and the **worker**'s shells of the release before (it is there
+   since DB-4), shows the same `currentKeyId` and the same `check` for every key id. Otherwise
+   correct the worker's variables first: its nightly re-wrap would seal PINs the app cannot open.
+
+**After the deploy**, on production — counts and card ids only:
+
+1. The app's log has `fleet: fuel-card PINs held in the clear, sealed` with
+   `{ scanned, sealed, cleared, emptied, kept, raced, failed, keyId }`: `sealed` is the cards that
+   had a PIN, `kept` and `failed` are 0. It is not awaited, so it may follow `api listening`.
+   `failed` above 0 leaves those cards as they were, still readable; the next boot tries again.
+   `raced` above 0 is a card edited on the old deployment during the overlap: `--write`, or the next
+   boot, seals it. A later boot logs the line only when it found something.
+2. On the **app**'s shell, the fuel-card count reads `plaintextOnly` 0, `both` 0, `unopenable` 0 and
+   `kept` 0, with `sealedOnly` equal to `withPin` and every ref in `byKeyId` on the active key. A
+   card counted in `plaintextOnly` or `both` was edited on the old deployment during the overlap:
+   `--write` seals it. A card counted in `kept` had its PIN changed since the deploy (below).
+3. On the **worker**'s shell, the same command shows the same counts and the same key checks. An
+   `unopenable` there that the app does not show means the two rings differ.
+4. A holder of `fleetFuelCard.reveal` opens a card on «بطاقات الوقود» and sees its PIN.
+5. The next morning the worker's log has `fleet: fuel-card PIN key rotation pass` with
+   `rotated: 0, failed: 0`.
+
+**`kept`** counts the cards whose PIN was replaced by another since this release first sealed it: the
+one before stays on the card, sealed. A PIN changed on purpose is counted too and needs nothing. Two
+ways of replacing one do need a look, because an earlier release sees no PIN on a sealed card and
+asks for one on **any** edit, so what was typed may be anything:
+
+- **the card was edited on an earlier release** (a rollback, or the old deployment during the
+  overlap). What was typed is sealed as the card's PIN on this release's next boot, and a warning in
+  the app's log, `fleet: these fuel cards hold a PIN typed on an earlier release`, names the card
+  ids;
+- **a card list or an edit window loaded from the earlier release was saved on this one**, during the
+  overlap or after a return. No warning names it. The audit log does: after the deploy, and after
+  every return from a rollback, look at the fuel cards' edits since then that changed «كلمة السر».
+
+`--report` lists every card in `kept`. For each one that needs a look, somebody who has the card
+checks which PIN is right:
+
+- the one ECMS shows: nothing to do. The earlier one stays, sealed, and no screen shows it;
+- an earlier one: `--restore-kept-pin <card id>` on the **app**'s shell swaps the card's PIN and the
+  last one it had before. Run again, it brings back the one before that and, after the last of them,
+  the PIN it started from; with one kept, that is swapping them back. Reveal the PIN on «بطاقات
+  الوقود» after each run. It prints the card id and an outcome, never a PIN: `swapped`, or why
+  nothing was (`notFound`, `noKeptPin`, `heldInTheClear` — run `--write` first — `keptUnopenable`,
+  `raced`), and exits 1 then. It writes no audit entry, so note who ran it and why;
+- neither: type the right one on the card.
+
+**`unopenable` above 0** is a card with a PIN, its own or an earlier one, sealed on a key this ring
+does not have, or whose stored value was altered. Revealing it answers a server error, never an empty
+PIN. Put the key back if it is known, **before** anybody types a PIN on the card: typing one drops
+the values that do not open. Otherwise type the PIN again on the card.
+
+**Rolling back** to a release before this one locks nobody out, and no PIN is lost, but until this
+release is back:
+
+- every sealed PIN reads as missing: the card shows none, and there is nothing to reveal;
+- **every edit of a card asks for its PIN**, whatever is being edited. What is typed is stored in
+  the clear, and sealed when this release boots again (above). Once it is back, whoever has «بطاقات
+  الوقود» open reloads the page: a list loaded before goes on asking for PINs;
+- **do not run «تصحيح أرقام الكروت» there**: that release would move the numbers without their
+  sealed PINs.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

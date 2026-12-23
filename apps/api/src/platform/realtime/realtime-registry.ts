@@ -58,6 +58,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4, SC-17): a standing save
   // audits each row on the board's key, then sends the branch signal `atm.crewBoard` (no date).
   'atm.standingCrew': { permission: 'atmCrew.view' },
+  // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2): a write audits what it changed on the
+  // page's key, then sends each branch it touches `atm.crewLists` for the page and `atm.crewBoard` for
+  // the boards that draw the lists.
+  'atm.crewSector': { permission: 'atmCrewLists.view' },
+  'atm.crewLine': { permission: 'atmCrewLists.view' },
+  'atm.crewType': { permission: 'atmCrewLists.view' },
+  'atm.crewLists': { permission: 'atmCrewLists.view' },
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': { permission: 'goldBar.view' },
@@ -86,9 +93,6 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // «أنواع التشغيل» (Round 20) — a catalog of the same reference screen, on the same grant as its
   // siblings; the crew board reads the list on open and on its own save.
   'operations.shiftType': { permission: 'operationsCatalog.manage' },
-  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», a catalog of the same reference screen
-  // on the same grant; the ATM board reads it inside its own payload.
-  'operations.sector': { permission: 'operationsCatalog.manage' },
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },
@@ -217,6 +221,10 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'fleet.accident': { permission: 'fleetAccident.view' },
   'fleet.violation': { permission: 'fleetViolation.view' },
   'fleet.violationGrievance': { permission: 'fleetViolation.view' },
+  // «حدد السائق» (B3): the naming is audited as `fleet.violation` (organization room); this branch
+  // signal (no audit row of its own) tells the car's branch's namers to refetch — a row someone
+  // else named leaves their list.
+  'fleet.violationNaming': { permission: 'fleetViolation.nameDriver' },
   'fleet.vehicleLicensing': { permission: 'fleetLicensing.view' },
   'fleet.notice': { permission: 'fleetNotice.view' },
   // A notice's two scans are Files rows owned by `fleetNotice`; a form's set-up is its own row.
@@ -289,11 +297,19 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // Suppliers (§9.2), organization-wide as the items are; a paper's link is an `update` on its
   // supplier (§11.4).
   'administration.supplier': { permission: 'administrationSupplier.view' },
+  // The procurement policy (P3 plan §10), one record for the whole company: its bands' save and its
+  // signatories' both signal it, so a second open policy page reads them again.
+  'administration.procurementPolicy': { permission: 'administrationProcurementPolicy.manage' },
   // Purchase requests (P2 plan §10.1), branch records: every act sends one `update` WITH the
   // request's branch (`signalPurchaseRequest`), so a department requester — whose `.view` joins
   // their branch's room (OD-16 A) — sees their draft and its decisions live. An approver who holds
   // `.approve` alone joins no room, and refreshes on navigation until PC-7.
   'administration.purchaseRequest': { permission: 'administrationPurchaseRequest.view' },
+  // Requests for quotation (P3 plan §10), branch records: every act sends one `update` WITH the
+  // buyer's branch (`signalRfq`), so a branch-scoped buyer's room hears it.
+  'administration.rfq': { permission: 'administrationRfq.view' },
+  // An RFQ's quotations (P3.4), under the RFQ's own key and WITH its branch (`signalQuotation`).
+  'administration.quotation': { permission: 'administrationRfq.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

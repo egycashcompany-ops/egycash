@@ -28,6 +28,8 @@ describe('every audience whose screens point at a kind may read', () => {
     'fleetMaintenance.view',
     'fleetRoster.view',
     'fleetViolation.view',
+    // «حدد السائق» — the namer reads the violation types for the drivers' filter.
+    'fleetViolation.nameDriver',
     'fleetDriverExtra.view',
     'fleetCatalog.manage',
   ];

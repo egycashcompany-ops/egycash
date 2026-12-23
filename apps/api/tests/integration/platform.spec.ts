@@ -24,7 +24,7 @@ import { env } from '../../src/infrastructure/config/env';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { type Express } from 'express';
-import { freshCode } from './helpers/totp';
+import { freshCode } from './helpers/totp-codes';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -1161,14 +1161,7 @@ describe('login → permission → scoped data → audit trail', () => {
     // `places` too: where the job hangs in the structure (ADR-038), by catalog id — not its
     // `parentId`, which stays null — so a job filter can follow the department filter beside it.
     // Empty: placed nowhere.
-    expect(Object.keys(one).sort()).toEqual([
-      'catalogId',
-      'code',
-      'id',
-      'name',
-      'parentId',
-      'places',
-    ]);
+    expect(Object.keys(one).sort()).toEqual(['catalogId', 'code', 'id', 'name', 'parentId', 'places']);
     expect((one as Option & { places: unknown[] }).places).toEqual([]);
     expect(one.name.ar).toBe('سائق');
     // Null for a job title specifically: the catalog is flat, with no hierarchy to hang from
@@ -1663,9 +1656,8 @@ describe('the inactivity window is a setting', () => {
   };
 
   const lastUsedAtOf = async (sessionId: string): Promise<number> =>
-    (
-      await SessionModel.findById(sessionId).lean<{ lastUsedAt: Date }>().exec()
-    )?.lastUsedAt.getTime() ?? Number.NaN;
+    (await SessionModel.findById(sessionId).lean<{ lastUsedAt: Date }>().exec())?.lastUsedAt.getTime() ??
+    Number.NaN;
 
   const ageSession = async (sessionId: string, minutes: number): Promise<void> => {
     await SessionModel.updateOne(

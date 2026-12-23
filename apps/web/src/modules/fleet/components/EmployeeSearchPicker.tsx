@@ -15,7 +15,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { cn } from '../../../shared/lib/cn';
 import { useFieldMissing } from '../../../shared/ui/required-fields';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { useFleetPeopleMap } from './EmployeeName';
+import { usePickableDrivers } from './EmployeeName';
 
 export const EmployeeSearchPicker = ({
   value,
@@ -29,7 +29,8 @@ export const EmployeeSearchPicker = ({
   const can = useCan();
   const [search, setSearch] = useState('');
   const allowed = can('fleetDriver.view');
-  const roster = useFleetPeopleMap();
+  // The reader's own branches' drivers only (fleet A5).
+  const roster = usePickableDrivers();
   // A `Field` marked missing rings the search box red, as it does an `Input`: `SearchInput` is its
   // own box and does not read the mark itself.
   const missing = useFieldMissing();
@@ -38,7 +39,7 @@ export const EmployeeSearchPicker = ({
   const matches = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     if (term === '') return [];
-    return [...roster.values()]
+    return roster
       .filter(
         (person) =>
           person.fullNameAr.toLocaleLowerCase().includes(term) ||

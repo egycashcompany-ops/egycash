@@ -111,6 +111,18 @@ const FITS: Record<AppliedBeforeFilter, (mark: ApplicationHistorySummaryDto) => 
   possible: (mark) => !mark.certain,
 };
 
+/**
+ * HR's answer on whether this old record is the person behind these applicants. The newest stands
+ * when two applications of one person were answered differently.
+ */
+export const answerFor = (
+  record: Pick<PastApplicationDoc, 'decisions'>,
+  applicantIds: ReadonlySet<string>,
+): PastApplicationDoc['decisions'][number] | undefined =>
+  record.decisions
+    .filter((d) => applicantIds.has(String(d.applicantId)))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+
 /** People read at a time while a filter is worked out — three reads per batch, as for a page. */
 const BATCH = 500;
 
@@ -158,10 +170,7 @@ class ApplicationHistoryService {
       people.map((person) => {
         const ids = new Set(selves(person).map(String));
         const imported = records.flatMap((record): ImportedMatch[] => {
-          // The newest answer stands when two applications of one person were answered differently.
-          const answer = record.decisions
-            .filter((d) => ids.has(String(d.applicantId)))
-            .sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+          const answer = answerFor(record, ids);
           if (answer?.samePerson === false) return [];
           if (answer !== undefined) return [{ record, matchedBy: 'confirmed', certain: true }];
           const matchedBy = matchNames(person.fullNameAr, record.fullName);

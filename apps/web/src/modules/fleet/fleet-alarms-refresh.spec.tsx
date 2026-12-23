@@ -76,7 +76,7 @@ const invalidatedBy = async (
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 const ID = '650000000000000000000001';

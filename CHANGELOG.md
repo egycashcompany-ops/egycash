@@ -9,8 +9,162 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Added
+
+- **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
+  menu, at `/inquiry`, and it only reads.
+  - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
+    applicants; pressing one shows those people, then splits them by where they stand. What is
+    narrowing the list is named above it and comes off with a press.
+  - People stand under a title — applicants, employees, past applicants — one to a line. A switch shows
+    cards instead; a person's phases have their own. Each choice is kept apart, on the device.
+  - Each circle is the person's photo when one is filed: the employee's profile photo, else the
+    portrait on their application. Without one it is the first letter of their name.
+  - The ring round each face is how far they went, red where they were refused.
+  - One search covers all three: a name in Arabic or English, a code, part of a phone number, or a
+    whole national ID. Past applicants have only a name in the old sheets.
+  - Opening a person shows their phases with who decided each one and when, where and why they were
+    rejected, their employment, their details, and links to their files.
+  - Records are joined only when they are certainly one person: an employee hired from that
+    application, the same national ID, or an old record HR confirmed. An old record that only
+    carries the same name is mentioned as waiting for HR, never joined.
+  - New permission `inquiry.view`, given to no role except Super Admin. It opens the page and
+    nothing more: applicants and past applicants still need `applicant.view`, employees need
+    `employee.view`, each within its own scope, and salary, insurance and officer data keep their
+    own keys.
+  - «المتقدِّمون» no longer has the «المتقدِّمون السابقون» button. That page is still at
+    `/applicants/past`.
+
+- **HR has its own fingerprint registration page** (owner, 2026-12-22). «تسجيل البصمات», under
+  HR › Attendance & Leave, asks one thing at a time: the device (a branch first, for someone who has
+  several), the person, the finger, then the transfer. IT's fingerprint page is unchanged.
+  - It registers only. There is no delete, no machine admin and no settings, and the server refuses
+    them too. A finger cannot be registered under a machine admin's ID, because that would open the
+    machine's menu to whoever's finger it is.
+  - After a registration, its last step offers a branch and then its machines, and carries the person's
+    fingerprints to the ones chosen, without another press. Both machines have to be in the
+    registrar's reach. The server refuses a machine admin's ID, an ID that is somebody else's on the
+    other machine, a different fingerprint version, and a machine that is not answering.
+  - It is drawn with IT's own pieces, on a plain panel with no coloured sky behind the wires.
+  - One new permission, `attendanceFingerprint.register`, and a role that holds only it,
+    «Fingerprint Registrar» (`hr-fingerprint-registrar`), given to nobody. Assigned at branch scope
+    it reaches that branch's machines only; at organization scope, every branch's.
+  - `/it/fingerprint-registration` (machines, their people, requests, transfers) uses the same command queue as
+    IT's page, so the branch servers need no update.
+
+- **«القطاعات والخطوط» for the ATM crew** (the owner, 2026-12-22: «عاوز بيدج اقدر اعدل او اضيف او
+  الغى تفعيل قطاع او اتجاه او النوع / وعاوز اقدر اعمل قطاع واضيف جوا القطاع كذا خط»;
+  [atm-crew-lists.md](docs/12-planning/atm-crew-lists.md)). A new page, `/atm/crew-lists`:
+  - **Each branch has its own sectors, and each sector its lines.** A sector is added with its lines in
+    one go: a column copied from an Excel file is pasted as it is, one line a row, and a name the sector
+    holds already is skipped and said. Sectors and lines are renamed, put in order, stopped and started;
+    nothing is deleted.
+  - **On «لوحة تشغيلة الصراف الآلي» and «الطاقم الثابت للصراف الآلي»** a branch is offered its own
+    sectors, and «الاتجاه» is chosen from the lines of the row's sector, with a search. Changing a row's
+    sector clears a line that is not the new sector's. In «تبديل بين سيارتين» a sector and its line move
+    together. A renamed line is renamed on the standing crew and on the planned days from today; a past
+    day keeps its name.
+  - **A sector with no lines yet works as before**: its direction is an area, or typed.
+  - **ATM has its own list of types**, on the page's second tab. It starts as a copy of today's, so
+    stopping a type here no longer stops it for cash transfer, nor the reverse.
+  - **New permission** «قطاعات وخطوط وأنواع تشغيلة الصراف الآلي» (`atmCrewLists.view`, `.manage`), per
+    branch: a branch's manager changes his branch's sectors and lines only. The types, and a sector with
+    no branch, need it for the whole company. `super-admin` gets it at the first start; whoever added
+    sectors through the reference data's permission needs this one.
+  - **After the release:** today's sectors are there with no branch, shown to every branch as before.
+    Give each its branch, then add its lines.
+  - **The owner's sheets are loaded once at boot** (the owner: «انا مديك الشيتات اصلا عشان انت تضيفها»),
+    all or none, from the api's private variable `ATM_CREW_LISTS_IMPORT`
+    ([§4.2](docs/12-planning/atm-crew-lists.md)). Their names are not in the repository, and a sector
+    that is there already stops the load, so nothing anybody changed is undone.
+
+- **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
+  card correction for car license … like national id card»). The licence photo window on the
+  vehicles page has a wand button, «تعديل صورة الرخصة».
+  - The card reader finds the licence (رخصة تسيير) by the **QR code** printed in its lower left
+    corner. The code says which way up the licence is, at any angle, and where its edges are. It
+    then cuts the licence out of the page or table and turns it upright. Measured on 9 real scans
+    and photos, each one also turned 90° and 180°: all 27 came out cut and upright.
+  - The cut is saved as the photo's **next version**, so the photo as it was stays in the file's
+    history. The window shows the cut straight away.
+  - A photo with no readable QR code (the other side, a driving licence, a blurred code) is left
+    as it was, and the window says so. If the reader is not reachable, it says that instead.
+  - `POST /fleet/vehicles/:id/license-image/fix`, under `fleetVehicle.edit`, the same grant as an
+    upload. The reader's `/cut` takes `kind: "vehicleLicence"`; without it, it cuts ID cards as
+    before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
+
 ### Changed
 
+- **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
+  linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
+  «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
+  settlements and every other ATM screen follow the link as before. At the first start the planned days
+  of a linked branch's vans, from today on, move once to that branch's board.
+- **CI's build refuses an API bundle that would not start.** `scripts/check-bundle-require.mjs` now also
+  links the bundle's named imports from its packages with Node. One that a CommonJS package does not give
+  (`import { connection } from 'mongoose'`) passes the type check, the tests and the build, and stops both
+  processes at start.
+- **«القطاعات» left «البيانات المرجعية»** for the ATM page above; `/operations/sectors` is gone. Its
+  documents stay in the database.
+
+- **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
+  Administrative Affairs' Phase 3 needs, with none of that module's own;
+  [administration-module-phase-3.md §1.4](docs/12-planning/administration-module-phase-3.md), items
+  7, 8 and 18).
+  - **Four exports now hold the branch chosen in «المعروض الآن».** They ignored the switcher and
+    wrote every branch the reader's permission covers:
+    - HR, attendance days: «الحضور اليومي»;
+    - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
+    - HR, applicants: «المتقدِّمون»;
+    - ATM, the register: «سجل الماكينات».
+
+    Only somebody whose permission covers more than the branch they have chosen sees a shorter file.
+    With «الشركة كلها» or «كل فروعي» chosen, each file is what it was. The audit log's export is not
+    kept by branch and does not change. When the file of «الحضور اليومي» is cut to the branch chosen,
+    it carries that branch in its name, as it already did for the one branch filtered on the page. A
+    choice that the reader's export permission does not reach changes neither the file nor its name.
+    Each file follows the choice by its export permission: where that covers other branches than the
+    permission to read the list, the file and the list can hold different people.
+  - **One photo, scan, document or employee's month opens as before**, whichever branch is chosen:
+    the screen that shows it already chose it, and the reader's own permission is still the limit.
+  - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
+    `downloadBlob`, `downloadExport` and `getText` in `api-client.ts`), where every refusal was «export failed» or
+    «text fetch failed». The ATM register and the audit log say it in the reader's language; the
+    attendance exports show the server's sentence. An answer that is not the API's keeps the old
+    codes, and the HTTP status that image previews go by is unchanged.
+  - **For developers.** `csvEscape` and `guardCsvFormula` now live in
+    `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
+    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
+    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
+    Nothing calls it before P3.4. A list written to a file is downloaded with
+    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
+    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
+    takes a file name made from that.
+  - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
+    stored.
+- **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
+  `spikes/national-id-ocr/requirements.txt` and the regenerated software-stack manifest change;
+  Railway rebuilds the OCR service from it. 2.3.5 is the newest numpy that installs: every paddlex
+  release declares `numpy<2.4`.
+  - **Readings are bit-identical.** Measured with the real PP-OCRv5 models on the 8 synthetic cards,
+    the old version against the new: every recognizer call (text, score and box), every field with
+    its confidence, and the verdicts. Time per card and memory are within run-to-run noise.
+  - **So is card cutting** (`/cut`, the newest NumPy-heavy code): the same answer on the 16 synthetic
+    card photos, and the same corners to the last bit on 240 made-up views matched against the real
+    design files, 148 found and 92 not.
+  - The OCR suite passes: 653 tests, 1 skipped (no IPv6 on the test machine).
+  - **PaddlePaddle stays 3.0.0.** The Pillow entry below implied numpy 2.3 should wait for a newer
+    PaddlePaddle. It need not: every release through 3.3.1 still calls the removed
+    `ndarray.tostring()`, in code only `@paddle.jit.to_static` reaches. A real read calls it 0 times.
+  - **Not covered:** real cards (synthetic only, by rule) and Railway's own CPU.
+
+- **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
+  «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
+  «مسؤولو المواقف», once branches are chosen, «الإدارات» and «الأقسام» offer only those branches'
+  departments and sections, and «الوظائف» only the jobs the org chart places in them or that somebody
+  there holds. A pick already made stays ticked in sight. New `GET
+  /hr/attendance/status-officers/job-holdings`.
+  [attendance-status-officers-design.md §4.9](docs/12-planning/attendance-status-officers-design.md).
 - **HR: «قدّم من قبل» filter on the applicants list** (owner, 2026-12-21). Shows only who applied
   before (in ECMS or on the old sheet), who was rejected before, or who is only a possible match
   waiting for HR — the same rules as the mark on a row; the export follows it too.
@@ -168,6 +322,187 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
+  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
+  the comparison's screen (P3.W2).
+  - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
+    opens, in whatever status the request is: one row per offer, with its line, its supplier, the
+    quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
+    comparison gives it. The prices are before tax, and their headers say so. The headers and the names
+    are in the reader's language. A line nobody offered for has no row, and its number is missing. A
+    typed size such as `1/2` or «١/٢» stays text and does not open as a date. Each file taken is
+    audited, also when the download was cut short.
+  - A new permission, `administrationRfq.export`, which opens the file by itself. The ready-made
+    internal auditor's role gains it, and no other role does.
+  - An award now keeps why each offer that did not count did not. A file or a supplier that changes
+    later no longer changes what the comparison, its file or a reprinted award sheet says of an
+    awarded request. An award made before this kept no reasons: its offers no longer show the state of
+    their file or supplier, and one that did not count shows only whether it had expired by the day of
+    the award.
+  - An offer whose file was found infected and then archived is marked for both, and refused for both.
+  - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
+    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
+    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
+    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
+  - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
+    start takes the key off the ready-made role.
+
+- **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
+  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
+  No screen reads it yet (P3.W2).
+  - `GET /administration/rfqs/:id/comparison`, under `administrationRfq.view`, sets the offers side by
+    side, line by line, in whatever status the request is. It marks each line's lowest price, and says
+    which offers have expired, cover less than was asked for, or cannot be chosen because their file
+    or their supplier no longer stands. An offer that cannot be chosen is still the price to beat.
+  - `POST …/award`, once bidding is closed, gives each line chosen to one offer. A choice other than the
+    lowest needs its justification, and an award with fewer valid quotations than the procurement
+    policy asks for at that value needs a reason. Everything wrong is named at once. The award marks
+    every quotation chosen or not chosen in the same step, and is final.
+  - An award reads later as it was made. A change of the policy, a file or a supplier moves neither its
+    figures nor its lowest offers. The purchase requests it answers can be cancelled again.
+  - The award sheet, «محضر ترسية عروض الأسعار», prints through `POST …/print` from the close of bidding,
+    with the date of the award once there is one. Once signed it is filed on the request with
+    `POST …/award-signed-copy`: a PDF or an image of at most 10 MB, in a new category, «المستندات
+    الموقعة», kept without limit. It can be filed again or withdrawn.
+  - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
+    procurement manager's role gains it alone, so whoever holds that role has it from the first start.
+  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
+    awarded, and the signed copies stay in Files, where no screen or route of the module opens them
+    until this is back. The next start takes the key off the ready-made role.
+
+- **Administrative Affairs («الشئون الإدارية»): the screens for requests for quotation.** This is
+  P3.W1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web, and one
+  row of the sidebar. The API, the keys and the data are P3.1's to P3.3's.
+  - «بانتظار الشراء» lists the approved lines still to be bought, under their purchase requests,
+    with the requests for quotation that already cite each. Ticking lines and pressing «إنشاء طلب عروض
+    أسعار» makes a draft and opens its editor. The button is held back, and says why, while the top
+    bar is on another branch than the buyer's own. The page is opened from the two registers.
+  - «طلبات عروض الأسعار», a new row in the sidebar and a tile on the department's home, is the
+    register: by status, and by number or subject.
+  - The record shows the lines with the requests they came from, the invited suppliers, the response
+    time, who did what and when, and one button per act the reader may take: edit, issue, close the
+    bidding, cancel. A page left open offers the close by itself once the response time has come,
+    and says so, with a retry, when it could not be read again.
+  - The editor takes the subject, the response time on Cairo's clock, notes, more lines from the
+    purchase requests with a quantity for each, and up to twenty suppliers, found by code or name
+    and by what they supply. Two people may edit one draft: the second to save keeps what the first
+    changed in the lines and the suppliers, and is asked to check it before saving again, and to
+    take some off where the two together pass the most a request takes.
+  - Each invited supplier has a printed request of its own, on the department's letterhead: no
+    price, «مسودة» on a draft, «ملغى» with its date on a cancelled one, and Latin digits.
+  - A purchase request's cancel that is refused because a request for quotation holds it now shows
+    that request's number unbroken, and opens it for whoever may.
+  - Rollback (RK-30): revert the change. Requests already made stay, reached through the API alone
+    until the screens are back; the sidebar keeps the new row, which then opens no page.
+
+- **Administrative Affairs («الشئون الإدارية»): suppliers' quotations are recorded.** This is P3.4 of
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
+  screen reads it yet (P3.W2), and nothing compares or awards the offers before P3.6.
+  - Under `/administration/rfqs/:id/quotations`: the list, the upload of a supplier's paper, the
+    recording, its correction, a new file for it, its withdrawal with a reason, and the file itself.
+    `administrationRfq.view` reads and `administrationRfq.edit` writes; no key is added.
+  - A quotation names an invited supplier, its validity date, its lines, what the paper adds or takes
+    off, the tax and the total, in Egyptian pounds. The server counts each line and refuses a total
+    that does not add up, an adjustment without a note, and more than was asked for; everything wrong
+    is named at once. A supplier has one standing quotation per request, and a file backs one.
+  - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
+    file replaced only if it was found infected. A file archived or deleted in Files takes no new
+    version: the replacement is shown disabled, with its reason.
+  - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
+    الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
+    and not 500, here and on the suppliers' and the purchase requests' uploads.
+  - **Whoever may open a request for quotation sees its suppliers' prices and files** as soon as they
+    are recorded, and opening a file is not logged. This is the owner's answer (P3Q-6).
+  - Cancelling an issued request marks every quotation still standing as not chosen.
+  - Rollback (RK-30): revert the change. The quotations recorded meanwhile stay stored, and their
+    files too, but no screen or route of the module opens them until this is back. A request cancelled
+    in between leaves its quotations unmarked.
+
+- **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
+  printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
+  contracts, the API and one part of the system settings page. No screen of the module reads it yet
+  (P3.W1).
+  - `POST /administration/rfqs/:id/issue`, under `administrationRfq.create`, sends a draft to its
+    suppliers: it takes the year's next number, «RFQ-2026-000001», and its words are fixed from then
+    on. A draft that lacks a line, a supplier, a subject or a response time to come is refused, with
+    everything it lacks and every line that can no longer be bought named at once.
+  - `POST …/close-bidding`, under `.edit`, ends the offers. It is refused before the response time.
+  - An issued request, or one whose bidding is closed, can be cancelled, and then a reason is
+    required. A draft is still cancelled without one. The cancel frees the purchase requests it held.
+  - `POST …/print`, under `.view`, answers what the request's paper says for one invited supplier: no
+    price, and no other supplier. A draft's has no number, and a cancelled request's says when it
+    was cancelled, without the reason. Printing changes nothing. The award sheet comes with P3.6.
+  - Six settings name who signs: a title and a name for the procurement officer, the procurement
+    manager and the Administrative Affairs manager. They are in the system settings page under the
+    new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
+    and names of the day it was issued.
+  - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
+    Closing the bidding tells nobody yet (P3.8).
+  - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
+    nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
+    cancelled until this is back. The six settings and the year's counter stay, unread.
+
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
+  P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
+  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  - One policy for the whole company says how many quotations a purchase needs before its supplier is
+    chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
+    last one with no limit. It starts as one band, three quotations for any amount. The first start
+    writes that, and no later start touches the policy again.
+  - `GET` and `PATCH /administration/procurement-policy` read and change it. A change made on an older
+    copy is refused, and each change leaves an audit row with the bands before and after. Saving the
+    bands as they stand writes nothing. The system settings permission does not open the bands.
+  - `PATCH …/procurement-policy/signatories` changes who signs the module's papers, the six settings
+    above. Only the values that differ are written, each with its own audit row, and a save that
+    failed partway is completed by saving again. A request already issued keeps the titles and names
+    it was issued with.
+  - One key for all three, `administrationProcurementPolicy.manage`, on the new page «سياسة
+    المشتريات». It must be held for the whole company: a branch's holder and a delegate are refused,
+    the read included. The ready-made «مسؤول البيانات الأساسية» role gains it, so whoever holds that
+    role has the key from the first start.
+  - Rollback (RK-30): revert the change. The policy's one row stays in
+    `administration_procurement_policies`, where nothing reads it, and the names saved stay in the
+    settings. The next start takes the key off the ready-made role.
+
+- **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
+  screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.
+  - Under `/administration/rfqs`: a register (by status, by the start of a number or any part of the
+    subject, newest first), the record, and a draft's create, edit and cancel. A draft is made from
+    chosen lines of approved purchase requests, of any department and branch, and belongs to the
+    branch its creator works in. The item, its unit and the quantity come from the lines it names.
+  - A draft is refused, every fault at once, when it names a line outside the caller's reach or not
+    approved, more than is still to buy, one line twice, or two items in one line; and when it names
+    a retired item or supplier. Citing a line reserves none of it.
+  - Three keys on the new page «طلبات عروض الأسعار»: `administrationRfq.view`, `.create` and `.edit`.
+    The procurement officer's and manager's ready-made roles gain all three, and the Administrative
+    Affairs manager's and the auditor's gain `.view`. Whoever holds one of these roles has the new
+    keys from the first start.
+  - The awaiting-sourcing queue names, beside each line, the requests for quotation that cite it.
+  - **An approved purchase request can no longer be cancelled while a request for quotation holds
+    it** — as a draft, issued or under evaluation. The refusal names each one. It can be cancelled
+    once they are awarded or cancelled.
+  - An item keeps its unit while a request for quotation names it.
+  - Rollback (RK-30): revert the change. The drafts made meanwhile stay in `administration_rfqs`,
+    where nothing reads them and no other document names them. The next start takes the three keys
+    off the ready-made roles.
+
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
+  This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
+  contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is
+  added.
+  - `GET /administration/purchase-requests/awaiting-sourcing`, under
+    `administrationPurchaseRequest.view` and its scope, lists the approved requests that orders have
+    not claimed in full, the oldest approval first, by page (50 requests unless asked otherwise).
+    Each names its branch, department, requester and needed-by date, with the lines still to buy.
+  - A line's quantity there is what is left of it: what was asked for, less what the approvers cut
+    and less what is ordered. A line with nothing left is not listed. Nothing is ordered before
+    Phase 4, so until then only the cuts lower it.
+  - The read a request for quotation will take its lines from, inside the server only, for P3.2.
+  - Rollback (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
+
 - **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
   [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
   - An employee now has an operating branch, the branch they actually work at, beside the
@@ -216,6 +551,54 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **HR: «ملفي» shows «تاريخ التعيين» as a date** (the owner, 2026-12-23). It showed the stored value,
+  «2021-11-08T00:00:00.000Z». It is now written in the reader's language and digits, as the other
+  dates on the page are.
+
+- **Administrative Affairs («الشئون الإدارية»): the purchase request's screens said what was not so,
+  and lost what was typed** (found while reviewing the requests for quotation, 2026-12-23). The
+  same faults had been fixed there; these are their fixes on the screens those were written after.
+  - **The editor.** After a refused line was taken off, the message above the form still named it by
+    its number, which the next line had taken. A line refused is now said until the reader answers
+    it, by taking it off or changing what was refused; once nothing is left, the message goes. What
+    is typed while a save is out is kept when the request had been changed elsewhere meanwhile, and
+    typing on one line no longer undoes what the other save did to the rest: a quantity changed there
+    stays changed, and a line removed there stays off, with what was typed on it here, as the message
+    now says (on a request for quotation too). When a save went through though the connection dropped
+    before the answer, the next one no longer adds its new lines a second time, and a value put back
+    in between stays as typed.
+  - **The dialogs.** When someone else had changed the request, a dialog said at once that the page
+    shows it as it is now, before it had been read again and even when that failed. It now waits,
+    its button too, and says so when the request could not be read again, and where on the page to
+    read it. The reason or comment typed is still there when the dialog is opened again; a decision
+    and its quantities are chosen anew. The dialogs that add and remove a file wait, and say so, in
+    the same way, also when the request had been sent for approval; the one that adds keeps the label
+    and the file. A later read that fails no longer makes a dialog say the page is out of date when
+    it is not, on a request for quotation too.
+  - **The record.** A re-read that failed replaced the open request, and the dialog on it, by the
+    error panel. The record stays, with a line above it that says so and a retry. A request the
+    reader may no longer open still goes.
+  - **Words.** A save refused for the branch sent the reader to «كل الفروع», which the top bar never
+    offers; it names «الشركة كلها» and «كل فروعي», as the bar does. After a decision or a return by
+    someone who may not open the request, the English message was cut before its end; its second
+    sentence now stands under the first, in both languages.
+  - **Layout.** On a supplier's record a document's name in the other script started on the far side
+    of its card, and a code on the far side of its cell; so did a code, a return's reason and an
+    earlier round's comment on a purchase request. Each now starts on the page's side.
+  - No route, key, contract or stored field changes. Rollback: revert the change.
+
+- **The National-ID OCR service loads its models once** (owner, 2026-12-22). `python -m
+  nidocr.service`, the container's command, ran `service.py` as `__main__`, and `pool.py` imported it
+  again as `nidocr.service`: two copies, each with its own recognizer and its own build lock. The
+  first card therefore loaded the models a second time, and from then on Paddle ran on two threads
+  of one process, against the one-thread rule that stops the heap corruption `get_recognizer`
+  describes. The command now serves from the module everything else imports.
+  - Measured with the real models: the log shows one load instead of two, the same answers on 4
+    synthetic cards, and about 100 MB less once `/read` is also used. Reading cards alone, memory
+    is unchanged.
+  - A new test runs the container's own command, with and without `OCR_PRELOAD`; it fails on the
+    old code. With `OCR_WORKERS=2` each worker still builds its own.
 
 - **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
   («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
@@ -523,6 +906,263 @@ its entry here in the same PR.
     same day, in another shape, by the entry above (`ix_live_driver1_date`, `ix_live_driver2_date`).
 
 ### Security
+
+- **The fuel cards' PINs are sealed at rest (DB-6).** Every card's PIN was stored in the clear in
+  `fleet_fuel_cards.password`. It is now sealed by the platform secret store under
+  `fleet_fuel_cards:<id>:password` (a copy moved to another card does not open), in a new
+  `passwordRef`. **The api's first boot on this release seals every stored PIN and clears the one in
+  the clear**: there is no second copy, so from then on the key ring is the only way to read one,
+  and it has to be escrowed outside Railway before the deploy
+  ([deployment guide §4d](docs/09-guides/railway-deployment.md),
+  [platform crypto](docs/02-architecture/platform-crypto.md),
+  [database design §4B](docs/05-database/database-design.md)).
+  - **Nothing changes on the Fleet screens.** The same people see a PIN, under the same grant; a
+    card is added, edited and corrected as before. Seeing one still leaves no audit line, unlike the
+    register's combination: a recorded exception, open until the owner decides
+    ([ADR-034](docs/03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md)).
+  - **A PIN that will not open is an error, never «no PIN».** The reveal answers a server error, and
+    typing the PIN again on the card repairs it.
+  - **A changed PIN is now in the audit log**, as `[redacted]` on both sides: before, replacing one
+    PIN by another left no line. The audit screen names the field «كلمة السر» / "Password". A PIN
+    the edit window sends back unchanged is no change and writes no line.
+  - **A rollback loses no PIN** (owner: «احمي الـ PIN القديم»). An earlier release cannot see a
+    sealed PIN: it shows none, asks for one on ANY edit of a card, and stores what is typed in the
+    clear. When this release boots again it seals what was typed, and where that is not the PIN it
+    had sealed, it keeps the earlier one, sealed, in `passwordKeptRefs`, and names the card ids in a
+    warning. A PIN typed on this release keeps the one it replaces too: an edit window loaded from
+    the earlier release asks for a PIN and can be saved here, during the deploy or after a return.
+    Every earlier PIN is kept, once each, however many rollbacks there are.
+  - **«تصحيح أرقام الكروت»** opens each PIN in memory and seals it again for the card that receives
+    the number, where it used to copy the stored value; one that will not open rolls its group back.
+    It must not be run on a release rolled back to.
+  - **A nightly re-wrap**, `fleet.rotateFuelCardPinKeys` at 02:40 in the worker, moves every sealed
+    PIN, kept ones and deleted cards included, off a retired key. A new partial index,
+    `ix_sealed_pin_key`, serves it; the pre-deploy sync builds it in `apply` mode.
+  - **The count**, `secrets-at-rest.cli.js`, has a second line for the fuel cards; `--write` seals
+    them too, and `--report` lists the cards to look at. New `--restore-kept-pin <card id>` swaps a
+    card's PIN and the last one it had before; run again, it brings back the one before that or,
+    with no other, swaps them back. A refused command line no longer repeats what was typed after a
+    flag, so a card number typed by mistake is not printed.
+  - **Not covered.** The PINs committed to the repository before 2026-12 are in its git history:
+    this changes nothing for them, and they still have to be changed with the bank. Database backups
+    taken before the deploy keep the PINs in the clear until they age out, and a card's full photo
+    still shows its PIN sticker (to the holders of the same grant).
+
+- **Dependency updates that close the critical advisories** (owner, 2026-12-22). `npm audit` goes
+  from 17 vulnerable packages to 6, none critical; in production from 8 to 3, all moderate and all
+  through `bullmq`, which needs its next major version. Every version here was published at least a
+  week before (`npm install --before=2026-12-15`).
+  - **`archiver` and `@types/archiver` are removed**, not upgraded: nothing has imported them since
+    the evaluation batch's ZIP was dropped. Four moderate advisories leave production with it
+    (`glob`, `minimatch` and what they reach), and its row leaves /system/stack.
+  - **`vitest` 3.2.7 → 4.1.12** in the three workspaces. It drops `tinypool`, which had two critical
+    advisories, and closes the file read in `@vitest/mocker`. Tests only; nothing ships.
+    Two of its changes would have weakened specs in silence, so they are handled, not just the four
+    that failed: `vi.restoreAllMocks()` no longer clears a `vi.fn()`, so the 43 specs that rely on
+    it call `vi.resetAllMocks().restoreAllMocks()`; and a second `vi.spyOn` on one method returns
+    the first spy with its old calls, so the three Fleet helpers that spy twice in a test read the
+    last call (one of them was passing on the first).
+  - **`handlebars` 4.7.8 → 4.7.10**, by a root override: `eslint-plugin-boundaries` pins an exact
+    vulnerable version, and so does its next major. Lint only.
+  - **`semver` 7.8.5 → 7.8.6** in the api (ReDoS in range parsing).
+  - In range, no code change: `@tanstack/react-query` 5.108.7, `@reduxjs/toolkit` 2.16.0,
+    `react-redux` 9.3.1, `socket.io` and `socket.io-client` 4.8.4, `helmet` 8.3.1, `tsx` 4.23.16,
+    `supertest` 7.3.2.
+  - Left out: `@azure/storage-blob` 12.34 brings `apache-arrow` into production; `autoprefixer`
+    waits for a decision on how the secret scan reads `caniuse-lite`'s version.
+
+- **The TOTP secret is sealed at rest (DB-4, step 1 of 2).** Every account's two-step sign-in
+  secret was stored in the clear in `users.security.totp.secret`. It is now also sealed by the
+  platform secret store, under `users:<id>:security.totp.secret` (a copy moved to another account
+  does not open), in a new `security.totp.secretRef`. **For one release the plaintext stays beside
+  it**, still written and still read, so rolling back to the release before signs everybody in;
+  step 2 stops writing and reading it and removes it, after a soak the owner decides. Until then a
+  copy of the database still reveals every TOTP secret. **Fuel-card PINs are a separate change**
+  (DB-6). What changes ([security architecture §3](docs/06-security/security-architecture.md),
+  [platform crypto](docs/02-architecture/platform-crypto.md),
+  [deployment guide §4d](docs/09-guides/railway-deployment.md)):
+  - **Writes.** An enrolment seals the secret and writes both copies; an administrator's reset and
+    "require two-step sign-in" clear both. The pending secret an enrolment keeps in the cache for
+    ten minutes is sealed too (`users:<id>:security.totp.pending`); a plaintext one the release
+    before left during the deploy is still accepted. An enrolment is refused when the store has no
+    usable key.
+  - **The api's boot** seals every account still holding only a plaintext, deleted accounts
+    included, and keeps the plaintext: awaited, after the HR-only confinement, at every boot (a
+    rollback and a return write such rows again), with a compare-and-set per account and
+    `timestamps: false`. It logs counts only, and never puts a plaintext in a filter.
+  - **Reads.** Sign-in, disabling and the step-up use the plaintext while it is there, open the
+    sealed copy beside it and warn, with the account id and key id only, when the two differ;
+    with no plaintext they open the sealed copy. They key on `enabled`: an account with TOTP on
+    and no usable secret is answered INTERNAL at a six-digit code and at a step-up — never
+    "Invalid TOTP code", and never a step-up on the password alone. Its backup codes still sign
+    it in. The step-up opens nothing for a wrong password, a spent guess limit or a malformed
+    code. The code is still checked with no window either side (otplib's default, unchanged).
+  - **Production does not start without a usable key** (owner, 2026-12-15): when the active key id
+    is not in `PLATFORM_ENCRYPTION_KEYS`, or a key is not 32 bytes, the api stops before it listens
+    (`api boot failed`), its deploy fails the healthcheck, and Railway keeps the deployment before
+    it serving instead of one that would lock TOTP accounts out. The worker is not checked.
+  - **A nightly re-wrap**, `platform.users.rotateTotpSecretKeys` at 02:55 in the worker, moves every
+    sealed secret off a retired key, deleted accounts included, in one run (it pages by `_id`), and
+    logs its line every night, zeros included. A new partial index, `ix_totp_secret_key`, serves
+    it; the pre-deploy sync builds it in `apply` mode.
+  - **The count**, `node apps/api/dist/secrets-at-rest.cli.js` (locally
+    `npm run secrets:at-rest -w apps/api`), prints the store's state with a key check per key id —
+    16 hex digits of HMAC-SHA256(key, a fixed label), never the key — and the TOTP states in
+    numbers: `plaintextOnly`, `sealedOnly`, `both`, `bothMismatch`, `unopenable`,
+    `enabledWithoutSecret`, `byKeyId`. It does not boot the platform, so it runs on the app's and
+    the worker's shells alike; the two must show the same checks. `--write` (app shell) seals with
+    the boot's own step and re-seals from the plaintext a ref that will not open or opens to
+    another secret; `--report <file>` writes account ObjectIds only.
+  - **Logs and Sentry.** The logger also redacts `security.totp.secret`, at the root and up to two
+    levels down, and the enrolment's `otpauthUrl`, which carries the secret; Sentry removes fields
+    named `secret` and `otpauthUrl` at any depth.
+  - **Keys.** Every key id that was ever active must be kept, outside Railway, for at least as long
+    as a backup could be restored: after step 2, a restored account whose sealed copy is on a
+    dropped key could sign in with a backup code only.
+  - **Specs.** `step-up.spec.ts` freezes `Date`, and the integration specs make a code only with
+    enough of its 30-second step left (`tests/integration/helpers/totp-codes.ts`), so a step
+    turning mid-test no longer fails them.
+
+- **Fleet: every screen shows the reader's own branch — «المفروض الداتا فى كل شاشات الحركة تظهر
+  على حسب فرعه اتوماتيك»** (owner, 2026-12-14 and 2026-12-20). With the top bar on «اسيوط» or
+  «طنطا», «السائقون» still listed every branch's drivers and «المخالفات» every branch's fines; only
+  «السيارات» was confined. Now every Fleet route answers inside the branches its own key reaches
+  ([design](docs/12-planning/fleet-module-design.md#every-fleet-screen-by-the-readers-branch-2026-12-20),
+  revision 1.36):
+  - **Which branch a record belongs to.** A car's records (readings, workshop visits, alarms,
+    accidents, fines, licensing, notices, receipts, dealership bills, fuel charges) by the car's
+    branch today, a fine carried onto another car by the car it came from; a driver's records by his
+    HR branch; a fuel card by its car's branch. A one-branch person sees his branch on every Fleet
+    screen without choosing anything, and the top-bar branch narrows every screen for a person with
+    several, as on «السيارات».
+  - **Outside the branch, a record looks missing:** 404 with the same body as an id that does not
+    exist, for reads and writes; a «الفرع» outside the reach gives an empty page; a car filed or
+    moved to another branch is refused (400 `OUT_OF_REACH`).
+  - **A department grant counts as its whole branch** for Fleet, never wider. An `own` grant reaches
+    no branch, so its dashboard cards are empty instead of the company's figures.
+  - **Company-wide tools** (the custody fund and its memos, licence expenses, the fuel-sheet
+    reconcile and card-number repair, the go-live log) open only to people who hold their keys for
+    the whole company; anyone else gets 403, and the web shows the forbidden page.
+  - **The menu hides them too:** «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and «مطابقة أرصدة
+    الكروت» are listed only to people who hold their key for the whole company — a branch or
+    department holder no longer meets an entry that opens onto a refusal. A module now declares
+    such rows in its manifest (`orgWideScreens`), and `GET /platform/me/applications` lists a
+    declared row only to an organization-wide holder of the keys that open it. The Fleet home's
+    links into them follow the same rule: «مطابقة أرصدة الكروت» in «روابط سريعة» and under the
+    fuel-sheet card, and «مصروفات العهدة» under the custody period (which opens the custody
+    receipts instead). Inside the tools, a button or link whose action needs a second key (charging
+    or settling the fund, writing or deleting a memo, deciding on a fuel sheet, writing a licence
+    expense) is shown only to someone who holds that key for the whole company too.
+  - **`/fleet/people`** still names every driver, so another branch's driver on one's rows keeps
+    his name; his phone, address, governorate and hire date are sent only inside the reach.
+  - **Web:** the «الفرع» filter on the 12 boards offers only the reader's branches and is hidden for
+    one («إنذارات الصيانة»: the branches of both keys it is read under, as the server answers it);
+    the driver pickers offer his branches' drivers; the vehicle form offers the branches he may
+    file a car in.
+  - **«المخالفات»' totals follow the branch too:** `meta.totalAmount` (the drivers' footer
+    «إجمالي السائقين») and `meta.outstandingAmount` add up the fines of the branch the top bar
+    narrows to, over the same filter as the rows, and the drivers' Excel and print hold that
+    branch's fines. A branch user no longer sees them: his «المخالفات» is the narrow screen (next
+    entry).
+  - **Guarded by** a route census spec (all 187 Fleet routes, each in one of 117 confined, 38
+    company-wide only and 32 with no branch, with its reason; a new route fails until it is
+    classified; «إعدادات الحركة»'s `PATCH /fleet/settings/values` has no branch) and integration
+    matrices over reads and writes in two branches.
+
+- **Fleet: «المخالفات» for a branch user — only the «مجهول» drivers' fines, and he names the
+  driver** (owner, 2026-12-14: «مخالفات السائقين المجهول بس او اللى كان مجهول وهو عدله وميقدرش
+  يعمل اى اكشن غير انه يغير اسمه السواق من مجهول لاى اسم»; owner, 2026-12-21: «ولما يظهر
+  السواقيين يظهر اللى مجهول بس وهو يعين عليه سواق»;
+  [design §7](docs/12-planning/fleet-module-design.md), revision 1.37):
+  - **Two modes.** The full screen, both halves, stays for people who read the violations for the
+    whole company. Anyone else who opens «المخالفات» (a branch or department reader, or a holder of
+    the new key alone) gets the narrow screen: the drivers' half alone, at full width, read-only.
+    It lists only the drivers' fines on his branch's cars that are «مجهول», and the ones he named
+    himself, tagged «حددته أنت». A fine someone else named leaves his list. «اسم غير مربوط» is not
+    «مجهول». No totals, print, Excel, counting bar or other action; a «الحالة» column shows whether
+    each fine is collected. The filters stay.
+  - **«حدد السائق».** New key `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة»). On a
+    «مجهول» fine its holder picks a driver from the drivers of the car's branch, current or
+    departed, and confirms, in a small dialog headed «تحديد السائق». It works once: never back to
+    «مجهول», and no other field changes. Old-book and collected fines can be named. An
+    organization-wide reader who holds the key gets the same button. The button shows only on the
+    rows the list marks `canNameDriver`: a «مجهول» fine whose car is inside his key's reach. So a
+    reader whose key covers one branch never gets a button that fails. New
+    `PATCH /fleet/violations/:id/driver` (404 outside the branch or on a company row, 409 once
+    named or at a version other than the one read, 400 `DRIVER_OUTSIDE_BRANCH`) and
+    `GET /fleet/violations/:id/driver-choices`. The fine
+    stores `driverNamedBy` and `driverNamedAt`; a full edit that changes the driver clears them.
+    Audited, and the car's branch is told, so its boards refresh (`fleet.violationNaming`).
+  - **The server enforces it.** `GET /fleet/violations` returns only those rows to a narrow reader,
+    whatever the query asks. A reader whose view reaches no branch (none held, or held at `own` or
+    `section` scope) gets the rows of his `nameDriver` reach. The statement board and every other violations write (record, move,
+    collected, grievance, edit, delete) are company-wide only: 403 otherwise. On the web, the
+    vehicle record's violations count and the driver profile's fines are asked only by
+    organization-wide readers, so a branch reader meets no error. The Fleet dashboard is unchanged.
+    The route census now holds 189 routes: 109 confined, 48 company-wide only, 32 with no branch.
+  - **The filter bar keeps its look** («وخلى شكل الفلاتر زى ما هى»). Measured at 1920×1080: one row
+    with the two halves side by side, and one row when the drivers' half is alone. Side by side
+    with a period chosen it still takes two lines, as before. The violation-type pills are
+    unchanged («متغيرش شكل نوع المخالفات دى ف الجدول سيبها زى ما هى»).
+  - **Once at boot, the key for the branch users** («أيوه اديها», to the branch users the owner named).
+    `go-live:violation-name-driver-grants:v1` gives `fleetViolation.nameDriver` to the one role
+    that grants `fleetOdometer.view` and is assigned at branch scope only. If more than one role
+    matches, it holds and changes nothing; if none matches, it does nothing. Organization-wide
+    roles and delegations are never touched. Counts only on its run row; audited under the seeding
+    admin. The checks: [railway-deployment.md §4b and §4c](docs/09-guides/railway-deployment.md).
+
+- **Fleet: a branch user outside «المهندسين» edits no car, and on a driver only the licence date
+  and picture** (owner, 2026-12-22: «عاوز ميعرفش يعدل على اى حاجه فى شاشة السيارات و يقدر يرفع
+  صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» — «الكلام دا على اى حد مفتوحله فرع او اتنين بس
+  مش مهندسين او الشركة كلها»; [design §7](docs/12-planning/fleet-module-design.md), revision 1.38):
+  - **Who still edits in full.** A person who holds the car or driver write key for the whole
+    company, or whose grant reaches the full-edit branch. That branch is a new company setting on
+    «إعدادات الحركة», «الفرع الذي يعدّل السيارات والسائقين بالكامل» (`fleet.edit.fullEditBranchName`,
+    default «المهندسين»), matched by its Arabic or English name against the live active branches on
+    every request. A person with «المهندسين» and another branch edits in full on all his branches
+    («كل فروعه»). A name that matches no active branch exempts nobody: only company-wide holders
+    edit then. Only a company-wide holder of the screen's key (`fleetMaintenanceRule.manage`)
+    changes the name: anyone else gets 403 for it (audited as a refused permission) and sees the
+    box greyed, so a branch user cannot rename it to his own branch. The other values on the
+    screen keep the key at any scope. The field has its own hint; the default-branch hint now
+    shows under its own field only.
+  - **«السيارات» for anyone else: read only.** Adding, editing, changing the status of and deleting
+    a car, and uploading, straightening (the wand) or deleting its licence picture, answer 403 (audited as a refused
+    permission), and the screen shows none of these buttons. The car's files are closed to him on
+    the platform's file routes too. The other screens reached from a car (readings, workshop,
+    accidents, violations, roster) are unchanged.
+  - **«السائقين» for anyone else: the licence date and picture only.** Opening a driver's file,
+    editing it, and the full licence picture upload and delete answer 403 to a branch user who
+    holds `fleetDriver.manage`. Two new keys, `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة
+    السائق») and `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو تغييرها»), each also
+    open to `fleetDriver.manage`, work on his branch's drivers only (404 outside it). Each key
+    keeps to its own reach: a narrow key reaches only the drivers its holder also views, even
+    when he holds `fleetDriver.manage` at another branch:
+    - New `PATCH /fleet/drivers/employee/:employeeId/license-expiry`: the date alone, a day from
+      2000-01-01 to 20 years from today. An empty or `null` date is refused (400), so it can never
+      be cleared or become 1970-01-01; a stale version is 409. On the screen: a pen in
+      «الإجراءات» that opens a small date dialog.
+    - New `POST /fleet/drivers/employee/:employeeId/license-image`: upload, or replace after a
+      confirm step («استبدال صورة الرخصة؟»); the old picture stays in the file's history. There is
+      no delete. A wrong type or size is refused before anything is written. The screen sends the
+      version of the file it read, so a picture someone else put there since is never replaced
+      without the confirm step: that answers 409.
+    - A driver of his branch with no Fleet file yet gets one that carries only that date or only
+      that picture.
+    - Neither key opens the platform's file routes (visibility, archive, restore, replace, delete,
+      purge), whatever file keys he holds.
+  - **One server answer for the buttons.** New `GET /fleet/edit-rights` tells the browser which full
+    writes the caller may make; the browser does not work out the branch itself.
+  - **Once at boot, the two keys for the branch users** («التحديث يديهم»).
+    `go-live:driver-licence-narrow-grants:v1` gives both keys to the one role that «حدد السائق»'s
+    step picks (the same rule, the same code). If more than one role matches, it holds and changes
+    nothing; if none matches, it does nothing. Organization-wide roles and delegations are never
+    touched. Counts and one yes-or-no (`roleHoldsDriverView`) only on its run row; audited under the
+    seeding admin. The checks: [railway-deployment.md §4b and §4c](docs/09-guides/railway-deployment.md).
+  - **Guarded by** the route census, now 193 routes (112 confined, 48 company-wide only, 33 with no
+    branch), with a new `FULL_EDIT` list of the eleven full writes on the two screens: a new car or
+    driver write fails until it is listed. Integration specs run actors who hold only the keys
+    under test.
 
 - **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
   machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف

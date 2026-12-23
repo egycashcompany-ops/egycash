@@ -18,7 +18,7 @@
 // fixes the data; translating them into softer sentences would lose the one thing they carry.
 import { type FleetGoLiveRunDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { AlertIcon } from '../../../shared/ui/icons';
 import { useFleetGoLiveRuns } from '../api/fleet-queries';
 
@@ -96,9 +96,10 @@ export const GoLiveNotice = ({
   always?: boolean;
 }): JSX.Element | null => {
   const t = useT();
-  const can = useCan();
-  // The same two grants the endpoint accepts — whoever may create a car or manage a driver.
-  const mayRead = can('fleetVehicle.create') || can('fleetDriver.manage');
+  const orgWide = useCanOrgWide();
+  // The same two grants the endpoint accepts — whoever may create a car or manage a driver, held
+  // ORGANIZATION-wide: the go-live log is a company-wide tool (fleet A2), 403 to anyone else.
+  const mayRead = orgWide('fleetVehicle.create') || orgWide('fleetDriver.manage');
   const runs = useFleetGoLiveRuns(mayRead);
   if (!mayRead || runs.data === undefined) return null;
   const run = latestRun(runs.data.runs, step);
@@ -178,8 +179,8 @@ const STEPS: readonly GoLiveStep[] = [
  */
 export const GoLiveRunsPanel = (): JSX.Element | null => {
   const t = useT();
-  const can = useCan();
-  const mayRead = can('fleetVehicle.create') || can('fleetDriver.manage');
+  const orgWide = useCanOrgWide();
+  const mayRead = orgWide('fleetVehicle.create') || orgWide('fleetDriver.manage');
   const runs = useFleetGoLiveRuns(mayRead);
   if (!mayRead || runs.data === undefined || runs.data.runs.length === 0) return null;
   return (

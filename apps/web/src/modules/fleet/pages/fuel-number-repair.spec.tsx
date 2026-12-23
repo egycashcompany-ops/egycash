@@ -475,10 +475,11 @@ describe('who may run it', () => {
     expect(html).toContain(ar(`${N}bar.noneReady`));
   });
 
-  it('the route asks `fleetFuelCard.view`; the page reads the dry run under the cards’ subtree', () => {
+  it('the route asks `fleetFuelCard.view` organization-wide; the page reads the dry run under the cards’ subtree', () => {
     const ROUTES = readFileSync(join(HERE, '../routes.tsx'), 'utf8');
+    // A company-wide tool (fleet A2): the key held organization-wide, as the server's guard asks.
     expect(ROUTES).toMatch(
-      /path="fuel-cards\/reconcile\/numbers"\s+element=\{\s+<RequirePermission permission="fleetFuelCard\.view">\s+<FuelNumberRepairPage \/>/u,
+      /path="fuel-cards\/reconcile\/numbers"\s+element=\{\s+<RequireOrgWide permission="fleetFuelCard\.view">\s+<FuelNumberRepairPage \/>/u,
     );
     expect(NUMBER_REPAIR_PATH).toBe('/fleet/fuel-cards/reconcile/numbers');
     expect(numberRepairKey.slice(0, 2)).toEqual(['fleet', 'fuelCards']);

@@ -58,8 +58,8 @@ const CHIP: Record<PaperChip, { tone: 'warning' | 'danger' | 'neutral'; key: str
 };
 
 /**
- * A paper's bytes as an object URL while its viewer is open. A 422 is a scan that has not answered
- * yet (`fetchBlob` reads no error body, §11.5): the record is read again so its chip says so.
+ * A paper's bytes as an object URL while its viewer is open. A 422 is the scanner's: not answered
+ * yet, or the file is blocked (§11.5). The record is read again so its chip says which.
  */
 const usePaperUrl = (
   supplierId: string,
@@ -408,11 +408,11 @@ export const SupplierDocuments = ({
                 >
                   <FileIcon className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
                   <div className="min-w-0 flex-1">
-                    <p
-                      className="truncate text-sm font-medium text-slate-800 dark:text-slate-100"
-                      dir="auto"
-                    >
-                      {paper.label}
+                    {/* In its own direction, on a line that keeps the page's side. */}
+                    <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
+                      <span dir="auto" className="min-w-0 truncate">
+                        {paper.label}
+                      </span>
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       <span dir="ltr">{paper.fileName}</span>

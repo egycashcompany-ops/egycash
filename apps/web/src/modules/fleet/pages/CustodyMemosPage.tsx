@@ -25,7 +25,6 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -93,6 +92,7 @@ import { clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 import { memoFileName, memoPaperOf, memoSheets, printPaperAfter } from '../lib/custody-papers';
 import { useCustodyCount } from '../lib/custody-words';
 import { memoRefusalOf } from '../lib/custody-memo-editor';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 
 /** Remembered across visits: the filters, the page size and the order. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = ['from', 'to', 'kind', 'status', 'size', 'sort'] as const;
@@ -138,7 +138,7 @@ const MemoActions = ({
   onDelete,
 }: { memo: FleetCustodyMemoRowDto } & MemoRowActions): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const locked = memo.replenishment !== null;
   // Reserved by a replenishment held for its transfer: locked as a replenished one, said so.
   const held = memo.replenishment?.held === true;
@@ -154,7 +154,7 @@ const MemoActions = ({
       >
         <EyeIcon className="h-4 w-4" />
       </button>
-      {can('fleetReceipt.edit') &&
+      {orgWide('fleetReceipt.edit') &&
         (locked ? (
           <LockedRowAction
             kind="edit"
@@ -184,7 +184,7 @@ const MemoActions = ({
       >
         <PrinterIcon className="h-4 w-4" />
       </button>
-      {can('fleetReceipt.delete') &&
+      {orgWide('fleetReceipt.delete') &&
         (locked ? (
           <LockedRowAction
             kind="delete"
@@ -259,7 +259,7 @@ const MemoCard = ({
  */
 const OutsideBanner = (): JSX.Element | null => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { count } = useCustodyCount();
   const outside = useCustodyMemosOutside();
@@ -317,7 +317,7 @@ const OutsideBanner = (): JSX.Element | null => {
                 <Money value={line.total} />
               </span>
             </span>
-            {can('fleetReceipt.create') && (
+            {orgWide('fleetReceipt.create') && (
               <Link
                 to={`/fleet/custody/memos/new/${line.kind}`}
                 data-memos-outside-new={line.kind}
@@ -338,7 +338,7 @@ const OutsideBanner = (): JSX.Element | null => {
 
 export const CustodyMemosPage = (): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const signatories = useReportSignatories();
   const { count } = useCustodyCount();
@@ -661,7 +661,7 @@ export const CustodyMemosPage = (): JSX.Element => {
               />
             )}
             {/* The names every memo and letter prints with — as licence expenses' «إعداد النماذج». */}
-            {can('fleetReceipt.edit') && (
+            {orgWide('fleetReceipt.edit') && (
               <Link
                 to="/fleet/custody/memos/setup"
                 data-custody-papers-setup="true"
@@ -671,7 +671,7 @@ export const CustodyMemosPage = (): JSX.Element => {
                 {t('fleet.custody.memos.setup')}
               </Link>
             )}
-            {can('fleetReceipt.create') && (
+            {orgWide('fleetReceipt.create') && (
               <Link
                 to="/fleet/custody/memos/new"
                 data-memo-new="true"

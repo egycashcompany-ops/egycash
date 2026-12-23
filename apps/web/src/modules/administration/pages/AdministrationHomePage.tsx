@@ -17,6 +17,8 @@
 // reach, from the awaiting-decision list under `.approve`. An approver who holds the approve key
 // alone has no tile but that count, and reaches the home through a record's breadcrumb — so the
 // no-access panel shows only when there is neither a tile nor a count.
+//
+// The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count.
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -29,6 +31,7 @@ import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import {
   BoxIcon,
   BuildingIcon,
+  ChatIcon,
   ClipboardIcon,
   InboxIcon,
   TagIcon,
@@ -89,6 +92,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     descKey: 'administration.home.cards.purchaseRequests',
     icon: ClipboardIcon,
     permission: 'administrationPurchaseRequest.view',
+  },
+  {
+    to: '/administration/rfqs',
+    titleKey: 'administration.nav.rfqs',
+    descKey: 'administration.home.cards.rfqs',
+    icon: ChatIcon,
+    permission: 'administrationRfq.view',
   },
 ];
 

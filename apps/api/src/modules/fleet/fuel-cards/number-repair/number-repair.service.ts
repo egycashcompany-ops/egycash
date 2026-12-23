@@ -7,9 +7,11 @@
 // is re-read and re-planned inside it (a record changed since the review holds its whole unit; a
 // unit already done is skipped), then written whole. A cycle goes through temporary numbers first
 // (`6d-tmp-<cardId>`): `ux_fuel_card_number` refuses a cycle of numbers moved one at a time. Each
-// record then takes the right number with the PIN (as stored — never decrypted, read out, logged or
-// returned), the photo and the expiry the card that held it has at that moment; its name, car,
-// balance and log stay. The photo's Files rows (and its thumbnail's) are re-pointed at the record
+// record then takes the right number with the PIN (and any it had before), the photo and the
+// expiry the card that held it has at that moment; its name, car, balance and log stay. The PIN is
+// sealed for the card it is on (DB-6), so it is opened in memory and sealed again for the record that
+// receives it — never logged, returned or put in an error — and one that will not open rolls its
+// unit back. The photo's Files rows (and its thumbnail's) are re-pointed at the record
 // that now shows it, in the same transaction — so the Files authorizers ask about that card.
 // The pair swaps its names and moves each balance by the go-live opening's difference. Every record
 // gets one `dataFix` line in the same transaction — the lines are what make a unit read «done», so
@@ -51,6 +53,7 @@ import {
   type FleetFuelCardMovementDoc,
 } from '../fuel-card.model';
 import { fuelCardEntityRef, fuelCardSnapshot } from '../fuel-card.service';
+import { hasPin, openPins, sealPins, type OpenedPins } from '../fuel-card-pin';
 import { hasThumb } from '../fuel-card-thumbs';
 import { REPAIR_DEFINITION, type RepairPhotoEvidence } from './number-repair-definition';
 import {
@@ -556,20 +559,21 @@ class FleetFuelNumberRepairService {
     }
 
     // A cycle. The donors — what each record receives — read in this transaction, kept in memory.
-    const donors = new Map(
-      planned.writes.map((write) => {
-        const donor = docs.get(write.takeFrom) as FleetFuelCardDoc;
-        if (donor.number !== write.numberAfter) throw new Error('the cycle does not close');
-        return [
-          write.cardId,
-          {
-            password: donor.password ?? null,
-            image: donor.image ?? null,
-            expiresAt: donor.expiresAt ?? null,
-          },
-        ] as const;
-      }),
-    );
+    // Their PINs are opened here; one that will not open stops the unit before it writes anything.
+    const donors = new Map<
+      string,
+      Pick<FleetFuelCardDoc, 'image' | 'expiresAt'> & { pins: OpenedPins; pinMoved: boolean }
+    >();
+    for (const write of planned.writes) {
+      const donor = docs.get(write.takeFrom) as FleetFuelCardDoc;
+      if (donor.number !== write.numberAfter) throw new Error('the cycle does not close');
+      donors.set(write.cardId, {
+        pins: await openPins(donor),
+        pinMoved: hasPin(donor),
+        image: donor.image ?? null,
+        expiresAt: donor.expiresAt ?? null,
+      });
+    }
     // Phase 1 — free every number of the cycle.
     const versions = new Map<string, number>();
     for (const write of planned.writes) {
@@ -604,7 +608,8 @@ class FleetFuelNumberRepairService {
         write.cardId,
         {
           number: write.numberAfter,
-          password: donor.password,
+          // Sealed again for this card: a copied ref would not open here, its context names a card.
+          ...(await sealPins(write.cardId, donor.pins)),
           image: donor.image,
           expiresAt: donor.expiresAt,
         },
@@ -625,7 +630,7 @@ class FleetFuelNumberRepairService {
             kind: 'number',
             numberBefore: write.numberBefore,
             numberAfter: write.numberAfter,
-            pinMoved: donor.password != null && donor.password !== '',
+            pinMoved: donor.pinMoved,
             photoMoved: donor.image != null,
             expiryBefore: dayDate(write.expiryBefore),
             expiryAfter: dayDate(write.expiryAfter),

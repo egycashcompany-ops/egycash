@@ -28,6 +28,29 @@ import {
 /** Money in EGP. A plain nonnegative number — multi-currency is not a fleet fact. */
 const egp = () => zod3Number().nonnegative();
 
+// ── The company-wide tools' menu rows ────────────────────────────────────────
+
+/**
+ * The Fleet menu rows whose screen is a company-wide tool: every read behind it is an ORG_ONLY
+ * route (design «Every Fleet screen by the reader's branch», A2), so the server answers anyone not
+ * organization-wide 403 and the web shows him the forbidden page (`RequireOrgWide`). The menu lists
+ * them only to a holder of the row's key at `organization` scope — the Fleet manifest declares them
+ * (`orgWideScreens`) and the platform's navigation honours it — so a branch holder is not offered a
+ * screen that opens onto a refusal.
+ *
+ *   «العهدة» and «مصروفات العهدة»   the custody fund, its memos and what it paid
+ *   «مصروفات التراخيص»              licence-expense memos (several cars of several branches)
+ *   «مطابقة أرصدة الكروت»           the fuel sheet's reconcile and its card-number repair
+ *
+ * The go-live log, the one other ORG_ONLY screen, has no menu row.
+ */
+export const FLEET_ORG_WIDE_SCREENS = [
+  '/fleet/custody',
+  '/fleet/custody-expenses',
+  '/fleet/license-expenses',
+  '/fleet/fuel-cards/reconcile',
+] as const;
+
 // ── Vehicle types (catalog + the per-type maintenance rule) ─────────────────
 
 export interface FleetVehicleTypeDto {
@@ -359,6 +382,19 @@ export interface FleetLicenseImageDto {
   uploadedAt: string;
 }
 export type FleetVehicleLicenseImageDto = FleetLicenseImageDto;
+
+/**
+ * What the licence photo's fix did (the wand in its preview, `POST …/license-image/fix`): the
+ * reader found the licence by its QR code and the cut, upright, is now the photo (`fixed`; the one
+ * before it stays as an earlier version); or it could not find the licence (`notFound`); or the
+ * reader is not reachable (`unavailable`). Only `fixed` changes anything.
+ */
+export interface FleetVehicleLicenseFixDto {
+  outcome: 'fixed' | 'notFound' | 'unavailable';
+  /** Part of the licence lies outside the photo: the cut cannot show it. */
+  notWhole: boolean;
+  vehicle: FleetVehicleDto;
+}
 export type FleetDriverLicenseImageDto = FleetLicenseImageDto;
 
 export interface FleetVehicleDto {
@@ -2536,6 +2572,26 @@ export interface FleetViolationDto {
    * row came from is a fact about its history, not something a correction can change.
    */
   fromOldBook: boolean;
+  /**
+   * Who named the driver of this fine while it was «مجهول» (owner, 2026-12-14, B2). `null` until
+   * then. Set only by `PATCH /:id/driver`; a full edit that changes the driver clears it.
+   */
+  driverNamedBy: string | null;
+  /** When that happened (ISO). `null` with `driverNamedBy`. */
+  driverNamedAt: string | null;
+  /** The signed-in reader named this driver himself: the «حددته أنت» tag. */
+  namedByMe: boolean;
+  /**
+   * The named driver's name and code, filled ONLY on `namedByMe` rows. A branch user who names
+   * drivers may not hold `fleetDriver.view`, so the people map cannot name the row for him.
+   */
+  namedDriver: { fullNameAr: string; code: string } | null;
+  /**
+   * The signed-in reader may name this fine's driver now: the «حدد السائق» button. The list sets it
+   * with the naming route's own test: a «مجهول» driver fine on a car whose branch is inside his
+   * `fleetViolation.nameDriver` reach. `false` on every other answer.
+   */
+  canNameDriver: boolean;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -2607,6 +2663,33 @@ export const UpdateFleetViolationSchema = z
   })
   .strict();
 export type UpdateFleetViolation = z.infer<typeof UpdateFleetViolationSchema>;
+
+/**
+ * `PATCH /fleet/violations/:id/driver`: «حدد السائق» (owner, 2026-12-14, B3). A driver fine that is
+ * «مجهول» gets a driver of its car's branch, once. Never back to «مجهول», and no other field.
+ */
+export const NameFleetViolationDriverSchema = z
+  .object({
+    driverEmployeeId: objectId(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type NameFleetViolationDriver = z.infer<typeof NameFleetViolationDriverSchema>;
+
+/**
+ * The detail code of the 400 `VALIDATION_FAILED` that `PATCH /:id/driver` answers when the driver
+ * is not one of the drivers of the fine's car's branch (current or departed).
+ */
+export const FLEET_VIOLATION_DRIVER_OUTSIDE_BRANCH = 'DRIVER_OUTSIDE_BRANCH' as const;
+
+/** `GET /fleet/violations/:id/driver-choices`: the drivers of the fine's car's branch (B3). */
+export interface FleetViolationDriverChoiceDto {
+  employeeId: string;
+  code: string;
+  fullNameAr: string;
+  /** Left work. Still a choice: current or departed drivers count. */
+  exited: boolean;
+}
 
 /**
  * MOVE SEVERAL DRIVER FINES INTO ONE CAR'S YEAR-BLOCK — one act, one request.
@@ -3109,6 +3192,13 @@ export const FleetSettingKeys = {
    * has to work in dev, staging and production without a per-environment code change.
    */
   DefaultBranchName: 'fleet.vehicle.defaultBranchName',
+  /**
+   * The branch whose users edit «السيارات» and «السائقين» in full, BY NAME («المهندسين»), resolved
+   * against live branch data on every request. A user whose grant reaches it, or the whole company,
+   * edits in full; any other branch user edits no car, and on a driver only the licence date and
+   * picture (owner, 2026-12-22). A name that matches no active branch exempts nobody.
+   */
+  FullEditBranchName: 'fleet.edit.fullEditBranchName',
   /**
    * THE SIGNATURE BLOCK every Fleet report is printed with — six lines, all admin-editable.
    *
@@ -4645,9 +4735,10 @@ export type AddFleetFuelSheetCard = z.infer<typeof AddFleetFuelSheetCardSchema>;
 // NUMBER: the PIN, the photo and the expiry belong with the number. The repair, run once by the
 // owner after he reviewed the live dry run:
 //   · a cycle record keeps its name, car, balance and log, and RECEIVES the number of the card
-//     embossed with its name — with that card's PIN (as stored, never read), photo and expiry. Its
-//     balance does not change: the latest company statement, approved afterwards in «مطابقة
-//     أرصدة الكروت», gives each card the company's figure for its own physical card;
+//     embossed with its name — with that card's PIN (sealed for the card it is on, so opened in
+//     memory and sealed again for this one; never returned), photo and expiry. Its balance does not
+//     change: the latest company statement, approved afterwards in «مطابقة أرصدة الكروت», gives each
+//     card the company's figure for its own physical card;
 //   · the pair keeps number, car, photo, expiry and PIN, swaps the names, and moves each balance by
 //     the go-live opening's difference (530 −11,872.62 · 283 +11,872.62).
 // A unit (one cycle, or the pair) is fixed whole or not at all; a record whose car, number or name

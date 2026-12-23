@@ -178,7 +178,12 @@ Planned model (deferred — do **not** build until its own phase):
 - The **Sidebar is built from the user's assigned Applications** (grouped for display, e.g. by
   department/application group), filtered by the user's **Roles/permissions**. The organization
   tree contributes **scope** to what data those applications show — it does **not** decide which
-  applications appear.
+  applications appear. *One declared exception (2026-12-21):* a module may name rows whose screen
+  is a company-wide tool — every server route behind it answers organization-wide holders only —
+  as `ModuleManifest.orgWideScreens` (each under `/<id>`, checked at boot). Such a row is listed
+  only when a key that opens it (its own, or a hub's or shared row's) is held at `organization`
+  scope (`apps/api/src/platform/me/effective-applications.ts`); every other row ignores scope.
+  Fleet declares four (`FLEET_ORG_WIDE_SCREENS`); no platform code names a module.
 
 ### 6.3 Why the current code already honours this separation
 
@@ -200,7 +205,9 @@ Planned model (deferred — do **not** build until its own phase):
 
 > **Superseded, twice.** ① Navigation is no longer derived through an organizational chain at all:
 > today `visible = { application | application.permissionKey ∈ the caller's effective permissions }`,
-> so assigning a role is the whole action (`navigation-derivation.spec.ts` holds that). ② The Job
+> so assigning a role is the whole action (`navigation-derivation.spec.ts` holds that) — save a row
+> a module declares in `orgWideScreens`, which also asks that key at `organization` scope (§6.2).
+> ② The Job
 > Position this chain hinged on no longer exists (P-ORG-1). §7.1 — Applications joined
 > many-to-many to Departments — is the one rule here that nothing has contradicted; §7.2 and §7.3
 > are void, and §7.4's inventory is out of date where it names positions.

@@ -55,6 +55,7 @@ import {
   type FleetFuelMovementRepair,
 } from './fuel-card.model';
 import { resolveFuelCardDocsCategoryId } from './fuel-card-files';
+import { hasPin, openPin, sealPin, typedPin } from './fuel-card-pin';
 import { hasThumb, validateThumb } from './fuel-card-thumbs';
 
 /** A card's audit ref — the realtime entity `fleet.fuelCard` the cards and charging screens follow. */
@@ -65,6 +66,8 @@ export const fuelCardEntityRef = (id: string) => ({
 });
 const entityRef = fuelCardEntityRef;
 const snapshot = (doc: FleetFuelCardDoc) => fuelCardSnapshot(doc);
+/** How an audit line names a PIN: that there was one, and nothing of it. */
+const REDACTED = '[redacted]';
 const piastres = (egp: number): number => Math.round(egp * 100);
 const round = (value: number): number => Math.round(value * 100) / 100;
 
@@ -82,7 +85,7 @@ export const toFuelCardDto = ({ doc, vehicleCode }: FuelCardWithCode): FleetFuel
   name: doc.name,
   number: doc.number,
   expiresAt: doc.expiresAt?.toISOString() ?? null,
-  hasPassword: doc.password !== null && doc.password !== undefined && doc.password !== '',
+  hasPassword: hasPin(doc),
   balance: doc.balance,
   requestedAmount: doc.requestedAmount ?? null,
   requestedAt: doc.requestedAt?.toISOString() ?? null,
@@ -204,7 +207,7 @@ export const fuelCardSnapshot = (doc: FleetFuelCardDoc) => ({
   name: doc.name,
   number: doc.number,
   expiresAt: doc.expiresAt?.toISOString() ?? null,
-  hasPassword: doc.password !== null && doc.password !== '',
+  hasPassword: hasPin(doc),
 });
 
 class FleetFuelCardService {
@@ -418,10 +421,12 @@ class FleetFuelCardService {
     return this.withCode(await fleetFuelCardRepository.getById(id));
   }
 
-  /** The password, for a reader holding the grant — nothing else is returned with it. */
+  /**
+   * The password, for a reader holding the grant — nothing else is returned with it. `null` is a
+   * card with none; a sealed one that will not open is a server error, never `null`.
+   */
   async reveal(id: string): Promise<string | null> {
-    const doc = await fleetFuelCardRepository.getById(id);
-    return doc.password === undefined || doc.password === '' ? null : doc.password;
+    return openPin(await fleetFuelCardRepository.getById(id));
   }
 
   private async assertVehicle(vehicleId: string): Promise<void> {
@@ -433,8 +438,11 @@ class FleetFuelCardService {
 
   async create(input: CreateFleetFuelCard, by: string): Promise<FuelCardWithCode> {
     if (input.vehicleId !== null) await this.assertVehicle(input.vehicleId);
+    // Minted first: the PIN is sealed under a context that names the card (DB-6).
+    const _id = new Types.ObjectId();
     const doc = await fleetFuelCardRepository.create(
       {
+        _id,
         vehicleId: input.vehicleId === null ? null : new Types.ObjectId(input.vehicleId),
         // A card on a car is named by the car; the label is only for a card on none.
         label: input.vehicleId === null ? (input.label ?? null) : null,
@@ -442,7 +450,8 @@ class FleetFuelCardService {
         name: input.name,
         number: input.number,
         expiresAt: input.expiresAt,
-        password: input.password ?? null,
+        password: null,
+        passwordRef: await sealPin(String(_id), input.password),
         balance: 0,
         requestedAmount: null,
         requestedAt: null,
@@ -481,7 +490,9 @@ class FleetFuelCardService {
     if (input.name !== undefined) set.name = input.name;
     if (input.number !== undefined) set.number = input.number;
     if (input.expiresAt !== undefined) set.expiresAt = input.expiresAt;
-    if (input.password !== undefined) set.password = input.password ?? null;
+    // Compared in memory with the PIN on the card: the dialog sends a revealed one back unchanged.
+    const pin = input.password === undefined ? null : await typedPin(before, input.password);
+    if (pin !== null) Object.assign(set, pin.set);
     const updated = await fleetFuelCardRepository.updateById(id, set, {
       by,
       version: input.version,
@@ -489,7 +500,13 @@ class FleetFuelCardService {
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: diffChanges(snapshot(before), snapshot(updated)),
+      changes: [
+        ...diffChanges(snapshot(before), snapshot(updated)),
+        // One PIN replaced by another leaves `hasPassword` as it was; the values are never written.
+        ...(pin?.changed === true
+          ? [{ field: 'password', old: hasPin(before) ? REDACTED : null, new: REDACTED }]
+          : []),
+      ],
     });
     return this.withCode(updated);
   }
@@ -837,6 +854,25 @@ class FleetFuelCardService {
       { by, version: card.__v, session },
     );
     await this.movement(card, 'receipt', amount, after, null, receiptId, at, by, session);
+  }
+
+  /**
+   * The cards a fuel line touches, for the branch rule (A1): its own and, for a transfer, the other
+   * half's. 404 for a missing or removed line.
+   */
+  async movementCardsOf(id: string): Promise<string[]> {
+    const line = await FleetFuelCardMovementModel.findOne({
+      _id: new Types.ObjectId(id),
+      isDeleted: false,
+    })
+      .select({ cardId: 1, counterpartCardId: 1 })
+      .lean<Pick<FleetFuelCardMovementDoc, 'cardId' | 'counterpartCardId'>>()
+      .exec();
+    if (line === null) throw new NotFoundError();
+    return [
+      String(line.cardId),
+      ...(line.counterpartCardId == null ? [] : [String(line.counterpartCardId)]),
+    ];
   }
 
   /**

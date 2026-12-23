@@ -34,7 +34,6 @@ import {
 } from './standing-projection';
 
 const A = '64f600000000000000000001';
-const L = '64f600000000000000000003'; // works as A
 const ATM_OP = '64f6000000000000000000f1';
 const SECTOR_ON = '64f6000000000000000000e1';
 const SECTOR_OFF = '64f6000000000000000000e2';
@@ -48,7 +47,7 @@ const vanFacts = (n: number, over: Partial<AtmVanCheckFacts> = {}): AtmVanCheckF
   code: code(n),
   active: true,
   operationId: ATM_OP,
-  branchId: n === 6 ? L : A,
+  branchId: A,
   ...over,
 });
 
@@ -96,7 +95,7 @@ const input = (over: Partial<StandingProjectionInput> = {}): StandingProjectionI
   rows: [],
   vans: new Map([1, 2, 3, 4, 5, 6].map((n) => [V(n), vanFacts(n)])),
   atmOperationIds: new Set([ATM_OP]),
-  filedAs: new Set([A, L]),
+  branchId: A,
   onRoster: new Set([V(1), V(2)]),
   inWorkshop: new Set(),
   people: new Map([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [P(n), person()])),
@@ -279,7 +278,7 @@ describe('row 5 — no other branch seats him in a clashing shift (save step 9)'
       input({
         rows: [row(1, { leaderEmployeeId: P(1) }), row(2, { leaderEmployeeId: P(2) })],
         others: [
-          // Another branch's live rows of the date (B's): the read has taken out `filedAs`.
+          // Another branch's live rows of the date (B's): the read has taken out the board's own.
           other({ shift: 'morning', specialist1EmployeeId: P(1) }),
           other({ shift: 'evening', specialist2EmployeeId: P(2) }),
         ],
@@ -464,7 +463,7 @@ describe('the property: what is shown, the save’s own checks accept (SC-12)', 
     const vans = vanRefusalDetails(newlyPlacedVans(sent, EMPTY), {
       vans: given.vans,
       atmOperationIds: given.atmOperationIds,
-      filedAs: given.filedAs,
+      branchId: given.branchId,
       onRoster: given.onRoster,
       inWorkshop: given.inWorkshop,
     });

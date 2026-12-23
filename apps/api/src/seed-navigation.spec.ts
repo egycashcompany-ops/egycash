@@ -106,7 +106,12 @@ describe('the seeded navigation catalog', () => {
     // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR
     //   (attendance-status-officers-design.md §4.9).
     // 169 → 170: «البرمجيات والإصدارات», last in the administration group (/system/stack).
-    expect(rows).toHaveLength(170);
+    // 170 → 171: «تسجيل البصمات» in HR (/attendance/fingerprint-registration).
+    // 171 → 172: «القطاعات والخطوط», after «القادة والأخصائيون» in ATM (atm-crew-lists.md §6.1).
+    // 172 → 173: «استعلام عن أشخاص», before «المتقدمون» in HR (/inquiry).
+    // 173 → 174: Administrative Affairs' register of requests for quotation, «طلبات عروض الأسعار»
+    //   (P3.W1).
+    expect(rows).toHaveLength(174);
   });
 
   /**

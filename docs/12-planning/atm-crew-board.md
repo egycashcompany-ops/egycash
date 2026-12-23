@@ -260,6 +260,12 @@ wraps under it. The owner's codes are three digits. With the menu pinned open th
 (22–156px), as revision 4 recorded and as the CIT board does. Every other page keeps the menu strip's
 bar: its fit is these two pages' opt-in.
 
+**The lists and the branch, 2026-12-22.** The owner asked for sectors with lines inside them per branch,
+types of ATM's own, and October on a board of its own. That design and what it changes here are in
+[atm-crew-lists.md](atm-crew-lists.md); the sections it touches carry a dated note (§5.5, §6, §8.3,
+§8.5, §22.3, X-9, G-11).
+
+
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
 
@@ -916,7 +922,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | X-6 | D6/D11 "save with version" over `atm_crew_assignments` alone | D6's person rule spans rows, so no unique index holds it (write skew). | A day head `atm_crew_days` whose `version` every save moves by compare-and-set. | §8.2 |
 | X-7 | D6 "either one 'both' row, or at most one 'morning' and one 'evening'" | A unique index on (date, vehicle, shift) lets `morning` and `both` coexist. | A derived `vanSlot` (`main` / `evening`) under a unique partial index. | §8.2 |
 | X-8 | D5/D8/D12 "ATM reads Fleet and Operations" | "ATM imports no other module" (`apps/api/src/modules/atm/atm-indexes.ts:1-3`), true today. | Two boundary files of read functions and one lint block. | §2.3 |
-| X-9 | D8 "people of the selected branch" | ATM branch links make a source work as its target, and rows filed under the source before its link are the target's until moved (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `atm/shared/atm-context.ts:129-138`). | "Of the branch" = filed as the branch (`branchesFiledAs`), for people, vans and the board's rows; the day head is the board branch's own (§8.2); the board answers its `filedAs` and the save sends it back (§8.7 step 1); a kept row stays filed where it is. | §5.5, §8.6, §8.7 |
+| X-9 (**no longer so**: [atm-crew-lists.md](atm-crew-lists.md) CL-1) | D8 "people of the selected branch" | ATM branch links make a source work as its target, and rows filed under the source before its link are the target's until moved (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `atm/shared/atm-context.ts:129-138`). | "Of the branch" = filed as the branch (`branchesFiledAs`), for people, vans and the board's rows; the day head is the board branch's own (§8.2); the board answers its `filedAs` and the save sends it back (§8.7 step 1); a kept row stays filed where it is. | §5.5, §8.6, §8.7 |
 | X-10 | D9 `atm_crew_roles (employeeId, role, branchId)` | A role is a fact about the person, and HR may move the person. | One row per employee; `branchId` records where it was set. | §8.2 |
 | X-11 | D11 "swap" carried | `crew-swap.ts` hard-codes CIT's capacity, slot rule and fields (`apps/web/src/modules/operations/lib/crew-swap.ts:45, 60-66, 265, 303`). | A `SwapModel` parameter (P6); ATM swaps only within one shift. | §10.4, §10.12 |
 | X-12 | D5 "ATM readers need only the ATM key" + realtime | Catalog topics are joined only by `operationsCatalog.manage` holders (`platform/realtime/realtime-registry.ts:72-78`). | Accepted: catalog edits reach an ATM board live only for holders of both keys. | §11.3 |
@@ -1140,6 +1146,9 @@ newly placed (RM-3).
 
 ### 5.5 ATM people — the leader list's departments, per branch (R-5)
 
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1, «أكتوبر لوحده»): the crew
+> screens do not read `atm.branchLinks`. "Filed as the branch" below is the branch alone.
+
 - **The departments: the leader list's own source.** `AtmLeadersService.source()`
   (`atm/leaders/leaders.service.ts:40-56`) reads `atm.maintenanceLeaderDepartmentIds` at the
   organization subject: ticked → those unit ids as saved, `source: 'configured'`; none ticked → every
@@ -1192,6 +1201,11 @@ board (`isCaptain`). Populations: (1) and (2) are drawn from one setting, so the
 ---
 
 ## 6. «القطاعات» — the Sectors list (D5, A1, Q-sector)
+
+> **Superseded 2026-12-22** by [atm-crew-lists.md](atm-crew-lists.md): each branch has its own sectors,
+> with lines inside them, on ATM's page «القطاعات والخطوط» (CL-2, CL-4). The tab, routes, contracts
+> and code below are gone (CL-9); the collection `operations_sectors` stays, and ATM's lists were
+> copied from it. This section is the record of what was built first.
 
 Built as «أنواع التشغيل» is, file for file (`apps/api/src/modules/operations/shift-types/`), without the
 colour, the seed and the «محصنة» lookup.
@@ -1748,6 +1762,11 @@ standing row per van and van slot, `ux_vehicle_slot`; no branch, no date, no pai
 
 ### 8.3 `apps/api/src/modules/atm/operations-boundary.ts` (new) — the catalogs, read only
 
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-2, §5.4): the sectors and the types
+> are ATM's own lists (`atm/crew-lists/`), and a direction is judged against its sector's lines
+> (`crew-line.ts`) before the areas' rule. Only the areas, the cash types and the direction rule are
+> read from Operations.
+
 Operations owns «المناطق», «القطاعات», «أنواع التشغيل» and the direction store rule over the areas;
 ATM reads them here and copies none (R-4):
 
@@ -1802,6 +1821,11 @@ differ is owner question 13 (§14.3); the default is that they do not, and a sec
 owner says otherwise, is a later and separate change.
 
 ### 8.5 The branch (D1, R-1, R-2) — `apps/api/src/modules/atm/crew/crew-branch.ts` (new)
+
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1, §5.1): the module's refiner skips
+> the crew routes, and no function here resolves a branch through the links. A caller is where HR and
+> his grants put him; `filedAs` stays on the wire as the board's one branch, here and in §8.6, §8.7
+> and §22.7.
 
 | Function | Does |
 |---|---|
@@ -3587,7 +3611,7 @@ Documents (in the slice that makes the change true):
 | G-8 | A van whose Fleet branch changes after a CIT row was saved stays on its old branch's board that day; the new branch sees it as taken. | Unchanged per row (DC-7). | Owner |
 | G-9 | A person held on another branch's CIT row is left out of this branch's pool. For people away, the owner asked for "listed last, faded" («يظهر تحت الكل … باللون الباهت», `crew-requirements.service.ts:81-82`). | Left out (DC-10). Listing them faded with «في فرع آخر» is a follow-up. | Owner |
 | G-10 | Fleet's name rule tests «نقل» before «ATM» (`dashboard-kinds.ts:30-31`): an item named «نقل ATM» counts as cash. No ATM setting overrides it (D8 asked for none). | The name rule; §13.1 item 1 lists the items. | Owner |
-| G-11 | Does the sector narrow the direction list (sector → areas)? Not asked. | No link. | Owner |
+| G-11 | Does the sector narrow the direction list (sector → areas)? | **Answered 2026-12-22: yes.** «الاتجاه» is one of the sector's lines ([atm-crew-lists.md](atm-crew-lists.md) L-2, L-4). | Closed |
 | G-12 | «النوع» on ATM uses Operations' «أنواع التشغيل», whose list includes CIT-only types («محصنة», «مسائي») — the latter now overlaps the evening row. | The whole list, as D5 says. | Owner |
 | G-13 | «الطاقم الثابت» for ATM (D11: not in v1). **Reopened by the owner and decided** (2026-12-08, ST-req…ST-alone; 2026-12-09, ST-past, ST-off, ST-colour): like Fleet's, a page of its own, shown by itself on every day not yet saved (§22, SC-1). | **Closed:** built in §22 (S14; as built, §22.17). | Decided by the owner (§3.1, §22.1) |
 | G-14 | Does anything downstream read the ATM plan (Control's free-text route leader, `atm-settlements.ts:1453-1464`; the maintenance leader pickers)? | Nothing reads it. | Owner |
@@ -3629,7 +3653,7 @@ review, 2026-12-13).*
    its vans go to?
 8. **G-12** — Should the ATM board's «النوع» list leave out the CIT-only types («محصنة», «مسائي»)?
 9. **G-11 / G-17** — Should a sector narrow the directions offered, be required on a crewed row, or be
-   a filter on the bar?
+   a filter on the bar? **The first, answered 2026-12-22: yes** (G-11).
 10. **G-14** — Should ATM Control's crew lines or the maintenance leader pickers read the ATM crew
     board's leaders?
 11. **G-18 / G-20** — Must the system stop the same person being on a CIT row and an ATM row on the same
@@ -5474,6 +5498,10 @@ a separate permission (SC-5).
 
 ### 22.3 The model it mirrors — Fleet's overlay — what of cash transfer's load is not taken, and the ATM board today
 
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1): where §22 says a branch "filed
+> as" the board's, or that a link source has no page, read the branch alone: every branch has its own
+> standing crew.
+
 #### 22.3.1 Fleet («الحركة»), read from the code
 
 | Fleet does | Where |
@@ -6532,23 +6560,23 @@ branch at `9cf720bb`.
   collections and the purge target missing; the unmapped topic). Settled in the build, besides the
   colour of §22.7.3's own note:
   - **The service is `atmStandingCrewService`**
-    (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:507`, the class
+    (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:506`, the class
     `AtmStandingCrewService`), as the board's is `atmCrewService`; §22.7.3 and §22.7.5 name it so.
-    `page(query, ctx, now)` checks the branch (`:186`) and a private `read(branch, ctx, now)` answers
-    it (`:196`); `save(input, ctx, now)` (`:271`) answers that same read. `now` is the day whose
+    `page(query, ctx, now)` checks the branch (`:184`) and a private `read(branch, ctx, now)` answers
+    it (`:194`); `save(input, ctx, now)` (`:270`) answers that same read. `now` is the day whose
     workshop the page shows.
   - **Standing step 2's order:** an id naming no live standing row is refused first, 400
     `UNKNOWN_ROW`, by the board's own `unknownRowDetails` over the rows the ids name whatever their van
-    (`:294-299`); then an id whose row's van is no longer the page's is 409 stale (`:300`); then
-    (*since the code review of §22*) a page van holding a live row the page did not draw (`:301-306`);
+    (`:290-295`); then an id whose row's van is no longer the page's is 409 stale (`:296`); then
+    (*since the code review of §22*) a page van holding a live row the page did not draw (`:297-302`);
     then (*since its second code review*) rows of the page's vans that are not the ones the page drew,
-    by their stamp (`:307-313`).
+    by their stamp (`:303-309`).
   - **Every accepted save moves the head and signals the branch**, one that writes no row too
     (`changedCount: 0`), as the board's save does; the audit is recorded only when a row was written
-    (`:493-502`).
+    (`:492-501`).
   - **A second first save** meets `ux_branch` inside `moveHead`, which answers null for the duplicate
     key, so it is 409 stale like a moved version (`standing-crew.repository.ts:76-86`); a duplicate
-    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:444-451`).
+    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:443-450`).
   - **A row's facts are compared as JSON in one key order** (`atmStandingRowFacts`,
     `standing-crew-snapshot.ts:35-47`), so an unchanged row is neither written nor audited; the
     snapshot is those facts (SC-18).
@@ -6695,31 +6723,31 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:539`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:548`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:740`),
-    and «حفظ» sends nothing while it is null (`:1467`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:756`),
+    and «حفظ» sends nothing while it is null (`:1497`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
     `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:338`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:744`).
-  - **The body's own `saving` state replaces `saveCrew.isPending` (`:624`).** It is set before `save`
+    (`AtmCrewPlanBody.tsx:766`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:633`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:482`, `:685`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:491`, `:701`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
     (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
     throw is only there so the code can read `board.data.version`.
   - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
-    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:274-276`). The record mark and «العودة إلى اليوم» keep
+    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:283-285`). The record mark and «العودة إلى اليوم» keep
     their classes.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `:1768`), the floating van list, the release «إزالة السيارة» (`:1640`), and
-    the `unidentified` notice (SC-28, `:2349`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `:1804`), the floating van list, the release «إزالة السيارة» (`:1676`), and
+    the `unidentified` notice (SC-28, `:2411`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7097,22 +7125,22 @@ sentence marked «as built»):
 
 | Piece | Where |
 |---|---|
-| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-116` (`rowsStamp`, `:64`, `:102-106`); exported, `packages/contracts/src/index.ts:90` |
-| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:405-472` |
+| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-117` (`rowsStamp`, `:64`, `:102-106`); exported, `packages/contracts/src/index.ts:90` |
+| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:411-478` |
 | `ATM_STANDING_CREW_STALE` | `packages/contracts/src/errors/index.ts:639-645` |
-| The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:22-38` (`ux_branch`) |
+| The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:20-36` (`ux_branch`) |
 | The repository | `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts:20-146` |
-| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:186-265, 271-504` (`isNothing`, `:161-170`; the van that joined since the read, `:301-306`; the rows not the ones drawn, `:307-313`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-76` (`atmStandingRowsStamp`, `:60-76`) |
-| The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:175-312` |
-| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:394-436` (`judgeDirection`, `:227-253`; `projectionOf`, `:273-322`); `anyDayHead`, `crew-assignment.repository.ts:67-82` |
-| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:534, 572-573`; `atm-indexes.ts:150-151`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:492-589`; the bin, `:1263-1285`; `canSave`, `:681`; «حفظ», `:1467-1499`; `keepHint`, `:2181`; «في الصيانة اليوم», `:1711-1730` (revision 6: the wrench alone; the strip's key, `:2075-2092`); the unidentified notice, `:2348-2354` |
+| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:184-264, 270-503` (`isNothing`, `:159-168`; the van that joined since the read, `:297-302`; the rows not the ones drawn, `:303-309`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-76` (`atmStandingRowsStamp`, `:60-76`) |
+| The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
+| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:401-438` (`judgeFreeDirection`, `:225-251`; `projectionOf`, `:270-334`); the branch's own day head alone, since 2026-12-22 |
+| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:568, 608-609`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:501-598`; the bin, `:1291-1313`; `canSave`, `:697`; «حفظ», `:1497-1535`; `keepHint`, `:2243`; «في الصيانة اليوم», `:1747-1766` (revision 6: the wrench alone; the strip's key, `:2137-2154`); the unidentified notice, `:2410-2416` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
-| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
-| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:64-71`; `crew-queries.ts:46, 57, 154, 170-201`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:230, 235, 239-242, 318, 339, 347` |
-| Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 259-268`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17911-17939` (en), `:36406-36434` (ar) |
+| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:61-75`; `atm-crew-export.ts:34-40` |
+| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:81-88`; `crew-queries.ts:57, 70, 170, 186-217`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:28, 241, 246, 250-253, 336` |
+| Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17894-17922` (en), `:36446-36474` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 

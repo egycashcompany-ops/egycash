@@ -7,8 +7,8 @@
 import {
   APPROVAL_PENDING,
   ErrorCodes,
+  RFQ_HOLDS_PR,
   type AdministrationAvailableActionDto,
-  type AdministrationPersonStatus,
   type AdministrationPurchaseRequestActionReason,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
@@ -18,12 +18,14 @@ import {
   type ApprovalLevel,
 } from '@ecms/contracts';
 import { AppError, ForbiddenError } from '../../../../shared/errors';
+import type { PlacementProblem } from '../../people/index';
 import {
   availableActions,
   findTransition,
   type ActJudgement,
   type TransitionDef,
 } from '../../shared/lifecycle';
+import type { RfqCitation } from './purchase-request-citations';
 import {
   APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_ACTS,
@@ -52,52 +54,33 @@ const blocked = (field: string, code: string, message: string): AppError =>
     details: [{ field, code, message }],
   });
 
-/** What the create reads of the caller: their employee, and that employee's department copy. */
-export interface RequesterFacts {
-  /** The directory's answer for the caller's login, or null when it names nobody. */
-  employee: { status: AdministrationPersonStatus; branchId: string | null } | null;
-  /**
-   * The employee's department copy as the organization holds it, or null when the employee has
-   * none or names one no longer on file — either way, no department to file a request on. `open`
-   * is false when the copy is closed, or the branch it lies in is (the owner's answer of
-   * 2026-11-29): a closed unit takes no new request, while one filed before it closed carries on.
-   */
-  department: { branchId: string; open: boolean } | null;
-}
-
 /**
- * Why the caller may not raise a request (OD-16 A; P2 plan §4.2), or null. In order: a login that
- * names no employee; an employee with no branch or no department, or only a closed one; an
- * employee who has left — a backstop, since HR's exit suspends the login; and an employee whose
- * branch is not the one their department copy lies in, where HR's record disagrees with itself
- * and either filing would be a guess.
+ * Why the caller may not raise a request (OD-16 A; P2 plan §4.2): what their placement lacks, in
+ * this document's words.
  */
-export const requesterRefusal = (facts: RequesterFacts): AppError | null => {
-  const { employee, department } = facts;
-  if (employee === null) {
-    return blocked('requester', 'noEmployee', 'the login names no employee to raise a request');
+export const requesterRefusal = (problem: PlacementProblem): AppError => {
+  switch (problem) {
+    case 'noEmployee':
+      return blocked('requester', problem, 'the login names no employee to raise a request');
+    case 'unplaced':
+      return blocked(
+        'requester',
+        problem,
+        'the employee has no branch or no department, or only a closed one',
+      );
+    case 'exited': {
+      const message = 'a purchase request is raised by a current employee';
+      return new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, {
+        details: [{ field: 'requester', code: problem, message }],
+      });
+    }
+    case 'placementMismatch':
+      return blocked(
+        'requester',
+        problem,
+        'the employee’s branch is not the branch of their department',
+      );
   }
-  if (employee.branchId === null || department === null || !department.open) {
-    return blocked(
-      'requester',
-      'unplaced',
-      'the employee has no branch or no department, or only a closed one',
-    );
-  }
-  if (employee.status === 'exited') {
-    const message = 'a purchase request is raised by a current employee';
-    return new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, {
-      details: [{ field: 'requester', code: 'exited', message }],
-    });
-  }
-  if (department.branchId !== employee.branchId) {
-    return blocked(
-      'requester',
-      'placementMismatch',
-      'the employee’s branch is not the branch of their department',
-    );
-  }
-  return null;
 };
 
 /** Whether the caller is the request's requester — a draft is theirs alone (P2 plan §1.2 item 22). */
@@ -525,5 +508,31 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
         return enabled(view);
       }
     }
+  });
+};
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED` for a request RFQs still hold, or null (OD-28.3; P3 plan
+ * §7.8): `rfqs.<rfqId>` · `cited`, once per RFQ in `RFQ_HOLDS_PR` whichever of its lines cite the
+ * request, `message` naming it — its number, or `draft` for one that has none — so whoever cancels
+ * knows which to end first. An awarded RFQ holds nothing: what its award left unselected is free.
+ */
+export const citedRefusal = (
+  citations: readonly Pick<RfqCitation, 'rfqId' | 'number' | 'status'>[],
+): AppError | null => {
+  const code: AdministrationPurchaseRequestCancelProblem = 'cited';
+  const holding = new Map(
+    citations
+      .filter((citation) => RFQ_HOLDS_PR[citation.status])
+      .map((citation) => [citation.rfqId, citation.number ?? 'draft']),
+  );
+  if (holding.size === 0) return null;
+  const message = 'a purchase request that an RFQ still cites cannot be cancelled';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [...holding].map(([rfqId, name]) => ({
+      field: `rfqs.${rfqId}`,
+      code,
+      message: name,
+    })),
   });
 };

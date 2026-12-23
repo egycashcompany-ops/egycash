@@ -4,7 +4,8 @@
 // and, since 6d, its thumbnail's.
 import { FLEET_FUEL_CARD_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
-import { hasPermission } from '../../../shared/types';
+import { hasPermission, type AuthContext } from '../../../shared/types';
+import { canReadCar, canWriteCar } from '../fleet-reach';
 import { fleetFuelCardRepository } from './fuel-card.repository';
 
 const FUEL_CARD_DOCS_CATEGORY: CreateFileCategory = {
@@ -28,11 +29,23 @@ export const resolveFuelCardDocsCategoryId = async (): Promise<string> => {
   return cachedCategoryId ?? '';
 };
 
-/** The card the file belongs to is live — a deleted card's files are nobody's to read or write. */
-const cardIsLive = async (entityId: string): Promise<boolean> => {
+/**
+ * The card the file belongs to is live — a deleted card's files are nobody's to read or write — and
+ * its current car's branch is inside the grant's reach (A1; a card on no car is a company-wide
+ * holder's): one card read and one car read, inside the authorizer's budget.
+ */
+const cardIsLiveInReach = async (
+  ctx: AuthContext,
+  permission: string,
+  intent: string,
+  entityId: string,
+): Promise<boolean> => {
   try {
-    await fleetFuelCardRepository.getById(entityId);
-    return true;
+    const card = await fleetFuelCardRepository.getById(entityId);
+    const car = card.vehicleId == null ? null : String(card.vehicleId);
+    return intent === 'write'
+      ? await canWriteCar(ctx, permission, car)
+      : await canReadCar(ctx, permission, car);
   } catch {
     return false;
   }
@@ -49,7 +62,7 @@ export const fuelCardFileAuthorizer: FileEntityAuthorizer = {
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetFuelCard.edit' : 'fleetFuelCard.reveal';
     if (!hasPermission(ctx, permission)) return false;
-    return cardIsLive(entityId);
+    return cardIsLiveInReach(ctx, permission, intent, entityId);
   },
 };
 
@@ -59,6 +72,6 @@ export const fuelCardThumbFileAuthorizer: FileEntityAuthorizer = {
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetFuelCard.edit' : 'fleetFuelCard.view';
     if (!hasPermission(ctx, permission)) return false;
-    return cardIsLive(entityId);
+    return cardIsLiveInReach(ctx, permission, intent, entityId);
   },
 };

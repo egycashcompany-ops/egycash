@@ -7,6 +7,8 @@ import { closeCache } from './infrastructure/redis/cache';
 import { closeQueues } from './infrastructure/queue/jobs';
 import { closeSocketServer } from './infrastructure/realtime/socket-server';
 import { bootPlatform } from './platform/kernel/bootstrap';
+import { assertSecretStoreUsable, platformCryptoStore } from './platform/secrets';
+import { sealLegacyTotpSecrets } from './platform/users/totp-secret';
 import { startAuditIndexBuild } from './platform/audit';
 import { attachNotificationSocket } from './platform/notifications';
 import { attachRealtimeSocket } from './platform/realtime';
@@ -21,6 +23,9 @@ import { startOdometerFixGoLive } from './modules/fleet/go-live/odometer-fix';
 import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startMaskOutcomesGoLive } from './modules/fleet/go-live/mask-outcomes';
+import { startFuelCardPinSealing } from './modules/fleet/fuel-cards/fuel-card-pin';
+import { startViolationNameDriverGrantsGoLive } from './modules/fleet/go-live/violation-name-driver-grants';
+import { startDriverLicenceNarrowGrantsGoLive } from './modules/fleet/go-live/driver-licence-narrow-grants';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
 import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
@@ -35,6 +40,11 @@ import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
   initSentry('api');
+  // Production refuses to start without a usable secret store — sign-in depends on it, since the
+  // TOTP secret is sealed (DB-4; owner, 15 December). BEFORE the boot, so a deploy that will not
+  // go live writes nothing: the process exits, /health/ready never answers, and Railway keeps the
+  // deployment before it serving. The store checked is the one `bootPlatform` registers.
+  assertSecretStoreUsable({ nodeEnv: env.NODE_ENV, store: platformCryptoStore });
   await bootPlatform({ modules: moduleManifests });
   // The two audit_logs indexes the security-signal sweep and the audit list need, which nothing
   // else builds in production. NOT AWAITED — a build over a large collection must not stand
@@ -49,6 +59,12 @@ const main = async (): Promise<void> => {
   // Re-assert the HR-only confinement AFTER boot's own role grants (the Leave module re-grants
   // `employee-self-service` on every start), so it cannot drift back open between seeds.
   await syncHrOnlyAccounts();
+  // Every TOTP secret still held only in the clear, sealed beside its plaintext (DB-4, step 1 of
+  // 2; counts only — see the file). AWAITED, and AFTER the HR-only confinement, so a secret that
+  // step is about to clear is not sealed. EVERY BOOT, not once: a release rolled back to writes
+  // plaintext-only rows again. The api ONLY: it is the one process that opens these secrets, so
+  // the seal is checked on the key ring that will open it.
+  await sealLegacyTotpSecrets();
   // The company's facts on the hiring papers (A29), copied once from the template rows this
   // database stores into «بيانات الشركة في أوراق التعيين» — AWAITED, right before the sync, because
   // the sync's rewrite of those rows erases the only copy (`go-live:hr-hiring-paper-facts-to-db:v1`,
@@ -89,6 +105,12 @@ const main = async (): Promise<void> => {
   // The stored go-live run reports, cleaned once: a full card number in an outcome becomes its
   // last four (`go-live:mask-outcomes:v1`, counts only; see the file). The api ONLY.
   startMaskOutcomesGoLive();
+  // Every fuel-card PIN still held in the clear, sealed and the clear one removed (DB-6; counts
+  // only — see the file). NOT a once-per-database step like its neighbours: EVERY BOOT, because a
+  // release rolled back to stores typed PINs in the clear again. NOT AWAITED: until a card is
+  // sealed its PIN is still read as it is. The api ONLY: it is the one process that opens PINs, so
+  // the seal is checked on the key ring that will open it.
+  startFuelCardPinSealing();
   // IT's stored go-live run reports, cleaned the same way: every phone, SIM serial and device serial
   // in an outcome becomes its last four (`go-live:it-mask-outcomes:v1`, counts only; see the file).
   // The api ONLY.
@@ -118,6 +140,15 @@ const main = async (): Promise<void> => {
   // «مسؤولو المواقف» to every role that already approves old-day attendance decisions (owner,
   // 13 December, D-SO-6), once — the api only, like the two copies above (see the file).
   startHrStatusOfficerGrantsGoLive();
+  // «حدد السائق» to the one branch role that reads the odometer (owner, 14 December, B6), once —
+  // the api only, like the copies above. More than one such role: it holds and grants nothing;
+  // counts only on its run row (`go-live:violation-name-driver-grants:v1`; see the file).
+  startViolationNameDriverGrantsGoLive();
+  // «رفع صورة رخصة السائق أو تغييرها» and «تعديل تاريخ انتهاء رخصة السائق» to the same one branch
+  // role (owner, 22 December: «التحديث يديهم»), once — the api only. More than one such role: it
+  // holds and grants nothing; counts only on its run row
+  // (`go-live:driver-licence-narrow-grants:v1`; see the file).
+  startDriverLicenceNarrowGrantsGoLive();
 
   // The gold vault's custody rules as the stored rows meet them — drawers in no vault, keys out on
   // no drawer, and any group that keeps `ux_vault_cell`, `ux_vault_number` or
@@ -127,11 +158,12 @@ const main = async (): Promise<void> => {
 
   // From here every mongoose read this process sends stops at MONGO_QUERY_TIME_LIMIT_MS (30 s by
   // default; see `limitQueryTime`). The awaited boot above ran without it. NOT EVERYTHING ABOVE HAS
-  // FINISHED, though: the go-live steps started without being awaited may still be running, and
-  // their mongoose reads from this line on carry the ceiling too (each reads its collections once
-  // per database, under its lease). The audit index build and the gold integrity report, also
-  // still running, send native-driver calls, which the ceiling never reaches (the report's reads
-  // carry a limit of their own).
+  // FINISHED, though: the go-live steps and the fuel-card PIN sealing, started without being
+  // awaited, may still be running, and their mongoose reads from this line on carry the ceiling too
+  // (each step reads its collections once per database, under its lease; the sealing reads 200
+  // cards at a time). The audit index build and the gold integrity report, also still running, send
+  // native-driver calls, which the ceiling never reaches (the report's reads carry a limit of their
+  // own).
   limitQueryTime();
 
   const app = buildApp();

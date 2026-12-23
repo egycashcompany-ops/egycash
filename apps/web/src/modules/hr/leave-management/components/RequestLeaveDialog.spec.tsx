@@ -63,6 +63,9 @@ const TYPES = [
 const preflight = vi.hoisted(() => ({
   data: undefined as LeaveEligibilityDto | undefined,
   isLoading: false,
+  isError: false,
+  error: null as unknown,
+  refetch: () => undefined,
 }));
 const mutation = { mutate: () => undefined, isPending: false, isError: false, error: null };
 vi.mock('../api/leave-queries', () => ({
@@ -89,6 +92,7 @@ const ar = (key: string): string => translate('ar', key);
 beforeEach(() => {
   seed.typeId = null;
   preflight.data = undefined;
+  preflight.isError = false;
 });
 
 describe('RequestLeaveDialog — «البديل»', () => {
@@ -104,6 +108,7 @@ describe('RequestLeaveDialog — «البديل»', () => {
     code: '0010003',
     name: 'سمير علي',
     jobTitle: { ar: 'محاسب', en: 'Accountant' },
+    department: { ar: 'الحسابات', en: 'Accounts' },
   };
 
   it('offers the colleagues the preflight lists, by name, job and code', () => {
@@ -120,6 +125,13 @@ describe('RequestLeaveDialog — «البديل»', () => {
     const html = render('t-regular');
     expect(html).toContain(ar('leave.request.noSubstitute'));
     expect(html).not.toContain(ar('leave.request.selectSubstitute'));
+  });
+
+  it('offers the check again when it fails, on a leave that may ask for one alone', () => {
+    preflight.isError = true;
+    preflight.error = new Error('x');
+    expect(render('t-regular')).toContain(ar('common.retry'));
+    expect(render('t-sick')).not.toContain(ar('common.retry'));
   });
 
   it('shows nothing to somebody who is asked for none', () => {

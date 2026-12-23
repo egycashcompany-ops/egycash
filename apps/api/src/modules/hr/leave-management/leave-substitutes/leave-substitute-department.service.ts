@@ -16,6 +16,7 @@ import {
   departmentCatalogRepository,
   departmentCatalogService,
   departmentRepository,
+  jobTitleRepository,
   jobTitleService,
 } from '../../../../platform/organization';
 import { employeeRepository } from '../../employee-management/employees';
@@ -54,10 +55,11 @@ class LeaveSubstituteDepartmentService {
   async asks(departmentCatalogId: string | null, jobTitleId: string): Promise<boolean> {
     if (departmentCatalogId === null) return false;
     const choice = await this.choiceOf(departmentCatalogId);
-    return (
-      choice.choosers === 'everybody' ||
-      (choice.choosers === 'jobs' && choice.jobTitleIds.includes(jobTitleId))
-    );
+    if (choice.choosers !== 'jobs') return choice.choosers === 'everybody';
+    if (!choice.jobTitleIds.includes(jobTitleId)) return false;
+    // A job since stopped is off the screen (`choiceAmong`), so nobody is asked on its account.
+    const [job] = await jobTitleRepository.findByIdsSystem([jobTitleId]);
+    return job?.status === 'active';
   }
 
   /**
@@ -155,8 +157,9 @@ class LeaveSubstituteDepartmentService {
     };
     const namesOf = (choice: Choice): string[] =>
       choice.jobTitleIds.map((id) => jobNames.get(id) ?? id).sort();
-    const [oldJobs, newJobs] = [namesOf(before), namesOf(after)];
-    if (before.choosers === after.choosers && oldJobs.join() === newJobs.join()) return this.list();
+    // By id, not by name: two job titles may share one.
+    const idsOf = (choice: Choice): string => [...choice.jobTitleIds].sort().join();
+    if (before.choosers === after.choosers && idsOf(before) === idsOf(after)) return this.list();
 
     const set = {
       choosers: after.choosers,
@@ -178,7 +181,7 @@ class LeaveSubstituteDepartmentService {
       action: current === null ? 'create' : 'update',
       changes: [
         { field: 'choosers', old: before.choosers, new: after.choosers },
-        { field: 'jobs', old: oldJobs, new: newJobs },
+        { field: 'jobs', old: namesOf(before), new: namesOf(after) },
       ],
     });
     return this.list();

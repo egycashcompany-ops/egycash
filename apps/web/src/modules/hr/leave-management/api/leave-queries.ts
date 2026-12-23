@@ -137,6 +137,8 @@ export const useSubmitLeaveRequest = () => {
   return useMutation({
     mutationFn: (body: CreateLeaveRequest) => api.submitLeaveRequest(body),
     onSuccess: invalidate,
+    // The form says the refusal itself, once, in place of the toast; what it checked is asked again.
+    onError: invalidate,
   });
 };
 
@@ -147,7 +149,8 @@ export const useDecideLeaveRequest = () => {
       vars.verdict === 'approve'
         ? api.approveLeaveRequest(vars.id, vars.body)
         : api.rejectLeaveRequest(vars.id, vars.body),
-    onSuccess: invalidate,
+    // Refused too: somebody moved the request since the page was opened, so it is read again.
+    onSettled: invalidate,
   });
 };
 
@@ -157,6 +160,8 @@ export const useAnswerLeaveSubstitute = () => {
     mutationFn: (vars: { id: string; body: AnswerLeaveSubstitute }) =>
       api.answerLeaveSubstitute(vars.id, vars.body),
     onSuccess: invalidate,
+    // Said in the dialog, once, in place of the toast; the request is read again.
+    onError: invalidate,
   });
 };
 
@@ -166,6 +171,8 @@ export const useAssignLeaveSubstitute = () => {
     mutationFn: (vars: { id: string; body: AssignLeaveSubstitute }) =>
       api.assignLeaveSubstitute(vars.id, vars.body),
     onSuccess: invalidate,
+    // Said in the dialog, once, in place of the toast; who is free is asked again.
+    onError: invalidate,
   });
 };
 
@@ -183,7 +190,7 @@ export const useCancelLeaveRequest = () => {
   return useMutation({
     mutationFn: (vars: { id: string; body: CancelLeaveRequest }) =>
       api.cancelLeaveRequest(vars.id, vars.body),
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
 };
 

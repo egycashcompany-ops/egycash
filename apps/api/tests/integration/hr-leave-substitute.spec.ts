@@ -29,6 +29,7 @@ import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { addDays, cairoToday } from '../../src/modules/hr/shared/business-date';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -67,7 +68,7 @@ const resolveMongoUri = async (): Promise<string> => {
 const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
 
 const call = (
-  method: 'get' | 'post' | 'put',
+  method: 'get' | 'post' | 'put' | 'patch',
   path: string,
   token = adminToken,
   body?: Record<string, unknown>,
@@ -211,6 +212,15 @@ const answer = (id: string, who: Person, accept: boolean, comment?: string) =>
 const assign = (id: string, employeeId: string, version: number, token: string) =>
   call('put', `/hr/leave-requests/${id}/substitute`, token, { employeeId, version });
 
+const approve = (id: string, version: number, token: string) =>
+  call('post', `/hr/leave-requests/${id}/approve`, token, { version });
+
+const candidatesOf = async (id: string, token: string): Promise<LeaveSubstituteCandidateDto[]> => {
+  const res = await call('get', `/hr/leave-requests/${id}/substitute-candidates`, token);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return data<LeaveSubstituteCandidateDto[]>(res);
+};
+
 const choose = (body: Record<string, unknown>, token = adminToken, catalogId = CATALOG_ID) =>
   call('put', `/hr/leave-substitute-departments/${catalogId}`, token, body);
 
@@ -224,6 +234,8 @@ let manager: Person;
 let mona: Person;
 let samir: Person;
 let hoda: Person;
+let alexandrian: Person;
+let operator: Person;
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
@@ -307,11 +319,11 @@ beforeAll(async () => {
   mona = await person('منى', { managerId });
   samir = await person('سمير', { managerId });
   hoda = await person('هدى', { managerId, jobTitleId: OTHER_JOB_ID });
-  await person('زميل من فرع آخر', {
+  alexandrian = await person('زميل من فرع آخر', {
     branchId: OTHER_BRANCH_ID,
     departmentId: OTHER_BRANCH_DEPARTMENT_ID,
   });
-  await person('زميل من إدارة أخرى', { departmentId: OTHER_DEPARTMENT_ID });
+  operator = await person('زميل من إدارة أخرى', { departmentId: OTHER_DEPARTMENT_ID });
 }, 300_000);
 
 afterAll(async () => {
@@ -374,6 +386,50 @@ describe('«البديل في الإجازات» — the departments and jobs HR
     expect(await offered(mona, workday(2))).toBeNull();
     expect((await choose({ choosers: 'everybody' })).status).toBe(200);
   });
+
+  it('asks in every branch that has the department', async () => {
+    // The two departments are one entry of the company list; nobody else works in this copy of it.
+    expect(await offered(alexandrian, workday(2))).toEqual([]);
+  });
+
+  it('asks nobody on account of a job that was stopped, and forgets it at the next save', async () => {
+    const stop = async (status: 'active' | 'inactive'): Promise<void> => {
+      const path = `/platform/job-titles/${OTHER_JOB_ID}`;
+      const { version } = data<{ version: number }>(await call('get', path));
+      const res = await call('patch', path, adminToken, { status, version });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    const accounts = async () => (await list()).find((r) => r.departmentCatalogId === CATALOG_ID);
+    expect((await choose({ choosers: 'jobs', jobTitleIds: [JOB_ID, OTHER_JOB_ID] })).status).toBe(
+      200,
+    );
+    expect(await offered(hoda, workday(2))).not.toBeNull();
+    await stop('inactive');
+    try {
+      expect((await accounts())?.jobTitleIds).toEqual([JOB_ID]);
+      expect(await offered(hoda, workday(2))).toBeNull();
+      expect(await offered(mona, workday(2))).not.toBeNull();
+    } finally {
+      await stop('active');
+    }
+    expect((await choose({ choosers: 'everybody' })).status).toBe(200);
+  });
+
+  it('writes a change to the audit log, and a save that changes nothing does not', async () => {
+    const written = () =>
+      AuditLogModel.countDocuments({ 'entityRef.entityType': 'leaveSubstituteDepartment' });
+    const before = await written();
+    expect((await choose({ choosers: 'everybody' })).status).toBe(200);
+    expect(await written()).toBe(before);
+    expect((await choose({ choosers: 'jobs', jobTitleIds: [OTHER_JOB_ID, JOB_ID] })).status).toBe(
+      200,
+    );
+    expect((await choose({ choosers: 'jobs', jobTitleIds: [JOB_ID, OTHER_JOB_ID] })).status).toBe(
+      200,
+    );
+    expect(await written()).toBe(before + 1);
+    expect((await choose({ choosers: 'everybody' })).status).toBe(200);
+  });
 });
 
 describe('the employee chooses, and the colleague answers', () => {
@@ -386,6 +442,23 @@ describe('the employee chooses, and the colleague answers', () => {
     await EmployeeModel.updateOne({ _id: samir.employee.id }, { $set: { status: 'suspended' } });
     expect(await offered(mona, day)).toEqual([]);
     await EmployeeModel.updateOne({ _id: samir.employee.id }, { $set: { status: 'active' } });
+  });
+
+  it('offers no external person, whom the company does not employ', async () => {
+    const res = await call('post', '/hr/employees/external', adminToken, {
+      code: 'GUARD-1',
+      fullNameAr: 'موظف خارجي',
+      branchId: BRANCH_ID,
+      departmentId: DEPARTMENT_ID,
+      jobTitleId: JOB_ID,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const day = workday(4);
+    expect(await offered(mona, day)).toEqual(['سمير', 'هدى']);
+    const outsider = data<EmployeeDto>(res).id;
+    expect(refusedRules(await file(mona, day, { substituteEmployeeId: outsider }))).toEqual([
+      'substituteUnavailable',
+    ]);
   });
 
   it('asks on regular and casual leave, and on no other', async () => {
@@ -457,7 +530,7 @@ describe('the employee chooses, and the colleague answers', () => {
       substitute: { state: 'accepted', comment: 'تمام' },
       viewer: { mayAnswerSubstitute: false },
     });
-    expect((await answer(sent.id, samir, false)).status).toBe(422);
+    expect(refusedRules(await answer(sent.id, samir, false))).toEqual(['substituteClosed']);
 
     // Their acceptance does not decide the leave: the manager still does.
     const now = await opened(sent.id, manager.token);
@@ -465,9 +538,9 @@ describe('the employee chooses, and the colleague answers', () => {
       reason: 'سبب خاص',
       viewer: { as: 'reader', mayAnswerSubstitute: false, mayAssignSubstitute: true },
     });
-    const approved = await call('post', `/hr/leave-requests/${sent.id}/approve`, manager.token, {
-      version: now.version,
-    });
+    // The page he opened before the answer still decides the leave.
+    expect(now.version).toBe(sent.version);
+    const approved = await approve(sent.id, sent.version, manager.token);
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     expect(await told(sent.id, HrLeaveTemplates.SubstituteConfirmed)).toEqual([samir.userId]);
   });
@@ -489,17 +562,23 @@ describe('the manager names or changes the substitute', () => {
       substitute: { state: 'declined', employeeName: 'سمير', comment: 'عندي مأمورية' },
     });
 
-    const candidates = data<LeaveSubstituteCandidateDto[]>(
-      await call('get', `/hr/leave-requests/${sent.id}/substitute-candidates`, manager.token),
-    );
-    expect(candidates.map((c) => c.name)).toEqual(['سمير', 'هدى']);
+    // The whole branch, the employee's own department first, and never the employee.
+    const candidates = await candidatesOf(sent.id, manager.token);
+    expect(candidates.map((c) => [c.name, c.department?.ar])).toEqual([
+      ['سمير', 'الحسابات'],
+      ['هدى', 'الحسابات'],
+      ['المدير', 'التشغيل'],
+      ['زميل من إدارة أخرى', 'التشغيل'],
+    ]);
     expect(
       (await call('get', `/hr/leave-requests/${sent.id}/substitute-candidates`, samir.token))
         .status,
     ).toBe(403);
 
-    // A page opened before the refusal does not overwrite what it never showed.
-    expect((await assign(sent.id, hoda.employee.id, sent.version, manager.token)).status).toBe(409);
+    // Somebody of another branch is not on that list.
+    expect(
+      refusedRules(await assign(sent.id, alexandrian.employee.id, refused.version, manager.token)),
+    ).toEqual(['substituteUnavailable']);
     const named = await assign(sent.id, hoda.employee.id, refused.version, manager.token);
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     expect(data<LeaveRequestDto>(named).substitute).toMatchObject({
@@ -508,6 +587,10 @@ describe('the manager names or changes the substitute', () => {
       comment: null,
     });
     expect(await told(sent.id, HrLeaveTemplates.SubstituteAssigned)).toEqual([hoda.userId]);
+    // A page opened before that name does not write over it unseen.
+    expect((await assign(sent.id, samir.employee.id, sent.version, manager.token)).status).toBe(
+      409,
+    );
     // سمير had already refused: there is nothing to tell him.
     expect(await told(sent.id, HrLeaveTemplates.SubstituteReleased)).toEqual([]);
     expect((await open(sent.id, samir.token)).status).toBe(404);
@@ -521,6 +604,16 @@ describe('the manager names or changes the substitute', () => {
     const named = await assign(sent.id, hoda.employee.id, sent.version, manager.token);
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     expect(await told(sent.id, HrLeaveTemplates.SubstituteReleased)).toEqual([samir.userId]);
+    // The notice of a name opens the request; somebody released can open it no longer.
+    const opens = async (template: string): Promise<string | undefined> =>
+      (
+        await NotificationModel.findOne({
+          templateKey: template,
+          'entityRef.entityId': sent.id,
+        }).lean()
+      )?.entityRef?.entityType;
+    expect(await opens(HrLeaveTemplates.SubstituteAssigned)).toBe('leaveSubstitute');
+    expect(await opens(HrLeaveTemplates.SubstituteReleased)).toBe('leaveRequest');
 
     const cancelled = await call('post', `/hr/leave-requests/${sent.id}/cancel`, mona.token, {
       version: data<LeaveRequestDto>(named).version,
@@ -549,6 +642,8 @@ describe('the manager names or changes the substitute', () => {
     });
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     expect(await told(sent.id, HrLeaveTemplates.SubstituteConfirmed)).toEqual([samir.userId]);
+    // The leave keeps that nobody answered.
+    expect(data<LeaveRequestDto>(approved).substitute).toMatchObject({ state: 'pending' });
     expect((await answer(sent.id, samir, false)).status).toBe(422);
     const asks = await call('get', '/hr/leave-requests/substitute-asks', samir.token);
     expect(data<LeaveRequestDto[]>(asks).map((r) => r.id)).not.toContain(sent.id);
@@ -565,6 +660,68 @@ describe('the manager names or changes the substitute', () => {
     const alone = await filed(mona, day);
     expect(alone.substitute).toMatchObject({ state: 'missing', employeeId: null });
     expect((await opened(alone.id, manager.token)).viewer?.mayAssignSubstitute).toBe(true);
+    // The department has nobody to give, so the manager names from the rest of the branch.
+    expect((await candidatesOf(alone.id, manager.token)).map((c) => c.name)).toEqual([
+      'المدير',
+      'زميل من إدارة أخرى',
+    ]);
+    const named = await assign(alone.id, operator.employee.id, alone.version, manager.token);
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    expect(await told(alone.id, HrLeaveTemplates.SubstituteAssigned)).toEqual([operator.userId]);
+    // With nobody named at all, the leave is approved as it is (its day is over: so is the leave).
+    const as = await approve(forHoda.id, forHoda.version, manager.token);
+    expect(as.status, JSON.stringify(as.body)).toBe(200);
+    expect(data<LeaveRequestDto>(as)).toMatchObject({
+      status: 'completed',
+      substitute: { state: 'missing' },
+    });
+    expect(await told(forHoda.id, HrLeaveTemplates.SubstituteConfirmed)).toEqual([]);
+  });
+
+  it('approves after a refusal too, and tells nobody that they cover', async () => {
+    const sent = await filed(mona, workday(10), { substituteEmployeeId: samir.employee.id });
+    expect((await answer(sent.id, samir, false)).status).toBe(200);
+    const approved = await approve(sent.id, sent.version, manager.token);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(data<LeaveRequestDto>(approved).substitute).toMatchObject({ state: 'declined' });
+    expect(await told(sent.id, HrLeaveTemplates.SubstituteConfirmed)).toEqual([]);
+  });
+
+  it('releases the colleague when the leave is refused', async () => {
+    const sent = await filed(mona, workday(11), { substituteEmployeeId: samir.employee.id });
+    const refused = await call('post', `/hr/leave-requests/${sent.id}/reject`, manager.token, {
+      version: sent.version,
+      comment: 'ضغط شغل',
+    });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(200);
+    expect(await told(sent.id, HrLeaveTemplates.SubstituteReleased)).toEqual([samir.userId]);
+    // Named on it still, they read neither why nor by whom.
+    expect(await opened(sent.id, samir.token)).toMatchObject({
+      status: 'rejected',
+      approvals: [],
+      approvalTrail: null,
+      viewer: { as: 'substitute', mayAnswerSubstitute: false },
+    });
+  });
+
+  it('is open to whoever approves leave there, beside the manager', async () => {
+    const sent = await filed(mona, workday(12), { substituteEmployeeId: samir.employee.id });
+    expect((await opened(sent.id)).viewer?.mayAssignSubstitute).toBe(true);
+    expect((await assign(sent.id, hoda.employee.id, sent.version, adminToken)).status).toBe(200);
+  });
+
+  it('keeps what a request was filed with when HR takes the department off', async () => {
+    const sent = await filed(mona, workday(13), { substituteEmployeeId: samir.employee.id });
+    expect((await choose({ choosers: 'nobody' })).status).toBe(200);
+    try {
+      expect((await opened(sent.id, manager.token)).substitute).toMatchObject({
+        state: 'pending',
+        employeeName: 'سمير',
+      });
+      expect((await answer(sent.id, samir, true)).status).toBe(200);
+    } finally {
+      expect((await choose({ choosers: 'everybody' })).status).toBe(200);
+    }
   });
 
   it('names nobody where HR asks for no substitute', async () => {
@@ -574,5 +731,72 @@ describe('the manager names or changes the substitute', () => {
     expect((await assign(leave.id, samir.employee.id, leave.version, manager.token)).status).toBe(
       422,
     );
+  });
+
+  it('works the same on an approval chain, whose approver names one and decides', async () => {
+    const approver = await mkUser('substitute-approver@ecms.local');
+    const role = await rbacService.createRole(
+      {
+        name: { en: 'Leave approver', ar: 'معتمد الإجازات' },
+        permissionKeys: ['leave.approve', 'leave.view'],
+      },
+      approver,
+    );
+    await rbacService.ensureAssignment(approver, String(role._id), 'organization');
+    const token = await login('substitute-approver@ecms.local');
+    const chain = await call('put', '/platform/approvals', adminToken, {
+      requestType: 'hr.leave',
+      departmentCatalogId: null,
+      branchId: null,
+      steps: [
+        {
+          permissionKey: 'leave.approve',
+          level: 'organization',
+          label: { ar: 'الموارد البشرية', en: 'Human resources' },
+        },
+      ],
+      isActive: true,
+      basedOn: null,
+    });
+    expect(chain.status, JSON.stringify(chain.body)).toBe(200);
+
+    const sent = await filed(mona, workday(14), { substituteEmployeeId: samir.employee.id });
+    expect(sent.status).toBe('pendingApproval');
+    expect((await answer(sent.id, samir, false)).status).toBe(200);
+    // The refusal reaches whoever holds the rung, and the direct manager may still name one.
+    expect(await told(sent.id, HrLeaveTemplates.SubstituteDeclined)).toContain(approver);
+    expect((await opened(sent.id, manager.token)).viewer?.mayAssignSubstitute).toBe(true);
+    const named = await assign(sent.id, hoda.employee.id, sent.version, token);
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    const approved = await approve(sent.id, data<LeaveRequestDto>(named).version, token);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(data<LeaveRequestDto>(approved)).toMatchObject({
+      status: 'completed',
+      substitute: { state: 'assigned', employeeName: 'هدى' },
+    });
+    expect(await told(sent.id, HrLeaveTemplates.SubstituteConfirmed)).toEqual([hoda.userId]);
+  });
+
+  it('releases the colleague when the employee leaves the company', async () => {
+    const sent = await filed(hoda, workday(15), { substituteEmployeeId: samir.employee.id });
+    const { version } = data<EmployeeDto>(await call('get', `/hr/employees/${hoda.employee.id}`));
+    const exited = await call(
+      'post',
+      `/hr/employees/${hoda.employee.id}/actions/exit`,
+      adminToken,
+      {
+        type: 'resignation',
+        eligibleForRehire: true,
+        version,
+      },
+    );
+    expect(exited.status, JSON.stringify(exited.body)).toBe(201);
+    // The exit is settled by an event handler: wait for its notice.
+    let released: string[] = [];
+    for (let attempt = 0; attempt < 40 && released.length === 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      released = await told(sent.id, HrLeaveTemplates.SubstituteReleased);
+    }
+    expect(released).toEqual([samir.userId]);
   });
 });

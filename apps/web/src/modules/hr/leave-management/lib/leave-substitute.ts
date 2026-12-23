@@ -2,9 +2,12 @@
 // each state without a browser.
 import {
   LEAVE_PENDING_STATUSES,
+  leaveTypeNamesSubstitute,
+  type LeaveEligibilityDto,
   type LeaveRequestDto,
   type LeaveSubstituteCandidateDto,
   type LeaveSubstituteDto,
+  type LeaveTypeDto,
   type Locale,
 } from '@ecms/contracts';
 
@@ -46,3 +49,48 @@ export const candidateOptions = (
     value: c.employeeId,
     label: `${[c.name, ...(c.jobTitle === null ? [] : [c.jobTitle[locale]])].join(' — ')} (${c.code})`,
   }));
+
+/** The department each colleague is listed under, where the manager names from the whole branch. */
+export const candidateHeading = (
+  candidates: readonly LeaveSubstituteCandidateDto[],
+  locale: Locale,
+): ((employeeId: string) => string | undefined) => {
+  const names = new Map(candidates.map((c) => [c.employeeId, c.department?.[locale]]));
+  return (id) => names.get(id);
+};
+
+export interface SubstituteStep {
+  /** The colleagues to choose from; null when nobody is asked for one, or it is not known yet. */
+  candidates: readonly LeaveSubstituteCandidateDto[] | null;
+  /** The colleague chosen, while they are still among them: other dates may have taken them off. */
+  chosen: LeaveSubstituteCandidateDto | undefined;
+  /** The check that lists the colleagues failed, so the form cannot say who may be chosen. */
+  failed: boolean;
+  /** The request cannot be sent yet on the substitute's account. */
+  blocks: boolean;
+}
+
+/**
+ * What the request form does about the substitute, from what the preflight answered. The employee
+ * chooses before sending, so an answer still on its way, or failed, holds the form; HR filing for
+ * somebody may leave the name to the manager, and only waits for the answer.
+ */
+export const substituteStep = (p: {
+  type: Pick<LeaveTypeDto, 'code'> | undefined;
+  preflight: { data: LeaveEligibilityDto | undefined; isLoading: boolean; isError: boolean };
+  chosenId: string;
+  onBehalf: boolean;
+}): SubstituteStep => {
+  const candidates = p.preflight.data?.substitute?.candidates ?? null;
+  const chosen = candidates?.find((c) => c.employeeId === p.chosenId);
+  const unanswered =
+    p.type !== undefined && leaveTypeNamesSubstitute(p.type) && p.preflight.data === undefined;
+  const failed = unanswered && p.preflight.isError && !p.onBehalf;
+  const unchosen = !p.onBehalf && (candidates?.length ?? 0) > 0 && chosen === undefined;
+  return {
+    candidates,
+    chosen,
+    failed,
+    blocks: (unanswered && p.preflight.isLoading) || failed || unchosen,
+  };
+};

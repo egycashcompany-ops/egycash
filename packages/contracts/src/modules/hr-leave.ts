@@ -336,7 +336,8 @@ export type ReturnLeaveRequest = z.infer<typeof ReturnLeaveRequestSchema>;
 /**
  * Where a request's substitute stands.
  *
- * - `missing`: HR asks for one and none was named, because nobody was available. The manager names one.
+ * - `missing`: HR asks for one and none was named, because nobody was available or HR filed the leave
+ *   without one. The manager names one.
  * - `pending`: the employee chose, and the colleague has not answered.
  * - `accepted` / `declined`: the colleague's answer. After a refusal the manager names another.
  * - `assigned`: the manager named them, which needs no answer.
@@ -363,12 +364,16 @@ export interface LeaveSubstituteDto {
   answeredAt: string | null;
 }
 
-/** A colleague who may be named: same department, same branch, no leave on those days. */
+/**
+ * A colleague who may be named, with no leave on those days: of the employee's department in their
+ * branch when the employee chooses, of the whole branch when the manager names one.
+ */
 export interface LeaveSubstituteCandidateDto {
   employeeId: string;
   code: string;
   name: string;
   jobTitle: { ar: string; en: string } | null;
+  department: { ar: string; en: string } | null;
 }
 
 /** The colleague's own answer to being named. */
@@ -515,7 +520,7 @@ export interface LeaveRequestDto {
   recordedBy: LeaveRecordedBy | null;
   /** Null when HR asks for no substitute on this leave. */
   substitute: LeaveSubstituteDto | null;
-  /** On the request's own page only; null in a list and in the answer to a change. */
+  /** On the request's own page, and in the answers of its two substitute routes; null elsewhere. */
   viewer: LeaveRequestViewerDto | null;
   createdBy: string;
   version: number;

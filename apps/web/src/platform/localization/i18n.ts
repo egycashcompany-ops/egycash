@@ -2495,6 +2495,7 @@ const en: Record<string, string> = {
     'The balance for days from 25 December on is granted on that day. Request them then.',
   'leave.rule.substituteRequired': 'Choose a substitute',
   'leave.rule.substituteUnavailable': 'The chosen substitute is not available on these days',
+  'leave.rule.substituteClosed': 'The request is no longer waiting for a substitute',
   'leave.approvals.title': 'Approvals',
   'leave.approvals.subtitle': 'Requests awaiting your decision',
   'leave.approvals.empty': 'Nothing awaiting your decision',
@@ -2544,6 +2545,8 @@ const en: Record<string, string> = {
   'leave.substitute.unanswered': 'did not answer',
   'leave.substitute.none': 'Nobody was named',
   'leave.substitute.managerNames': 'The manager names the substitute.',
+  'leave.substitute.nobodyFree':
+    'No colleague in the branch is available on these days. The leave can be approved without a substitute.',
   'leave.substitutes.subtitle': 'Who chooses a substitute on regular and casual leave',
   'leave.substitutes.hint':
     'The employee chooses a colleague of their department in their branch, and the colleague agrees or the manager names another. Anyone not chosen here is not asked for a substitute.',
@@ -23275,8 +23278,8 @@ const ar: Record<string, string> = {
   'leave.actions.cancel': 'إلغاء الطلب',
   'leave.actions.return': 'تسجيل العودة',
   'leave.actions.attach': 'إرفاق مستند',
-  'leave.actions.acceptSubstitute': 'أوافق أن أكون البديل',
-  'leave.actions.declineSubstitute': 'أعتذر',
+  'leave.actions.acceptSubstitute': 'الموافقة كبديل',
+  'leave.actions.declineSubstitute': 'الاعتذار',
   'leave.actions.assignSubstitute': 'تعيين بديل',
   'leave.actions.changeSubstitute': 'تغيير البديل',
   'leave.status.pendingManager': 'بانتظار المدير',
@@ -23398,6 +23401,7 @@ const ar: Record<string, string> = {
   'leave.rule.yearNotOpen': 'رصيد الأيام من 25 ديسمبر يُمنح في ذلك اليوم، وتُطلب بدءًا منه.',
   'leave.rule.substituteRequired': 'اختر بديلًا',
   'leave.rule.substituteUnavailable': 'البديل المختار غير متاح في هذه الأيام',
+  'leave.rule.substituteClosed': 'لم يعد الطلب بانتظار بديل',
   'leave.approvals.title': 'الاعتمادات',
   'leave.approvals.subtitle': 'طلبات بانتظار قرارك',
   'leave.approvals.empty': 'لا توجد طلبات بانتظار قرارك',
@@ -23447,6 +23451,8 @@ const ar: Record<string, string> = {
   'leave.substitute.unanswered': 'دون رد',
   'leave.substitute.none': 'لم يُحدَّد',
   'leave.substitute.managerNames': 'يعيّن المدير البديل.',
+  'leave.substitute.nobodyFree':
+    'لا يوجد زميل متاح في الفرع خلال هذه الأيام، ويمكن اعتماد الإجازة دون بديل.',
   'leave.substitutes.subtitle': 'من يختار بديلًا في الإجازة الاعتيادي والعارضة',
   'leave.substitutes.hint':
     'يختار الموظف زميلًا من إدارته في فرعه، ويوافق الزميل أو يعيّن المدير غيره. ومن لم يُحدَّد هنا لا يُطلب منه بديل.',

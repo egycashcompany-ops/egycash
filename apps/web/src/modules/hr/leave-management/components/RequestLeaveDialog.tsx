@@ -12,7 +12,6 @@ import {
   isRequestableLeaveType,
   LEAVE_ATTACHMENT_MAX_MB,
   LEAVE_ATTACHMENT_MIMES,
-  leaveTypeNamesSubstitute,
   type LeaveTypeDto,
   type Locale,
 } from '@ecms/contracts';
@@ -31,7 +30,8 @@ import {
   useSubmitLeaveRequest,
 } from '../api/leave-queries';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
-import { candidateOptions } from '../lib/leave-substitute';
+import { leaveRefusalText } from '../lib/leave-refusal';
+import { candidateOptions, substituteStep } from '../lib/leave-substitute';
 
 /** A leave file's type as the server takes it: `accept` filters the file browser, not a drop. */
 export const leaveFileAllowed = (file: Pick<File, 'type'>): boolean =>
@@ -92,26 +92,17 @@ export const RequestLeaveDialog = ({
   const type: LeaveTypeDto | undefined = activeTypes.find((x) => x.id === typeId);
   const ready = typeId !== '' && start !== '' && end !== '' && start <= end;
 
-  const { data: eligibility, isLoading: checking } = useLeaveEligibility(
+  const preflight = useLeaveEligibility(
     employeeId,
     { typeId, start, end, halfDayStart, halfDayEnd },
     open && ready,
   );
+  const eligibility = preflight.data;
   const hard = (eligibility?.violations ?? []).filter((v) => v.severity === 'hard');
   const soft = (eligibility?.violations ?? []).filter((v) => v.severity === 'soft');
-  const candidates = eligibility?.substitute?.candidates ?? null;
-  // A choice made for other dates holds only while that colleague is still available.
-  const substitute = candidates?.find((c) => c.employeeId === substituteId);
-  const substituteMissing =
-    !onBehalf && candidates !== null && candidates.length > 0 && substitute === undefined;
-  // Who may be named is known only once the preflight answers.
-  const checkingSubstitute = checking && type !== undefined && leaveTypeNamesSubstitute(type);
+  const substitute = substituteStep({ type, preflight, chosenId: substituteId, onBehalf });
   const blocked =
-    !ready ||
-    hard.length > 0 ||
-    (!onBehalf && soft.length > 0) ||
-    substituteMissing ||
-    checkingSubstitute;
+    !ready || hard.length > 0 || (!onBehalf && soft.length > 0) || substitute.blocks;
   const supportingFile = type?.requiresAttachment === true ? file : null;
   const busy = submit.isPending || attach.isPending;
 
@@ -126,7 +117,9 @@ export const RequestLeaveDialog = ({
         halfDayStart,
         halfDayEnd,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
-        ...(substitute === undefined ? {} : { substituteEmployeeId: substitute.employeeId }),
+        ...(substitute.chosen === undefined
+          ? {}
+          : { substituteEmployeeId: substitute.chosen.employeeId }),
       },
       {
         onSuccess: (filed) => {
@@ -190,12 +183,21 @@ export const RequestLeaveDialog = ({
             />
           </div>
         )}
-        {candidates !== null && (
+        {substitute.failed && (
           <Field
             label={t('leave.request.substitute')}
-            required={!onBehalf && candidates.length > 0}
+            error={leaveRefusalText(preflight.error, locale)}
+          >
+            <Button size="sm" variant="secondary" onClick={() => void preflight.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </Field>
+        )}
+        {substitute.candidates !== null && (
+          <Field
+            label={t('leave.request.substitute')}
             hint={
-              candidates.length === 0
+              substitute.candidates.length === 0
                 ? undefined
                 : t(
                     onBehalf
@@ -204,15 +206,15 @@ export const RequestLeaveDialog = ({
                   )
             }
           >
-            {candidates.length === 0 ? (
+            {substitute.candidates.length === 0 ? (
               <p className="text-xs text-amber-700 dark:text-amber-400">
                 {t('leave.request.noSubstitute')}
               </p>
             ) : (
               <SearchableSelect
-                value={substitute?.employeeId ?? ''}
+                value={substitute.chosen?.employeeId ?? ''}
                 onChange={setSubstituteId}
-                options={candidateOptions(candidates, locale)}
+                options={candidateOptions(substitute.candidates, locale)}
                 placeholder={t('leave.request.selectSubstitute')}
               />
             )}
@@ -284,7 +286,7 @@ export const RequestLeaveDialog = ({
         )}
         {activeTypes.length === 0 && <EmptyState title={t('leave.request.noTypes')} />}
         {submit.isError && (
-          <p className="text-sm text-red-600">{(submit.error as Error).message}</p>
+          <p className="text-sm text-red-600">{leaveRefusalText(submit.error, locale)}</p>
         )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>

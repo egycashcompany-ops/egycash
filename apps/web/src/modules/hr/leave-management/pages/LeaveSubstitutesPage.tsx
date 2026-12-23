@@ -159,6 +159,7 @@ const EditDialog = ({
               options={row.jobs.map((job) => ({ value: job.id, label: job.name[locale] }))}
               value={jobTitleIds}
               onChange={setJobTitleIds}
+              placeholder={t('common.select')}
               emptyText={t('leave.substitutes.noJobTitles')}
               showSelectedValues
               fullWidth

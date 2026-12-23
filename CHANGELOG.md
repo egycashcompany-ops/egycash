@@ -18,11 +18,12 @@ its entry here in the same PR.
     nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
     HR chooses. Whoever may set the leave types may change it.
   - Whoever is chosen picks a colleague of the same department and branch in the request form. A
-    colleague with a leave on those days is not offered. With nobody free, the request goes on and the
-    manager names one.
+    colleague with a leave on those days is not offered, nor is an external person. With nobody free,
+    the request goes on and the manager names one.
   - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
     dates and the days, and neither the reason nor the files. The manager can name or change the
-    substitute until the leave is decided, and can approve it without waiting for the answer.
+    substitute until the leave is decided, from the free colleagues of the whole branch, and can approve
+    the leave without waiting for the answer or without any substitute.
   - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
     them off the requests that name them.
 - **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +

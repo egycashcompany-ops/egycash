@@ -107,6 +107,10 @@ const violationsRefusal = (blocking: LeaveRuleViolationDto[]): BusinessRuleError
     blocking.map((x) => ({ code: x.rule, message: x.detail ?? x.rule })),
   );
 
+/** The request no longer takes a substitute, or this colleague's answer: it moved, or never did. */
+const substituteClosed = (detail: string): BusinessRuleError =>
+  violationsRefusal([{ rule: 'substituteClosed', severity: 'hard', detail }]);
+
 /**
  * The engine's name for this kind of request, and the keys a chain may be built from.
  *
@@ -511,7 +515,7 @@ class LeaveRequestService {
     onBehalf: boolean;
   }): Promise<LeaveSubstitute | null> {
     if (!(await this.asksForSubstitute(p.employee, p.type, p.departmentCatalogId))) return null;
-    const candidates = await substituteCandidates(p.employee, p.span);
+    const candidates = await substituteCandidates(p.employee, p.span, 'department');
     if (p.chosenId !== undefined) {
       return namedSubstitute(this.candidateIn(candidates, p.chosenId), 'pending');
     }
@@ -533,7 +537,7 @@ class LeaveRequestService {
         {
           rule: 'substituteUnavailable',
           severity: 'hard',
-          detail: 'not an available colleague of the same department and branch',
+          detail: 'not an available colleague',
         },
       ]);
     }
@@ -576,30 +580,33 @@ class LeaveRequestService {
     ctx: AuthContext,
     id: string,
     flags: LeaveCallerFlags,
-  ): Promise<{ request: LeaveRequestEntity; employee: EmployeeDoc }> {
+  ): Promise<{
+    request: LeaveRequestEntity;
+    employee: EmployeeDoc;
+    substitute: LeaveSubstitute;
+  }> {
     const request = await leaveRequestRepository.findRawById(id);
     if (request === null) throw new NotFoundError('leave request not found');
     const employee = await employeeRepository.findById(String(request.employeeId));
     if (employee === null) throw new NotFoundError('employee not found');
-    if (request.substitute == null || !this.isPending(request)) {
-      throw new BusinessRuleError(
-        'a substitute is named only on a pending request that asks for one',
-      );
+    const { substitute } = request;
+    if (substitute == null || !this.isPending(request)) {
+      throw substituteClosed('a substitute is named only on a pending request that asks for one');
     }
     if (!(await this.mayAssignSubstitute(request, employee, ctx, flags))) {
       throw new ForbiddenError('only the manager or an approver names the substitute');
     }
-    return { request, employee };
+    return { request, employee, substitute };
   }
 
-  /** The colleagues the manager may name on this request. */
+  /** The colleagues the manager may name on this request, from the employee's whole branch. */
   async substituteCandidatesFor(
     ctx: AuthContext,
     id: string,
     flags: LeaveCallerFlags,
   ): Promise<LeaveSubstituteCandidateDto[]> {
     const { request, employee } = await this.substituteTarget(ctx, id, flags);
-    return substituteCandidates(employee, this.spanOf(request));
+    return substituteCandidates(employee, this.spanOf(request), 'branch');
   }
 
   /** The manager names the substitute, who then has nothing to answer. */
@@ -609,20 +616,27 @@ class LeaveRequestService {
     input: AssignLeaveSubstitute,
     flags: LeaveCallerFlags,
   ): Promise<void> {
-    const { request, employee } = await this.substituteTarget(ctx, id, flags);
+    const target = await this.substituteTarget(ctx, id, flags);
+    const { request, employee, substitute: before } = target;
     if (input.version !== request.__v) {
       throw new ConflictError('the request was modified — reload and retry');
     }
     const chosen = this.candidateIn(
-      await substituteCandidates(employee, this.spanOf(request)),
+      await substituteCandidates(employee, this.spanOf(request), 'branch'),
       input.employeeId,
     );
-    const before = request.substitute ?? null;
-    const samePerson = before !== null && String(before.employeeId) === chosen.employeeId;
+    const samePerson = String(before.employeeId) === chosen.employeeId;
     if (samePerson && (before.state === 'accepted' || before.state === 'assigned')) return;
 
     const updated = await LeaveRequestModel.findOneAndUpdate(
-      { _id: request._id, status: request.status, __v: input.version, isDeleted: false },
+      {
+        _id: request._id,
+        status: request.status,
+        __v: input.version,
+        // An answer given meanwhile leaves the version as it was, and is not written over unseen.
+        'substitute.state': before.state,
+        isDeleted: false,
+      },
       { $set: { substitute: namedSubstitute(chosen, 'assigned') }, $inc: { __v: 1 } },
       { returnDocument: 'after' },
     ).exec();
@@ -645,7 +659,11 @@ class LeaveRequestService {
     await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteAssigned);
   }
 
-  /** The colleague's own answer. A refusal leaves the request waiting, for the manager to name another. */
+  /**
+   * The colleague's own answer. A refusal leaves the request waiting, for the manager to name another.
+   * It does not move the request's version: no answer holds the decision back, so a manager reading
+   * the request while the colleague answers approves it from the page they have open.
+   */
   async answerSubstitute(
     ctx: AuthContext,
     id: string,
@@ -656,7 +674,7 @@ class LeaveRequestService {
       throw new NotFoundError('leave request not found');
     }
     if (!awaitsSubstitute(request)) {
-      throw new BusinessRuleError('this request no longer waits for your answer');
+      throw substituteClosed('this request no longer waits for your answer');
     }
     const state = input.accept ? 'accepted' : 'declined';
     const updated = await LeaveRequestModel.findOneAndUpdate(
@@ -673,7 +691,6 @@ class LeaveRequestService {
           'substitute.comment': input.comment ?? null,
           'substitute.answeredAt': new Date(),
         },
-        $inc: { __v: 1 },
       },
       { returnDocument: 'after' },
     ).exec();
@@ -1945,7 +1962,7 @@ class LeaveRequestService {
       balanceAfter: available === null ? null : available - days,
       violations,
       substitute: (await this.asksForSubstitute(employee, type, departmentCatalogId))
-        ? { candidates: await substituteCandidates(employee, span) }
+        ? { candidates: await substituteCandidates(employee, span, 'department') }
         : null,
     };
   }

@@ -392,7 +392,7 @@ class AdministrationRfqService {
 
   /**
    * The close of bidding (RF3), from the response time on: no offer comes in after it, and whoever may
-   * award them is told that they wait (P3 plan §11, P3.8).
+   * award those in hand is told that they wait (P3 plan §11, P3.8).
    */
   async closeBidding(
     id: string,

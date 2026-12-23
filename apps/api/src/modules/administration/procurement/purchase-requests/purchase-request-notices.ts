@@ -13,7 +13,7 @@
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { rbacService } from '../../../../platform/rbac';
-import { aboutDocument, numbered } from '../../shared/notices';
+import { aboutDocument, centralHolders, numbered } from '../../shared/notices';
 import { purchaseRequestEntityRef } from './purchase-request-audit';
 import { inPairA1, type StuckAudience } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
@@ -80,14 +80,15 @@ export const sendReminder = async (
 /**
  * The chain approved the request (design §5.4 row 3): the requester, and procurement — the holders
  * of `administrationRfq.create` at organization scope, who draft the requests for quotation that its
- * lines now wait for (PRQ-2 (a); P3 plan §11, P3.8; the `.cancel` holders until then), so whoever is
- * later given that key there hears too. A branch's holder is not told, nor a delegate, whose grant is
- * a branch's. One list of users, so a requester who also holds the key is told once.
+ * lines now wait for (PRQ-2 (a); P3 plan §11, P3.8; the `.cancel` holders until then), kept only if
+ * they may open it, so whoever is later given the keys there hears too. A branch's holder is not
+ * told, nor a delegate, whose grant is a branch's. Nobody is left out for having decided it, and it
+ * is one list of users, so a requester who also holds the key is told once.
  */
 export const notifyApproved = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
   if (!numbered(doc)) return;
   await (async () => {
-    const procurement = await rbacService.listUserIdsWithPermission(RFQ_CREATE, 'organization');
+    const procurement = await centralHolders(RFQ_CREATE, [VIEW, APPROVE], doc.branchId);
     await notificationsService.notify({
       template: AdministrationTemplates.PurchaseRequestApproved,
       to: { userIds: [String(doc.requesterUserId), ...procurement] },

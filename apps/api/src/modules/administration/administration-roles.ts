@@ -29,8 +29,9 @@ export interface AdministrationRoleBundle {
 
 /**
  * The procurement officer's keys: what they read, and the RFQs they draft, edit and cancel (P3.2).
- * The procurement manager holds them all, and more. Whoever holds the RFQ's create key at organization
- * scope hears of each approved purchase request (PRQ-2 (a); P3.8).
+ * The procurement manager holds them all, and more. Both are given at organization scope (P3Q-2), not
+ * at branch scope over every branch: whoever holds the RFQ's create key there hears of each approved
+ * purchase request (PRQ-2 (a); P3.8), and no holder at branch scope does.
  * The supplier register's writes are the master-data desk's, not the officer's: OD-04 A keeps
  * master data central, so §6.5's "+ create/edit if OD-04 gives suppliers to procurement" is not met.
  */

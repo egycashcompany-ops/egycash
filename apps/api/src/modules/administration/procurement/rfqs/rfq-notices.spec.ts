@@ -1,15 +1,23 @@
 // Who an RFQ tells, and what it says (P3 plan §11; P3.8): each notice's template, audience, one
-// variable and record, whole; the close's swallowed when it fails, so the act it follows stands;
-// and the sweep's own, which throws, keyed so that it is sent once. The platform is mocked: who holds
-// a key at organization scope, and what a key already used does, are the integration suite's.
-import type { AdministrationRfqStatus } from '@ecms/contracts';
+// variable and record, whole; the close's sent only while an offer may still be awarded, and
+// swallowed when anything of it fails, so the act it follows stands; and the sweep's own, which
+// throws, keyed so that it is sent once. The platform and the quotations' read are mocked: who holds
+// a key at a scope, and what a key already used does, are the integration suite's.
+import type { AdministrationQuotationStatus, AdministrationRfqStatus } from '@ecms/contracts';
 import { Types } from 'mongoose';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationRfqDoc } from './rfq.model';
 
-const mocks = vi.hoisted(() => ({ notify: vi.fn() }));
+const mocks = vi.hoisted(() => ({ notify: vi.fn(), holders: vi.fn(), ofRfq: vi.fn() }));
 vi.mock('../../../../platform/notifications', () => ({
   notificationsService: { notify: mocks.notify },
+}));
+vi.mock('../../../../platform/rbac', () => ({
+  rbacService: { listUserIdsWithPermission: mocks.holders },
+}));
+vi.mock('../quotations/index', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  administrationQuotationService: { ofRfq: mocks.ofRfq },
 }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: vi.fn() } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: vi.fn() }));
@@ -19,6 +27,8 @@ const { notifyAwaitingAward, sendBiddingDue } = await import('./rfq-notices');
 const RFQ = '64a0000000000000000000f9';
 const ISSUER = '64a0000000000000000000a1';
 const CLOSER = '64a0000000000000000000a2';
+const AWARDER = '64a0000000000000000000a3';
+const BRANCH = '64a0000000000000000000b1';
 const NUMBER = 'RFQ-2026-000001';
 
 /** An RFQ with what a notice must leave out: a subject, a supplier's name, who closed it. */
@@ -29,6 +39,7 @@ const rfq = (
   ({
     _id: new Types.ObjectId(RFQ),
     number: NUMBER,
+    branchId: new Types.ObjectId(BRANCH),
     status,
     subject: 'ورق تصوير',
     invitedSuppliers: [{ code: 'SUP-00001', name: { ar: 'مكتبة النخيل', en: 'Palm Stationers' } }],
@@ -42,29 +53,88 @@ const said = {
   entityRef: { moduleId: 'administration', entityType: 'rfq', entityId: RFQ },
 };
 
+/** One offer of the RFQ: in hand, and valid through 2026-11-29. */
+const offer = (status: AdministrationQuotationStatus = 'received', validUntil = '2026-11-29') => ({
+  status,
+  validUntil: new Date(`${validUntil}T00:00:00.000Z`),
+});
+/** Who holds `key`, at organization scope or over the RFQ's branch. */
+const holding = (held: Record<string, string[]>): void => {
+  mocks.holders.mockImplementation((key: string, scope: string, branchId = '') =>
+    Promise.resolve(held[[key, scope, branchId].filter((part) => part !== '').join(' ')] ?? []),
+  );
+};
+const AWARDERS = 'administrationRfq.award organization';
+const READERS = `administrationRfq.view branch ${BRANCH}`;
+
 beforeEach(() => {
   vi.resetAllMocks();
+  // The last instant of 2026-11-29 in Cairo (UTC+2 in November).
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-29T21:59:59.999Z') });
   mocks.notify.mockResolvedValue([]);
+  mocks.ofRfq.mockResolvedValue([offer()]);
+  holding({ [AWARDERS]: [CLOSER, AWARDER], [READERS]: [AWARDER, ISSUER, CLOSER] });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('bidding closed', () => {
-  it('tells the holders of `.award` at organization scope the number, and opens the RFQ', async () => {
+  it('tells the holders of `.award` at organization scope the number, the closer among them, and opens the RFQ', async () => {
     await notifyAwaitingAward(rfq('evaluating'));
-    // The whole call: an audience by key and scope leaves nobody out, the closer among them.
     expect(mocks.notify.mock.calls).toEqual([
       [
         {
           template: 'administration.rfq.awaitingAward',
-          to: { permission: 'administrationRfq.award', scope: 'organization' },
+          to: { userIds: [CLOSER, AWARDER] },
           ...said,
         },
       ],
     ]);
+    expect(mocks.ofRfq).toHaveBeenCalledWith(RFQ);
   });
 
-  it('is swallowed when it cannot be sent: the close it follows was rightly recorded', async () => {
-    mocks.notify.mockRejectedValueOnce(new Error('unknown template'));
+  it('leaves out who may award it and not open it, over its own branch', async () => {
+    holding({
+      [AWARDERS]: [CLOSER, AWARDER],
+      [READERS]: [AWARDER],
+      // Another branch's reader, and the key at a narrower scope, are never asked for.
+      'administrationRfq.view branch 64a0000000000000000000b2': [CLOSER],
+      [`administrationRfq.award branch ${BRANCH}`]: [ISSUER],
+    });
+    await notifyAwaitingAward(rfq('evaluating'));
+    expect(mocks.notify.mock.calls.map(([input]) => (input as { to: unknown }).to)).toEqual([
+      { userIds: [AWARDER] },
+    ]);
+  });
+
+  it.each([
+    ['none was recorded', []],
+    ['every one was withdrawn', [offer('withdrawn')]],
+    ['every one has expired', [offer('received', '2026-11-28'), offer('withdrawn')]],
+  ])('tells nobody when no offer may be awarded: %s', async (_, offers) => {
+    mocks.ofRfq.mockResolvedValue(offers);
+    await notifyAwaitingAward(rfq('evaluating'));
+    expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it('takes one offer in hand as enough, through its last day in Cairo', async () => {
+    mocks.ofRfq.mockResolvedValue([offer('withdrawn'), offer('received', '2026-11-28'), offer()]);
+    await notifyAwaitingAward(rfq('evaluating'));
+    expect(mocks.notify).toHaveBeenCalledOnce();
+    vi.setSystemTime(new Date('2026-11-29T22:00:00.000Z'));
+    await notifyAwaitingAward(rfq('evaluating'));
+    expect(mocks.notify).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['its offers cannot be read', mocks.ofRfq],
+    ['its audience cannot be read', mocks.holders],
+    ['it cannot be sent', mocks.notify],
+  ])('is swallowed when %s: the close it follows was rightly recorded', async (_, fails) => {
+    fails.mockRejectedValueOnce(new Error('unavailable'));
     await expect(notifyAwaitingAward(rfq('evaluating'))).resolves.toBeUndefined();
+    expect(fails).toHaveBeenCalled();
   });
 });
 

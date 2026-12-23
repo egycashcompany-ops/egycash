@@ -187,14 +187,15 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
     }
   });
 
-  it('the approval goes to the requester and to the holders of the RFQ’s `.create` at organization scope, once each (PRQ-2 (a); P3.8)', () => {
+  it('the approval goes to the requester and to the holders of the RFQ’s `.create` at organization scope who may open it, once each, swallowed (PRQ-2 (a); P3.8)', () => {
     const approved = notice('notifyApproved');
-    expect(approved).toContain("listUserIdsWithPermission(RFQ_CREATE, 'organization')");
+    expect(approved).toContain('centralHolders(RFQ_CREATE, [VIEW, APPROVE], doc.branchId)');
     expect(NOTICES).toContain("const RFQ_CREATE = 'administrationRfq.create';");
     // The `.cancel` holders', until P3.8 (P3 plan §11): no notice names that key any more.
     expect(NOTICES).not.toContain('administrationPurchaseRequest.cancel');
     // One list of users: the service de-duplicates it, so a requester who holds the key hears once.
     expect(approved).toContain('to: { userIds: [String(doc.requesterUserId), ...procurement] }');
+    expect(approved).toContain('.catch(() => undefined)');
   });
 
   it('the stuck notice goes to the override holders of the audience who can also open the request, pair A1 left out, keyed by its stop (PRQ-2 (b))', () => {
@@ -248,9 +249,11 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
     },
   );
 
-  it('bidding closed goes to the holders of `.award` at organization scope, nobody left out, swallowed', () => {
+  it('bidding closed goes to the holders of `.award` at organization scope who may open the RFQ, nobody else left out, swallowed', () => {
     const awaiting = notice('notifyAwaitingAward', RFQ_NOTICES);
-    expect(awaiting).toContain("to: { permission: AWARD, scope: 'organization' }");
+    expect(awaiting).toContain(
+      'to: { userIds: await centralHolders(AWARD, [VIEW], rfq.branchId) }',
+    );
     expect(RFQ_NOTICES).toContain("const AWARD = 'administrationRfq.award';");
     expect(awaiting).toContain('.catch(() => undefined)');
   });

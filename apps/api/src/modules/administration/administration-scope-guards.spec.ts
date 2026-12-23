@@ -426,6 +426,8 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
       // Pure: it is handed the quotations, and reads none (P3.6).
       'procurement/rfqs/rfq-comparison.ts',
       'procurement/rfqs/rfq-files.ts',
+      // Of the RFQ its close has just written, for whether an offer waits for the award (P3.8).
+      'procurement/rfqs/rfq-notices.ts',
       'procurement/rfqs/rfq.controller.ts',
       'procurement/rfqs/rfq.service.ts',
     ]);

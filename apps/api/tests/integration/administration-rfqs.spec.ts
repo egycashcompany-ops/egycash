@@ -30,6 +30,8 @@ import {
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationQuotationBand,
+  type AdministrationQuotationDto,
+  type AdministrationQuotationUploadDto,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
   type AdministrationRfqRequestPaperDto,
@@ -37,6 +39,7 @@ import {
   type AdministrationSettingKey,
   type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
+  type CreateRoleAssignment,
   type DataScope,
   type EventEnvelope,
 } from '@ecms/contracts';
@@ -2280,7 +2283,12 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
   const told = async (template: string, rfqId: string): Promise<string[]> =>
     (await notices(template, rfqId)).map((notice) => String(notice.recipientUserId)).sort();
 
-  const grant = async (who: Buyer, keys: string[], scope: DataScope): Promise<void> => {
+  const grant = async (
+    who: Buyer,
+    keys: string[],
+    scope: DataScope,
+    reach: Partial<CreateRoleAssignment> = {},
+  ): Promise<string> => {
     serial += 1;
     const role = await rbacService.createRole(
       {
@@ -2289,7 +2297,46 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       },
       world.adminId,
     );
-    await rbacService.ensureAssignment(who.id, String(role._id), scope);
+    const assigned = await rbacService.assignRole(
+      { userId: who.id, roleId: String(role._id), scope, ...reach },
+      world.adminId,
+    );
+    return String(assigned._id);
+  };
+
+  /** The record at the version it stands at now: every act on a quotation raises it. */
+  const reread = async (id: string): Promise<AdministrationRfqDetailDto> => {
+    const res = await as(officer.token).get(`/rfqs/${id}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return data<AdministrationRfqDetailDto>(res);
+  };
+  /** An RFQ whose response time has come, with its supplier's offer recorded, as it now stands. */
+  const offered = async (
+    over: Record<string, unknown> = {},
+  ): Promise<{ rfq: AdministrationRfqDetailDto; quotation: AdministrationQuotationDto }> => {
+    const { id, invitedSuppliers, lines } = await due();
+    const file = await as(officer.token).upload(
+      `/rfqs/${id}/quotations/file`,
+      {},
+      {
+        buffer: Buffer.from('%PDF-1.4 offer'),
+        filename: 'عرض.pdf',
+        contentType: 'application/pdf',
+      },
+    );
+    expect(file.status, JSON.stringify(file.body)).toBe(201);
+    const recorded = await as(officer.token).post(`/rfqs/${id}/quotations`, {
+      supplierId: invitedSuppliers[0]?.supplierId,
+      validUntil: '2099-06-30',
+      currency: 'EGP',
+      tax: 0,
+      total: 100,
+      fileId: data<AdministrationQuotationUploadDto>(file).fileId,
+      lines: [{ rfqLineId: lines[0]?.lineId, offeredQty: 2, unitPrice: 50 }],
+      ...over,
+    });
+    expect(recorded.status, JSON.stringify(recorded.body)).toBe(201);
+    return { rfq: await reread(id), quotation: data<AdministrationQuotationDto>(recorded) };
   };
 
   /** One template taken out of use for as long as `during` runs: a real send that fails. */
@@ -2305,7 +2352,7 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
   };
 
   describe('bidding closed, to whoever may award it', () => {
-    it('tells every holder of `.award` at organization scope once, the closer among them, and nobody else', async () => {
+    it('tells every holder of `.award` at organization scope who may open it once, the closer among them, and nobody else', async () => {
       const here = { branchId: world.branchAId, departmentId: deptA };
       // Who closes it holds the award as well, and twice: the seeded manager's bundle, and a role.
       const closer = await buyer('award-closer', [], 'own', here);
@@ -2315,8 +2362,12 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       await rbacService.ensureAssignment(closer.id, String(bundle?._id), 'organization');
       await grant(closer, [AWARD], 'organization');
       closer.token = await world.login(closer.email);
-      // The same key over the RFQ's own branch, held there or delegated: neither is the audience.
+      // The key alone, at organization scope: it opens no RFQ, so there is nothing to tell of one.
+      const blind = await buyer('award-blind', [AWARD], 'organization', {}, null);
+      // The key over the RFQ's own branch, over every branch, or delegated: none is the audience.
       const branch = await buyer('award-branch', [VIEW, AWARD], 'branch', here);
+      const everyBranch = await buyer('award-every-branch', [], 'own', here);
+      await grant(everyBranch, [VIEW, AWARD], 'branch', { allBranches: true });
       const deputy = await buyer('award-deputy', [], 'own', here);
       const delegation = await request(world.app)
         .put(`/api/v1/platform/delegations/users/${deputy.id}/grants`)
@@ -2324,19 +2375,38 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
         .send({ branchId: world.branchAId, departmentId: deptA, permissionKeys: [VIEW, AWARD] });
       expect(delegation.status, JSON.stringify(delegation.body)).toBe(200);
 
-      const rfq = await due();
+      const { rfq } = await offered();
       expect(await told(AWAITING, rfq.id)).toEqual([]);
       await acted(closer, 'close-bidding', rfq);
       const holders = await rbacService.listUserIdsWithPermission(AWARD, 'organization');
-      expect(holders).toEqual(expect.arrayContaining([closer.id, world.adminId]));
+      expect(holders).toEqual(expect.arrayContaining([closer.id, blind.id, world.adminId]));
       const reached = await told(AWAITING, rfq.id);
-      expect(reached).toEqual([...holders].sort());
+      expect(reached).toEqual(holders.filter((id) => id !== blind.id).sort());
+      refused(await as(blind.token).get(`/rfqs/${rfq.id}`), 403, 'FORBIDDEN');
       // The officer who issued it holds no `.award`.
-      for (const other of [branch, deputy, officer]) expect(reached).not.toContain(other.id);
+      for (const other of [branch, everyBranch, deputy, officer]) {
+        expect(reached).not.toContain(other.id);
+      }
+    });
+
+    it('tells nobody when no offer waits: none recorded, the only one withdrawn, or the only one expired', async () => {
+      const none = await due();
+      const { rfq: withdrawn, quotation } = await offered();
+      const taken = await as(officer.token).post(
+        `/rfqs/${withdrawn.id}/quotations/${quotation.id}/withdraw`,
+        { version: quotation.version, reason: 'سحبه المورد' },
+      );
+      expect(taken.status, JSON.stringify(taken.body)).toBe(200);
+      const { rfq: expired } = await offered({ validUntil: '2020-01-31' });
+      for (const { id } of [none, withdrawn, expired]) {
+        const closed = await acted(officer, 'close-bidding', await reread(id));
+        expect(closed.status).toBe('evaluating');
+        expect(await told(AWAITING, id)).toEqual([]);
+      }
     });
 
     it('says the RFQ’s number and nothing else, in the owner’s words, and opens the RFQ', async () => {
-      const rfq = await due();
+      const { rfq } = await offered();
       await acted(officer, 'close-bidding', rfq);
       const number = rfq.number ?? '';
       expect((await notices(AWAITING, rfq.id)).at(0)).toMatchObject({
@@ -2351,7 +2421,7 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
     });
 
     it('that cannot be sent leaves the close as it was recorded; a refused close tells nobody', async () => {
-      const rfq = await due();
+      const { rfq } = await offered();
       await without(AWAITING, async () => {
         const closed = await acted(officer, 'close-bidding', rfq);
         expect(closed.status).toBe('evaluating');
@@ -2359,7 +2429,7 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       expect(await stored(rfq.id)).toMatchObject({ status: 'evaluating', __v: rfq.version + 1 });
       expect(await told(AWAITING, rfq.id)).toEqual([]);
 
-      const overtaken = await due();
+      const { rfq: overtaken } = await offered();
       landFirst(() => acted(officer, 'cancel', overtaken, { reason: 'ألغي الاحتياج' }));
       refused(
         await act(officer, 'close-bidding', overtaken),
@@ -2497,12 +2567,16 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       }
     });
 
-    it('still names an issuer whose account is disabled, as a purchase request’s notices do its requester', async () => {
-      const left = await buyer('left', BUYER_KEYS, 'organization', {
-        branchId: world.branchAId,
-        departmentId: deptA,
-      });
+    it('still names an issuer whose account is disabled or who no longer holds a key, as a purchase request’s notices do its requester', async () => {
+      const here = { branchId: world.branchAId, departmentId: deptA };
+      const left = await buyer('left', BUYER_KEYS, 'organization', here);
+      const moved = await buyer('moved', [], 'own', here);
+      const role = await grant(moved, BUYER_KEYS, 'organization');
+      moved.token = await world.login(moved.email);
       const rfq = await overdue(undefined, left);
+      const theirs = await overdue(undefined, moved);
+      await rbacService.revokeAssignment(role, world.adminId);
+      refused(await as(moved.token).get(`/rfqs/${theirs.id}`), 403, 'FORBIDDEN');
       const account = await userService.getById(left.id);
       await userService.changeStatus(
         left.id,
@@ -2511,6 +2585,7 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       );
       await sweep();
       expect(await reminded(rfq)).toEqual([reminder(rfq, left.id)]);
+      expect(await reminded(theirs)).toEqual([reminder(theirs, moved.id)]);
     });
 
     it('that cannot be sent fails its run, and the next one sends it', async () => {

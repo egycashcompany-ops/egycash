@@ -326,17 +326,24 @@ its entry here in the same PR.
   P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
   API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
   - **An approved purchase request** is told, beside its requester, to whoever may start a request for
-    quotation across the company: the procurement officer now hears of it, as the manager did. Whoever
-    was given the purchase request's cancel key alone no longer does.
-  - **Bidding closed.** Whoever may award across the company is told that the offers wait for them,
-    «طلب عروض أسعار بانتظار الترسية» / "Request for quotation awaiting award", the person who closed it
-    included when they may award too.
+    quotation across the company and may open the purchase request: the procurement officer now hears of
+    it, as the manager did. Whoever was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
+    told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
+    awaiting award", the person who closed it included when they may award too. When there is no offer
+    left to award, because none was recorded or each was withdrawn or has expired, nobody is told.
   - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
     06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
     the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
     "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
     pause it or run it now. Its first run also reminds of requests already past their day.
-  - Someone who holds one of these keys over a single branch, or by delegation, is not told.
+  - "Across the company" is a role granted with the data scope "Whole company" / «الشركة كلها», which is
+    how the procurement roles are to be given. Someone who holds one of these keys at the scope "Branch"
+    is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
+    delegation.
+  - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
+    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there and
+    open it again.
   - Rollback (RK-30): first pause the task
     (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
     "no handler registered for job" each morning; then revert the change. An approved purchase request

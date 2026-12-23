@@ -24,8 +24,9 @@ option that lets `own` scope match the SUBJECT employee's user.
 Submit (self-service or HR on-behalf; soft rules block self, HR overrides them — L8) freezes
 the day count from the Cairo work calendar (R7/R10), then reserves through the balance cache's
 conditional update — the ONLY code path that increases `reserved` (R1) — with an
-insert-then-recheck for overlap (R2/C6). The pending step binds DYNAMICALLY to the employee's current manager (R9b); decisions are relationship-or-permission authorized in
-the service (route authenticates only — the documented R9 deviation) and applied as
+insert-then-recheck for overlap (R2/C6). The pending step binds DYNAMICALLY to the employee's
+current manager (R9b); decisions are relationship-or-permission authorized in the service (route
+authenticates only — the documented R9 deviation) and applied as
 status-conditional updates (R3). Approval catches up synchronously when the start (or the whole
 span) is already past (R4). Activation drives `leaveStart` through the Personnel Actions engine
 for status-affecting types, attributed to the approver; completion converts the reservation to

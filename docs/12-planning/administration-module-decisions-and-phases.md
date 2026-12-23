@@ -5771,6 +5771,27 @@ Repository-wide findings outside this module are listed for the owner in
   only once this is deployed (RK-29): the worker checks an audit job against the verbs it knows, so one that predates a
   verb refuses the job. The verb stays out of `REALTIME_BROADCAST_ACTIONS`, since the order's own branch signal
   refreshes its screens. A web spec pins that it is declared, and that its words are not an export's.
+- **P4.1 built** (2026-12-23). The lifts of the P4 re-detail's §1.4 item 7 and §13.1, with no change of behavior: the
+  same refusals in the same order, the same filters and writes, the same audit rows. Eight new files under
+  `apps/api/src/modules/administration/shared/` hold what the purchase request and the RFQ had each for itself, and
+  `document-number.ts` there and `people/placement.ts` take one function each. Where the code had to choose, or shows
+  more than the re-detail says:
+  - *The chain's writes are a repository base.* `ApprovalHostRepository` (`shared/approval-host.ts`) holds the one
+    conditional write of a trail, on the version read, the statuses that wait and the round as it was read, and its two
+    callers: the append of a decision and the archive of a round. The purchase request's repository extends it and says
+    which statuses wait. Each act takes an optional session for the order, whose decision gives quantities back to its
+    requests in one transaction; no caller passes one yet.
+  - *A signed copy is a flow with a host.* `SignedPapers` (`shared/signed-papers.ts`) files, withdraws and reads one
+    document's copy. The document gives it what is its own: how it is judged, its conditional write, the wait for its
+    collection, the upload under its literal entity pair, which the realtime scan still finds, and its audit row. The
+    RFQ's award sheet is the first.
+  - *The scans that read source text now read the shared files*, and pin what they pinned: one writer of a request's
+    status, the trail's filter, A1 before B1, the order of a signed copy's steps. One case is new, in
+    `administration-indexes.spec.ts`: a signed copy waits for its document's collection before a byte is stored. It
+    names the hosts, so an order that files its copy joins it.
+  - *No test was lost.* Thirteen cases of `purchase-request-rules.spec.ts` and three of
+    `purchase-request-sweeps.spec.ts` moved with their functions; `rfq-files.spec.ts` and `rfq-export.spec.ts` are as
+    they were, and run the shared flow through the RFQ. The review compared every function with the one it came from.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

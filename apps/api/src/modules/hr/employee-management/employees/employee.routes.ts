@@ -34,6 +34,7 @@ import {
   recordEmployeeIdCardReceipt,
   listEmployeeIdCardPrints,
   linkEmployeeUser,
+  exportEmployees,
   listEmployees,
   lookupEmployeeCodes,
   listSubordinates,
@@ -60,6 +61,7 @@ import {
   EmployeeIdParamSchema,
   JobTitlePlacementQuerySchema,
   LinkEmployeeUserSchema,
+  ExportEmployeesQuerySchema,
   ListEmployeesQuerySchema,
   LookupEmployeeCodesSchema,
   RehireCheckQuerySchema,
@@ -154,6 +156,14 @@ export const buildEmployeesRouter = (): Router => {
     authorize('employee.view'),
     validate({ query: ListEmployeesQuerySchema }),
     asyncHandler(listEmployees),
+  );
+  // The list's matches for its Excel file, unpaged, the national IDs whole. Before `/:id`.
+  router.get(
+    '/export',
+    authenticate,
+    authorize('employee.export'),
+    validate({ query: ExportEmployeesQuerySchema }),
+    asyncHandler(exportEmployees),
   );
   router.post(
     '/',

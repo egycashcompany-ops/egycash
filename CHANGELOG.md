@@ -11,6 +11,16 @@ its entry here in the same PR.
 
 ### Added
 
+- **«تصدير Excel» on the employees page** (the owner, 2026-12-23: «إمكانية استخراج البيانات Excel»). One
+  workbook of everybody the filters match, in the screen's order: the list's columns, the origin,
+  and what the owner chose beside them — the national ID whole, the phone, the address, the gender,
+  the birth date, the marital status, the education and the military service. No pay or insurance.
+  - Its own key, `employee.export`, which only the super admin holds until a role is given it. The
+    scope is the key's: a branch's exporter gets that branch.
+  - Each export leaves one audit row: who, when and how many people, never a number.
+  - `GET /hr/employees/export` takes the list's filters and sort, no page, and refuses past 10,000
+    people instead of cutting the file short.
+
 - **On a phone, ECMS offers to install itself** («ثبّت تطبيق ECMS»). A signed-in person
   who opens ECMS in a phone's browser tab gets a popup. On Android, [تثبيت] opens the browser's own
   install dialog (Chrome, Edge, Samsung Internet). On iPhone and iPad, which have no install
@@ -608,6 +618,10 @@ its entry here in the same PR.
   wrongly and removed nothing. A task paused before this release stops at the worker's next start;
   resume any that should still run. The same start clears two more that went on firing: the old time
   of a task whose time was changed in the code, and a task the code no longer has.
+
+- **HR: «المنتهية خدمتهم» on the employees page listed the people still employed** (found while
+  building the Excel export, 2026-12-23). The screen sends the text «false», which the server read
+  as true. It now lists the people who have left, and the export follows it.
 
 - **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
   accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the

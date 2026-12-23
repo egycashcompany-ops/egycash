@@ -42,6 +42,7 @@ import {
   type PeriodRange,
 } from './period';
 import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
+import { PunchPlaceDialog, type OpenedPunch } from '../mobile/components/PunchPlaceDialog';
 import {
   EmployeeAttendanceView,
   Segmented,
@@ -167,6 +168,8 @@ export const EmployeePeriodView = ({
    * the kind of thing a screen should just do.
    */
   const [picked, setPicked] = useState<string | null>(null);
+  /** The phone scan whose place is open on the map. */
+  const [placed, setPlaced] = useState<OpenedPunch | null>(null);
   const { sort, onSort } = useDaySort();
   const workingTimes = useWorkingTimesInForce();
 
@@ -346,6 +349,7 @@ export const EmployeePeriodView = ({
       today,
       label: t,
       locale,
+      onShowPlace: (scan) => setPlaced({ scan, name: header.name }),
       ...(action === undefined ? {} : { action }),
     });
   });
@@ -427,6 +431,7 @@ export const EmployeePeriodView = ({
           }}
         />
       )}
+      {placed !== null && <PunchPlaceDialog punch={placed} onClose={() => setPlaced(null)} />}
     </>
   );
 };

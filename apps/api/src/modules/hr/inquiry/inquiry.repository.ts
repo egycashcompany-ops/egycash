@@ -1,6 +1,6 @@
 // The inquiry's reads. Each group is narrowed by BOTH grants its reader needs — the page's own key
 // and the group's (`Reach`) — so neither one can widen the other. Nothing here writes.
-import { type Model, type QueryFilter, type Types } from 'mongoose';
+import { type Model, type ProjectionType, type QueryFilter, type Types } from 'mongoose';
 import { type InquiryGroup } from '@ecms/contracts';
 import { type ScopeSelector } from '../../../shared/types';
 import { ApplicantModel, type ApplicantDoc } from '../recruitment/applicants/applicant.model';
@@ -188,12 +188,15 @@ class InquiryRepository {
     scopes: readonly ScopeSelector[],
     ids: readonly Types.ObjectId[],
     nationalIds: readonly string[],
+    /** Only these fields, for a whole page of people; every field when left out. */
+    fields: ProjectionType<ApplicantDoc> = {},
   ): Promise<ApplicantDoc[]> {
     if (ids.length === 0 && nationalIds.length === 0) return [];
     return ApplicantModel.find(
       both<ApplicantDoc>(applicantRepository.visibleTo(scopes), {
         $or: [{ _id: { $in: [...ids] } }, { nationalId: { $in: [...nationalIds] } }],
       } as QueryFilter<ApplicantDoc>),
+      fields,
     )
       .sort({ createdAt: -1 })
       .lean<ApplicantDoc[]>()
@@ -205,6 +208,7 @@ class InquiryRepository {
     scopes: readonly ScopeSelector[],
     applicantIds: readonly Types.ObjectId[],
     nationalIds: readonly string[],
+    fields: ProjectionType<EmployeeDoc> = {},
   ): Promise<EmployeeDoc[]> {
     if (applicantIds.length === 0 && nationalIds.length === 0) return [];
     return EmployeeModel.find(
@@ -214,6 +218,7 @@ class InquiryRepository {
           { 'personal.nationalId': { $in: [...nationalIds] } },
         ],
       } as QueryFilter<EmployeeDoc>),
+      fields,
     )
       .sort({ hiredAt: -1 })
       .lean<EmployeeDoc[]>()
@@ -233,6 +238,36 @@ class InquiryRepository {
           { 'decisions.applicantId': { $in: [...applicantIds] } },
           { nameLookupKey: { $in: lookupKeys.filter((key) => key !== '') } },
         ],
+      } as QueryFilter<PastApplicationDoc>),
+    )
+      .lean<PastApplicationDoc[]>()
+      .exec();
+  }
+
+  /** What these employees are joined to other records by. */
+  async employeeKeysByIds(
+    scopes: readonly ScopeSelector[],
+    ids: readonly Types.ObjectId[],
+  ): Promise<EmployeeDoc[]> {
+    if (ids.length === 0) return [];
+    return EmployeeModel.find(
+      both<EmployeeDoc>(employeeRepository.visibleTo(scopes), {
+        _id: { $in: [...ids] },
+      } as QueryFilter<EmployeeDoc>),
+      { applicantId: 1, 'personal.nationalId': 1 },
+    )
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  async pastByIds(
+    scopes: readonly ScopeSelector[],
+    ids: readonly Types.ObjectId[],
+  ): Promise<PastApplicationDoc[]> {
+    if (ids.length === 0) return [];
+    return PastApplicationModel.find(
+      both<PastApplicationDoc>(pastApplicationRepository.visibleTo(scopes), {
+        _id: { $in: [...ids] },
       } as QueryFilter<PastApplicationDoc>),
     )
       .lean<PastApplicationDoc[]>()

@@ -167,6 +167,13 @@ const MY_ATTENDANCE_PERIOD_FIXTURE = [
         deviceId: 'serial-1',
         deviceName: 'Gate',
         branchName: { ar: 'القاهرة', en: 'Cairo' },
+        place: {
+          areaId: 'area-1',
+          areaName: 'المقر الرئيسي',
+          lat: 30.0444,
+          lng: 31.2357,
+          accuracyMeters: 12,
+        },
       },
     ],
     repeatCount: 0,
@@ -318,10 +325,11 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     shapeHash: 'b433e6c91ede68f7',
   },
   'hr.mySummary': { shapeVersion: 2, fixture: MY_SUMMARY_FIXTURE, shapeHash: '5b3ff761fad7eb7f' },
+  // 2: a scan's `place` (23 December 2026).
   'hr.myAttendancePeriod': {
-    shapeVersion: 1,
+    shapeVersion: 2,
     fixture: MY_ATTENDANCE_PERIOD_FIXTURE,
-    shapeHash: '5d4931fd0f0a31d8',
+    shapeHash: '312071df519c55b3',
   },
   'hr.myAttendanceSummary': {
     shapeVersion: 1,

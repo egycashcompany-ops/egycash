@@ -13,10 +13,8 @@
 // reason labels and their colours, Cairo times, distances), so the two can never say the same
 // thing two ways.
 //
-// The map is Leaflet, which reads `window` the moment it loads: `AttemptPointMap` is imported
-// lazily, and only after the dialog has mounted in a browser — a render outside one (the specs)
-// draws the placeholder and never asks for the chunk.
-import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+// The point and its map are `PhonePosition`'s, shared with the place of an accepted punch.
+import { type ReactNode } from 'react';
 import {
   type AttendanceAreaDto,
   type Locale,
@@ -27,14 +25,11 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
-import { ErrorBoundary } from '../../../../../platform/app/ErrorBoundary';
 import { Badge, Button, Dialog, type Tone } from '../../../../../shared/ui';
-import { AlertIcon, ExternalLinkIcon, PinIcon } from '../../../../../shared/ui/icons';
-import { googleMapsUrl } from '../../../../../shared/lib/google-maps-url';
+import { PinIcon } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
 import { readerDateTimeFormat, readerNumberFormat } from '../../../../../shared/lib/format';
-
-const AttemptPointMap = lazy(async () => import('./AttemptPointMap'));
+import { PhoneCoordinates, PhonePositionMap } from './PhonePosition';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -202,23 +197,15 @@ export const AttemptReasonBadge = ({ reason }: { reason: MobilePunchRefusal }): 
 
 // ── The body ────────────────────────────────────────────────────────────────
 
-const Detail = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => (
+export const Detail = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => (
   <div className="min-w-0">
     <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</dt>
     <dd className="mt-0.5 break-words text-sm text-slate-800 dark:text-slate-100">{children}</dd>
   </div>
 );
 
-const Muted = ({ children }: { children: ReactNode }): JSX.Element => (
+export const Muted = ({ children }: { children: ReactNode }): JSX.Element => (
   <span className="text-slate-400 dark:text-slate-500">{children}</span>
-);
-
-const MapPlaceholder = (): JSX.Element => (
-  <div className="h-72 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
-);
-
-const Swatch = ({ className }: { className: string }): JSX.Element => (
-  <span aria-hidden="true" className={cn('inline-block shrink-0', className)} />
 );
 
 /**
@@ -237,9 +224,6 @@ export const AttemptDetails = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  // Leaflet is asked for only once this has mounted in a browser.
-  const [inBrowser, setInBrowser] = useState(false);
-  useEffect(() => setInBrowser(true), []);
 
   const { employee, position } = attempt;
   const place = attemptPlaceText(attempt, locale, t);
@@ -293,20 +277,7 @@ export const AttemptDetails = ({
           {position === null ? (
             <Muted>{t('attendance.attempts.noLocation')}</Muted>
           ) : (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="font-mono text-xs tabular-nums" dir="ltr">
-                {position.lat.toFixed(6)}, {position.lng.toFixed(6)}
-              </span>
-              <a
-                href={googleMapsUrl(position)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-400"
-              >
-                {t('attendance.attempts.detail.openInGoogleMaps')}
-                <ExternalLinkIcon className="h-3.5 w-3.5" />
-              </a>
-            </span>
+            <PhoneCoordinates position={position} />
           )}
         </Detail>
         <Detail label={t('attendance.attempts.detail.accuracy')}>
@@ -351,47 +322,13 @@ export const AttemptDetails = ({
           {t('attendance.attempts.detail.noPosition')}
         </p>
       ) : (
-        <div className="space-y-2">
-          {inBrowser ? (
-            <ErrorBoundary
-              fallback={
-                <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-4 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                  <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
-                  {t('attendance.attempts.detail.mapFailed')}
-                </p>
-              }
-            >
-              <Suspense fallback={<MapPlaceholder />}>
-                <AttemptPointMap
-                  point={position}
-                  areas={areas ?? []}
-                  nearestAreaId={attempt.nearestArea?.id ?? null}
-                />
-              </Suspense>
-            </ErrorBoundary>
-          ) : (
-            <MapPlaceholder />
-          )}
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-            <li className="inline-flex items-center gap-1.5">
-              <Swatch className="h-3 w-3 rounded-full border-2 border-white bg-red-600 shadow ring-1 ring-red-600" />
-              {t('attendance.attempts.detail.legend.point')}
-            </li>
-            <li className="inline-flex items-center gap-1.5">
-              <Swatch className="h-3 w-3 rounded-full border border-dashed border-red-500 bg-red-500/10" />
-              {t('attendance.attempts.detail.legend.accuracy')}
-            </li>
-            <li className="inline-flex items-center gap-1.5">
-              <Swatch className="h-3 w-3 rounded-sm border-2 border-emerald-600 bg-emerald-600/20" />
-              {t('attendance.attempts.detail.legend.areas')}
-            </li>
-          </ul>
-          {areasFailed && (
-            <p className="text-xs text-amber-700 dark:text-amber-300">
-              {t('attendance.attempts.detail.areasFailed')}
-            </p>
-          )}
-        </div>
+        <PhonePositionMap
+          label={t('attendance.attempts.map.label')}
+          position={position}
+          areas={areas}
+          areasFailed={areasFailed}
+          areaId={attempt.nearestArea?.id ?? null}
+        />
       )}
     </div>
   );

@@ -112,8 +112,8 @@ export const useAfterMyAttendanceWrite = () => {
   };
 };
 
-export const useAttendanceAreas = () =>
-  useQuery({ queryKey: listKey(MODULE, AREAS, {}), queryFn: listAttendanceAreas });
+export const useAttendanceAreas = (enabled = true) =>
+  useQuery({ queryKey: listKey(MODULE, AREAS, {}), queryFn: listAttendanceAreas, enabled });
 
 export const useCreateAttendanceArea = () => {
   const client = useQueryClient();

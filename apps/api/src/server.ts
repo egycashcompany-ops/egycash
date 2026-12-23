@@ -36,6 +36,7 @@ import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applica
 import { startHrStatusOfficerGrantsGoLive } from './modules/hr/go-live/status-officer-grants';
 import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
 import { startGoldIntegrityReport } from './modules/gold/gold-integrity';
+import { startGoldLegacyReport } from './modules/gold/gold-legacy-rows';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -155,14 +156,18 @@ const main = async (): Promise<void> => {
   // `ux_drawer_active_key` from being built, each by id with what still points at it. READ ONLY:
   // it changes no document. Every boot, NOT AWAITED; a clean database logs one line (see the file).
   startGoldIntegrityReport();
+  // The drawers and keys the old gold system left, against today's vaults, for the owner's choice
+  // between linking and archiving them (2026-12-23). READ ONLY as well, NOT AWAITED; says nothing
+  // where there are none.
+  startGoldLegacyReport();
 
   // From here every mongoose read this process sends stops at MONGO_QUERY_TIME_LIMIT_MS (30 s by
   // default; see `limitQueryTime`). The awaited boot above ran without it. NOT EVERYTHING ABOVE HAS
   // FINISHED, though: the go-live steps and the fuel-card PIN sealing, started without being
   // awaited, may still be running, and their mongoose reads from this line on carry the ceiling too
   // (each step reads its collections once per database, under its lease; the sealing reads 200
-  // cards at a time). The audit index build and the gold integrity report, also still running, send
-  // native-driver calls, which the ceiling never reaches (the report's reads carry a limit of their
+  // cards at a time). The audit index build and the two gold reports, also still running, send
+  // native-driver calls, which the ceiling never reaches (the reports' reads carry a limit of their
   // own).
   limitQueryTime();
 

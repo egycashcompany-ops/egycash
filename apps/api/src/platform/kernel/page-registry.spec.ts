@@ -112,7 +112,8 @@ describe('the assembled page registry', () => {
     // 363: `fleetDriver.editLicenseExpiry` and `fleetDriver.uploadLicenseImage` — the licence date
     // and picture a branch user keeps current on the drivers page.
     // 364: `inquiry.view`, WITH its page.
-    expect(permissions).toHaveLength(364);
+    // 365: `employee.export` («تصدير Excel») — a button on the employees page.
+    expect(permissions).toHaveLength(365);
   });
 
   /**
@@ -267,7 +268,8 @@ describe('the assembled page registry', () => {
     // 332: `attendanceFingerprint.register`, WITH its page.
     // 334: the two licence keys, on the drivers page their resource already belongs to.
     // 335: `inquiry.view`, WITH its page.
-    expect(assigned).toHaveLength(335);
+    // 336: `employee.export`, on the employees page its resource already belongs to.
+    expect(assigned).toHaveLength(336);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

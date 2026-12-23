@@ -150,7 +150,9 @@ All 403s are audited (permission probing is a signal).
   `itAsset.view`), and HR hands it over through a directory lookup of its own rather than as a
   field of the shared `DirectoryEmployee` shape. A mobile line's acknowledgment prints it too, under
   its own grant since the lines got their own permissions (2026-11-17):
-  `itMobileLine.viewNationalId`, the paper otherwise read on `itMobileLine.view`.
+  `itMobileLine.viewNationalId`, the paper otherwise read on `itMobileLine.view`. The employees'
+  Excel export carries it in full for everybody its filters match (the owner, 2026-12-23), behind
+  `employee.export` alone and one audit row per export.
 - **Files:** no static serving; authorized endpoint + short-lived signed URLs; per-category mime
   and size validation; checksum integrity; **virus scanning by ClamAV** on every upload when
   `CLAMAV_HOST` is set (`platform/files/virus-scan.processor.ts` behind the `virusScan` extension

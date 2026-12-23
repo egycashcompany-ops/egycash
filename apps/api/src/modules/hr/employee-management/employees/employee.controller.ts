@@ -14,6 +14,7 @@ import {
   type RegisterExternalEmployee,
   type EmployeeCodeCheckQuery,
   type EmployeeLoginDto,
+  type ExportEmployeesQuery,
   type JobTitlePlacementQuery,
   type LinkEmployeeUser,
   type ListEmployeesQuery,
@@ -33,6 +34,7 @@ import { hasPermission, scopeSelector } from '../../../../shared/types';
 import { employeeService } from './employee.service';
 import { toEmployeeDto, toMyEmployeeSummaryDto, toRehireCheckResultDto } from './employee.mapper';
 import { resolvePlacements } from './employee-placement';
+import { exportEmployeeRows } from './employee-export';
 import { employeeIdCardService } from './employee-id-card.service';
 import { executeEmployeePurge, planEmployeePurge } from './employee-purge';
 
@@ -117,6 +119,15 @@ export const listEmployees = async (req: Request, res: Response): Promise<void> 
   // Names for the whole page in one read per catalogue — never one lookup per row.
   const placement = await resolvePlacements(page.items);
   okPage(res, page, (d) => toEmployeeDto(d, visible, placement.for(d)));
+};
+
+/** The list's matches for the Excel file, the national IDs whole (`employee-export.ts`). */
+export const exportEmployees = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { query } = validated<never, ExportEmployeesQuery>(req);
+  // National IDs and phones in bulk: nobody's to cache.
+  res.setHeader('Cache-Control', 'private, no-store');
+  ok(res, await exportEmployeeRows(ctx, query, scopeSelector(ctx, 'employee.export')));
 };
 
 /** Exited-employee match for a national id — the Rehire prompt / duplicate guard (F2). */

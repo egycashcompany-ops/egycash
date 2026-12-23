@@ -21,6 +21,7 @@ import {
   type PayrollAdjustmentStatus,
 } from './hr-payroll.js';
 import {
+  booleanQuery,
   objectId,
   AddressSchema,
   LocaleSchema,
@@ -650,8 +651,12 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
    * ORed. A single value still parses as a one-item list, so every existing caller is unchanged.
    */
   status: listQuery(EmployeeStatusSchema),
-  /** true → only employed statuses (probation/active/onLeave/suspended); false → exited only. */
-  employed: z.coerce.boolean().optional(),
+  /**
+   * true → only employed statuses (probation/active/onLeave/suspended); false → exited only.
+   * `booleanQuery`, not `z.coerce.boolean`: the screen sends the text «false» for its exited view,
+   * which a coercion reads as true, and the view listed the people still employed.
+   */
+  employed: booleanQuery().optional(),
   origin: listQuery(EmployeeOriginSchema),
   applicantId: objectId().optional(),
   jobOfferId: objectId().optional(),
@@ -700,6 +705,16 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   idCard: listQuery(z.enum(EMPLOYEE_ID_CARD_FILTERS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
+
+/** The Excel export: the list's own filters and sort, and no paging — the file holds every match. */
+export const ExportEmployeesQuerySchema = ListEmployeesQuerySchema.omit({
+  page: true,
+  pageSize: true,
+}).strict();
+export type ExportEmployeesQuery = z.infer<typeof ExportEmployeesQuerySchema>;
+
+/** The most people one export returns. Past it the export is refused, never cut short. */
+export const EMPLOYEE_EXPORT_MAX_ROWS = 10_000;
 
 /** Look up exited employees matching a national id (powers the Rehire prompt). */
 export const RehireCheckQuerySchema = z
@@ -1016,8 +1031,42 @@ export interface EmployeeIdCardSummaryDto {
 }
 
 /**
- * Everything printed on the company ID card. The ONLY DTO that carries the national ID unmasked —
- * it is printed on the card — behind `employee.editPersonal`, and every read is audited.
+ * One person in the employees' Excel export (`GET /hr/employees/export`, `employee.export`).
+ *
+ * THE NATIONAL ID IS WHOLE HERE (the owner's choice, 2026-12-23), as on the company ID card and
+ * nowhere else in this module; every export is audited. No pay, insurance or officer data: those
+ * keep their own keys. Days are `YYYY-MM-DD`; the words for the enums are the screen's.
+ */
+export interface EmployeeExportRowDto {
+  code: string;
+  fullNameAr: string;
+  branch: LocalizedString | null;
+  operatingBranch: LocalizedString | null;
+  department: LocalizedString | null;
+  section: LocalizedString | null;
+  jobTitle: LocalizedString | null;
+  hiredAt: string;
+  status: EmployeeStatus;
+  origin: EmployeeOrigin;
+  nationalId: string | null;
+  primaryPhone: string | null;
+  /** The current address, or the official one when no current address is on file. */
+  address: Address | null;
+  gender: Gender | null;
+  birthDate: string | null;
+  maritalStatus: MaritalStatus | null;
+  educationLevel: EducationLevel | null;
+  militaryStatus: MilitaryStatus | null;
+}
+
+export interface EmployeesExportDto {
+  rows: EmployeeExportRowDto[];
+}
+
+/**
+ * Everything printed on the company ID card, the national ID unmasked among it — it is printed on
+ * the card — behind `employee.editPersonal`, and every read is audited. The only other DTO that
+ * carries it whole is {@link EmployeeExportRowDto}.
  */
 export interface EmployeeIdCardDataDto {
   employeeId: string;

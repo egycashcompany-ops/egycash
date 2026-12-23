@@ -225,7 +225,7 @@ what PX-1 (the approval-engine slice) adds is marked "from PX-1".
   query), columns, grouping, permission (`<resource>.export` / `.print`).
 - Rendering: HTML preview; PDF (Playwright/Chromium in worker) and Excel (exceljs) exports — always
   generated in the worker, delivered via `files` + `notifications`.
-- Scheduling: cron-style schedules per report → BullMQ repeatable jobs.
+- Scheduling: cron-style schedules per report → BullMQ job schedulers.
 
 ## 14. Sequence Generator (`sequences`)
 

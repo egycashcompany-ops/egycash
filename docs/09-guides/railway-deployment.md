@@ -778,6 +778,40 @@ release is back:
 - **do not run «تصحيح أرقام الكروت» there**: that release would move the numbers without their
   sealed PINs.
 
+## 4e. Recurring tasks — moving to BullMQ 6 in two deploys
+
+BullMQ 6 no longer has the API the recurring tasks were armed with until 2026-12-23
+([ADR-009, amended](../03-decisions/ADR-009-bullmq-jobs.md)). So the move is two releases, never one:
+
+- **A — the schedules move, on BullMQ 5.** Same package, new way of arming.
+- **B — the package goes to 6.** Only after A is live on **both** services and the worker's log says
+  every task is converted (below). A task still armed the old way when the worker starts on 6 may
+  queue jobs without their data, and those fail.
+
+**Deploying A.** A push to `main` deploys **app** and **worker**; the order does not matter and there
+is nothing to set. Before it, look at the tasks marked paused on `GET
+/api/v1/platform/scheduled-tasks` (`scheduledTask.view`): pausing used to mark a task and leave it
+firing. From A on it stops, so resume any that should still run.
+
+**The first `scheduler armed` line** in the **worker**'s log, one per boot (and one more when a task
+is paused or resumed during it):
+
+| Field | What it counts | At A's first boot | Later |
+|---|---|---|---|
+| `count` | tasks in the registry, paused ones included | as before | the same |
+| `armed` | schedules converted, or armed for the first time | nearly all | 0, or a new task or cron |
+| `kept` | already converted, left as they are | 0 | nearly all |
+| `busy` | armed the old way and due at that moment: the run goes first, and the next boot converts it | 0 to a few | 0 |
+| `removed` | armed but not wanted: a paused task, a deleted one, the old time of one whose time changed; a line, `recurring job disarmed`, names each | any | usually 0 |
+| `failed` | refused by Redis; an error line, `recurring job could not be synced`, names each | 0 | 0 |
+
+`kept`, `armed` and `busy` together are the active tasks. **Ready for B** is a line from A with
+`busy` 0 and `failed` 0; when either is not, restart the worker and read the next line.
+
+**Rolling A back is safe**, on either service or both. A schedule has the same id in Redis under both
+releases, so the older one finds the entry and its next job already there and adds no second one; no
+task runs twice, then or on the return. Pausing stops working again until the return.
+
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 
 The whole app can live under a path prefix on the company domain while still running on

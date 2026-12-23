@@ -129,6 +129,19 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The recurring tasks are armed as BullMQ job schedulers** (2026-12-23), the first of the two
+  deploys that take BullMQ to 6, which no longer has the API they were armed with. The package stays
+  on 5 here.
+  - What runs and when does not change. The worker's next start converts each task in place: no run
+    is lost or doubled, one already due goes first, and rolling this release back is safe.
+  - The worker's log line `scheduler armed` now also counts what it kept, armed, removed and could
+    not arm. How to read it, and when the second deploy may follow:
+    [Railway deployment §4e](docs/09-guides/railway-deployment.md),
+    [ADR-009, amended](docs/03-decisions/ADR-009-bullmq-jobs.md).
+  - **For developers.** The API's integration tests have one spec that needs a real Redis,
+    `queue-schedules.spec.ts`: `redis-server` on PATH, or `QUEUE_TEST_REDIS_URL`
+    ([CONTRIBUTING §3](CONTRIBUTING.md)). CI gives it a container of its own.
+
 - **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
   linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
@@ -637,6 +650,12 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
+  one marked it paused and left it firing, because the call that takes it off its schedule named it
+  wrongly and removed nothing. A task paused before this release stops at the worker's next start;
+  resume any that should still run. The same start clears two more that went on firing: the old time
+  of a task whose time was changed in the code, and a task the code no longer has.
 
 - **HR: «المنتهية خدمتهم» on the employees page listed the people still employed** (found while
   building the Excel export, 2026-12-23). The screen sends the text «false», which the server read

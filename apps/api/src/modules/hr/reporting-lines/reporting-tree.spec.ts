@@ -1,12 +1,7 @@
 // The rule of who answers to whom (design §4.2, §4.3), on synthetic companies.
 import { describe, expect, it } from 'vitest';
-import {
-  resolveReporting,
-  superiorOf,
-  type BoxLine,
-  type ReportingBox,
-  type ReportingPerson,
-} from './reporting-tree';
+import { type ReportingLine } from '@ecms/contracts';
+import { resolveReporting, type ReportingBox, type ReportingPerson } from './reporting-tree';
 
 const IT = 'dept-it';
 const TOP = 'dept-top';
@@ -16,18 +11,18 @@ const CAIRO = 'cairo';
 const ALEX = 'alex';
 const TANTA = 'tanta';
 
-const to = (toPlaceId: string, exceptions: BoxLine['exceptions'] = []): BoxLine => ({
+const to = (toPlaceId: string, exceptions: ReportingLine['exceptions'] = []): ReportingLine => ({
   toPlaceId,
   isTop: false,
   exceptions,
 });
-const top: BoxLine = { toPlaceId: null, isTop: true, exceptions: [] };
+const top: ReportingLine = { toPlaceId: null, isTop: true, exceptions: [] };
 
 const box = (
   id: string,
   jobTitleId: string,
   sectionCatalogId: string | null,
-  line: BoxLine | null = null,
+  line: ReportingLine | null = null,
   departmentCatalogId = IT,
 ): ReportingBox => ({ id, jobTitleId, departmentCatalogId, sectionCatalogId, line });
 
@@ -54,7 +49,7 @@ const person = (
 };
 
 /** General manager ← IT manager ← support head ← support technician, and a network technician. */
-const boxes = (lines: Partial<Record<string, BoxLine | null>> = {}): ReportingBox[] => [
+const boxes = (lines: Partial<Record<string, ReportingLine | null>> = {}): ReportingBox[] => [
   box('b-gm', 'gm', null, lines['b-gm'] ?? top, TOP),
   box('b-itm', 'itm', null, lines['b-itm'] ?? to('b-gm')),
   box('b-head', 'head', SUPPORT, lines['b-head'] ?? to('b-itm')),
@@ -67,16 +62,6 @@ const head = (id = 'head1', extra: Partial<ReportingPerson> = {}) =>
   person(id, 'head', SUPPORT, extra);
 const tech = (id = 'tech1', extra: Partial<ReportingPerson> = {}) =>
   person(id, 'tech', SUPPORT, extra);
-
-describe('superiorOf — the box above, for a branch', () => {
-  it('is the branch’s exception, else the line’s own', () => {
-    const line = to('b-head', [{ branchId: ALEX, toPlaceId: 'b-itm' }]);
-    expect(superiorOf(line, CAIRO)).toBe('b-head');
-    expect(superiorOf(line, ALEX)).toBe('b-itm');
-    expect(superiorOf(top, CAIRO)).toBeNull();
-    expect(superiorOf(null, CAIRO)).toBeNull();
-  });
-});
 
 describe('an employee’s own box', () => {
   const own = (people: ReportingPerson[], list = boxes()) => {

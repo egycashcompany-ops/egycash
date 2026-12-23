@@ -19,12 +19,12 @@
 // Nobody is ever their own manager or decider, at any level, and a loop two simultaneous saves could
 // leave in the lines ends the walk instead of hanging it.
 
-/** A box's line, as the walk needs it. */
-export interface BoxLine {
-  toPlaceId: string | null;
-  isTop: boolean;
-  exceptions: readonly { branchId: string; toPlaceId: string }[];
-}
+import {
+  superiorPlaceOf,
+  type ReportingGap,
+  type ReportingLine,
+  type ReportingSource,
+} from '@ecms/contracts';
 
 /** One job in one place of the chart (`job_title_places`), by catalog entry. */
 export interface ReportingBox {
@@ -33,7 +33,7 @@ export interface ReportingBox {
   departmentCatalogId: string;
   /** null: directly under the department. */
   sectionCatalogId: string | null;
-  line: BoxLine | null;
+  line: ReportingLine | null;
 }
 
 export interface ReportingPerson {
@@ -59,11 +59,6 @@ export interface ReportingSnapshot {
   people: readonly ReportingPerson[];
 }
 
-export type ReportingSource = 'personal' | 'chart' | 'file' | 'none';
-
-/** Why the chart names nobody; null when it does, or when a personal line speaks instead. */
-export type ReportingGap = 'notOnChart' | 'ambiguous' | 'noLine' | 'top' | 'vacant';
-
 export interface ReportingAnswer {
   source: ReportingSource;
   gap: ReportingGap | null;
@@ -88,13 +83,6 @@ export interface ReportingTree {
   /** The people sitting in a box, in code order. */
   holdersOf(boxId: string): string[];
 }
-
-/** The box a line names for one branch: that branch's exception, else the line's own. */
-export const superiorOf = (line: BoxLine | null, branchId: string): string | null => {
-  if (line === null || line.isTop) return null;
-  const exception = line.exceptions.find((entry) => entry.branchId === branchId);
-  return exception?.toPlaceId ?? line.toPlaceId;
-};
 
 const NOBODY = { direct: [], deciders: [] } as const;
 
@@ -161,7 +149,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
       seen.add(at);
       const canDecide = able(holdersFor(at, person));
       if (canDecide.length > 0) return ids(canDecide);
-      at = superiorOf(boxById.get(at)?.line ?? null, person.branchId);
+      at = superiorPlaceOf(boxById.get(at)?.line ?? null, person.branchId);
     }
     return [];
   };
@@ -190,7 +178,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
   const work = (person: ReportingPerson): ReportingAnswer => {
     const own = boxOfPerson.get(person.id) ?? { gap: 'notOnChart' as const };
     const line = 'box' in own ? own.box.line : null;
-    const target = superiorOf(line, person.branchId);
+    const target = superiorPlaceOf(line, person.branchId);
     // A line to a box that is gone reads as no line.
     const superiorBoxId = target !== null && boxById.has(target) ? target : null;
 

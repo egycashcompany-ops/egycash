@@ -69,6 +69,15 @@ export interface EmployeeListFilter {
   idCard?: readonly ('received' | 'never' | 'awaiting' | 'receipt')[] | undefined;
 }
 
+/** What the reporting lines read of an employed person (`findForReportingSystem`). */
+export type ReportingEmployeeFacts = Pick<
+  EmployeeDoc,
+  '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
+> & {
+  personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
+  employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId'>;
+};
+
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** What a directory entry reads (`directory-seams.ts` `toDirectoryEmployee`) — and nothing more. */
@@ -177,6 +186,30 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return this.model
       .find(scope === undefined ? filter : { $and: [filter, this.scopeFilter(scope)] })
       .sort({ code: 1 })
+      .exec();
+  }
+
+  /**
+   * Every employed person as the reporting lines read them (`hr/reporting-lines`): where they are
+   * placed and who their file names as manager. Company-wide whoever asks — a line is the company's
+   * rule, not the reader's grant — and projected, because the whole company is read at once.
+   */
+  async findForReportingSystem(): Promise<ReportingEmployeeFacts[]> {
+    return this.model
+      .find({ isDeleted: false, status: { $in: [...EMPLOYED_STATUSES] } })
+      .select({
+        code: 1,
+        status: 1,
+        userId: 1,
+        branchId: 1,
+        operatingBranchId: 1,
+        departmentId: 1,
+        sectionId: 1,
+        'personal.fullNameAr': 1,
+        'employment.jobTitleId': 1,
+        'employment.managerId': 1,
+      })
+      .lean<ReportingEmployeeFacts[]>()
       .exec();
   }
 

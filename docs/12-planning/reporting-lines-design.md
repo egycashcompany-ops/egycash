@@ -79,7 +79,7 @@ The first three were told to him with those questions («هعملها كده، �
 | # | Default | Why |
 |---|---|---|
 | E-1 | **A switch.** Lines route nothing until somebody turns them on, once the chart is filled in (§4.8). | Otherwise every line entered so far would start routing requests on the day a release lands. |
-| E-2 | **Nobody makes themselves a manager.** A save after which the caller has direct reports they did not have is refused; so is a personal line naming the caller. | The status officers' present rule (D-SO-6 and its §4.2): naming who settles attendance and settling it are kept apart. |
+| E-2 | **Nobody makes themselves a manager.** A save after which the caller manages, or decides for, somebody they did not is refused; so is a personal line naming the caller. | The status officers' present rule (D-SO-6 and its §4.2): naming who settles attendance and settling it are kept apart. |
 | E-3 | **Shared reports stay with the colleague.** The question on a manager's move counts and moves only the people who have no other direct manager. | One of two supervisors being promoted must not take the other's team. |
 | E-4 | An existing group covers **absences only** until «تشمل طلبات الإجازة» is ticked on it. A new group starts ticked. | He was told that nothing changes until he changes it. |
 | E-5 | A box can be marked **«أعلى الهيكل»**, and is then not counted as missing a line. | Otherwise the general manager's box is flagged for ever. |
@@ -251,9 +251,9 @@ Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at o
 
 | Method and path | Does |
 |---|---|
-| `PUT /:placeId` | Sets a box's line: `{ toPlaceId \| null, isTop, exceptions, basedOn }`. Refuses a save that gives the caller new direct reports (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
-| `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` included. |
-| `GET /state`, `PUT /state` | The switch (§4.8): `{ active, boxesWithoutLine, employeesWithoutManager }`; `{ active }`. |
+| `PUT /:placeId` | Sets a box's line: `{ toPlaceId \| null, isTop, exceptions, basedOn }`. Refuses a save that puts somebody new under the caller, as their direct manager or as the one who receives their requests over a vacant job (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
+| `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
+| `GET /state`, `PUT /state` | `{ boxesWithoutLine, employeesWithoutManager }`, and from PR 4 on the switch (§4.8): `active`, read and set. |
 | `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
 | `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
 
@@ -263,10 +263,10 @@ still be named. The read, the page's route and its sidebar row accept `jobTitle.
 `department.view`: whoever is given the key can open the page.
 
 The employee detail reads (`GET /hr/employees/:id`, the self-service profile) gain
-`reporting: { source, gap, superiorJob, direct[], handledBy[] } | null`, each person as id, code, name, job title and
-branch. They read the chart whether or not the switch is on, so he sees managers appear as he fills it in; `handledBy`
-is set only when the switch is on and the deciders differ from the direct managers. List reads answer null and pay
-nothing.
+`reporting: { source, gap, superiorJob, managers } | null`: `managers` is how many there are and the first five, each as
+id, code, name, job title and branch. They read the chart whether or not the switch is on, so he sees managers appear as
+he fills it in. From PR 4 on they also carry `handledBy`, set only when the switch is on and the deciders differ from the
+direct managers. List reads answer null and pay nothing.
 
 ### 4.5 Personnel actions and personal lines (PR 3)
 
@@ -415,8 +415,8 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 ## 6. Security
 
 - `jobTitle.manageReporting` is asked at organization scope on every route: a line reaches every branch.
-- Nobody gives themselves reports (E-2): the line write compares the caller's direct reports before and after, and a
-  personal line may not name the caller. A login that is nobody's employee, such as a system account, has no box and
+- Nobody gives themselves reports (E-2): the line write compares the people the caller manages or decides for before and
+  after, and a personal line may not name the caller. A login that is nobody's employee, such as a system account, has no box and
   is never refused. Two holders can still name each other; the audit says who saved every line.
 - Nobody decides their own leave, punch correction or day: the subject checks of each module are unchanged and run after
   the resolver.
@@ -426,8 +426,9 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 
 - No migration. The switch is off, boxes have no line, no employee has a personal line and every group has
   `coversLeave` missing. **No release changes who receives a request**; turning the switch on does.
-- `reporting-line-grants.ts` hands `jobTitle.manageReporting` once to every role and delegated grant holding
-  `attendance.manageStatusOfficers`, under a versioned run key (`go-live:hr-reporting-line-grants:v1`), started from
+- `reporting-line-grants.ts` hands `jobTitle.manageReporting` once to every role holding
+  `attendance.manageStatusOfficers` (no delegated grant, which is a branch's while the key works at organization scope;
+  and no «الموارد البشرية فقط» role, whose accounts hold HR's own keys only and cannot open the chart), under a versioned run key (`go-live:hr-reporting-line-grants:v1`), started from
   `server.ts` as `status-officer-grants.ts` is, never from the worker.
 - Rolling back a release leaves fields that nothing reads. Turning the switch off routes requests as before it.
 
@@ -449,14 +450,15 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 ## 9. Delivery plan
 
 One pull request each, merged when CI is green. `main` deploys itself, so the switch stays off until PR 5 adds its
-button.
+button. The setting itself arrives with PR 4, the first thing that reads it: before that it would promise a routing that
+does not exist.
 
 | PR | Holds |
 |---|---|
-| 1 | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
+| 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
 | 2 | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
 | 3 | §4.5: personal lines, the question, «تغيير المدير», taking people back, the import. |
-| 4 | §4.6: every reader. |
+| 4 | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
 | 5 | §4.7: absences, the groups page, and the switch's button. |
 
 **PR 1's files.** Contracts: `platform/org-chart.ts` (the line's schemas and DTO), `modules/hr-reporting-lines.ts` (new:

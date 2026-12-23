@@ -160,7 +160,7 @@ const sameLine = (a: ReportingLine | null, b: ReportingLine): boolean =>
   );
 
 /** The box a request names, at the version its form was opened on — or the refusal. */
-export const boxAtVersion = (chart: ChartInput, placeId: string, basedOn: number): ChartPlace => {
+const boxAtVersion = (chart: ChartInput, placeId: string, basedOn: number): ChartPlace => {
   const place = chart.places.find((other) => other.id === placeId.toLowerCase());
   if (place === undefined) throw new NotFoundError('this job is no longer in this place');
   if ((place.reporting?.version ?? 0) !== basedOn) {
@@ -169,21 +169,32 @@ export const boxAtVersion = (chart: ChartInput, placeId: string, basedOn: number
   return place;
 };
 
-/** Throw a refusal as the error its code maps to. */
-export const throwRefusal = (refusal: LineRefusal | null): void => {
+/**
+ * A line somebody asks for, judged against `chart`: the box it is for and the line as it would be
+ * stored, or the refusal thrown. The save judges the chart its transaction read; HR's preview, and
+ * its check that nobody makes themselves a manager, judge the one they work the managers out from.
+ */
+export const judgeReportingLine = (
+  chart: ChartInput,
+  boxes: ReadonlyMap<string, OrgChartBoxDto>,
+  placeId: string,
+  input: SetReportingLine,
+): { place: ChartPlace; line: ReportingLine } => {
+  const place = boxAtVersion(chart, placeId, input.basedOn);
+  const line = normalizeLine(input);
+  const refusal = refuseLine(place, line, chart, boxes);
   if (refusal !== null) throw new BusinessRuleError(refusal.message, refusal.code, refusal.details);
+  return { place, line };
 };
 
 export const orgChartReporting = {
   /** Set one box's whole line. */
   async set(placeId: string, input: SetReportingLine, by: string): Promise<void> {
-    const line = normalizeLine(input);
     const saved = await unitOfWork(
       async (session): Promise<{ audit: AuditEntry; jobTitleId: string } | null> => {
         const chart = await loadOrgChart({ session });
-        const place = boxAtVersion(chart, placeId, input.basedOn);
         const boxes = boxesOf(chart, indexOrgChart(chart));
-        throwRefusal(refuseLine(place, line, chart, boxes));
+        const { place, line } = judgeReportingLine(chart, boxes, placeId, input);
         if (sameLine(place.reporting, line)) return null;
 
         const oid = (id: string): Types.ObjectId => new Types.ObjectId(id);

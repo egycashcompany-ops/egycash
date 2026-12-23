@@ -77,12 +77,12 @@ describe('the org chart page model (P-ORG-3)', () => {
 
   it('puts each job in its columns, skipping places that are not shown, and counts jobs once', () => {
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null },
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
     ]);
     const hidden = job('hidden', [
-      { departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: false, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: false, position: null },
     ]);
     const columns = columnsOf(ops, [driver, hidden]);
     expect(columns.direct.map((j) => j.id)).toEqual(['driver']);
@@ -97,9 +97,9 @@ describe('the org chart page model (P-ORG-3)', () => {
 
   it('sends the whole set after one change, keeping stopped places and merging a move onto an existing one', () => {
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: false, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: false, position: null },
     ]);
     expect(
       placesAfter(driver, { kind: 'move', departmentCatalogId: OPS, from: TREASURY, to: COUNTING }),
@@ -120,8 +120,8 @@ describe('the org chart page model (P-ORG-3)', () => {
   it("names a job's other places for the add dialog", () => {
     const chart: OrgChartDto = { departments: [ops, sec], jobs: [] };
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
     ]);
     expect(
       otherPlaceLabels(driver, chart, 'ar', { departmentCatalogId: SEC, sectionCatalogId: null }),
@@ -131,6 +131,8 @@ describe('the org chart page model (P-ORG-3)', () => {
   // «لما باجي أشد حاجة عشان أغير ترتيبها» (§5.7).
   it('orders a column by position, unpositioned places after, else in the chart\'s job order', () => {
     const at = (position: number | null, sectionCatalogId: string | null = null) => ({
+      id: 'place',
+      reporting: null,
       departmentCatalogId: OPS,
       sectionCatalogId,
       shown: true,

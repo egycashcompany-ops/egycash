@@ -10,6 +10,7 @@ import {
   ymdOf,
   type EmployeeDto,
   type EmployeePlacementDto,
+  type EmployeeReportingDto,
   type EmployeeInsuranceDto,
   type EmployeeOfficerDto,
   type EmployeePersonalDto,
@@ -215,6 +216,7 @@ export const toEmployeeDto = (
   doc: EmployeeDoc,
   opts: { compensationVisible: boolean; insuranceVisible: boolean; officerVisible: boolean },
   placement: EmployeePlacementDto = UNRESOLVED_PLACEMENT,
+  reporting: EmployeeReportingDto | null = null,
 ): EmployeeDto => ({
   id: String(doc._id),
   employeeNumber: doc.employeeNumber,
@@ -239,6 +241,7 @@ export const toEmployeeDto = (
   acceptedOfferRevision: doc.acceptedOfferRevision,
   employment: employmentDto(doc.employment, opts.compensationVisible),
   placement,
+  reporting,
   compensationVisible: opts.compensationVisible,
   idCard: toIdCardSummaryDto(doc),
   hiredAt: doc.hiredAt.toISOString(),

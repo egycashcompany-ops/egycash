@@ -8,7 +8,7 @@ import {
   type ChartInput,
   type ChartPlace,
 } from './org-chart.groups';
-import { boxAtVersion, loopThrough, normalizeLine, refuseLine } from './org-chart.reporting';
+import { judgeReportingLine, loopThrough, normalizeLine, refuseLine } from './org-chart.reporting';
 
 const to = (
   toPlaceId: string | null,
@@ -232,13 +232,30 @@ describe('refuseLine', () => {
   });
 });
 
-describe('boxAtVersion', () => {
+describe('judgeReportingLine', () => {
+  const input = chart({ tech: { ...to(ID.head), version: 3 } });
+  const judge = (placeId: string, line: ReportingLine, basedOn: number) =>
+    judgeReportingLine(input, boxesOf(input, indexOrgChart(input)), placeId, {
+      toPlaceId: line.toPlaceId,
+      isTop: line.isTop,
+      exceptions: [...line.exceptions],
+      basedOn,
+    });
+
   it('finds the box at the version the form was opened on, and refuses another', () => {
-    const input = chart({ tech: { ...to(ID.head), version: 3 } });
-    expect(boxAtVersion(input, ID.tech.toUpperCase(), 3).id).toBe(ID.tech);
-    expect(boxAtVersion(input, ID.head, 0).id).toBe(ID.head);
-    expect(() => boxAtVersion(input, ID.tech, 2)).toThrow(/reload the chart/);
-    expect(() => boxAtVersion(input, 'gone', 0)).toThrow(/no longer/);
+    expect(judge(ID.tech.toUpperCase(), top, 3)).toMatchObject({
+      place: { id: ID.tech },
+      line: top,
+    });
+    expect(judge(ID.head, top, 0).place.id).toBe(ID.head);
+    expect(() => judge(ID.tech, top, 2)).toThrow(/reload the chart/);
+    expect(() => judge('gone', top, 0)).toThrow(/no longer/);
+  });
+
+  it('throws the refusal under its own code', () => {
+    expect(() => judge(ID.head, to(ID.tech), 0)).toThrow(
+      expect.objectContaining({ code: ErrorCodes.REPORTING_LOOP }) as Error,
+    );
   });
 
   it('reads ids as the server holds them', () => {

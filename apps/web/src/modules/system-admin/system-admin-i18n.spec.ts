@@ -248,6 +248,22 @@ describe('an approval decision is an audited act of its own', () => {
   });
 });
 
+describe('a print of record is an audited act of its own', () => {
+  it('is declared, so the audit trail can be filtered on it', () => {
+    expect(AUDIT_ACTIONS).toContain('administrationPrint');
+  });
+
+  it('is named as a print of record, in both locales, and never as an export', () => {
+    expect(translate('en', 'systemAdmin.users.audit.administrationPrint')).toBe(
+      'Printed a paper of record',
+    );
+    expect(translate('ar', 'systemAdmin.users.audit.administrationPrint')).toBe('طباعة مستند رسمي');
+    expect(translate('en', 'systemAdmin.users.audit.administrationPrint')).not.toBe(
+      translate('en', 'systemAdmin.users.audit.export'),
+    );
+  });
+});
+
 describe('System Administration vocabularies are translated in every locale', () => {
   // Read from the catalog itself, so the scan cannot quietly cover a stale subset of the rows.
   it('holds every software row to a purpose sentence', () => {

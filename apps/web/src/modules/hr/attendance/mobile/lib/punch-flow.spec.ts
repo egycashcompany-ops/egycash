@@ -33,11 +33,13 @@ import {
   isAlreadyRegistered,
   isPhoneTaken,
   onServerClock,
+  OPTIONS_RETRY_MS,
   optionsExpired,
   punchSigningPayload,
   refusalOf,
   registerThisPhone,
   runPunch,
+  shouldAskAhead,
 } from './punch-flow';
 import { describeThisDevice } from './this-device';
 
@@ -476,6 +478,58 @@ describe('optionsExpired: the card asks for a new challenge in time', () => {
     expect(optionsExpired(at('2026-11-29T08:00:05.000Z'), now)).toBe(true);
     expect(optionsExpired(at('2026-11-29T07:59:00.000Z'), now)).toBe(true);
     expect(optionsExpired(at('not a date'), now)).toBe(true);
+  });
+});
+
+describe('shouldAskAhead: when the card asks for a challenge before the tap', () => {
+  const onServer = new Date('2026-11-29T08:00:00.000Z');
+  const held = (kind: 'in' | 'out', expiresAt = '2026-11-29T08:05:00.000Z') => ({
+    kind,
+    options: { ...PUNCH_OPTIONS, expiresAt },
+  });
+  /** A card that can punch and holds nothing: it asks. */
+  const CARD: Parameters<typeof shouldAskAhead>[0] = {
+    ready: true,
+    visible: true,
+    online: true,
+    busy: false,
+    asking: false,
+    kind: 'in',
+    held: null,
+    onServer,
+    sinceFailureMs: Number.POSITIVE_INFINITY,
+  };
+
+  it('asks when it holds none, one for the other kind, or one about to expire', () => {
+    expect(shouldAskAhead(CARD)).toBe(true);
+    expect(shouldAskAhead({ ...CARD, held: held('out') })).toBe(true);
+    expect(shouldAskAhead({ ...CARD, held: held('in', '2026-11-29T08:00:10.000Z') })).toBe(true);
+  });
+
+  it('asks for none while it holds a fresh one', () => {
+    expect(shouldAskAhead({ ...CARD, held: held('in') })).toBe(false);
+  });
+
+  it('never asks while the fingerprint prompt is open: the newer would replace the one answered', () => {
+    // The tap took the challenge, so the card holds none — what the five-second clock used to read
+    // as «ask again», which refused every finger still on its way.
+    expect(shouldAskAhead({ ...CARD, busy: true })).toBe(false);
+    expect(
+      shouldAskAhead({ ...CARD, busy: true, held: held('in', '2026-11-29T08:00:10.000Z') }),
+    ).toBe(false);
+  });
+
+  it('asks once at a time, and not while the punch cannot be made', () => {
+    expect(shouldAskAhead({ ...CARD, asking: true })).toBe(false);
+    expect(shouldAskAhead({ ...CARD, ready: false })).toBe(false);
+    expect(shouldAskAhead({ ...CARD, visible: false })).toBe(false);
+    expect(shouldAskAhead({ ...CARD, online: false })).toBe(false);
+    expect(shouldAskAhead({ ...CARD, kind: null })).toBe(false);
+  });
+
+  it('waits after a failed ask', () => {
+    expect(shouldAskAhead({ ...CARD, sinceFailureMs: OPTIONS_RETRY_MS - 1 })).toBe(false);
+    expect(shouldAskAhead({ ...CARD, sinceFailureMs: OPTIONS_RETRY_MS })).toBe(true);
   });
 });
 

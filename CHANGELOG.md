@@ -552,6 +552,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
+  accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the
+  server for a new challenge, which replaces the one the finger was answering, so a finger slower
+  than a few seconds was refused. The card now asks for none until the punch has its answer. The
+  message still shows when the prompt is closed or the finger does not match.
+
 - **HR: «ملفي» shows «تاريخ التعيين» as a date** (the owner, 2026-12-23). It showed the stored value,
   «2021-11-08T00:00:00.000Z». It is now written in the reader's language and digits, as the other
   dates on the page are.

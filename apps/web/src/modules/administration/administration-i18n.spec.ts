@@ -16,6 +16,8 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
+  ADMINISTRATION_QUOTATION_ACTIONS,
+  ADMINISTRATION_QUOTATION_STATUSES,
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
@@ -23,8 +25,15 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
-import { REFUSAL_FIELD_KEYS, REQUEST_REFUSAL_KEYS, RFQ_REFUSAL_KEYS } from './lib/refusals';
-import { RFQ_RECORD_ACTS } from './lib/rfq-view';
+import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
+import {
+  AWARD_REFUSAL_KEYS,
+  QUOTATION_REFUSAL_KEYS,
+  REFUSAL_FIELD_KEYS,
+  REQUEST_REFUSAL_KEYS,
+  RFQ_REFUSAL_KEYS,
+} from './lib/refusals';
+import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
 
@@ -77,6 +86,32 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   { name: 'an RFQ refusal’s detail', keys: RFQ_REFUSAL_KEYS },
+  // A quotation's pill and acts, the way its adjustment goes, what an offer is marked with, and the
+  // details of its refusals and the award's (P3.W2).
+  {
+    name: 'quotation status',
+    keys: ADMINISTRATION_QUOTATION_STATUSES.map(
+      (status) => `administration.rfqs.quotations.status.${status}`,
+    ),
+  },
+  {
+    name: 'quotation act',
+    keys: ADMINISTRATION_QUOTATION_ACTIONS.map(
+      (act) => `administration.rfqs.quotations.acts.${act}`,
+    ),
+  },
+  {
+    name: 'adjustment direction',
+    keys: ADJUSTMENT_DIRECTIONS.map(
+      (direction) => `administration.rfqs.quotations.totals.${direction}`,
+    ),
+  },
+  {
+    name: 'offer mark',
+    keys: OFFER_MARKS.map((mark) => `administration.rfqs.comparison.marks.${mark}`),
+  },
+  { name: 'a quotation refusal’s detail', keys: QUOTATION_REFUSAL_KEYS },
+  { name: 'an award refusal’s detail', keys: AWARD_REFUSAL_KEYS },
   // Who signs the purchasing papers, by role, and which papers each signs (P3.W3).
   ...(['roles', 'signs'] as const).map((word) => ({
     name: `signatory ${word}`,
@@ -194,6 +229,15 @@ describe('a toast’s title is read whole on a phone', () => {
         'outcomes.biddingClosed',
         'outcomes.cancelled',
         'paper.failed',
+        // P3.W2.
+        'outcomes.quotationRecorded',
+        'outcomes.quotationSaved',
+        'outcomes.quotationFileReplaced',
+        'outcomes.quotationWithdrawn',
+        'outcomes.awarded',
+        'signedCopy.saved',
+        'signedCopy.removed',
+        'comparison.exportFailed',
       ].map((key) => `rfqs.${key}`),
       ...['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
         (key) => `purchaseRequests.outcomes.${key}`,
@@ -214,6 +258,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
   it.each([
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+    { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {
       const words = translate(locale, key);

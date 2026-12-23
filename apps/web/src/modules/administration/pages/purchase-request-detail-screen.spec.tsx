@@ -30,7 +30,7 @@ import { directoryKey } from '../../../platform/directory';
 import { purchaseRequestKey } from '../api/administration-keys';
 import * as requestsApi from '../api/purchase-requests-api';
 import { requestRefusalAlert, requestRefusalSentences } from '../lib/refusals';
-import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import {
   act,
   pendingTrail,
@@ -119,6 +119,8 @@ const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDial
 const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
 const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
 const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
+// The dialog that shows a file, one for the module's files since P3.W2.
+const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
@@ -692,6 +694,20 @@ describe('a re-read of the record that fails', () => {
       expect(html, String(status)).not.toContain('<h1');
     }
   });
+
+  it('not found while the top bar holds one branch says that it may be another branch’s, and how to look', () => {
+    const said = ar('administration.refusals.otherBranch');
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    const elsewhere = withBranchChosen(() => render(PENDING, [VIEW], true, [], missing));
+    // Beside the panel's own words, not in their place, and never that it is there.
+    expect(elsewhere).toContain(`${errorMessage(missing, 'ar')} ${said}`);
+    expect(elsewhere).toContain(ar('common.retry'));
+    expect(render(PENDING, [VIEW], true, [], missing)).not.toContain(said);
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    const refused = withBranchChosen(() => render(PENDING, [VIEW], true, [], forbidden));
+    expect(refused).toContain(errorMessage(forbidden, 'ar'));
+    expect(refused).not.toContain(said);
+  });
 });
 
 // ── The dialogs ─────────────────────────────────────────────────────────────
@@ -1093,8 +1109,15 @@ describe('the request’s files', () => {
     // module's frame, which moves it in and back itself (P2.W1).
     expect(
       FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
-    ).toHaveLength(2);
-    expect(FILES).toContain('useOpenerFocus(file !== null);');
+    ).toHaveLength(1);
+    expect(VIEWER).toContain(
+      '<Button variant="secondary" autoFocus={movesFocus} onClick={onClose}>',
+    );
+    expect(VIEWER).toContain('useOpenerFocus(movesFocus && file !== null);');
+    // Both are the viewer's unless its caller says otherwise, and the request's never does.
+    expect(VIEWER).toContain('movesFocus = true,');
+    expect(VIEWER).toContain('namesFile = true,');
+    expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
       /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
@@ -1179,11 +1202,12 @@ describe('the request’s files', () => {
     ).toHaveLength(2);
     expect(FILES).not.toContain('description: file.label');
     expect(viewer).not.toContain('title={file?.label');
-    expect(viewer).toMatch(
+    expect(viewer).toContain('<ModuleFileViewer');
+    expect(VIEWER).toMatch(
       /<p className="mb-3 break-all text-xs [^"]*">\s*<span dir="ltr">\{file\.fileName\}<\/span>/u,
     );
-    expect(viewer).toContain('title={file.label}');
-    expect(viewer).toContain('alt={file.label}');
+    expect(VIEWER).toContain('title={file.label}');
+    expect(VIEWER).toContain('alt={file.label}');
   });
 
   it('says the list is full at twenty, in place of the attach', () => {

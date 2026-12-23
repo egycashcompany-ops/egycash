@@ -21,6 +21,7 @@ import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../../platform/localization/i18n';
+import { setActiveBranch } from '../../shared/lib/api-client';
 
 export const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -114,6 +115,16 @@ export const renderScreen = ({
       </QueryClientProvider>
     </Provider>,
   );
+};
+
+/** One branch chosen in the top bar while `run` draws, as its switcher hands it to every request. */
+export const withBranchChosen = <T,>(run: () => T): T => {
+  setActiveBranch('b-alex');
+  try {
+    return run();
+  } finally {
+    setActiveBranch(null);
+  }
 };
 
 /** Text without its markup. */

@@ -443,6 +443,39 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): quotations are recorded, compared and awarded on
+  screen.** This is P3.W2 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the
+  web, on the API of P3.4, P3.6 and P3.7.
+  - The record of a request for quotation shows «عروض الأسعار» once it is issued: a row for each
+    quotation, with its total, the day it stays valid to, its file and whether the file's scan is
+    clean. A quotation is recorded and edited on a page of its own, with the supplier's file beside its
+    prices. The page adds the lines up as they are typed and says by how much they differ from the
+    total on the paper; a quotation whose figures do not agree is not sent. A file can be replaced, and
+    a quotation withdrawn with its reason.
+  - «مقارنة العروض» puts the offers for each line side by side, with the lowest price marked, why
+    an offer cannot be chosen beside its supplier, the lines with no standing offer by name, and the
+    number of quotations the policy asks for next to the number that count. The dialogs that issue a
+    request and close its bidding say that number too.
+  - «ترسية طلب العروض» chooses one offer for each line, or «دون ترسية». It opens on the lowest offer
+    where one can be chosen, and leaves a tie, and a lowest that cannot be chosen, to the reader. It
+    asks for «مبررات الاختيار» when another offer is chosen and for a reason when fewer quotations count
+    than the policy asks. If a quotation changes meanwhile, the choices stay, but for one that can no
+    longer be awarded, and the line says so. If the server fails or its answer is lost, the request is
+    read again, and when it is found awarded the page says by whom: the reader, or another user.
+  - The award sheet prints from the close of bidding, on the department's letterhead, with three
+    signature blocks. Its signed copy, «محضر الترسية الموقّع», is filed on the record, replaced or
+    taken off. Until an award it says which offers have expired, beside the lowest it marks.
+  - Unit prices, line totals and their sum are before tax and say so. So is a quotation's discount or
+    addition, as the comparison, the quotation's page and the award sheet say. A quotation's own total
+    includes its tax.
+  - When a request for quotation or a purchase request is not found while one branch is chosen in the top
+    bar, its page says that it may belong to another branch, and to choose «الشركة كلها» / "The whole
+    company" there, or «كل فروعي» / "All my sites". Choosing it opens the record. The page that records or
+    edits a quotation says the same.
+  - The comparison's file is taken by a button that only a holder of `administrationRfq.export` sees:
+    among the ready-made roles, the internal auditor's alone.
+  - Rollback (RK-30): revert the change. It adds no key, collection or migration. Quotations, awards and
+    signed copies already made stay, and are reached again when it is put back.
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy's page, «سياسة المشتريات».**
   This is P3.W3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web,
   and one row of the sidebar with its tile on the department's home. The API, the key and the data are
@@ -487,8 +520,9 @@ its entry here in the same PR.
     is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
     delegation.
   - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
-    branch, the page says that it could not be found: choose «الشركة كلها» / "The whole company" there, or
-    «كل فروعي» / "All my sites" for an account of several branches, and open it again.
+    branch, the page says that it may, and what to choose there: «الشركة كلها» / "The whole company", or
+    «كل فروعي» / "All my sites" for an account of several branches. Choosing it opens the record. The
+    sentence is P3.W2's, above.
   - Rollback (RK-30): first pause the task
     (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
     "no handler registered for job" each morning; then revert the change. An approved purchase request

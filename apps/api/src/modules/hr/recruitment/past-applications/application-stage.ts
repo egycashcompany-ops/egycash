@@ -1,6 +1,10 @@
 // The stage an application ended at, or is at now, for many applicants in one read.
 //
-// Read off the recruitment timeline, which every stage writes to. The entry that says «rejected» is
+// Where somebody IS comes from the stage records, as every recruitment screen reads it: the last thing
+// written on the timeline is not where they are, since the security and the medical check run side by
+// side and passing one says nothing of the other.
+//
+// How it ENDED comes from the timeline, which every stage writes to. The entry that says «rejected» is
 // about the applicant and names no stage, so a rejected one is answered by the last DECISION before
 // it; a closed sibling stage («cancelled» because the candidate was rejected elsewhere) is never
 // mistaken for the place it happened.
@@ -13,6 +17,7 @@ import {
 } from '@ecms/contracts';
 import { directoryProfileService } from '../../../../platform/directory';
 import { RecruitmentTimelineModel } from '../timeline/recruitment-timeline.model';
+import { liveStageRowsOf, standingAt } from '../workflow';
 
 const DECISIONS: readonly RecruitmentTimelineType[] = [
   'screeningDecided',
@@ -27,6 +32,7 @@ const CLOSED: readonly RecruitmentTimelineType[] = [
 const ENDINGS: readonly RecruitmentTimelineType[] = ['rejected', 'withdrawn', 'hired'];
 
 export interface ApplicationEnding {
+  /** Where they stand; for a rejected one, the stage that refused them. */
   stage: ApplicationStageDto | null;
   reason: string | null;
   /** Who decided it: the person who refused at the stage, else whoever closed the application. */
@@ -60,27 +66,31 @@ export const applicationEndings = async (
   applicants: readonly { _id: Types.ObjectId; status: ApplicantStatus }[],
 ): Promise<Map<string, ApplicationEnding>> => {
   if (applicants.length === 0) return new Map();
-  const entries = await RecruitmentTimelineModel.find(
-    {
-      applicantId: { $in: applicants.map((a) => a._id) },
-      supersededAt: null,
-      type: { $nin: [...CLOSED] },
-      $or: [{ stageKind: { $ne: null } }, { type: { $in: [...ENDINGS] } }],
-    },
-    {
-      applicantId: 1,
-      type: 1,
-      stageKind: 1,
-      stageName: 1,
-      reason: 1,
-      note: 1,
-      actorUserId: 1,
-      at: 1,
-    },
-  )
-    .sort({ at: -1, _id: -1 })
-    .lean<Entry[]>()
-    .exec();
+  const running = applicants.filter((a) => a.status === 'new' || a.status === 'withdrawn');
+  const [records, entries] = await Promise.all([
+    liveStageRowsOf(running.map((a) => a._id)),
+    RecruitmentTimelineModel.find(
+      {
+        applicantId: { $in: applicants.map((a) => a._id) },
+        supersededAt: null,
+        type: { $nin: [...CLOSED] },
+        $or: [{ stageKind: { $ne: null } }, { type: { $in: [...ENDINGS] } }],
+      },
+      {
+        applicantId: 1,
+        type: 1,
+        stageKind: 1,
+        stageName: 1,
+        reason: 1,
+        note: 1,
+        actorUserId: 1,
+        at: 1,
+      },
+    )
+      .sort({ at: -1, _id: -1 })
+      .lean<Entry[]>()
+      .exec(),
+  ]);
   const byApplicant = new Map<string, Entry[]>();
   for (const entry of entries) {
     const id = String(entry.applicantId);
@@ -92,25 +102,24 @@ export const applicationEndings = async (
   const decided = new Map<string, ApplicationEnding>(
     applicants.map(({ _id, status }) => {
       const own = byApplicant.get(String(_id)) ?? [];
-      const staged = own.filter((e) => e.stageKind !== null);
-      const stage =
-        status === 'rejected'
-          ? staged.find((e) => DECISIONS.includes(e.type))
-          : status === 'hired'
-            ? undefined
-            : staged[0];
       const ending = status === 'new' ? undefined : own.find((e) => e.type === status);
       // A refusal is explained where it was decided — the security check's own reason, not the
       // applicant-level entry it caused.
-      const decision = status === 'rejected' ? stage : undefined;
+      const decision =
+        status === 'rejected'
+          ? own.find((e) => e.stageKind !== null && DECISIONS.includes(e.type))
+          : undefined;
+      const stage: ApplicationStageDto | null =
+        status === 'new' || status === 'withdrawn'
+          ? standingAt(records.get(String(_id)) ?? [], status)
+          : decision === undefined || decision.stageKind === null
+            ? null
+            : { kind: decision.stageKind, name: decision.stageName ?? null };
       deciders.set(String(_id), actorOf(decision) ?? actorOf(ending));
       return [
         String(_id),
         {
-          stage:
-            stage === undefined || stage.stageKind === null
-              ? null
-              : { kind: stage.stageKind, name: stage.stageName ?? null },
+          stage,
           reason:
             typedReason(decision?.reason) ??
             typedReason(decision?.note) ??

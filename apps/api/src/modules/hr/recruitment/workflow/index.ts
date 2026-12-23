@@ -41,9 +41,11 @@ export {
   isCorrectable,
   isPassed,
   liveStageRows,
+  liveStageRowsOf,
   OPEN_STATUSES,
   passedRecordIds,
   stageRank,
+  standingAt,
   STAGE_KIND,
   type LiveStageRow,
 } from './stage-frontier';

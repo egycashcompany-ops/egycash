@@ -66,6 +66,12 @@ its entry here in the same PR.
   again ([notifications service](docs/02-architecture/notifications-service.md),
   `apps/web/src/platform/app/install-offer.ts`).
 
+- **«استعلام عن أشخاص» says the stage a candidate is really at** (owner, 2026-12-23). It showed the last
+  thing written in their history, so somebody who had passed the medical check read as being at it
+  while the security check was still open. It now reads the open stage records, as the recruitment
+  screens do, and names one stage: «الفحص الأمني» until that is passed, then «الكشف الطبي». An accepted
+  offer reads «جاهز للتعيين». «قدّم من قبل» on a candidate's page uses the same answer.
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past

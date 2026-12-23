@@ -1026,10 +1026,10 @@ The policy key's label differs from design §6.2's, which has parentheses, refus
 
 They are given at organization scope (P3Q-2), and to nobody in production before P4 (P3Q-5). On the grant's form that is
 the scope "Whole company" / «الشركة كلها», and not "Branch" with the reach "Every site" / «كل الفروع»: whoever holds the
-second acts in every branch and is told nothing by §11's two notices (stated in P3.8's review, 2026-12-23). All five
-roles exist already, though, and `ensureManagedRole` brings a role's keys to this list at every boot
-(`apps/api/src/platform/rbac/rbac.service.ts:1765-1783`), so anyone who holds one in production gains the new keys on
-deploy. So the operator lists the production holders of all five once, before P3.0, and the owner gets the list with
+second acts in every branch and is told neither of an approval nor of a closed bidding (§11; stated in P3.8's review,
+2026-12-23). All five roles exist already, though, and `ensureManagedRole` brings a role's keys to this list at every
+boot (`apps/api/src/platform/rbac/rbac.service.ts:1765-1783`), so anyone who holds one in production gains the new keys
+on deploy. So the operator lists the production holders of all five once, before P3.0, and the owner gets the list with
 §1.2's readings, to keep or remove each assignment. No slice waits for that answer: nobody raises PRs in production
 before P4 (PRQ-3), so until then the RFQ pages stay empty and no award reads the policy.
 
@@ -1312,7 +1312,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | API integration `administration-catalog.spec.ts:165-227`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
 | Module `administration-indexes.spec.ts:149-254, :395-446, :461-499` | 7 models; two exemption sets; the seed's steps in order, each catching its own failure (`:395-446`, not described here until 2026-12-22); the writing methods | 10; three (§6.4); each slice's new step in its place, P3.3's the RFQ counter's; and P3's (§7.3) | P3.2 to P3.6, P3.8 |
 | Module `shared/org-authority.spec.ts:37`, and beside it (left out of this table until 2026-12-22) | the master-data keys, and a message naming their one register | the policy's key, and a message that fits it too | P3.5 |
-| Module `administration-scope-guards.spec.ts:46-111`, and beside `:212-260` | three kinds | three repositories and two kinds more (§6.7); from P3.3, `branchDocument`'s acts each under their own key; from P3.6, the award's act and its status move, the signed copy's link, and `rfq-comparison.ts` among the callers of the quotations' index (P3.6 left out here until its review, 2026-12-23); from P3.7, the file's load under the export key; from P3.8, `rfq-notices.ts` among the callers of the quotations' index too | P3.2 to P3.8 |
+| Module `administration-scope-guards.spec.ts:46-111`, and beside `:212-260`, `:313-449` | three kinds | three repositories and two kinds more (§6.7); from P3.3, `branchDocument`'s acts each under their own key; from P3.6, the award's act and its status move, the signed copy's link, and `rfq-comparison.ts` among the callers of the quotations' index (P3.6 left out here until its review, 2026-12-23); from P3.7, the file's load under the export key; from P3.8, `rfq-notices.ts` among the callers of the quotations' index too | P3.2 to P3.8 |
 | Module `procurement/rfqs/rfq-lifecycle.spec.ts:94-99`, the RFQ's declared keys (left out of this table until P3.7, 2026-12-23) | — | the `.award` key, then `.export`, which no row of the table names | P3.6, P3.7 |
 | Module `procurement/rfqs/rfq-comparison.spec.ts:213-262` and `administration-quotations.spec.ts`'s case of an awarded RFQ read later (added in P3.7, 2026-12-23) | the file and supplier flags of an awarded RFQ are today's | the ones it stored (§7.6) | P3.7 |
 | `apps/api/src/shared/utils/csv.spec.ts`, a formula behind a leading tab or line break (added in P3.7's review, 2026-12-23) | an apostrophe before the tab | and one before the formula, which may begin a cell of its own (§8.4) | P3.7 |

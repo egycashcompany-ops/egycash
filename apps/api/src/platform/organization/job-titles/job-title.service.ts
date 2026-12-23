@@ -14,10 +14,18 @@ import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type ScopeSelector } from '../../../shared/types';
 import { BusinessRuleError } from '../../../shared/errors';
 import { unitOfWork } from '../../kernel/unit-of-work';
+import { lockJobPlaces } from '../job-places/job-place-lock';
 import { jobPlaceRepository } from '../job-places/job-place.repository';
-import { indexOrgChart } from '../org-chart/org-chart.groups';
+import { askChartGuard } from '../org-chart/org-chart.guard';
+import { indexOrgChart, type ChartInput } from '../org-chart/org-chart.groups';
 import { loadOrgChart } from '../org-chart/org-chart.load';
-import { labelPlaces, planPlaces, type PlaceKeyed } from '../org-chart/job-place-plan';
+import { jobDetails } from '../org-chart/org-chart.reporting';
+import {
+  labelPlaces,
+  planPlaces,
+  type PlaceKeyed,
+  type PlacePlan,
+} from '../org-chart/job-place-plan';
 import { diffChanges } from '../../../shared/utils/diff';
 import { auditService } from '../../audit';
 import { emit } from '../../kernel/event-bus';
@@ -26,7 +34,7 @@ import { resolveShiftLabels } from '../shift-label-seams';
 import { orgChartService } from '../org-chart/org-chart.service';
 import { jobTitleRepository } from './job-title.repository';
 import { type ListJobTitlesQuery } from './job-title.validation';
-import { type JobTitleDoc } from './job-title.model';
+import { JobTitleModel, type JobTitleDoc } from './job-title.model';
 
 const entityRef = (id: string) => ({ moduleId: 'platform', entityType: 'jobTitle', entityId: id });
 
@@ -68,13 +76,46 @@ const refuse = (reasons: readonly string[]): never => {
  * to HR with nobody told. Their lines change first.
  */
 const refuseWhileAnsweredTo = async (ids: readonly string[], session: ClientSession): Promise<void> => {
-  const jobs = await jobPlaceRepository.countAnsweringTo(ids, session);
-  if (jobs === 0) return;
+  const jobIds = await jobPlaceRepository.jobsAnsweringTo(ids, session);
+  if (jobIds.length === 0) return;
+  // Named, the stopped ones marked: a stopped job is not on the chart, so nobody could otherwise tell
+  // whose line is in the way. Put back to work, its line can be changed there.
+  const jobs = await JobTitleModel.find({ _id: { $in: jobIds } }, { name: 1, status: 1 })
+    .session(session)
+    .lean()
+    .exec();
   throw new BusinessRuleError(
-    `${String(jobs)} job(s) report to this place; change their reporting lines first`,
+    `${String(jobIds.length)} job(s) report to this place; change their reporting lines first`,
     ErrorCodes.JOB_PLACE_HAS_REPORTS,
-    [{ code: 'jobs', message: String(jobs) }],
+    jobs.flatMap(({ name, status }) =>
+      jobDetails(
+        status === 'active' ? name : { ar: `${name.ar} (موقوفة)`, en: `${name.en} (stopped)` },
+      ),
+    ),
   );
+};
+
+/** The chart as a plan leaves it: what HR's check judges (`org-chart.guard.ts`). */
+const chartAfter = (chart: ChartInput, plan: PlacePlan, jobTitleId: string): ChartInput => {
+  const gone = new Set(plan.toRemove.map((place) => place.id));
+  const moved = new Map(plan.toMove.map((move) => [move.place.id, move.to.sectionCatalogId]));
+  return {
+    ...chart,
+    places: [
+      ...chart.places
+        .filter((place) => !gone.has(place.id))
+        .map((place) =>
+          moved.has(place.id) ? { ...place, sectionCatalogId: moved.get(place.id) ?? null } : place,
+        ),
+      ...plan.toAdd.map((place, index) => ({
+        ...place,
+        id: `new:${String(index)}`,
+        jobTitleId,
+        position: null,
+        reporting: null,
+      })),
+    ],
+  };
 };
 
 /** A salary band is coherent only when both ends are present and min ≤ max. */
@@ -183,7 +224,12 @@ class JobTitleService {
         const plan = planPlaces(stored, input.places.map(keyed), indexOrgChart(chart), activeAfter);
         if ('refused' in plan) return refuse(plan.refused.map((r) => r.reason));
         const removed = plan.toRemove.map((place) => place.id);
-        await refuseWhileAnsweredTo(removed, session);
+        // A form sends the places it was given back with every save: nothing to judge then.
+        if (removed.length + plan.toMove.length + plan.toAdd.length > 0) {
+          await lockJobPlaces(session);
+          await refuseWhileAnsweredTo(removed, session);
+          await askChartGuard({ before: chart, after: chartAfter(chart, plan, id), by });
+        }
         await jobPlaceRepository.softDeleteByIds(removed, by, session);
         for (const move of plan.toMove) {
           await jobPlaceRepository.moveToSection(move.place.id, move.to.sectionCatalogId, by, session);
@@ -211,6 +257,7 @@ class JobTitleService {
     // The job and its places go together (P-ORG-3 §5.2).
     await unitOfWork(async (session) => {
       const places = await jobPlaceRepository.findLiveByJob(id, session);
+      if (places.length > 0) await lockJobPlaces(session);
       await refuseWhileAnsweredTo(places.map((place) => String(place._id)), session);
       await jobTitleRepository.softDeleteById(id, { by, session });
       await jobPlaceRepository.softDeleteByJob(id, by, session);

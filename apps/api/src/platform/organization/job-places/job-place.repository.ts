@@ -89,13 +89,13 @@ export const jobPlaceRepository = {
   },
 
   /**
-   * How many other jobs' places answer to any of these — for everybody or in one branch. Lines
-   * between the places named here do not count: they go together.
+   * The jobs whose places answer to any of these — for everybody or in one branch. Lines between the
+   * places named here do not count: they go together.
    */
-  async countAnsweringTo(ids: readonly string[], session?: ClientSession): Promise<number> {
-    if (ids.length === 0) return 0;
+  async jobsAnsweringTo(ids: readonly string[], session?: ClientSession): Promise<Types.ObjectId[]> {
+    if (ids.length === 0) return [];
     const targets = ids.map(oid);
-    const jobs = await JobPlaceModel.distinct('jobTitleId', {
+    return JobPlaceModel.distinct('jobTitleId', {
       _id: { $nin: targets },
       isDeleted: false,
       $or: [
@@ -105,7 +105,6 @@ export const jobPlaceRepository = {
     })
       .session(session ?? null)
       .exec();
-    return jobs.length;
   },
 
   /** Does any live place cite this department or section entry? The catalogs' delete guard. */

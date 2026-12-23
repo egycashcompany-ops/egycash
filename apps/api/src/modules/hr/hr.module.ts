@@ -189,7 +189,7 @@ import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
-import { buildReportingLinesRouter } from './reporting-lines';
+import { buildReportingLinesRouter, registerReportingGuard } from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
@@ -200,6 +200,8 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// Nobody makes themselves a manager by a change of the org chart (P-ORG-4 §6).
+registerReportingGuard();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerHrCompanyFigures();
 // The leave requests that wait on management, on its own page (§5 of the same design).

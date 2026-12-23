@@ -27,6 +27,7 @@ import { detailKey, listKey } from '../../../../../shared/lib/query-keys';
 import { listJobOffers } from '../../../recruitment/job-offers/api/job-offer-api';
 import * as api from './employee-api';
 import { type EmployeeListParams } from './employee-api';
+import { putProfile } from './profile-cache';
 
 const MODULE = 'hr';
 const FEATURE = 'employees';
@@ -81,7 +82,7 @@ export const useCreateEmployee = () => {
   return useMutation({
     mutationFn: (body: CreateEmployee) => api.createEmployee(body),
     onSuccess: ({ provisionedLogin: _login, ...employee }) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, employee.id), employee);
+      putProfile(qc, employee);
       void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     },
   });
@@ -134,7 +135,7 @@ export const useRegisterEmployeeDirect = () => {
   return useMutation({
     mutationFn: (body: DirectRegisterEmployee) => api.registerEmployeeDirect(body),
     onSuccess: ({ provisionedLogin: _login, ...employee }) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, employee.id), employee);
+      putProfile(qc, employee);
       void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     },
   });
@@ -146,7 +147,7 @@ export const useRegisterEmployeeExternal = () => {
   return useMutation({
     mutationFn: (body: RegisterExternalEmployee) => api.registerEmployeeExternal(body),
     onSuccess: (employee: EmployeeDto) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, employee.id), employee);
+      putProfile(qc, employee);
       void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     },
   });
@@ -157,7 +158,7 @@ export const useUpdateEmployeePersonal = (id: string) => {
   return useMutation({
     mutationFn: (body: UpdateEmployeePersonal) => api.updateEmployeePersonal(id, body),
     onSuccess: (updated: EmployeeDto) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
+      putProfile(qc, updated);
       void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
     },
   });
@@ -173,7 +174,7 @@ export const useUpdateEmployeeInsurance = (id: string) => {
   return useMutation({
     mutationFn: (body: UpdateEmployeeInsurance) => api.updateEmployeeInsurance(id, body),
     onSuccess: (updated: EmployeeDto) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
+      putProfile(qc, updated);
       void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
     },
   });
@@ -188,7 +189,7 @@ export const useChangeEmployeeCode = (id: string) => {
   return useMutation({
     mutationFn: (body: ChangeEmployeeCode) => api.changeEmployeeCode(id, body),
     onSuccess: ({ data }) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, id), data);
+      putProfile(qc, data);
       void qc.invalidateQueries({ queryKey: [MODULE, FEATURE] });
     },
     onError: () => undefined,
@@ -217,7 +218,7 @@ export const useUpdateEmployeeOfficer = (id: string) => {
   return useMutation({
     mutationFn: (body: UpdateEmployeeOfficer) => api.updateEmployeeOfficer(id, body),
     onSuccess: (updated: EmployeeDto) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
+      putProfile(qc, updated);
       void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
     },
   });

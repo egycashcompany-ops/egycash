@@ -5,7 +5,11 @@ import {
   type AddChartSection,
   type OrderChartColumn,
   type OrgChartDto,
+  type PreviewReportingLine,
+  type ReportingPreviewDto,
+  type ReportingStateDto,
   type RenameChartSection,
+  type SetReportingLine,
   type StopChartSection,
 } from '@ecms/contracts';
 import { get, patch, post, put } from '../../../shared/lib/api-client';
@@ -31,3 +35,17 @@ export const stopChartSection = (
 /** A column's jobs in a new order (§5.7) — answers with the whole fresh chart. */
 export const orderChartColumn = (body: OrderChartColumn): Promise<OrgChartDto> =>
   put<OrgChartDto>(`${BASE}/order`, body);
+
+// Who each job answers to (P-ORG-4). HR's endpoints: the server works the managers out of the lines.
+const REPORTING = '/hr/reporting-lines';
+
+/** One box's whole line — answers with the whole fresh chart, as the writes above do. */
+export const setReportingLine = (placeId: string, body: SetReportingLine): Promise<OrgChartDto> =>
+  put<OrgChartDto>(`${REPORTING}/${placeId}`, body);
+
+/** The same line, unsaved: who its people would answer to. */
+export const previewReportingLine = (body: PreviewReportingLine): Promise<ReportingPreviewDto> =>
+  post<ReportingPreviewDto>(`${REPORTING}/preview`, body);
+
+export const getReportingState = (): Promise<ReportingStateDto> =>
+  get<ReportingStateDto>(`${REPORTING}/state`);

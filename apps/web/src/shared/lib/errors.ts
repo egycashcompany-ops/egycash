@@ -648,6 +648,22 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
 export const networkErrorMessage = (locale: Locale): string =>
   FRIENDLY[locale].NETWORK ?? 'Network error';
 
+/** The jobs a refusal names (`job.ar`, `job.en`), in the reader's language. */
+export const jobsInError = (error: unknown, locale: Locale): string[] =>
+  error instanceof ApiError
+    ? (error.details ?? [])
+        .filter((detail) => detail.code === `job.${locale}`)
+        .map((detail) => detail.message)
+    : [];
+
+/** «توجد وظائف أخرى تتبع هذه الوظيفة هنا…», and which: a stopped one is not on the chart to be seen. */
+const answeredToMessage = (error: ApiError, locale: Locale): string | null => {
+  const words = FRIENDLY[locale][ErrorCodes.JOB_PLACE_HAS_REPORTS];
+  if (error.code !== ErrorCodes.JOB_PLACE_HAS_REPORTS || words === undefined) return null;
+  const jobs = jobsInError(error, locale);
+  return jobs.length === 0 ? words : `${words} (${jobs.join(locale === 'ar' ? '، ' : ', ')})`;
+};
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -657,6 +673,8 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (held !== null) return held;
     const missing = companyFactsMissingMessage(error, locale);
     if (missing !== null) return missing;
+    const answeredTo = answeredToMessage(error, locale);
+    if (answeredTo !== null) return answeredTo;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
   // A request that met no answer says what is known of it, as the api client recorded when it was

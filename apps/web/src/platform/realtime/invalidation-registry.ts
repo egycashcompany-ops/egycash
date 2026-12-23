@@ -362,6 +362,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // printed or handed over a card has to reach the same four.
   'hr.employee': [['hr', 'employees'], ['employees'], ['hr', 'employeeIdCard']],
   'hr.employeeFile': [['hr', 'employeeFiles']],
+  // Not the photos, which sit under the same key and did not change.
+  'hr.inquiryNote': [
+    ['hr', 'inquiry', 'list'],
+    ['hr', 'inquiry', 'person'],
+  ],
   'hr.employeeLoan': [['hr', 'employeeLoans']],
   'hr.employeeLoanAttachment': [['hr', 'employeeLoans']],
   'hr.employeeActionAttachment': [['hr', 'employees']],

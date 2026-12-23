@@ -97,6 +97,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },
   'hr.employeeFile': { permission: 'employeeFile.view' },
+  // «استعلام عن أشخاص»: a note written on a person refreshes the list and their page.
+  'hr.inquiryNote': { permission: 'inquiry.view' },
   'hr.employeeLoan': { permission: 'employeeLoan.view' },
   'hr.employeeLoanAttachment': { permission: 'employeeLoan.view' },
   'hr.employeeActionAttachment': { permission: 'employee.view' },

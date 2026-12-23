@@ -7,12 +7,12 @@ import {
   type InquiryStepDto,
   type InquiryStepResult,
 } from '@ecms/contracts';
-import { directoryProfileService } from '../../../platform/directory';
 import { ScreeningModel, type ScreeningDoc } from '../recruitment/screening/screening.model';
 import { InterviewModel, type InterviewDoc } from '../recruitment/interviews/interview.model';
 import { EvaluationModel, type EvaluationDoc } from '../recruitment/evaluations/evaluation.model';
 import { JobOfferModel, type JobOfferDoc } from '../recruitment/job-offers/job-offer.model';
 import { typedReason } from '../recruitment/past-applications/application-stage';
+import { namesOf } from './inquiry-names';
 
 export interface Step {
   id: string;
@@ -113,23 +113,18 @@ export const stepsOf = async (
 export const toStepDtos = async (
   steps: ReadonlyMap<string, readonly Step[]>,
 ): Promise<Map<string, InquiryStepDto[]>> => {
-  const deciders = [...steps.values()].flat().flatMap((s) => (s.by === null ? [] : [String(s.by)]));
-  const profiles = await directoryProfileService.resolve([...new Set(deciders)]);
+  const names = await namesOf([...steps.values()].flat().map((s) => s.by));
   return new Map(
     [...steps].map(([applicantId, own]) => [
       applicantId,
-      own.map(({ id, stage, result, at, by, reason }) => {
-        const name = by === null ? undefined : profiles.get(String(by))?.displayName;
-        const known = name !== undefined && (name.ar.trim() !== '' || name.en.trim() !== '');
-        return {
-          id,
-          stage,
-          result,
-          at: at?.toISOString() ?? null,
-          by: known ? name : null,
-          reason,
-        };
-      }),
+      own.map(({ id, stage, result, at, by, reason }) => ({
+        id,
+        stage,
+        result,
+        at: at?.toISOString() ?? null,
+        by: names.get(String(by)) ?? null,
+        reason,
+      })),
     ]),
   );
 };

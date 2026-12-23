@@ -1450,9 +1450,17 @@ describe('what revokes a grant (§3.8), and what keeps it', () => {
 
   it('the stolen-cookie check (refresh-reuse) closes the session and keeps the grant', async () => {
     const phone = await enrolPhone(await makeAccount());
-    const rotated = await refreshRaw(phone.cookie);
-    expect(rotated.status).toBe(200);
-    // The old cookie again: a reply lost on a weak network reads exactly like this.
+    // Two exchanges, a minute after each other: the first cookie is then a copy somebody kept.
+    let cookie = phone.cookie;
+    for (let exchange = 0; exchange < 2; exchange += 1) {
+      await SessionModel.updateOne(
+        { _id: phone.sessionId },
+        { $set: { rotatedAt: new Date(Date.now() - 61_000) } },
+      ).exec();
+      const rotated = await refreshRaw(cookie);
+      expect(rotated.status).toBe(200);
+      cookie = String([rotated.headers['set-cookie']].flat()[0]).split(';')[0] ?? '';
+    }
     const replay = await refreshRaw(phone.cookie);
     expect(replay.status).toBe(401);
     expect(replay.body.error.code).toBe(ErrorCodes.AUTH_SESSION_REVOKED);

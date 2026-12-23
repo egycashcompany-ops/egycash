@@ -2,6 +2,9 @@
 // cards, a read that failed or was refused is said under the title, and one that fails under an open
 // page takes neither card away, nor what is typed in it. What each card does is its own spec's
 // (`quotation-bands-card.spec.tsx`, `signatories-card.spec.tsx`).
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type * as BandsCardModule from '../components/QuotationBandsCard';
 import type * as SignatoriesCardModule from '../components/SignatoriesCard';
@@ -23,6 +26,8 @@ vi.mock('../components/SignatoriesCard', async (importOriginal) => {
   return { ...actual, SignatoriesCard: vi.fn(actual.SignatoriesCard) };
 });
 
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(HERE, 'ProcurementPolicyPage.tsx'), 'utf8');
 const P = 'administration.procurementPolicy';
 const POLICY: AdministrationProcurementPolicyDto = {
   version: 4,
@@ -70,11 +75,13 @@ describe('the procurement policy’s page', () => {
   });
 
   it('draws both cards from the one read, each with a form and a Save of its own', () => {
+    const from = Date.now();
     const html = render();
     expect(vi.mocked(QuotationBandsCard).mock.lastCall?.[0]).toEqual({ policy: POLICY });
-    expect(vi.mocked(SignatoriesCard).mock.lastCall?.[0]).toEqual({
-      signatories: POLICY.signatories,
-    });
+    const signatories = vi.mocked(SignatoriesCard).mock.lastCall?.[0];
+    expect(signatories?.signatories).toBe(POLICY.signatories);
+    // With when it was read: the same names read again are how a saver learns theirs were undone.
+    expect(signatories?.readAt).toBeGreaterThanOrEqual(from);
     expect(html.match(/<form\b/gu)).toHaveLength(2);
     expect(html.match(/type="submit"/gu)).toHaveLength(2);
   });
@@ -98,6 +105,8 @@ describe('the procurement policy’s page', () => {
     expect(html).toContain(errorMessage(failure, 'ar'));
     expect(html).toContain(ar('common.retry'));
     expect(html).not.toContain('<form');
+    // No press runs here, so what the retry does is held from the source.
+    expect(SOURCE).toContain('<ErrorState error={error} onRetry={() => void refetch()} />');
   });
 
   it('keeps both cards when a read under them fails', () => {

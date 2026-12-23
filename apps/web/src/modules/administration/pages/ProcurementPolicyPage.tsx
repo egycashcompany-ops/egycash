@@ -15,7 +15,7 @@ import { SignatoriesCard } from '../components/SignatoriesCard';
 
 export const ProcurementPolicyPage = (): JSX.Element => {
   const t = useT();
-  const { data: policy, isPending, error, refetch } = useProcurementPolicy();
+  const { data: policy, dataUpdatedAt, isPending, error, refetch } = useProcurementPolicy();
   return (
     <PageContainer>
       <PageHeader
@@ -34,7 +34,7 @@ export const ProcurementPolicyPage = (): JSX.Element => {
       ) : (
         <div className="space-y-4">
           <QuotationBandsCard policy={policy} />
-          <SignatoriesCard signatories={policy.signatories} />
+          <SignatoriesCard signatories={policy.signatories} readAt={dataUpdatedAt} />
         </div>
       )}
     </PageContainer>

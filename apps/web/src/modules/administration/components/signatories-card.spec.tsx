@@ -1,7 +1,8 @@
 // Who signs the purchasing papers (P3 plan §8.3, §9.4), proven against what the card renders: the three
 // roles in the order they sign, each with its papers, its title and its name; a title required and a
-// name not; only what changed sent; and a save cut short, whose alert is said at once while the policy
-// is read again, what was stored no longer counting as a change and what was not still to save.
+// name not; only what changed sent; what is in force shown, whoever saved it, and never a copy from
+// before the reader's own save; and a save cut short, whose alert is said at once while the policy is
+// read again, what was stored no longer counting as a change and what was not still to save.
 //
 // The suite runs in node with no DOM: the card is drawn, what it drew is pressed, and it is drawn again
 // over what that left, as the bands' card's spec does.
@@ -120,30 +121,46 @@ const policyWith = (
 /** The card's own states, as the presses so far have left them, and the signatures its page read. */
 interface Sitting {
   read: AdministrationSignatoryDto[];
+  readAt: number;
   held: HeldSignatories;
   failure: unknown;
   tried: boolean;
   attempt: number;
+  /** What the card's own effects were last run over. */
+  ran: (readonly unknown[] | undefined)[];
 }
 const open = (read = SIGNATORIES): Sitting => ({
   read,
-  held: holdSignatories(read),
+  readAt: 1,
+  held: holdSignatories(read, 1),
   failure: null,
   tried: false,
   attempt: 0,
+  ran: [],
 });
+/** The page read the policy again, the same signatures or others. */
+const readAgain = (state: Sitting, signatories: AdministrationSignatoryDto[]): void => {
+  state.read = signatories;
+  state.readAt += 1;
+};
+/** The card's own effects are the first of a drawing: the alert's, the found save's, the marks'. */
+const OWN_EFFECTS = 3;
 
 /** The card drawn over `state`, which every press on this drawing then changes. */
 const drawn = (state: Sitting): string => {
-  const before = page.effects[1]?.inputs;
-  const seeded = (key: Exclude<keyof Sitting, 'read'>, initial: (start: unknown) => boolean) => ({
+  let changed = false;
+  const seeded = (
+    key: Exclude<keyof Sitting, 'read' | 'readAt' | 'ran'>,
+    initial: (start: unknown) => boolean,
+  ) => ({
     when: initial,
     value: state[key],
     set: (change: unknown): void => {
-      Object.assign(state, {
-        [key]:
-          typeof change === 'function' ? (change as (was: unknown) => unknown)(state[key]) : change,
-      });
+      const was = state[key];
+      const now =
+        typeof change === 'function' ? (change as (was: unknown) => unknown)(was) : change;
+      changed ||= now !== was;
+      Object.assign(state, { [key]: now });
     },
   });
   page.seeds = [
@@ -156,20 +173,21 @@ const drawn = (state: Sitting): string => {
   page.buttons = [];
   page.effects = [];
   const html = renderScreen({
-    element: <SignatoriesCard signatories={state.read} />,
+    element: <SignatoriesCard signatories={state.read} readAt={state.readAt} />,
     route: '/',
     path: '/',
     keys: ['administrationProcurementPolicy.manage'],
   });
   expect(page.seeds, 'a state of the card’s that no hook asked for').toEqual([]);
-  // The card's own effects are the first two of a drawing: the alert's, and the required fields',
-  // which runs once a save that landed starts the form clean.
-  const marks = page.effects[1];
-  if (before !== undefined && before[0] !== marks?.inputs?.[0]) {
-    marks?.effect();
-    return drawn(state);
+  if (!changed) {
+    const { ran } = state;
+    const own = page.effects.slice(0, OWN_EFFECTS);
+    state.ran = own.map(({ inputs }) => inputs);
+    for (const [index, { effect, inputs }] of own.entries()) {
+      if (ran[index] === undefined || ran[index][0] !== inputs?.[0]) effect();
+    }
   }
-  return html;
+  return changed ? drawn(state) : html;
 };
 
 const box = (name: string): Drawn => {
@@ -180,7 +198,9 @@ const box = (name: string): Drawn => {
 /** Draws the card, and types `value` in this box. */
 const type = (state: Sitting, name: string, value: string): void => {
   drawn(state);
-  (box(name).onChange as (event: unknown) => void)({ target: { value } });
+  const { onChange, disabled } = box(name);
+  if (disabled === true) throw new Error(`«${name}» is closed`);
+  (onChange as (event: unknown) => void)({ target: { value } });
 };
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 const saveButton = (state: Sitting): { asleep: boolean; waiting: boolean } => {
@@ -215,9 +235,8 @@ const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
 const INTERNAL = new ApiError(ErrorCodes.INTERNAL, 'server english', 500);
 beforeEach(() => {
   update.mockReset();
-  read.mockReset();
+  read.mockReset().mockRejectedValue(new Error('no read was asked for'));
   success.mockClear();
-  page.effects = [];
 });
 afterEach(() => {
   page.seeds = [];
@@ -285,6 +304,20 @@ describe('who signs', () => {
 });
 
 describe('a save', () => {
+  it('loses neither of two boxes filled on one drawing, as a browser may fill them', () => {
+    const state = open();
+    drawn(state);
+    const [name, title] = [box('affairsManagerName'), box('affairsManagerTitle')];
+    (name.onChange as (event: unknown) => void)({ target: { value: 'اسم ثالث' } });
+    (title.onChange as (event: unknown) => void)({ target: { value: 'مدير آخر' } });
+    expect(values(state)).toMatchObject({
+      affairsManagerName: 'اسم ثالث',
+      affairsManagerTitle: 'مدير آخر',
+    });
+    // A card just opened has nothing to say was saved.
+    expect(success).not.toHaveBeenCalled();
+  });
+
   it('sleeps until a box would change what is stored', () => {
     const state = open();
     expect(saveButton(state).asleep).toBe(true);
@@ -312,10 +345,13 @@ describe('a save', () => {
       procurementOfficerName: '',
       affairsManagerName: 'اسم ثالث',
     });
-    state.read = after({
-      procurementOfficer: { name: null },
-      affairsManager: { name: 'اسم ثالث' },
-    });
+    readAgain(
+      state,
+      after({
+        procurementOfficer: { name: null },
+        affairsManager: { name: 'اسم ثالث' },
+      }),
+    );
     expect(saveButton(state)).toEqual({ asleep: true, waiting: false });
     expect(values(state)).toMatchObject({
       procurementOfficerName: '',
@@ -349,6 +385,19 @@ describe('a save', () => {
     expect(drawn(state)).not.toContain('data-field-missing');
   });
 
+  it('that was refused and then undone takes its marks with it', async () => {
+    const state = open();
+    type(state, 'procurementManagerTitle', '');
+    await save(state);
+    expect(drawn(state)).toContain('data-missing-fields');
+    type(state, 'procurementManagerTitle', 'مدير المشتريات');
+    expect(saveButton(state).asleep).toBe(true);
+    type(state, 'procurementManagerTitle', '');
+    expect(drawn(state)).not.toContain('data-missing-fields');
+    await save(state);
+    expect(drawn(state)).toContain('data-missing-fields');
+  });
+
   it('keeps what is typed while it is out, also what is typed back', async () => {
     const state = open();
     type(state, 'affairsManagerName', 'اسم ثالث');
@@ -361,7 +410,7 @@ describe('a save', () => {
     type(state, 'affairsManagerName', '');
     type(state, 'procurementOfficerName', 'اسم آخر');
     // The signal of this very save re-reads the policy before its answer is in.
-    state.read = after({ affairsManager: { name: 'اسم ثالث' } });
+    readAgain(state, after({ affairsManager: { name: 'اسم ثالث' } }));
     expect(values(state).affairsManagerName).toBe('');
     land();
     await settled();
@@ -394,7 +443,7 @@ describe('a save', () => {
     // The answer is in and its re-read is not: the page is drawn over the old names once more.
     expect(values(state).affairsManagerName).toBe('');
     expect(saveButton(state).asleep).toBe(false);
-    state.read = after({ affairsManager: { name: 'اسم ثالث' } });
+    readAgain(state, after({ affairsManager: { name: 'اسم ثالث' } }));
     expect(values(state).affairsManagerName).toBe('');
     // Nothing typed back: Save sleeps at once, and what is typed then is a change over what was sent.
     const other = open();
@@ -405,7 +454,7 @@ describe('a save', () => {
     expect(values(other).affairsManagerName).toBe('اسم ثالث');
     type(other, 'affairsManagerName', '');
     expect(saveButton(other).asleep).toBe(false);
-    other.read = after({ affairsManager: { name: 'اسم ثالث' } });
+    readAgain(other, after({ affairsManager: { name: 'اسم ثالث' } }));
     expect(values(other).affairsManagerName).toBe('');
   });
 });
@@ -414,10 +463,13 @@ describe('the signatures someone else saved', () => {
   it('show in every box the reader has not typed in, and are never sent back', async () => {
     const state = open();
     type(state, 'procurementManagerTitle', 'مدير إدارة المشتريات');
-    state.read = after({
-      procurementManager: { name: 'اسم جديد' },
-      procurementOfficer: { name: null },
-    });
+    readAgain(
+      state,
+      after({
+        procurementManager: { name: 'اسم جديد' },
+        procurementOfficer: { name: null },
+      }),
+    );
     expect(values(state)).toMatchObject({
       procurementManagerTitle: 'مدير إدارة المشتريات',
       procurementManagerName: 'اسم جديد',
@@ -432,7 +484,7 @@ describe('the signatures someone else saved', () => {
 
   it('are what the typing after them is judged against: the old value typed back is a change', async () => {
     const state = open();
-    state.read = after({ procurementOfficer: { name: 'اسم جديد' } });
+    readAgain(state, after({ procurementOfficer: { name: 'اسم جديد' } }));
     expect(values(state).procurementOfficerName).toBe('اسم جديد');
     type(state, 'procurementOfficerName', 'اسم أول');
     expect(values(state).procurementOfficerName).toBe('اسم أول');
@@ -450,14 +502,59 @@ describe('the signatures someone else saved', () => {
     update.mockImplementationOnce(() => new Promise((resolve) => (land = () => resolve())));
     await save(state);
     page.saving = true;
-    state.read = after({ affairsManager: { name: 'اسم رابع' } });
+    readAgain(state, after({ affairsManager: { name: 'اسم رابع' } }));
     expect(values(state).affairsManagerName).toBe('اسم ثالث');
     land();
     await settled();
     page.saving = false;
+    // Whether that read was from before this save or after it, the one that follows the answer says.
+    expect(values(state).affairsManagerName).toBe('اسم ثالث');
+    readAgain(state, state.read);
     expect(values(state).affairsManagerName).toBe('اسم رابع');
     expect(saveButton(state).asleep).toBe(true);
   });
+
+  it('never gives way to a copy from before the reader’s own save, whatever is read after it', async () => {
+    const state = open();
+    type(state, 'affairsManagerName', 'اسم ثالث');
+    update.mockResolvedValueOnce(undefined);
+    await save(state);
+    // A slip, put right while the first save's own re-read is still out: it answers under the second.
+    type(state, 'affairsManagerName', 'اسم ثالث معدل');
+    let land = (): void => undefined;
+    update.mockImplementationOnce(() => new Promise((resolve) => (land = () => resolve())));
+    await save(state);
+    page.saving = true;
+    readAgain(state, after({ affairsManager: { name: 'اسم ثالث' } }));
+    expect(values(state).affairsManagerName).toBe('اسم ثالث معدل');
+    land();
+    await settled();
+    page.saving = false;
+    // Where the read after it fails, the page keeps that copy, and it is still no news.
+    expect(values(state).affairsManagerName).toBe('اسم ثالث معدل');
+    expect(saveButton(state).asleep).toBe(true);
+  });
+
+  it.each([
+    ['at once', false],
+    ['after its own re-read had failed', true],
+  ])(
+    'show over the reader’s own save where they put the old value back, read %s',
+    async (_name, late) => {
+      const state = open();
+      type(state, 'procurementOfficerName', 'اسم رابع');
+      update.mockResolvedValueOnce(undefined);
+      await save(state);
+      if (late) expect(values(state).procurementOfficerName).toBe('اسم رابع');
+      // The same values as the page still held, and read after the save: they are what is in force.
+      readAgain(state, SIGNATORIES);
+      expect(values(state).procurementOfficerName).toBe('اسم أول');
+      expect(saveButton(state).asleep).toBe(true);
+      // The saver sees it, and may save theirs again.
+      type(state, 'procurementOfficerName', 'اسم رابع');
+      expect(saveButton(state).asleep).toBe(false);
+    },
+  );
 });
 
 describe('a save that failed', () => {
@@ -489,7 +586,7 @@ describe('a save that failed', () => {
     const stored = after({ procurementOfficer: { name: 'اسم رابع' } });
     read.mockResolvedValueOnce(policyWith(stored));
     await save(state);
-    state.read = stored;
+    readAgain(state, stored);
     expect(values(state)).toMatchObject({
       procurementOfficerName: 'اسم رابع',
       affairsManagerName: 'اسم ثالث',
@@ -519,7 +616,7 @@ describe('a save that failed', () => {
     page.saving = false;
     // The refusal is drawn over the names from before, and so is what is typed until the read answers.
     expect(values(state).procurementOfficerName).toBe('اسم أول');
-    state.read = stored;
+    readAgain(state, stored);
     expect(values(state).procurementOfficerName).toBe('اسم أول');
     update.mockResolvedValueOnce(undefined);
     await save(state);
@@ -536,7 +633,7 @@ describe('a save that failed', () => {
     await save(state);
     type(state, 'procurementOfficerName', 'اسم أول');
     expect(values(state).procurementOfficerName).toBe('اسم أول');
-    state.read = after({ procurementOfficer: { name: 'اسم رابع' } });
+    readAgain(state, after({ procurementOfficer: { name: 'اسم رابع' } }));
     expect(values(state).procurementOfficerName).toBe('اسم أول');
     expect(saveButton(state).asleep).toBe(false);
   });
@@ -552,29 +649,114 @@ describe('a save that failed', () => {
     expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
     expect(values(state).affairsManagerName).toBe('اسم ثالث');
     expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+    // They are the words of that press, and gone while the next one is out.
+    update.mockImplementationOnce(() => new Promise(() => undefined));
+    await save(state);
+    expect(alertOf(state)).toBeNull();
   });
 
-  it('is said no more once nothing of it is left to save', async () => {
+  it('is said whatever is typed, and the old value typed back is to save, until the policy is read', async () => {
     const state = open();
     type(state, 'affairsManagerName', 'اسم ثالث');
     update.mockRejectedValueOnce(INTERNAL);
-    read.mockRejectedValueOnce(INTERNAL);
     await save(state);
     type(state, 'affairsManagerName', 'اسم آخر');
-    expect(alertOf(state)).not.toBeNull();
+    expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
+    // The name that was sent may be in force: the page does not look as if it was never saved.
     type(state, 'affairsManagerName', '');
+    expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
+    update.mockRejectedValueOnce(INTERNAL);
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith({
+      signatories: [{ role: 'affairsManager', name: '' }],
+    });
+    // A read that says nothing of it was stored leaves nothing to save, and nothing to say.
+    readAgain(state, SIGNATORIES);
+    expect(saveButton(state).asleep).toBe(true);
     expect(alertOf(state)).toBeNull();
-    // Or once it turns out to have stored all of it, and the reader goes on to something else.
+    // From then on typing back is all it takes.
     type(state, 'affairsManagerName', 'اسم ثالث');
     update.mockRejectedValueOnce(INTERNAL);
-    read.mockRejectedValueOnce(INTERNAL);
     await save(state);
-    state.read = after({ affairsManager: { name: 'اسم ثالث' } });
-    expect(saveButton(state).asleep).toBe(true);
+    readAgain(state, SIGNATORIES);
     expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
-    type(state, 'procurementOfficerName', 'اسم رابع');
+    type(state, 'affairsManagerName', '');
     expect(alertOf(state)).toBeNull();
+    expect(success).not.toHaveBeenCalled();
   });
+
+  it('is not settled by a read that came while it was out, which may be from before it', async () => {
+    const state = open();
+    type(state, 'affairsManagerName', 'اسم ثالث');
+    let refuse = (): void => undefined;
+    update.mockImplementationOnce(
+      () => new Promise((_, reject) => (refuse = () => reject(INTERNAL))),
+    );
+    await save(state);
+    page.saving = true;
+    type(state, 'affairsManagerName', '');
+    readAgain(state, SIGNATORIES);
+    drawn(state);
+    refuse();
+    await settled();
+    page.saving = false;
+    // The read after it failed too, so the name that was sent may be the one in force.
+    expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
+    expect(saveButton(state).asleep).toBe(false);
+  });
+
+  it('is said to be saved where a read finds that it had stored all of it', async () => {
+    const state = open();
+    type(state, 'affairsManagerName', 'اسم ثالث');
+    update.mockRejectedValueOnce(INTERNAL);
+    await save(state);
+    const stored = after({ affairsManager: { name: 'اسم ثالث' } });
+    // Also with something else typed since, which is then still to save.
+    type(state, 'procurementOfficerName', 'اسم رابع');
+    readAgain(state, stored);
+    expect(alertOf(state)).toBeNull();
+    expect(success.mock.calls).toEqual([[ar(`${P}.saved`)]]);
+    expect(saveButton(state).asleep).toBe(false);
+    readAgain(state, stored);
+    drawn(state);
+    expect(success).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the reader’s own in its box where someone else saved the same one', async () => {
+    const state = open();
+    type(state, 'procurementOfficerName', 'اسم رابع');
+    update.mockRejectedValueOnce(INTERNAL);
+    await save(state);
+    readAgain(state, after({ procurementOfficer: { name: 'اسم جديد' } }));
+    expect(values(state).procurementOfficerName).toBe('اسم رابع');
+    expect(alertOf(state)).toBe(errorMessage(INTERNAL, 'ar'));
+    expect(saveButton(state).asleep).toBe(false);
+  });
+
+  it.each([
+    ['was never read again', false],
+    ['was read again, with nothing stored', true],
+  ])(
+    'and was undone leaves the box to someone else’s name, which is not sent back: the policy %s',
+    async (_name, readFirst) => {
+      const state = open();
+      type(state, 'affairsManagerName', 'اسم ثالث');
+      update.mockRejectedValueOnce(INTERNAL);
+      await save(state);
+      if (readFirst) readAgain(state, SIGNATORIES);
+      type(state, 'affairsManagerName', '');
+      readAgain(state, after({ affairsManager: { name: 'اسم جديد' } }));
+      expect(values(state).affairsManagerName).toBe('اسم جديد');
+      expect(saveButton(state).asleep).toBe(true);
+      expect(alertOf(state)).toBeNull();
+      type(state, 'procurementManagerName', 'اسم آخر');
+      update.mockResolvedValueOnce(undefined);
+      await save(state);
+      expect(update).toHaveBeenLastCalledWith({
+        signatories: [{ role: 'procurementManager', name: 'اسم آخر' }],
+      });
+    },
+  );
 
   it('is brought into view, as each press’s banner is, from the source', () => {
     expect(SOURCE).toContain(

@@ -5070,29 +5070,40 @@ Repository-wide findings outside this module are listed for the owner in
     before it waits for a press, since 5,000 passes through 5 and 50 as it is typed. The later row is the wrong one, as
     in the contract.
   - *The bands of two holders are never merged.* An RFQ's lines carry ids and its editor merges them; the bands carry
-    none, and a limit moved by one holder and a band added by the other look the same. So the reader's bands stay
-    whole, and the words offer the two ways out: save again over what is stored, or show it. While nothing is typed the
-    card follows a newer policy by itself. *Rejected:* a merge by limit, which would leave a set of bands neither chose.
+    none, and a limit moved by one holder and a band added by the other look the same. So the reader's bands stay whole,
+    and the words offer the two ways out: save again over what is stored, or show it. While nothing is typed the card
+    follows a newer policy by itself, but never in the middle of a word: one read while a box is typed in waits until
+    the box is left, since a 20 typed over a 2 is that 2 for one key (found in review: the newer bands took the box
+    between the two keys). *Rejected:* a merge by limit, which would leave a set of bands neither chose.
   - *A stale save waits for its re-read,* as the RFQ's dialogs do: nothing is said and Save stays busy until the policy
     was read again, and a re-read that failed is said, with a retry. A policy that arrives by itself after that ends
     the sentence.
   - *The boxes stay open while a save or its re-read is out,* as in the RFQ's editor, where the UI plan closed them.
     What is typed then is kept, also what is typed back to the value from before.
+  - *A save that failed may be stored all the same,* its answer lost, so any failure but a moved version is said at once
+    and the policy is read again behind it, on both cards (the bands' since the review). What is found stored is said to
+    be saved and stops being a change. A save refused for the version that the reader's own lost save had moved goes
+    over it in the same press, where it blamed someone else. Until a read answers, each box is judged against what the
+    lost save sent too, so the value from before typed back is still to save. *Rejected:* a retry of its own beside the
+    alert, since Save is already the way out.
   - *A refusal is said until it is answered.* An edit after which nothing is left to save takes it away, since Save then
-    sleeps and no press could. The one whose policy is still unread stays, with its retry.
+    sleeps and no press could, and the marks of a refused press go with it. The one whose policy is still unread stays,
+    with its retry.
   - *A row keeps its key and its text* while its limit is there, whatever is read under it: a band removed renumbers the
     others, and a mark by number would pass to the next one.
   - *The signatories have no version,* so the form holds each title and each name on its own: what someone else saved
     shows in every box the reader has not typed in and is never sent back. A save cut short is a 500 that has changed
-    something, so after any failure the card reads the policy again, and what was stored is no longer a change. Its
-    alert is said at once and does not wait for that read: with no connection both fail, and a second Save completes the
-    first either way. For a moment after a save the page still holds the values from before it. They are not taken for
-    someone else's: a save that landed is stored from its answer on, and a box typed in since the press is the reader's.
+    something; what a read then finds stored is no longer a change, and a second Save completes the first. The policy's
+    values carry no sign of who saved them, so the card goes by when they were read. A read that came while a save was
+    out may be from before it and is passed over; every other is taken as it is, once, also when it answers the old
+    value: then someone put it back, or the setting's old value is still in force (§8.3 there), and the one who saved
+    the new one sees it. A box typed in since the press is the reader's throughout.
   - *Any script may sign.* The six boxes write from the right and take no Arabic-letters rule: a name on a paper is its
     owner's to spell.
   - *Corrected or stated in the re-detail:* the page's rules and the branch holder's refusal (§9.4); the card in place
-    of the generic settings page (§8.3); the slices past 500 lines (§3); the specs (§12.1), the pins (§12.3) and the
-    files (§13.2).
+    of the generic settings page, and what it shows after a save (§8.3); the slices past 500 lines (§3, and risk P3-R5
+    of §17); who may open the page (criterion 12 of §16, which §9.4 contradicted); the specs (§12.1), the pins (§12.3)
+    and the files (§13.2).
   - *Files outside §13.2's list,* each with its row there now: `components/QuotationBandsCard.tsx`, since the page would
     hold two forms; `lib/procurement-policy-form.ts`, the two forms' rules, pure; `api/procurement-policy-queries.ts`,
     as every feature of the module has; and the policy's key in `api/administration-keys.ts`.
@@ -5101,20 +5112,29 @@ Repository-wide findings outside this module are listed for the owner in
     re-read, the retry, and the saved bands shown; the box being typed in through all of that; a save of the signatures
     cut short, one with no connection, and a name typed back while a save and its re-read are out; each card saved with
     the other half typed; the branch holder's refusal; the tile and the row; and a reader of Arabic-Indic digits, who
-    gets them in the bands' numbers and counts, with the amounts in Latin. Not looked at: the page over a real API,
+    gets them in the bands' numbers and counts, with the amounts in Latin. Looked at again after the review: a minimum
+    and a limit typed through the old number with a newer policy waiting, a save of each card that was stored though it
+    failed, with and without its re-read, and marks after an undone press; then two hundred rounds of presses and typing
+    at random, with answers late, lost and out of order, in which no key was lost and no save of the reader's own was
+    called someone else's. Not looked at by the slice: the page over a real API (the review did, over the seeded API),
     another browser, a device, and a paper printed after a name is cleared, which P3.W1's specs hold.
   - *Tests.* Four new specs, in §12.1. The rules of both forms are pure and tested as such, the bands' against the
     contract's own schema. The two cards are pressed as they are drawn and drawn again over what the press left, as
-    P3.W1's editor is. Held by a pin on the source, for want of a page: the scroll into view, and React's key of a row.
-    The first specs drew no page between a save's answer and its re-read, and a name typed back while the save was out
-    was lost there with every spec green. That is fixed, and three cases of the signatures' card now draw it.
-  - *Teeth.* As after P3.W1's recheck, a script took out, one at a time, each handler, statement and condition and the
-    main properties in the slice's new files, 289 in all; and 53 rules were broken by hand, such as a rebase over the
-    form the press sent, or the values from before a save taken for news. Over thirty passed at first. Cases were added,
-    and three trims of a text already trimmed were taken out of the code. Each now fails a spec but six. One re-reads
-    for ever after a failed read, and hangs its spec instead. Five change nothing a reader or the API meets: a count of
-    the bands that the open one settles by itself, two checks for null that the contract's schema repeats, and two empty
-    values that the request leaves out.
+    P3.W1's editor is. Held by a pin on the source, for want of a page: the scroll into view, React's key of a row, and
+    what the page's retry does. The first specs drew no page between a save's answer and its re-read, and a name typed
+    back while the save was out was lost there with every spec green. That is fixed, and three cases of the signatures'
+    card now draw it.
+  - *Teeth.* A script took out or turned, one at a time, each handler, statement, condition, comparison and effect input
+    and the main properties in the slice's new files; and rules were broken by hand, such as a rebase over the form the
+    press sent, the route's guard and the sidebar's row. The first run, of 289 and 53, called what still passed
+    harmless, but had not tried enough. The review found five breaks that no spec saw: a re-read answered from a
+    policy held as fresh; the page's retry; its read asked once; a box typed before a save that failed, when someone
+    else saves the same one; and boxes, bins and the button closed while a save is out. Each has a case or a pin now.
+    The rerun over the code after the review, 530 by script and 40 by hand, found fourteen more at first, a read during
+    the signatures' save among them, and they have cases too. Each now fails a spec but seven. One re-reads for ever
+    after a failed read, and hangs its spec instead. Six change nothing a reader or the API meets: a count of the bands
+    that the open one settles by itself, two checks for null that the contract's schema repeats, two empty values that
+    the request leaves out, and a wait at the end of a save that nothing follows.
   - *Pins that moved* (RK-17): §12.3's P3.W3 rows. The navigation goes from 174 to 175 and the module's rows from seven
     to eight; the module's routes from fifteen paths to sixteen, with no guard more; the client's routers from eight to
     nine; the policy's page joins the screens without filters. The untiled screens stay as they are. The home spec's

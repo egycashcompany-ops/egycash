@@ -9,6 +9,10 @@
 //   • A NEWER POLICY is taken by itself while the reader has changed nothing. What they changed stays
 //     whole — the rows have no ids, so two people's cannot be told apart — and only a save refused
 //     for a moved version puts it over the newer policy, for the next Save to be judged against.
+//   • NEVER IN THE MIDDLE OF A WORD: a `20` typed over a 2 is that 2 on its way, and has changed
+//     nothing for one key. So a policy read while a box is typed in waits until the box is left.
+//   • A SAVE THAT FAILED MAY BE STORED, its answer lost: until a read tells, the bands are judged
+//     against what it sent too, and a policy that holds just that is the reader's own save.
 //   • A ROW KEEPS ITS KEY AND ITS TEXT while its limit is there, whatever is read under it, so the
 //     box being typed in is never rebuilt and what is half typed never tidied.
 //
@@ -18,7 +22,9 @@
 //   • ONLY WHAT CHANGED IS SENT, trimmed; a name emptied is sent blank, which takes it off the
 //     papers, and a title is required, since a signature stands over an office.
 //   • WHAT WAS TYPED SINCE A SAVE WAS PRESSED IS THE READER'S, the value from before typed back too:
-//     so what was last read, what is stored and what was last sent are each held on their own.
+//     so what is stored and what each save sent, until a read tells how it went, are held apart.
+//   • EVERY READ IS TAKEN AS IT IS, once, except one that came while a save was out: it may be from
+//     before that save, and another always follows the save's answer.
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_SIGNATORY_ROLES,
@@ -52,6 +58,12 @@ export interface HeldBands {
   drawn: number;
   /** Raised each time the form starts clean, which takes a refused press's marks away. */
   round: number;
+  /** A box is being typed in: from its first key until it is left, or Save is pressed. */
+  typing: boolean;
+  /** What each save sent that failed and may be stored all the same, until a read tells. */
+  unsure: readonly (readonly AdministrationQuotationBand[])[];
+  /** How many saves that failed a read then found stored, each to be said once. */
+  found: number;
 }
 
 /** The open band's row is always there, so its key never changes. */
@@ -95,6 +107,9 @@ export const holdBands = (base: StoredBands): HeldBands => ({
   base,
   ...rowsOf(base.quotationBands, [], 0),
   round: 0,
+  typing: false,
+  unsure: [],
+  found: 0,
 });
 
 /** Every band as it would be sent; a box that holds no number is `NaN`, which is never a band's. */
@@ -104,17 +119,23 @@ const bandsOf = (rows: readonly BandRow[]): AdministrationQuotationBand[] =>
     minimumQuotations: minimumOf(minimum) ?? Number.NaN,
   }));
 
-/** Whether a Save would change what is stored. */
-export const bandsChanged = ({ base, rows }: Pick<HeldBands, 'base' | 'rows'>): boolean => {
-  const bands = bandsOf(rows);
-  return (
-    bands.length !== base.quotationBands.length ||
-    bands.some((band, index) => {
-      const stored = base.quotationBands[index];
-      return band.upTo !== stored?.upTo || band.minimumQuotations !== stored.minimumQuotations;
-    })
+const sameBands = (
+  one: readonly AdministrationQuotationBand[],
+  other: readonly AdministrationQuotationBand[],
+): boolean =>
+  one.length === other.length &&
+  one.every(
+    ({ upTo, minimumQuotations }, index) =>
+      upTo === other[index]?.upTo && minimumQuotations === other[index].minimumQuotations,
   );
-};
+
+/** Whether the rows are other bands than the ones they were read as. */
+const bandsTyped = ({ base, rows }: Pick<HeldBands, 'base' | 'rows'>): boolean =>
+  !sameBands(bandsOf(rows), base.quotationBands);
+
+/** Whether a Save would change what is stored, or what a save that failed may have stored. */
+export const bandsChanged = (held: Pick<HeldBands, 'base' | 'rows' | 'unsure'>): boolean =>
+  bandsTyped(held) || held.unsure.some((sent) => !sameBands(bandsOf(held.rows), sent));
 
 export const bandsBody = ({ base, rows }: HeldBands): UpdateAdministrationProcurementPolicy => ({
   version: base.version,
@@ -128,27 +149,60 @@ export const showStoredBands = (held: HeldBands): HeldBands => ({
   round: held.round + 1,
 });
 
+/** Whether a newer policy is what a save of the reader's sent, whose answer never came. */
+export const isOwnSave = ({ base, unsure }: HeldBands, read: StoredBands): boolean =>
+  read.version > base.version && unsure.some((sent) => sameBands(sent, read.quotationBands));
+
+/**
+ * The bands once a Save is known to be stored, from its answer or from a later read: judged against
+ * that from now on. The rows are not touched — they are what was sent, or what the reader typed
+ * since, which is then still to save.
+ */
+export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => ({
+  ...held,
+  base: stored,
+  unsure: [],
+  round: held.round + 1,
+});
+
 /**
  * The bands under a policy that was just read. Only a HIGHER version is one: the signatures' save
  * sends the same signal under the same version, and right after the reader's own save the screen
  * still holds the policy from before it. While nothing is typed the rows follow it; typed ones stay
  * as they are, and are judged against it only when `refused` says a stale save asked for this read.
+ * A policy left for later is met again each time the card is drawn.
  */
 export const readBands = (held: HeldBands, read: StoredBands, refused = false): HeldBands => {
   if (read.version <= held.base.version) return held;
-  if (!bandsChanged(held)) return showStoredBands({ ...held, base: read });
-  return refused ? { ...held, base: read, round: held.round + 1 } : held;
+  if (isOwnSave(held, read)) return { ...savedBands(held, read), found: held.found + 1 };
+  const under = { ...held, base: read, unsure: [] };
+  if (!held.typing && !bandsTyped(held)) return showStoredBands(under);
+  return refused ? { ...under, round: held.round + 1 } : held;
 };
 
-/**
- * The bands once a Save was answered: judged against the answer from now on. The rows are not
- * touched — they are what was sent, or what the reader typed since, which is then still to save.
- */
-export const savedBands = (held: HeldBands, answer: StoredBands): HeldBands => ({
+/** The bands once no box is being typed in: a policy that waited for that is then taken, or not. */
+export const leftBands = (held: HeldBands): HeldBands => ({ ...held, typing: false });
+
+/** The bands once a Save failed without being refused as stale: what was pressed may be stored. */
+export const failedBands = (held: HeldBands, pressed: HeldBands): HeldBands => ({
   ...held,
-  base: answer,
-  round: held.round + 1,
+  unsure: [...held.unsure, bandsOf(pressed.rows)],
 });
+
+/** The bands under the read a failed Save asked for, which tells what of it was stored. */
+export const readFailedBands = (held: HeldBands, read: StoredBands): HeldBands => ({
+  ...readBands(held, read),
+  unsure: [],
+});
+
+/** The bands after an edit; one that leaves nothing to save starts the form clean. */
+export const editBands = (
+  held: HeldBands,
+  change: (current: HeldBands) => HeldBands,
+): HeldBands => {
+  const next = change(held);
+  return bandsChanged(held) && !bandsChanged(next) ? { ...next, round: held.round + 1 } : next;
+};
 
 export const bandsFull = (rows: readonly BandRow[]): boolean =>
   rows.length >= ADMINISTRATION_POLICY_MAX_BANDS;
@@ -174,6 +228,7 @@ export const withBandText = (
 ): HeldBands => ({
   ...held,
   rows: held.rows.map((row) => (row.key === key ? { ...row, ...typed } : row)),
+  typing: true,
 });
 
 const { upTo: LIMIT, minimumQuotations: MINIMUM } = AdministrationQuotationBandSchema.shape;
@@ -215,15 +270,17 @@ export const SIGNATORY_TEXT_MAX = 160;
 export type SignatoryForm = Record<`${AdministrationSignatoryRole}${'Title' | 'Name'}`, string>;
 
 export interface HeldSignatories {
-  /** What was last read: the page still holds it for a moment after a save, and it is no news then. */
-  read: SignatoryForm;
-  /** What is stored, as far as the page knows — read, or sent by a save that landed. */
+  /** When the copy the boxes last met was read; the same values read again are a read too. */
+  readAt: number;
+  /** What is stored, as far as the page knows: read, or sent by a save that landed. */
   opened: SignatoryForm;
-  /** What each box held at the last press: one that holds another text now was typed in since. */
-  sent: SignatoryForm;
+  /** What the boxes held at each press since: a save that failed may have stored any of it. */
+  sent: readonly SignatoryForm[];
   form: SignatoryForm;
-  /** Raised by each save that lands, which takes a refused press's marks away. */
+  /** Raised each time the form starts clean, which takes a refused press's marks away. */
   round: number;
+  /** How many saves that failed a read then found stored, each to be said once. */
+  found: number;
 }
 
 export const signatoryFormFrom = (
@@ -243,9 +300,10 @@ export const signatoryFormFrom = (
 
 export const holdSignatories = (
   signatories: readonly AdministrationSignatoryDto[],
+  readAt: number,
 ): HeldSignatories => {
   const read = signatoryFormFrom(signatories);
-  return { read, opened: read, sent: read, form: read, round: 0 };
+  return { readAt, opened: read, sent: [], form: read, round: 0, found: 0 };
 };
 
 const everyBox = (form: SignatoryForm): (keyof SignatoryForm)[] =>
@@ -258,37 +316,49 @@ const mapBoxes = (
   everyBox(form).reduce((next, box) => ({ ...next, [box]: change(form[box], box) }), form);
 
 /**
- * The signatures as they were just read, under what the reader typed. Only a box whose value is not
- * the one last read has news: the page is drawn over the copy from before a save until the policy is
- * read again, and the server may answer it for up to a minute (P3 plan §8.3). A box nobody touched
- * takes the news, one the reader typed in keeps theirs, and one stored as typed is no change. A space
- * typed around a value is no change either, and stays until there is news: more may follow it.
+ * The signatures as they were just read, under what the reader typed. A box nobody typed in takes
+ * what was read, and one the reader typed in keeps theirs. A box typed back to the value from before
+ * is one nobody typed in, unless what was read is what the reader's own save sent: then the value
+ * typed back is still to save. A space typed around a value is no change, and stays: more may follow.
+ *
+ * A copy read while a save is out is passed over. So the values from before a save that landed are
+ * never drawn over it, and the same values read AFTER it are what is in force: someone put them back,
+ * or the server still answers them (P3 plan §8.3).
  */
 export const readSignatories = (
   held: HeldSignatories,
   signatories: readonly AdministrationSignatoryDto[],
+  readAt: number,
+  saving: boolean,
 ): HeldSignatories => {
-  const { opened, sent, form } = held;
+  if (readAt === held.readAt) return held;
+  if (saving) return { ...held, readAt };
+  const { opened, sent } = held;
   const read = signatoryFormFrom(signatories);
-  const isNews = (box: keyof SignatoryForm): boolean => read[box] !== held.read[box];
-  if (!everyBox(read).some(isNews)) return held;
-  const untouched = (box: keyof SignatoryForm): boolean =>
-    [opened, sent].every((was) => was[box] === form[box].trim());
-  const withNews = (was: SignatoryForm): SignatoryForm =>
-    mapBoxes(was, (value, box) => (isNews(box) ? read[box] : value));
+  const follows = (box: keyof SignatoryForm): boolean =>
+    held.form[box].trim() === opened[box] &&
+    read[box] !== opened[box] &&
+    !sent.some((was) => was[box] === read[box]);
+  // The last save failed, and what is new is all it sent: it was stored whole all the same.
+  const last = sent.at(-1);
+  const stored =
+    last !== undefined &&
+    everyBox(read).some((box) => read[box] !== opened[box]) &&
+    everyBox(read).every((box) => read[box] === last[box]);
   return {
-    ...held,
-    read,
-    opened: withNews(opened),
-    sent: withNews(sent),
-    form: mapBoxes(form, (typed, box) => (isNews(box) && untouched(box) ? read[box] : typed)),
+    readAt,
+    opened: read,
+    sent: [],
+    form: mapBoxes(held.form, (typed, box) => (follows(box) ? read[box] : typed)),
+    round: held.round + (stored ? 1 : 0),
+    found: held.found + (stored ? 1 : 0),
   };
 };
 
 /** The boxes as a Save sends them, and what is typed after it is judged against. */
 export const pressedSignatories = (held: HeldSignatories): HeldSignatories => {
-  const sent = mapBoxes(held.form, (value) => value.trim());
-  return { ...held, sent, form: sent };
+  const form = mapBoxes(held.form, (value) => value.trim());
+  return { ...held, sent: [...held.sent, form], form };
 };
 
 /**
@@ -296,23 +366,32 @@ export const pressedSignatories = (held: HeldSignatories): HeldSignatories => {
  * press's marks go with it. A save that failed changes nothing here: how far it got is for the next
  * read to say.
  */
-export const landedSignatories = (held: HeldSignatories): HeldSignatories => ({
+export const landedSignatories = (
+  held: HeldSignatories,
+  pressed: HeldSignatories,
+): HeldSignatories => ({
   ...held,
-  opened: held.sent,
+  opened: pressed.form,
+  sent: [],
   round: held.round + 1,
 });
 
 /**
- * What a Save sends: each role with something changed, and of it only what changed. What is stored was
- * trimmed as it was saved, so only the typing is trimmed here.
+ * What a Save sends: each role with something changed, and of it only what changed. A box is judged
+ * against what is stored and against what a save that failed may have stored, so a value typed back
+ * after one is sent. What is stored was trimmed as it was saved, so only the typing is trimmed here.
  */
 export const signatoryChanges = ({
   opened,
+  sent,
   form,
-}: Pick<HeldSignatories, 'opened' | 'form'>): UpdateAdministrationSignatories['signatories'] => {
+}: Pick<
+  HeldSignatories,
+  'opened' | 'sent' | 'form'
+>): UpdateAdministrationSignatories['signatories'] => {
   const changed = (box: keyof SignatoryForm): string | undefined => {
     const typed = form[box].trim();
-    return typed === opened[box] ? undefined : typed;
+    return [opened, ...sent].every((was) => was[box] === typed) ? undefined : typed;
   };
   return ADMINISTRATION_SIGNATORY_ROLES.flatMap((role) => {
     const title = changed(`${role}Title`);
@@ -322,4 +401,15 @@ export const signatoryChanges = ({
       { role, ...(title === undefined ? {} : { title }), ...(name === undefined ? {} : { name }) },
     ];
   });
+};
+
+/** The signatures with one box typed in; typing that leaves nothing to save starts the form clean. */
+export const withSignatoryText = (
+  held: HeldSignatories,
+  box: keyof SignatoryForm,
+  typed: string,
+): HeldSignatories => {
+  const next = { ...held, form: { ...held.form, [box]: typed } };
+  const cleaned = signatoryChanges(held).length > 0 && signatoryChanges(next).length === 0;
+  return cleaned ? { ...next, round: held.round + 1 } : next;
 };

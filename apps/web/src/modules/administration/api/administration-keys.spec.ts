@@ -5,8 +5,10 @@
 // repeat the prefixes as literals (the registry imports no module), so this is what ties the two.
 // The editor's re-read after a stale save is held over a real QueryClient to the signal that
 // cancels the fetch it joined.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import {
   ErrorCodes,
   type AdministrationProcurementPolicyDto,
@@ -51,7 +53,11 @@ import {
   rereadPurchaseRequest,
 } from './purchase-requests-queries';
 import * as requestsApi from './purchase-requests-api';
-import { PROCUREMENT_POLICY_SUBTREES, rereadProcurementPolicy } from './procurement-policy-queries';
+import {
+  PROCUREMENT_POLICY_SUBTREES,
+  rereadProcurementPolicy,
+  useProcurementPolicy,
+} from './procurement-policy-queries';
 import * as policyApi from './procurement-policy-api';
 import { RFQ_ACT_REREADS, RFQ_SUBTREES, createRfqCallbacks, rereadRfq } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
@@ -438,12 +444,37 @@ describe('the editor’s re-read after a stale save', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(2));
     answers[1]?.(policy(4));
     await expect(reading).resolves.toBe(4);
-    // Held and fresh, it is still read again; and a read that failed is a failure.
+    // Held, it is still read again; and a read that failed is a failure.
     vi.mocked(policyApi.getProcurementPolicy).mockReset().mockResolvedValue(policy(5));
     await expect(rereadProcurementPolicy(qc)).resolves.toMatchObject({ version: 5 });
     vi.mocked(policyApi.getProcurementPolicy)
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.FORBIDDEN, 'refused', 403));
     await expect(rereadProcurementPolicy(new QueryClient())).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('asks the server for the policy even where the app would call the one it holds fresh', async () => {
+    // The app's own `staleTime` (`shared/lib/query-client.ts`): a bare client calls nothing fresh.
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    const policy = (version: number): AdministrationProcurementPolicyDto => ({
+      version,
+      quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+      signatories: [],
+    });
+    qc.setQueryData(procurementPolicyKey(), policy(1));
+    vi.mocked(policyApi.getProcurementPolicy).mockReset().mockResolvedValue(policy(2));
+    await expect(rereadProcurementPolicy(qc)).resolves.toMatchObject({ version: 2 });
+    expect(policyApi.getProcurementPolicy).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once for the policy’s page, whose error has a retry of its own', () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: 3 } } });
+    const Page = (): null => {
+      useProcurementPolicy();
+      return null;
+    };
+    renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(Page)));
+    const query = qc.getQueryCache().find({ queryKey: procurementPolicyKey() });
+    expect(query?.options).toMatchObject({ retry: false });
   });
 });

@@ -19761,7 +19761,7 @@ const en: Record<string, string> = {
     'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'administration.rfqs.paper.failed': 'The paper was not printed',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
-  // and names that sign the papers (administration-module-phase-3.md §4.6, §9.4).
+  // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
   'administration.home.cards.procurementPolicy':
     'How many quotations each value band needs, and who signs the purchasing papers.',

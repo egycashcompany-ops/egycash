@@ -1,8 +1,8 @@
 // The procurement policy's two forms (P3 plan §4.1, §9.4). The bands: what a box holds as a number,
 // each wrong limit and minimum where the contract itself finds it, a row added before the open one and
-// taken off without the next one becoming it, and a newer policy taken, or not, over what the reader
-// typed. The signatures: only what changed is sent, a name nobody touched follows, and what is typed
-// while a save is out is kept.
+// taken off without the next one becoming it, a newer policy taken, or not, over what the reader
+// typed, and a save whose answer was lost. The signatures: only what changed is sent, a name nobody
+// touched follows, what is typed while a save is out is kept, and each read is taken once, as it is.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
@@ -18,20 +18,26 @@ import {
   bandsBody,
   bandsChanged,
   bandsFull,
+  editBands,
+  failedBands,
   holdBands,
   holdSignatories,
+  isOwnSave,
   landedSignatories,
+  leftBands,
   limitBefore,
   limitProblem,
   minimumProblem,
   pressedSignatories,
   readBands,
+  readFailedBands,
   readSignatories,
   savedBands,
   showStoredBands,
   signatoryChanges,
   withBand,
   withBandText,
+  withSignatoryText,
   withoutBand,
   type BandRow,
   type HeldBands,
@@ -246,6 +252,20 @@ describe('a policy read under the bands', () => {
     ]);
     const mine = typing(held, 0, { upTo: '7000' });
     expect(readBands(mine, theirs)).toBe(mine);
+    expect(readBands(leftBands(mine), theirs)).toEqual(leftBands(mine));
+  });
+
+  it('is not taken in the middle of a word that passes through the number it was read as', () => {
+    // `20` over a 2, and 50,000 over 5,000: each holds the old number on its way.
+    const held = holdBands(stored());
+    for (const on of [typing(held, 1, { minimum: '2' }), typing(held, 0, { upTo: '5000' })]) {
+      expect(bandsChanged(on)).toBe(false);
+      expect(readBands(on, theirs)).toBe(on);
+      // Nor by the re-read of a stale save, which judges what is there as the reader's.
+      expect(readBands(on, theirs, true)).toMatchObject({ base: theirs, rows: on.rows });
+      // Once the box is left, nothing was typed after all.
+      expect(texts(readBands(leftBands(on), theirs))).toEqual(texts(holdBands(theirs)));
+    }
   });
 
   it('is only a higher version: not the signatures’ signal, nor the copy from before one’s own save', () => {
@@ -256,7 +276,7 @@ describe('a policy read under the bands', () => {
   });
 
   it('keeps the row, and the text, of each limit that is still there', () => {
-    const held = typing(holdBands(stored()), 0, { upTo: '5000.' });
+    const held = leftBands(typing(holdBands(stored()), 0, { upTo: '5000.' }));
     const followed = readBands(held, theirs);
     // 5,000 is still a limit: half typed as it was, for the next digit to follow.
     expect(texts(followed)[0]).toEqual(['5000.', '2']);
@@ -264,7 +284,7 @@ describe('a policy read under the bands', () => {
     expect(keys(followed)[2]).toBe(keys(held)[2]);
     expect(keys(held)).not.toContain(keys(followed)[1]);
     // A minimum stands as it was typed too, while it is the number stored.
-    const padded = typing(holdBands(stored()), 0, { minimum: '01' });
+    const padded = leftBands(typing(holdBands(stored()), 0, { minimum: '01' }));
     const again = readBands(padded, stored(2, [band(5000, 1), band(null, 4)]));
     expect(texts(again)).toEqual([
       ['5000', '01'],
@@ -328,6 +348,14 @@ describe('a policy read under the bands', () => {
     for (const same of [mine, withBand(held), withoutBand(held, 'band-1')]) {
       expect(same.round).toBe(0);
     }
+    // An edit that leaves nothing to save is a clean start too, and no other edit is.
+    const undo = (current: HeldBands): HeldBands => typing(current, 0, { upTo: '5000' });
+    expect(editBands(mine, undo).round).toBe(1);
+    expect(editBands(held, undo).round).toBe(0);
+    expect(editBands(held, withBand).round).toBe(0);
+    expect(editBands(mine, withBand).round).toBe(0);
+    const failed = failedBands(mine, mine);
+    expect(editBands(failed, undo).round).toBe(0);
   });
 });
 
@@ -354,6 +382,72 @@ describe('the bands once a Save was answered', () => {
   });
 });
 
+describe('the bands once a Save failed, which may have stored them', () => {
+  const mine = typing(holdBands(stored()), 0, { upTo: '7000' });
+  const failed = failedBands(mine, mine);
+  const own = stored(2, [band(7000, 1), ...THREE.slice(1)]);
+
+  it('are still to save, and so is the number from before typed back', () => {
+    expect(bandsChanged(failed)).toBe(true);
+    const undone = typing(failed, 0, { upTo: '5000' });
+    expect(bandsChanged(undone)).toBe(true);
+    expect(bandsBody(undone)).toEqual({ version: 1, quotationBands: THREE });
+  });
+
+  it('are the reader’s own where a newer policy holds what was sent, whatever was typed since', () => {
+    expect(isOwnSave(failed, own)).toBe(true);
+    const found = readBands(failed, own);
+    expect(found.rows).toBe(mine.rows);
+    expect(bandsChanged(found)).toBe(false);
+    expect(found).toMatchObject({ base: own, found: 1, round: 1 });
+    // Found once.
+    expect(readBands(found, own)).toBe(found);
+    const since = readBands(typing(failed, 1, { minimum: '5' }), own);
+    expect(since.found).toBe(1);
+    expect(bandsBody(since)).toEqual({
+      version: 2,
+      quotationBands: [band(7000, 1), band(50_000, 5), band(null, 3)],
+    });
+    const undone = readBands(typing(failed, 0, { upTo: '5000' }), own);
+    expect(bandsBody(undone)).toEqual({ version: 2, quotationBands: THREE });
+    expect(bandsChanged(undone)).toBe(true);
+    // Also what the save before the last one sent.
+    const twice = failedBands(
+      typing(failed, 1, { minimum: '5' }),
+      typing(failed, 1, { minimum: '5' }),
+    );
+    expect(isOwnSave(twice, own)).toBe(true);
+  });
+
+  it('are nobody’s own where the policy is another, or the one they were typed over', () => {
+    const theirs = stored(2, [band(5000, 2), band(null, 4)]);
+    expect(isOwnSave(failed, theirs)).toBe(false);
+    // Typed back and sent, the bands from before are what the old version holds, and no news.
+    const undone = leftBands(typing(failed, 0, { upTo: '5000' }));
+    expect(isOwnSave(failedBands(undone, undone), stored(1))).toBe(false);
+    expect(isOwnSave(mine, own)).toBe(false);
+    // Someone else's over a number typed back: nothing is typed, so it shows.
+    const shown = readBands(undone, theirs);
+    expect(texts(shown)).toEqual(texts(holdBands(theirs)));
+    expect(bandsChanged(shown)).toBe(false);
+    expect(shown.found).toBe(0);
+    // Judged against theirs, what is typed is all there is to save: the failed one is over.
+    expect(readBands(failed, theirs, true).unsure).toEqual([]);
+  });
+
+  it('are what they were once the read it asked for says that nothing was stored', () => {
+    const read = readFailedBands(failed, stored(1));
+    expect(read).toEqual({ ...mine, unsure: [] });
+    expect(bandsChanged(typing(read, 0, { upTo: '5000' }))).toBe(false);
+    expect(readFailedBands(failed, own)).toEqual(readBands(failed, own));
+  });
+
+  it('are sure again once a later Save landed', () => {
+    const saved = savedBands(failed, own);
+    expect(saved).toMatchObject({ unsure: [], found: 0 });
+  });
+});
+
 // ── Who signs the papers ────────────────────────────────────────────────────
 
 const SIGNATORIES: AdministrationSignatoryDto[] = [
@@ -373,12 +467,22 @@ const writing = (held: HeldSignatories, form: Partial<SignatoryForm>): HeldSigna
   form: { ...held.form, ...form },
 });
 
+const opening = (from = SIGNATORIES): HeldSignatories => holdSignatories(from, 1);
+/** The signatures under a read of their own, with no save out. */
+const reading = (held: HeldSignatories, from: AdministrationSignatoryDto[]): HeldSignatories =>
+  readSignatories(held, from, held.readAt + 1, false);
+/** A Save that was pressed and answered that it is stored. */
+const landing = (held: HeldSignatories): HeldSignatories => {
+  const pressed = pressedSignatories(held);
+  return landedSignatories(pressed, pressed);
+};
+
 describe('what a signatures’ Save sends', () => {
-  const held = holdSignatories(SIGNATORIES);
+  const held = opening();
 
   it('reads a blank name as an empty box, each role by its name and not its place', () => {
     expect(held.form.affairsManagerName).toBe('');
-    expect(holdSignatories([...SIGNATORIES].reverse()).form).toEqual(held.form);
+    expect(opening([...SIGNATORIES].reverse()).form).toEqual(held.form);
     expect(signatoryChanges(held)).toEqual([]);
   });
 
@@ -448,18 +552,29 @@ describe('what a signatures’ Save sends', () => {
 });
 
 describe('the signatures read again', () => {
-  const held = holdSignatories(SIGNATORIES);
+  const held = opening();
 
-  it('move nothing when they say the same', () => {
-    expect(readSignatories(held, [...SIGNATORIES])).toBe(held);
+  it('are taken once, and move nothing when they say the same', () => {
+    expect(readSignatories(held, signatories('affairsManager', { name: 'ب' }), 1, false)).toBe(
+      held,
+    );
+    const same = reading(held, [...SIGNATORIES]);
+    expect(same).toEqual({ ...held, readAt: 2 });
+  });
+
+  it('are passed over while a save is out, for they may be from before it', () => {
+    const theirs = signatories('affairsManager', { name: 'ب' });
+    const passed = readSignatories(held, theirs, 2, true);
+    expect(passed).toEqual({ ...held, readAt: 2 });
+    // Nor are they news once it is answered: the read that follows the answer is.
+    expect(readSignatories(passed, theirs, 2, false)).toBe(passed);
+    expect(readSignatories(passed, theirs, 3, false).form.affairsManagerName).toBe('ب');
   });
 
   it('let a name nobody touched follow while its role’s title is typed, and never send it back', () => {
     const mine = writing(held, { procurementManagerTitle: 'مدير إدارة المشتريات' });
     const theirs = signatories('procurementManager', { name: 'اسم جديد' });
-    const read = readSignatories(mine, theirs);
-    // Taken once: the card is drawn again over the same signatures, and nothing is news then.
-    expect(readSignatories(read, theirs)).toBe(read);
+    const read = reading(mine, theirs);
     expect(read.form.procurementManagerName).toBe('اسم جديد');
     expect(read.form.procurementManagerTitle).toBe('مدير إدارة المشتريات');
     expect(signatoryChanges(read)).toEqual([
@@ -469,32 +584,31 @@ describe('the signatures read again', () => {
 
   it('keep the reader’s own over a value both changed', () => {
     const mine = writing(held, { procurementManagerName: 'اسم القارئ' });
-    const read = readSignatories(mine, signatories('procurementManager', { name: 'اسم جديد' }));
+    const read = reading(mine, signatories('procurementManager', { name: 'اسم جديد' }));
     expect(signatoryChanges(read)).toEqual([{ role: 'procurementManager', name: 'اسم القارئ' }]);
   });
 
   it('drop from what is still to save what a save cut short had stored', () => {
     const mine = writing(held, { procurementOfficerName: 'أ', affairsManagerName: 'ب' });
-    const read = readSignatories(mine, signatories('procurementOfficer', { name: 'أ' }));
+    const read = reading(mine, signatories('procurementOfficer', { name: 'أ' }));
     expect(signatoryChanges(read)).toEqual([{ role: 'affairsManager', name: 'ب' }]);
     // And what someone saves after that is theirs again.
-    const later = readSignatories(read, signatories('procurementOfficer', { name: 'ج' }));
+    const later = reading(read, signatories('procurementOfficer', { name: 'ج' }));
     expect(later.form.procurementOfficerName).toBe('ج');
   });
 
   it('take a space typed around a value for no change of it, and leave it for what follows', () => {
     const mine = writing(held, { procurementOfficerName: 'اسم أول ' });
-    const elsewhere = readSignatories(mine, signatories('affairsManager', { name: 'ب' }));
+    const elsewhere = reading(mine, signatories('affairsManager', { name: 'ب' }));
     expect(elsewhere.form.procurementOfficerName).toBe('اسم أول ');
-    const here = readSignatories(mine, signatories('procurementOfficer', { name: 'ج' }));
+    const here = reading(mine, signatories('procurementOfficer', { name: 'ج' }));
     expect(here.form.procurementOfficerName).toBe('ج');
   });
 });
 
 describe('the signatures once a Save was pressed', () => {
-  const pressed = pressedSignatories(
-    writing(holdSignatories(SIGNATORIES), { affairsManagerName: ' اسم ثالث ' }),
-  );
+  const pressed = pressedSignatories(writing(opening(), { affairsManagerName: ' اسم ثالث ' }));
+  const landed = landedSignatories(pressed, pressed);
   const after = signatories('affairsManager', { name: 'اسم ثالث' });
   const theirs = signatories('affairsManager', { name: 'اسم رابع' });
 
@@ -504,63 +618,102 @@ describe('the signatures once a Save was pressed', () => {
     expect(signatoryChanges(pressed)).toEqual([{ role: 'affairsManager', name: 'اسم ثالث' }]);
   });
 
-  it('go quiet once it landed, while the page or the server still answers the old ones', () => {
-    const landed = landedSignatories(pressed);
+  it('go quiet once it landed, while the page still holds the ones from before', () => {
     expect(landed.form).toEqual(pressed.form);
     expect(signatoryChanges(landed)).toEqual([]);
-    expect(readSignatories(landed, SIGNATORIES)).toBe(landed);
-    const read = readSignatories(landed, after);
+    expect(readSignatories(landed, SIGNATORIES, landed.readAt, false)).toBe(landed);
+    const read = reading(landed, after);
     expect(read.form.affairsManagerName).toBe('اسم ثالث');
     expect(signatoryChanges(read)).toEqual([]);
-    // Nor do they come back with news of another box.
-    const elsewhere = readSignatories(
-      landed,
-      signatories('procurementOfficer', { name: 'اسم جديد' }),
-    );
-    expect(elsewhere.form.affairsManagerName).toBe('اسم ثالث');
-    expect(signatoryChanges(elsewhere)).toEqual([]);
-    // What someone saved after it is news, before the page has read the reader's own or after.
+    expect(read.found).toBe(0);
+    // What someone saved after it shows, before the page has read the reader's own or after.
     for (const since of [landed, read]) {
-      expect(readSignatories(since, theirs).form.affairsManagerName).toBe('اسم رابع');
+      expect(reading(since, theirs).form.affairsManagerName).toBe('اسم رابع');
     }
   });
 
+  it('give way to the old ones where a read after it answers those: they are what is in force', () => {
+    const put = reading(landed, SIGNATORIES);
+    expect(put.form.affairsManagerName).toBe('');
+    expect(signatoryChanges(put)).toEqual([]);
+    // Typed again, they are to save again.
+    const again = writing(put, { affairsManagerName: 'اسم ثالث' });
+    expect(signatoryChanges(again)).toEqual([{ role: 'affairsManager', name: 'اسم ثالث' }]);
+  });
+
   it('are still to save where it failed, until a read says what it had stored', () => {
-    expect(readSignatories(pressed, SIGNATORIES)).toBe(pressed);
     expect(signatoryChanges(pressed)).toHaveLength(1);
-    expect(signatoryChanges(readSignatories(pressed, after))).toEqual([]);
+    expect(signatoryChanges(reading(pressed, SIGNATORIES))).toHaveLength(1);
+    const found = reading(pressed, after);
+    expect(signatoryChanges(found)).toEqual([]);
+    // Stored whole, it is one more save to say and a clean start; stored in part, neither.
+    expect(found).toMatchObject({ found: 1, round: 1 });
+    const both = pressedSignatories(writing(pressed, { procurementOfficerName: 'اسم آخر' }));
+    expect(reading(both, after)).toMatchObject({ found: 0, round: 0 });
+    expect(reading(pressed, SIGNATORIES)).toMatchObject({ found: 0, round: 0 });
+    // Nor is one that sent back the value that was there all along.
+    const undone = pressedSignatories(writing(pressed, { affairsManagerName: '' }));
+    expect(reading(undone, SIGNATORIES)).toMatchObject({ found: 0, round: 0 });
+  });
+
+  it('are still to save where it failed and the value from before was typed back, until a read', () => {
+    const undone = writing(pressed, { affairsManagerName: '' });
+    expect(signatoryChanges(undone)).toEqual([{ role: 'affairsManager', name: '' }]);
+    // Sent, it answers for the save before it too.
+    expect(signatoryChanges(landing(undone))).toEqual([]);
+    expect(signatoryChanges(reading(undone, SIGNATORIES))).toEqual([]);
   });
 
   it.each([
-    ['landed', landedSignatories],
-    ['failed', (held: HeldSignatories): HeldSignatories => held],
+    ['landed', landed],
+    ['failed', pressed],
   ])('keep what was typed since, also what was typed back, when it %s', (_name, answered) => {
     for (const typed of ['اسم آخر', '']) {
-      // While it was out, or after its answer: over the old names first, then over the stored ones.
-      for (const since of [
-        answered(writing(pressed, { affairsManagerName: typed })),
-        writing(answered(pressed), { affairsManagerName: typed }),
-      ]) {
-        const read = readSignatories(readSignatories(since, SIGNATORIES), after);
-        expect(read.form.affairsManagerName).toBe(typed);
-        expect(signatoryChanges(read)).toEqual([{ role: 'affairsManager', name: typed }]);
-      }
+      const read = reading(writing(answered, { affairsManagerName: typed }), after);
+      expect(read.form.affairsManagerName).toBe(typed);
+      expect(signatoryChanges(read)).toEqual([{ role: 'affairsManager', name: typed }]);
+    }
+    // What the save before the last one sent is the reader's own as well.
+    const twice = pressedSignatories(writing(pressed, { affairsManagerName: 'اسم آخر' }));
+    const undone = reading(writing(twice, { affairsManagerName: '' }), after);
+    expect(signatoryChanges(undone)).toEqual([{ role: 'affairsManager', name: '' }]);
+  });
+
+  it('keep the reader’s own where it failed and someone else saved the same box', () => {
+    const read = reading(pressed, theirs);
+    expect(read.form.affairsManagerName).toBe('اسم ثالث');
+    expect(signatoryChanges(read)).toEqual([{ role: 'affairsManager', name: 'اسم ثالث' }]);
+  });
+
+  it('show what someone else saved in a box the reader has undone, and never send it back', () => {
+    // Before the page has read anything since the failure, and after it read that nothing was stored.
+    for (const since of [pressed, reading(pressed, SIGNATORIES)]) {
+      const read = reading(writing(since, { affairsManagerName: '' }), theirs);
+      expect(read.form.affairsManagerName).toBe('اسم رابع');
+      expect(signatoryChanges(writing(read, { procurementManagerName: 'اسم آخر' }))).toEqual([
+        { role: 'procurementManager', name: 'اسم آخر' },
+      ]);
     }
   });
 
   it('leave a name nobody touched to follow what someone else saved meanwhile', () => {
     const both = signatories('procurementOfficer', { name: 'اسم جديد' }, after);
-    for (const answered of [pressed, landedSignatories(pressed)]) {
-      const read = readSignatories(answered, both);
+    for (const answered of [pressed, landed]) {
+      const read = reading(answered, both);
       expect(read.form.procurementOfficerName).toBe('اسم جديد');
       expect(signatoryChanges(read)).toEqual([]);
     }
   });
 
-  it('start the marks again when it landed, and keep them when it did not', () => {
+  it('start the marks again when it landed or nothing is left to save, and keep them otherwise', () => {
     expect(pressed.round).toBe(0);
-    const landed = landedSignatories(pressed);
     expect(landed.round).toBe(1);
-    expect(readSignatories(landed, after).round).toBe(1);
+    expect(reading(landed, after).round).toBe(1);
+    const typed = withSignatoryText(opening(), 'affairsManagerName', 'ب');
+    expect(typed).toEqual(writing(opening(), { affairsManagerName: 'ب' }));
+    expect(withSignatoryText(typed, 'affairsManagerName', 'ب ج').round).toBe(0);
+    expect(withSignatoryText(typed, 'affairsManagerName', ' ').round).toBe(1);
+    expect(withSignatoryText(opening(), 'affairsManagerName', ' ').round).toBe(0);
+    expect(withSignatoryText(pressed, 'affairsManagerName', '').round).toBe(0);
   });
 });

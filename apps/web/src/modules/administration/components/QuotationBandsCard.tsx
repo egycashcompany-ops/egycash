@@ -8,11 +8,15 @@
 // marked at once.
 //
 // TWO PEOPLE. The page stays open, so the bands follow a newer policy while nothing is typed, and
-// nothing moves under typing. A save refused for a moved version waits for the policy to be read
-// again and says nothing until it is answered; the reader's bands then stay whole over the newer
-// policy, the alert says that the next Save replaces what is stored, and offers to show that
-// instead. The boxes stay open while a save or its re-read is out, and what is typed meanwhile is
-// kept.
+// nothing moves under typing: one read meanwhile waits for the box to be left. A save refused for a
+// moved version waits for the policy to be read again and says nothing until it is answered; the
+// reader's bands then stay whole over the newer policy, the alert says that the next Save replaces
+// what is stored, and offers to show that instead. The boxes stay open while a save or its re-read is
+// out, and what is typed meanwhile is kept.
+//
+// ANY OTHER FAILURE MAY HAVE STORED THEM, its answer lost. It is said at once, and the policy is read
+// again behind it: bands found stored are said to be saved, and never blamed on someone else. Until a
+// read tells, the value from before typed back is still something to save.
 import { useEffect, useRef, useState } from 'react';
 import {
   ADMINISTRATION_POLICY_MAX_QUOTATIONS,
@@ -39,11 +43,16 @@ import {
   bandsBody,
   bandsChanged,
   bandsFull,
+  editBands,
+  failedBands,
   holdBands,
+  isOwnSave,
+  leftBands,
   limitBefore,
   limitProblem,
   minimumProblem,
   readBands,
+  readFailedBands,
   savedBands,
   showStoredBands,
   withBand,
@@ -64,8 +73,12 @@ export const QuotationBandsCard = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [state, setHeld] = useState<HeldBands>(() => holdBands(policy));
-  /** What a refused Save met, with the version it sent. */
-  const [failure, setFailure] = useState<{ error: unknown; version: number } | null>(null);
+  /** What a refused Save met, with the version it sent and how many saves had been found by then. */
+  const [failure, setFailure] = useState<{
+    error: unknown;
+    version: number;
+    found: number;
+  } | null>(null);
   const [rereading, setRereading] = useState(false);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const update = useUpdateProcurementPolicy();
@@ -84,6 +97,10 @@ export const QuotationBandsCard = ({
 
   const { rows } = held;
   const changed = bandsChanged(held);
+  const stale = failure !== null && isStaleRefusal(failure.error);
+  // A failure is said no more once its save is found stored, or once nothing of it is left to save:
+  // Save then sleeps, so no press would take it away. A stale one has words of its own for that.
+  if (failure !== null && (held.found > failure.found || (!stale && !changed))) setFailure(null);
   const full = bandsFull(rows);
   const numberOf = (index: number): string => formatNumber(index + 1, locale);
 
@@ -91,6 +108,10 @@ export const QuotationBandsCard = ({
   useEffect(() => {
     if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [failure]);
+
+  useEffect(() => {
+    if (held.found > 0) toast.success(t(`${P}.bands.saved`));
+  }, [held.found]);
 
   const required = useRequiredFields(
     rows.flatMap((row, index) => {
@@ -130,7 +151,6 @@ export const QuotationBandsCard = ({
       ? t(`${P}.errors.wholeMinimum`, { min: 1, max: ADMINISTRATION_POLICY_MAX_QUOTATIONS })
       : undefined;
 
-  const stale = failure !== null && isStaleRefusal(failure.error);
   const alert =
     failure === null
       ? null
@@ -142,32 +162,52 @@ export const QuotationBandsCard = ({
             ? t(`${P}.bands.stale`)
             : t(`${P}.bands.staleShown`);
 
-  // A refusal is answered once an edit leaves nothing to save, or starts from nothing to save, and is
-  // said no more: Save then sleeps, so no press would take it away. One whose policy is still unread
-  // stays, with its retry.
+  // A stale refusal is said no more once an edit leaves nothing to save, or starts from nothing to
+  // save. One whose policy is still unread stays, with its retry.
   const edit = (change: (current: HeldBands) => HeldBands): void => {
-    setHeld(change);
+    setHeld((current) => editBands(current, change));
     if (!unread(held) && (!changed || !bandsChanged(change(held)))) setFailure(null);
   };
 
-  const rebase = async (): Promise<void> => {
+  /**
+   * Reads the policy again after a stale refusal. The version may have moved by an earlier save of the
+   * reader's own, whose answer was lost: what was `pressed` then goes over it, with nobody to tell
+   * them of, and the answer is whether it did.
+   */
+  const rebase = async (pressed: HeldBands | null): Promise<boolean> => {
     setRereading(true);
     const fresh = await reread().catch(() => null);
+    const own = fresh !== null && pressed !== null && isOwnSave(pressed, fresh);
+    if (own) await send({ ...pressed, base: fresh });
+    else if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
     setRereading(false);
-    if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
+    return own;
   };
 
-  const save = async (): Promise<void> => {
-    setFailure(null);
+  const send = async (pressed: HeldBands): Promise<void> => {
     try {
-      const answer = await update.mutateAsync(bandsBody(held));
+      const answer = await update.mutateAsync(bandsBody(pressed));
       setHeld((current) => savedBands(current, answer));
       toast.success(t(`${P}.bands.saved`));
     } catch (error) {
-      // The stale sentence is said once the re-read has answered, whichever way it did.
-      if (isStaleRefusal(error)) await rebase();
-      setFailure({ error, version: held.base.version });
+      const refused = { error, version: pressed.base.version, found: pressed.found };
+      if (isStaleRefusal(error)) {
+        // The stale sentence is said once the re-read has answered, whichever way it did.
+        if (!(await rebase(pressed))) setFailure(refused);
+        return;
+      }
+      setFailure(refused);
+      setHeld((current) => failedBands(current, pressed));
+      const fresh = await reread().catch(() => null);
+      if (fresh !== null) setHeld((current) => readFailedBands(current, fresh));
     }
+  };
+
+  const save = (): Promise<void> => {
+    setFailure(null);
+    // Enter saves without leaving the box.
+    setHeld(leftBands);
+    return send(held);
   };
 
   const bandRow = (row: BandRow, index: number): JSX.Element => {
@@ -190,7 +230,8 @@ export const QuotationBandsCard = ({
               variant="ghost"
               aria-label={t(`${P}.bands.remove`, { n })}
               title={t(`${P}.bands.remove`, { n })}
-              onClick={() => edit((current) => withoutBand(current, row.key))}
+              // The row goes with the box that was typed in, so nothing else says it was left.
+              onClick={() => edit((current) => leftBands(withoutBand(current, row.key)))}
             >
               <TrashIcon className="h-4 w-4" />
             </Button>
@@ -221,6 +262,7 @@ export const QuotationBandsCard = ({
                 value={row.upTo}
                 error={limitError !== undefined}
                 onChange={(upTo) => edit((current) => withBandText(current, row.key, { upTo }))}
+                onBlur={() => setHeld(leftBands)}
               />
             </Field>
           )}
@@ -240,6 +282,7 @@ export const QuotationBandsCard = ({
                 const minimum = e.target.value;
                 edit((current) => withBandText(current, row.key, { minimum }));
               }}
+              onBlur={() => setHeld(leftBands)}
             />
           </Field>
         </div>
@@ -266,7 +309,7 @@ export const QuotationBandsCard = ({
                   size="sm"
                   variant="secondary"
                   loading={rereading}
-                  onClick={() => void rebase()}
+                  onClick={() => void rebase(null)}
                 >
                   {t('common.retry')}
                 </Button>

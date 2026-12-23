@@ -1,15 +1,16 @@
 // The value bands' card (P3 plan §9.4), proven against what it renders: the default policy and
 // several bands, each box and bin named by its row; Save asleep while nothing would change, and a
 // press over a missing or wrong value named and not sent; each wrong value marked on its own row, when
-// typing on cannot cure it or a press was refused; and the bands of two people — a stale save that says
+// typing on cannot cure it or a press was refused; the bands of two people — a stale save that says
 // nothing until the policy is read again, the reader's bands kept whole over the newer policy, what is
-// typed while a save or that read is out kept too, and each row still itself through all of it.
+// typed while a save or that read is out kept too, and each row still itself through all of it; and a
+// save whose answer was lost, which is the reader's own when it turns out to be stored.
 //
 // The suite runs in node with no DOM, so nothing is typed or clicked in a page. The boxes and the
 // buttons are watched, and React's `useState` replaced by one that keeps the card's states in `state`:
 // a case draws the card, presses what it drew — types in a box, runs a button's click or the form's
-// submit — and draws it again over what that left. An effect whose inputs moved between two drawings
-// is run between them, as the page would.
+// submit, never one that is closed — and draws it again over what that left. As the page would, a state
+// set while drawing draws again, and an effect whose inputs moved between two drawings is run.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -138,10 +139,12 @@ const THEIRS = policy(2, [band(8000, 1), band(50_000, 2), band(null, 4)]);
 interface Sitting {
   read: AdministrationProcurementPolicyDto;
   held: HeldBands;
-  failure: { error: unknown; version: number } | null;
+  failure: { error: unknown; version: number; found: number } | null;
   rereading: boolean;
   tried: boolean;
   attempt: number;
+  /** What the card's own effects were last run over. */
+  ran: (readonly unknown[] | undefined)[];
 }
 const open = (read: AdministrationProcurementPolicyDto): Sitting => ({
   read,
@@ -150,19 +153,26 @@ const open = (read: AdministrationProcurementPolicyDto): Sitting => ({
   rereading: false,
   tried: false,
   attempt: 0,
+  ran: [],
 });
+/** The card's own effects are the first of a drawing: the alert's, the found save's, the marks'. */
+const OWN_EFFECTS = 3;
 
 /** The card drawn over `state`, which every press on this drawing then changes. */
 const drawn = (state: Sitting): string => {
-  const before = page.effects.slice(0, 2).map(({ inputs }) => inputs);
-  const seeded = (key: Exclude<keyof Sitting, 'read'>, initial: (start: unknown) => boolean) => ({
+  let changed = false;
+  const seeded = (
+    key: Exclude<keyof Sitting, 'read' | 'ran'>,
+    initial: (start: unknown) => boolean,
+  ) => ({
     when: initial,
     value: state[key],
     set: (change: unknown): void => {
-      Object.assign(state, {
-        [key]:
-          typeof change === 'function' ? (change as (was: unknown) => unknown)(state[key]) : change,
-      });
+      const was = state[key];
+      const now =
+        typeof change === 'function' ? (change as (was: unknown) => unknown)(was) : change;
+      changed ||= now !== was;
+      Object.assign(state, { [key]: now });
     },
   });
   const off = (initial: unknown): boolean => initial === false;
@@ -184,13 +194,15 @@ const drawn = (state: Sitting): string => {
     keys: ['administrationProcurementPolicy.manage'],
   });
   expect(page.seeds, 'a state of the card’s that no hook asked for').toEqual([]);
-  // The card's own effects are the first two of a drawing: the alert's, and the required fields'.
-  const [, marks] = page.effects;
-  if (before[1] !== undefined && before[1][0] !== marks?.inputs?.[0]) {
-    marks?.effect();
-    return drawn(state);
+  if (!changed) {
+    const { ran } = state;
+    const own = page.effects.slice(0, OWN_EFFECTS);
+    state.ran = own.map(({ inputs }) => inputs);
+    for (const [index, { effect, inputs }] of own.entries()) {
+      if (ran[index] === undefined || ran[index][0] !== inputs?.[0]) effect();
+    }
   }
-  return html;
+  return changed ? drawn(state) : html;
 };
 
 const n = (row: number): string => String(row);
@@ -206,8 +218,14 @@ const box = (name: string): Drawn => {
 /** Draws the card, and types `value` in the box of this name. */
 const type = (state: Sitting, name: string, value: string): void => {
   drawn(state);
-  const { money, onChange } = box(name);
+  const { money, onChange, disabled } = box(name);
+  if (disabled === true) throw new Error(`«${name}» is closed`);
   (onChange as (typed: unknown) => void)(money === true ? value : { target: { value } });
+};
+/** Draws the card, and leaves the box of this name. */
+const leave = (state: Sitting, name: string): void => {
+  drawn(state);
+  (box(name).onBlur as () => void)();
 };
 const button = (name: string): Drawn => {
   const found = page.buttons.find((props) => [props['aria-label'], props.children].includes(name));
@@ -217,7 +235,9 @@ const button = (name: string): Drawn => {
 /** Draws the card, and presses the button of this name. */
 const press = (state: Sitting, name: string): void => {
   drawn(state);
-  (button(name).onClick as () => void)();
+  const { onClick, disabled, loading } = button(name);
+  if (disabled === true || loading === true) throw new Error(`«${name}» is closed`);
+  (onClick as () => void)();
 };
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 /** Draws the card, presses Save, and lets what the press sends leave. */
@@ -282,9 +302,8 @@ const read = vi.mocked(policyApi.getProcurementPolicy);
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
 beforeEach(() => {
   update.mockReset();
-  read.mockReset();
+  read.mockReset().mockRejectedValue(new Error('no read was asked for'));
   success.mockClear();
-  page.effects = [];
 });
 afterEach(() => {
   page.seeds = [];
@@ -366,6 +385,8 @@ describe('Save', async () => {
   it('sleeps until something would change, and again once it is typed back', () => {
     const state = open(THREE);
     expect(saveButton(state).asleep).toBe(true);
+    // A card just opened has nothing to say was saved.
+    expect(success).not.toHaveBeenCalled();
     type(state, upTo(1), '6000');
     expect(saveButton(state).asleep).toBe(false);
     type(state, upTo(1), '5000.');
@@ -429,6 +450,7 @@ describe('Save', async () => {
     await save(state);
     page.saving = true;
     type(state, upTo(1), '5000');
+    leave(state, upTo(1));
     // The signal of this very save re-reads the policy before its answer is in.
     const saved = policy(2, [band(6000, 1), band(50_000, 2), band(null, 3)]);
     state.read = saved;
@@ -438,6 +460,22 @@ describe('Save', async () => {
     page.saving = false;
     expect(values(state)[0]).toBe('5000');
     expect(saveButton(state).asleep).toBe(false);
+  });
+
+  it('loses none of several edits made on one drawing, as a browser may fill the boxes', () => {
+    const state = open(THREE);
+    drawn(state);
+    const [first, limit, last, taken] = [
+      box(minimum(1)),
+      box(upTo(1)),
+      box(minimum(3)),
+      button(bin(2)),
+    ];
+    (first.onChange as (typed: unknown) => void)({ target: { value: '2' } });
+    (limit.onChange as (typed: string) => void)('6000');
+    (last.onChange as (typed: unknown) => void)({ target: { value: '4' } });
+    (taken.onClick as () => void)();
+    expect(values(state)).toEqual(['6000', '2', '4']);
   });
 
   it('starts clean after one that landed: a band added then is not marked before it is typed in', async () => {
@@ -450,6 +488,21 @@ describe('Save', async () => {
     await save(state);
     press(state, ar(`${P}.bands.add`));
     expect(drawn(state)).not.toContain('data-field-missing');
+  });
+
+  it('starts clean after a refused press that was undone too', async () => {
+    const state = open(THREE);
+    press(state, ar(`${P}.bands.add`));
+    await save(state);
+    expect(drawn(state)).toContain('data-field-missing');
+    press(state, bin(3));
+    expect(saveButton(state).asleep).toBe(true);
+    press(state, ar(`${P}.bands.add`));
+    const html = drawn(state);
+    expect(html).not.toContain('data-field-missing');
+    expect(html).not.toContain('data-missing-fields');
+    await save(state);
+    expect(drawn(state)).toContain('data-missing-fields');
   });
 });
 
@@ -563,6 +616,69 @@ describe('a policy saved elsewhere', async () => {
     const same = open(THREE);
     same.read = policy(1, [band(null, 9)]);
     expect(values(same)).toEqual(['5000', '1', '50000', '2', '3']);
+  });
+
+  it('never takes the place of what is being typed, also as it passes through the old number', async () => {
+    const state = open(THREE);
+    type(state, minimum(2), '4');
+    state.read = policy(2, [band(5000, 1), band(50_000, 1), band(null, 3)]);
+    // The box is selected whole, and `20` typed over it: a 2 first, the number it was read as.
+    type(state, minimum(2), '2');
+    expect(values(state)).toEqual(['5000', '1', '50000', '2', '3']);
+    type(state, minimum(2), '20');
+    expect(values(state)).toEqual(['5000', '1', '50000', '20', '3']);
+    // Nor is the other save written over unseen: the bands go out over the version they were typed on.
+    await refusedAsStale(state, state.read);
+    expect(update).toHaveBeenLastCalledWith({
+      version: 1,
+      quotationBands: [band(5000, 1), band(50_000, 20), band(null, 3)],
+    });
+    expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
+  });
+
+  it('leaves a limit its row, and so its box, as it passes through the old one', () => {
+    const state = open(THREE);
+    const before = keysOf(state);
+    type(state, upTo(1), '7000');
+    state.read = THEIRS;
+    for (const typed of ['5', '50', '500', '5000', '50000']) type(state, upTo(1), typed);
+    expect(values(state)[0]).toBe('50000');
+    expect(keysOf(state)).toEqual(before);
+    expect(saveButton(state).asleep).toBe(false);
+  });
+
+  it('is taken once the box is left with nothing typed after all, or the band added is gone', () => {
+    const state = open(THREE);
+    type(state, minimum(3), '5');
+    state.read = THEIRS;
+    leave(state, minimum(3));
+    expect(values(state)).toEqual(['5000', '1', '50000', '2', '5']);
+    type(state, minimum(3), '3');
+    expect(values(state)).toEqual(['5000', '1', '50000', '2', '3']);
+    leave(state, minimum(3));
+    expect(values(state)).toEqual(['8000', '1', '50000', '2', '4']);
+    // One that comes just as the box holds the old number waits the same.
+    type(state, upTo(1), '8000');
+    state.read = policy(3, [band(null, 9)]);
+    expect(values(state)).toEqual(['8000', '1', '50000', '2', '4']);
+    leave(state, upTo(1));
+    expect(values(state)).toEqual(['9']);
+    press(state, ar(`${P}.bands.add`));
+    type(state, upTo(1), '500');
+    state.read = policy(4, [band(null, 7)]);
+    expect(values(state)).toEqual(['500', '', '9']);
+    press(state, bin(1));
+    expect(values(state)).toEqual(['7']);
+  });
+
+  it('is followed again after a save by Enter, which leaves no box', async () => {
+    const state = open(THREE);
+    type(state, minimum(3), '4');
+    const own = policy(2, [band(5000, 1), band(50_000, 2), band(null, 4)]);
+    update.mockResolvedValueOnce(own);
+    await save(state);
+    state.read = policy(3, [band(null, 9)]);
+    expect(values(state)).toEqual(['9']);
   });
 
   it('refuses the save, which says nothing until it is read again, and keeps Save waiting', async () => {
@@ -682,24 +798,164 @@ describe('any other refusal', async () => {
     ['of a key held at one branch', refusal(ErrorCodes.FORBIDDEN, 403)],
     ['of the server’s own', refusal(ErrorCodes.INTERNAL, 500)],
   ])(
-    '%s is said in its own words, the typing kept and nothing read again',
+    '%s is said at once in its own words, the typing kept, while the policy is read again',
     async (_name, error) => {
       const state = open(THREE);
       type(state, upTo(1), '6000');
       update.mockRejectedValueOnce(error);
+      const fresh = waiting(read);
       await save(state);
       expect(alertOf(state)).toEqual({ words: errorMessage(error, 'ar'), offers: null });
-      expect(read).not.toHaveBeenCalled();
+      expect(read).toHaveBeenCalledTimes(1);
       expect(values(state)[0]).toBe('6000');
       expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
-      // Typing on leaves it: only the next press can say whether that was enough. Typed back, there
-      // is no press left to make.
+      // Read again, nothing of it was stored: it is said until the next press, or until it is typed
+      // back, when there is no press left to make.
+      fresh.answer(THREE);
+      await settled();
       type(state, upTo(1), '7000');
       expect(alertOf(state)).not.toBeNull();
       type(state, upTo(1), '5000');
       expect(alertOf(state)).toBeNull();
+      expect(saveButton(state).asleep).toBe(true);
+      expect(success).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('a save whose answer was lost', async () => {
+  const LOST = new TypeError('Failed to fetch');
+  /** What the reader's own save stored: another first limit. */
+  const OWN = policy(2, [band(6000, 1), band(50_000, 2), band(null, 3)]);
+  /** The first limit saved as 6,000, and the connection gone before the answer. */
+  const lost = async (answer: AdministrationProcurementPolicyDto | null): Promise<Sitting> => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    update.mockRejectedValueOnce(LOST);
+    if (answer !== null) read.mockResolvedValueOnce(answer);
+    await save(state);
+    return state;
+  };
+
+  it('is said to be saved once the policy read again holds it, with nothing left to save', async () => {
+    const state = await lost(OWN);
+    expect(alertOf(state)).toBeNull();
+    expect(saveButton(state)).toEqual({ asleep: true, waiting: false });
+    expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
+    // The page's own copy of that read is no more news, and the next change is judged against it.
+    state.read = OWN;
+    type(state, minimum(3), '4');
+    update.mockResolvedValueOnce(policy(3, []));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ version: 2 }));
+    expect(success).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps what is typed before it is known to be lost', async () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    const answer = waiting(update);
+    await save(state);
+    page.saving = true;
+    type(state, minimum(3), '5');
+    answer.fail(LOST);
+    await settled();
+    page.saving = false;
+    expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+    state.read = OWN;
+    expect(alertOf(state)).toBeNull();
+    expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+  });
+
+  it('is found the same by a read that comes by itself, whatever was typed since', async () => {
+    const state = await lost(null);
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    type(state, minimum(3), '5');
+    state.read = OWN;
+    expect(alertOf(state)).toBeNull();
+    expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
+    expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+    update.mockResolvedValueOnce(policy(3, []));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith({
+      version: 2,
+      quotationBands: [band(6000, 1), band(50_000, 2), band(null, 5)],
+    });
+  });
+
+  it('leaves the old number typed back to save, and its alert, for the new one may be stored', async () => {
+    const state = await lost(null);
+    type(state, upTo(1), '5000');
+    expect(saveButton(state).asleep).toBe(false);
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    state.read = OWN;
+    expect(values(state)[0]).toBe('5000');
+    update.mockResolvedValueOnce(policy(3, THREE.quotationBands));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith({ version: 2, quotationBands: THREE.quotationBands });
+    expect(saveButton(state).asleep).toBe(true);
+  });
+
+  it('is nothing to save or to say once typed back and read as never stored', async () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    update.mockRejectedValueOnce(LOST);
+    const fresh = waiting(read);
+    await save(state);
+    type(state, upTo(1), '5000');
+    expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
+    fresh.answer(THREE);
+    await settled();
+    expect(alertOf(state)).toBeNull();
+    expect(saveButton(state)).toEqual({ asleep: true, waiting: false });
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it('never blames someone else: the next press goes over it, and once', async () => {
+    const state = await lost(null);
+    type(state, minimum(3), '5');
+    update.mockRejectedValueOnce(STALE);
+    read.mockResolvedValueOnce(OWN);
+    const answer = waiting(update);
+    await save(state);
+    expect(update).toHaveBeenCalledTimes(3);
+    expect(update).toHaveBeenLastCalledWith({
+      version: 2,
+      quotationBands: [band(6000, 1), band(50_000, 2), band(null, 5)],
+    });
+    // One press, so Save waits all through it, and what is typed meanwhile is not in it.
+    expect(saveButton(state).waiting).toBe(true);
+    expect(alertOf(state)).toBeNull();
+    type(state, minimum(2), '4');
+    answer.answer(policy(3, [band(6000, 1), band(50_000, 2), band(null, 5)]));
+    await settled();
+    expect(alertOf(state)).toBeNull();
+    expect(success.mock.calls).toEqual([[ar(`${P}.bands.saved`)]]);
+    expect(values(state)).toEqual(['6000', '1', '50000', '4', '5']);
+    expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+  });
+
+  it('is found by the retry too, which sends nothing nobody pressed', async () => {
+    const state = await lost(null);
+    type(state, minimum(3), '5');
+    await refusedAsStale(state, null);
+    expect(alertOf(state)).toEqual(says('staleUnread', ar('common.retry')));
+    read.mockResolvedValueOnce(OWN);
+    press(state, ar('common.retry'));
+    await settled();
+    expect(alertOf(state)).toBeNull();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(values(state)).toEqual(['6000', '1', '50000', '2', '5']);
+    expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+  });
+
+  it('is someone else’s to tell of where they saved over it', async () => {
+    const state = await lost(null);
+    const theirs = policy(3, [band(8000, 1), band(null, 4)]);
+    await refusedAsStale(state, theirs);
+    expect(alertOf(state)).toEqual(says('stale', SHOW_SAVED));
+    expect(success).not.toHaveBeenCalled();
+  });
 });
 
 describe('what only a page can show', () => {
@@ -720,13 +976,22 @@ describe('what only a page can show', () => {
     expect(SOURCE).toMatch(/<li\s+key=\{row\.key\}\s+data-quotation-band=\{row\.key\}/u);
   });
 
-  it('leaves the boxes, the bins and Add open while a save is out: what is typed then is kept', () => {
-    page.saving = true;
-    drawn(open(THREE));
-    expect(page.boxes.filter((props) => props.disabled === true)).toEqual([]);
-    expect(
-      page.buttons.filter((props) => props.loading === true).map((props) => props.children),
-    ).toEqual([ar('common.save')]);
-    expect(button(ar(`${P}.bands.add`)).disabled).toBe(false);
-  });
+  it.each([
+    ['a save', true, false],
+    ['its re-read', false, true],
+  ])(
+    'leaves the boxes, the bins and Add open while %s is out: what is typed then is kept',
+    (_name, saving, rereading) => {
+      page.saving = saving;
+      const html = drawn({ ...open(THREE), rereading });
+      expect(page.boxes.filter((props) => props.disabled === true)).toEqual([]);
+      const closed = page.buttons.filter(
+        (props) => props.loading === true || props.disabled === true,
+      );
+      expect(closed.map((props) => props.children)).toEqual([ar('common.save')]);
+      // Nor is one of them drawn closed: five boxes, two bins, Add, and Save, which alone waits.
+      expect(html.match(/<input\b/gu)).toHaveLength(5);
+      expect(html.match(/ disabled=""/gu)).toHaveLength(1);
+    },
+  );
 });

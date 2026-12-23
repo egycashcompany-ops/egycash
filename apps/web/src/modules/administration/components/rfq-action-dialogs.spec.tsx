@@ -327,10 +327,10 @@ describe('a refused press', () => {
       }
       expect(alertBox(drawn(Which, rfq, { unread: true }))).toBe(ar(`${P}.refusals.staleUnread`));
       expect(waits()).toBe(false);
-      // It answered: a later read, for a signal, leaves the words where they are.
+      // It answered: a later read, for a signal, leaves the words where they are, though it fail.
       const now = { ...rfq, version: rfq.version + 1 };
-      for (const rereading of [false, true]) {
-        expect(alertBox(drawn(Which, now, { rereading }))).toBe(ar(`${P}.refusals.stale`));
+      for (const read of [{}, { rereading: true }, { unread: true }]) {
+        expect(alertBox(drawn(Which, now, read))).toBe(ar(`${P}.refusals.stale`));
         expect(waits()).toBe(false);
       }
     }

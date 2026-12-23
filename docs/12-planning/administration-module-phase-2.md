@@ -1386,8 +1386,8 @@ every refusal is worded from its code and detail (§4.4).
   disabled and a sentence gives the cap; remove line. Lines keep the order entered, and no reorder is offered. A kept
   line sends its `lineId`, also when its item is changed (§4.2). Save creates, then opens the record, or patches with
   the version; a 409 says the editor's own stale sentence and rebases the form on the re-read request, keeping what
-  was typed, or, when that re-read fails, says so with a retry and rebases nothing (design §22, P2.W1 built).
-  Submission is on the record.
+  was typed, the lines merged one by one by their ids (design §22, the entry after P3.W1's), or, when that re-read
+  fails, says so with a retry and rebases nothing (design §22, P2.W1 built). Submission is on the record.
 - **The submit dialog**: a confirmation naming the line count; a refusal is shown in the dialog, `noEligibleApprover`
   with its three remedies.
 - **The decide dialog**: approve or reject; a comment, required to reject; on approve, one row per line with "reduce
@@ -1395,7 +1395,9 @@ every refusal is worded from its code and detail (§4.4).
   sentence says to reject instead, and the confirm button is disabled.
 - **The return dialog**: a reason, required, 1 to 1,000 characters.
 - **Each act's dialog**, refused by a request that moved on: once the re-read record no longer lists the act enabled,
-  the dialog closes and says why (design §22, P2.W1 built).
+  the dialog closes and says why (design §22, P2.W1 built). Refused for a moved version, it waits, saying nothing,
+  until the request has been read again, and says so when it could not be; the reason or comment typed is kept (design
+  §22, the entry after P3.W1's).
 - **The cancel dialog**, one dialog for both acts, titled "Cancel" for a `.cancel` holder and "Withdraw" for the
   requester: the reason field shows where §7.4 requires one, and is required there; an unnumbered draft shows none.
 - **The awaiting-decision page** (`AwaitingDecisionPage`, P2.W2). Columns: number, requester, department, branch,
@@ -1759,16 +1761,17 @@ listed, then modified. "answers" is the change that applied the owner's answers 
 | `components/ReferencePicker.tsx`; `components/reference-picker.spec.tsx` | C, M | P2.W0; P2.W1 | §9.4; the picker rendered in each state and the keeper box on it (design §22 "P2.W0 built"); a pick hands the row too, and a search label reaches its box (P2.W1) |
 | `components/EmployeePicker.tsx`; `administration-employee-picker.spec.ts` | M | P2.W0 | moved onto `ReferencePicker`, behavior unchanged; its guard spec (§12.3) |
 | `components/ItemPicker.tsx` | C | P2.W1 | §9.4 |
-| `components/PurchaseRequestActionDialogs.tsx`; `components/purchase-request-decide-dialog.spec.tsx` | C | P2.W1 | submit, decide (with cuts), return, cancel (§9.5); the decision's confirm held by cuts that leave nothing (design §22, P2.W1 built) |
+| `components/PurchaseRequestActionDialogs.tsx`; `components/purchase-request-decide-dialog.spec.tsx`; `components/purchase-request-action-dialogs.spec.tsx` | C | P2.W1; after P3.W1 | submit, decide (with cuts), return, cancel (§9.5); the decision's confirm held by cuts that leave nothing (design §22, P2.W1 built); what each says of a refusal and of a 204, and what it keeps (design §22, the entry after P3.W1's) |
 | `apps/web/src/shared/ui/SearchInput.tsx` | M | P2.W1 | an optional accessible name, which `ReferencePicker` passes for a picker repeated per line (design §22, P2.W1 built) |
 | `apps/web/src/shared/ui/StatStrip.tsx` | M | P2.W2 | a sixth width, `sm:grid-cols-3 lg:grid-cols-6`, which the register's band takes and no other caller does (design §22, P2.W2 built) |
+| `apps/web/src/shared/ui/FileUpload.tsx` + spec | M | after P3.W1 | the files its list starts from, which «إرفاق ملف» opened again passes (design §22, the entry after P3.W1's) |
 | `apps/web/src/shared/ui/states/ErrorState.tsx` | M | P2.W2 | `panelMessage` exported, for the register's figures' failure line (design §22, P2.W2 built) |
 | `components/PurchaseRequestStatusBadge.tsx`; `lib/purchase-request-view.ts` + spec; `purchase-request-fixtures.ts`; `components/item-picker.spec.tsx` | C, M | P2.W1; P2.W2, answers | the status pill; the record's and the register's pure readers (the acts' places, a dialog's act gone after a refusal, the department filter); the specs' records; the item box in each state (design §22, P2.W1 built); the figures' readers and a file fixture (P2.W2); the line fixture's kind (answers) |
 | `components/AdministrationDialogFrame.tsx` | M | P2.W1, P2.W2 | an act's own confirm word, its colour, a confirm held by a state no value fills, and the dismiss's word; the focus moved into a dialog that opens and back to its opener (design §22, P2.W1 built); `useOpenerFocus` and `closingFocus` exported, which the files card's viewer and removal call (design §22, P2.W2 built) |
-| `components/PurchaseRequestAttachments.tsx` | C, M | P2.W2; answers | after `SupplierDocuments.tsx`; its comment names the write key as the answers read it (answers) |
+| `components/PurchaseRequestAttachments.tsx`; `components/purchase-request-file-dialogs.spec.tsx` | C, M | P2.W2; answers; after P3.W1 | after `SupplierDocuments.tsx`; its comment names the write key as the answers read it (answers); its two dialogs' wait for a re-read, and what the add keeps (design §22, the entry after P3.W1's) |
 | `components/PurchaseRequestSummary.tsx` | C | P2.W2 | the register's grouped counts: the band and the figures behind «الأرقام» (design §22, P2.W2 built) |
 | `components/ItemFormDialog.tsx`, `lib/item-form.ts` + spec; `pages/items-screen.spec.tsx` | M | P2.1 (`lib/item-form.ts`), P2.W2 | the create body's type (P2.1); the item's kind, and its box in the form's render (P2.W2) |
-| `lib/purchase-request-form.ts` + spec | C, M | P2.W1; answers | form state mirroring the contracts; each act's body and a stale save's rebase; a kept line keeps its kind (answers) |
+| `lib/purchase-request-form.ts` + spec | C, M | P2.W1; answers; after P3.W1 | form state mirroring the contracts; each act's body and a stale save's rebase; a kept line keeps its kind (answers); the lines of a stale save merged one by one (design §22, the entry after P3.W1's) |
 | `lib/refusals.ts` + spec | M | P2.W1 | the new refusal fields and details (§4.4) |
 | `apps/web/src/shared/lib/errors.ts` + `errors.spec.ts` | M | P2.2, P2.3, P2.4; P2.W1 | `FRIENDLY`, en and ar: each new code's words as it ships (P2.2, P2.3, P2.4, since `errors.spec.ts` requires them); the module's error words (P2.W1) |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts` | M | P2.W1, P2.W2 | the new pages |

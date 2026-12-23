@@ -2,7 +2,7 @@
 // dialogs' server-error mapping. Each refusal is built as the API sends it (its code and its
 // `details`, the shapes `packages/contracts/src/errors/index.ts` documents), and each detail lands
 // on the form's own box for that field, in words the catalog holds in both languages.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMINISTRATION_RFQ_CLOSE_PROBLEMS,
   ADMINISTRATION_RFQ_ISSUE_PROBLEMS,
@@ -11,7 +11,7 @@ import {
   ErrorCodes,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, patch } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { translate } from '../../../platform/localization/i18n';
 import {
@@ -19,7 +19,7 @@ import {
   REQUEST_REFUSAL_KEYS,
   carryEdits,
   fieldRefusal,
-  linesShownOnForm,
+  maybeStored,
   refusalFieldKeys,
   requestRefusalAlert,
   requestRefusalAt,
@@ -277,7 +277,7 @@ describe('a purchase request’s refusal, each detail in its place', () => {
           { field: 'lines.2.itemId', code: 'inactive' },
         ]),
       ),
-    ).toEqual([{ key: `${R}.itemInactive`, place: { line: 2 } }]);
+    ).toEqual([{ key: `${R}.itemInactive`, place: { line: 2, part: 'itemId' } }]);
     expect(
       requestRefusalWords(
         refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
@@ -288,10 +288,10 @@ describe('a purchase request’s refusal, each detail in its place', () => {
         ]),
       ),
     ).toEqual([
-      { key: `${R}.unknownLine`, place: { line: 0 } },
-      { key: `${R}.notPositive`, place: { line: 1 } },
-      { key: `${R}.itemMissing`, place: { line: 3 } },
-      { key: `${R}.itemInactive`, place: { line: 4 } },
+      { key: `${R}.unknownLine`, place: { line: 0, part: 'lineId' } },
+      { key: `${R}.notPositive`, place: { line: 1, part: 'qty' } },
+      { key: `${R}.itemMissing`, place: { line: 3, part: 'itemId' } },
+      { key: `${R}.itemInactive`, place: { line: 4, part: 'itemId' } },
     ]);
   });
 
@@ -446,25 +446,6 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     expect(requestRefusalAlert(lines, 'ar', t, (place) => 'line' in place)).toBe(
       errorMessage(lines, 'ar'),
     );
-  });
-
-  it('keeps a line’s refusal beside its line in the editor, and out of the alert', () => {
-    const retired = refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, [
-      { field: 'lines.0.itemId', code: 'inactive' },
-    ]);
-    // The line the save sent at 0 is still on the form: the alert says the code's own sentence,
-    // never the line's words, which stand beside the line.
-    const onForm = linesShownOnForm(['new-1', 'a2'], [{ key: 'new-1' }, { key: 'a2' }]);
-    const alert = requestRefusalAlert(retired, 'ar', t, onForm);
-    expect(alert).toBe(errorMessage(retired, 'ar'));
-    expect(alert).not.toContain(t(`${R}.itemInactive`));
-    // Removed since the save: no box left beside it, so the alert says it with its number.
-    const removed = linesShownOnForm(['new-1', 'a2'], [{ key: 'a2' }]);
-    expect(requestRefusalAlert(retired, 'ar', t, removed)).toBe(
-      t(`${R}.onLine`, { n: '1', words: t(`${R}.itemInactive`) }),
-    );
-    // A cut is never a line of the editor's.
-    expect(onForm({ cut: 0 })).toBe(false);
   });
 });
 
@@ -632,5 +613,25 @@ describe('an RFQ’s refusal, worded where the screen can say it', () => {
       expect(rfqRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
     expect(rfqRefusalWords(new Error('offline'))).toEqual([]);
+  });
+});
+
+describe('whether a save that failed may have been stored', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  /** What a save meets when the network drops, sent with the browser online or not. */
+  const dropped = (onLine: boolean): Promise<unknown> => {
+    vi.stubGlobal('navigator', { onLine });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    return patch('/x', {}).catch((error: unknown) => error);
+  };
+
+  it('is so when it left and no answer came, or the server broke; a refusal stored nothing', async () => {
+    expect(maybeStored(await dropped(true))).toBe(true);
+    expect(maybeStored(await dropped(false))).toBe(false);
+    expect(maybeStored(refused(ErrorCodes.INTERNAL, [], 500))).toBe(true);
+    expect(maybeStored(refused(ErrorCodes.STALE_DOCUMENT, [], 409))).toBe(false);
+    expect(maybeStored(refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, []))).toBe(false);
   });
 });

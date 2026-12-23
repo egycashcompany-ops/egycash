@@ -19390,6 +19390,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'Earlier rounds',
   'administration.purchaseRequests.round': 'Round {{n}} — returned on {{date}}',
   'administration.purchaseRequests.returnedNotice': 'Returned for amendment',
+  'administration.purchaseRequests.unread':
+    'This request could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseRequests.fields.requester': 'Requester',
   'administration.purchaseRequests.fields.employeeCode': 'Employee code',
   'administration.purchaseRequests.fields.jobTitle': 'Job title',
@@ -19448,7 +19450,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'In {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'This request cannot be edited now',
   'administration.purchaseRequests.editor.stale':
-    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.purchaseRequests.editor.staleUnread':
     'This request was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.purchaseRequests.errors.wholeQty': 'A whole number from 1 to 1,000,000.',
@@ -19521,10 +19523,12 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'Nobody but you can decide the approval step this request would wait on. Ask an administrator to give that step to a second person, or to remove it from your department’s chain; or ask another focal point of your department to raise the request.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or all branches, and save again.',
+    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
   'administration.purchaseRequests.refusals.onLine': 'Line {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'This request changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
@@ -19686,7 +19690,7 @@ const en: Record<string, string> = {
     'No lines yet — add them from the approved purchase requests.',
   'administration.rfqs.editor.notEditable': 'This request for quotation cannot be edited now',
   'administration.rfqs.editor.stale':
-    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.rfqs.editor.staleUnread':
     'This request for quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.rfqs.editor.sourcesOver':
@@ -39094,6 +39098,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.sections.rounds': 'الجولات السابقة',
   'administration.purchaseRequests.round': 'الجولة {{n}} — أُعيدت في {{date}}',
   'administration.purchaseRequests.returnedNotice': 'أُعيد الطلب للتعديل',
+  'administration.purchaseRequests.unread':
+    'تعذّرت قراءة هذا الطلب من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseRequests.fields.requester': 'مقدم الطلب',
   'administration.purchaseRequests.fields.employeeCode': 'كود الموظف',
   'administration.purchaseRequests.fields.jobTitle': 'المسمى الوظيفي',
@@ -39150,7 +39156,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'بوحدة {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'لا يمكن تعديل هذا الطلب الآن',
   'administration.purchaseRequests.editor.stale':
-    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.purchaseRequests.editor.staleUnread':
     'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.purchaseRequests.errors.wholeQty': 'عدد صحيح من 1 إلى 1,000,000.',
@@ -39181,7 +39187,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
-  'administration.purchaseRequests.outcomes.gone': 'ولم يعد بإمكانك فتح هذا الطلب.',
+  'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
   'administration.purchaseRequests.refusals.requester.unplaced':
@@ -39222,10 +39228,12 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
     'لا يوجد غيرك من يستطيع البت في مستوى الاعتماد الذي سينتظره هذا الطلب. اطلب من مسؤول النظام إسناد هذا المستوى إلى شخص آخر، أو حذفه من سلسلة اعتماد إدارتك، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
-    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك أو اختر كل الفروع، ثم احفظ مرة أخرى.',
+    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
   'administration.purchaseRequests.refusals.stale':
     'تغيّر هذا الطلب بعد فتحه — تعرض الصفحة الآن الطلب كما هو. راجعه ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.staleUnread':
+    'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
@@ -39380,7 +39388,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.editor.noLines': 'لا توجد بنود بعد — أضفها من طلبات الشراء المعتمدة.',
   'administration.rfqs.editor.notEditable': 'لا يمكن تعديل طلب عروض الأسعار هذا الآن',
   'administration.rfqs.editor.stale':
-    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.rfqs.editor.staleUnread':
     'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.rfqs.editor.sourcesOver':

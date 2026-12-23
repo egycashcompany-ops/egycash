@@ -48,4 +48,10 @@ describe('FileUpload — the chosen file’s ✕', () => {
     expect(picker).toMatch(/<input[^>]*type="file"[^>]*disabled=""/u);
     expect(picker).not.toContain('<ul');
   });
+
+  it('lists the file a screen still holds when it draws the picker again', () => {
+    const markup = render(<FileUpload onFiles={() => undefined} initialFiles={[SHEET]} />);
+    expect(markup).toContain('عهدة فرع الشيخ زايد.xlsx');
+    expect(removeButton(markup)).not.toBe('');
+  });
 });

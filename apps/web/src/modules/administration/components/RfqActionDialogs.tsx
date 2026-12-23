@@ -32,7 +32,7 @@ import { rfqNeedsReason } from '../lib/rfq-view';
 import { isStaleRefusal, rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
-import { alertOf, useClosedWhenActGone } from './act-dialogs';
+import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.rfqs';
 
@@ -56,21 +56,9 @@ interface RefusedPress {
 }
 
 /**
- * Whether a press refused for a moved version still waits for the RFQ to be read again. Until that
- * answers nothing true can be said of the page, and the confirm would send the refused version once
- * more: the dialog says nothing, and its confirm waits.
+ * The alert's sentence for a refused press, or nothing before one. `unread` says that the page still
+ * shows what was refused, its re-read having failed (`rereadFailed`).
  */
-const awaitsReread = (
-  failure: RefusedPress | null,
-  rfq: Pick<AdministrationRfqDetailDto, 'version'>,
-  rereading: boolean,
-): boolean =>
-  rereading &&
-  failure !== null &&
-  isStaleRefusal(failure.error) &&
-  failure.rfq.version === rfq.version;
-
-/** The alert's sentence for a refused press, or nothing before one. */
 export const rfqAlert = (
   failure: RefusedPress | null,
   unread: boolean,
@@ -121,7 +109,7 @@ export const IssueRfqDialog = ({
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'issue', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -142,7 +130,7 @@ export const IssueRfqDialog = ({
       required={required}
       onSave={save}
       busy={issue.isPending || waits}
-      error={waits ? null : rfqAlert(failure, unread, locale, t)}
+      error={waits ? null : rfqAlert(failure, rereadFailed(unread, failure?.rfq, rfq), locale, t)}
       saveLabel={t(`${P}.dialogs.issue.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -172,7 +160,7 @@ export const CloseRfqBiddingDialog = ({
   }, [open]);
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'closeBidding', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -197,7 +185,7 @@ export const CloseRfqBiddingDialog = ({
       required={required}
       onSave={save}
       busy={closeBidding.isPending || waits}
-      error={waits ? null : rfqAlert(failure, unread, locale, t)}
+      error={waits ? null : rfqAlert(failure, rereadFailed(unread, failure?.rfq, rfq), locale, t)}
       saveLabel={t(`${P}.acts.closeBidding`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -237,7 +225,7 @@ export const CancelRfqDialog = ({
     open,
   );
   useClosedWhenActGone(open, failure, rfq, 'cancel', t(`${P}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure, rfq, rereading);
+  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -262,7 +250,7 @@ export const CancelRfqDialog = ({
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}
-      error={waits ? null : rfqAlert(failure, unread, locale, t)}
+      error={waits ? null : rfqAlert(failure, rereadFailed(unread, failure?.rfq, rfq), locale, t)}
       saveLabel={t(`${P}.acts.cancel`)}
       saveVariant="danger"
       dismissLabel={t('common.close')}

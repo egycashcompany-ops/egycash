@@ -114,6 +114,20 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
       .exec();
   }
 
+  /**
+   * A saved row out of its van's slot for another row of the same save to take (`AtmVanSlots`); its
+   * own write follows in the transaction, and sets both back.
+   */
+  async leaveVanSlot(id: string, session: ClientSession): Promise<void> {
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id), isDeleted: false },
+        { $set: { vehicleId: null, vanSlot: null } },
+        { session },
+      )
+      .exec();
+  }
+
   /** A saved row's next state — never its `branchId` (re-run Z2). The server's error is rethrown. */
   async writeRow(
     id: Types.ObjectId,

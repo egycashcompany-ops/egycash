@@ -23,6 +23,7 @@ import { type QuickPick } from '../../../operations/lib/crew-swap';
 import { type VehicleChoice } from '../../../operations/lib/crew-vehicles';
 import { type PaletteColour } from '../../../operations/lib/type-colours';
 import {
+  type AtmAddedShift,
   type AtmPlanRow,
   type AtmPoolListing,
   type AtmRefusalBox,
@@ -118,8 +119,9 @@ export interface AtmCrewTouchModel {
   /** The shifts the row may take; none — it is not switched. */
   shiftsOf: (row: AtmPlanRow) => readonly { shift: AtmCrewShift; held: boolean }[];
   changeShift: (row: AtmPlanRow, shift: AtmCrewShift) => void;
-  mayAddEvening: (row: AtmPlanRow) => boolean;
-  addEvening: (row: AtmPlanRow) => void;
+  /** The shift «+» adds to the row; null — none. */
+  addable: (row: AtmPlanRow) => AtmAddedShift | null;
+  addOther: (row: AtmPlanRow) => void;
   binOf: (row: AtmPlanRow) => { label: string; disabled: boolean };
   discard: (row: AtmPlanRow) => void;
   release: (row: AtmPlanRow) => void;
@@ -133,6 +135,9 @@ export interface AtmCrewTouchModel {
   openSwapWindow: (key: string) => void;
   /** «إضافة صف بدون سيارة» — null on a page without van-less rows. */
   addRow: (() => void) | null;
+  /** «تحميل الطاقم الثابت» (§24.2); null where there is none. */
+  loadStanding: (() => void) | null;
+  loadingStanding: boolean;
   exportExcel: () => void;
 
   // ── The bar ───────────────────────────────────────────────────────────────────────────────────

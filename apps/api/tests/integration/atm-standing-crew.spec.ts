@@ -777,6 +777,65 @@ describe('the whole page (SC-6, §22.7.3)', () => {
     await savedPage(A, []);
   });
 
+  it('5b — a van’s row changes its shift under its own id; its two rows may exchange theirs (2026-12-23)', async () => {
+    const others = (page: AtmStandingCrewDto) =>
+      page.vans
+        .filter((van) => van.vehicleId !== t03)
+        .flatMap((van) => [van.main, van.evening].flatMap((one) => (one === null ? [] : [one])))
+        .map((one) => kept(one));
+    const of = (page: AtmStandingCrewDto) => page.vans.find((van) => van.vehicleId === t03);
+    const start = others(await pageOf(A));
+    const day = of(await savedPage(A, [...start, sRow(t03, { plannedTime: '06:30' })]))?.main;
+    if (day == null) throw new Error('the row is saved');
+    // «مسائي» alone: the same row, and no main row.
+    const night = await savedPage(A, [...start, kept(day, { shift: 'evening' })]);
+    expect(of(night)).toMatchObject({ main: null, evening: { id: day.id, plannedTime: '06:30' } });
+    const both = await savedPage(A, [
+      ...start,
+      sRow(t03, { plannedTime: '07:45' }),
+      kept(day, { shift: 'evening' }),
+    ]);
+    const main = of(both)?.main;
+    if (main == null) throw new Error('the morning row is saved');
+    const swapped = await savedPage(A, [
+      ...start,
+      kept(day, { shift: 'morning' }),
+      kept(main, { shift: 'evening' }),
+    ]);
+    expect(of(swapped)).toMatchObject({
+      main: { id: day.id, plannedTime: '06:30' },
+      evening: { id: main.id, plannedTime: '07:45' },
+    });
+    // Two vans exchange both their rows: two of one van's stand aside at once.
+    const four = await savedPage(A, [
+      ...start.filter((row) => row.vehicleId !== t01),
+      sRow(t01, { plannedTime: '01:01' }),
+      sRow(t01, { shift: 'evening', plannedTime: '01:02' }),
+      sRow(t03, { plannedTime: '03:01' }),
+      sRow(t03, { shift: 'evening', plannedTime: '03:02' }),
+    ]);
+    const rowsOf = (vehicleId: string) => {
+      const van = four.vans.find((one) => one.vehicleId === vehicleId);
+      if (van?.main == null || van.evening == null) throw new Error('both rows are saved');
+      return [van.main, van.evening];
+    };
+    const exchanged = await savedPage(A, [
+      ...start.filter((row) => row.vehicleId !== t01),
+      ...rowsOf(t01).map((one) => kept(one, { vehicleId: t03 })),
+      ...rowsOf(t03).map((one) => kept(one, { vehicleId: t01 })),
+    ]);
+    expect(
+      [t01, t03].map((vehicleId) => {
+        const van = exchanged.vans.find((one) => one.vehicleId === vehicleId);
+        return [van?.main?.plannedTime, van?.evening?.plannedTime];
+      }),
+    ).toEqual([
+      ['03:01', '03:02'],
+      ['01:01', '01:02'],
+    ]);
+    await savedPage(A, start);
+  });
+
   it('6 — stale: two saves from one version, a page that held two branches, a van Fleet moved, an unknown id, a duplicate key', async () => {
     const read = await pageOf(A);
     const one = await savePage(A, [sRow(t01, { plannedTime: '09:00' })], token.org, {

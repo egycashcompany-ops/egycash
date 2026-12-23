@@ -400,11 +400,25 @@ describe('the board as cards', () => {
     expect(save.slice(0, save.indexOf('>'))).not.toContain('disabled=""');
   });
 
+  it('«تحميل الطاقم الثابت» in words, over the cards — on the day, not on the standing crew itself (§24.2)', () => {
+    const html = board();
+    const at = html.indexOf('data-standing-load="true"');
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(html.indexOf('<article'));
+    expect(text(html)).toContain(t('atm.crew.standing.load.act'));
+    expect(standing()).not.toContain('data-standing-load');
+  });
+
   it('a reader without the grant sees the plan and no act', () => {
     const html = board({}, ['atmCrew.view']);
     expect(text(html)).toContain(t('atm.crew.viewOnly'));
     expect(text(html)).toContain(LONG_LINE);
-    for (const act of ['data-touch-more', 'data-crew-plan-save', 'data-add-loose-row']) {
+    for (const act of [
+      'data-touch-more',
+      'data-crew-plan-save',
+      'data-add-loose-row',
+      'data-standing-load',
+    ]) {
       expect(html, act).not.toContain(act);
     }
     expect(html.split('<article')[1]).not.toContain('<button');
@@ -535,6 +549,43 @@ describe('the lists a card opens', () => {
     // …one without offers its areas.
     board({ sectors: [] });
     expect(sheet({ kind: 'line', key: `van:${V2}` })).toContain('data-touch-direction="area"');
+  });
+
+  it('a van’s shift sheet offers all three; with its evening row there, «صباحي» alone is open (2026-12-23)', () => {
+    board();
+    const shiftsOf = (key: string): [string, boolean][] =>
+      [
+        ...sheet({ kind: 'shift', key }).matchAll(
+          /<button[^>]*data-touch-shift-option="(\w+)"[^>]*>/gu,
+        ),
+      ].map(([tag, shift]) => [shift ?? '', tag.includes('disabled=""')]);
+    expect(shiftsOf(KEY)).toEqual([
+      ['morning', false],
+      ['evening', false],
+      ['both', false],
+    ]);
+    const night = saved('r7000000000000000000a011', { shift: 'evening' });
+    board({ vans: boardOf().vans.map((van) => ({ ...van, evening: night })) });
+    expect(shiftsOf(KEY)).toEqual([
+      ['morning', false],
+      ['evening', true],
+      ['both', true],
+    ]);
+    expect(sheet({ kind: 'shift', key: KEY })).toContain(t('atm.crew.shift.eveningExists'));
+  });
+
+  it('a van planned «مسائي» only: one card, its ⋮ adding the morning shift', () => {
+    const night = saved('r7000000000000000000a011', { shift: 'evening' });
+    const vans = boardOf().vans.map((van) =>
+      van.vehicleId === V1 ? { ...van, main: null, evening: night } : van,
+    );
+    const html = board({ vans });
+    expect(html).not.toContain(`data-plan-row="${KEY}"`);
+    expect(html).toContain(`data-plan-row="${KEY}:evening"`);
+    const menu = sheet({ kind: 'menu', key: `${KEY}:evening` });
+    expect(menu).toContain('data-touch-act="morning"');
+    expect(menu).toContain(t('atm.crew.touch.addMorning'));
+    expect(menu).toContain('data-touch-act="shift"');
   });
 
   it('⋮ holds the table’s row buttons: the swap, the evening row, the shift, the colour, the bin', () => {

@@ -16,10 +16,12 @@ import { translate } from '../../../platform/localization/i18n';
 import { PLAN_POOLS, crewRoleOf, listPool, planPoolOf } from '../../operations/lib/crew-plan';
 import {
   ATM_SWAP_MODEL,
-  addEvening,
+  addOtherShift,
+  addableShift,
   atmCardHalves,
   atmChangeCount,
   atmCrewMember,
+  atmIsBlank,
   atmLooseNumber,
   atmPartnerOf,
   atmPlanRefusal,
@@ -31,11 +33,11 @@ import {
   atmShortWords,
   atmVanChoices,
   atmWrongSlotOf,
-  canAddEvening,
   citRoleOf,
   discardAtmRow,
   freeAtm,
   giveAtmVan,
+  isRemovableAtmRow,
   isShiftRefusal,
   isTiedEvening,
   newAtmPairToken,
@@ -63,6 +65,8 @@ const L2 = 'e9000000000000000000a002';
 const S1 = 'e9000000000000000000a011';
 const S2 = 'e9000000000000000000a012';
 const S3 = 'e9000000000000000000a013';
+/** The saved row without a van. */
+const LOOSE_ROW = 'loose:r9000000000000000000a009';
 /** A pair token (rev 5), as `newAtmPairToken` mints them. */
 const TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const TOKEN2 = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
@@ -176,14 +180,13 @@ const rowOf = (rows: readonly AtmPlanRow[], key: string): AtmPlanRow => {
 };
 
 describe('toAtmRows / orderAtmRows — keys and the drawn order (DA-3)', () => {
-  it('draws every van as its main row, then its evening row; the rows without a van last', () => {
+  it('draws every van’s main row, then its evening row — an evening row alone, that row alone; the rows without a van last', () => {
     const rows = toAtmRows(board());
     expect(rows.map((row) => row.key)).toEqual([
       `van:${V1}`,
       `van:${V2}`,
       `van:${V6}`,
       `van:${V6}:evening`,
-      `van:${V3}`,
       `van:${V3}:evening`,
       'loose:r9000000000000000000a009',
     ]);
@@ -195,16 +198,42 @@ describe('toAtmRows / orderAtmRows — keys and the drawn order (DA-3)', () => {
     });
   });
 
-  it('an off-roster van whose only saved row is its evening row draws a blank «صباحي» row above it', () => {
-    const rows = toAtmRows(board());
-    expect(rowOf(rows, `van:${V3}`)).toMatchObject({
-      shift: 'morning',
-      crewId: null,
-      onRoster: false,
-      vehicleId: V3,
-    });
-    const keys = rows.map((row) => row.key);
-    expect(keys.indexOf(`van:${V3}:evening`)).toBe(keys.indexOf(`van:${V3}`) + 1);
+  // The owner, 2026-12-23: «لما اجدد العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى».
+  it('a van whose evening row alone is saved draws no «صباحي» row — on the roster and off it, and on a projected day', () => {
+    const night = saved('r9000000000000000000a051', { vehicleId: V1, shift: 'evening' });
+    const rows = toAtmRows(board({ vans: [van(V1, 'ATM-T01', { evening: night })] }));
+    expect(rows.filter((row) => row.vehicleId === V1).map((row) => row.key)).toEqual([
+      `van:${V1}:evening`,
+    ]);
+    expect(isTiedEvening(rows, rowOf(rows, `van:${V1}:evening`))).toBe(false);
+    const projectedDay = toAtmRows(
+      board({
+        version: 0,
+        vans: [van(V1, 'ATM-T01'), van(V2, 'ATM-T02')],
+        vehiclelessRows: [],
+        projection: {
+          rows: [
+            {
+              vehicleId: V1,
+              shift: 'evening',
+              sectorId: null,
+              direction: null,
+              plannedTime: null,
+              shiftTypeId: null,
+              rowColour: null,
+              leaderEmployeeId: L1,
+              specialist1EmployeeId: null,
+              specialist2EmployeeId: null,
+            },
+          ],
+          leftOff: [],
+        },
+      }),
+    );
+    expect(projectedDay.map((row) => [row.key, row.shift, row.crewId])).toEqual([
+      [`van:${V1}:evening`, 'evening', null],
+      [`van:${V2}`, 'morning', null],
+    ]);
   });
 
   it('puts an evening row added on screen directly under its main row', () => {
@@ -278,18 +307,39 @@ describe('placeAtm / freeAtm — DA-4, one a slot (B1, DA-5)', () => {
 describe('setShift — DA-7', () => {
   const rows = toAtmRows(board());
 
-  it('a main row toggles «صباحي» ⇄ «صباحي ومسائي»', () => {
-    const next = setShift(rows, `van:${V1}`, 'both');
-    expect(isShiftRefusal(next)).toBe(false);
-    expect(rowOf(next as AtmPlanRow[], `van:${V1}`).shift).toBe('both');
-    expect(
-      rowOf(setShift(next as AtmPlanRow[], `van:${V1}`, 'morning') as AtmPlanRow[], `van:${V1}`)
-        .shift,
-    ).toBe('morning');
+  it('a van’s row takes any of the three, and back — on the roster and off it (2026-12-23)', () => {
+    const through = (from: readonly AtmPlanRow[], key: string): void => {
+      let now = from;
+      for (const shift of ['both', 'evening', 'morning', 'evening', 'both', 'morning'] as const) {
+        const next = setShift(now, key, shift);
+        if (isShiftRefusal(next)) throw new Error(`refused: ${key} ${shift}`);
+        expect(rowOf(next, key).shift).toBe(shift);
+        now = next;
+      }
+    };
+    through(rows, `van:${V1}`);
+    // V3: off the roster, its evening row alone.
+    through(rows, `van:${V3}:evening`);
   });
 
-  it('refuses «صباحي ومسائي» while the van has an evening row', () => {
+  it('a saved van’s row switched to «مسائي» is sent under its own id, and counts one change', () => {
+    const next = setShift(discardAtmRow(rows, `van:${V6}:evening`), `van:${V6}`, 'evening');
+    if (isShiftRefusal(next)) throw new Error('its evening row is gone');
+    const plan = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], next);
+    expect(plan.body.rows.filter((row) => row.vehicleId === V6)).toEqual([
+      expect.objectContaining({
+        id: 'r9000000000000000000a006',
+        shift: 'evening',
+        leaderEmployeeId: L2,
+      }),
+    ]);
+    // The row switched, and the evening row taken off for it.
+    expect(atmChangeCount(next, rows)).toBe(2);
+  });
+
+  it('refuses «مسائي» and «صباحي ومسائي» while the van has an evening row', () => {
     expect(setShift(rows, `van:${V6}`, 'both')).toEqual({ refused: 'eveningExists' });
+    expect(setShift(rows, `van:${V6}`, 'evening')).toEqual({ refused: 'eveningExists' });
   });
 
   it('refuses a switch that seats a person twice in one shift, naming him', () => {
@@ -300,9 +350,17 @@ describe('setShift — DA-7', () => {
     });
   });
 
-  it('an evening row has no switch; a main row is never made «مسائي»', () => {
+  it('two main rows of one van, as two desks may leave them: the other shift is refused in the van’s words', () => {
+    const second = { ...vehiclelessAtmRow(4), vehicleId: V1, onRoster: true, isAtmVan: true };
+    const two = [...rows, { ...second, plannedTime: '08:00' }];
+    expect(setShift(two, `van:${V1}`, 'both')).toEqual({ refused: 'vanShiftTaken' });
+    const one = setShift(two, `van:${V1}`, 'evening');
+    expect(isShiftRefusal(one) ? one : rowOf(one, `van:${V1}`).shift).toBe('evening');
+  });
+
+  it('an evening row under its main row has no switch', () => {
     expect(setShift(rows, `van:${V6}:evening`, 'morning')).toBe(rows);
-    expect(setShift(rows, `van:${V1}`, 'evening')).toBe(rows);
+    expect(setShift(rows, `van:${V6}:evening`, 'both')).toBe(rows);
   });
 
   it('a row without a van takes any of the three — and keeps its colour through them (2026-12-08)', () => {
@@ -331,19 +389,44 @@ describe('setShift — DA-7', () => {
 describe('discardAtmRow — the bin (DA-8)', () => {
   const rows = toAtmRows(board());
 
-  it('empties a roster van’s main row back to a blank «صباحي» row; its evening row stays', () => {
-    const next = discardAtmRow(rows, `van:${V6}`);
-    expect(rowOf(next, `van:${V6}`)).toMatchObject({
+  /** V3, off the roster, with its morning row too (`new:3`, by «+»). */
+  const twoOff = addOtherShift(rows, `van:${V3}:evening`, 3, TOKEN);
+
+  it('empties a roster van’s only row back to a blank «صباحي» row, whatever its shift', () => {
+    const both = discardAtmRow(rows, `van:${V2}`);
+    expect(rowOf(both, `van:${V2}`)).toMatchObject({
       shift: 'morning',
+      crewId: 'r9000000000000000000a002',
       slots: { captain: [], specialist1: [], specialist2: [] },
     });
-    expect(next.some((row) => row.key === `van:${V6}:evening`)).toBe(true);
-    expect(rowOf(discardAtmRow(rows, `van:${V2}`), `van:${V2}`).shift).toBe('morning');
+    const night = discardAtmRow(discardAtmRow(rows, `van:${V6}`), `van:${V6}:evening`);
+    expect(night.filter((row) => row.vehicleId === V6)).toEqual([
+      expect.objectContaining({
+        shift: 'morning',
+        slots: { captain: [], specialist1: [], specialist2: [] },
+      }),
+    ]);
+    // Its saved rows go with the save.
+    expect(
+      toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], night).body.rows.some(
+        (row) => row.vehicleId === V6,
+      ),
+    ).toBe(false);
+    expect(atmChangeCount(night, rows)).toBe(2);
+  });
+
+  it('takes one of a roster van’s two rows off: the evening row alone is «مسائي» only (2026-12-23)', () => {
+    const next = discardAtmRow(rows, `van:${V6}`);
+    expect(next.filter((row) => row.vehicleId === V6).map((row) => row.key)).toEqual([
+      `van:${V6}:evening`,
+    ]);
+    expect(isRemovableAtmRow(rows, rowOf(rows, `van:${V6}`))).toBe(true);
+    expect(isRemovableAtmRow(next, rowOf(next, `van:${V6}:evening`))).toBe(false);
   });
 
   it('deletes an off-roster van’s main row with its evening row, in one step', () => {
-    const next = discardAtmRow(rows, `van:${V3}`);
-    expect(next.some((row) => row.vehicleId === V3)).toBe(false);
+    expect(twoOff.filter((row) => row.vehicleId === V3)).toHaveLength(2);
+    expect(discardAtmRow(twoOff, 'new:3').some((row) => row.vehicleId === V3)).toBe(false);
   });
 
   it('deletes an evening row (its main row stays) and a row without a van', () => {
@@ -355,7 +438,7 @@ describe('discardAtmRow — the bin (DA-8)', () => {
     ).not.toContain('loose:r9000000000000000000a009');
   });
 
-  it('an off-roster van’s evening row goes with the blank «صباحي» row drawn above it — nothing new is saved', () => {
+  it('an off-roster van’s evening row alone goes, and the van with it — nothing new is saved', () => {
     // V3: off the roster, only its evening row saved; the bin on that row.
     const next = discardAtmRow(rows, `van:${V3}:evening`);
     expect(next.some((row) => row.vehicleId === V3)).toBe(false);
@@ -375,7 +458,7 @@ describe('discardAtmRow — the bin (DA-8)', () => {
     );
     if (choice === undefined) throw new Error('V4 is offered');
     const given = giveAtmVan(evening, 'new:1', choice);
-    expect(rowOf(given, `van:${V4}`)).toMatchObject({ crewId: null, onRoster: false });
+    expect(given.filter((row) => row.vehicleId === V4).map((row) => row.key)).toEqual(['new:1']);
     const binned = discardAtmRow(given, 'new:1');
     expect(binned.some((row) => row.vehicleId === V4)).toBe(false);
     expect(atmChangeCount(binned, rows)).toBe(0);
@@ -386,45 +469,40 @@ describe('discardAtmRow — the bin (DA-8)', () => {
     ).toBe(false);
   });
 
-  it('an evening row’s bin keeps its van’s main row that is saved, or holds something', () => {
-    // V6 (roster) keeps its saved main row; an off-roster van's saved or filled main row stays too.
+  it('an evening row’s bin keeps its van’s main row', () => {
+    // V6 (roster) keeps its saved main row; an off-roster van's stays too.
     expect(discardAtmRow(rows, `van:${V6}:evening`).map((row) => row.key)).toContain(`van:${V6}`);
     const offRoster = rows.map((row) => (row.vehicleId === V6 ? { ...row, onRoster: false } : row));
     expect(discardAtmRow(offRoster, `van:${V6}:evening`).map((row) => row.key)).toContain(
       `van:${V6}`,
     );
-    const filled = rows.map((row) =>
-      row.key === `van:${V3}` ? { ...row, plannedTime: '07:00' } : row,
-    );
-    expect(discardAtmRow(filled, `van:${V3}:evening`).map((row) => row.key)).toEqual(
-      expect.arrayContaining([`van:${V3}`]),
-    );
+    expect(discardAtmRow(twoOff, `van:${V3}:evening`).map((row) => row.key)).toContain('new:3');
   });
 });
 
-describe('canAddEvening / addEvening — «+» (DA-9)', () => {
+describe('addableShift / addOtherShift — «+» (DA-9)', () => {
   const rows = toAtmRows(board());
 
   it('shows on a «صباحي» row with no evening row — a van’s, and (rev 5) one without a van; not on «صباحي ومسائي», nor twice', () => {
-    expect(canAddEvening(rows, rowOf(rows, `van:${V1}`))).toBe(true);
-    expect(canAddEvening(rows, rowOf(rows, `van:${V2}`))).toBe(false);
-    expect(canAddEvening(rows, rowOf(rows, `van:${V6}`))).toBe(false);
+    expect(addableShift(rows, rowOf(rows, `van:${V1}`))).toBe('evening');
+    expect(addableShift(rows, rowOf(rows, `van:${V2}`))).toBeNull();
+    expect(addableShift(rows, rowOf(rows, `van:${V6}`))).toBeNull();
     // Rev 5 — «لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه».
-    expect(canAddEvening(rows, rowOf(rows, 'loose:r9000000000000000000a009'))).toBe(true);
+    expect(addableShift(rows, rowOf(rows, 'loose:r9000000000000000000a009'))).toBe('evening');
   });
 
   it('never on a van the save takes for no new seat: no longer ATM, or off the roster in the workshop (DA-14)', () => {
     const v1 = rowOf(rows, `van:${V1}`);
-    expect(canAddEvening(rows, { ...v1, isAtmVan: false })).toBe(false);
+    expect(addableShift(rows, { ...v1, isAtmVan: false })).toBeNull();
     const offRoster = { ...v1, onRoster: false };
-    expect(canAddEvening(rows, offRoster, new Set([V1]))).toBe(false);
-    expect(canAddEvening(rows, offRoster, new Set([V5]))).toBe(true);
+    expect(addableShift(rows, offRoster, new Set([V1]))).toBeNull();
+    expect(addableShift(rows, offRoster, new Set([V5]))).toBe('evening');
     // On the roster, the workshop does not refuse (the CIT rule).
-    expect(canAddEvening(rows, v1, new Set([V1]))).toBe(true);
+    expect(addableShift(rows, v1, new Set([V1]))).toBe('evening');
   });
 
   it('adds a blank «مسائي» row of the same van right after it, its facts copied', () => {
-    const next = addEvening(rows, `van:${V1}`, 3, TOKEN);
+    const next = addOtherShift(rows, `van:${V1}`, 3, TOKEN);
     const keys = next.map((row) => row.key);
     expect(keys[keys.indexOf(`van:${V1}`) + 1]).toBe('new:3');
     expect(rowOf(next, 'new:3')).toMatchObject({
@@ -435,7 +513,38 @@ describe('canAddEvening / addEvening — «+» (DA-9)', () => {
       crewId: null,
       drivers: rowOf(rows, `van:${V1}`).drivers,
     });
-    expect(addEvening(next, `van:${V1}`, 4, TOKEN)).toBe(next);
+    expect(addOtherShift(next, `van:${V1}`, 4, TOKEN)).toBe(next);
+  });
+
+  it('on a van’s lone «مسائي» row it adds the blank «صباحي» row right above it (2026-12-23)', () => {
+    // V1's own row switched to «مسائي»; V3's evening row, the only one saved.
+    const night = setShift(rows, `van:${V1}`, 'evening');
+    if (isShiftRefusal(night)) throw new Error('V1 has no other row');
+    for (const [from, key, vehicleId] of [
+      [night, `van:${V1}`, V1],
+      [rows, `van:${V3}:evening`, V3],
+    ] as const) {
+      expect(addableShift(from, rowOf(from, key)), key).toBe('morning');
+      const next = addOtherShift(from, key, 5, TOKEN);
+      const keys = next.map((row) => row.key);
+      expect(keys[keys.indexOf(key) - 1]).toBe('new:5');
+      expect(rowOf(next, 'new:5')).toMatchObject({
+        vehicleId,
+        shift: 'morning',
+        crewId: null,
+        pairToken: null,
+      });
+      expect(atmPartnerOf(next, rowOf(next, key))?.key).toBe('new:5');
+      // Both its shifts there: no third row, and the evening row is held again.
+      expect(addableShift(next, rowOf(next, key))).toBeNull();
+      expect(setShift(next, key, 'morning')).toBe(next);
+      // Blank, it is no change of its own: only the van's evening row is the plan.
+      expect(atmChangeCount(next, rows)).toBe(atmChangeCount(from, rows));
+    }
+    expect(addableShift(night, { ...rowOf(night, `van:${V1}`), isAtmVan: false })).toBeNull();
+    // A lone «مسائي» row without a van has none, as before.
+    const loose = setShift(rows, 'loose:r9000000000000000000a009', 'evening') as AtmPlanRow[];
+    expect(addableShift(loose, rowOf(loose, 'loose:r9000000000000000000a009'))).toBeNull();
   });
 });
 
@@ -451,10 +560,10 @@ describe('atmVanChoices — per shift (§10.11)', () => {
 
   it('a morning row: the roster vans whose main row is blank, merged into; then the others by code', () => {
     const choices = atmVanChoices(rows, original, free, 'new:1', shop);
-    // V3 is held for its evening only: its blank main row is merged into.
+    // V3 is held for its evening only: the row takes it where it stands, its main row.
     expect(choices.map((choice) => [choice.vehicleId, choice.group, choice.vanKey])).toEqual([
       [V1, 'roster', `van:${V1}`],
-      [V3, 'other', `van:${V3}`],
+      [V3, 'other', null],
       [V4, 'other', null],
       [V5, 'other', null],
     ]);
@@ -463,11 +572,22 @@ describe('atmVanChoices — per shift (§10.11)', () => {
 
   it('an evening row: the vans whose evening slot is free — never one with «صباحي ومسائي»', () => {
     const choices = atmVanChoices(rows, original, free, 'new:2', shop);
+    // V1's blank row is merged into, as by a morning row (2026-12-23).
     expect(choices.map((choice) => [choice.vehicleId, choice.vanKey])).toEqual([
-      [V1, null],
+      [V1, `van:${V1}`],
       [V4, null],
       [V5, null],
     ]);
+  });
+
+  it('a roster van planned «مسائي» only is offered to a morning row, never to «صباحي ومسائي» (2026-12-23)', () => {
+    const night = discardAtmRow(rows, `van:${V6}`);
+    const ofV6 = (from: readonly AtmPlanRow[], key: string) =>
+      atmVanChoices(from, original, free, key, shop).find((choice) => choice.vehicleId === V6);
+    expect(ofV6(night, 'new:1')).toMatchObject({ group: 'roster', vanKey: null, pickable: true });
+    expect(ofV6(night, 'new:2')).toBeUndefined();
+    const both = setShift(night, 'new:1', 'both') as AtmPlanRow[];
+    expect(ofV6(both, 'new:1')).toBeUndefined();
   });
 
   it('offers nothing to a row with a van, and never a van no longer ATM (DA-14)', () => {
@@ -503,23 +623,93 @@ describe('giveAtmVan — the three cases', () => {
     });
   });
 
-  it('an evening row becomes the van’s evening row — under a blank «صباحي» row for a free van', () => {
+  // The owner's own path, 2026-12-23: a row without a van, «مسائي» on it, then the van — «لما اجدد
+  // العربيه بيجيب توقيتتين بس».
+  it('an evening row gives the van its shift — merged into the roster van’s blank row, or on a free van alone — and every shift stays open', () => {
     const evening = base.map((row) =>
       row.key === 'new:1' ? { ...row, shift: 'evening' as const } : row,
     );
     const onRoster = pick(evening, 'new:1', V1);
-    expect(rowOf(onRoster, 'new:1')).toMatchObject({ vehicleId: V1, shift: 'evening' });
+    expect(onRoster.some((row) => row.key === 'new:1')).toBe(false);
+    expect(onRoster.filter((row) => row.vehicleId === V1)).toEqual([
+      expect.objectContaining({
+        key: `van:${V1}`,
+        shift: 'evening',
+        slots: { captain: [L2], specialist1: [], specialist2: [] },
+      }),
+    ]);
     const onFree = pick(evening, 'new:1', V4);
-    expect(rowOf(onFree, `van:${V4}`)).toMatchObject({
-      vehicleId: V4,
-      shift: 'morning',
-      crewId: null,
-    });
-    expect(
-      orderAtmRows(onFree)
-        .map((row) => row.key)
-        .slice(-2),
-    ).toEqual([`van:${V4}`, 'new:1']);
+    expect(onFree.filter((row) => row.vehicleId === V4).map((row) => row.key)).toEqual(['new:1']);
+    for (const [given, key] of [
+      [onRoster, `van:${V1}`],
+      [onFree, 'new:1'],
+    ] as const) {
+      for (const shift of ['morning', 'both'] as const) {
+        const next = setShift(freeAtm(given, L2), key, shift);
+        expect(isShiftRefusal(next) ? next : rowOf(next, key).shift, `${key} ${shift}`).toBe(shift);
+      }
+    }
+  });
+
+  it('beside the van’s other row: a morning row given a van planned «مسائي» only stands directly above it, an evening row under its main row', () => {
+    const night = discardAtmRow(base, `van:${V6}`);
+    const morning = pick(night, 'new:1', V6);
+    const keys = morning.map((row) => row.key);
+    expect(keys[keys.indexOf(`van:${V6}:evening`) - 1]).toBe('new:1');
+    expect(rowOf(morning, 'new:1')).toMatchObject({ vehicleId: V6, onRoster: true });
+    // Refused by the save, «إزالة السيارة» gives the row back without it; the van keeps its evening.
+    const back = atmReleaseVan(morning, original, 'new:1');
+    expect(rowOf(back, 'new:1').vehicleId).toBeNull();
+    expect(back.filter((row) => row.vehicleId === V6).map((row) => row.key)).toEqual([
+      `van:${V6}:evening`,
+    ]);
+
+    const day = discardAtmRow(base, `van:${V6}:evening`).map((row) =>
+      row.key === 'new:1' ? { ...row, shift: 'evening' as const } : row,
+    );
+    const drawn = orderAtmRows(pick(day, 'new:1', V6)).map((row) => row.key);
+    expect(drawn[drawn.indexOf(`van:${V6}`) + 1]).toBe('new:1');
+  });
+
+  it('«إزالة السيارة» off a listed van’s last row leaves the van its blank row, still offered', () => {
+    // V1's own row binned beside the evening row «+» added; another branch then holds V1's evening.
+    const server = toAtmRows(
+      board({
+        vans: [
+          van(V1, 'ATM-T01', {
+            main: saved('r9000000000000000000a071', { vehicleId: V1, leaderEmployeeId: L1 }),
+          }),
+        ],
+        vehiclelessRows: [],
+      }),
+    );
+    const evening = discardAtmRow(addOtherShift(server, `van:${V1}`, 1, TOKEN), `van:${V1}`);
+    expect(evening.map((row) => row.key)).toEqual(['new:1']);
+    const released = atmReleaseVan(evening, server, 'new:1');
+    expect(released.map((row) => [row.key, row.vehicleId, row.shift])).toEqual([
+      [`van:${V1}`, V1, 'morning'],
+      ['new:1', null, 'evening'],
+    ]);
+    expect(atmVanChoices(released, server, [], 'new:1').map((choice) => choice.vehicleId)).toEqual([
+      V1,
+    ]);
+    // The saved row the bin took off still goes with the save.
+    expect(atmChangeCount(released, server)).toBe(1);
+  });
+
+  it('a slot taken meanwhile leaves the rows as they were', () => {
+    const evening = base.map((row) =>
+      row.key === 'new:1' ? { ...row, shift: 'evening' as const } : row,
+    );
+    const choice = atmVanChoices(evening, original, board().freeVans, 'new:1').find(
+      (candidate) => candidate.vehicleId === V1,
+    );
+    if (choice === undefined) throw new Error('V1 not offered');
+    // The blank row it would merge into was filled, or its evening row added, since the list opened.
+    const filled = patchAtmRow(evening, `van:${V1}`, { plannedTime: '06:30' });
+    expect(giveAtmVan(filled, 'new:1', choice)).toBe(filled);
+    const added = addOtherShift(evening, `van:${V1}`, 9, TOKEN);
+    expect(giveAtmVan(added, 'new:1', choice)).toBe(added);
   });
 
   it('a main shift on a van with no row on screen takes it where it stands', () => {
@@ -546,7 +736,7 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
   // العربيه تتحطلهم فيهم الاتنين» and «العربيه تكون اكنها كارد على بعضه».
   const LOOSE = 'loose:r9000000000000000000a009';
   const rows = toAtmRows(board());
-  const paired = addEvening(rows, LOOSE, 7, TOKEN);
+  const paired = addOtherShift(rows, LOOSE, 7, TOKEN);
   const original = toAtmRows(board());
   const choose = (from: readonly AtmPlanRow[], key: string, vehicleId: string) =>
     atmVanChoices(from, original, board().freeVans, key, new Set([V5])).find(
@@ -575,20 +765,20 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     expect(atmPartnerOf(paired, rowOf(paired, LOOSE))?.key).toBe('new:7');
     expect(atmPartnerOf(paired, rowOf(paired, 'new:7'))?.key).toBe(LOOSE);
     expect(isTiedEvening(paired, rowOf(paired, 'new:7'))).toBe(true);
-    expect(canAddEvening(paired, rowOf(paired, LOOSE))).toBe(false);
-    expect(addEvening(paired, LOOSE, 8, TOKEN2)).toBe(paired);
+    expect(addableShift(paired, rowOf(paired, LOOSE))).toBeNull();
+    expect(addOtherShift(paired, LOOSE, 8, TOKEN2)).toBe(paired);
     // Only on «صباحي»: not on a row without a van in «مسائي» or «صباحي ومسائي».
     for (const shift of ['evening', 'both'] as const) {
       const other = { ...vehiclelessAtmRow(9), shift };
-      expect(canAddEvening([...rows, other], other)).toBe(false);
+      expect(addableShift([...rows, other], other)).toBeNull();
     }
   });
 
   it('a token no other row answers ties nothing: «+» offered, a fresh token for both', () => {
     const lone = rows.map((row) => (row.key === LOOSE ? { ...row, pairToken: TOKEN2 } : row));
     expect(atmPartnerOf(lone, rowOf(lone, LOOSE))).toBeNull();
-    expect(canAddEvening(lone, rowOf(lone, LOOSE))).toBe(true);
-    const next = addEvening(lone, LOOSE, 7, TOKEN);
+    expect(addableShift(lone, rowOf(lone, LOOSE))).toBe('evening');
+    const next = addOtherShift(lone, LOOSE, 7, TOKEN);
     expect(rowOf(next, LOOSE).pairToken).toBe(TOKEN);
     expect(rowOf(next, 'new:7').pairToken).toBe(TOKEN);
   });
@@ -614,10 +804,10 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     expect(atmLooseNumber(back, 'loose:r9000000000000000000a032')).toBe(2);
   });
 
-  it('is held as a van’s two rows: the «مسائي» row has no switch, the «صباحي» row no «مسائي», «صباحي ومسائي» held', () => {
+  it('is held as a van’s two rows: the «مسائي» row has no switch, the «صباحي» row’s two others held', () => {
     expect(setShift(paired, 'new:7', 'morning')).toBe(paired);
     expect(setShift(paired, 'new:7', 'both')).toBe(paired);
-    expect(setShift(paired, LOOSE, 'evening')).toBe(paired);
+    expect(setShift(paired, LOOSE, 'evening')).toEqual({ refused: 'eveningExists' });
     expect(setShift(paired, LOOSE, 'both')).toEqual({ refused: 'eveningExists' });
     // A row without a van and no pair still takes any of the three.
     const free = setShift(rows, LOOSE, 'evening');
@@ -747,12 +937,12 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     expect(atmChangeCount(undone, savedPair)).toBe(0);
     // A van taken where it stands and the evening row «+» added for it go back together, tied.
     const inPlace = giveAtmVan(rows, 'loose:r9000000000000000000a009', choose(rows, LOOSE, V4)!);
-    const withEvening = addEvening(inPlace, LOOSE, 8, TOKEN);
+    const withEvening = addOtherShift(inPlace, LOOSE, 8, TOKEN);
     const released = atmReleaseVan(withEvening, original, LOOSE);
     expect(rowOf(released, 'new:8')).toMatchObject({ vehicleId: null, pairToken: TOKEN });
     expect(rowOf(released, LOOSE)).toMatchObject({ vehicleId: null, pairToken: TOKEN });
     // «+» on a van's own row holds no token: its two rows are the van's.
-    const ownEvening = addEvening(rows, `van:${V1}`, 9, TOKEN2);
+    const ownEvening = addOtherShift(rows, `van:${V1}`, 9, TOKEN2);
     expect(rowOf(ownEvening, `van:${V1}`).pairToken).toBeNull();
     expect(rowOf(ownEvening, 'new:9').pairToken).toBeNull();
   });
@@ -804,8 +994,8 @@ describe('a pair without a van (rev 5) — «+», the van to both, the card', ()
     expect(halves.get(`van:${V6}:evening`)).toBe('bottom');
     expect(halves.get(LOOSE)).toBe('top');
     expect(halves.get('new:7')).toBe('bottom');
-    // V3's evening row has a blank main row above it: a card too. V1 and V2 have one row each.
-    expect(halves.get(`van:${V3}`)).toBe('top');
+    // One row each: V1, V2, and V3 with its evening row alone.
+    expect(halves.has(`van:${V3}:evening`)).toBe(false);
     expect(halves.has(`van:${V1}`)).toBe(false);
     expect(halves.has(`van:${V2}`)).toBe(false);
     // A filter that hides a half leaves the other a row of its own.
@@ -866,7 +1056,7 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
 
   it('a blank evening row and an off-roster van with no evening row are content; a blank row without a van is not', () => {
     const more = [
-      ...addEvening(rows, `van:${V1}`, 1, TOKEN),
+      ...addOtherShift(rows, `van:${V1}`, 1, TOKEN),
       vehiclelessAtmRow(2),
       { ...vehiclelessAtmRow(3), vehicleId: V4, vehicleCode: 'ATM-T04', isAtmVan: true },
     ];
@@ -901,11 +1091,28 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
     expect(toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], shiftOnly).keys).toContain(loose);
   });
 
+  it('counts a saved row whose id went onto a row «+» added, once that row is emptied: the save deletes it', () => {
+    // «+» on V3's lone evening row, the saved row without a van given V3, then its person taken off.
+    const rosterV3 = rows.map((row) => (row.vehicleId === V3 ? { ...row, onRoster: true } : row));
+    const added = addOtherShift(rosterV3, `van:${V3}:evening`, 1, TOKEN);
+    const choice = atmVanChoices(added, rosterV3, [], LOOSE_ROW).find(
+      (one) => one.vehicleId === V3,
+    );
+    if (choice === undefined) throw new Error('V3 is offered');
+    const merged = giveAtmVan(added, LOOSE_ROW, choice);
+    expect(rowOf(merged, 'new:1').crewId).toBe('r9000000000000000000a009');
+    const emptied = freeAtm(merged, S3);
+    expect(atmSentRows(emptied).rows.some((row) => row.id === 'r9000000000000000000a009')).toBe(
+      false,
+    );
+    expect(atmChangeCount(emptied, rosterV3)).toBe(1);
+  });
+
   it('«حفظ (n)» counts the rows that differ and the saved rows gone', () => {
     expect(atmChangeCount(rows, rows)).toBe(0);
     expect(atmChangeCount([...rows, vehiclelessAtmRow(9)], rows)).toBe(0);
-    expect(atmChangeCount(addEvening(rows, `van:${V1}`, 1, TOKEN), rows)).toBe(1);
-    expect(atmChangeCount(discardAtmRow(rows, `van:${V3}`), rows)).toBe(1);
+    expect(atmChangeCount(addOtherShift(rows, `van:${V1}`, 1, TOKEN), rows)).toBe(1);
+    expect(atmChangeCount(discardAtmRow(rows, `van:${V3}:evening`), rows)).toBe(1);
     const sector = rows.map((row) =>
       row.key === `van:${V2}` ? { ...row, sectorId: 'z9000000000000000000a001' } : row,
     );
@@ -944,7 +1151,7 @@ describe('atmSentRows — the rows «حفظ» sends, and their keys', () => {
   });
 
   it('a day with an evening row', () => {
-    const sent = sentAsPlanned(addEvening(rows, `van:${V1}`, 1, TOKEN));
+    const sent = sentAsPlanned(addOtherShift(rows, `van:${V1}`, 1, TOKEN));
     expect(sent.rows[sent.keys.indexOf('new:1')]).toMatchObject({
       vehicleId: V1,
       shift: 'evening',
@@ -953,7 +1160,7 @@ describe('atmSentRows — the rows «حفظ» sends, and their keys', () => {
   });
 
   it('a day with a van-less pair — its token sent while the pair is whole; a lone token as none', () => {
-    const paired = sentAsPlanned(addEvening(rows, LOOSE, 7, TOKEN));
+    const paired = sentAsPlanned(addOtherShift(rows, LOOSE, 7, TOKEN));
     expect(paired.rows[paired.keys.indexOf(LOOSE)]).toMatchObject({ pairToken: TOKEN });
     expect(paired.rows[paired.keys.indexOf('new:7')]).toMatchObject({ pairToken: TOKEN });
     const lone = sentAsPlanned(
@@ -1079,7 +1286,6 @@ describe('toAtmRows — the standing crew on an unsaved day (§22.9.1)', () => {
 
   it('a saved day counts as before: a row without a saved id gone is no change', () => {
     const saved = toAtmRows(board());
-    expect(atmChangeCount(discardAtmRow(saved, `van:${V3}`), saved)).toBe(1);
     expect(atmChangeCount(discardAtmRow(saved, `van:${V3}:evening`), saved)).toBe(1);
   });
 
@@ -1149,8 +1355,291 @@ describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
       plan.body.rows.filter((row) => row.vehicleId === null).map((row) => row.pairToken),
     ).toEqual([TOKEN, TOKEN]);
     // A token the planner set himself stays his.
-    const own = rebaseAtmDraft(addEvening(base, LOOSE, 7, TOKEN2), base, next);
+    const own = rebaseAtmDraft(addOtherShift(base, LOOSE, 7, TOKEN2), base, next);
     expect(rowOf(own, LOOSE).pairToken).toBe(TOKEN2);
+  });
+});
+
+// 2026-12-23 — a van's row takes either of the van's slots, so its key alone no longer says which row
+// it is under another desk's answer. A save sends the whole day: a row of the other desk's left out of
+// the draft, or written over, would be deleted unseen.
+describe('rebaseAtmDraft — a van’s row that changed its slot, here or on another desk', () => {
+  const VAN = 'v9000000000000000000a020';
+  const X = 'r9000000000000000000a061';
+  const Y = 'r9000000000000000000a062';
+  const Z = 'r9000000000000000000a063';
+  const day = (over: { main?: AtmCrewRowDto; evening?: AtmCrewRowDto; onRoster?: boolean } = {}) =>
+    toAtmRows(
+      board({
+        vans: [
+          van(V1, 'ATM-T01'),
+          van(VAN, 'ATM-T20', {
+            onRoster: over.onRoster ?? true,
+            main: over.main ?? null,
+            evening: over.evening ?? null,
+          }),
+        ],
+        vehiclelessRows: [],
+      }),
+    );
+  const morning = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto =>
+    saved(id, { vehicleId: VAN, ...over });
+  const night = (id: string, over: Partial<AtmCrewRowDto> = {}): AtmCrewRowDto =>
+    saved(id, { vehicleId: VAN, shift: 'evening', ...over });
+  const slotsOf = (leader: string) => ({ captain: [leader], specialist1: [], specialist2: [] });
+  const switched = (
+    rows: readonly AtmPlanRow[],
+    key: string,
+    shift: 'morning' | 'evening' | 'both',
+  ): readonly AtmPlanRow[] => {
+    const next = setShift(rows, key, shift);
+    if (isShiftRefusal(next)) throw new Error(`refused: ${next.refused}`);
+    return next;
+  };
+  /** The van's rows, as «حفظ» would send them. */
+  const sentOf = (rows: readonly AtmPlanRow[]) =>
+    atmSentRows(rows)
+      .rows.filter((row) => row.vehicleId === VAN)
+      .map((row) => [row.id ?? null, row.shift, row.leaderEmployeeId]);
+  const OWN = `van:${VAN}`;
+
+  it('a blank row switched to «مسائي» here, the van’s morning saved by another desk: both stay, neither over the other', () => {
+    const base = day();
+    const draft = placeAtm(switched(base, OWN, 'evening'), OWN, 'captain', L2);
+    const next = day({ main: morning(X, { leaderEmployeeId: L1 }) });
+    const mine = rebaseAtmDraft(draft, base, next);
+    expect(sentOf(mine)).toEqual([
+      [X, 'morning', L1],
+      [null, 'evening', L2],
+    ]);
+    expect(atmCrewPlanIssues(atmSentRows(mine).rows)).toEqual([]);
+    expect(atmChangeCount(mine, next)).toBe(1);
+  });
+
+  it('both desks switched the same saved row: one row, this desk’s words on it, its id kept', () => {
+    const base = day({ main: morning(X, { leaderEmployeeId: L1 }) });
+    const draft = patchAtmRow(switched(base, OWN, 'evening'), OWN, { plannedTime: '18:00' });
+    const next = day({ evening: night(X, { leaderEmployeeId: L1 }) });
+    const mine = rebaseAtmDraft(draft, base, next);
+    expect(sentOf(mine)).toEqual([[X, 'evening', L1]]);
+    expect(mine.filter((row) => row.vehicleId === VAN)).toHaveLength(1);
+    expect(atmChangeCount(mine, next)).toBe(1);
+    // The switch alone on both desks: nothing left to save.
+    expect(atmChangeCount(rebaseAtmDraft(switched(base, OWN, 'evening'), base, next), next)).toBe(
+      0,
+    );
+  });
+
+  it('another desk switched the row and put a new crew in its old shift: that crew is drawn, never deleted unseen', () => {
+    const base = day({ main: morning(X, { leaderEmployeeId: L1 }) });
+    const draft = patchAtmRow(base, OWN, { plannedTime: '06:30' });
+    const next = day({
+      main: morning(Z, { leaderEmployeeId: L2 }),
+      evening: night(X, { leaderEmployeeId: L1 }),
+    });
+    const mine = rebaseAtmDraft(draft, base, next);
+    expect(sentOf(mine).map(([id]) => id)).toEqual(expect.arrayContaining([X, Z]));
+    // This desk's row is still «صباحي»: two rows of one shift, said before the save.
+    expect(atmCrewPlanIssues(atmSentRows(mine).rows).map((issue) => issue.code)).toContain(
+      'VAN_SHIFT_TAKEN',
+    );
+  });
+
+  it('a row this desk took off, the van’s other crew saved since by another desk: it arrives', () => {
+    // «+», then the bin on the blank main row: the evening row alone is left.
+    const base = day();
+    const draft = discardAtmRow(addOtherShift(base, OWN, 1, TOKEN), OWN);
+    expect(draft.filter((row) => row.vehicleId === VAN).map((row) => row.key)).toEqual(['new:1']);
+    const mine = rebaseAtmDraft(draft, base, day({ main: morning(X, { leaderEmployeeId: L1 }) }));
+    expect(sentOf(mine)).toEqual([
+      [X, 'morning', L1],
+      [null, 'evening', null],
+    ]);
+  });
+
+  it('a row changed here whose saved row another desk took off, its evening row left: a new row, beside it', () => {
+    const base = day({ main: morning(X), evening: night(Y) });
+    const draft = placeAtm(base, OWN, 'captain', L2);
+    const mine = rebaseAtmDraft(draft, base, day({ evening: night(Y) }));
+    // Sent with the id of a row that is gone, every save after would be refused.
+    expect(sentOf(mine)).toEqual([
+      [null, 'morning', L2],
+      [Y, 'evening', null],
+    ]);
+    const keys = mine.map((row) => row.key);
+    expect(keys.indexOf(OWN)).toBe(keys.indexOf(`${OWN}:evening`) - 1);
+  });
+
+  it('each desk took one of a roster van’s two rows off: the van stays on the board, blank', () => {
+    const main = morning(X, { leaderEmployeeId: L1 });
+    const base = day({ main, evening: night(Y) });
+    const next = day({ main });
+    const mine = rebaseAtmDraft(discardAtmRow(base, OWN), base, next);
+    expect(mine.filter((row) => row.vehicleId === VAN)).toHaveLength(1);
+    expect(sentOf(mine)).toEqual([]);
+    expect(atmChangeCount(mine, next)).toBe(1);
+  });
+
+  it('this desk’s own save: the draft is the answer over the rows from before it, and stays the answer', () => {
+    // The body takes the answer as the draft while its read still holds the rows before the save.
+    const before = day({ main: morning(X, { leaderEmployeeId: L1 }) });
+    const answer = day({ evening: night(X, { leaderEmployeeId: L1 }) });
+    expect(rebaseAtmDraft(answer, before, answer)).toEqual(answer);
+    expect(rebaseAtmDraft(before, answer, before)).toEqual(before);
+    // An edit made on it since is that row's, in its place.
+    const edited = patchAtmRow(answer, `${OWN}:evening`, { plannedTime: '18:15' });
+    expect(rebaseAtmDraft(edited, before, answer)).toEqual(edited);
+  });
+
+  it('a van that left the page and came back while its shift is switched here is one row, this desk’s', () => {
+    const base = day({ main: morning(X, { leaderEmployeeId: L1 }) });
+    const gone = base.filter((row) => row.vehicleId !== VAN);
+    const away = rebaseAtmDraft(switched(base, OWN, 'evening'), base, gone);
+    const back = rebaseAtmDraft(away, gone, base);
+    expect(sentOf(back)).toEqual([[X, 'evening', L1]]);
+  });
+
+  it('on a day never saved, a van another desk switched and saved is followed by its content', () => {
+    const shown = day({ main: morning(X, { leaderEmployeeId: L1 }) }).map((row) => ({
+      ...row,
+      crewId: null,
+    }));
+    const next = day({ evening: night(Y, { leaderEmployeeId: L1 }) });
+    // A time typed here; the shift switched there: one row, never the crew on both shifts.
+    const typed = rebaseAtmDraft(patchAtmRow(shown, OWN, { plannedTime: '07:30' }), shown, next);
+    expect(typed.filter((row) => row.vehicleId === VAN)).toEqual([
+      expect.objectContaining({ crewId: Y, plannedTime: '07:30', slots: slotsOf(L1) }),
+    ]);
+    // Switched on both desks: nothing left to save.
+    const both = rebaseAtmDraft(switched(shown, OWN, 'evening'), shown, next);
+    expect(sentOf(both)).toEqual([[Y, 'evening', L1]]);
+    expect(atmChangeCount(both, next)).toBe(0);
+  });
+
+  it('what both desks did alike is one row: a van emptied on each, an evening row added on each', () => {
+    const base = day({ evening: night(Y, { leaderEmployeeId: L2 }) });
+    const emptied = rebaseAtmDraft(discardAtmRow(base, `${OWN}:evening`), base, day());
+    expect(emptied.filter((row) => row.vehicleId === VAN)).toHaveLength(1);
+    expect(atmChangeCount(emptied, day())).toBe(0);
+
+    const blank = day();
+    const added = placeAtm(addOtherShift(blank, OWN, 1, TOKEN), 'new:1', 'captain', L2);
+    const same = day({ evening: night(Y, { leaderEmployeeId: L2 }) });
+    expect(sentOf(rebaseAtmDraft(added, blank, same))).toEqual([[Y, 'evening', L2]]);
+    // Not alike: both are drawn, and the clash is said.
+    const other = day({ evening: night(Y, { leaderEmployeeId: L1 }) });
+    expect(sentOf(rebaseAtmDraft(added, blank, other)).map(([, , leader]) => leader)).toEqual(
+      expect.arrayContaining([L1, L2]),
+    );
+  });
+
+  it('a van held by a row added here alone keeps its place under another desk’s save', () => {
+    const base = [...day(), ...toAtmRows(board()).filter((row) => row.vehicleId === null)];
+    const draft = discardAtmRow(addOtherShift(base, `van:${V1}`, 1, TOKEN), `van:${V1}`);
+    expect(draft.map((row) => row.key)).toEqual(['new:1', OWN, LOOSE_ROW]);
+    const next = base.map((row) => (row.key === OWN ? { ...row, plannedTime: '06:45' } : row));
+    expect(rebaseAtmDraft(draft, base, next).map((row) => row.key)).toEqual([
+      'new:1',
+      OWN,
+      LOOSE_ROW,
+    ]);
+  });
+
+  /**
+   * Two desks at work at random (a fixed seed): whatever each did to one van, the draft after the
+   * other's save holds every row the other desk made, no saved id twice, no key twice, and the van.
+   */
+  it('at random: no row of another desk lost, no id or key twice, the van always drawn', () => {
+    let seed = 20261223;
+    const roll = (n: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const step = (rows: readonly AtmPlanRow[], n: number, own: string): readonly AtmPlanRow[] => {
+      const vans = rows.filter((row) => row.vehicleId === VAN);
+      const row = vans[roll(vans.length)];
+      if (row === undefined) return rows;
+      switch (roll(4)) {
+        case 0: {
+          const next = setShift(rows, row.key, (['morning', 'evening', 'both'] as const)[roll(3)]!);
+          return isShiftRefusal(next) ? rows : next;
+        }
+        case 1:
+          return discardAtmRow(rows, row.key);
+        case 2:
+          return addOtherShift(rows, row.key, n, TOKEN);
+        default:
+          return patchAtmRow(rows, row.key, { direction: `${own} ${n}` });
+      }
+    };
+    let id = 0;
+    /** What the other desk's save leaves on the server: its rows, the new ones given ids. */
+    const answered = (rows: readonly AtmPlanRow[]): readonly AtmPlanRow[] => {
+      const slot: { main?: AtmCrewRowDto; evening?: AtmCrewRowDto } = {};
+      for (const row of atmSentRows(rows).rows) {
+        if (row.vehicleId !== VAN) continue;
+        id += 1;
+        slot[row.shift === 'evening' ? 'evening' : 'main'] = saved(row.id ?? `n${id}`, {
+          vehicleId: VAN,
+          shift: row.shift,
+          direction: row.direction,
+        });
+      }
+      return day(slot);
+    };
+    let n = 0;
+    for (let run = 0; run < 4000; run += 1) {
+      let base: readonly AtmPlanRow[] = day(
+        [
+          {},
+          { main: morning('s1') },
+          { evening: night('s2') },
+          { main: morning('s1'), evening: night('s2') },
+        ][roll(4)],
+      );
+      let mine = base;
+      for (let round = 0; round < 3; round += 1) {
+        for (let k = roll(4); k > 0; k -= 1) mine = step(mine, (n += 1), 'هنا');
+        let theirs = base;
+        for (let k = roll(4); k > 0; k -= 1) theirs = step(theirs, (n += 1), 'هناك');
+        if (atmCrewPlanIssues(atmSentRows(theirs).rows).length > 0) break;
+        const next = answered(theirs);
+        const known = new Set(base.map((row) => row.crewId));
+        const typed = mine.filter((row) => row.direction?.startsWith('هنا ') === true);
+        const typedBefore = new Set(base.map((row) => row.direction));
+        mine = rebaseAtmDraft(mine, base, next);
+        const said = `run ${run}, round ${round}`;
+        const ids = mine.flatMap((row) => (row.crewId === null ? [] : [row.crewId]));
+        expect(new Set(ids).size, `${said}: an id twice`).toBe(ids.length);
+        expect(new Set(mine.map((row) => row.key)).size, `${said}: a key twice`).toBe(mine.length);
+        expect(
+          mine.some((row) => row.vehicleId === VAN),
+          `${said}: the van gone`,
+        ).toBe(true);
+        for (const row of next) {
+          if (row.crewId === null || known.has(row.crewId)) continue;
+          expect(ids, `${said}: another desk’s row lost`).toContain(row.crewId);
+        }
+        const live = new Set(next.map((row) => row.crewId));
+        expect(
+          ids.filter((one) => !live.has(one)),
+          `${said}: a dead id`,
+        ).toEqual([]);
+        // What was typed here stays.
+        for (const row of typed) {
+          if (typedBefore.has(row.direction)) continue;
+          expect(
+            mine.map((one) => one.direction),
+            said,
+          ).toContain(row.direction);
+        }
+        const blanks = mine.filter((row) => row.vehicleId === VAN && atmIsBlank(row));
+        expect(blanks.length, `${said}: a blank row twice`).toBeLessThan(2);
+        // The other desk's own screen, its save answered.
+        expect(rebaseAtmDraft(next, base, next), `${said}: its own save`).toEqual(next);
+        base = next;
+      }
+    }
   });
 });
 

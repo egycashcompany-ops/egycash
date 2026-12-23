@@ -12,6 +12,7 @@ import {
   CloseIcon,
   MoonIcon,
   SearchIcon,
+  SunIcon,
   SwapIcon,
   TagIcon,
   TrashIcon,
@@ -698,6 +699,7 @@ const MenuSheet = ({
   const { key } = row;
   const bin = m.binOf(row);
   const colour = m.colourOf(row);
+  const addable = m.addable(row);
   const item = (
     act: string,
     icon: ReactNode,
@@ -728,11 +730,20 @@ const MenuSheet = ({
       {item('swap', <SwapIcon className="h-5 w-5" />, t('operations.crewPlan.swap.open'), () =>
         onOpen({ kind: 'swap', key }),
       )}
-      {m.mayAddEvening(row) &&
-        item('evening', <MoonIcon className="h-5 w-5" />, t('atm.crew.touch.addEvening'), () => {
-          m.addEvening(row);
-          onClose();
-        })}
+      {addable !== null &&
+        item(
+          addable,
+          addable === 'evening' ? (
+            <MoonIcon className="h-5 w-5" />
+          ) : (
+            <SunIcon className="h-5 w-5" />
+          ),
+          t(addable === 'evening' ? 'atm.crew.touch.addEvening' : 'atm.crew.touch.addMorning'),
+          () => {
+            m.addOther(row);
+            onClose();
+          },
+        )}
       {m.shiftsOf(row).length > 0 &&
         item(
           'shift',

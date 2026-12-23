@@ -49,9 +49,13 @@
 // from it (`toAtmRows`), the body keeps it with «حفظ» untouched (`projected`), and this page marks it —
 // «الطاقم الثابت», what was not carried, and on a past day the words «الطاقم الثابت بعلامة» asked for
 // in place of the record mark (SC-10, SC-13) — and says it under the Excel sheet's table (SC-19).
+//
+// §24.2 — «عاوز زرار ادوس عليه يحمل الطاقم الثابت تلققائى فى اليومى» (2026-12-23): a day once saved no
+// longer shows the standing crew by itself, so «تحميل الطاقم الثابت» asks it for that day (`standing`)
+// and the body lays it over the draft's empty vans. What it did not carry is on the same mark.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type Locale } from '@ecms/contracts';
+import { type AtmCrewStandingDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { formatNumber } from '../../../shared/lib/format';
@@ -69,6 +73,7 @@ import { pickBoardBranch } from '../../operations/lib/crew-branch';
 import { isCrewRecord } from '../../operations/lib/crew-record';
 import { useCairoToday } from '../../operations/lib/use-cairo-today';
 import { vanName } from '../../operations/lib/crew-vehicles';
+import { getAtmCrewStandingFor } from '../api/crew-api';
 import { useAtmCrewBoard, useAtmCrewContext, useSaveAtmCrewPlan } from '../api/crew-queries';
 import { toAtmPlan, toAtmRows, type AtmPlanRow } from '../lib/atm-crew-plan';
 import { standingLeftOffLines } from '../lib/atm-standing-words';
@@ -232,6 +237,13 @@ const AtmCrewBoard = (): JSX.Element => {
     return { rows: toAtmRows(answer), changedCount: answer.changedCount };
   };
 
+  /** «تحميل الطاقم الثابت» (§24.2): asked for the day the board answered, never the address's. */
+  const askStanding = (): Promise<AtmCrewStandingDto> => {
+    // Never: the body asks only with a board on the screen (`identity`).
+    if (board.data === undefined) throw new Error('No board to load onto');
+    return getAtmCrewStandingFor(board.data.date, board.data.branch.id);
+  };
+
   // The branch's ATM vans (§10.8 item 4): its roster and held ATM vans, the free ones, and those the
   // server left out of the free list because nothing names them.
   const atmVanCount =
@@ -259,12 +271,23 @@ const AtmCrewBoard = (): JSX.Element => {
       <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} hideLabel />
     );
   };
+  /**
+   * The mark's words: the unsaved day's own; or, once «تحميل الطاقم الثابت» left something off (§24.2),
+   * the load's — with both, one mark, nothing said twice. Null: no mark; a record has its own.
+   */
+  const markOf = (api: AtmCrewPlanBodyApi): { hint: string; leftOff: string[] } | null => {
+    if (standingHint === null && (isRecord || api.notLoaded.length === 0)) return null;
+    return {
+      hint: standingHint ?? t('atm.crew.standing.load.markHint'),
+      leftOff: [...new Set([...leftOffLines, ...api.notLoaded])],
+    };
+  };
   /** The same on the cards (§23), in words: a finger opens no tip. */
-  const touchNotes = (api: AtmCrewPlanBodyApi): ReactNode => (
+  const touchNotes = (api: AtmCrewPlanBodyApi, mark: ReturnType<typeof markOf>): ReactNode => (
     <>
-      {standingHint !== null ? (
+      {mark !== null ? (
         <>
-          <TouchStandingNote hint={standingHint} leftOff={leftOffLines} locale={locale} />
+          <TouchStandingNote hint={mark.hint} leftOff={mark.leftOff} locale={locale} />
           {isRecord && <TouchNote>{t('operations.crewPlan.viewOnlyMark')}</TouchNote>}
         </>
       ) : (
@@ -289,9 +312,10 @@ const AtmCrewBoard = (): JSX.Element => {
    * standing mark stands where the record mark would, with «للعرض فقط» beside it (SC-10).
    */
   const dayMarks = (api: AtmCrewPlanBodyApi): ReactNode => {
-    if (api.touch) return touchNotes(api);
+    const mark = markOf(api);
+    if (api.touch) return touchNotes(api, mark);
     const standing =
-      standingHint === null ? null : <StandingMark hint={standingHint} leftOff={leftOffLines} />;
+      mark === null ? null : <StandingMark hint={mark.hint} leftOff={mark.leftOff} />;
     if (!isRecord) return standing;
     const setDay = daySetter(api);
     return (
@@ -355,6 +379,7 @@ const AtmCrewBoard = (): JSX.Element => {
       workshopVehicleIds={board.data?.workshopVehicleIds ?? NONE}
       unidentifiedVehicles={board.data?.unidentifiedVehicles ?? 0}
       vanless={{ freeVans: board.data?.freeVans ?? NONE }}
+      standing={askStanding}
       workshopChip
       touchPage={{ tab: 'board', title: t('atm.crew.title') }}
       save={save}

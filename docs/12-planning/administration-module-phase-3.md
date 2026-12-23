@@ -963,9 +963,10 @@ order, their language, the lines without offers and the file's name were settled
   so ATM's register and HR's attendance gain the guard, and the register, HR's decisions and the audit trail the quotes.
 - **What was typed stays text** (added in review, 2026-12-23). In the item, the unit, both notes and the supplier, a
   value of digits and their marks alone, `1/2`, `10:30`, `50%` or `0105`, takes the guard's apostrophe, for a
-  spreadsheet opens it as a date or another number, and a size may be all that tells two lines apart. Arabic digits
-  count as Latin ones do (added in the review's recheck, the same day), since a spreadsheet in Arabic reads «١/٢» as a
-  date too; the text is written as it was typed. A plain number stays as it is, in either digits.
+  spreadsheet opens it as a date or another number, and a size may be all that tells two lines apart. So does a number
+  in brackets, `(1)`, which it takes for -1, and `1E5`. Arabic digits count as Latin ones do (added in the review's
+  recheck, the same day), since a spreadsheet in Arabic reads «١/٢» as a date too; the text is written as it was typed.
+  A plain number stays as it is, in either digits, up to the fifteen digits a spreadsheet keeps.
 - **The file** is `rfq-comparison-<number>.csv`, or `rfq-comparison-draft.csv` for an RFQ that has no number. It is
   `private, no-store`.
 - One audit row on `administration/rfq/export` (design §9.2; ATM's, `:137-145`): verb `export`, with `rowCount`,
@@ -1164,7 +1165,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 
 | Spec | Is | Slice | Checks |
 |---|---|---|---|
-| `rfq-lifecycle.spec.ts` | new | P3.2, changed in P3.4 and P3.6 | Specs 1 to 6: every row and no other; `from` equals the guard set; terminal states; every key declared, `.award` listed until P3.6; `availableActions` per status and slice |
+| `rfq-lifecycle.spec.ts` | new | P3.2, changed in P3.4, P3.6 and P3.7 | Specs 1 to 6: every row and no other; `from` equals the guard set; terminal states; every key declared, `.award` listed until P3.6; `availableActions` per status and slice |
 | `rfq-rules.spec.ts` | new | P3.2, P3.3, P3.6; its lists of acts in P3.4; the reasons an award stores in P3.7 | The source, issue, close, cancel and award problems of §4.4, one case per code; every failed rule reported at once; the band chosen at, below and above each limit; ties for the lowest |
 | `quotation-lifecycle.spec.ts`, `quotation-rules.spec.ts` | new | P3.4 | Q1 to Q4; `isExpired` on the day, the day after and across Cairo midnight; the quotation problems; the totals, with an adjustment of each sign, one without a note, and a line and a sum out of range, each answered `tooLarge` and never thrown; an edit that clears the note under a stored adjustment refused |
 | `rfq-guards.spec.ts`, `quotation-guards.spec.ts` | new | P3.2, changed in P3.3, P3.4, P3.6 and P3.7; P3.4, changed in P3.6 | Specs 8, 9, 10 and 13 over each feature's sources, in the shape of `purchase-request-guards.spec.ts`: filters built from the guard sets, one writer of `status`, no write without a version or a status, the number first in the issue's transaction, the touch-write first in each quotation act's, and no production file that sets a test hook (the last two added while building, 2026-12-22) |

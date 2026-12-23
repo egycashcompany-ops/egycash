@@ -131,12 +131,14 @@ export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
 
 /**
  * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
- * alone, `1/2`, `10:30`, `50%`, `0105`. Arabic digits count as the Latin ones do, since a reader whose
- * spreadsheet is in Arabic has «١/٢» read as a date too. A plain number is read as the number it is.
+ * alone, `1/2`, `10:30`, `50%`, `0105`, or `(1)`, which it takes for -1; and `1E5`. Arabic digits count
+ * as the Latin ones do, since a reader whose spreadsheet is in Arabic has «١/٢» read as a date too. A
+ * plain number is read as the number it is, up to the fifteen digits a spreadsheet keeps.
  */
 const retyped = (text: string): boolean => {
   const digits = asciiDigits(text);
-  return /^\d[\d ./:%-]*$/.test(digits) && !/^(0|[1-9]\d*)(\.\d+)?$/.test(digits);
+  if (/^\d[\d.]*e[+-]?\d+$/i.test(digits)) return true;
+  return /^[( ]*\d[\d ,./:%()-]*$/.test(digits) && !/^(0|[1-9]\d{0,14})(\.\d+)?$/.test(digits);
 };
 
 const cellText = ({ typed, cell }: RfqExportColumn, row: OfferRow, locale: Locale): string => {

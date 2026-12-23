@@ -5317,7 +5317,8 @@ Repository-wide findings outside this module are listed for the owner in
     it was typed, and an Arabic keyboard types «١/٢», which LibreOffice 24.2 set to Arabic (Egypt) opened as a date,
     «١٠:٣٠» as a time and «٠١٠٥» as 105. The rule now reads the text with `asciiDigits`, the contracts' own folding, and
     the file still holds what was typed. Opened again there, all three were text, and «٨٠» was the number 80. The spec
-    was seen to fail without each half of it. Excel was not tried.
+    was seen to fail without each half of it. Excel was not tried. A last read found that a line numbered `(1)` opened
+    as -1, `1E5` as 100000, and a number of over fifteen digits without its last ones: the rule covers them too.
   - *Pins that moved* (RK-17): §12.3's P3.7 rows, three of them new to the table. The module has its new key and label.
     The auditor's bundle, pinned to read and nothing else, reads and exports, and no other bundle exports. The RFQ
     router goes from twenty routes to twenty-one and the RFQ's loads from three to four. The flags of an awarded RFQ,

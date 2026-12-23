@@ -372,7 +372,7 @@ const REFRESH_LOCK = 'ecms-auth-refresh';
  */
 export const REFRESH_LOCK_WAIT_MS = 15_000;
 
-/** The browser's lock manager, or null where Web Locks are absent (an older browser, the tests). */
+/** The browser's lock manager, or null where Web Locks are absent (an older browser). */
 const webLocks = (): Pick<LockManager, 'request'> | null => {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   return typeof locks?.request === 'function' ? locks : null;

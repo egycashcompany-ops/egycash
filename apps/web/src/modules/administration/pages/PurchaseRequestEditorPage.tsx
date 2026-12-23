@@ -57,6 +57,7 @@ import {
 import { actOf, unnumberedKey } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
+  maybeStored,
   requestRefusalAlert,
   requestRefusalAt,
   requestRefusalWords,
@@ -88,6 +89,8 @@ const EditorForm = ({
   const [rereading, setRereading] = useState(false);
   /** The lines the refused save sent: a line's refusal names its index there. */
   const [sent, setSent] = useState<readonly RequestLineForm[]>([]);
+  /** The new lines of saves that may have been stored though no answer said so. */
+  const [unanswered, setUnanswered] = useState<readonly RequestLineForm[]>([]);
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
   /** What says how many lines a request takes: a Save stopped for more sends the focus there. */
@@ -156,8 +159,9 @@ const EditorForm = ({
 
   // Someone saved the request since it was opened: lay the reader's own changes over it as it now
   // is, so the next Save carries its version and never undoes the other save. They are read when the
-  // re-read answers, so what was typed while it was out is one of them. A re-read that fails leaves
-  // the form as it stands, and the alert offers it again.
+  // re-read answers, so what was typed while it was out is one of them. "Someone" may be this reader,
+  // by a save whose answer never came: its new lines are matched to the ones it stored. A re-read
+  // that fails leaves the form as it stands, and the alert offers it again.
   const rebase = async (judged: AdministrationPurchaseRequestDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judged.id).catch(() => null);
@@ -165,7 +169,8 @@ const EditorForm = ({
     setRereadFailed(fresh === null);
     if (fresh === null) return;
     setBase(fresh);
-    setForm((current) => rebaseAfterStale(judged, current, fresh).form);
+    setForm((current) => rebaseAfterStale(judged, current, fresh, unanswered).form);
+    setUnanswered([]);
   };
 
   // No press adds a line past the most a request takes, but a stale save's merge can hold more, what
@@ -195,6 +200,9 @@ const EditorForm = ({
     } catch (error) {
       // The stale sentence is said once the re-read has answered, rebased or not.
       if (base !== null && isStaleRefusal(error)) await rebase(base);
+      if (maybeStored(error)) {
+        setUnanswered((prev) => [...prev, ...form.lines.filter((line) => line.lineId === null)]);
+      }
       setFailure(error);
     }
   };

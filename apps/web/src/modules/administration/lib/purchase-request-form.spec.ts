@@ -330,6 +330,80 @@ describe('a stale save’s rebase', () => {
       expect(ours.map((line) => line.key)).toEqual([PENS.lineId]);
     });
 
+    describe('after a save of this reader’s whose answer never came', () => {
+      const chairs = {
+        ...newLine(2),
+        itemId: '6500000000000000000000b9',
+        qty: ' 6 ',
+        notes: 'أسود ',
+      };
+      /** The request as that save left it: `mine` and the chairs under ids the form never learned. */
+      const [asMine, asChairs] = [
+        requestLine({ lineId: 'c1', itemId: mine.itemId, qty: 4, notes: null }),
+        requestLine({ lineId: 'c2', itemId: chairs.itemId, qty: 6, notes: 'أسود' }),
+      ];
+      const after = (
+        typed: typeof opened.lines,
+        theirs: AdministrationPurchaseRequestLineDto[],
+        unanswered = [mine, chairs],
+      ) =>
+        rebaseAfterStale(
+          DRAFT,
+          { ...opened, lines: typed },
+          purchaseRequestDetail({ ...DRAFT, version: DRAFT.version + 1, lines: theirs }),
+          unanswered,
+        ).form.lines.map(({ lineId, qty }) => [lineId, qty.trim()]);
+
+      it('takes its new lines for the ones it stored, and never asks for them twice', () => {
+        const all = [PAPER, PENS, asMine, asChairs];
+        const once = [
+          [PAPER.lineId, '10'],
+          [PENS.lineId, '5'],
+          ['c1', '4'],
+          ['c2', '6'],
+        ];
+        expect(after([paper, pens, mine, chairs], all)).toEqual(once);
+        // Told nothing of such a save, it takes them for another window's, and keeps both.
+        expect(after([paper, pens, mine, chairs], all, [])).toHaveLength(6);
+      });
+
+      it('lays on the stored line what was changed on it since, and takes it off if it was taken off', () => {
+        const all = [PAPER, PENS, asMine, asChairs];
+        expect(after([paper, pens, { ...mine, qty: '9' }, chairs], all).slice(2)).toEqual([
+          ['c1', '9'],
+          ['c2', '6'],
+        ]);
+        expect(after([paper, pens, chairs], all).slice(2)).toEqual([['c2', '6']]);
+        const other = { ...mine, itemId: '6500000000000000000000b7' };
+        expect(after([paper, pens, other, chairs], all)[2]).toEqual(['c1', '4']);
+      });
+
+      it('answers for one stored line each: another like it, or one that says otherwise, is not its own', () => {
+        const twin = { ...mine, key: 'new-3' };
+        const alike = { ...asMine, lineId: 'c3' };
+        // Two alike were sent and two stored; of one sent, the second is another window's.
+        expect(after([paper, pens, mine, twin], [asMine, alike], [mine, twin])).toHaveLength(2);
+        expect(after([mine, twin], [asMine], [mine])).toEqual([
+          ['c1', '4'],
+          [null, '4'],
+        ]);
+        expect(after([mine], [{ ...asMine, qty: 5 }], [mine])).toEqual([
+          ['c1', '5'],
+          [null, '4'],
+        ]);
+      });
+
+      it('keeps the card of a line it finds stored, and finds it by its id the next time', () => {
+        const fresh = purchaseRequestDetail({ ...DRAFT, lines: [asMine] });
+        const form = { ...opened, lines: [mine] };
+        const once = rebaseAfterStale(DRAFT, form, fresh, [mine]);
+        expect(once.form.lines).toMatchObject([{ key: mine.key, lineId: 'c1' }]);
+        const raised = { ...fresh, lines: [{ ...asMine, qty: 30 }] };
+        const twice = rebaseAfterStale(once.base, once.form, raised).form.lines;
+        expect(twice).toMatchObject([{ key: mine.key, lineId: 'c1', qty: '30' }]);
+      });
+    });
+
     it('is sent as the contract takes it, naming only lines the request still has', () => {
       const fresh = purchaseRequestDetail({
         ...DRAFT,

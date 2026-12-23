@@ -26,6 +26,7 @@ import { purchaseRequestKey } from '../api/administration-keys';
 import * as requestsApi from '../api/purchase-requests-api';
 import { ItemPicker } from '../components/ItemPicker';
 import {
+  newLine,
   requestFormFrom,
   type RequestForm,
   type RequestLineForm,
@@ -147,6 +148,8 @@ interface PageState {
   rereading: boolean;
   /** The lines the last Save sent. */
   sent: readonly RequestLineForm[];
+  /** The new lines of saves that no answer came to. */
+  unanswered: readonly RequestLineForm[];
 }
 /** The page as it opens on the draft, but for what a case starts it from. */
 const pageState = (over: Partial<PageState> = {}): PageState => ({
@@ -156,6 +159,7 @@ const pageState = (over: Partial<PageState> = {}): PageState => ({
   rereadFailed: false,
   rereading: false,
   sent: [],
+  unanswered: [],
   ...over,
 });
 
@@ -172,6 +176,7 @@ const drawn = (state: PageState): string => {
     },
   });
   const off = (initial: unknown): boolean => initial === false;
+  const none = (initial: unknown): boolean => Array.isArray(initial) && initial.length === 0;
   // In the order the page asks for them: several start alike.
   seeds.list = [
     held('base', (initial) => initial === DRAFT),
@@ -183,7 +188,8 @@ const drawn = (state: PageState): string => {
     held('failure', (initial) => initial === null),
     held('rereadFailed', off),
     held('rereading', off),
-    held('sent', (initial) => Array.isArray(initial) && initial.length === 0),
+    held('sent', none),
+    held('unanswered', none),
   ];
   page.boxes = [];
   page.buttons = [];
@@ -582,6 +588,46 @@ describe('a stale save', () => {
       expect(lines).toHaveLength(sent.length);
       expect(lines).toMatchObject(sent);
       expect(lines?.at(-1)?.notes).toBe('أحمر');
+    }
+  });
+
+  it('asks once for a line its own save stored though the answer was lost', async () => {
+    const toner = { ...newLine(1), itemId: '6500000000000000000000b8', qty: '4' };
+    const stored = requestLine({ lineId: 'c1', itemId: toner.itemId, qty: 4, notes: null });
+    const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
+    const inactive = new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422);
+    for (const [first, lines] of [
+      [broken, [{ lineId: FIRST }, { lineId: SECOND }, { lineId: 'c1', qty: 4 }]],
+      // A refused save stored nothing, so a line like it is another window's.
+      [
+        inactive,
+        [{ lineId: FIRST }, { lineId: SECOND }, { lineId: 'c1' }, { itemId: toner.itemId, qty: 4 }],
+      ],
+    ] as const) {
+      const fresh = { ...THEIRS, lines: [...DRAFT.lines, stored] };
+      reread.mockResolvedValue(fresh);
+      update.mockReset().mockRejectedValueOnce(first).mockRejectedValueOnce(stale);
+      const state = pageState({
+        form: { ...requestFormFrom(DRAFT), lines: [...requestFormFrom(DRAFT).lines, toner] },
+      });
+      drawn(state);
+      page.submit?.();
+      await vi.waitFor(() => expect(state.failure).toBe(first));
+      expect(state.unanswered).toEqual(first === broken ? [toner] : []);
+      drawn(state);
+      page.submit?.();
+      await vi.waitFor(() => expect(state.failure).toBe(stale));
+      expect(state.unanswered).toEqual([]);
+      drawn(state);
+      type('request-justification', why);
+      type(translate('ar', `${P}.editor.lineNotes`, { n: '1' }), 'A3');
+      drawn(state);
+      update.mockResolvedValue(fresh);
+      page.submit?.();
+      await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(3));
+      const sent = update.mock.lastCall?.[1].lines;
+      expect(sent).toHaveLength(lines.length);
+      expect(sent).toMatchObject(lines);
     }
   });
 

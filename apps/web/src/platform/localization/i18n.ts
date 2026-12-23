@@ -19450,7 +19450,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'In {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'This request cannot be edited now',
   'administration.purchaseRequests.editor.stale':
-    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+    'This request was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.purchaseRequests.editor.staleUnread':
     'This request was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.purchaseRequests.errors.wholeQty': 'A whole number from 1 to 1,000,000.',
@@ -19690,7 +19690,7 @@ const en: Record<string, string> = {
     'No lines yet — add them from the approved purchase requests.',
   'administration.rfqs.editor.notEditable': 'This request for quotation cannot be edited now',
   'administration.rfqs.editor.stale':
-    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.rfqs.editor.staleUnread':
     'This request for quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.rfqs.editor.sourcesOver':
@@ -39156,7 +39156,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.editor.qtyHint': 'بوحدة {{unit}}',
   'administration.purchaseRequests.editor.notEditable': 'لا يمكن تعديل هذا الطلب الآن',
   'administration.purchaseRequests.editor.stale':
-    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+    'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا — يعرض النموذج الآن الطلب كما هو مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.purchaseRequests.editor.staleUnread':
     'حُفظ هذا الطلب في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.purchaseRequests.errors.wholeQty': 'عدد صحيح من 1 إلى 1,000,000.',
@@ -39388,7 +39388,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.editor.noLines': 'لا توجد بنود بعد — أضفها من طلبات الشراء المعتمدة.',
   'administration.rfqs.editor.notEditable': 'لا يمكن تعديل طلب عروض الأسعار هذا الآن',
   'administration.rfqs.editor.stale':
-    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.rfqs.editor.staleUnread':
     'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.rfqs.editor.sourcesOver':

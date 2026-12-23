@@ -7,7 +7,8 @@
 //     order entered.
 //   • AN EDIT SENDS WHAT CHANGED (design §13.6 E): a field the reader did not touch is not sent,
 //     and `lines` goes whole once any line differs, since it replaces the list. A stale save
-//     therefore merges the two lists line by line, by the id each keeps, and never as one value.
+//     therefore merges the two lists line by line, by the id each keeps, and never as one value. A
+//     line this reader's own unanswered save stored is matched to the one that sent it.
 //   • A QUANTITY IS A WHOLE NUMBER from 1 to 1,000,000, in the item's base unit (design §2.1).
 //   • A DECISION'S CUTS (OD-17 (ii); P2 plan §7.3) lower a line by 0 to what is left of it; only
 //     those above 0 are sent, and none on a rejection. Cuts that would leave nothing on any line
@@ -170,25 +171,39 @@ export const requestChanges = (
  * The lines after a stale save: the other save's, each with what the reader changed on it — its
  * item, its quantity, its notes — then the lines the reader added. A line either side took off stays
  * off, whatever the other had typed on it: sent again by its old id, it would be refused.
+ *
+ * "The other save" may be this reader's own, stored though its answer never came: then a line they
+ * added is on the request under an id the form never learned. `unanswered` holds the new lines such
+ * saves sent, and each answers for one stored line that says the same. The line takes that id, or it
+ * would be asked for twice.
  */
 const mergedLines = (
   opened: readonly RequestLineForm[],
   typed: readonly RequestLineForm[],
   fresh: readonly RequestLineForm[],
+  unanswered: readonly RequestLineForm[],
 ): RequestLineForm[] => {
-  const was = new Map(opened.map((line) => [line.key, line]));
-  const mine = new Map(typed.map((line) => [line.key, line]));
+  const was = new Map(opened.map((line) => [line.lineId, line]));
+  const mine = new Map(typed.map((line) => [line.lineId ?? line.key, line]));
+  const said = (line: RequestLineForm): string => JSON.stringify(sentLine(line));
+  const stored = new Set<string>();
+  const sentAs = (line: RequestLineForm): RequestLineForm | undefined => {
+    const sent = unanswered.find((one) => !stored.has(one.key) && said(one) === said(line));
+    if (sent !== undefined) stored.add(sent.key);
+    return sent;
+  };
   return [
     ...fresh.flatMap((line) => {
-      const before = was.get(line.key);
+      const before = was.get(line.lineId) ?? sentAs(line);
       if (before === undefined) return [line];
-      const held = mine.get(line.key);
+      const held = mine.get(before.lineId ?? before.key);
       if (held === undefined) return [];
       const { qty, notes } = carryEdits(before, held, line);
       // An item comes with its name, unit and kind in one pick, so all of it is one side's.
-      return [{ ...(held.itemId === before.itemId ? line : held), qty, notes }];
+      const item = held.itemId === before.itemId ? line : held;
+      return [{ ...item, key: held.key, lineId: line.lineId, qty, notes }];
     }),
-    ...typed.filter((line) => line.lineId === null),
+    ...typed.filter((line) => line.lineId === null && !stored.has(line.key)),
   ];
 };
 
@@ -196,12 +211,13 @@ const mergedLines = (
  * What a stale save leaves the editor holding: the request as it now is for the next Save to be
  * judged against, and the form with the reader's own changes since `base` laid over it — a box
  * the reader did not touch takes the other save's value, and the lines are merged one by one, so the
- * next Save never undoes it.
+ * next Save never undoes it. `unanswered` is the new lines of this reader's unanswered saves.
  */
 export const rebaseAfterStale = (
   base: AdministrationPurchaseRequestDetailDto,
   form: RequestForm,
   fresh: AdministrationPurchaseRequestDetailDto,
+  unanswered: readonly RequestLineForm[] = [],
 ): { base: AdministrationPurchaseRequestDetailDto; form: RequestForm } => {
   const opened = requestFormFrom(base);
   const now = requestFormFrom(fresh);
@@ -209,7 +225,7 @@ export const rebaseAfterStale = (
     base: fresh,
     form: {
       ...carryEdits(opened, form, now),
-      lines: mergedLines(opened.lines, form.lines, now.lines),
+      lines: mergedLines(opened.lines, form.lines, now.lines, unanswered),
     },
   };
 };

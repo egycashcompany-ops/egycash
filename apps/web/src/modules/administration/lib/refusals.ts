@@ -24,7 +24,7 @@ import {
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
 import { PLURAL_FORMS, pluralKey } from '../../../shared/lib/plural';
@@ -142,6 +142,13 @@ export const REFUSAL_FIELD_KEYS: readonly string[] = [
  */
 export const isStaleRefusal = (error: unknown): boolean =>
   error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
+
+/**
+ * Whether a save that failed may have been stored all the same: it left and no answer came, or the
+ * server broke while it answered. A refusal stored nothing, and what never left did not either.
+ */
+export const maybeStored = (error: unknown): boolean =>
+  error instanceof ApiError ? error.status >= 500 : unansweredAs(error) === 'outcomeUnknown';
 
 /** Whether the server refused a record's read, as against a read that failed. */
 export const readRefused = (error: unknown): boolean =>

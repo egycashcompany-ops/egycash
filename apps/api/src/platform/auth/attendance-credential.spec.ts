@@ -5,11 +5,13 @@
 // here mocks the cryptography. The challenge cache is the real in-memory one the test runtime uses,
 // so single use and the binding to account, session and purpose are exercised for real.
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { PasskeyRegistrationResponseSchema } from '@ecms/contracts';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SoftAuthenticator,
   strayChallenge,
 } from '../../../tests/integration/helpers/soft-authenticator';
+import { logger } from '../../infrastructure/logging/logger';
 import { getCache } from '../../infrastructure/redis/cache';
 import {
   ATTENDANCE_CREDENTIAL_AUTHENTICATION_PREFIX,
@@ -122,6 +124,49 @@ describe('registering a phone’s fingerprint credential', () => {
     expect(stored.counter).toBe(0);
     expect(stored.transports).toEqual(['internal', 'hybrid']);
     expect(Buffer.from(stored.publicKey, 'base64url').length).toBeGreaterThan(60);
+  });
+
+  // Huawei Browser, with or without Google services: the attestation is whole, the browser's own
+  // copy of the authenticator data is an empty buffer. The contract refused it, so no such phone
+  // could register (2026-12-23).
+  it('registers a phone whose browser leaves its copy of the authenticator data empty', async () => {
+    const who = owner();
+    const phone = new SoftAuthenticator(false);
+    const sent = phone.register(await options(who), origin);
+    const response = PasskeyRegistrationResponseSchema.parse({
+      ...sent,
+      response: { ...sent.response, authenticatorData: '', publicKeyAlgorithm: 0 },
+    });
+    expect(await attendanceCredentials.verifyRegistration({ owner: who, response })).toMatchObject({
+      ok: true,
+      credential: { id: phone.id },
+    });
+  });
+
+  it('logs which check a refused answer failed, and nothing the phone sent', async () => {
+    const info = vi.spyOn(logger, 'info');
+    const lineFor = async (bend: Parameters<SoftAuthenticator['register']>[2]) => {
+      info.mockClear();
+      const who = owner();
+      const issued = await options(who);
+      const response = new SoftAuthenticator(false).register(issued, origin, bend);
+      await attendanceCredentials.verifyRegistration({ owner: who, response });
+      const line = JSON.stringify(info.mock.calls);
+      expect(line).not.toContain(issued.challenge);
+      expect(line).not.toContain(response.id);
+      return info.mock.calls.at(-1)?.[0];
+    };
+    expect(await lineFor({ origin: 'https://evil.example' })).toEqual({
+      ceremony: 'attendance',
+      format: 'none',
+      check: 'Unexpected registration response origin',
+    });
+    expect(await lineFor({ fmt: 'packed', x5c: [new Uint8Array([1, 2, 3])] })).toEqual({
+      ceremony: 'attendance',
+      format: 'packed',
+      check: null,
+    });
+    info.mockRestore();
   });
 
   it('takes each challenge once — a second answer to it is expired', async () => {

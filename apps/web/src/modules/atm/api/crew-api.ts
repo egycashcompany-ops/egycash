@@ -7,8 +7,12 @@
 //     and where the page opens. The page asks it first, and nothing else until it answers (§10.1);
 //   · `getAtmCrewBoard` — ONE branch's day: `branchId` is required (400 without it), the day is
 //     tomorrow on the Cairo calendar when none is named;
+//   · `getAtmCrewStandingFor` — the branch's standing crew as ONE day allows it, saved or not: what
+//     «تحميل الطاقم الثابت» lays over the draft (§24.2);
 //   · `saveAtmCrewPlan` — the whole day of the branch, with the `version` and the `filedAs` the board
-//     answered; a stale draft is 409 `ATM_CREW_PLAN_STALE`, and nothing is written.
+//     answered; a stale draft is 409 `ATM_CREW_PLAN_STALE`, and nothing is written;
+//   · `setAtmCrewRelease` — when the branch's saved days go out to their crew (§25), and
+//     `getMyAtmCrew` — what a crew member then reads of their own (`/atm/my-crew`).
 //
 // And of `/atm/crew-roles` — «القادة والأخصائيون» (§9.1, §10.13):
 //   · `getAtmCrewRoles` — every ATM person of ONE branch with his role (`branchId` required);
@@ -31,18 +35,22 @@ import {
   type AtmCrewListsLineDto,
   type AtmCrewListsSectorDto,
   type AtmCrewPlanResultDto,
+  type AtmCrewReleaseSetting,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
+  type AtmCrewStandingDto,
   type AtmCrewTypeDto,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
   type CreateAtmCrewSector,
   type CreateAtmCrewType,
+  type MyAtmCrewDto,
   type OrderAtmCrewLines,
   type OrderAtmCrewSectors,
   type OrderAtmCrewTypes,
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
+  type SetAtmCrewRelease,
   type SetAtmCrewRole,
   type UpdateAtmCrewLine,
   type UpdateAtmCrewSector,
@@ -60,9 +68,23 @@ export const getAtmCrewContext = (): Promise<AtmCrewContextDto> =>
 export const getAtmCrewBoard = (date: string | null, branchId: string): Promise<AtmCrewBoardDto> =>
   get<AtmCrewBoardDto>(`${BASE}${buildQuery({ date: date ?? undefined, branchId })}`);
 
+/** The branch's standing crew as this day allows it — a read, asked by the press of the button. */
+export const getAtmCrewStandingFor = (
+  date: string,
+  branchId: string,
+): Promise<AtmCrewStandingDto> =>
+  get<AtmCrewStandingDto>(`${BASE}/standing${buildQuery({ date, branchId })}`);
+
 /** The whole day of one branch (§8.7): the board as saved, and how many rows it wrote. */
 export const saveAtmCrewPlan = (body: SaveAtmCrewPlan): Promise<AtmCrewPlanResultDto> =>
   post<AtmCrewPlanResultDto>(BASE, body);
+
+/** «وقت نزول التشغيلة» of a branch (§25) — answered as it stands after the write. */
+export const setAtmCrewRelease = (body: SetAtmCrewRelease): Promise<AtmCrewReleaseSetting> =>
+  put<AtmCrewReleaseSetting>(`${BASE}/release`, body);
+
+/** «تشغيلتي» — the login's own days (§25): the server says whose, and nothing here names anybody. */
+export const getMyAtmCrew = (): Promise<MyAtmCrewDto> => get<MyAtmCrewDto>('/atm/my-crew');
 
 const ROLES = '/atm/crew-roles';
 

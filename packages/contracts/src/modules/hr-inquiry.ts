@@ -85,7 +85,10 @@ export type InquiryRowDto =
       group: 'applicants';
       code: string;
       status: ApplicantStatus;
-      /** The stage they are at, or the one that ended it. */
+      /**
+       * The stage they are at, or the one that ended it. Of two checks open side by side, the first.
+       * Null when nothing has been opened.
+       */
       stage: ApplicationStageDto | null;
     })
   | (InquiryRowBase & { group: 'employees'; code: string; status: EmployeeStatus })
@@ -116,9 +119,10 @@ export interface InquiryStepDto {
 export interface InquiryApplicationDto {
   applicant: ApplicantDto;
   steps: InquiryStepDto[];
-  /** Where and why it ended; null while it is running. */
+  /** Where they stand, as the list says it. */
+  stage: ApplicationStageDto | null;
+  /** Why it ended, when and by whom; null while it is running. */
   ending: {
-    stage: ApplicationStageDto | null;
     reason: string | null;
     by: LocalizedString | null;
     at: string | null;

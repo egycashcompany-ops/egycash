@@ -417,7 +417,7 @@ describe('the standing page as written', () => {
       /vanless === null\s*\?\s*discardStandingRow\(current, serverRows, row\.key\)\s*:\s*discardAtmRow\(current, row\.key\)/u,
     );
     expect(BODY).toContain('vanless === null ? asStandingBinRow(row, serverRows) : row');
-    expect(BODY).toContain('isRemovableAtmRow(binned(row))');
+    expect(BODY).toContain('isRemovableAtmRow(rows, binned(row))');
     expect(BODY).toContain('!binned(row).onRoster');
   });
 });

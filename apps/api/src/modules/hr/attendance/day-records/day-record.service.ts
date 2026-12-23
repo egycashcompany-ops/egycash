@@ -62,14 +62,18 @@ import {
   punchTally,
   punchWindowFor,
   scanRoles,
+  type DerivedDay,
   type EnginePunch,
   type EngineShift,
 } from './derive-day';
 import {
   defaultPatternFor,
+  departmentHoursMap,
   expectationsForDate,
+  workingTimesEnabled,
   type DayExpectation,
 } from './expectations';
+import { punchesByScan, scanWindowFor } from './scan-pairing';
 import { periodFigures } from './period-figures';
 import { sortSheetRows } from './sheet-order';
 import { resolveDayStatus } from './resolve-display-status';
@@ -196,6 +200,46 @@ export const toAttendanceDayDto = (doc: AttendanceDayDoc): AttendanceDayDto => (
   computedAt: doc.computedAt.toISOString(),
   frozenAt: doc.frozenAt === null ? null : doc.frozenAt.toISOString(),
   version: doc.__v,
+});
+
+/**
+ * DOES THE LIVE DERIVATION ANSWER OVER THIS ROW? While working times are switched off, yes, for any
+ * day payroll has not frozen: a row written while they were in force still carries its lateness and
+ * its shortfall, and waiting for a recompute to reach it would leave «متأخر» on the screens for
+ * weeks. A frozen row is what was paid on and is shown as it stands.
+ */
+const readsLive = (stored: AttendanceDayDoc | null, workingTimes: boolean): boolean =>
+  !workingTimes && (stored === null || stored.frozenAt === null);
+
+/**
+ * The stored statuses no scan decides: a leave, the calendar, a manager's verdict, an absence
+ * already concluded. `statusesOn` takes these as they stand and reads every other one live.
+ */
+const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
+  'absent',
+  'onLeave',
+  'weekend',
+  'holiday',
+  'dayOff',
+  'substituteDay',
+  'mission',
+];
+
+/** A stored row as a recompute would now write it: the derivation's answer, the row's identity. */
+const withDerived = (dto: AttendanceDayDto, derived: DerivedDay): AttendanceDayDto => ({
+  ...dto,
+  status: derived.status,
+  shiftId: null,
+  firstInAt: derived.firstInAt === null ? null : derived.firstInAt.toISOString(),
+  lastOutAt: derived.lastOutAt === null ? null : derived.lastOutAt.toISOString(),
+  workedMinutes: derived.workedMinutes,
+  lateMinutes: derived.lateMinutes,
+  earlyLeaveMinutes: derived.earlyLeaveMinutes,
+  shortfallMinutes: derived.shortfallMinutes,
+  requiredMinutes: derived.requiredMinutes,
+  overtimeMinutes: derived.overtimeMinutes,
+  leaveId: derived.leaveId,
+  flags: derived.flags,
 });
 
 /** The shape `BaseRepository.list` returns, for the reads that resolve to nothing without a query. */
@@ -344,14 +388,16 @@ class DayRecordService {
       if (assembled === null) continue;
       const stored = storedByDate.get(dateOnlyIso(d)) ?? null;
       const derived = deriveDay(assembled.input);
+      const live = readsLive(stored, inputs.workingTimes);
       const status = resolveDayStatus({
         stored: stored === null ? null : stored.status,
         derived: derived === null ? null : derived.status,
+        live,
       });
       if (status === null) continue;
       // The times come from the stored row when there is one and from the derivation otherwise, so
       // a date whose punches arrived but whose recompute has not run still shows its real hours.
-      const times = stored ?? derived;
+      const times = live ? derived : (stored ?? derived);
       out.push({
         date: dateOnlyIso(d),
         status,
@@ -599,6 +645,50 @@ class DayRecordService {
    * they are unchanged.
    */
   /**
+   * The status of one date's STORED rows, for the modules that ask through the platform directory
+   * (Operations' «حضور الطاقم», the crew boards): somebody with no row is not in the answer. While
+   * working times are off a row the scans decide, not closed by payroll, is read live, as the sheet
+   * reads it: one derived against hours says «متأخر», or «حضر فقط» of a night whose check-out it
+   * gave to the next date, where the sheet says «حاضر».
+   */
+  async statusesOn(
+    employeeIds: readonly string[],
+    date: Date,
+  ): Promise<Map<string, AttendanceDayStatus>> {
+    const workDate = toDateOnly(date);
+    const rows = await AttendanceDayModel.find({
+      employeeId: { $in: [...employeeIds] },
+      workDate,
+      isDeleted: false,
+    })
+      .select({ employeeId: 1, status: 1, frozenAt: 1 })
+      .lean<Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt'>[]>()
+      .exec();
+    const statuses = new Map(rows.map((row) => [String(row.employeeId), row.status]));
+    const scanned = rows.filter(
+      (row) => row.frozenAt === null && !DECIDED_WITHOUT_SCANS.includes(row.status),
+    );
+    if (scanned.length === 0 || (await workingTimesEnabled())) return statuses;
+    const employees = await employeeRepository.findByIdsSystem(
+      scanned.map((row) => String(row.employeeId)),
+    );
+    const inputs = await loadDayInputs(employees, workDate, workDate);
+    const now = new Date();
+    for (const employee of employees) {
+      const assembled = inputs.assemble(employee, workDate, now);
+      if (assembled === null) continue;
+      const derived = deriveDay(assembled.input);
+      const status = resolveDayStatus({
+        stored: statuses.get(String(employee._id)) ?? null,
+        derived: derived === null ? null : derived.status,
+        live: true,
+      });
+      if (status !== null) statuses.set(String(employee._id), status);
+    }
+    return statuses;
+  }
+
+  /**
    * EVERY line of one branch-day, resolved — the single pass both the page and the counts are
    * built from.
    *
@@ -699,11 +789,14 @@ class DayRecordService {
 
       const day = dayByEmployee.get(employeeId) ?? null;
       const derived = deriveDay(assembled.input);
+      const live = readsLive(day, inputs.workingTimes);
       const status = resolveDayStatus({
         stored: day === null ? null : day.status,
         derived: derived === null ? null : derived.status,
+        live,
       });
       if (status === null) continue;
+      const times = live ? derived : (day ?? derived);
       rows.push({
         employeeId,
         employeeCode: employee.code,
@@ -720,7 +813,12 @@ class DayRecordService {
         status,
         expectedStartAt: expectation === null ? null : expectation.start.toISOString(),
         expectedEndAt: expectation === null ? null : expectation.end.toISOString(),
-        day: day === null ? null : toAttendanceDayDto(day),
+        day:
+          day === null
+            ? null
+            : live && derived !== null
+              ? withDerived(toAttendanceDayDto(day), derived)
+              : toAttendanceDayDto(day),
         // The times of a day nothing has concluded, so a scan is visible before any recompute —
         // and deliberately a SEPARATE field from `day`, so nobody mistakes a reading for a record.
         provisionalDay:
@@ -734,30 +832,7 @@ class DayRecordService {
         // recompute has concluded the day, the derivation when it has not. The figures used to be
         // split across those two fields and a client had to pick; now the server picks once, by
         // the one rule, and a day with no check-out reports blanks rather than «0:00».
-        figures:
-          day !== null
-            ? figuresOf({
-                firstInAt: day.firstInAt,
-                lastOutAt: day.lastOutAt,
-                workedMinutes: day.workedMinutes,
-                lateMinutes: day.lateMinutes,
-                shortfallMinutes: day.shortfallMinutes,
-                earlyLeaveMinutes: day.earlyLeaveMinutes,
-                overtimeMinutes: day.overtimeMinutes,
-                requiredMinutes: day.requiredMinutes,
-              })
-            : derived === null
-              ? NO_FIGURES
-              : figuresOf({
-                  firstInAt: derived.firstInAt,
-                  lastOutAt: derived.lastOutAt,
-                  workedMinutes: derived.workedMinutes,
-                  lateMinutes: derived.lateMinutes,
-                  shortfallMinutes: derived.shortfallMinutes,
-                  earlyLeaveMinutes: derived.earlyLeaveMinutes,
-                  overtimeMinutes: derived.overtimeMinutes,
-                  requiredMinutes: derived.requiredMinutes,
-                }),
+        figures: times === null ? NO_FIGURES : figuresOf(times),
         // How many times the readers saw this finger today — the scans themselves, before the
         // re-tap collapse, because «six scans» is a fact about the door and the collapse is an
         // interpretation of it. HR asked for it on the export to tell a quiet day from a busy one.
@@ -931,10 +1006,12 @@ class DayRecordService {
       liveDecisionFor(String(employee._id), workDate),
     ]);
 
-    const shiftId = await shiftAssignmentService.resolveShiftIdForDate(
-      String(employee._id),
-      workDate,
-    );
+    // SWITCHED OFF, NOBODY IS EXPECTED: no assignment, department hours or pattern is read, so the
+    // day is the two scans and is measured against nothing.
+    const workingTimes = await workingTimesEnabled();
+    const shiftId = workingTimes
+      ? await shiftAssignmentService.resolveShiftIdForDate(String(employee._id), workDate)
+      : null;
     const shift: ShiftDoc | null = shiftId === null ? null : await shiftRepository.findById(shiftId);
 
     // WHAT THIS EMPLOYEE WAS EXPECTED TO WORK — a real assignment, else the branch's default
@@ -948,24 +1025,25 @@ class DayRecordService {
     // expectation, whatever its source; the stored row wants `shiftId`, which must be null when no
     // shift document was involved — a day that says it belongs to a shift that was never assigned
     // would be a lie that the payroll feed then carries.
-    const expectation: EngineShift | null =
-      shift ??
-      (await defaultPatternFor(
-        String(employee.employment.branchId),
-        employee.employment.departmentId == null ? null : String(employee.employment.departmentId),
-      ));
+    const departmentId =
+      employee.employment.departmentId == null ? null : String(employee.employment.departmentId);
+    const expectation: EngineShift | null = workingTimes
+      ? (shift ?? (await defaultPatternFor(String(employee.employment.branchId), departmentId)))
+      : null;
 
     // THE PUNCHES ARE LOADED WHETHER OR NOT THERE IS AN EXPECTATION. This used to sit inside
     // `if (shift !== null)`, so an employee with no shift assignment had an empty punch list by
     // construction and their scans could not be reported although they were in the database.
-    // `punchWindowFor` owns which window, and why the two differ.
-    const punchWindow = punchWindowFor(workDate, expectation);
+    // `punchWindowFor` owns which window; with no expectation the scans themselves say which day
+    // each belongs to (`punchesByScan`).
+    const punchWindow =
+      expectation === null ? scanWindowFor(workDate) : punchWindowFor(workDate, expectation);
     const punchRows = await punchRepository.listForWindow(
       employee._id as Types.ObjectId,
       punchWindow.from,
       punchWindow.to,
     );
-    const punches: EnginePunch[] = punchRows.map((p) => ({
+    const loaded: EnginePunch[] = punchRows.map((p) => ({
       at: p.at,
       direction: p.direction,
       source: p.source,
@@ -973,6 +1051,15 @@ class DayRecordService {
       // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
       workDate: p.workDate ?? null,
     }));
+    const hours = departmentId === null ? undefined : (await departmentHoursMap())[departmentId]?.hours;
+    const minPunchGapMinutes = await settingsService.resolve<number>(
+      HrAttendanceSettingKeys.MinPunchGapMinutes,
+      ORG_SUBJECT,
+    );
+    const punches =
+      expectation === null
+        ? punchesByScan(workDate, loaded, { departmentHours: hours ?? null, minPunchGapMinutes })
+        : loaded;
 
     // ONE READING OF THE CLOCK for the whole computation, passed in rather than taken inside the
     // engine: it decides `pending` versus `absent` for an expected day with no punches, and it
@@ -989,14 +1076,12 @@ class DayRecordService {
       punches,
       employeeBranchId: String(employee.employment.branchId),
       decision,
-      minPunchGapMinutes: await settingsService.resolve<number>(
-        HrAttendanceSettingKeys.MinPunchGapMinutes,
-        ORG_SUBJECT,
-      ),
+      minPunchGapMinutes,
       countAbsence: await settingsService.resolve<boolean>(
         HrAttendanceSettingKeys.CountAbsence,
         ORG_SUBJECT,
       ),
+      workingTimes,
       now,
     });
     if (derived === null) return null;
@@ -1039,13 +1124,18 @@ class DayRecordService {
     // when approval is required, a re-derivation that LOWERED the overtime clamps a previously
     // approved value down (the ceiling is absolute); when the setting says approval is not
     // required, the derived minutes release themselves. Same freeze condition as everything else.
+    //
+    // WITH WORKING TIMES OFF THERE IS NO DERIVATION TO FOLLOW — zero overtime means nobody measured
+    // it, not that it was not worked — so minutes a manager already approved stay as approved.
     const requiresApproval = await settingsService.resolve<boolean>(
       HrAttendanceSettingKeys.OvertimeRequiresApproval,
       ORG_SUBJECT,
     );
-    const releasable = requiresApproval
-      ? Math.min(updated.approvedOvertimeMinutes, updated.overtimeMinutes)
-      : updated.overtimeMinutes;
+    const releasable = !workingTimes
+      ? updated.approvedOvertimeMinutes
+      : requiresApproval
+        ? Math.min(updated.approvedOvertimeMinutes, updated.overtimeMinutes)
+        : updated.overtimeMinutes;
     if (releasable !== updated.approvedOvertimeMinutes) {
       await AttendanceDayModel.updateOne(
         { _id: updated._id, frozenAt: null },

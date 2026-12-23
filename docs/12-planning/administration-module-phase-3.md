@@ -345,7 +345,8 @@ for one pull request, so it is cut by act, over P3.2, P3.3, P3.6, P3.7 and P3.8.
 
 - P3.8 waits for P3.W1 because every route in `ENTITY_ROUTES` is one the client declares
   (`platform/notification-target.ts:36-59`; design §13.4 rule 4).
-- Seven slices pass CONTRIBUTING's 500 changed lines (`CONTRIBUTING.md:53`): P3.2 to P3.6, P3.W1 and P3.W2. A feature's
+- Ten slices pass CONTRIBUTING's 500 changed lines (`CONTRIBUTING.md:53`): P3.2 to P3.8 and P3.W1 to P3.W3, though P3.7,
+  P3.8 and P3.W3 were planned at 500 or fewer: their tests take them over (seven here until 2026-12-23). A feature's
   coupled files travel together (design §18.4), and each pull request says which files hold it together.
 - Every pull request states its CI minutes, its table of moved pins (§12.3), its CHANGELOG bullet and its rollback note
   (RK-30), and adds its "built" entry to design §22.
@@ -895,8 +896,9 @@ of three roles, a title and a name, at organization scope.
   snapshots its answer, so a paper printed later carries the titles and names of that day (design §11.6.5).
 - **Who keeps them** (P3Q-3): the holders of `administrationProcurementPolicy.manage`, on a card of the policy page. The
   generic settings screen lists them too, under a new «الشئون الإدارية» department, as it lists every declared setting.
-  It is the only way to edit them until P3.W3, and its `setting.edit` holders can still do so afterwards, as they can
-  Fleet's: a name on a paper decides nothing, so the bypass closed for the bands (§1.4 item 4) is accepted here.
+  It was the only way to edit them until P3.W3 brought the card, and its `setting.edit` holders can still do so there,
+  as they can Fleet's: a name on a paper decides nothing, so the bypass closed for the bands (§1.4 item 4) is accepted
+  here.
 - **The route**, `PATCH /procurement-policy/signatories`, is the policy feature's. It checks the policy key at
   organization scope and writes through the settings service with `setting.edit` added to the caller's context, as ATM
   does (`apps/api/src/modules/atm/shared/settings-authority.ts:12-31`). The body carries only what the user changed, so
@@ -919,7 +921,10 @@ of three roles, a title and a name, at organization scope.
   own signal too (§10), once, after its last write or after the one that failed, so a second open policy page reads them
   again; `platform.setting` reaches only the holders of `setting.view`
   (`apps/api/src/platform/realtime/realtime-registry.ts:383`). One that changes nothing sends none (both stated in P3.5,
-  2026-12-22).
+  2026-12-22). After any failed save the card reads the policy again itself, since the refusal does not say what was
+  stored; what was is then no change, and the next Save sends the rest (P3.W3, 2026-12-23). The card shows what each
+  read after a save answers, also the old value for the rest of that minute, so its saver sees what is in force and can
+  save again (P3.W3's review, 2026-12-23).
 
 ### 8.4 The comparison export
 
@@ -1010,7 +1015,7 @@ The policy key's label differs from design §6.2's, which has parentheses, refus
 - **Two navigation rows** in the administration block: the RFQs (icon `chat`) after the purchase requests, in P3.W1, and
   the policy (icon `settings`) last, in P3.W3. The queue has none: the purchase-request register and the RFQ register
   link to it.
-- **Two home tiles**, one per row, as `administration-routes.spec.ts:285-304` requires of every register. No new count.
+- **Two home tiles**, one per row, as `administration-routes.spec.ts:290-309` requires of every register. No new count.
 
 ### 9.3 Bundles
 
@@ -1099,6 +1104,40 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   reason close it.
 - **Policy.** The bands as rows, amount and minimum, the last row "any higher amount". Below them the signatories' card,
   a title and a name for each role of §8.3, saved on its own.
+  *Stated in P3.W3 (2026-12-23):* a wrong band is a plain 400, which names no box, so the page says each before anything
+  is sent, beside its row: an empty box, a limit past the contract's ceiling or not above the one before it, a minimum
+  that is not 1 to 20. The page says that a band includes its limit. Only the open band is left with one band, and it
+  then reads "any amount".
+  *Two holders of the key.* The open page follows a newer policy while nothing is typed in the bands. A save refused for
+  a moved version says nothing, and Save waits, until the policy has been read again; the reader's bands then stay whole
+  over the newer policy, since the rows carry no id and two people's cannot be told apart. The words say that saving
+  again replaces what was saved elsewhere, and offer to show that instead. A re-read that failed is said too, with a
+  retry. What is typed while a save or that read is out is kept, on both cards.
+  *Nothing moves under typing.* A newer policy read while a box of the bands is typed in waits until the box is left,
+  since the old number is also the start of a new one: a 20 typed over a 2 is a 2 first. Then it is taken if nothing was
+  changed after all (P3.W3's review, 2026-12-23, with the next paragraph).
+  *A save that failed may be stored,* its answer lost. So after any failure but a moved version, either card says it at
+  once and reads the policy again behind it. Until a read answers, the value from before typed back is still something
+  to save, and the alert stays. That read is the save's own or any later one, the same policy read again too, but not
+  one that came while a save was out. What is found stored is said to be saved only when it is what the last press
+  sent. An earlier lost save found stored becomes what the bands are judged against, with nobody else to tell of, and
+  what the last press met stays on the page. Bands refused because that earlier save had moved the version are sent
+  again over it in the same press, unless they are the same bands. Where the policy could not be read for that, the
+  page says once it is read that the earlier save was stored and the last one was not, and the next Save sends it (the
+  rules on the last press and on any later read: P3.W3's recheck, 2026-12-23). A failed save's read that answers after
+  Save was pressed again tells nothing: the later press has its own.
+  *Accepted:* a save that is stored only after its own failure was answered and the policy read again, as when a
+  gateway gives up on it first, is taken for someone else's at the next Save. Nothing is lost and the reader's bands
+  stay; only the words are wrong (P3.W3's last read, 2026-12-23).
+  *The signatories* have no version: what someone else saved shows in every box the reader has not typed in, and is
+  never sent back. What a read answers is shown as it is, also to whoever saved something else; one that came while a
+  save was out is passed over, since it may be from before it, and the read after the save's answer tells. The box being
+  typed in keeps its text, as the bands do: a name typed on passes through the one stored. It takes what someone else
+  saved once it is left, if nothing was typed in it after all (P3.W3's last read, 2026-12-23). The card says that a
+  blank name prints a line for the pen, and that an RFQ already issued keeps its titles and names, on its award sheet
+  too.
+  *The key held at one branch* opens the page, whose guard asks for the key alone; the API refuses the read, and the
+  page says so under its title.
 
 `SupplierPicker` needs `administrationSupplier.view`, which both procurement bundles hold; no supplier route is widened.
 
@@ -1230,8 +1269,9 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
 | `rfqs-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `rfq-editor-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx`; `rfq-action-dialogs.spec.tsx`, `rfq-citations.spec.tsx`, `sourcing-lines-dialog.spec.tsx`, `supplier-picker.spec.tsx` (web) | new | P3.W1 | Each page and component, by key, status and answer (added while building, 2026-12-22) |
-| `refusals.spec.ts`, `home-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `purchase-request-detail-screen.spec.tsx`, `purchase-request-view.spec.ts` (web) | changed | P3.W1 | Each detail of an RFQ's refusals and its place; the tile; the register's link to the queue; the cancel's RFQ numbers whole, and links for whoever may open one (added while building, 2026-12-22) |
+| `refusals.spec.ts`, `home-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `purchase-request-detail-screen.spec.tsx`, `purchase-request-view.spec.ts` (web) | changed | P3.W1 | Each detail of an RFQ's refusals and its place; the tile; the register's link to the queue; the cancel's RFQ numbers whole, and links for whoever may open one (added while building, 2026-12-22). `home-screen.spec.tsx` again in P3.W3: the policy's tile, after the RFQs' |
 | `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The response time on Cairo's clock; what a save sends; what each press changes; a stale save's merge, whichever side added, changed or took off, and by how many it passes the most an RFQ takes; a refusal's place. The signed adjustment from each direction; the difference shown and never filled in |
+| `procurement-policy-form.spec.ts`; `quotation-bands-card.spec.tsx`, `signatories-card.spec.tsx`; `procurement-policy-screen.spec.tsx` (web) | new | P3.W3 | Each wrong limit and minimum where the contract finds it; a newer policy taken or not over what is typed; only what changed of the signatories sent. Each card pressed as it is drawn: the marks, ten bands, a stale save before and after its re-read, a save cut short, one whose answer was lost, what is typed while either is out. One read for both cards, refused, failed, or failed under an open page (added while building, 2026-12-23) |
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
 | `shared/utils/csv.spec.ts`; `platform/files/file.states.spec.ts` | new | P3.0, the first changed in P3.7 | The formula guard and the escaping in their new home, the exports' own specs unchanged, and from P3.7 a cell that begins with a line feed, and a semicolon, a tab or a line break inside one; `statesOf`'s fields, the four link facts among them, and a missing or deleted id left out |
 | `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |
@@ -1326,17 +1366,18 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :121-132` | 66, then 67 with a setting of Fleet's | 73, and `registerAdministrationSettings` | P3.3 |
 | `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:318-319, :520, :742, :749, :754, :757` | 76, then 77 with the same | 83 | P3.3 |
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
-| `apps/api/src/seed-navigation.spec.ts:114`; `apps/api/tests/integration/auth-seed-login.spec.ts:66`, and its comment's sum `:368-377` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
-| the same `auth-seed-login.spec.ts:348-354` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
-| `apps/api/src/seed-navigation-administration.spec.ts:48-95, :133-143, :174-182` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
+| `apps/api/src/seed-navigation.spec.ts:115`; `apps/api/tests/integration/auth-seed-login.spec.ts:67`, and its comment's sum `:370-379` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
+| the same `auth-seed-login.spec.ts:349-356` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
+| `apps/api/src/seed-navigation-administration.spec.ts:48-95, :133-144, :175-184` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
 | `apps/api/tests/integration/administration-warehouses.spec.ts:837` | six rows | 7 then 8 | P3.W1, P3.W3 |
 | `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | — | three topics mapped | P3.2, P3.4, P3.5 |
-| Web module `administration-routes.spec.ts:74-121, :209-219, :285-304` | 11 paths; editors for the PR alone | 15, 17, then 18; editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
-| the same spec's `:127`, one guard more per editor route (left out of this table until 2026-12-22) | 2 | 3, then 5 | P3.W1, P3.W2 |
-| Web module `administration-api-contract.spec.ts:47` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
+| Web module `administration-routes.spec.ts:74-122, :212-223, :290-309` | 11 paths; editors for the PR alone | 15, then 16 with P3.W3, which came before P3.W2, then 18 ("15, 17, then 18" until 2026-12-23); editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
+| the same spec's `:128`, one guard more per editor route (left out of this table until 2026-12-22) | 2 | 3, then 5 | P3.W1, P3.W2 |
+| Web module `administration-api-contract.spec.ts:48` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-156`; `browser-files-latin.spec.ts:39-85`, and its second list `:100` for a writer whose own spec builds the file (left out of this table until 2026-12-22) | — | `rfq-print.ts` | P3.W1 |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :354-368` | — | the new pages | P3.W1 to P3.W3 |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :354-369` | — | the new pages | P3.W1 to P3.W3 |
+| Web module `pages/home-screen.spec.tsx`, the case of the RFQs' tile (left out of this table until 2026-12-23) | calls it the last | no longer the last: the policy's is | P3.W3 |
 | `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523; after P3.5 and one more page of HR's with its key, 150; 495 of 525; after P3.6, 150; 496 of 526 | 150; 497 of 527 | P3.2, P3.5 to P3.7 |
 
 The lines given into `administration.module.spec.ts` are the file's as P3.8 leaves it, merged after P3.7 (2026-12-23).
@@ -1397,7 +1438,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `pages/EmployeeMonthPage.tsx`, `components/EmployeeAttendanceTab.tsx` beside them | changed | P3.0 | one employee's days are asked for without the branch (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act; those of P3.2's and P3.3's acts with P3.W1, and P3.4's and P3.6's with P3.W2 | the refusals' words, `en` and `ar`. P3.2 words only what an existing screen can meet, the PR cancel's `cited`; the refusals of an RFQ's create, edit, issue, close, cancel and print are first met on P3.W1's screens, which bring their words (corrected in P3.3's review, 2026-12-22: this row said "with each act" alone). The refusals of a quotation's acts are first met on P3.W2's editor, which brings theirs (stated in P3.4, 2026-12-22). The refusals of the award, of its sheet and of the signed copy are first met on P3.W2's award dialog and signed-copy card, which bring theirs (stated in P3.6's review, 2026-12-23) |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics' keys |
-| `api/administration-keys.ts` | changed | P3.2, P3.W1, P3.5 | `rfqs`, `procurementPolicy`; the keys of the queue, the register and the record |
+| `api/administration-keys.ts` | changed | P3.2, P3.W1, P3.5, P3.W3 | `rfqs`, `procurementPolicy`; the keys of the queue, the register and the record; the policy's (P3.W3, left out of this row until 2026-12-23) |
 | `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts` | changed | P3.3 | the department, its section and one placement for the namespace the six keys share, as Fleet's report keys have (six placements here until 2026-12-22) |
 | `apps/web/src/platform/localization/i18n.ts` | changed | each | the words |
 | `api/rfqs-api.ts`, `api/rfqs-queries.ts` | new | P3.W1, changed in P3.W2 | calls and queries |
@@ -1413,6 +1454,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `pages/QuotationEditorPage.tsx`; `components/QuotationsCard.tsx`, `RfqComparison.tsx`, `AwardDialog.tsx`, `RfqSignedCopy.tsx`; `lib/quotation-form.ts` | new | P3.W2 | quotations and award |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx` | changed | P3.W2 | the RFQ's cards and dialogs (§9.4); on both, the line that a record not found under one branch's top bar needs (§11; added in P3.8's review, 2026-12-23) |
 | `pages/ProcurementPolicyPage.tsx`, `components/SignatoriesCard.tsx`, `api/procurement-policy-api.ts` | new | P3.W3 | the policy, and the signatories' card |
+| `components/QuotationBandsCard.tsx`, `lib/procurement-policy-form.ts`, `api/procurement-policy-queries.ts` | new | P3.W3 | the bands' card, split from the page; the two forms' rules; the read and the two saves (added while building, 2026-12-23) |
 | `routes.tsx`, `pages/AdministrationHomePage.tsx`, `pages/PurchaseRequestsPage.tsx` | changed | P3.W1 to P3.W3 | routes, tiles, the link to the queue |
 
 The `ui-consistency` checklist of a web slice may merge or split the components of that slice's rows; the pull request
@@ -1504,10 +1546,11 @@ Design §18.3's row for P3, widened with thresholds:
     `.award` with one while `awarded`. No key changes a file of a cancelled RFQ. No quotation without its file; a
     blocked, archived or deleted file is refused at the recording and at the award; a pending one is accepted; one file
     backs one live quotation; type and size limits hold.
-12. **The policy.** Only the policy key at organization scope opens its page or changes its bands, and no settings route
-    can; an RFQ's readers see its bands in the comparison alone (§7.6). Each change has an audit row with the bands
-    before and after. The same key alone, without `setting.edit`, saves the signatories, each changed value audited, and
-    an issued RFQ's papers keep the ones it was issued with.
+12. **The policy.** Only the policy key at organization scope reads the policy or changes its bands, and no settings
+    route can; the key held at one branch opens the page and is shown the API's refusal (§9.4; this said that only the
+    first opens it, until 2026-12-23). An RFQ's readers see its bands in the comparison alone (§7.6). Each change has
+    an audit row with the bands before and after. The same key alone, without `setting.edit`, saves the signatories,
+    each changed value audited, and an issued RFQ's papers keep the ones it was issued with.
 13. **The gates.** Every pin of §12.3 re-pinned in its slice; all five CI jobs green, each within its own limit; CI
     minutes in each pull request (RK-01).
 14. **The records.** A "built" entry per slice in design §22 with its rollback note; CHANGELOG bullets; any later answer
@@ -1530,7 +1573,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P3-R2 | **Contention on one RFQ**: every quotation act writes it first | L | L | `unitOfWork` retries; at most 20 suppliers |
 | P3-R3 | **PC-5 breaks or narrows another module's download**, since every module uses `fetchBlob` | M | M | no code of this module in P3.0; a spec per behavior (§12.1); the four narrowed exports named in it and in the CHANGELOG, and the header kept off single files (§1.4 item 7) |
 | P3-R4 | **A category's rules are wrong once ensured** | L | M | types and sizes are an operator's edit; the owner hears of the one signed-papers category before P3.0 (§1.2) |
-| P3-R5 | **Pull requests above 500 lines**: P3.2 to P3.6, P3.W1, P3.W2 | H | L | each says which files hold it together (design §18.4) |
+| P3-R5 | **Pull requests above 500 lines**: P3.2 to P3.8, P3.W1 to P3.W3 | H | L | each says which files hold it together (design §18.4) |
 | P3-R6 | **A PR is cancelled in the instant an RFQ cites it** | L | L | the issue and the award read their sources again; P4's claim is the binding guard (§7.8) |
 | P3-R7 | **No production use before P4** (P3Q-5), so faults show late | M | M | criterion 15's staging acceptance, on real suppliers' papers |
 | P3-R8 | **An offer expires while bidding is being evaluated, or before its order** | M | L | before the award: choose another valid offer, or cancel (RF7) and ask again, since a quotation is not edited after bidding closes; after it: P4's order prices from the award and decides what a late order needs |

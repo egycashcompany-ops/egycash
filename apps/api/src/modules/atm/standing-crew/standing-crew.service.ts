@@ -59,6 +59,7 @@ import {
 } from '../crew/crew-branch';
 import { atmCrewPeople } from '../crew/crew-people';
 import {
+  AtmVanSlots,
   catalogRefusalDetails,
   newlyChosen,
   newlyPlacedPeople,
@@ -438,8 +439,10 @@ class AtmStandingCrewService {
       if (head === null) throw stale();
 
       // Step 8 — deletes first, then updates, then creates: a van slot whose row is removed and
-      // another created for it never meets its old row in `ux_vehicle_slot`. An E11000 left after
-      // that is another page that saved the van slot first (Fleet moved the van between their branches).
+      // another created for it never meets its old row in `ux_vehicle_slot`, and a van's kept row
+      // still in the slot its other row takes is moved aside first (`AtmVanSlots`). An E11000 left
+      // after that is another page that saved the van slot first (Fleet moved the van between their
+      // branches).
       const writeOrStale = async <T>(write: () => Promise<T>): Promise<T> => {
         try {
           return await write();
@@ -457,12 +460,15 @@ class AtmStandingCrewService {
           changes: diffChanges(atmStandingSnapshot(doc), {}),
         });
       }
+      const slots = new AtmVanSlots([...saved.values()].filter((one) => keptIds.has(one.id)));
       for (const [index, row] of rows.entries()) {
         const facts = next[index];
         if (row.id === undefined || facts === undefined || !keptIds.has(row.id)) continue;
         const before = savedById.get(row.id);
         if (before === undefined) continue;
         if (JSON.stringify(atmStandingRowFacts(before)) === JSON.stringify(facts)) continue;
+        const inTheWay = slots.take(row.id, facts);
+        if (inTheWay !== null) await atmStandingCrewRepository.leaveVanSlot(inTheWay, session);
         const after = await writeOrStale(() =>
           atmStandingCrewRepository.writeRow(before._id, toStored(facts), by, session),
         );

@@ -19,6 +19,7 @@ import {
   type PasskeyRegistrationResponse,
 } from '@ecms/contracts';
 import { env } from '../../infrastructure/config/env';
+import { logger } from '../../infrastructure/logging/logger';
 
 /** How long a challenge may wait for the device, and how long the server keeps it. */
 export const CHALLENGE_TTL_SECONDS = 5 * 60;
@@ -80,6 +81,30 @@ export const acceptableAttestation = (attestationObject: string): boolean => {
   }
 };
 
+/**
+ * One log line for a registration answer the server refused, so a phone model that cannot register
+ * can be told from a person who gave up. It names the check, never what was sent: the attestation's
+ * format, and the library's sentence up to the first value it quotes.
+ */
+export const logRegistrationRefused = (
+  ceremony: 'passkey' | 'attendance',
+  response: PasskeyRegistrationResponse,
+  error?: unknown,
+): void => {
+  let format = 'unreadable';
+  try {
+    format = decodeAttestationObject(toBytes(response.response.attestationObject)).get('fmt');
+  } catch {
+    // Left as «unreadable».
+  }
+  const check =
+    error instanceof Error ? (error.message.split('"')[0] ?? '').trim().slice(0, 120) : null;
+  logger.info(
+    { ceremony, format: String(format).slice(0, 32), check },
+    'WebAuthn registration refused',
+  );
+};
+
 // The validated request body, in the library's shape: optional members present only when sent
 // (exact optional types), and no extension results. Sign-in asks for no extension; registration
 // asks for PRF (ADR-043) only so the phone can use it later, on its own — the server reads no
@@ -113,7 +138,7 @@ export const forLibraryRegistration = (
     response: {
       clientDataJSON: sent.clientDataJSON,
       attestationObject: sent.attestationObject,
-      ...(sent.authenticatorData === undefined
+      ...(sent.authenticatorData === undefined || sent.authenticatorData === ''
         ? {}
         : { authenticatorData: sent.authenticatorData }),
       ...(sent.transports === undefined
@@ -122,7 +147,9 @@ export const forLibraryRegistration = (
       ...(sent.publicKeyAlgorithm === undefined
         ? {}
         : { publicKeyAlgorithm: sent.publicKeyAlgorithm }),
-      ...(sent.publicKey === undefined ? {} : { publicKey: sent.publicKey }),
+      ...(sent.publicKey === undefined || sent.publicKey === ''
+        ? {}
+        : { publicKey: sent.publicKey }),
     },
   };
 };

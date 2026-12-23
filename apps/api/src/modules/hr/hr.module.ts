@@ -103,6 +103,7 @@ import {
   buildAttendanceRegularizationsRouter,
   buildAttendanceShiftsRouter,
   buildAttendanceWorkingHoursRouter,
+  buildAttendanceWorkingTimesRouter,
   attendanceSweepService,
   dayRecordService,
   registerHrAttendanceSettings,
@@ -638,7 +639,7 @@ const jobRequisitionPermissions = declarePermissions(
 // `viewCompensation` (salary write/read split), `exit` (typed exits), `rehire` +
 // `rehireOverride` (D2). `changeStatus` remains for the deprecated status alias (one release).
 // `viewSensitive` is declared for the future unmasked-NID surface (unmasked egress is deferred
-// platform-wide, OQ-27).
+// platform-wide, OQ-27); the owner opened one such egress on 2026-12-23, `export`, its own key.
 const employeePermissions = declarePermissions(
   'hr',
   'employee',
@@ -656,6 +657,16 @@ const employeePermissions = declarePermissions(
       // own. Nothing else in HR writes to thousands of records from a single click.
       action: 'importRoster',
       name: { en: 'Import the workforce roster', ar: 'استيراد ملف الموظفين' },
+    },
+    {
+      // «استخراج البيانات Excel» (2026-12-23). ITS OWN KEY, not `view`: the file carries everybody
+      // the filters match at once, with phones, addresses and the national ID whole — the list
+      // masks it. Each export is audited (`employee-export.ts`).
+      action: 'export',
+      name: {
+        en: 'Export employees to Excel (full national IDs)',
+        ar: 'تصدير الموظفين إلى Excel (بالرقم القومي كاملاً)',
+      },
     },
     {
       action: 'editPersonal',
@@ -2071,6 +2082,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
+    { prefix: '/hr/attendance/working-times', router: buildAttendanceWorkingTimesRouter() },
     { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
     // The officer's own reads and write, on the same prefix and after the groups router: that one
     // guards each of its routes rather than the whole router, so the officer's paths fall through.

@@ -10,9 +10,12 @@ import {
   platformPermissions,
   SettingKeys,
   type ApplicantDto,
+  type ApplicationStageDto,
+  type EvaluationDto,
   type InquiryPersonDto,
   type InquiryRowDto,
   type InquirySummaryDto,
+  type InterviewDto,
   type PastApplicationDto,
   type ScreeningDto,
 } from '@ecms/contracts';
@@ -38,6 +41,8 @@ let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
 let adminToken: string;
 let sourceId: string;
+let panelId: string;
+let panelToken: string;
 let phones = 0;
 let employeeSeq = 0;
 const place = { here: '', away: '' };
@@ -107,6 +112,69 @@ const register = async (
 };
 const placements: Record<string, { jobTitleId: string; branchId: string; departmentId: string }> =
   {};
+
+/** Through the screening and both interviews, to where the checks open together. */
+const toTheChecks = async (fullNameAr: string): Promise<string> => {
+  const { id } = await register(fullNameAr, place.away);
+  const screening = mutated<ScreeningDto>(await post('/api/v1/hr/screenings', { applicantId: id }));
+  data(
+    await post(`/api/v1/hr/screenings/${screening.id}/decide`, {
+      outcome: 'accepted',
+      version: screening.version,
+    }),
+  );
+  const rounds = data<{ id: string; key: string }[]>(
+    await get('/api/v1/hr/interview-stages?pageSize=50'),
+  );
+  for (const key of ['firstInterview', 'secondInterview']) {
+    const interview = mutated<InterviewDto>(
+      await post('/api/v1/hr/interviews', {
+        applicantId: id,
+        stageId: rounds.find((round) => round.key === key)?.id,
+        scheduledAt: '2027-03-01T00:00:00.000Z',
+        interviewerIds: [panelId],
+      }),
+    );
+    const heard = mutated<InterviewDto>(
+      await post(
+        `/api/v1/hr/interviews/${interview.id}/evaluations`,
+        { recommendation: 'recommend', version: interview.version },
+        panelToken,
+      ),
+    );
+    data(
+      await post(`/api/v1/hr/interviews/${interview.id}/decide`, {
+        outcome: 'passed',
+        version: heard.version,
+      }),
+    );
+  }
+  return id;
+};
+const openChecks = async (applicantId: string): Promise<EvaluationDto[]> =>
+  data<EvaluationDto[]>(
+    await get(`/api/v1/hr/evaluations?applicantId=${applicantId}&pageSize=20`),
+  ).filter((check) => check.status === 'waiting');
+const decide = async (
+  { id, version }: EvaluationDto,
+  decision: 'approved' | 'rejected',
+): Promise<void> => {
+  const res = await request(app)
+    .patch(`/api/v1/hr/evaluations/${id}/decision`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ decision, version, ...(decision === 'rejected' ? { reason: 'سبب الرفض' } : {}) });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+};
+/** Where the list says they stand; the person's page has to say the same. */
+const standsAt = async (applicantId: string): Promise<string | undefined> => {
+  const said = (stage: ApplicationStageDto | null | undefined): string | undefined =>
+    stage?.name?.ar ?? stage?.kind;
+  const row = (await rows('group=applicants')).find((r) => r.id === applicantId);
+  if (row?.group !== 'applicants') throw new Error('not in the list');
+  const [application] = (await person('applicants', applicantId)).applications;
+  expect(said(application?.stage)).toBe(said(row.stage));
+  return said(row.stage);
+};
 
 const reject = async (applicantId: string, reason: string): Promise<void> => {
   const screening = mutated<ScreeningDto>(await post('/api/v1/hr/screenings', { applicantId }));
@@ -254,6 +322,17 @@ beforeAll(async () => {
     'applicant.view': 'organization',
     'employee.view': 'organization',
   });
+
+  const panel = await rbacService.createRole(
+    {
+      name: { en: 'Interviewer', ar: 'مُحاور' },
+      permissionKeys: ['interview.view', 'interview.evaluate'],
+    },
+    adminId,
+  );
+  panelId = await mkUser('panel@ecms.local', null);
+  await rbacService.ensureAssignment(panelId, String(panel._id), 'organization');
+  panelToken = await login('panel@ecms.local');
 
   const sources = data<{ id: string; key: string }[]>(
     await get('/api/v1/hr/applicant-sources?pageSize=50'),
@@ -433,6 +512,52 @@ describe('the list', () => {
   });
 });
 
+describe('where an applicant stands', () => {
+  const SECURITY = 'الفحص الأمني';
+  const MEDICAL = 'الكشف الطبي';
+  /** Somebody waiting for the security check and the medical one. */
+  const atBothChecks = async (
+    name: string,
+  ): Promise<{ id: string; security: EvaluationDto; medical: EvaluationDto }> => {
+    const id = await toTheChecks(name);
+    const checks = await openChecks(id);
+    const security = checks.find((check) => check.phaseName.ar === SECURITY);
+    const medical = checks.find((check) => check.phaseName.ar === MEDICAL);
+    if (security === undefined || medical === undefined)
+      throw new Error('both checks open together');
+    return { id, security, medical };
+  };
+
+  it('is the security check, then the medical one, then the offer', async () => {
+    const { id, security, medical } = await atBothChecks('رامي نبيل شوقي حمدي');
+    expect(await standsAt(id)).toBe(SECURITY);
+    await decide(security, 'approved');
+    expect(await standsAt(id)).toBe(MEDICAL);
+    await decide(medical, 'approved');
+    expect(await standsAt(id)).toBe('jobOffer');
+  }, 60_000);
+
+  it('is the check still open when the other was passed first, or refused them', async () => {
+    const { id, security, medical } = await atBothChecks('شريف وجدي كمال نصر');
+    await decide(medical, 'approved');
+    expect(await standsAt(id)).toBe(SECURITY);
+    await decide(security, 'rejected');
+    expect(await standsAt(id)).toBe(SECURITY);
+  }, 60_000);
+
+  it('is the check still open when they withdrew', async () => {
+    const { id, security } = await atBothChecks('أيمن صبحي رشاد عوض');
+    await decide(security, 'approved');
+    const applicant = data<ApplicantDto>(await get(`/api/v1/hr/applicants/${id}`));
+    const gone = await post(`/api/v1/hr/applicants/${id}/withdraw`, {
+      reason: 'سبب الانسحاب',
+      version: applicant.version,
+    });
+    expect(gone.status, JSON.stringify(gone.body)).toBe(200);
+    expect(await standsAt(id)).toBe(MEDICAL);
+  }, 60_000);
+});
+
 describe('the search', () => {
   it('finds one name across the groups', async () => {
     expect((await find('ماجد فتحى')).map((r) => r.group)).toEqual(['applicants', 'past']);
@@ -463,7 +588,8 @@ describe('a person', () => {
     expect(applications).toHaveLength(1);
     expect(applications[0]).toMatchObject({
       steps: [{ stage: { kind: 'screening' }, result: 'rejected', reason: 'سبب الرفض' }],
-      ending: { stage: { kind: 'screening' }, reason: 'سبب الرفض' },
+      stage: { kind: 'screening' },
+      ending: { reason: 'سبب الرفض' },
     });
     expect(applications[0]?.steps[0]?.at).not.toBeNull();
     expect(applications[0]?.ending?.by).not.toBeNull();

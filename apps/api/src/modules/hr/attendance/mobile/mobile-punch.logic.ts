@@ -49,6 +49,7 @@ import {
   type EnginePunch,
   type EngineShift,
 } from '../day-records/derive-day';
+import { isRoundTheClock, phoneCheckInOpen, scanDayWindow } from '../day-records/scan-pairing';
 
 // ── «From the phone only» ───────────────────────────────────────────────────
 
@@ -321,6 +322,13 @@ export type WorkDateShift = Pick<EngineShift, 'startTime' | 'endTime' | 'crosses
 const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 
 /**
+ * How long the card goes on showing a night that was just checked out of, when no expectation says
+ * the next day has not begun. Without it the button would turn into today's «check in» the moment
+ * the check-out was made, and a second press would spend the check-in the person needs tonight.
+ */
+const CLOSED_NIGHT_SHOWN_MS = 30 * 60 * 1000;
+
+/**
  * Yesterday, today and tomorrow on Cairo's calendar (UTC-midnight date-only): the dates a punch can
  * join. Tomorrow only once today's window is over (`workDateFor`).
  */
@@ -334,9 +342,12 @@ export const workDateCandidates = (now: Date): { yesterday: Date; today: Date; t
  * reads it) hold `now`? The day row draws the date's punches from that window and nowhere else, so
  * a phone punch written for a date whose window does not hold it is counted by nobody — and takes
  * the date's one phone check-in or check-out from the real one. The service writes none.
+ *
+ * With no expectation the date's own calendar day holds it, and so does the next: the check-out of a
+ * night is written for the evening it closes (`punchesByScan`).
  */
 export const punchCountsOn = (now: Date, workDate: Date, shift: WorkDateShift | null): boolean => {
-  const { from, to } = punchWindowFor(workDate, shift);
+  const { from, to } = shift === null ? scanDayWindow(workDate) : punchWindowFor(workDate, shift);
   return now.getTime() >= from.getTime() && now.getTime() <= to.getTime();
 };
 
@@ -389,15 +400,16 @@ export const yesterdayCheckOutUntil = (
  *     ended a little before now and today's shift has not started. Which punch it takes then is
  *     `workDateFor`'s: only a check-out over a counted check-in, once the shift is over.
  *
- * Yesterday with no expectation had the calendar day for a window, over at midnight: never open.
- * The service reads yesterday's punches only when this says yes.
+ * Yesterday with no expectation has no hours to say it is over: a check-in on it that nobody closed
+ * may still be closed today, so its punches are read and `workDateFor` decides from them. The
+ * service reads yesterday's punches only when this says yes.
  */
 export const yesterdayStillOpen = (
   now: Date,
   yesterdayShift: WorkDateShift | null,
   todayShift: WorkDateShift | null,
 ): boolean => {
-  if (yesterdayShift === null) return false;
+  if (yesterdayShift === null) return true;
   const { today, yesterday } = workDateCandidates(now);
   if (now.getTime() > punchWindowFor(yesterday, yesterdayShift).to.getTime()) return false;
   if (todayShift === null) return true;
@@ -417,8 +429,8 @@ export interface WorkDateInput {
    * engine's last later scan, not a check-out (`MyPunchDto.direction`).
    */
   yesterdayCounted: {
-    arrival: unknown;
-    departure: { direction: AttendancePunchDirection } | null;
+    arrival: { at: Date } | null;
+    departure: { direction: AttendancePunchDirection; at?: Date } | null;
     /**
      * Yesterday's phone punches already spent (`phoneRecordedOf`), counted or not. A kind whose one
      * phone punch is spent is one the phone can no longer make for yesterday, so yesterday does not
@@ -426,6 +438,13 @@ export interface WorkDateInput {
      */
     phoneRecorded?: { in: boolean; out: boolean };
   } | null;
+  /**
+   * The hours stored for the person's department, for how long a duty of theirs can run
+   * (`phoneCheckInOpen`) — read only when yesterday has no expectation to say when it ended.
+   */
+  departmentHours?: number | null;
+  /** Today's own arrival (`arrivalOn`), when it already has one. */
+  arrivedTodayAt?: Date | null;
 }
 
 /**
@@ -464,6 +483,15 @@ const checkedOut = (counted: NonNullable<WorkDateInput['yesterdayCounted']>): bo
  *        (`yesterdayCheckOutUntil`); or
  *      • nothing is counted on it and its shift is under way — not ended, and within the engine's
  *        half day of its start: a check-in after midnight (late) is that night's check-in.
+ *      WITH NO EXPECTATION on yesterday — everybody's case while working times are switched off —
+ *      the scans say it instead: yesterday has a counted check-in, no check-out, and the check-in is
+ *      not older than a duty can run (`phoneCheckInOpen`). The punch is its check-out: a night's at
+ *      08:00, a late evening's at 00:30. Older than that, the check-out was forgotten and the punch
+ *      is today's, so somebody in yesterday afternoon is not asked this morning to check out of it.
+ *      A check-in made today ends only a duty longer than fourteen hours: inside them it may be a
+ *      reader left on «حضور» that the person passed on the way out. A night checked out of within the last half hour
+ *      is still shown, as done (`CLOSED_NIGHT_SHOWN_MS`) — not to a 24-hour guard, whose next duty
+ *      starts as this one ends.
  *   2. TOMORROW, once today's window is over — only an early-morning shift's is over before
  *      midnight (00:00–08:00: the engine hands everything from 18:00 to the next day), and a
  *      check-in at 23:50 is the next day's shift starting. (Held like 3 if tomorrow's own
@@ -480,6 +508,27 @@ export const workDateFor = (input: WorkDateInput): Date => {
   const { yesterday, today, tomorrow } = workDateCandidates(input.now);
   const { yesterdayShift, todayShift } = input;
   const now = input.now.getTime();
+  if (yesterdayShift === null) {
+    const counted = input.yesterdayCounted;
+    const departmentHours = input.departmentHours ?? null;
+    const arrivedTodayAt = input.arrivedTodayAt ?? null;
+    if (counted !== null && counted.arrival !== null) {
+      const { arrival, departure } = counted;
+      if (!checkedOut(counted)) {
+        if (phoneCheckInOpen(arrival.at, input.now, today, departmentHours, arrivedTodayAt)) {
+          return yesterday;
+        }
+      } else if (
+        arrivedTodayAt === null &&
+        !isRoundTheClock(departmentHours) &&
+        departure?.at !== undefined &&
+        cairoCalendarDate(departure.at).getTime() === today.getTime() &&
+        now - departure.at.getTime() < CLOSED_NIGHT_SHOWN_MS
+      ) {
+        return yesterday;
+      }
+    }
+  }
   if (yesterdayShift !== null && yesterdayStillOpen(input.now, yesterdayShift, todayShift)) {
     const counted = input.yesterdayCounted;
     // A check-in the phone can still make: none counted, and the phone's one check-in not spent.

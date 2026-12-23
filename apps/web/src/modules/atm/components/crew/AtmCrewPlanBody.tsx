@@ -14,6 +14,10 @@
 // the standing crew projected onto a day never saved — «حفظ» keeps such a day as shown, untouched
 // (§22.9.3). §22 S14.6: «الطاقم الثابت للصراف الآلي» (`pages/AtmStandingCrewPage.tsx`) is this body
 // over the standing rows — no van-less row, no day, its header above the frame (`head`).
+//
+// §23 — below the table's width (`ATM_CREW_TABLE_FROM`) the same draft is drawn as cards for a finger
+// (`AtmCrewTouch`): this file decides, hands it the draft, its words and its acts as one model, and
+// keeps the two windows both views open (the swap, the leave question).
 import {
   useEffect,
   useId,
@@ -28,6 +32,7 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ATM_CREW_SHIFTS,
   ErrorCodes,
   atmCrewPlanIssues,
   type AtmCrewContextDto,
@@ -37,6 +42,7 @@ import {
   type AtmCrewRole,
   type AtmCrewSectorDto,
   type AtmCrewShift,
+  type AtmCrewStandingDto,
   type Locale,
   type OperationsCrewMemberDto,
   type OperationsShiftTypeDto,
@@ -164,6 +170,7 @@ import {
 } from '../../../operations/lib/crew-undo';
 import { vanName, type VehicleChoice } from '../../../operations/lib/crew-vehicles';
 import {
+  quickPick,
   replaySwap,
   swapChanged,
   swapStepsOperation,
@@ -184,7 +191,8 @@ import { useUnsavedGuard } from '../../lib/useUnsavedGuard';
 import {
   ATM_SLOT_CAPACITY,
   ATM_SLOT_OF,
-  addEvening,
+  addOtherShift,
+  addableShift,
   atmCardHalves,
   atmChangeCount,
   atmCrewMember,
@@ -201,13 +209,11 @@ import {
   atmShortWords,
   atmVanChoices,
   atmWrongSlotOf,
-  canAddEvening,
   citRoleOf,
   discardAtmRow,
   freeAtm,
   giveAtmVan,
   isAtmContent,
-  isEveningRow,
   isRemovableAtmRow,
   isShiftRefusal,
   isTiedEvening,
@@ -218,6 +224,7 @@ import {
   rebaseAtmDraft,
   setShift,
   vehiclelessAtmRow,
+  type AtmAddedShift,
   type AtmPlanRefusal,
   type AtmPlanRow,
   type AtmRefusalBox,
@@ -234,10 +241,20 @@ import {
   withHeldSectors,
 } from '../../lib/atm-crew-lines';
 import { asStandingBinRow, discardStandingRow } from '../../lib/atm-standing-plan';
+import { loadStandingIntoAtm } from '../../lib/atm-standing-load';
+import { standingLeftOffLines } from '../../lib/atm-standing-words';
 import { atmResolveDrop, type AtmSeat } from '../../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../../lib/atm-crew-picker';
 import { atmCrewSheet } from '../../lib/atm-crew-export';
+import {
+  ATM_CREW_TABLE_FROM,
+  matchesTouchSearch,
+  seatAtm,
+  withoutSeated,
+} from '../../lib/atm-crew-touch';
 import { RESERVE_LOOK, SHIFT_CHIP_TONE } from './atm-crew-look';
+import { AtmCrewTouch, TouchNote, type AtmCrewTouchPage } from './AtmCrewTouch';
+import { type AtmCrewTouchModel } from './atm-crew-touch-model';
 import { LinePicker } from './LinePicker';
 import { SectorPicker, sectorName } from './SectorPicker';
 
@@ -273,17 +290,15 @@ const PLAN_TABLE = cn(
   'min-[1900px]:max-[1909px]:[&_td_[data-slot-zone]]:!w-[10.5rem]',
 );
 
-/**
- * The acts' sizes — the CIT board's (Round 34 E): icons only from 1280 to 1759 and below 820. A word
- * act (`WORD_ACT`, and the narrow pair) is also a page's mark in the `marks` slot.
- */
+/** The acts' sizes — the CIT board's (Round 34 E): icons only from 1280 to 1759. */
 const ICON_ACT =
-  'max-[819px]:h-11 max-[819px]:w-11 max-[819px]:justify-center max-[819px]:!px-0 min-[1280px]:max-[1759px]:h-[34px] min-[1280px]:max-[1759px]:w-[34px] min-[1280px]:max-[1759px]:justify-center min-[1280px]:max-[1759px]:!px-0';
-const ACT_WORD = 'max-[819px]:sr-only min-[1280px]:max-[1759px]:sr-only';
-export const WORD_ACT = 'max-[819px]:h-11';
-export const NARROW_WORD_ACT = 'max-[399px]:px-1.5';
-export const NARROW_WORD_ICON = 'max-[399px]:hidden';
-const NARROW_ACTS_ROOM = 'max-[359px]:min-h-[92px]';
+  'min-[1280px]:max-[1759px]:h-[34px] min-[1280px]:max-[1759px]:w-[34px] min-[1280px]:max-[1759px]:justify-center min-[1280px]:max-[1759px]:!px-0';
+const ACT_WORD = 'min-[1280px]:max-[1759px]:sr-only';
+/** «تحميل الطاقم الثابت» (§24.2) keeps its words from 1360: an act nobody has met yet, under an icon
+ * no other screen draws. The totals beside it give the room — they scroll under their fade. */
+const LOAD_ACT =
+  'min-[1280px]:max-[1359px]:h-[34px] min-[1280px]:max-[1359px]:w-[34px] min-[1280px]:max-[1359px]:justify-center min-[1280px]:max-[1359px]:!px-0';
+const LOAD_WORD = 'min-[1280px]:max-[1359px]:sr-only';
 /** «الفرع» in the bar's colours; its text after the icon (the CIT board's). */
 const BRANCH_SELECT =
   '!ps-7 !border-slate-300 dark:!border-slate-700/80 !bg-slate-50 dark:!bg-[#080C14] !text-slate-900 dark:!text-slate-100';
@@ -297,15 +312,29 @@ const NOTICE =
 const ATM_UNDO_KINDS = new Set([
   'addEvening',
   'addEveningLoose',
+  'addMorning',
   'removeEvening',
   'removeEveningLoose',
   'shift',
   'sector',
 ]);
 
-/** What one press of «تراجع» puts back: the rows. */
+/** «+» as it is said, by the shift it adds. */
+const ADD_SHIFT_WORD: Readonly<Record<AtmAddedShift, string>> = {
+  morning: 'atm.crew.row.addMorning',
+  evening: 'atm.crew.row.addEvening',
+};
+
+/** One thing «تحميل الطاقم الثابت» did not carry (§24.2), said of its van. */
+interface NotLoaded {
+  vehicleId: string;
+  line: string;
+}
+
+/** What one press of «تراجع» puts back: the rows, and what the loads on them did not carry. */
 interface AtmCrewDraft {
   rows: readonly AtmPlanRow[];
+  notLoaded: readonly NotLoaded[];
 }
 
 /** The same board: the same rows in the same order, each the same to the save and the same van. */
@@ -324,11 +353,17 @@ const sameAtmDraft = (a: AtmCrewDraft, b: AtmCrewDraft): boolean =>
     }));
 
 /**
- * The shifts a row's chip offers (DA-7): a van's main row two, a row without a van three — but a
- * pair's «صباحي» row (rev 5) a van's two.
+ * The shifts a row's chip offers (DA-7): all three, a van's row as one without a van (2026-12-23 —
+ * «عاوز اجيب ال3 توقيتات عادى»). On a row whose evening row is there — its van's, or (rev 5) its
+ * pair's — every shift but its own «صباحي» is held: the evening row goes first.
  */
-const shiftChoices = (row: AtmPlanRow, paired: boolean): readonly AtmCrewShift[] =>
-  row.vehicleId === null && !paired ? ['morning', 'evening', 'both'] : ['morning', 'both'];
+const shiftChoices = (
+  rows: readonly AtmPlanRow[],
+  row: AtmPlanRow,
+): readonly { shift: AtmCrewShift; held: boolean }[] => {
+  const withEvening = row.shift !== 'evening' && atmPartnerOf(rows, row) !== null;
+  return ATM_CREW_SHIFTS.map((shift) => ({ shift, held: withEvening && shift !== 'morning' }));
+};
 
 const SHIFT_ICON = (shift: AtmCrewShift): JSX.Element =>
   shift === 'evening' ? (
@@ -355,8 +390,8 @@ const walk = (event: ReactKeyboardEvent<HTMLElement>): void => {
 };
 
 /**
- * The row's shift on its second line (§10.9): a button on a main row and on a row without a van,
- * opening its choices — «صباحي ومسائي» held while the van has an evening row — each with its window
+ * The row's shift on its second line (§10.9): a button opening the three shifts — «مسائي» and «صباحي
+ * ومسائي» held while the row's van has an evening row — each with its window
  * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row tied to its main row (`fixed` — a van's,
  * or a pair's, rev 5), and on a record, the chip alone. Its
  * icons only (☀ · ☾ · ☀☾ in the shift's tone), the word in its label and tip: «صباحي ومسائي»
@@ -370,7 +405,6 @@ const ShiftChip = ({
   canChange,
   fixed,
   choices,
-  eveningExists,
   onChange,
 }: {
   row: AtmPlanRow;
@@ -378,8 +412,7 @@ const ShiftChip = ({
   /** An evening row tied to its main row: its shift is not switched (DA-7). */
   fixed: boolean;
   /** `shiftChoices`. */
-  choices: readonly AtmCrewShift[];
-  eveningExists: boolean;
+  choices: readonly { shift: AtmCrewShift; held: boolean }[];
   onChange: (shift: AtmCrewShift) => void;
 }): JSX.Element => {
   const t = useT();
@@ -444,8 +477,7 @@ const ShiftChip = ({
         data-shift-list={row.key}
         onKeyDown={walk}
       >
-        {choices.map((shift) => {
-          const held = shift === 'both' && eveningExists;
+        {choices.map(({ shift, held }) => {
           return (
             <button
               key={shift}
@@ -480,6 +512,31 @@ const ShiftChip = ({
   );
 };
 
+/**
+ * The table's totals, on one line that scrolls sideways under a fade. Its own component, so that the
+ * scroll's listeners come and go with the strip: the cards (§23) draw none, and a screen turned past
+ * the table's width mounts it anew.
+ */
+const TotalsStrip = ({ children }: { children: ReactNode }): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const ref = useRef<HTMLDivElement>(null);
+  const fade = sideFade(useSideScroll(ref), locale === 'ar');
+  return (
+    <div
+      ref={ref}
+      role="group"
+      aria-label={t('operations.crewPlan.counts')}
+      title={t('operations.crewPlan.countsHint')}
+      className={HEAD_STRIP}
+      style={{ maskImage: fade, WebkitMaskImage: fade }}
+      data-type-counts="true"
+    >
+      {children}
+    </div>
+  );
+};
+
 /** No answer yet, or a page without van-less rows: nothing listed. */
 const NONE: readonly never[] = [];
 
@@ -493,8 +550,12 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 /** What a page's slot gets from the body. */
 export interface AtmCrewPlanBodyApi {
   canPlan: boolean;
+  /** Drawn as cards for a finger (§23): the slot's pieces are the phone's and the tablet's. */
+  touch: boolean;
   /** The leave guard: `go` at once while clean, through the leave dialog while dirty. */
   confirmLeave: (go: () => void) => void;
+  /** §24.2 — what «تحميل الطاقم الثابت» did not carry onto the draft, one line each; none otherwise. */
+  notLoaded: readonly string[];
 }
 
 /** §22.8.1's props (SC-26). */
@@ -560,6 +621,12 @@ export interface AtmCrewPlanBodyProps {
    */
   vanless: { freeVans: readonly AtmCrewFreeVanDto[] } | null;
   /**
+   * §24.2 — «تحميل الطاقم الثابت»: asks the server the standing crew as the day on screen allows it;
+   * the body lays it over the draft (`loadStandingIntoAtm`), one operation. Absent: no such act (the
+   * standing page is the standing crew).
+   */
+  standing?: () => Promise<AtmCrewStandingDto>;
+  /**
    * Where the day's workshop is said (SC-20): true — its count in the strip (the board); false —
    * «في الصيانة اليوم» on each such van's card, as context only (the standing page, which asks no
    * day: «+» and every gesture ignore it).
@@ -567,6 +634,8 @@ export interface AtmCrewPlanBodyProps {
   workshopChip: boolean;
   /** §22 S14.6 — above the frame: the standing page's header and its rule line. */
   head?: ReactNode;
+  /** §23 — the page as its phone and tablet view names it, in place of `head`. */
+  touchPage: AtmCrewTouchPage;
   /**
    * «حفظ»: the body builds `sent = atmSentRows(rows)` and runs the pre-save check over `sent.rows`; a
    * clash is worded on its row as a refusal. Else it calls `save(rows)`: the page sends its own body,
@@ -618,8 +687,10 @@ export const AtmCrewPlanBody = ({
   workshopVehicleIds,
   unidentifiedVehicles,
   vanless,
+  standing,
   workshopChip,
   head,
+  touchPage,
   save: saveDraft,
   savedKey,
   excel,
@@ -629,15 +700,20 @@ export const AtmCrewPlanBody = ({
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const branches = branch.options;
+  /** §23 — cards for a finger below the table's width; the table without a window (the specs). */
+  const touch = !useMinWidth(ATM_CREW_TABLE_FROM);
   /** The body's own: true while `save` runs (the rebase waits, «تراجع» and «حفظ» are held). */
   const [saving, setSaving] = useState(false);
+  /** §24.2 — the board the standing crew was asked for, until it answers: «حفظ» waits there. */
+  const [loadingFor, setLoadingFor] = useState<string | null>(null);
+  const loadingStanding = loadingFor !== null && loadingFor === identity;
 
   // ── The draft ────────────────────────────────────────────────────────────────────────────────
   // The CIT board's: the server's answer is the truth, the draft starts from it and keeps its
   // history; another desk's save under unsaved work is REBASED (`rebaseAtmDraft`), a new (day,
   // branch) starts afresh — a draft is never rebased across branches (DC-16).
   const [history, setHistory] = useState<UndoHistory<AtmCrewDraft>>(() =>
-    startHistory({ rows: [] }),
+    startHistory({ rows: [], notLoaded: [] }),
   );
   const rows = frozen ? serverRows : history.now.rows;
   const [seen, setSeen] = useState<{
@@ -656,19 +732,19 @@ export const AtmCrewPlanBody = ({
       setHistory((current) =>
         rebaseHistory(
           current,
-          (state) => ({ rows: rebaseAtmDraft(state.rows, base, serverRows) }),
+          (state) => ({ ...state, rows: rebaseAtmDraft(state.rows, base, serverRows) }),
           sameAtmDraft,
         ),
       );
     } else {
-      setHistory(startHistory({ rows: serverRows }));
+      setHistory(startHistory({ rows: serverRows, notLoaded: [] }));
       setRefusal(null);
     }
   }
-  /** The board on screen and its newest answer — for a save that settles later (`save`). */
-  const onScreen = useRef({ identity, rows: serverRows });
+  /** The board on screen, its newest answer and the draft — for an answer that settles later. */
+  const onScreen = useRef({ identity, rows: serverRows, draft: rows, canPlan });
   useBrowserLayoutEffect(() => {
-    onScreen.current = { identity, rows: serverRows };
+    onScreen.current = { identity, rows: serverRows, draft: rows, canPlan };
   });
   const sequence = useRef(0);
 
@@ -682,7 +758,7 @@ export const AtmCrewPlanBody = ({
     setHistory((current) =>
       record(
         current,
-        { rows: change(current.now.rows) },
+        { ...current.now, rows: change(current.now.rows) },
         what,
         merge === undefined ? { same: sameAtmDraft } : { same: sameAtmDraft, merge },
       ),
@@ -694,7 +770,10 @@ export const AtmCrewPlanBody = ({
   const guard = useUnsavedGuard({ dirty });
   // §22.9.3 (SC-15) — «حفظ» is live while the draft differs from the server's rows, and on an
   // untouched projection while it holds a row that is content: saving keeps the day as shown.
-  const canSave = canPlan && (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));
+  const canSave =
+    canPlan &&
+    !loadingStanding &&
+    (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));
   // The board left open past midnight with work not saved: the record no longer draws it — counted
   // here, and reported to the page, which says it (once as it happens, and on the record's mark).
   const lost = frozen ? atmChangeCount(history.now.rows, serverRows) : 0;
@@ -702,7 +781,12 @@ export const AtmCrewPlanBody = ({
     onLost?.(lost);
     // Once per count — not on every render.
   }, [lost]);
-  const api: AtmCrewPlanBodyApi = { canPlan, confirmLeave: guard.confirmLeave };
+  const api: AtmCrewPlanBodyApi = {
+    canPlan,
+    touch,
+    confirmLeave: guard.confirmLeave,
+    notLoaded: history.now.notLoaded.map(({ line }) => line),
+  };
 
   // ── The people ───────────────────────────────────────────────────────────────────────────────
   // The board answers the branch's ATM crew (`inCrew`) and everybody seated on its rows who is not
@@ -804,10 +888,34 @@ export const AtmCrewPlanBody = ({
     specialists: EMPTY_POOL_QUERY,
   });
   const [rowFilter, setRowFilter] = useState<PlanRowFilter>(EMPTY_ROW_FILTER);
-  const filtering = isRowFiltering(rowFilter) || typeFilter !== '';
+  /** The cards' one search box: a view narrows by the boxes it shows, never by the other's. */
+  const [touchSearch, setTouchSearch] = useState('');
+  const filtering =
+    typeFilter !== '' || (touch ? touchSearch.trim() !== '' : isRowFiltering(rowFilter));
   const isShown = (row: AtmPlanRow): boolean =>
     matchesShiftType(row, typeFilter) &&
-    matchesRowFilter(row, rowFilter, { memberOf, areaNames: directionNames });
+    (touch
+      ? matchesTouchSearch(
+          [
+            rowName(row),
+            row.sectorId === null ? null : sectorPlainName(row.sectorId),
+            row.direction,
+            ...rowPeople(row).flatMap((id) => [shownMember(id).fullNameAr, shownMember(id).code]),
+          ],
+          touchSearch,
+        )
+      : matchesRowFilter(row, rowFilter, { memberOf, areaNames: directionNames }));
+  /** `isShown` as it stands when an answer that settles later comes. */
+  const isShownNow = useRef(isShown);
+  useBrowserLayoutEffect(() => {
+    isShownNow.current = isShown;
+  });
+  /** A row's name: its van's code (its plate when the code names nothing), or «بدون سيارة (n)». */
+  const rowName = (row: AtmPlanRow, among: readonly AtmPlanRow[] = rows): string =>
+    vanName(row) ??
+    t('operations.crewPlan.looseRow', {
+      n: formatNumber(atmLooseNumber(among, row.key) ?? 0, locale),
+    });
   // The drawn order (DA-3): each van's evening row directly under its main row — a pair's too.
   const drawn = orderAtmRows(rows);
   const shown = drawn.filter(isShown);
@@ -816,14 +924,9 @@ export const AtmCrewPlanBody = ({
   const clearFilters = (): void => {
     setTypeFilter('');
     setRowFilter(EMPTY_ROW_FILTER);
+    setTouchSearch('');
   };
   const strip = shiftTypeStrip(shiftTypes, rows);
-  /** A row's name: its van's code (its plate when the code names nothing), or «بدون سيارة (n)». */
-  const rowName = (row: AtmPlanRow, among: readonly AtmPlanRow[] = rows): string =>
-    vanName(row) ??
-    t('operations.crewPlan.looseRow', {
-      n: formatNumber(atmLooseNumber(among, row.key) ?? 0, locale),
-    });
   /** A row as its slots and lists are said: a tied evening row with its shift — its van has two rows. */
   const rowLabel = (row: AtmPlanRow): string =>
     isTiedEvening(rows, row) ? `${rowName(row)} — ${t('atm.crew.shift.evening')}` : rowName(row);
@@ -900,11 +1003,12 @@ export const AtmCrewPlanBody = ({
     target: DropTarget | null,
     employeeId: string,
     from: AtmSeat | null,
+    among: readonly AtmPlanRow[] = rows,
   ): DropDecision | null =>
     target === null
       ? null
       : atmResolveDrop(
-          rows,
+          among,
           target,
           employeeId,
           roleOf(employeeId),
@@ -949,11 +1053,9 @@ export const AtmCrewPlanBody = ({
   };
 
   // ── A slot's list (P3) ─────────────────────────────────────────────────────────────────────────
-  const phone = !useMinWidth(640);
   // K-6 (§10.2.1, as the CIT board): «الفرع» took the bar's room for «المعروض N من M» below 1536 —
-  // there it stands at the end of the totals' line, which never wraps, as it does below 1280.
-  const barRoom = useMinWidth(1536);
-  const countAt = filteredCountAt({ oneLineHead: useMinWidth(1280) && barRoom });
+  // there it stands at the end of the totals' line, which never wraps.
+  const countAt = filteredCountAt({ oneLineHead: useMinWidth(1536) });
   const workshopWordsId = useId();
   const [picker, setPicker] = useState<{ key: string; slot: CrewSlot } | null>(null);
   const pickerAnchor = useRef<HTMLElement | null>(null);
@@ -961,7 +1063,6 @@ export const AtmCrewPlanBody = ({
   const [vanPicker, setVanPicker] = useState<string | null>(null);
   const vanAnchor = useRef<HTMLElement | null>(null);
   const vanTrigger = useRef<HTMLElement | null>(null);
-  const stripRef = useRef<HTMLDivElement>(null);
   const openPicker = (key: string, slot: CrewSlot, from: HTMLElement): void => {
     if (picker?.key === key && picker.slot === slot) {
       setPicker(null);
@@ -1018,16 +1119,17 @@ export const AtmCrewPlanBody = ({
 
   const settleRefusedPerson = (employeeId: string): void =>
     setRefusal((current) => (current?.employeeId === employeeId ? null : current));
+  /** What «تراجع» calls somebody put in a slot. */
+  const placed = (key: string, slot: CrewSlot, employeeId: string): UndoWhat => ({
+    kind: 'place',
+    vars: {
+      name: shownMember(employeeId).fullNameAr,
+      where: `${nameOfRow(key)} · ${slotWord(slot)}`,
+    },
+  });
   const place = (key: string, slot: CrewSlot, employeeId: string, from: AtmSeat | null): void => {
-    applyRows(
-      {
-        kind: 'place',
-        vars: {
-          name: shownMember(employeeId).fullNameAr,
-          where: `${nameOfRow(key)} · ${slotWord(slot)}`,
-        },
-      },
-      (current) => placeAtm(current, key, slot, employeeId, from),
+    applyRows(placed(key, slot, employeeId), (current) =>
+      placeAtm(current, key, slot, employeeId, from),
     );
     setSelected(null);
     settleRefusedPerson(employeeId);
@@ -1058,6 +1160,35 @@ export const AtmCrewPlanBody = ({
         )
         ?.focus({ preventScroll: true }),
     );
+  };
+
+  /**
+   * §23 — a finger's pick: into the slot, in place of whoever sits there (the approved cards: a tap on
+   * a full seat offers who may take it). Judged as a drop on the slot with that seat empty, and one
+   * operation — one press of «تراجع» brings back both. Somebody picked up from a seat on the table,
+   * before the screen was turned, leaves it as «ضع هنا» would have him (`fromOf`).
+   */
+  const seat = (key: string, slot: CrewSlot, employeeId: string): void => {
+    const seated = rows.find((row) => row.key === key)?.slots[slot][0];
+    if (seated === employeeId) {
+      setSelected(null);
+      return;
+    }
+    const from = fromOf(employeeId);
+    const decision = decide(
+      { kind: 'slot', key, slot },
+      employeeId,
+      from,
+      withoutSeated(rows, key, slot),
+    );
+    if (decision?.kind === 'refuse') sayRefusal(decision, employeeId);
+    if (decision?.kind !== 'place') return;
+    applyRows(placed(key, slot, employeeId), (current) =>
+      seatAtm(current, key, slot, employeeId, from),
+    );
+    setSelected(null);
+    settleRefusedPerson(employeeId);
+    if (seated !== undefined) settleRefusedPerson(seated);
   };
 
   const settleDrag = (): void => {
@@ -1226,7 +1357,7 @@ export const AtmCrewPlanBody = ({
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const overBoard =
-        leaveOpenRef.current || document.querySelector('[data-dialog-root]') !== null;
+        leaveOpenRef.current || document.querySelector('[data-dialog-root], [data-sheet]') !== null;
       if (!isBoardUndoKey(event, overBoard)) return;
       event.preventDefault();
       undoRef.current();
@@ -1251,23 +1382,130 @@ export const AtmCrewPlanBody = ({
     bringIntoView(row.key);
   };
   /**
-   * «+» (A3, DA-9): the row's evening row, blank, directly under it — one operation. A row without a
-   * van (rev 5) and its evening row are tied by a fresh pair token.
+   * §24.2 — «تحميل الطاقم الثابت» (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل الطاقم الثابت
+   * تلققائى فى اليومى»): the standing crew as this day allows it, asked now and laid over the draft as
+   * it stands when the answer comes — onto the vans with nothing on them, never over a crew. One
+   * operation; nothing is written until «حفظ». What it did is said once, what it did not carry stays
+   * on the page's mark (`notLoaded`).
    */
-  const addEveningRow = (row: AtmPlanRow): void => {
+  const loadStanding = async (): Promise<void> => {
+    if (standing === undefined || !canPlan || identity === null || saving || loadingStanding) {
+      return;
+    }
+    setLoadingFor(identity);
+    try {
+      const answer = await standing();
+      const now = onScreen.current;
+      // Another day or branch opened since, or midnight made this one a record: not its answer.
+      if (now.identity !== identity || !now.canPlan) return;
+      const from = sequence.current;
+      const load = loadStandingIntoAtm(now.draft, now.rows, answer, from);
+      sequence.current += load.minted;
+      const names = new Map(answer.people.map((one) => [one.employeeId, one.fullNameAr]));
+      const nameOf = (employeeId: string): string =>
+        names.get(employeeId) ?? shownMember(employeeId).fullNameAr;
+      const vans = new Map(
+        [
+          ...(vanless?.freeVans ?? NONE),
+          ...now.draft.flatMap(({ vehicleId, vehicleCode, uncoded }) =>
+            vehicleId === null ? [] : [{ vehicleId, vehicleCode, uncoded: uncoded ?? null }],
+          ),
+          ...answer.vans,
+        ].map((van) => [van.vehicleId, vanName(van)]),
+      );
+      const vanOf = (vehicleId: string): string | null => vans.get(vehicleId) ?? null;
+      const lines = standingLeftOffLines(load.leftOff, nameOf, vanOf, t);
+      const left: NotLoaded[] = [
+        ...load.leftOff.map(({ vehicleId }, at) => ({ vehicleId, line: lines[at] ?? '' })),
+        ...load.seatedElsewhere.map(({ vehicleId, shift, employeeId }) => ({
+          vehicleId,
+          line: t('atm.crew.standing.leftOffLine', {
+            van: vanOf(vehicleId) ?? '—',
+            shift: t(`atm.crew.shift.${shift}`),
+            why: t('atm.crew.standing.load.seated', { name: nameOf(employeeId) }),
+          }),
+        })),
+      ];
+      // What an earlier load left off a van this one leaves as it is stands.
+      const withLeft = (state: AtmCrewDraft): AtmCrewDraft => ({
+        ...state,
+        notLoaded: [
+          ...state.notLoaded.filter(({ vehicleId }) => load.settled.has(vehicleId)),
+          ...left,
+        ],
+      });
+      const said = [
+        ...(load.filled === 0
+          ? []
+          : [t('atm.crew.standing.load.filled', { count: formatNumber(load.filled, locale) })]),
+        ...(load.kept === 0
+          ? []
+          : [t('atm.crew.standing.load.kept', { count: formatNumber(load.kept, locale) })]),
+        ...(left.length === 0
+          ? []
+          : [t('atm.crew.standing.load.left', { count: formatNumber(left.length, locale) })]),
+        ...(load.filled === 0 ? [] : [t('atm.crew.standing.load.review')]),
+      ].join(' ');
+      if (load.filled === 0) {
+        // Nothing on the draft changed: no step of «تراجع» — the list is every step's.
+        setHistory((current) => rebaseHistory(current, withLeft, sameAtmDraft));
+        if (said !== '') toast.warning(t('atm.crew.standing.load.nothing'), said);
+        else if (load.same > 0) toast.info(t('atm.crew.standing.load.same'));
+        else toast.info(t('atm.crew.standing.load.none'), t('atm.crew.standing.load.noneHint'));
+        return;
+      }
+      setHistory((current) =>
+        record(
+          current,
+          withLeft({
+            ...current.now,
+            rows: loadStandingIntoAtm(current.now.rows, now.rows, answer, from).rows,
+          }),
+          { kind: 'standingLoad' },
+          { same: sameAtmDraft },
+        ),
+      );
+      setRefusal(null);
+      // What it filled is what the planner reviews next: no filter may hide it.
+      if (load.rows.some((row) => load.keys.includes(row.key) && !isShownNow.current(row))) {
+        clearFilters();
+      }
+      const first = load.keys[0];
+      if (first !== undefined) bringIntoView(first);
+      if (left.length === 0) toast.success(t('atm.crew.standing.load.done'), said);
+      else toast.warning(t('atm.crew.standing.load.done'), said);
+    } catch (failure) {
+      if (onScreen.current.identity === identity) toast.error(errorMessage(failure, locale));
+    } finally {
+      setLoadingFor((current) => (current === identity ? null : current));
+    }
+  };
+  /**
+   * «+» (A3, DA-9): the row's other shift, blank — «مسائي» directly under it, or «صباحي» directly
+   * above a van's lone «مسائي» row — one operation. A row without a van (rev 5) and its evening row
+   * are tied by a fresh pair token.
+   */
+  const addOther = (row: AtmPlanRow): void => {
+    const shift = addableShift(rows, row, workshopIds);
+    if (shift === null) return;
     sequence.current += 1;
     const n = sequence.current;
     const key = `new:${n}`;
     const token = newAtmPairToken();
     applyRows(
       {
-        kind: row.vehicleId === null ? 'addEveningLoose' : 'addEvening',
+        kind:
+          shift === 'morning'
+            ? 'addMorning'
+            : row.vehicleId === null
+              ? 'addEveningLoose'
+              : 'addEvening',
         vars: { row: rowName(row) },
       },
-      (current) => addEvening(current, row.key, n, token),
+      (current) => addOtherShift(current, row.key, n, token),
     );
     // What it added is what the planner fills next: no filter may hide it.
-    const added = addEvening(rows, row.key, n, token).find((candidate) => candidate.key === key);
+    const added = addOtherShift(rows, row.key, n, token).find((candidate) => candidate.key === key);
     if (added !== undefined && !isShown(added)) clearFilters();
     bringIntoView(key);
   };
@@ -1276,9 +1514,11 @@ export const AtmCrewPlanBody = ({
     const result = setShift(rows, row.key, shift);
     if (isShiftRefusal(result)) {
       toast.error(
-        result.refused === 'eveningExists'
-          ? t('atm.crew.shift.eveningExists')
-          : t('atm.crew.shift.personClash', { name: shownMember(result.employeeId).fullNameAr }),
+        result.refused === 'personClash'
+          ? t('atm.crew.shift.personClash', { name: shownMember(result.employeeId).fullNameAr })
+          : result.refused === 'eveningExists'
+            ? t('atm.crew.shift.eveningExists')
+            : t('atm.crew.refusal.plan.VAN_SHIFT_TAKEN'),
       );
       return;
     }
@@ -1295,13 +1535,33 @@ export const AtmCrewPlanBody = ({
    */
   const binned = (row: AtmPlanRow): AtmPlanRow =>
     vanless === null ? asStandingBinRow(row, serverRows) : row;
+  /** The bin's words on a row, and whether it has anything to take. */
+  const binOf = (row: AtmPlanRow): { label: string; disabled: boolean } => {
+    const evening = isTiedEvening(rows, row);
+    const removable = isRemovableAtmRow(rows, binned(row));
+    // The bin takes the evening row with it: an off-roster van's main row, a pair's (rev 5).
+    const withEvening =
+      row.shift !== 'evening' && !binned(row).onRoster && atmPartnerOf(rows, row) !== null;
+    return {
+      label: t(
+        evening
+          ? 'atm.crew.row.removeEvening'
+          : withEvening
+            ? 'atm.crew.row.removeBoth'
+            : removable
+              ? 'operations.crewPlan.row.remove'
+              : 'operations.crewPlan.row.clear',
+      ),
+      disabled: !removable && atmIsBlank(row),
+    };
+  };
   /** The bin (DA-8): one operation, said as what it does to the row. */
   const discard = (row: AtmPlanRow): void => {
     const kind = isTiedEvening(rows, row)
       ? row.vehicleId === null
         ? 'removeEveningLoose'
         : 'removeEvening'
-      : isRemovableAtmRow(binned(row))
+      : isRemovableAtmRow(rows, binned(row))
         ? 'removeRow'
         : 'clearRow';
     applyRows({ kind, vars: { row: rowName(row) } }, (current) =>
@@ -1410,9 +1670,8 @@ export const AtmCrewPlanBody = ({
     setSwapFrom(key);
   };
   /** «تطبيق»: the window's presses replayed on the draft as it is NOW — ONE operation. */
-  const swapRows = (bKey: string, steps: readonly SwapStep[]): void => {
-    if (!canPlan || swapFrom === null) return;
-    const aKey = swapFrom;
+  const swapRows = (aKey: string, bKey: string, steps: readonly SwapStep[]): void => {
+    if (!canPlan) return;
     const what = swapStepsOperation(steps, { a: nameOfRow(aKey), b: nameOfRow(bKey) });
     applyRows(what, (current) => {
       const a = current.find((row) => row.key === aKey);
@@ -1432,6 +1691,41 @@ export const AtmCrewPlanBody = ({
     );
   };
   const swapA = swapFrom === null ? undefined : rows.find((row) => row.key === swapFrom);
+  /**
+   * §23 — the cards' swap: everything of two rows, or their crews alone, in one press. What a rule
+   * keeps on its row is said with why, as the window shows it before «تطبيق».
+   */
+  const swapWhole = (aKey: string, bKey: string, what: 'all' | 'crew'): void => {
+    const a = rows.find((row) => row.key === aKey);
+    const b = rows.find((row) => row.key === bKey);
+    if (a === undefined || b === undefined) return;
+    const step: SwapStep = {
+      picks: { a: quickPick(a, what, swapModel), b: quickPick(b, what, swapModel) },
+      mode: 'swap',
+    };
+    const after = replaySwap(a, b, [step], swapRules, swapModel);
+    const kept = after.results.flatMap(({ refused }) =>
+      refused.map(({ from, item, reason }) => {
+        const [kind, id = ''] = item.split(':');
+        const named =
+          kind === 'person'
+            ? shownMember(id).fullNameAr
+            : t(
+                id === 'rowColour'
+                  ? 'operations.crewPlan.swap.colour'
+                  : `atm.crew.columns.${id === 'sectorId' ? 'sector' : id === 'shiftTypeId' ? 'type' : 'direction'}`,
+              );
+        const row = from === 'a' ? b : a;
+        return t('operations.crewPlan.swap.keptLine', {
+          item: named,
+          reason: t(`operations.crewPlan.swap.reason.${reason}`, { row: rowLabel(row) }),
+        });
+      }),
+    );
+    if (swapChanged({ a, b }, after, swapModel)) swapRows(aKey, bKey, [step]);
+    else if (kept.length === 0) toast.info(t('operations.crewPlan.swap.nothingChanged'));
+    if (kept.length > 0) toast.warning(t('operations.crewPlan.swap.kept'), kept.join(' · '));
+  };
 
   const exportExcel = (): void =>
     saveReportWorkbook(
@@ -1524,7 +1818,7 @@ export const AtmCrewPlanBody = ({
       if (stillHere()) {
         // Saved: the answered rows are the draft, and nothing is left to take back. The page's own rows
         // count as taken as they are: the ones from before the save would be drawn over its answer.
-        setHistory(startHistory({ rows: answer.rows }));
+        setHistory(startHistory({ rows: answer.rows, notLoaded: [] }));
         setSeen({ rows: onScreen.current.rows, identity });
       }
       // The rows the save wrote — on a projected day's first save, every row (SC-15).
@@ -1545,6 +1839,13 @@ export const AtmCrewPlanBody = ({
   // ── The table ────────────────────────────────────────────────────────────────────────────────
   const refusedOn = (row: AtmPlanRow, box: AtmRefusalBox): string | null =>
     refusal !== null && refusal.key === row.key && refusal.box === box ? refusal.text : null;
+
+  /** The van the last save refused can be taken off again: only where that would change anything. */
+  const mayRelease = (row: AtmPlanRow): boolean =>
+    vanless !== null &&
+    refusedOn(row, 'vehicle') !== null &&
+    canPlan &&
+    atmReleaseVan(rows, serverRows, row.key) !== rows;
 
   const slotCell = (row: AtmPlanRow, slot: CrewSlot): JSX.Element => (
     <CrewPlanSlot
@@ -1628,19 +1929,15 @@ export const AtmCrewPlanBody = ({
     );
   };
 
-  const shiftChip = (row: AtmPlanRow): JSX.Element => {
-    const partner = atmPartnerOf(rows, row);
-    return (
-      <ShiftChip
-        row={row}
-        canChange={canPlan}
-        fixed={isTiedEvening(rows, row)}
-        choices={shiftChoices(row, partner !== null)}
-        eveningExists={row.shift !== 'evening' && partner !== null}
-        onChange={(shift) => changeShift(row, shift)}
-      />
-    );
-  };
+  const shiftChip = (row: AtmPlanRow): JSX.Element => (
+    <ShiftChip
+      row={row}
+      canChange={canPlan}
+      fixed={isTiedEvening(rows, row)}
+      choices={shiftChoices(rows, row)}
+      onChange={(shift) => changeShift(row, shift)}
+    />
+  );
 
   const columns: Column<AtmPlanRow>[] = [
     {
@@ -1671,12 +1968,7 @@ export const AtmCrewPlanBody = ({
             </span>
           );
         const vanRefused = refusedOn(row, 'vehicle');
-        // Only whether a release would change anything.
-        const releasable =
-          vanless !== null &&
-          vanRefused !== null &&
-          canPlan &&
-          atmReleaseVan(rows, serverRows, row.key) !== rows;
+        const releasable = mayRelease(row);
         // Rev 5 — «كارد على بعضه»: a van's (or a pair's) two rows drawn as one card. The top half
         // holds the van and its marks, the bottom half the evening row's own; its frame is laid
         // over the two cells, the line between them hidden (`PLAN_TABLE`).
@@ -1780,7 +2072,7 @@ export const AtmCrewPlanBody = ({
                   </button>
                 ) : (
                   !row.onRoster &&
-                  !isEveningRow(row) && (
+                  !isTiedEvening(rows, row) && (
                     <span
                       role="img"
                       data-off-roster="true"
@@ -1925,24 +2217,8 @@ export const AtmCrewPlanBody = ({
       key: 'actions',
       header: t('atm.crew.columns.actions'),
       render: (row) => {
-        const evening = isTiedEvening(rows, row);
-        const removable = isRemovableAtmRow(binned(row));
-        // The bin takes the evening row with it: an off-roster van's main row, a pair's (rev 5).
-        const withEvening =
-          !evening &&
-          (row.vehicleId === null
-            ? atmPartnerOf(rows, row) !== null
-            : !binned(row).onRoster &&
-              rows.some((other) => isEveningRow(other) && other.vehicleId === row.vehicleId));
-        const label = t(
-          evening
-            ? 'atm.crew.row.removeEvening'
-            : withEvening
-              ? 'atm.crew.row.removeBoth'
-              : removable
-                ? 'operations.crewPlan.row.remove'
-                : 'operations.crewPlan.row.clear',
-        );
+        const bin = binOf(row);
+        const addable = canPlan ? addableShift(rows, row, workshopIds) : null;
         return (
           <span className="flex h-8 items-center gap-0.5" data-row-actions-line="true">
             {/* Every row's colour is picked by hand — an evening row's too — or none (2026-12-08). */}
@@ -1963,9 +2239,9 @@ export const AtmCrewPlanBody = ({
               <button
                 type="button"
                 data-row-discard={row.key}
-                aria-label={`${label} — ${rowLabel(row)}`}
-                title={label}
-                disabled={!removable && atmIsBlank(row)}
+                aria-label={`${bin.label} — ${rowLabel(row)}`}
+                title={bin.label}
+                disabled={bin.disabled}
                 onClick={() => discard(row)}
                 className="flex items-center justify-center rounded-lg border border-slate-200 bg-white text-rose-600 transition hover:border-rose-400 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:bg-[#0a1233] dark:text-rose-400 dark:hover:bg-rose-500/10"
               >
@@ -1973,13 +2249,13 @@ export const AtmCrewPlanBody = ({
               </button>
             )}
             {/* A3 «+ اللى جمب اللى بيمسح العربيه» — right after the bin (DA-9). */}
-            {canPlan && canAddEvening(rows, row, workshopIds) && (
+            {addable !== null && (
               <button
                 type="button"
-                data-row-add-evening={row.key}
-                aria-label={t('atm.crew.row.addEvening', { van: rowName(row) })}
-                title={t('atm.crew.row.addEvening', { van: rowName(row) })}
-                onClick={() => addEveningRow(row)}
+                {...{ [`data-row-add-${addable}`]: row.key }}
+                aria-label={t(ADD_SHIFT_WORD[addable], { van: rowName(row) })}
+                title={t(ADD_SHIFT_WORD[addable], { van: rowName(row) })}
+                onClick={() => addOther(row)}
                 className="flex items-center justify-center rounded-lg border border-indigo-300 bg-white text-indigo-700 transition hover:border-indigo-500 hover:bg-indigo-50 dark:border-indigo-500/50 dark:bg-[#0a1233] dark:text-indigo-200 dark:hover:bg-indigo-500/15"
               >
                 <PlusIcon className="h-4 w-4" />
@@ -2002,8 +2278,6 @@ export const AtmCrewPlanBody = ({
       : t('operations.crewPlan.workshopHint', { codes: workshopCodes.join('، ') });
   const typeValue = typeFilter === '' ? [] : [typeFilter];
   const pickedName = selected === null ? null : shownMember(selected).fullNameAr;
-  const stripEdges = useSideScroll(stripRef);
-  const stripFade = sideFade(stripEdges, locale === 'ar');
   const settingsLink = can(ATM_SETTINGS_PERMISSION) ? (
     <Link
       to={ATM_SETTINGS_ROUTE}
@@ -2061,8 +2335,265 @@ export const AtmCrewPlanBody = ({
     );
   };
 
+  // No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch offered
+  // — one line, and nothing more is asked or drawn. A branch offered is always shown.
+  const prompt = (
+    <p
+      className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      data-crew-branch-prompt="true"
+    >
+      {branch.pending ? (
+        <Spinner className="h-3.5 w-3.5" />
+      ) : branch.error !== null && branch.error !== undefined ? (
+        <>
+          {errorMessage(branch.error, locale)}{' '}
+          <button
+            type="button"
+            onClick={() => branch.onRetry()}
+            className={cn('font-medium underline', touch && 'min-h-11 px-3 text-[15px]')}
+          >
+            {t('common.retry')}
+          </button>
+        </>
+      ) : (
+        branch.none
+      )}
+    </p>
+  );
+  const notices = (
+    <>
+      {/* The notices of §10.8 item 4 — each only when the branch's answer calls for it. */}
+      {noVans !== null && (
+        <p className={NOTICE} data-atm-crew-notice="noVans">
+          {noVans}
+        </p>
+      )}
+      {/* SC-28 — a page without van-less rows has no van picker to say them in. */}
+      {vanless === null && unidentifiedVehicles > 0 && (
+        <p className={NOTICE} data-atm-crew-notice="unidentified">
+          {t('operations.crewPlan.vehicles.unidentified', {
+            count: formatNumber(unidentifiedVehicles, locale),
+          })}
+        </p>
+      )}
+      {peopleSource === 'none' && (
+        <p className={NOTICE} data-atm-crew-notice="rosterNone">
+          {t('atm.crew.roster.none')} {settingsLink}
+        </p>
+      )}
+      {peopleSource === 'configured' && crew.length === 0 && (
+        <p className={NOTICE} data-atm-crew-notice="emptyBranch">
+          {t('atm.crew.roster.emptyBranch')} {settingsLink}
+        </p>
+      )}
+      {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
+      {peopleSource === 'jobTitles' && crew.length === 0 && (
+        <p className={NOTICE} data-atm-crew-notice="emptyTitles">
+          {t('atm.crew.roster.emptyTitles')} {settingsLink}
+        </p>
+      )}
+    </>
+  );
+  /** The windows either view opens. */
+  const windows = (
+    <>
+      {/* «تبديل بين سيارتين» — between two rows of the same shift (DA-12), the ATM model (P6). */}
+      {swapFrom !== null && canPlan && swapA !== undefined && (
+        <CrewSwapDialog<AtmPlanRow>
+          key={swapFrom}
+          aKey={swapFrom}
+          rows={drawn.filter((row) => row.shift === swapA.shift)}
+          rowName={(row) => rowName(row)}
+          member={shownMember}
+          rules={swapRules}
+          shiftTypes={shiftTypes}
+          colourName={colourName}
+          locale={locale}
+          onApply={(bKey, steps) => swapRows(swapFrom, bKey, steps)}
+          onClose={() => setSwapFrom(null)}
+          model={swapModel}
+          touch={touch}
+          fieldWords={{
+            sectorId: { label: t('atm.crew.columns.sector'), text: sectorWords },
+          }}
+        />
+      )}
+
+      {/* «تغييرات غير محفوظة» — another day, another branch, a link in the menu, a reload. */}
+      <DesignDialog
+        open={guard.leaveOpen}
+        onClose={guard.cancel}
+        title={t('operations.crewPlan.leaveTitle')}
+        icon={PATH.warn}
+        width="lg"
+        panelProps={{ 'data-crew-plan-leave': 'true' }}
+        footer={
+          <>
+            <DesignSave onClick={guard.confirm} label={t('operations.crewPlan.leaveConfirm')} />
+            <DesignCancel onClick={guard.cancel} label={t('operations.crewPlan.leaveStay')} />
+          </>
+        }
+      >
+        <p className="text-[15px] font-semibold leading-7 text-slate-700 dark:text-slate-200">
+          {t(pluralKey('operations.crewPlan.leaveBody', locale, pending), {
+            count: formatNumber(pending, locale),
+          })}
+        </p>
+      </DesignDialog>
+    </>
+  );
+
+  // §23 — the draft as the cards read it. Built for them alone: the table reads the same values.
+  const touchModel = (): AtmCrewTouchModel => ({
+    locale,
+    canPlan,
+    branchId: branch.id,
+    loading,
+    error,
+    onRetry,
+    ready: rosterReady,
+    noRows,
+    rows: drawn,
+    shown,
+    labelOf: rowLabel,
+    vanOf: (row) => rowName(row),
+    underItsVan: (row) => halves.get(row.key) === 'bottom',
+    inWorkshop: (row) => !workshopChip && row.vehicleId !== null && workshopIds.has(row.vehicleId),
+    colourOf: (row) => colourOfRow(row).colour,
+    seatOf: (row, slot) => {
+      const employeeId = row.slots[slot][0];
+      if (employeeId === undefined) return null;
+      const member = shownMember(employeeId);
+      const away = awayOf(member);
+      const wrong = byId.has(employeeId) ? atmWrongSlotOf(roleOf(employeeId), slot) : null;
+      return {
+        employeeId,
+        name: member.fullNameAr,
+        role: roleOf(employeeId),
+        marks: [
+          away === null ? null : t(`operations.crewPlan.away.day.${away}`),
+          wrong === null ? null : t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
+          personById.get(employeeId)?.inCrew === false ? t('atm.crew.people.notCrew') : null,
+        ].filter((mark) => mark !== null),
+        refused: refusal?.key === row.key && refusal.employeeId === employeeId,
+      };
+    },
+    // A past day says what it was planned under, whatever became of the line.
+    keptOf: (row) => (frozen ? null : keptDirection(sectors, row)),
+    takesLine: (row) => !frozen && lineGroups(sectors, row.sectorId) !== null,
+    refusalOf: (row) => (refusal?.key === row.key ? refusal : null),
+    mayRelease,
+    sectors,
+    directions,
+    shiftTypes,
+    picksFor: (key, slot, search) => {
+      const seated = rows.find((row) => row.key === key)?.slots[slot][0];
+      return atmSlotPickList(
+        crew,
+        withoutSeated(rows, key, slot),
+        { key, slot },
+        search,
+        roleOf,
+      ).options.filter(({ member }) => member.employeeId !== seated);
+    },
+    poolOf: (pool, search) => atmPoolListing(crew, pool, rows, { search, flags: [] }, isReserve),
+    roleOf,
+    memberOf: shownMember,
+    placedAt,
+    rolesHint,
+    search: touchSearch,
+    onSearch: setTouchSearch,
+    strip,
+    typeFilter,
+    onTypeFilter: setTypeFilter,
+    filtering,
+    clearFilters,
+    picked: selected === null ? null : { employeeId: selected, name: pickedName ?? '' },
+    onPick: (employeeId) => selectChip(employeeId, null),
+    onCancelPick: () => setSelected(null),
+    fits: (row, slot) =>
+      selected !== null &&
+      !row.slots[slot].includes(selected) &&
+      decide(
+        { kind: 'slot', key: row.key, slot },
+        selected,
+        fromOf(selected),
+        withoutSeated(rows, row.key, slot),
+      )?.kind === 'place',
+    seat,
+    unseat: (key, employeeId) => free(employeeId, key),
+    patch,
+    settleTime: () => setHistory(sealHistory),
+    recolour,
+    shiftsOf: (row) => (isTiedEvening(rows, row) ? [] : shiftChoices(rows, row)),
+    changeShift,
+    addable: (row) => addableShift(rows, row, workshopIds),
+    addOther,
+    binOf,
+    discard,
+    release: dropVan,
+    vansFor: (key) => atmVanChoices(rows, serverRows, vanless?.freeVans ?? NONE, key, workshopIds),
+    unidentifiedVehicles,
+    giveVan,
+    swap: swapWhole,
+    openSwapWindow: openSwap,
+    addRow: vanless === null ? null : addRow,
+    loadStanding:
+      standing === undefined || !canPlan || identity === null ? null : () => void loadStanding(),
+    loadingStanding,
+    exportExcel,
+    undoWords,
+    undo: undoLast,
+    canSave,
+    saving,
+    pending,
+    save: () => void save(),
+  });
+  const branchOptions = (
+    <>
+      {branch.id === null && <option value="">{t('atm.crew.branchSelect')}</option>}
+      {branches.map((offered) => (
+        <option key={offered.id} value={offered.id}>
+          {localized(offered.name, locale)}
+        </option>
+      ))}
+    </>
+  );
+
   // §21 (P9): the reserve's tone and words reach every shared piece the board draws.
-  const view = (
+  const view = touch ? (
+    <PageContainer fullHeight>
+      <AtmCrewTouch
+        m={touchModel()}
+        page={touchPage}
+        branch={
+          <Select
+            textScale="comfortable"
+            data-crew-branch="true"
+            aria-label={t('atm.crew.branch')}
+            value={branch.id ?? ''}
+            disabled={branches.length < 2}
+            onChange={(event) => setBranch(event.target.value)}
+            className="h-[3.25rem] text-ellipsis !rounded-xl font-bold"
+          >
+            {branchOptions}
+          </Select>
+        }
+        day={slots?.bar?.(api)}
+        notes={
+          <>
+            {slots?.marks?.(api)}
+            {!canPlan && !frozen && branch.id !== null && (
+              <TouchNote>{t('atm.crew.viewOnly')}</TouchNote>
+            )}
+            {workshopChip && workshopCodes.length > 0 && <TouchNote>{workshopWords}</TouchNote>}
+            {branch.id !== null && notices}
+          </>
+        }
+        prompt={branch.id === null ? prompt : null}
+      />
+    </PageContainer>
+  ) : (
     <PageContainer fullHeight>
       {head}
       {/* `data-nav-strip-fit` (revision 6's review): the menu strip fits its icons beside its own
@@ -2085,15 +2616,7 @@ export const AtmCrewPlanBody = ({
             onCancel={() => setSelected(null)}
             className="basis-full min-[1280px]:basis-0 min-[1280px]:flex-1"
           >
-            <div
-              ref={stripRef}
-              role="group"
-              aria-label={t('operations.crewPlan.counts')}
-              title={t('operations.crewPlan.countsHint')}
-              className={HEAD_STRIP}
-              style={{ maskImage: stripFade, WebkitMaskImage: stripFade }}
-              data-type-counts="true"
-            >
+            <TotalsStrip>
               {countChip(
                 '',
                 t('operations.crewPlan.total'),
@@ -2152,30 +2675,44 @@ export const AtmCrewPlanBody = ({
                   {t('atm.standingCrew.workshopToday')}
                 </span>
               )}
-            </div>
+            </TotalsStrip>
             {workshopChip && (
               <span id={workshopWordsId} className="sr-only">
                 {workshopWords}
               </span>
             )}
             {filtering && countAt === 'head' && (
-              <FilteredCount
-                shown={shown.length}
-                total={rows.length}
-                onClear={clearFilters}
-                compact={phone}
-              />
+              <FilteredCount shown={shown.length} total={rows.length} onClear={clearFilters} />
             )}
           </CrewPlanHand>
           <span
-            className={cn(
-              'ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 min-[1280px]:flex-nowrap',
-              NARROW_ACTS_ROOM,
-            )}
+            className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 min-[1280px]:flex-nowrap"
             data-crew-plan-acts="true"
           >
             {slots?.marks?.(api)}
-            {!canPlan && !frozen && <ViewOnlyMark className={WORD_ACT} />}
+            {!canPlan && !frozen && <ViewOnlyMark />}
+            {canPlan && standing !== undefined && (
+              <button
+                type="button"
+                data-standing-load="true"
+                disabled={identity === null || saving || loadingStanding}
+                aria-busy={loadingStanding}
+                title={`${t('atm.crew.standing.load.act')} — ${t('atm.crew.standing.load.hint')}`}
+                onClick={() => void loadStanding()}
+                className={cn(
+                  BRAND_BUTTON,
+                  LOAD_ACT,
+                  'whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
+                )}
+              >
+                {loadingStanding ? (
+                  <Spinner className="h-3.5 w-3.5" />
+                ) : (
+                  <BoardIcon d={PLAN_ICON.layers} className="h-3.5 w-3.5" />
+                )}
+                <span className={LOAD_WORD}>{t('atm.crew.standing.load.act')}</span>
+              </button>
+            )}
             {canPlan && vanless !== null && (
               <button
                 type="button"
@@ -2244,7 +2781,6 @@ export const AtmCrewPlanBody = ({
                 onClick={() => void save()}
                 className={cn(
                   dirty ? ADD_BUTTON : BRAND_BUTTON,
-                  WORD_ACT,
                   'disabled:cursor-not-allowed disabled:opacity-50',
                 )}
               >
@@ -2279,12 +2815,7 @@ export const AtmCrewPlanBody = ({
               onChange={(event) => setBranch(event.target.value)}
               className={BRANCH_SELECT}
             >
-              {branch.id === null && <option value="">{t('atm.crew.branchSelect')}</option>}
-              {branches.map((offered) => (
-                <option key={offered.id} value={offered.id}>
-                  {localized(offered.name, locale)}
-                </option>
-              ))}
+              {branchOptions}
             </Select>
           </FilterWithIcon>
           {slots?.bar?.(api)}
@@ -2374,62 +2905,11 @@ export const AtmCrewPlanBody = ({
           )}
         </div>
 
-        {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
-          offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch.id === null ? (
-          <p
-            className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            data-crew-branch-prompt="true"
-          >
-            {branch.pending ? (
-              <Spinner className="h-3.5 w-3.5" />
-            ) : branch.error !== null && branch.error !== undefined ? (
-              <>
-                {errorMessage(branch.error, locale)}{' '}
-                <button
-                  type="button"
-                  onClick={() => branch.onRetry()}
-                  className="font-medium underline"
-                >
-                  {t('common.retry')}
-                </button>
-              </>
-            ) : (
-              branch.none
-            )}
-          </p>
+          prompt
         ) : (
           <>
-            {/* The notices of §10.8 item 4 — each only when the branch's answer calls for it. */}
-            {noVans !== null && (
-              <p className={NOTICE} data-atm-crew-notice="noVans">
-                {noVans}
-              </p>
-            )}
-            {/* SC-28 — a page without van-less rows has no van picker to say them in. */}
-            {vanless === null && unidentifiedVehicles > 0 && (
-              <p className={NOTICE} data-atm-crew-notice="unidentified">
-                {t('operations.crewPlan.vehicles.unidentified', {
-                  count: formatNumber(unidentifiedVehicles, locale),
-                })}
-              </p>
-            )}
-            {peopleSource === 'none' && (
-              <p className={NOTICE} data-atm-crew-notice="rosterNone">
-                {t('atm.crew.roster.none')} {settingsLink}
-              </p>
-            )}
-            {peopleSource === 'configured' && crew.length === 0 && (
-              <p className={NOTICE} data-atm-crew-notice="emptyBranch">
-                {t('atm.crew.roster.emptyBranch')} {settingsLink}
-              </p>
-            )}
-            {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
-            {peopleSource === 'jobTitles' && crew.length === 0 && (
-              <p className={NOTICE} data-atm-crew-notice="emptyTitles">
-                {t('atm.crew.roster.emptyTitles')} {settingsLink}
-              </p>
-            )}
+            {notices}
 
             <div className={CREW_PLAN_GRID} data-crew-plan-grid="true">
               <div className={CREW_PLAN_POOLS}>
@@ -2553,7 +3033,7 @@ export const AtmCrewPlanBody = ({
           })()}
           anchor={pickerAnchor}
           trigger={pickerTrigger}
-          sheet={phone}
+          sheet={false}
           members={crew}
           rows={rows}
           ready={rosterReady}
@@ -2578,7 +3058,7 @@ export const AtmCrewPlanBody = ({
           rowName={nameOfRow(vanPicker)}
           anchor={vanAnchor}
           trigger={vanTrigger}
-          sheet={phone}
+          sheet={false}
           choices={atmVanChoices(rows, serverRows, vanless.freeVans, vanPicker, workshopIds)}
           words={{
             title: t('atm.crew.vehicles.title'),
@@ -2595,50 +3075,14 @@ export const AtmCrewPlanBody = ({
           onClose={closeVanPicker}
         />
       )}
-
-      {/* «تبديل بين سيارتين» — between two rows of the same shift (DA-12), the ATM model (P6). */}
-      {swapFrom !== null && canPlan && swapA !== undefined && (
-        <CrewSwapDialog<AtmPlanRow>
-          key={swapFrom}
-          aKey={swapFrom}
-          rows={drawn.filter((row) => row.shift === swapA.shift)}
-          rowName={(row) => rowName(row)}
-          member={shownMember}
-          rules={swapRules}
-          shiftTypes={shiftTypes}
-          colourName={colourName}
-          locale={locale}
-          onApply={swapRows}
-          onClose={() => setSwapFrom(null)}
-          model={swapModel}
-          fieldWords={{
-            sectorId: { label: t('atm.crew.columns.sector'), text: sectorWords },
-          }}
-        />
-      )}
-
-      {/* «تغييرات غير محفوظة» — another day, another branch, a link in the menu, a reload. */}
-      <DesignDialog
-        open={guard.leaveOpen}
-        onClose={guard.cancel}
-        title={t('operations.crewPlan.leaveTitle')}
-        icon={PATH.warn}
-        width="lg"
-        panelProps={{ 'data-crew-plan-leave': 'true' }}
-        footer={
-          <>
-            <DesignSave onClick={guard.confirm} label={t('operations.crewPlan.leaveConfirm')} />
-            <DesignCancel onClick={guard.cancel} label={t('operations.crewPlan.leaveStay')} />
-          </>
-        }
-      >
-        <p className="text-[15px] font-semibold leading-7 text-slate-700 dark:text-slate-200">
-          {t(pluralKey('operations.crewPlan.leaveBody', locale, pending), {
-            count: formatNumber(pending, locale),
-          })}
-        </p>
-      </DesignDialog>
     </PageContainer>
   );
-  return <CrewPlanExtraRoleProvider value={extraRole}>{view}</CrewPlanExtraRoleProvider>;
+  // The windows stand outside both views: a screen turned past the table's width keeps what is
+  // chosen in them.
+  return (
+    <CrewPlanExtraRoleProvider value={extraRole}>
+      {view}
+      {windows}
+    </CrewPlanExtraRoleProvider>
+  );
 };

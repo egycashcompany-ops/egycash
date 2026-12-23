@@ -5,6 +5,8 @@
 import { type NextFunction, type Request, type Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import { ErrorCodes, type ApiFailure } from '@ecms/contracts';
+import { ValidationError } from '../../shared/errors';
+import { logger } from '../logging/logger';
 import { errorHandler } from './error-handler';
 
 interface Answer {
@@ -68,5 +70,24 @@ describe('a read stopped at the time limit', () => {
 
     expect(status).toBe(500);
     expect(body?.error.code).toBe(ErrorCodes.INTERNAL);
+  });
+});
+
+describe('a refused validation', () => {
+  it('logs which fields were refused and by which rule, never the sentence or a value', () => {
+    const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    const { status } = answerTo(
+      new ValidationError([
+        { field: 'body.phone', code: 'INVALID_STRING', message: 'received «01000000001»' },
+      ]),
+    );
+    expect(status).toBe(400);
+    expect(info.mock.calls.at(-1)?.[0]).toEqual({
+      code: ErrorCodes.VALIDATION_FAILED,
+      status: 400,
+      path: '/api/v1/spec/read',
+      fields: ['body.phone:INVALID_STRING'],
+    });
+    info.mockRestore();
   });
 });

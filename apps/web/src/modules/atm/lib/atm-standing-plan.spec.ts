@@ -10,13 +10,15 @@ import {
   type AtmStandingVanDto,
 } from '@ecms/contracts';
 import {
-  addEvening,
+  addOtherShift,
+  addableShift,
   atmChangeCount,
   atmPlanRefusal,
   atmSentRows,
-  canAddEvening,
   discardAtmRow,
+  isShiftRefusal,
   rebaseAtmDraft,
+  setShift,
   type AtmPlanRow,
 } from './atm-crew-plan';
 import { vanName } from '../../operations/lib/crew-vehicles';
@@ -205,7 +207,7 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
   });
 
   it('sends a blank evening row; its keys are atmSentRows’', () => {
-    const more = addEvening(rows, `van:${V1}`, 1, 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
+    const more = addOtherShift(rows, `van:${V1}`, 1, 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
     const plan = toAtmStandingPlan(BRANCH, answered, more);
     expect(plan.keys).toEqual(atmSentRows(more).keys);
     expect(plan.keys).toContain('new:1');
@@ -322,19 +324,42 @@ describe('the board’s rules over the standing rows', () => {
   const rows = toAtmStandingRows(page());
 
   it('«+» on a van in the workshop today: the standing crew asks no day', () => {
-    expect(canAddEvening(rows, rowOf(rows, `van:${V1}`), new Set([V1, V3]))).toBe(true);
+    expect(addableShift(rows, rowOf(rows, `van:${V1}`), new Set([V1, V3]))).toBe('evening');
   });
 
-  it('the bin empties a main row and keeps its evening row; it deletes an evening row', () => {
-    const emptied = discardAtmRow(rows, `van:${V2}`);
-    expect(rowOf(emptied, `van:${V2}`)).toMatchObject({
-      crewId: 'f8000000000000000000a002',
+  it('a van’s row takes any of the three shifts, and its evening row alone is a standing crew (2026-12-23)', () => {
+    const night = setShift(rows, `van:${V1}`, 'evening');
+    if (isShiftRefusal(night)) throw new Error('V1 has no other row');
+    expect(rowOf(night, `van:${V1}`).shift).toBe('evening');
+    const answered = page({
+      vans: [
+        van(V1, 'ATM-T81', {
+          evening: standing('f8000000000000000000a021', { vehicleId: V1, shift: 'evening' }),
+        }),
+      ],
+    });
+    const read = toAtmStandingRows(answered);
+    expect(read.map((row) => row.key)).toEqual([`van:${V1}:evening`]);
+    expect(addableShift(read, rowOf(read, `van:${V1}:evening`))).toBe('morning');
+    const plan = toAtmStandingPlan(BRANCH, answered, read);
+    expect(plan.body.rows).toEqual([
+      expect.objectContaining({ id: 'f8000000000000000000a021', shift: 'evening' }),
+    ]);
+  });
+
+  it('the bin empties a van’s only row, and deletes one of its two', () => {
+    const emptied = discardAtmRow(rows, `van:${V3}`);
+    expect(rowOf(emptied, `van:${V3}`)).toMatchObject({
+      crewId: 'f8000000000000000000a003',
       shift: 'morning',
       rowColour: null,
       sectorId: null,
       slots: { captain: [], specialist1: [], specialist2: [] },
     });
-    expect(emptied.some((row) => row.key === `van:${V2}:evening`)).toBe(true);
+    const night = discardAtmRow(rows, `van:${V2}`);
+    expect(night.filter((row) => row.vehicleId === V2).map((row) => row.key)).toEqual([
+      `van:${V2}:evening`,
+    ]);
     const evening = discardAtmRow(rows, `van:${V2}:evening`);
     expect(evening.some((row) => row.key === `van:${V2}:evening`)).toBe(false);
     expect(evening.some((row) => row.key === `van:${V2}`)).toBe(true);

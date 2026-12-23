@@ -26,6 +26,7 @@ import {
   type AtmCrewListsDto,
   type AtmCrewPlanResultDto,
   type AtmCrewProjectedRowDto,
+  type AtmCrewStandingDto,
   type FleetVehicleDto,
   type FleetVehicleTypeDto,
   type OperationsShiftTypeDto,
@@ -71,8 +72,9 @@ const D_LINKED = shift(67); // P10
 const D_NONE = shift(68); // P11
 const D_DIRECTIONS = shift(69); // P12
 const D_LINES = shift(71); // P13
+const D_LOAD = shift(72); // P14
 const PAST = shift(-2); // P9
-const ROSTER_DAYS = [D_FIRST, D_EMPTIED, D_FOLLOWS, D_RACE, D_FACTS, D_TAKEN, D_DIRECTIONS];
+const ROSTER_DAYS = [D_FIRST, D_EMPTIED, D_FOLLOWS, D_RACE, D_FACTS, D_TAKEN, D_DIRECTIONS, D_LOAD];
 
 let A = '';
 let B = '';
@@ -769,5 +771,64 @@ describe('the day’s facts cut the projection (SC-12)', () => {
     } finally {
       await setStanding(BASE());
     }
+  });
+});
+
+// The owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل الطاقم الثابت تلققائى فى اليومى».
+describe('`GET /atm/crew-board/standing` — the standing crew for the button', () => {
+  const standingFor = (date: string, branchId: string, as = orgToken) =>
+    call('get', `/atm/crew-board/standing?date=${date}&branchId=${branchId}`, as);
+
+  it('P14 — a day saved, even emptied, is answered the same projection an unsaved day shows; nothing is written', async () => {
+    await setStanding(BASE());
+    const unsaved = await board(D_LOAD);
+    const before = data<AtmCrewStandingDto>(await standingFor(D_LOAD, A));
+    expect(before.projection).toEqual(unsaved.projection);
+    expect(before.vans).toEqual(unsaved.vans);
+
+    const res = await saveDay(unsaved, []);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await board(D_LOAD)).projection).toBeNull();
+    const rows = await AtmCrewAssignmentModel.countDocuments({ date: D_LOAD });
+    const after = await standingFor(D_LOAD, A);
+    expect(after.status, JSON.stringify(after.body)).toBe(200);
+    expect(data<AtmCrewStandingDto>(after)).toEqual(before);
+    expect(
+      before.vans.map((van) => [van.vehicleCode, van.onRoster, van.main, van.evening]),
+    ).toEqual([
+      ['ATM-T01', true, null, null],
+      ['ATM-T03', false, null, null],
+    ]);
+    // Everybody the standing rows seat, and nobody else of the crew.
+    const seats = new Set(
+      (before.projection?.rows ?? []).flatMap((row) =>
+        [row.leaderEmployeeId, row.specialist1EmployeeId, row.specialist2EmployeeId].filter(
+          (id) => id !== null,
+        ),
+      ),
+    );
+    expect(new Set(before.people.map((person) => person.employeeId))).toEqual(seats);
+    expect(await AtmCrewAssignmentModel.countDocuments({ date: D_LOAD })).toBe(rows);
+    expect((await board(D_LOAD)).version).toBe(1);
+  });
+
+  it('P15 — the read rule: the day and the branch are named, a branch out of reach is refused, nothing standing is null', async () => {
+    expect((await standingFor(D_LOAD, A, '')).status).toBe(401);
+    expect((await call('get', `/atm/crew-board/standing?branchId=${A}`, orgToken)).status).toBe(
+      400,
+    );
+    expect((await call('get', `/atm/crew-board/standing?date=${D_LOAD}`, orgToken)).status).toBe(
+      400,
+    );
+    const none = await standingFor(D_LOAD, B);
+    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    expect(data<AtmCrewStandingDto>(none)).toEqual({
+      date: D_LOAD,
+      projection: null,
+      vans: [],
+      people: [],
+    });
+    const nowhere = await standingFor(D_LOAD, new Types.ObjectId().toString());
+    expect(nowhere.status).toBe(400);
   });
 });

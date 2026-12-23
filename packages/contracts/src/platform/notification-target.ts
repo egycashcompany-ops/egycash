@@ -24,6 +24,9 @@ export const NOTIFICATIONS_INBOX_PATH = '/notifications';
 export const notificationInboxPath = (notificationId: string): string =>
   `${NOTIFICATIONS_INBOX_PATH}?focus=${encodeURIComponent(notificationId)}`;
 
+/** «تشغيلتي»'s place on the home page — where a tap on its notice lands. */
+export const MY_ATM_CREW_ANCHOR = 'my-crew';
+
 /**
  * Entities with a screen of their own, and the route that shows one.
  *
@@ -55,6 +58,16 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
   // The secretariat's note on a waiting request: the page that shows the note beside the request.
   'executive/decision': () => '/executive/decisions',
+  // The ATM crew plan went out, or its reader's own row changed: «تشغيلتي» is a card of the home page,
+  // the one page every account has, which scrolls to it (docs/12-planning/atm-crew-board.md §25).
+  'atm/myCrew': () => `/#${MY_ATM_CREW_ANCHOR}`,
+  // A branch's crew board on one day, to those who plan it (`atmCrewBoardDayRef`: `<branch>_<day>`).
+  'atm/crewBoard': (id) => {
+    const [branch, date] = id.split('_');
+    return date === undefined
+      ? '/atm/crew-board'
+      : `/atm/crew-board?branch=${branch ?? ''}&date=${date}`;
+  },
 };
 
 /**

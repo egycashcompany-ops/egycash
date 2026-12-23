@@ -24,6 +24,7 @@ import {
   atmCrewStaff,
   type AtmCrewPeopleSource,
   type AtmCrewPersonDto,
+  type AtmCrewStaff,
 } from '@ecms/contracts';
 import {
   getDirectoryEmployees,
@@ -52,6 +53,28 @@ const byRoleThenName = (a: AtmCrewPersonFacts, b: AtmCrewPersonFacts): number =>
   a.fullNameAr.localeCompare(b.fullNameAr, 'ar') ||
   a.code.localeCompare(b.code);
 
+/** Who is ATM in HR now: the ticked job titles, or none ticked, the leader list's departments. */
+const atmCrewStaffNow = async (): Promise<AtmCrewStaff> => {
+  const [jobTitleIds, departments] = await Promise.all([
+    crewJobTitlesService.configured(),
+    atmLeadersService.source(),
+  ]);
+  return atmCrewStaff(jobTitleIds, departments);
+};
+
+/**
+ * Is this employee of an ATM crew — the rule of `atmCrewPeople` for one person, with a role recorded?
+ * The role alone does not say so: it outlives a move out of ATM, for the day they come back.
+ */
+export const isOfAtmCrew = async (employee: DirectoryEmployee): Promise<boolean> => {
+  if (employee.status === 'exited' || employee.branchId === null) return false;
+  if ((await atmCrewRoleRepository.findByEmployee(employee.employeeId)) === null) return false;
+  const staff = await atmCrewStaffNow();
+  return staff.source === 'jobTitles'
+    ? employee.jobTitleId != null && staff.jobTitleIds.includes(employee.jobTitleId.toLowerCase())
+    : employee.departmentId !== null && staff.departmentIds.includes(employee.departmentId);
+};
+
 /**
  * The people of the board of `branchId`: the ATM crew — the holders of the ticked job titles, or none
  * ticked, the leader list's employees — of that HR branch, not exited (`inCrew: true`), and every one
@@ -61,11 +84,7 @@ export const atmCrewPeople = async (
   branchId: string,
   seatedIds: readonly string[],
 ): Promise<AtmCrewPeople> => {
-  const [jobTitleIds, departments] = await Promise.all([
-    crewJobTitlesService.configured(),
-    atmLeadersService.source(),
-  ]);
-  const staff = atmCrewStaff(jobTitleIds, departments);
+  const staff = await atmCrewStaffNow();
   const population =
     staff.source === 'jobTitles'
       ? await listDirectoryEmployeesByJobTitles(staff.jobTitleIds)

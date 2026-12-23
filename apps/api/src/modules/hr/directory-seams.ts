@@ -30,7 +30,7 @@ import { EmployeeModel, type EmployeeDoc } from './employee-management/employees
 import { matchEmployeesByName } from './employee-management/employees/employee-name-match';
 import { employeeService } from './employee-management/employees/employee.service';
 import { LeaveRequestModel } from './leave-management/leave-requests/leave-request.model';
-import { AttendanceDayModel } from './attendance/day-records/day-record.model';
+import { dayRecordService } from './attendance/day-records/day-record.service';
 
 /**
  * «line1، city» — the one way an address becomes a line on this seam.
@@ -241,21 +241,11 @@ export const registerHrDirectorySeams = (): void => {
   // rule on the crew board — that rule is Operations', asked of this answer; the seam still
   // decides nothing.)
   registerAttendanceDayLookup(async (employeeIds, date) => {
-    const rows = await AttendanceDayModel.find({
-      employeeId: { $in: employeeIds },
-      workDate: date,
-      isDeleted: false,
-    })
-      .lean()
-      .exec();
+    const statuses = await dayRecordService.statusesOn(employeeIds, date);
     return new Map(
-      rows.map((row) => [
-        String(row.employeeId),
-        {
-          employeeId: String(row.employeeId),
-          status: row.status,
-          onLeave: row.status === 'onLeave',
-        },
+      [...statuses].map(([employeeId, status]) => [
+        employeeId,
+        { employeeId, status, onLeave: status === 'onLeave' },
       ]),
     );
   });

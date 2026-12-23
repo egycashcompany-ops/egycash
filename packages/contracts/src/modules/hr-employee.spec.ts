@@ -7,6 +7,8 @@ import {
   EMPLOYEE_STATUS_TRANSITIONS,
   canTransitionEmployeeStatus,
   employeeBaseStatus,
+  ExportEmployeesQuerySchema,
+  ListEmployeesQuerySchema,
 } from './hr-employee.js';
 
 describe('employee status transition matrix', () => {
@@ -165,5 +167,21 @@ describe('ChangeEmployeeCodeSchema — changing a code by hand (ADR-017, amended
   it('requires a reason — a code is changed by somebody deciding to, and the record says why', () => {
     expect(ok('9910004', '')).toBe(false);
     expect(ok('9910004', '  ')).toBe(false);
+  });
+});
+
+describe('the employees list and its Excel export ask the same question', () => {
+  it('reads the text «false» as false: the exited view, not the employed one', () => {
+    for (const schema of [ListEmployeesQuerySchema, ExportEmployeesQuerySchema]) {
+      expect(schema.parse({ employed: 'false' }).employed).toBe(false);
+      expect(schema.parse({ employed: 'true' }).employed).toBe(true);
+      expect(schema.parse({}).employed).toBeUndefined();
+    }
+  });
+
+  it('takes no page in the export: the file holds every match', () => {
+    expect(ExportEmployeesQuerySchema.safeParse({ page: 2 }).success).toBe(false);
+    expect(ExportEmployeesQuerySchema.safeParse({ pageSize: 25 }).success).toBe(false);
+    expect(ExportEmployeesQuerySchema.safeParse({ search: 'أحمد', sortBy: 'code' }).success).toBe(true);
   });
 });

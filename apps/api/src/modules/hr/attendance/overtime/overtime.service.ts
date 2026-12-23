@@ -7,7 +7,9 @@
 //
 // The ceiling is absolute — never above the derived minutes — and it is maintained from BOTH
 // sides: this service refuses to grant above the derivation, and the engine clamps a previously
-// approved value down when a recompute lowers the derived number. A frozen day refuses approval
+// approved value down when a recompute lowers the derived number. While working times are off
+// nothing is derived and what was approved is kept, so it can still be LOWERED, never raised: the
+// ceiling is then the approved figure itself. A frozen day refuses approval
 // outright: changing `approvedOvertimeMinutes` after a freeze would change the feed, and the
 // feed of a frozen period never moves (corrections flow forward as adjustments).
 import { type ApproveOvertime, HrAttendanceEvents } from '@ecms/contracts';
@@ -19,7 +21,7 @@ import { notificationsService } from '../../../../platform/notifications';
 import { HrAttendanceTemplates } from '@ecms/contracts';
 import { dateOnlyIso } from '../../shared/business-date';
 import { employeeRepository } from '../../employee-management/employees';
-import { dayRecordRepository, type AttendanceDayDoc } from '../day-records';
+import { dayRecordRepository, workingTimesEnabled, type AttendanceDayDoc } from '../day-records';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'attendanceDay', entityId: id });
 
@@ -33,9 +35,14 @@ class OvertimeService {
         'this day is frozen — an overtime correction flows forward as a payroll adjustment',
       );
     }
-    if (input.approvedMinutes > day.overtimeMinutes) {
+    // Asked of the switch and not of the row: one not recomputed since it went off still carries
+    // the minutes derived against the hours.
+    const ceiling = (await workingTimesEnabled())
+      ? day.overtimeMinutes
+      : day.approvedOvertimeMinutes;
+    if (input.approvedMinutes > ceiling) {
       throw new BusinessRuleError(
-        `approved overtime may not exceed the derived ${String(day.overtimeMinutes)} minutes`,
+        `approved overtime may not exceed ${String(ceiling)} minutes for this day`,
       );
     }
 

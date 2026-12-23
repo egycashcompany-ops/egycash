@@ -51,6 +51,8 @@ import { buildAtmLeadersRouter } from './leaders/leaders.routes';
 import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
+import { atmCrewReleaseService } from './crew/crew-release.service';
+import { buildMyAtmCrewRouter } from './crew/my-crew.routes';
 import { buildAtmCrewListsRouter } from './crew-lists/crew-lists.routes';
 import { ATM_CREW_ROUTES } from './crew/crew-route-prefixes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
@@ -571,6 +573,8 @@ export const atmModule: ModuleManifest = {
     { prefix: ATM_CREW_ROUTES.standing, router: buildAtmStandingCrewRouter() },
     // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2).
     { prefix: ATM_CREW_ROUTES.lists, router: buildAtmCrewListsRouter() },
+    // «تشغيلتي» — a crew member's own days (docs/12-planning/atm-crew-board.md §25): no key, no page.
+    { prefix: ATM_CREW_ROUTES.mine, router: buildMyAtmCrewRouter() },
   ],
   collections: [
     'atm_machines',
@@ -638,6 +642,20 @@ export const atmModule: ModuleManifest = {
         // being given time — either way this minute is not due.
         const run = await pollAtmMailbox({ scheduled: true });
         if (run !== null && run.error !== null) throw new Error(run.error);
+      },
+    },
+    {
+      // Every minute, against the clock and each branch's setting as they stand: a fixed cron cannot
+      // follow a time a desk changes (docs/12-planning/atm-crew-board.md §25). Idempotent — a day out
+      // is stamped, and a notice is one a person and day — so the next minute is the retry.
+      key: 'atm.crewRelease',
+      description:
+        "Send each branch's saved ATM crew plan to its leaders and specialists once the branch's time comes",
+      cron: '* * * * *',
+      ownerService: 'atm',
+      retry: false,
+      handler: async () => {
+        await atmCrewReleaseService.releaseDue();
       },
     },
     {

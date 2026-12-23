@@ -114,6 +114,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       '/atm/mailbox',
       '/atm/maintenances',
       '/atm/map',
+      '/atm/my-crew',
       '/atm/preparation',
       '/atm/ref-labels',
       '/atm/register',
@@ -159,6 +160,7 @@ describe('atm module manifest (ATM Operations port)', () => {
     ]);
     expect((atmModule.scheduledTasks ?? []).map((t) => t.key)).toEqual([
       'atm.mailPoll',
+      'atm.crewRelease',
       'atm.rotateRegisterCombinationKeys',
     ]);
   });

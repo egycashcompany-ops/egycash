@@ -48,7 +48,7 @@ export const newestOf = (person: InquiryPersonDto): InquiryRowDto | null => {
   const same = (text: string | null) => (text === null ? null : { ar: text, en: text });
   const [application] = person.applications;
   if (application !== undefined) {
-    const { applicant, steps, ending } = application;
+    const { applicant, stage } = application;
     return {
       group: 'applicants',
       id: applicant.id,
@@ -56,7 +56,7 @@ export const newestOf = (person: InquiryPersonDto): InquiryRowDto | null => {
       photo,
       code: applicant.code,
       status: applicant.status,
-      stage: ending === null ? (steps.at(-1)?.stage ?? null) : ending.stage,
+      stage,
       job: same(applicant.placementLabel.position),
       branch: same(applicant.placementLabel.branch),
     };

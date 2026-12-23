@@ -30,6 +30,7 @@ import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
+  HrAttendanceSettingKeys,
   HrLeaveSettingKeys,
   platformPermissions,
   SettingKeys,
@@ -420,6 +421,13 @@ beforeAll(async () => {
     key: SettingKeys.TotpEnforcedForPrivileged,
     scope: 'organization',
     value: false,
+  });
+  // Working times in force: the nights and the hand-overs below are shifts. They ship switched off
+  // (`hr-attendance-scans-only.spec.ts`).
+  await settingsService.set(settingCtx, {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: true,
   });
   // Every day a working day (see the note at the top): no rest day, no public holiday.
   await settingsService.set(settingCtx, {

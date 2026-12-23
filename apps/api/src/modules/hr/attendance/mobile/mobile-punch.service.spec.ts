@@ -22,6 +22,7 @@ import { type AuthContext } from '../../../../shared/types';
 import { relyingParty } from '../../../../platform/auth/webauthn-shared';
 import type * as AttendanceCredentialModule from '../../../../platform/auth/attendance-credential';
 import type * as DeriveDayModule from '../day-records/derive-day';
+import type * as ScanPairingModule from '../day-records/scan-pairing';
 import { punchSigningPayload } from './mobile-punch.logic';
 import { type MobileClient } from './mobile-punch.service';
 
@@ -38,6 +39,8 @@ const world = vi.hoisted(() => ({
    * no assignment — null, as when the pattern is switched off.
    */
   pattern: null as Record<string, unknown> | null,
+  /** `hr.attendance.workingTimesEnabled` — in force here, as every shift below needs it to be. */
+  workingTimes: true,
   /** The organization's `hr.attendance.minPunchGapMinutes`. */
   minPunchGapMinutes: 10,
   devices: [] as Record<string, unknown>[],
@@ -109,7 +112,11 @@ vi.mock('../day-records', async () => {
   const { attributePunches, countedPair, punchWindowFor } = await vi.importActual<
     typeof DeriveDayModule
   >('../day-records/derive-day');
+  const pairing = await vi.importActual<typeof ScanPairingModule>('../day-records/scan-pairing');
   return {
+    ...pairing,
+    workingTimesEnabled: async () => world.workingTimes,
+    departmentHoursMap: async () => ({}),
     attributePunches,
     countedPair,
     punchWindowFor,
@@ -446,6 +453,7 @@ beforeEach(() => {
   });
   world.defaultShiftId = String(DAY_SHIFT);
   world.pattern = null;
+  world.workingTimes = true;
   world.minPunchGapMinutes = 10;
   world.devices = [];
   world.punches = [];
@@ -1244,6 +1252,74 @@ describe('a shift’s check-out a little after it ended is still that shift’s'
       ['2026-11-29', 'in'],
       ['2026-11-30', 'in'],
     ]);
+  });
+});
+
+describe('working times switched off: the card is a check-in and a check-out, tied to no hours', () => {
+  beforeEach(() => {
+    world.workingTimes = false;
+    world.pattern = { startTime: '09:00', endTime: '17:00', crossesMidnight: false, ...NO_GRACE };
+  });
+
+  it('shows no working hours, whoever has a shift or a pattern', async () => {
+    const { ctx } = person();
+    expect((await mobilePunchService.me(ctx)).shift).toBeNull();
+    world.defaultShiftId = null;
+    expect((await mobilePunchService.me(ctx)).shift).toBeNull();
+  });
+
+  it('takes a check-in at any hour — the pattern’s 03:00 opening is gone', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // 01:30 Cairo on Monday.
+    at('2026-11-29T23:30:00.000Z');
+    const day = await punch(ctx, phone, 'in');
+    expect(day).toMatchObject({ outcome: 'recorded', workDate: '2026-11-30', dayOpensAt: null });
+  });
+
+  it('a night: in at 20:00, out at 08:00 on the evening’s date, then tonight’s is free', async () => {
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    at('2026-11-29T18:00:00.000Z');
+    expect((await punch(ctx, phone, 'in')).workDate).toBe('2026-11-29');
+
+    at('2026-11-30T06:00:00.000Z');
+    expect(await mobilePunchService.me(ctx)).toMatchObject({
+      workDate: '2026-11-29',
+      checkIn: { at: '2026-11-29T18:00:00.000Z' },
+      checkOut: null,
+    });
+    const out = await punch(ctx, phone, 'out', { workDate: '2026-11-29' });
+    expect(out).toMatchObject({
+      outcome: 'recorded',
+      workDate: '2026-11-29',
+      checkOut: { at: '2026-11-30T06:00:00.000Z' },
+    });
+    expect(world.computed.at(-1)).toEqual({ employeeId, workDate: '2026-11-29' });
+
+    // Opened again on the way out it still says the night is done; later it is Monday's card.
+    at('2026-11-30T06:10:00.000Z');
+    expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-29');
+    at('2026-11-30T17:55:00.000Z');
+    const tonight = await punch(ctx, phone, 'in');
+    expect(tonight).toMatchObject({ outcome: 'recorded', workDate: '2026-11-30' });
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-29', 'out'],
+      ['2026-11-30', 'in'],
+    ]);
+  });
+
+  it('a check-out forgotten yesterday does not stand in the way of this morning’s check-in', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    at('2026-11-29T07:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T06:55:00.000Z');
+    expect(await punch(ctx, phone, 'in')).toMatchObject({
+      outcome: 'recorded',
+      workDate: '2026-11-30',
+    });
   });
 });
 

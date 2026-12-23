@@ -1559,6 +1559,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'chat',
         permission: 'administrationRfq.view',
       },
+      // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
+      // signs the purchasing papers. One key reads and changes it, for the whole company.
+      {
+        en: 'Procurement policy',
+        ar: 'سياسة المشتريات',
+        route: '/administration/procurement-policy',
+        icon: 'settings',
+        permission: 'administrationProcurementPolicy.manage',
+      },
     ],
   },
   {

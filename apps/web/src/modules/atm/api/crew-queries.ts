@@ -32,11 +32,13 @@ import {
   type AddAtmCrewLines,
   type CreateAtmCrewSector,
   type CreateAtmCrewType,
+  type MyAtmCrewDto,
   type OrderAtmCrewLines,
   type OrderAtmCrewSectors,
   type OrderAtmCrewTypes,
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
+  type SetAtmCrewRelease,
   type SetAtmCrewRole,
   type UpdateAtmCrewLine,
   type UpdateAtmCrewSector,
@@ -69,6 +71,9 @@ export const atmCrewRolesKey = (branchId: string | null): readonly unknown[] =>
 /** «الطاقم الثابت للصراف الآلي» of one branch — no date: the standing crew is no day's. */
 export const atmStandingCrewKey = (branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'standingCrew', { branchId });
+
+/** «تشغيلتي» — one answer a login. */
+export const myAtmCrewKey = (): readonly unknown[] => listKey(MODULE, 'myCrew');
 
 /** «القطاعات والخطوط» — one page, whichever branch it shows. */
 export const atmCrewListsKey = (): readonly unknown[] => listKey(MODULE, 'crewLists');
@@ -113,6 +118,38 @@ export const useSaveAtmCrewPlan = () => {
         void client.invalidateQueries({ queryKey: atmCrewBoardKey(asked, body.branchId) });
       }
       reportedByCaller();
+    },
+  });
+};
+
+/**
+ * «وقت نزول التشغيلة» (§25): the branch's, for every day of it — so every board read is stale. Its
+ * refusal is the app's ordinary toast; the window stays open.
+ */
+export const useSetAtmCrewRelease = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetAtmCrewRelease) => api.setAtmCrewRelease(body),
+    onSuccess: () => client.invalidateQueries({ queryKey: atmCrewKeys.board }),
+  });
+};
+
+/**
+ * «تشغيلتي» (§25) — the signed-in person's own days. Asked again each time the page opens or comes
+ * back into view: a tap on the notice lands there, and the plan it speaks of is a minute old.
+ */
+export const useMyAtmCrew = (enabled: boolean) => {
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: myAtmCrewKey(),
+    queryFn: () => api.getMyAtmCrew(),
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: 'always',
+    // Read for every employee, drawn for a crew's: a failed re-read of a card that is not on the page
+    // is no news to its reader.
+    meta: {
+      pageShows: () => (client.getQueryData<MyAtmCrewDto>(myAtmCrewKey())?.days.length ?? 0) === 0,
     },
   });
 };

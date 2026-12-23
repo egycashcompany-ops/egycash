@@ -100,6 +100,7 @@ const render = (
 const PR_VIEW = 'administrationPurchaseRequest.view';
 const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_VIEW = 'administrationRfq.view';
+const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
   'administrationWarehouse.view',
@@ -109,6 +110,7 @@ const ALL = [
   PR_VIEW,
   PR_APPROVE,
   RFQ_VIEW,
+  POLICY_MANAGE,
 ];
 
 describe('the Administrative Affairs home', () => {
@@ -199,15 +201,27 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain('href="/administration/purchase-requests/awaiting-decision"');
   });
 
-  it('gives the requests for quotation their tile, the last, and no count (P3.W1)', () => {
+  it('gives the requests for quotation their tile and no count (P3.W1)', () => {
     const html = render([RFQ_VIEW]);
     expect(html).toContain('href="/administration/rfqs"');
     expect(html).toContain(ar('administration.home.cards.rfqs'));
     expect(html).not.toContain('data-administration-counts');
     expect(html).not.toContain(ar('administration.home.noAccessTitle'));
-    expect(ADMINISTRATION_SHORTCUTS.at(-1)?.to).toBe('/administration/rfqs');
     // What is still to be bought is opened from the two registers, never from here.
     expect(render(ALL)).not.toContain('awaiting-sourcing');
+  });
+
+  it('gives the procurement policy its tile, the last, and no count: it is one record (P3.W3)', () => {
+    // Under its own key alone there is a tile, so no panel says there is nothing here.
+    const html = render([POLICY_MANAGE]);
+    expect(html).toContain('href="/administration/procurement-policy"');
+    expect(html).toContain(ar('administration.nav.procurementPolicy'));
+    expect(html).toContain(ar('administration.home.cards.procurementPolicy'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(ADMINISTRATION_SHORTCUTS.at(-1)?.to).toBe('/administration/procurement-policy');
+    // And it is no other key's.
+    expect(render(ALL.filter((key) => key !== POLICY_MANAGE))).not.toContain('procurement-policy');
   });
 
   it('counts what awaits a decision within the reader’s reach, under the approve key alone', () => {

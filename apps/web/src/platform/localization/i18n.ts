@@ -405,7 +405,8 @@ const en: Record<string, string> = {
   'platform.auth.passkey.notAllowed': 'This account cannot use fingerprint or face sign-in.',
   'platform.auth.passkey.limit': 'This account already has the maximum of ten devices. Remove one from the Security page first.',
   'platform.auth.passkey.alreadyAdded': 'This device is already set up for fingerprint or face sign-in.',
-  'platform.auth.passkey.cancelled': 'Fingerprint sign-in did not finish. Try again, or sign in with your password.',
+  'platform.auth.passkey.cancelled': 'Fingerprint sign-in did not finish. Try again. If this is the first time on this device, sign in with your password, then turn fingerprint sign-in on from the Security page.',
+  'platform.auth.passkey.addCancelled': 'This device was not added. Try again.',
   'platform.auth.passkey.deviceFailed': 'This device could not finish the request. Try again.',
   'platform.auth.passkey.offer.title': 'Sign in faster next time?',
   'platform.auth.passkey.offer.body': 'Use this device\'s fingerprint, face or screen lock instead of typing your password. Your fingerprint never leaves the device.',
@@ -2918,10 +2919,12 @@ const en: Record<string, string> = {
   'attendanceView.ofPresentDays': 'of days present',
   'attendanceView.calendarTitle': 'The month at a glance',
   'attendanceView.calendarNote': '{{a}} days absent and {{l}} days late in this period.',
+  'attendanceView.calendarNoteAbsent': '{{a}} days absent in this period.',
   'attendanceView.weekdays': 'Sat,Sun,Mon,Tue,Wed,Thu,Fri',
   'attendanceView.punctualityTitle': 'Arrival times',
   'attendanceView.punctualityNote': 'First check-in of each day. Usually arrives {{u}}; the day starts {{s}}; a higher line means a later arrival.',
   'attendanceView.punctualityNoteNoRoster': 'First check-in of each day. Usually arrives {{u}}. No working hours are set for this employee, so no lateness line is drawn.',
+  'attendanceView.punctualityNoteArrival': 'First check-in of each day. Usually arrives {{u}}.',
   'attendanceView.onTime': 'On time',
   'attendanceView.lateAfter': 'Late after',
   'attendanceView.weekN': 'Week {{n}}',
@@ -3603,6 +3606,9 @@ const en: Record<string, string> = {
   'attendance.overtime.minutes': 'Approved minutes',
   'attendance.overtime.derived': 'The engine derived {{minutes}} of overtime for this day',
   'attendance.overtime.ceiling': 'Approved overtime cannot exceed the derived overtime',
+  'attendance.overtime.lowerOnly':
+    '{{minutes}} of overtime is approved for this day. It can be lowered, not raised',
+  'attendance.overtime.lowerCeiling': 'The approved overtime of this day can be lowered, not raised',
   'attendance.profile.requests': 'Regularization requests',
   'attendance.profile.noRequests': 'No requests for this employee',
   'leave.balances.none': 'No banked balances',
@@ -4096,6 +4102,11 @@ const en: Record<string, string> = {
   'employees.view.exited': 'Exited',
   'employees.view.all': 'All',
   'employees.view.toSettle': 'Awaiting settlement',
+  'employees.export.action': 'Export Excel',
+  'employees.export.hint':
+    'Download everyone the filters match as an Excel workbook, with full national IDs',
+  'employees.export.serial': '#',
+  'employees.export.address': 'Address',
   'employees.roster.action': 'Import roster',
   'employees.photoBatch.action': 'Upload photos',
   'employees.photoBatch.title': 'Upload employee photos in bulk',
@@ -12861,6 +12872,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.managed.count': '{{count}} configured',
   'systemAdmin.settings.managed.empty': 'Not configured yet',
   'systemAdmin.settings.managed.set': 'Configured',
+  'systemAdmin.settings.managed.perBranch': 'Set separately for each branch',
   'systemAdmin.settings.managed.open': 'Edit on «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'Open «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'Clear this list',
@@ -12935,6 +12947,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'ATM crew job titles',
+  'systemAdmin.settings.keys.atm.crewRelease': 'When the ATM crew plan goes out',
   'systemAdmin.settings.keys.atm.display': 'How the ATM pages read',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'Bank names in the Operations list',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'Branch codes in the register workbook',
@@ -12991,6 +13004,8 @@ const en: Record<string, string> = {
     'Block roster assignments with expired licences',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'Default branch for new vehicles',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'Notify employees of recorded absences',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'Measure attendance against working times',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'Apply the default working hours',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime': 'Default start time',
@@ -13054,6 +13069,8 @@ const en: Record<string, string> = {
     'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list\'s departments are listed.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'The time a branch\'s saved ATM crew plan reaches its leaders and specialists: one time a branch, on the day before the plan or on its own day. Set on the ATM crew board by whoever plans the branch.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -13144,6 +13161,8 @@ const en: Record<string, string> = {
     'The branch preselected when a new vehicle is added. Type the branch name as it is registered, in Arabic or English; if no active branch matches, none is preselected.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'When on, an employee is notified the next morning when a day is recorded as an absence, so a mistake can be corrected early. The attendance record itself is not affected.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'When off, which is the default, a day is its check-in and its check-out: shifts, the departments\u2019 working hours and the default hours below are kept but measure nobody, so no lateness, early leave, shortfall or overtime is calculated. When on, all of them apply again as they were left, to every day payroll has not closed yet, the days worked while it was off included.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'When on, employees who have no shift assigned are measured against the default hours below, so lateness, early leave and absence are calculated for them. An employee who does have a shift assigned always follows that shift instead. Leave this off until the hours below are correct.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -18723,11 +18742,11 @@ const en: Record<string, string> = {
   'atm.crew.shift.window.morning': 'From 06:00 to 16:00',
   'atm.crew.shift.window.evening': 'From 16:00 to 06:00 the next day',
   'atm.crew.shift.change': 'Change the shift',
-  'atm.crew.shift.eveningExists':
-    'Delete the evening row first to make this row morning and evening',
+  'atm.crew.shift.eveningExists': 'Delete the evening row first to change this row’s shift',
   'atm.crew.shift.personClash':
     '{{name}} is on another row in the same shift — take them off it first',
   'atm.crew.row.addEvening': 'Add an evening row — {{van}}',
+  'atm.crew.row.addMorning': 'Add a morning row — {{van}}',
   'atm.crew.row.removeEvening': 'Delete the evening row',
   'atm.crew.row.removeBoth': 'Delete the row and its evening row',
   'atm.crew.sector.choose': 'Choose the sector',
@@ -18760,6 +18779,7 @@ const en: Record<string, string> = {
   'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
   'atm.crew.undo.kind.removeEvening': 'Delete the evening row of vehicle {{row}}',
   'atm.crew.undo.kind.addEveningLoose': 'Add an evening row to {{row}}',
+  'atm.crew.undo.kind.addMorning': 'Add a morning row for vehicle {{row}}',
   'atm.crew.undo.kind.removeEveningLoose': 'Delete the evening row of {{row}}',
   'atm.crew.undo.kind.shift': 'Change the shift of row {{row}}',
   'atm.crew.undo.kind.sector': 'Change the sector of row {{row}}',
@@ -18825,6 +18845,64 @@ const en: Record<string, string> = {
   'atm.crew.standing.why.notALine': 'the direction is not one of its sector’s lines',
   'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
   'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
+  'atm.crew.standing.load.act': 'Load the standing crew',
+  'atm.crew.standing.load.hint':
+    'Fills only the vehicles with nothing on them on this day. Review, then save.',
+  'atm.crew.standing.load.done': 'Standing crew loaded',
+  'atm.crew.standing.load.filled': 'Vehicles filled: {{count}}.',
+  'atm.crew.standing.load.kept':
+    'Vehicles that already hold something, left as they are: {{count}}.',
+  'atm.crew.standing.load.left': 'Not carried: {{count}} — see the top of the page.',
+  'atm.crew.standing.load.seated': '{{name}} is already on another row in the same shift',
+  'atm.crew.standing.load.review': 'Review, then save.',
+  'atm.crew.standing.load.nothing': 'Nothing was loaded from the standing crew',
+  'atm.crew.standing.load.same': 'The standing crew is already on this day',
+  'atm.crew.standing.load.none': 'This branch has no standing crew yet',
+  'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
+  'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'When the plan goes out',
+  'atm.crew.release.hint': 'when it reaches the leaders and specialists',
+  'atm.crew.release.state.unset': 'Set when the plan goes out',
+  'atm.crew.release.state.waiting': 'Goes to the crew {{when}}',
+  'atm.crew.release.state.going': 'Going to the crew now',
+  'atm.crew.release.state.late': 'Overdue: save the plan',
+  'atm.crew.release.state.out': 'Went to the crew {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'today',
+  'atm.crew.release.day.tomorrow': 'tomorrow',
+  'atm.crew.release.day.yesterday': 'yesterday',
+  'atm.crew.release.about':
+    'At this time each leader and specialist sees their own place on the plan on the home page of the system, on a phone or a computer, and gets a notification. It is set once and stays for every day until it is changed.',
+  'atm.crew.release.time': 'Time',
+  'atm.crew.release.timeFirst': 'Choose the time first',
+  'atm.crew.release.which': 'On which day?',
+  'atm.crew.release.dayBefore': 'The day before the plan',
+  'atm.crew.release.sameDay': 'The day of the plan',
+  'atm.crew.release.preview.waiting': 'The plan of {{day}} goes out {{when}}.',
+  'atm.crew.release.preview.now':
+    'The time has already come for the plan of {{day}}: it goes out once this time is saved.',
+  'atm.crew.release.preview.today':
+    'Today’s plan is shown to its crew now, without a notification. The days after it go out at this time.',
+  'atm.crew.release.preview.late':
+    'The time has already come for the plan of {{day}}, which is not saved: it goes out once it is saved.',
+  'atm.crew.release.preview.out':
+    'The plan of {{day}} has already gone out. This time is for the days after it.',
+  'atm.crew.release.preview.tomorrowToo':
+    'The time has already come for tomorrow’s plan too: if it is saved and not out yet, it goes to the crew once this time is saved.',
+  'atm.crew.release.onlySaved':
+    'Only a saved plan goes out. When the time comes and the plan is not saved, those who plan the branch are notified, and it goes out once it is saved.',
+  'atm.crew.release.stop': 'Stop sending the plan out',
+  'atm.crew.release.saved': 'The time was saved',
+  'atm.crew.release.stopped': 'The plan will not go to the crew until a time is set again',
+  'atm.myCrew.title': 'My crew plan',
+  'atm.myCrew.lastNight': 'Last night',
+  'atm.myCrew.waiting': 'The plan goes out {{when}}.',
+  'atm.myCrew.notYet': 'The plan is not out yet.',
+  'atm.myCrew.off': 'You are not on your branch’s plan for this day.',
+  'atm.myCrew.noVan': 'No vehicle yet',
+  'atm.myCrew.driver': 'Driver',
+  'atm.myCrew.you': 'you',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
@@ -18841,6 +18919,32 @@ const en: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'In the workshop today',
   'atm.standingCrew.sheet': 'Standing crew',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── The ATM crew screens on a phone and a tablet (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'Day plan',
+  'atm.crew.touch.tab.standing': 'Standing crew',
+  'atm.crew.touch.prevDay': 'Previous day',
+  'atm.crew.touch.nextDay': 'Next day',
+  'atm.crew.touch.search': 'Search by vehicle, name or line',
+  'atm.crew.touch.searchHint': 'Vehicle, name or line',
+  'atm.crew.touch.noMatch': 'No vehicle matches the search',
+  'atm.crew.touch.missing': 'Missing: {{count}}',
+  'atm.crew.touch.missing.line': 'No line yet',
+  'atm.crew.touch.more': 'More — {{van}}',
+  'atm.crew.touch.line': 'Sector and line',
+  'atm.crew.touch.chooseLine': 'Choose the sector and line',
+  'atm.crew.touch.sectorOnly': 'Sector only',
+  'atm.crew.touch.clearLine': 'Remove the sector and line',
+  'atm.crew.touch.exactTime': 'Another time',
+  'atm.crew.touch.available': 'Available',
+  'atm.crew.touch.takeOff': 'Remove {{name}}',
+  'atm.crew.touch.seated': 'On other vehicles — choosing one moves them here',
+  'atm.crew.touch.placeHere': 'Put {{name}} here',
+  'atm.crew.touch.placing': 'Choose a place for {{name}}',
+  'atm.crew.touch.addEvening': 'Add an evening shift',
+  'atm.crew.touch.addMorning': 'Add a morning shift',
+  'atm.crew.touch.swapWith': 'Swap {{van}} with',
+  'atm.crew.touch.swapParts': 'Choose what to swap',
+  'atm.crew.touch.swapNone': 'No other vehicle in this shift',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'Sectors and lines',
@@ -19076,6 +19180,7 @@ const en: Record<string, string> = {
   'attendanceView.peakArrivals': 'Busiest',
   'attendanceView.onTimeShare': 'Arrived on time',
   'attendance.workingHours.title': 'Working hours',
+  'attendance.workingTimes.off': 'Working times are switched off for now: attendance records the check-in and the check-out only. What is set here is kept, and applies when they are switched on in the system settings.',
   'attendance.workingHours.lead': 'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
   'attendance.workingHours.companyDefault': 'Company default',
   'attendance.workingHours.companyDefaultNote': 'From the default working pattern ({{start}}–{{end}}). Departments set to default follow it.',
@@ -19778,6 +19883,55 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'administration.rfqs.paper.failed': 'The paper was not printed',
+  // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
+  // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
+  'administration.nav.procurementPolicy': 'Procurement policy',
+  'administration.home.cards.procurementPolicy':
+    'How many quotations each value band needs, and who signs the purchasing papers.',
+  'administration.procurementPolicy.bands.title': 'Value bands',
+  'administration.procurementPolicy.bands.hint':
+    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason.',
+  'administration.procurementPolicy.bands.band': 'Band {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'Up to (EGP)',
+  'administration.procurementPolicy.bands.upToHint': 'This amount included.',
+  'administration.procurementPolicy.bands.anyHigher': 'Any higher amount',
+  'administration.procurementPolicy.bands.anyAmount': 'Any amount',
+  'administration.procurementPolicy.bands.minimum': 'Minimum quotations',
+  'administration.procurementPolicy.bands.bandUpTo': 'Band {{n}} — up to',
+  'administration.procurementPolicy.bands.bandMinimum': 'Band {{n}} — minimum quotations',
+  'administration.procurementPolicy.bands.add': 'Add band',
+  'administration.procurementPolicy.bands.remove': 'Remove band {{n}}',
+  'administration.procurementPolicy.bands.full': 'The policy takes at most 10 bands.',
+  'administration.procurementPolicy.bands.saved': 'Value bands saved',
+  'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
+  'administration.procurementPolicy.bands.stale':
+    'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: save again to put them in place of the saved ones, or show the saved ones instead.',
+  'administration.procurementPolicy.bands.staleShown':
+    'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'The saved value bands changed after they were opened here, and they could not be read again — the form still shows yours, and saving now would be refused again. Retry to read them again, or reload the page.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'A whole number from {{min}} to {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': 'At most {{amount}}.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'Must be more than the band before it ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'Purchasing paper signatures',
+  'administration.procurementPolicy.signatories.hint':
+    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'Procurement officer',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'Procurement manager',
+  'administration.procurementPolicy.signatories.roles.affairsManager':
+    'Administrative Affairs manager',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'Signs requests for quotation and award sheets',
+  'administration.procurementPolicy.signatories.signs.affairsManager': 'Signs award sheets',
+  'administration.procurementPolicy.signatories.fields.title': 'Title',
+  'administration.procurementPolicy.signatories.fields.name': 'Name',
+  'administration.procurementPolicy.signatories.titleOf': "{{role}}'s title",
+  'administration.procurementPolicy.signatories.saved': 'Signatures saved',
 
   // ── Senior management — «الإدارة العليا» (docs/12-planning/executive-module-design.md) ──────────
   'executive.nav.overview': 'Overview',
@@ -20831,7 +20985,8 @@ const ar: Record<string, string> = {
   'platform.auth.passkey.notAllowed': 'لا يمكن لهذا الحساب استخدام الدخول بالبصمة أو الوجه.',
   'platform.auth.passkey.limit': 'بلغ هذا الحساب الحد الأقصى وهو عشرة أجهزة. احذف أحدها من صفحة الأمان أولًا.',
   'platform.auth.passkey.alreadyAdded': 'هذا الجهاز مُعَدّ مسبقًا للدخول بالبصمة أو الوجه.',
-  'platform.auth.passkey.cancelled': 'لم يكتمل الدخول بالبصمة. حاول مرة أخرى، أو ادخل بكلمة المرور.',
+  'platform.auth.passkey.cancelled': 'لم يكتمل الدخول بالبصمة. حاول مرة أخرى. وإن كانت هذه أول مرة على هذا الجهاز، فادخل بكلمة المرور ثم فعّل الدخول بالبصمة من صفحة الأمان.',
+  'platform.auth.passkey.addCancelled': 'لم تكتمل إضافة هذا الجهاز. حاول مرة أخرى.',
   'platform.auth.passkey.deviceFailed': 'تعذّر على هذا الجهاز إتمام الطلب. حاول مرة أخرى.',
   'platform.auth.passkey.offer.title': 'الدخول أسرع في المرة القادمة؟',
   'platform.auth.passkey.offer.body': 'استخدم بصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. لا تغادر بصمتك هذا الجهاز أبدًا.',
@@ -23305,10 +23460,12 @@ const ar: Record<string, string> = {
   'attendanceView.ofPresentDays': 'من أيام الحضور',
   'attendanceView.calendarTitle': 'الشهر في لمحة',
   'attendanceView.calendarNote': '{{a}} أيام غياب و{{l}} أيام تأخير في هذه الفترة.',
+  'attendanceView.calendarNoteAbsent': '{{a}} أيام غياب في هذه الفترة.',
   'attendanceView.weekdays': 'سبت,أحد,إثنين,ثلاثاء,أربعاء,خميس,جمعة',
   'attendanceView.punctualityTitle': 'مواعيد الحضور',
   'attendanceView.punctualityNote': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}، والدوام يبدأ {{s}}؛ كلما ارتفع الخط كان الوصول متأخرًا أكثر.',
   'attendanceView.punctualityNoteNoRoster': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}. لا توجد ساعات عمل محددة لهذا الموظف، فلا يظهر خط التأخير.',
+  'attendanceView.punctualityNoteArrival': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}.',
   'attendanceView.onTime': 'في الموعد',
   'attendanceView.lateAfter': 'تأخير بعد',
   'attendanceView.weekN': 'الأسبوع {{n}}',
@@ -23968,6 +24125,9 @@ const ar: Record<string, string> = {
   'attendance.overtime.minutes': 'الدقائق المعتمدة',
   'attendance.overtime.derived': 'اشتقّ المحرّك {{minutes}} عملًا إضافيًا لهذا اليوم',
   'attendance.overtime.ceiling': 'لا يمكن أن يتجاوز الإضافي المعتمد الإضافي المشتق',
+  'attendance.overtime.lowerOnly':
+    'الإضافي المعتمد لهذا اليوم {{minutes}}، ويمكن تخفيضه ولا يمكن زيادته',
+  'attendance.overtime.lowerCeiling': 'يمكن تخفيض الإضافي المعتمد لهذا اليوم ولا يمكن زيادته',
   'attendance.profile.requests': 'طلبات التسوية',
   'attendance.profile.noRequests': 'لا توجد طلبات لهذا الموظف',
   'leave.balances.none': 'لا توجد أرصدة',
@@ -24455,6 +24615,11 @@ const ar: Record<string, string> = {
   'employees.view.exited': 'منتهو الخدمة',
   'employees.view.all': 'الكل',
   'employees.view.toSettle': 'بانتظار التسوية',
+  'employees.export.action': 'تصدير Excel',
+  'employees.export.hint':
+    'تنزيل جميع الموظفين المطابقين لعوامل التصفية في ملف Excel، ومعهم الرقم القومي كاملًا',
+  'employees.export.serial': 'م',
+  'employees.export.address': 'العنوان',
   'employees.roster.action': 'استيراد ملف',
   'employees.photoBatch.action': 'رفع صور الموظفين',
   'employees.photoBatch.title': 'رفع صور الموظفين دفعة واحدة',
@@ -33000,6 +33165,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.managed.count': 'مضبوط: {{count}}',
   'systemAdmin.settings.managed.empty': 'لم يُضبط بعد',
   'systemAdmin.settings.managed.set': 'مضبوط',
+  'systemAdmin.settings.managed.perBranch': 'يُحدَّد لكل فرع على حدة',
   'systemAdmin.settings.managed.open': 'يُعدَّل من شاشة «{{screen}}»',
   'systemAdmin.settings.managed.goTo': 'فتح شاشة «{{screen}}»',
   'systemAdmin.settings.managed.clear': 'مسح هذه القائمة',
@@ -33073,6 +33239,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
   'systemAdmin.settings.keys.atm.crewJobTitleIds': 'وظائف طاقم الصراف الآلي',
+  'systemAdmin.settings.keys.atm.crewRelease': 'وقت نزول تشغيلة الصراف الآلي',
   'systemAdmin.settings.keys.atm.display': 'شكل صفحات الصراف الآلي',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'أسماء البنوك في قائمة التشغيل',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'أكواد الفروع في ملف سجل الماكينات',
@@ -33131,6 +33298,8 @@ const ar: Record<string, string> = {
     'منع تعيين السائق أو السيارة برخصة منتهية',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'الفرع الافتراضي للسيارات الجديدة',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'إشعار الموظف بتسجيل غيابه',
+  'systemAdmin.settings.keys.hr.attendance.workingTimesEnabled':
+    'احتساب الحضور وفق مواعيد العمل',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
     'تطبيق مواعيد العمل الافتراضية',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime':
@@ -33195,6 +33364,8 @@ const ar: Record<string, string> = {
     'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
     'يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد.',
+  'systemAdmin.settings.descriptions.atm.crewRelease':
+    'الوقت الذي تصل فيه تشغيلة الصراف الآلي المحفوظة إلى القادة والأخصائيين: وقت واحد لكل فرع، في اليوم السابق للتشغيلة أو في يومها. يُضبط من لوحة تشغيلة الصراف الآلي، ويضبطه من يخطط لتشغيلة الفرع.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -33285,6 +33456,8 @@ const ar: Record<string, string> = {
     'الفرع الذي يُختار تلقائيًا عند إضافة سيارة جديدة. اكتب اسم الفرع كما هو مسجَّل بالعربية أو الإنجليزية، وإذا لم يطابق فرعًا نشطًا فلا يُختار أي فرع.',
   'systemAdmin.settings.descriptions.hr.attendance.absenceNotify':
     'عند التفعيل، يصل إلى الموظف إشعار في صباح اليوم التالي إذا سُجّل يومه غيابًا، ليتمكن من تصحيح الخطأ مبكرًا. لا يغيّر هذا الإعداد سجل الحضور نفسه.',
+  'systemAdmin.settings.descriptions.hr.attendance.workingTimesEnabled':
+    'عند الإيقاف، وهو الوضع الافتراضي، يقتصر اليوم على بصمة الحضور وبصمة الانصراف: تبقى الورديات وساعات عمل الإدارات والمواعيد الافتراضية أدناه محفوظة ولا يُقاس عليها أحد، فلا يُحتسب تأخير ولا انصراف مبكر ولا نقص ولا إضافي. وعند التفعيل تسري جميعها كما تُركت، على كل يوم لم تُغلقه الرواتب بعد، بما فيها الأيام التي مرّت أثناء الإيقاف.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.enabled':
     'عند التفعيل، تُقاس مواعيد الموظفين غير المسندة إليهم ورديات على المواعيد الافتراضية الموضحة أدناه، فيُحتسب لهم التأخير والانصراف المبكر والغياب. أما الموظف المسندة إليه وردية فتظل ورديته هي المرجع دائمًا. يُفضَّل إبقاء هذا الإعداد متوقفًا حتى يتم ضبط المواعيد أدناه.',
   'systemAdmin.settings.descriptions.hr.attendance.defaultPattern.startTime':
@@ -38674,9 +38847,10 @@ const ar: Record<string, string> = {
   'atm.crew.shift.window.morning': 'من 06:00 إلى 16:00',
   'atm.crew.shift.window.evening': 'من 16:00 إلى 06:00 من اليوم التالي',
   'atm.crew.shift.change': 'تغيير الوردية',
-  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لجعل الصف صباحيًا ومسائيًا',
+  'atm.crew.shift.eveningExists': 'احذف الصف المسائي أولًا لتغيير وردية هذا الصف',
   'atm.crew.shift.personClash': '{{name}} معيَّن على صف آخر في الوردية نفسها — أخرجه منه أولًا',
   'atm.crew.row.addEvening': 'إضافة صف مسائي — {{van}}',
+  'atm.crew.row.addMorning': 'إضافة صف صباحي — {{van}}',
   'atm.crew.row.removeEvening': 'حذف الصف المسائي',
   'atm.crew.row.removeBoth': 'حذف الصف وصفه المسائي',
   'atm.crew.sector.choose': 'اختر القطاع',
@@ -38709,6 +38883,7 @@ const ar: Record<string, string> = {
   'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
   'atm.crew.undo.kind.removeEvening': 'حذف الصف المسائي للسيارة {{row}}',
   'atm.crew.undo.kind.addEveningLoose': 'إضافة صف مسائي إلى {{row}}',
+  'atm.crew.undo.kind.addMorning': 'إضافة صف صباحي للسيارة {{row}}',
   'atm.crew.undo.kind.removeEveningLoose': 'حذف الصف المسائي من {{row}}',
   'atm.crew.undo.kind.shift': 'تغيير وردية الصف {{row}}',
   'atm.crew.undo.kind.sector': 'تغيير قطاع الصف {{row}}',
@@ -38767,6 +38942,61 @@ const ar: Record<string, string> = {
   'atm.crew.standing.why.notALine': 'الاتجاه ليس من خطوط قطاعه',
   'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
   'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
+  'atm.crew.standing.load.act': 'تحميل الطاقم الثابت',
+  'atm.crew.standing.load.hint':
+    'يملأ السيارات الخالية من أي بيانات في هذا اليوم فقط. راجِع ثم احفظ.',
+  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت',
+  'atm.crew.standing.load.filled': 'السيارات التي حُمِّل طاقمها: {{count}}.',
+  'atm.crew.standing.load.kept': 'سيارات عليها بيانات بالفعل وبقيت كما هي: {{count}}.',
+  'atm.crew.standing.load.left': 'لم يُنقل: {{count}} — التفاصيل أعلى الصفحة.',
+  'atm.crew.standing.load.seated': '{{name}} معيَّن بالفعل على صف آخر في الوردية نفسها',
+  'atm.crew.standing.load.review': 'راجِع ثم احفظ.',
+  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت',
+  'atm.crew.standing.load.same': 'الطاقم الثابت معروض بالفعل في هذا اليوم',
+  'atm.crew.standing.load.none': 'لا يوجد طاقم ثابت لهذا الفرع بعد',
+  'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
+  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
+  'atm.crew.release.title': 'وقت نزول التشغيلة',
+  'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
+  'atm.crew.release.state.unset': 'تحديد وقت النزول',
+  'atm.crew.release.state.waiting': 'تنزل للطاقم {{when}}',
+  'atm.crew.release.state.going': 'تنزل للطاقم الآن',
+  'atm.crew.release.state.late': 'فات وقت النزول: احفظ التشغيلة',
+  'atm.crew.release.state.out': 'نزلت للطاقم {{when}}',
+  'atm.crew.release.when': '{{day}} {{time}}',
+  'atm.crew.release.day.today': 'اليوم',
+  'atm.crew.release.day.tomorrow': 'غدًا',
+  'atm.crew.release.day.yesterday': 'أمس',
+  'atm.crew.release.about':
+    'في هذا الوقت يرى كل قائد وأخصائي مكانه في التشغيلة على الصفحة الرئيسية للنظام، من الهاتف أو الحاسب، ويصله إشعار. يُحدَّد الوقت مرة واحدة ويبقى لكل الأيام حتى يُعدَّل.',
+  'atm.crew.release.time': 'الساعة',
+  'atm.crew.release.timeFirst': 'اختر الساعة أولًا',
+  'atm.crew.release.which': 'في أي يوم؟',
+  'atm.crew.release.dayBefore': 'اليوم السابق للتشغيلة',
+  'atm.crew.release.sameDay': 'يوم التشغيلة نفسه',
+  'atm.crew.release.preview.waiting': 'تشغيلة {{day}} تنزل {{when}}.',
+  'atm.crew.release.preview.now': 'حان موعد تشغيلة {{day}} بالفعل، فتنزل بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.preview.today':
+    'تشغيلة اليوم تظهر لطاقمها الآن من دون إشعار، والأيام التالية تنزل في هذا الوقت.',
+  'atm.crew.release.preview.late':
+    'حان موعد تشغيلة {{day}} بالفعل وهي غير محفوظة، فتنزل فور حفظها.',
+  'atm.crew.release.preview.out': 'تشغيلة {{day}} نزلت بالفعل، وهذا الوقت للأيام التالية.',
+  'atm.crew.release.preview.tomorrowToo':
+    'وقد حان موعد تشغيلة الغد أيضًا: إن كانت محفوظة ولم تنزل بعد، فستنزل للطاقم بعد حفظ هذا الوقت مباشرةً.',
+  'atm.crew.release.onlySaved':
+    'لا تنزل إلا التشغيلة المحفوظة. إذا حان الوقت ولم تُحفظ، يصل تنبيه إلى مسؤولي التشغيل في الفرع، وتنزل فور حفظها.',
+  'atm.crew.release.stop': 'إيقاف نزول التشغيلة',
+  'atm.crew.release.saved': 'تم حفظ وقت النزول',
+  'atm.crew.release.stopped': 'تم إيقاف نزول التشغيلة، ولن تنزل للطاقم حتى يُحدَّد وقت جديد',
+  'atm.myCrew.title': 'تشغيلتي',
+  'atm.myCrew.lastNight': 'الليلة الماضية',
+  'atm.myCrew.waiting': 'تنزل التشغيلة {{when}}.',
+  'atm.myCrew.notYet': 'لم تنزل التشغيلة بعد.',
+  'atm.myCrew.off': 'لست ضمن تشغيلة فرعك في هذا اليوم.',
+  'atm.myCrew.noVan': 'لم تُحدَّد السيارة بعد',
+  'atm.myCrew.driver': 'السائق',
+  'atm.myCrew.you': 'أنت',
   'atm.crew.error.ATM_STANDING_CREW_STALE':
     'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──
@@ -38783,6 +39013,32 @@ const ar: Record<string, string> = {
   'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
   'atm.standingCrew.sheet': 'الطاقم الثابت',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
+  // ── شاشتا تشغيلة الصراف الآلي على الهاتف والجهاز اللوحي (docs/12-planning/atm-crew-board.md §23) ──
+  'atm.crew.touch.tab.board': 'التشغيلة',
+  'atm.crew.touch.tab.standing': 'الطاقم الثابت',
+  'atm.crew.touch.prevDay': 'اليوم السابق',
+  'atm.crew.touch.nextDay': 'اليوم التالي',
+  'atm.crew.touch.search': 'بحث بالسيارة أو الاسم أو الخط',
+  'atm.crew.touch.searchHint': 'السيارة أو الاسم أو الخط',
+  'atm.crew.touch.noMatch': 'لا توجد سيارة تطابق البحث',
+  'atm.crew.touch.missing': 'نواقص: {{count}}',
+  'atm.crew.touch.missing.line': 'لم يُحدَّد الخط بعد',
+  'atm.crew.touch.more': 'المزيد — {{van}}',
+  'atm.crew.touch.line': 'القطاع والخط',
+  'atm.crew.touch.chooseLine': 'اختيار القطاع والخط',
+  'atm.crew.touch.sectorOnly': 'القطاع فقط',
+  'atm.crew.touch.clearLine': 'إزالة القطاع والخط',
+  'atm.crew.touch.exactTime': 'توقيت آخر',
+  'atm.crew.touch.available': 'المتاحون',
+  'atm.crew.touch.takeOff': 'إزالة {{name}}',
+  'atm.crew.touch.seated': 'على سيارات أخرى — الاختيار ينقل إلى هنا',
+  'atm.crew.touch.placeHere': 'ضع {{name}} هنا',
+  'atm.crew.touch.placing': 'اختر مكان {{name}}',
+  'atm.crew.touch.addEvening': 'إضافة وردية مسائية',
+  'atm.crew.touch.addMorning': 'إضافة وردية صباحية',
+  'atm.crew.touch.swapWith': 'تبديل {{van}} مع',
+  'atm.crew.touch.swapParts': 'اختيار ما يُبدَّل',
+  'atm.crew.touch.swapNone': 'لا توجد سيارة أخرى في هذه الوردية',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
   // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1)
   'atm.nav.crewLists': 'القطاعات والخطوط',
@@ -38999,6 +39255,7 @@ const ar: Record<string, string> = {
   'attendanceView.peakArrivals': 'وقت الذروة',
   'attendanceView.onTimeShare': 'وصلوا في الموعد',
   'attendance.workingHours.title': 'ساعات العمل',
+  'attendance.workingTimes.off': 'مواعيد العمل غير مفعّلة حاليًا، ويقتصر الحضور على تسجيل بصمة الحضور وبصمة الانصراف. ما تحدده هنا محفوظ، ويسري عند تفعيل المواعيد من إعدادات النظام.',
   'attendance.workingHours.lead': 'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
   'attendance.workingHours.companyDefault': 'الافتراضي للشركة',
   'attendance.workingHours.companyDefaultNote': 'من نمط العمل الافتراضي ({{start}}–{{end}}). الإدارات المتروكة على الافتراضي تتبعه.',
@@ -39677,6 +39934,54 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.popupBlocked':
     'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
+  // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
+  'administration.nav.procurementPolicy': 'سياسة المشتريات',
+  'administration.home.cards.procurementPolicy':
+    'عدد عروض الأسعار المطلوب لكل شريحة قيمة، ومن يوقّع مستندات المشتريات.',
+  'administration.procurementPolicy.bands.title': 'شرائح القيمة',
+  'administration.procurementPolicy.bands.hint':
+    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا.',
+  'administration.procurementPolicy.bands.band': 'الشريحة {{n}}',
+  'administration.procurementPolicy.bands.upTo': 'حتى مبلغ (ج.م.)',
+  'administration.procurementPolicy.bands.upToHint': 'شاملًا هذا المبلغ.',
+  'administration.procurementPolicy.bands.anyHigher': 'أي مبلغ أعلى',
+  'administration.procurementPolicy.bands.anyAmount': 'أي مبلغ',
+  'administration.procurementPolicy.bands.minimum': 'الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.bandUpTo': 'الشريحة {{n}} — حتى مبلغ',
+  'administration.procurementPolicy.bands.bandMinimum': 'الشريحة {{n}} — الحد الأدنى لعروض الأسعار',
+  'administration.procurementPolicy.bands.add': 'إضافة شريحة',
+  'administration.procurementPolicy.bands.remove': 'حذف الشريحة {{n}}',
+  'administration.procurementPolicy.bands.full': 'تتسع السياسة لعشر شرائح على الأكثر.',
+  'administration.procurementPolicy.bands.saved': 'حُفظت شرائح القيمة',
+  'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
+  'administration.procurementPolicy.bands.stale':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
+  'administration.procurementPolicy.bands.staleOwn':
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
+  'administration.procurementPolicy.bands.staleShown':
+    'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
+  'administration.procurementPolicy.bands.staleUnread':
+    'تغيّرت شرائح القيمة المحفوظة بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرض شرائحك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.procurementPolicy.errors.wholeMinimum': 'عدد صحيح من {{min}} إلى {{max}}.',
+  'administration.procurementPolicy.errors.limitTooLarge': '{{amount}} على الأكثر.',
+  'administration.procurementPolicy.errors.limitNotAbove':
+    'يجب أن يزيد على مبلغ الشريحة السابقة ({{amount}}).',
+  'administration.procurementPolicy.signatories.title': 'توقيعات مستندات المشتريات',
+  'administration.procurementPolicy.signatories.hint':
+    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا.',
+  'administration.procurementPolicy.signatories.roles.procurementOfficer': 'مسؤول المشتريات',
+  'administration.procurementPolicy.signatories.roles.procurementManager': 'مدير المشتريات',
+  'administration.procurementPolicy.signatories.roles.affairsManager': 'مدير الشئون الإدارية',
+  'administration.procurementPolicy.signatories.signs.procurementOfficer':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.procurementManager':
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+  'administration.procurementPolicy.signatories.signs.affairsManager':
+    'يوقّع محاضر ترسية عروض الأسعار',
+  'administration.procurementPolicy.signatories.fields.title': 'الصفة',
+  'administration.procurementPolicy.signatories.fields.name': 'الاسم',
+  'administration.procurementPolicy.signatories.titleOf': 'صفة {{role}}',
+  'administration.procurementPolicy.signatories.saved': 'حُفظت التوقيعات',
 
   // ── Senior management — «الإدارة العليا» (docs/12-planning/executive-module-design.md) ──────────
   'executive.nav.overview': 'نظرة عامة',

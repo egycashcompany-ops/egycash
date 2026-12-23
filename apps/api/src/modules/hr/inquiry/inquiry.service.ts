@@ -402,11 +402,11 @@ class InquiryService {
       return {
         applicant: toApplicantDto(doc),
         steps: steps.get(String(doc._id)) ?? [],
+        stage: ending?.stage ?? null,
         ending:
           doc.status === 'new'
             ? null
             : {
-                stage: ending?.stage ?? null,
                 reason: ending?.reason ?? doc.withdrawnReason ?? null,
                 by: ending?.decidedBy ?? null,
                 at: ending?.endedAt?.toISOString() ?? null,

@@ -130,7 +130,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens and the two procurement registers, in order (P2.W1, P3.W1)', () => {
+  it('are the five Phase 1 screens, the two procurement registers and the policy, in order (P2.W1, P3.W1, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -139,6 +139,7 @@ describe('the rows', () => {
       ['Suppliers', 'الموردون', '/administration/suppliers'],
       ['Purchase requests', 'طلبات الشراء', '/administration/purchase-requests'],
       ['Requests for quotation', 'طلبات عروض الأسعار', '/administration/rfqs'],
+      ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
   });
 
@@ -179,6 +180,7 @@ describe('the rows', () => {
       'company',
       'clipboard',
       'chat',
+      'settings',
     ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);
   });

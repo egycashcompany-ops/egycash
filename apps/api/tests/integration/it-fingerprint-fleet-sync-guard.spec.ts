@@ -430,3 +430,61 @@ describe('the machine says where its sync is', () => {
     expect(ended.busy).toBe(0);
   });
 });
+
+describe('a command that ended stays ended', () => {
+  it('a word of progress that lands behind the outcome neither reopens it nor fails the report', async () => {
+    const operator: AuthContext = {
+      ...agent,
+      userId: String(new Types.ObjectId()),
+      permissions: { 'itFingerprint.manage': 'organization' },
+    };
+    const everywhere = {
+      scope: 'organization' as const,
+      userId: operator.userId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    // «Delete machine», refused by the branch server: a kind with no cooldown, so it can be pressed
+    // again the moment it ended.
+    const ask = () =>
+      fleet.command(operator, { kind: 'remove_machine', machineKey: TWO }, everywhere);
+    const statusOf = async (id: string) =>
+      (await ItFpCommandModel.findById(id).lean().exec())?.status;
+
+    const ended = (await ask()).command.id;
+    // The «running» report has read the command open, and stalls on its way to write it.
+    const commands = ItFpCommandModel.collection;
+    const updateOne = commands.updateOne.bind(commands);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let stalled = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (stalled = resolve));
+    const spy = vi.spyOn(commands, 'updateOne').mockImplementationOnce(async (...args) => {
+      stalled();
+      await held;
+      return updateOne(...args);
+    });
+    try {
+      const late = report([{ commandId: ended, status: 'running', message: null }]).then(
+        () => 'taken',
+        (error: unknown) => String(error),
+      );
+      await reached;
+      // Meanwhile the outcome is recorded, and somebody presses again.
+      await report([{ commandId: ended, status: 'failed', message: 'Could not reach 10.0.0.22' }]);
+      expect(await statusOf(ended)).toBe('failed');
+      const next = await ask();
+      expect(next.existing).toBe(false);
+      release();
+
+      expect(await late).toBe('taken');
+      expect(await statusOf(ended)).toBe('failed');
+      expect(await openOf('remove_machine', TWO)).toBe(1);
+      await report([{ commandId: next.command.id, status: 'failed', message: null }]);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+  });
+});

@@ -968,6 +968,29 @@ its entry here in the same PR.
   and that press is answered with the first. The same holds for «Set clock» and for the actions on a
   person.
 
+- **Fingerprint machines: a restore, a removal or a move no longer stays stuck when its command is
+  lost** (found 2026-12-24, reading the code).
+  - «إعادته إلى الجهاز» that the branch server never answered was refused for good afterwards («already being
+    put back»). It can now be asked again once that command has expired.
+  - Taking a machine off the dashboard cancelled its commands without telling what they were for. A
+    leaver's removal then stayed open, could be neither skipped nor asked again, and the person
+    stayed on the machine if it came back; it now waits, and is made again when the branch server
+    reports the machine (it fails, with the reason, when the server reports without it). A move
+    between branches whose part on that machine was still waiting ends at once, instead of after 24
+    hours, and can be started again.
+  - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
+    ago, so what is stuck already is released after the deployment. A removal goes through every
+    check again before anything is asked of the machine.
+  - One check was missing for a removal that waits: whose the id is by then. It went ahead when HR had
+    since registered an «unknown» id, or linked a leaver's id to somebody else, even if that person
+    works here. Such a removal is now cancelled, and the row says whose id it is.
+
+- **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
+  2026-12-23). When two reports of one branch server overlapped, the older word could be written over
+  the outcome, and the command showed as running for up to two hours. For every action but «Machine
+  settings», a new press was answered with that one, and if somebody had pressed again in between,
+  the branch server's whole report failed.
+
 - **A download given up halfway no longer leaves its file open on the server.** A signed download
   whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
   until the api restarted, and a process may hold only so many. The recruitment pictures were fixed

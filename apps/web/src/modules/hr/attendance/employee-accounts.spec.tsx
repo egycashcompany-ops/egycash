@@ -146,9 +146,9 @@ describe('«الحسابات والبصمة»', () => {
   it('says in words whether each account was activated, and why one cannot sign in', () => {
     expect(active).toContain(translate('ar', 'attendance.accounts.state.activated'));
     expect(waiting).toContain(translate('ar', 'attendance.accounts.state.notActivated'));
-    expect(waiting).toContain(translate('ar', 'systemAdmin.users.accountStatus.expired'));
+    expect(waiting).toContain(translate('ar', 'employees.account.status.expired'));
     expect(locked).toContain(translate('ar', 'attendance.accounts.state.activated'));
-    expect(locked).toContain(translate('ar', 'systemAdmin.users.accountStatus.locked'));
+    expect(locked).toContain(translate('ar', 'employees.account.status.locked'));
   });
 
   it('prints the times in Cairo and where the punches came from', () => {

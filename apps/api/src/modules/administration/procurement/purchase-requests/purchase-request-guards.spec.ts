@@ -141,7 +141,7 @@ describe('spec 9: one writer of a request’s status', () => {
       /\$set: \{ \.\.\.change\.set, updatedBy: new Types\.ObjectId\(by\) \}/,
     );
     // What the service may hand it is typed, and holds no `status`.
-    expect(slice('export type RemainderSet', 'export interface LineMove')).not.toMatch(/'status'/);
+    expect(slice('export type RemainderSet', 'export type ReturnSet')).not.toMatch(/'status'/);
     const moved = slice('async moveOrdered(', 'async storeOrderStatus(');
     expect(moved).toMatch(/\{ \$inc: \{ \.\.\.inc, __v: 1 \} \}/);
     expect(moved).not.toMatch(/\$set/);
@@ -152,7 +152,11 @@ describe('spec 9: one writer of a request’s status', () => {
       sources()
         .filter((file) => file.startsWith('procurement/'))
         .filter((file) => write.test(read(file)));
-    expect(callersOf(/[rR]epository\.cancelRemainderWrite\(/)).toEqual([SERVICE]);
+    // An order has a remainder of its own, and a repository of its own that cancels it (P4.7).
+    expect(callersOf(/[rR]epository\.cancelRemainderWrite\(/)).toEqual([
+      'procurement/purchase-orders/purchase-order.service.ts',
+      SERVICE,
+    ]);
     expect(callersOf(/[rR]epository\.(moveOrdered|storeOrderStatus)\(/)).toEqual([PROGRESS]);
   });
 
@@ -184,13 +188,17 @@ describe('spec 9: one writer of a request’s status', () => {
       .flatMap((file) => (read(file).match(writes) ?? []).map((text) => `${file}: ${text}`))
       .filter((text) => !text.includes('.model.ts: '));
     expect(found.sort()).toEqual([
-      `${REPOSITORY}: 'orderedQty'`,
+      // The room a claim's filter asks for, then the one write.
+      `${PROGRESS}: 'orderedQty'`,
       `${REPOSITORY}: 'orderedQty'`,
       `${SERVICE}: orderedQty: line.kept?.orderedQty ?? 0`,
     ]);
     expect(
       callsOf(read(REPOSITORY), 'counterMoves').filter((c) => c.includes("'orderedQty'")),
     ).toEqual(["counterMoves('orderedQty', moves)"]);
+    expect(callsOf(read(PROGRESS), 'everyLineHasRoom')).toEqual([
+      "everyLineHasRoom(moves, 'orderedQty', 'cancelledQty')",
+    ]);
   });
 
   it('what orders move is written in the order’s own transaction, and never outside one (P4.3)', () => {

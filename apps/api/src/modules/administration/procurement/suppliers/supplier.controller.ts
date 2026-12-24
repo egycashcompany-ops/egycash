@@ -12,13 +12,12 @@ import {
 } from '@ecms/contracts';
 import { created, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
-import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationSupplierDetailDto,
   toAdministrationSupplierDto,
 } from '../../administration.mappers';
-import { uploadedFileName } from '../../shared/file-upload';
+import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationSupplierPapers as papers } from './supplier-files';
 import { type AdministrationSupplierDoc } from './supplier.model';
 import { administrationSupplierService as service } from './supplier.service';
@@ -62,19 +61,8 @@ export const addAdministrationSupplierPaper = async (
   res: Response,
 ): Promise<void> => {
   const { body, params } = validated<AddAdministrationSupplierAttachment, never, IdParam>(req);
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
   const ctx = authContext(req);
-  const doc = await papers.add(ctx, params.id, body, {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const doc = await papers.add(ctx, params.id, body, uploadedFile(req));
   created(res, await detail(ctx, doc));
 };
 
@@ -92,18 +80,10 @@ export const removeAdministrationSupplierPaper = async (
   ok(res, await detail(ctx, doc));
 };
 
-/** The bytes inline, never cached by anything between the server and the reader (§11.5). */
 export const getAdministrationSupplierPaper = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const { params } = validated<never, never, PaperParam>(req);
-  const paper = await papers.read(authContext(req), params.id, params.attachmentId);
-  res.setHeader('Content-Type', paper.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(paper.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(paper.buffer);
+  sendFile(res, await papers.read(authContext(req), params.id, params.attachmentId));
 };

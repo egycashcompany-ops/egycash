@@ -2133,10 +2133,68 @@ export const PO_APPROVAL_PENDING: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/** What may be sent to its supplier (design §5.6 row 6): an approved order, once. */
+export const PO_ISSUABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  issued: false,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/**
+ * Whose print is the paper of record, counted (phase-4 §8.3): every order that was approved. A
+ * cancelled one is asked for its approval too, since the status alone does not tell.
+ */
+export const PO_PRINTS_RECORD: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  issued: true,
+  closed: true,
+  rejected: false,
+  cancelled: true,
+};
+
+/** Whose copy signed by the supplier may be filed, or replaced (OD-31 A; phase-4 §8.2). */
+export const PO_TAKES_SIGNED_COPY: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: false,
+  issued: true,
+  closed: true,
+  rejected: false,
+  cancelled: false,
+};
+
+/** Whose filed copy may be withdrawn, for a wrong file: never a closed order's (OD-59 (iii)). */
+export const PO_SIGNED_COPY_WITHDRAWABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: false,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /** What a cancel may end (design §5.6 rows 9 to 12): every order that has not ended. */
 export const PO_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
   draft: true,
   pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What the cancel of a remainder may cut (OD-26 A): an order whose quantities are agreed. */
+export const PO_REMAINDER_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
   approved: true,
   issued: true,
   closed: false,
@@ -2187,20 +2245,26 @@ export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
   'submit',
   'decide',
   'return',
+  'print',
+  'issue',
+  'signedCopy',
   'cancel',
+  'cancelRemainder',
 ] as const;
 export type AdministrationPurchaseOrderAction =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTIONS)[number];
 
 /**
  * Why a listed act is not enabled: the act's key does not reach the order's branch; a
- * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the order
- * waits on, and no override of theirs reaches it.
+ * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the order waits
+ * on, and no override of theirs reaches it; or, of a cancel of a remainder, one unit is all that is
+ * left on order, which the cancel takes.
  */
 export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
+  'nothingLeft',
 ] as const;
 export type AdministrationPurchaseOrderActionReason =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];
@@ -2248,6 +2312,29 @@ export const ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseOrderSubmitProblem =
   (typeof ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS)[number];
+
+/**
+ * Why an order does not print (phase-4 §4.4, §8.3): 'status' with 'notAvailable', on one rejected, or
+ * cancelled before it was approved, which the supplier never held.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS = ['notAvailable'] as const;
+export type AdministrationPurchaseOrderPrintProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS)[number];
+
+/**
+ * Why the cancel of what is left of an order is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail
+ * `code` on it, phase-4 §4.4): 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine';
+ * 'lines.<i>.qty' with 'qtyTooLarge' (more than is still to come of the line, which `message` gives);
+ * or 'lines' with 'nothingLeft' (it would leave nothing on order: the act is the cancel).
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS = [
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'nothingLeft',
+] as const;
+export type AdministrationPurchaseOrderRemainderProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS)[number];
 
 /** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
 export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
@@ -2422,12 +2509,57 @@ export type ReturnAdministrationPurchaseOrder = z.infer<
   typeof ReturnAdministrationPurchaseOrderSchema
 >;
 
+/** The issue to the supplier (phase-4 §4.2): the version it was read at, and nothing else. */
+export const IssueAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type IssueAdministrationPurchaseOrder = z.infer<
+  typeof IssueAdministrationPurchaseOrderSchema
+>;
+
+/** A print: the order has one paper, and its version does not move, so nothing is sent. */
+export const PrintAdministrationPurchaseOrderSchema = z.object({}).strict();
+
+/** The order's version, beside the signed copy's file or on its withdrawal, as an RFQ's. */
+export const AdministrationPurchaseOrderSignedCopyVersionSchema =
+  AdministrationRfqSignedCopyVersionSchema;
+export type AdministrationPurchaseOrderSignedCopyVersion = z.infer<
+  typeof AdministrationPurchaseOrderSignedCopyVersionSchema
+>;
+
 /** A cancel: the version it was read at and, once the order carries a number, its reason. */
 export const CancelAdministrationPurchaseOrderSchema = z
   .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
   .strict();
 export type CancelAdministrationPurchaseOrder = z.infer<
   typeof CancelAdministrationPurchaseOrderSchema
+>;
+
+/** One line of the cancel of an order's remainder: how much of what is still to come is cancelled. */
+export const AdministrationPurchaseOrderRemainderSchema = z
+  .object({ lineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseOrderRemainder = z.infer<
+  typeof AdministrationPurchaseOrderRemainderSchema
+>;
+
+/**
+ * The cancel of what is left of an order, or of a part of it (OD-26 A; phase-4 §4.2): the version it
+ * was read at, always a reason, and the lines with how much of each. Unlike a request's, it names its
+ * lines always, since all of what is left is the cancel.
+ */
+export const CancelAdministrationPurchaseOrderRemainderSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason,
+    lines: z
+      .array(AdministrationPurchaseOrderRemainderSchema)
+      .min(1)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CancelAdministrationPurchaseOrderRemainder = z.infer<
+  typeof CancelAdministrationPurchaseOrderRemainderSchema
 >;
 
 /**
@@ -2451,6 +2583,13 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
   .strict();
 export type ListAdministrationPurchaseOrdersQuery = z.infer<
   typeof ListAdministrationPurchaseOrdersQuerySchema
+>;
+
+/** The register's file (phase-4 §8.5): its filters, and every order they find rather than a page. */
+export const ExportAdministrationPurchaseOrdersQuerySchema =
+  ListAdministrationPurchaseOrdersQuerySchema.omit({ page: true, pageSize: true }).strict();
+export type ExportAdministrationPurchaseOrdersQuery = z.infer<
+  typeof ExportAdministrationPurchaseOrdersQuerySchema
 >;
 
 /** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
@@ -2512,6 +2651,14 @@ export interface AdministrationPurchaseOrderSourceDto {
   qty: number;
 }
 
+/** Where a line is delivered, as the order named it when it was last saved or submitted. */
+export interface AdministrationPurchaseOrderWarehouseDto {
+  code: string;
+  name: LocalizedString;
+  /** The branch the warehouse is in; null on an order that kept only the warehouse's own name. */
+  branchName: LocalizedString | null;
+}
+
 export interface AdministrationPurchaseOrderLineDto {
   lineId: string;
   quotationLineId: string | null;
@@ -2528,7 +2675,7 @@ export interface AdministrationPurchaseOrderLineDto {
   unitPrice: number;
   lineTotal: number;
   /** Where it is delivered; null on a draft that has not said. */
-  deliveryWarehouse: { warehouseId: string; code: string; name: LocalizedString } | null;
+  deliveryWarehouse: ({ warehouseId: string } & AdministrationPurchaseOrderWarehouseDto) | null;
   notes: string | null;
   /** The oldest request first, by when each was approved (OD-25). */
   sources: AdministrationPurchaseOrderSourceDto[];
@@ -2579,6 +2726,11 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   adjustment: number;
   adjustmentNote: string | null;
   tax: number;
+  /**
+   * What the quantities cancelled since the approval came to, at the order's prices. The totals stay
+   * as approved (phase-4 §6.2): what is still on order comes to `netTotal` less this.
+   */
+  cancelledTotal: number;
   /** That the supplier still holds the price of an offer whose last day has passed. */
   expiredOfferNote: string | null;
   /** Null for an order that no award was behind. */
@@ -2609,10 +2761,80 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   returnedAt: string | null;
   returnedByUserId: string | null;
   returnReason: string | null;
+  issuedByUserId: string | null;
+  /** What came back from the supplier, signed; null until it is filed. */
+  signedCopy: AdministrationQuotationFileDto | null;
+  /** How many papers of record were printed, and when the last one was; a preview is not counted. */
+  printCount: number;
+  lastPrintedAt: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The latest cancel of what was left; the audit trail holds each one, with what it cut. */
+  remainderCancelledAt: string | null;
+  remainderCancelledByUserId: string | null;
+  remainderCancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it, with what was cancelled of it since it was approved. */
+export interface AdministrationPurchaseOrderPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  cancelledQty: number;
+  /** Null only on a draft's preview. */
+  warehouse: AdministrationPurchaseOrderWarehouseDto | null;
+}
+
+/** A rung of the chain that somebody approved, as the paper names it. */
+export interface AdministrationPurchaseOrderPaperApprovalDto {
+  /** The rung's own caption; null when the chain gave it none. */
+  stepLabel: LocalizedString | null;
+  deciderName: string | null;
+  decidedAt: string;
+}
+
+/**
+ * «أمر شراء», the paper the supplier is handed (phase-4 §8.3), as the order stood when it was printed.
+ * `status` and `printNumber` give its mark: with no number it is a preview of an order not yet
+ * approved; the first is the original and each later one a numbered copy; and an order cancelled after
+ * it was approved prints as the notice of that. The totals stay as approved, with `cancelledTotal`
+ * beside them.
+ */
+export interface AdministrationPurchaseOrderPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  status: AdministrationPurchaseOrderStatus;
+  /** Which print of record this is, from 1; null on a preview. */
+  printNumber: number | null;
+  rfqNumber: string | null;
+  supplierQuoteRef: string | null;
+  supplier: AdministrationQuotationSupplierDto;
+  lines: AdministrationPurchaseOrderPaperLineDto[];
+  currency: string;
+  netTotal: number;
+  /** Signed: a charge, or a discount. */
+  adjustment: number;
+  adjustmentNote: string | null;
+  tax: number;
+  finalTotal: number;
+  /** What the cancelled quantities came to, at the order's prices; 0 when nothing was cancelled. */
+  cancelledTotal: number;
+  /** A Cairo day, YYYY-MM-DD; null only on a draft's preview. */
+  expectedDeliveryAt: string | null;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  /** The current round's approvals, in the chain's order. */
+  approvals: AdministrationPurchaseOrderPaperApprovalDto[];
+  /** Who signs for the company, in the order of their blocks; the supplier's block follows them. */
+  signatories: AdministrationSignatoryDto[];
+  cancelledAt: string | null;
 }
 
 /** One request line behind a won line, as it may be ordered now. */

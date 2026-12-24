@@ -26,6 +26,7 @@ const sources = (dir = MODULE, out: string[] = []): string[] => {
 const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'procurement/purchase-orders/';
 const SERVICE = `${FEATURE}purchase-order.service.ts`;
+const FILES = `${FEATURE}purchase-order-files.ts`;
 const REPOSITORY = `${FEATURE}purchase-order.repository.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
@@ -60,27 +61,36 @@ describe('spec 9: one writer of an order’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s, and the repository has one of its own', () => {
+  it('inside the feature every write is the service’s but the signed copy’s, and the repository has three of its own', () => {
     const calls =
-      /\brepository\.(create|updateById|moveStatus|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|moveStatus|cancelRemainderWrite|recordPrint|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
+    const links = /\brepository\.linkSignedCopy\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
+    expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(']);
+    // A status, a draft's content and the copy's link go through the first; a print counts by the
+    // second, and the cancel of a remainder cuts by the third.
+    expect(repository.match(raw)).toEqual([
+      '.findOneAndUpdate(',
+      '.findOneAndUpdate(',
+      '.findOneAndUpdate(',
+    ]);
     expect(service).not.toContain('AdministrationPurchaseOrderModel');
     // An order is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does: a create, a submission, a decision that settles, a return and a cancel', () => {
+  it('writes a status where an act of the table does: a create, a submission, a decision that settles, a return, an issue and a cancel', () => {
     const written = (act: string) =>
       [...method(act).matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(6);
+    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(7);
     expect(written('create')).toEqual(['draft']);
     expect(written('submit')).toEqual(['pendingApproval']);
     expect(written('decide')).toEqual(['approved', 'rejected']);
     expect(written('returnForAmendment')).toEqual(['draft']);
+    expect(written('issue')).toEqual(['issued']);
     expect(written('cancel')).toEqual(['cancelled']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
@@ -98,22 +108,34 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
   });
 
   it('each act is loaded, and a status moved, from the set its act starts from', () => {
-    expect(helper('loadFor')).toContain(
+    expect(method('loadFor')).toContain(
       'if (!from[before.status]) throw invalidTransition(before.status);',
     );
-    expect(repository).toContain('status: { $in: statusesWhere(read.from) },');
+    expect(repository.split('status: { $in: statusesWhere(read.from) },')).toHaveLength(3);
     for (const [act, key, set] of [
       ['update', 'EDIT', 'PO_CONTENT_EDITABLE'],
       ['submit', 'CREATE', 'PO_CONTENT_EDITABLE'],
+      ['issue', 'ISSUE', 'PO_ISSUABLE'],
       ['cancel', 'CLOSE', 'PO_CANCELLABLE'],
+      ['cancelRemainder', 'CLOSE', 'PO_REMAINDER_CANCELLABLE'],
     ] as const) {
       expect(method(act), act).toContain(
         `const { before, scope } = await this.loadFor(${key}, ${set}, id, input, ctx);`,
       );
     }
     expect(method('submit')).toContain('{ version: input.version, from: PO_CONTENT_EDITABLE },');
+    expect(method('issue')).toContain('{ version: input.version, from: PO_ISSUABLE },');
+    expect(method('issue')).toContain(
+      'if (after === null) throw await this.moveMiss(id, PO_ISSUABLE, scope);',
+    );
     expect(method('cancel')).toContain('{ version: input.version, from: PO_CANCELLABLE },');
     expect(method('cancel')).toContain('() => this.moveMiss(id, PO_CANCELLABLE, scope),');
+    expect(method('cancelRemainder')).toContain(
+      '{ version: input.version, from: PO_REMAINDER_CANCELLABLE },',
+    );
+    expect(helper('remainderMiss')).toContain(
+      'if (!PO_REMAINDER_CANCELLABLE[current.status]) return invalidTransition(current.status);',
+    );
     // A decision and a return, of what waits on one: as it is read, as it is written, and as a miss.
     expect(helper('loadOnChain')).toContain(
       'if (!PO_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);',
@@ -135,12 +157,16 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     for (const [question, set] of [
       ['namesItem', 'PO_LOCKS_ITEM_UNIT'],
       ['namesWarehouse', 'PO_HOLDS_WAREHOUSE'],
+      ['recordPrint', 'PO_PRINTS_RECORD'],
     ] as const) {
       const body = repository.slice(repository.indexOf(`  async ${question}(`));
       expect(body.slice(0, body.indexOf('\n  }\n')), question).toContain(
         `status: { $in: statusesWhere(${set}) },`,
       );
     }
+    // A cancelled order has a paper only where it was approved first (§8.3).
+    const count = repository.slice(repository.indexOf('  async recordPrint('));
+    expect(count.slice(0, count.indexOf('\n  }\n'))).toContain('approvedAt: { $ne: null },');
   });
 });
 
@@ -181,7 +207,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     );
     const conditional = [
       ...service.matchAll(
-        /repository\.(moveStatus|appendDecision|archiveRound)\(([\s\S]*?)\n {6,8}\)[,;]/g,
+        /repository\.(moveStatus|cancelRemainderWrite|appendDecision|archiveRound)\(([\s\S]*?)\n {4,8}\)[,;]/g,
       ),
     ];
     expect(conditional.map((write) => write[1])).toEqual([
@@ -189,26 +215,42 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'appendDecision',
       'archiveRound',
       'moveStatus',
+      'moveStatus',
+      'cancelRemainderWrite',
+    ]);
+    // Every one in its act's transaction but the issue's, which writes the order alone.
+    expect(conditional.map(([, , sent]) => /\n\s*session,$/.test(sent ?? ''))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
     ]);
     for (const [, name, sent] of conditional) {
       expect(sent, name).toMatch(
-        /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*session,$/,
+        /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,(\s*session,)?$/,
       );
       // The chain's two hold the round's length too, so nothing lands on a round that moved on.
-      if (name !== 'moveStatus')
+      if (name === 'appendDecision' || name === 'archiveRound') {
         expect(sent, name).toContain('entries: before.approvalSteps.length');
+      }
     }
-    const filter = /async moveStatus\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
-      repository,
-    )?.[1];
-    expect(filter).toContain('__v: read.version,');
+    for (const write of ['moveStatus', 'cancelRemainderWrite']) {
+      const body = repository.slice(repository.indexOf(`  async ${write}(`));
+      const filter = /this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(body)?.[1];
+      expect(filter, write).toContain('__v: read.version,');
+    }
   });
 
   it('an order is loaded, reached, in its status and at its version, in that order', () => {
-    inOrder(helper('loadFor'), [
+    inOrder(helper('reached'), [
       'repository.findById(id, scope)',
       'throw new NotFoundError(',
       'keyReachesBranch(ctx, key,',
+    ]);
+    inOrder(method('loadFor'), [
+      'this.reached(key, id, ctx)',
       'from[before.status]',
       'assertCurrentVersion(before, version)',
     ]);
@@ -326,6 +368,38 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     expect(service.match(/\bnextNumber\(/g)).toHaveLength(1);
   });
 
+  it('an issue judges the status alone, writes the order once, and is told after (design §5.6)', () => {
+    const issue = method('issue');
+    inOrder(issue, [
+      'this.loadFor(',
+      'repository.ensureCollection()',
+      "runAdministrationHook('purchaseOrder.issue.beforeWrite')",
+      'repository.moveStatus(',
+      'this.moveMiss(',
+      'auditPurchaseOrderIssued(',
+      'announcePurchaseOrderIssued(',
+    ]);
+    expect(issue).not.toMatch(/linesFrom|toSubmit|supplierNow|refuseIf/);
+  });
+
+  it('a print answers whether there is a paper, then counts it, and composes it of what the count answered (P4 plan §8.3)', () => {
+    const print = method('print');
+    inOrder(print, [
+      'this.reached(PRINT, id, ctx)',
+      'if (kind === null) throw printRefusal();',
+      "if (kind === 'preview') {",
+      'return purchaseOrderPaper(before, signatories, null);',
+      'repository.ensureCollection()',
+      "runAdministrationHook('purchaseOrder.print.beforeWrite')",
+      'repository.recordPrint(id, new Date(), scope)',
+      'auditPurchaseOrderPrinted(printed)',
+      'return purchaseOrderPaper(printed, printed.signatories, printed.printCount);',
+    ]);
+    // It raises no version, so it refuses nobody who has the record open.
+    const count = repository.slice(repository.indexOf('  async recordPrint('));
+    expect(count.slice(0, count.indexOf('\n  }\n'))).not.toContain('__v');
+  });
+
   it('a cancel asks its reason after the load, writes the order once, and is told after', () => {
     inOrder(method('cancel'), [
       'this.loadFor(',
@@ -342,6 +416,34 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     expect(method('cancel')).toContain(
       'if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);',
     );
+  });
+
+  it('a cancel of what is left is judged after the load, raises the lines’ counters alone, and is no event (P4 plan §4.2)', () => {
+    const act = method('cancelRemainder');
+    inOrder(act, [
+      'this.loadFor(',
+      'remainderRefusal(before.lines, input.lines)',
+      'repository.ensureCollection()',
+      'administrationPurchaseRequestService.ready()',
+      "runAdministrationHook('purchaseOrder.cancelRemainder.beforeWrite')",
+      'this.writeAndGiveBack(',
+      'releasedSourcesOf(before.lines, cut)',
+      'repository.cancelRemainderWrite(',
+      'this.remainderMiss(id, input, scope)',
+      'auditPurchaseOrderRemainderCancelled(',
+    ]);
+    expect(act).not.toMatch(/announce|status:|totalMinor/i);
+    // The write holds that each line has the room, whatever was read before it, and moves no status.
+    const write = repository.slice(repository.indexOf('  async cancelRemainderWrite('));
+    const body = write.slice(0, write.indexOf('\n  }\n'));
+    expect(body).toContain("...everyLineHasRoom(change.cuts, 'cancelledQty', 'receivedQty'),");
+    expect(body).toContain('$inc: { ...inc, __v: 1 },');
+    expect(body).toMatch(/\$set: \{ \.\.\.change\.set, updatedBy: new Types\.ObjectId\(by\) \}/);
+    inOrder(helper('remainderMiss'), [
+      'new NotFoundError(',
+      'PO_REMAINDER_CANCELLABLE[current.status]',
+      'remainderRefusal(current.lines, lines) ?? new StaleDocumentError()',
+    ]);
   });
 
   it('a decision and a return are loaded under `.approve`, then the override, and neither asks a key to reach the branch', () => {

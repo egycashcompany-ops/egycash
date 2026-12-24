@@ -20,6 +20,7 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, type LineMove } from '../../shared/line-moves';
 import {
   AdministrationPurchaseRequestModel,
   type AdministrationPurchaseRequestAttachmentSub,
@@ -63,21 +64,6 @@ export type RemainderSet = Required<
     'orderStatus' | 'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
   >
 >;
-
-/** How far one line's counter moves. */
-export interface LineMove {
-  lineId: Types.ObjectId;
-  qty: number;
-}
-
-/**
- * A counter moved on some of a request's lines, each found by its id through an array filter of its
- * own, so no line is written by its place. `moves` names a line once.
- */
-const counterMoves = (counter: 'orderedQty' | 'cancelledQty', moves: readonly LineMove[]) => ({
-  inc: Object.fromEntries(moves.map(({ qty }, i) => [`lines.$[line${String(i)}].${counter}`, qty])),
-  arrayFilters: moves.map(({ lineId }, i) => ({ [`line${String(i)}._id`]: lineId })),
-});
 
 /** What a return sets beside the round it archives (P2 plan §8.5). */
 export type ReturnSet = Pick<

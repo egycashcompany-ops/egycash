@@ -290,6 +290,7 @@ import {
   type AdministrationEventName,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
@@ -1644,8 +1645,8 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 // Administrative Affairs (P2.3): each name lands with its emitter, stable on arrival (design §8.1) —
 // a purchase request's submission first (P2.3), its approval and rejection with the decision that
 // settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3), and
-// its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), and its submission
-// (P4.5b).
+// its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), its submission (P4.5b)
+// and its issue (P4.6).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1659,6 +1660,7 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseOrderSubmitted]: AdministrationPurchaseOrderSubmittedPayloadV1,
   [AdministrationEvents.PurchaseOrderApproved]: AdministrationPurchaseOrderApprovedPayloadV1,
   [AdministrationEvents.PurchaseOrderRejected]: AdministrationPurchaseOrderRejectedPayloadV1,
+  [AdministrationEvents.PurchaseOrderIssued]: AdministrationPurchaseOrderIssuedPayloadV1,
   [AdministrationEvents.PurchaseOrderCancelled]: AdministrationPurchaseOrderCancelledPayloadV1,
 };
 

@@ -20,6 +20,14 @@ its entry here in the same PR.
   - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch.
   - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
     on the roles page.
+- **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
+  المسمي الوظيفي يتبع أكثر من مسمي أخر»).
+  - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's
+    exception. An exception's jobs replace the company's in that branch.
+  - Whoever holds any of them is a direct manager, and any one of them decides. A request goes up a level only
+    when nobody in any of these jobs can decide.
+  - The chart reads «يتبع: … ، …», and the preview names which of the jobs is vacant in each branch.
+  - Lines already set stay as they are.
 - **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
   دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
   - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each
@@ -149,6 +157,34 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: part of a purchase order can be cancelled, and the orders can be
+  taken away as a file.** P4.7 of Phase 4 (`docs/12-planning/administration-module-phase-4.md`
+  §7.5, §8.5). There is no screen yet; those come later in Phase 4.
+  - The procurement manager cancels part of what is still to come of an approved or issued order,
+    line by line, and says why. It goes back to the purchase requests that needed it, the newest
+    first, and may be ordered again.
+  - The order stays open and keeps its totals as they were approved. Its record and its paper say
+    beside them what was cancelled. Cancelling everything that is left is the order's own cancel.
+  - The register of orders downloads as a CSV file, by the register's filters: a row for each
+    line, and the order's own amounts on its first row alone, so that a sum counts each order
+    once. Each download is kept in the audit trail.
+  - One new permission, «تصدير أوامر الشراء», comes with the ready-made role of the internal
+    auditor.
+- **Administrative Affairs: an approved purchase order is printed, sent to its supplier, and keeps the
+  copy the supplier signed.** P4.6 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8.2,
+  §8.3). There is no screen yet; those come later in Phase 4.
+  - Until an order is approved, its paper is a preview, and nothing is counted. From then on each print
+    is counted and kept in the order's history: the first is the original, the rest are copies with
+    their number.
+  - An order cancelled after its approval still prints, marked as cancelled, for the supplier. One that
+    was rejected, or cancelled before its approval, has no paper.
+  - Issuing marks an approved order as sent. It asks nothing again of an item, a supplier or an offer
+    that has changed since.
+  - The signed copy that comes back is filed on the order, and a clearer one may replace it. A wrong one
+    may be withdrawn while the order is open, and no longer once it is closed.
+  - Two new permissions, «طباعة أوامر الشراء» and «إصدار أوامر الشراء للموردين», come with the
+    ready-made roles of the procurement officer and the procurement manager.
+  - One new event for automation, `administration.purchaseOrder.issued`.
 - **Administrative Affairs: a purchase order is sent for approval.** P4.5b of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.8). There is no screen yet;
   those come later in Phase 4.

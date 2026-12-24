@@ -325,6 +325,20 @@ describe('errorMessage', () => {
     ).toContain('تفعيله');
   });
 
+  it('words every Marketing and Contracts refusal in both languages, each its own', () => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('MARKETING_'));
+    expect(codes).toHaveLength(6);
+    for (const locale of ['ar', 'en'] as const) {
+      const words = codes.map((code) => {
+        const text = errorMessage(new ApiError(code, 'server english', 422), locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        if (locale === 'ar') expect(text, code).toMatch(/[\u0621-\u064A]/u);
+        return text;
+      });
+      expect(new Set(words).size, locale).toBe(words.length);
+    }
+  });
+
   // P1b.W — the supplier screens meet two of them: a full papers list, and a retired category. The
   // retired reference is no longer an item's alone (a supplier names categories too, P1b.1), so its
   // sentence names what was chosen and never one kind of record; the full list says what to do.

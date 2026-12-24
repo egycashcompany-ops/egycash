@@ -22,6 +22,7 @@ import { buildOperationsShipmentsRouter } from './shipments/shipment.routes';
 import { buildOperationsDaysRouter } from './days/day.routes';
 import { buildOperationsCrewRouter } from './crew/crew.routes';
 import { buildOperationsStandingCrewRouter } from './standing-crew/standing-crew.routes';
+import { registerOperationsClientSource } from './client-source';
 import { registerOperationsCompanyFigures } from './company-figures';
 import { registerOperationsSettings } from './operations.settings';
 import { buildOperationsSecuredRouter } from './secured/secured.routes';
@@ -138,6 +139,8 @@ const executionPermissions = declarePermissions(
 registerOperationsSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerOperationsCompanyFigures();
+// The module's banks, for Marketing's client registry to link to (ADR-048).
+registerOperationsClientSource();
 
 export const operationsPermissions: PermissionDef[] = [
   ...shipmentPermissions,

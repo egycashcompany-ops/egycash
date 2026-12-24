@@ -496,6 +496,7 @@ class ItFingerprintFleetService {
             peopleHash: m.peopleHash,
             lastReportAt: now,
             isGone: false,
+            goneAt: null,
             updatedBy: new Types.ObjectId(ctx.userId),
           },
           $setOnInsert: { createdBy: new Types.ObjectId(ctx.userId), people: [], storedPeopleHash: null },
@@ -503,7 +504,7 @@ class ItFingerprintFleetService {
         { upsert: true },
       ).exec();
     }
-    await ItFpMachineModel.updateMany({ serverId: report.serverId, key: { $nin: keys } }, { $set: { isGone: true } }).exec();
+    await ItFpMachineModel.updateMany({ serverId: report.serverId, key: { $nin: keys }, isGone: false }, { $set: { isGone: true, goneAt: now } }).exec();
 
     // 2. The outcomes of earlier commands.
     for (const r of report.results) await this.applyResult(report.serverId, r, now);
@@ -682,7 +683,7 @@ class ItFingerprintFleetService {
     ).exec();
     // The branch server took the machine off: it leaves the dashboard now, not on the next report.
     if (cmd.kind === 'remove_machine' && r.status === 'succeeded') {
-      await ItFpMachineModel.updateOne({ key: cmd.machineKey }, { $set: { isGone: true } }).exec();
+      await ItFpMachineModel.updateOne({ key: cmd.machineKey }, { $set: { isGone: true, goneAt: null } }).exec();
     }
     // «if I removed someone it kept on the list»: the stored people list only changed when the branch
     // server sent a whole new list, which it does when its own hash changes — sometimes minutes later,
@@ -1291,7 +1292,7 @@ class ItFingerprintFleetService {
     if (isOnline(server)) {
       throw new BusinessRuleError(`The branch server of ${m.name} is online: delete the machine through it, so it is removed there too.`);
     }
-    await ItFpMachineModel.updateOne({ key: m.key }, { $set: { isGone: true, updatedBy: new Types.ObjectId(ctx.userId) } }).exec();
+    await ItFpMachineModel.updateOne({ key: m.key }, { $set: { isGone: true, goneAt: null, updatedBy: new Types.ObjectId(ctx.userId) } }).exec();
     const now = new Date();
     const unclaimed = { status: { $in: ['waiting', 'sent'] } };
     const asked = await ItFpCommandModel.find({ machineKey: m.key, ...unclaimed }).lean<ItFpCommandDoc[]>().exec();

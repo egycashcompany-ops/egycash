@@ -69,6 +69,19 @@ describe('a row, as things move after the check', () => {
   });
 });
 
+describe('a removal that found its person off the machine already', () => {
+  it('gives way to the one that took them off, and to its being put back', () => {
+    const first = removal({ id: 'first', createdAt: at('09:01'), finishedAt: at('09:05'), restoredAt: at('09:20') });
+    const nobody = removal({ id: 'nobody', reason: 'alreadyOff', backupAt: null, createdAt: at('09:04'), finishedAt: at('09:05') });
+    for (const order of [[first, nobody], [nobody, first]]) {
+      expect(currentRemovals(order).get('m1|900')?.id).toBe('first');
+      expect(now(row(), ...order)?.autoHold?.removalId).toBe('first');
+    }
+    // With nothing before it, it is all there is to say.
+    expect(currentRemovals([nobody]).get('m1|900')?.id).toBe('nobody');
+  });
+});
+
 describe('off the machine since the check', () => {
   it('is said of a removal that finished after it, and never of somebody put back since', () => {
     const gone = removal({ finishedAt: at('09:06') });

@@ -29,8 +29,9 @@ So the rest wait in ECMS, where nothing expires.
 - **How many at once, per machine:** 10; 3 while its branch server is on 1.1.3 or older, or reports no
   version (`itFpRemovalsAtOnce`). A restore is not counted.
 - **The rules are read again** (exited, not rehired, not an admin, no scan in the last 14 days, the id
-  still theirs) before the backup, before the deletion, and once more as either is handed over. A
-  person they no longer allow is closed as `cancelled`, with the reason.
+  still theirs) before the backup and before the deletion, and once more when a command that was made
+  earlier is handed over (`notToHandOver`). A person they no longer allow is closed as `cancelled`,
+  with the reason.
 - **No backup, no deletion.** The deletion is only ever made from a removal that holds its own backup.
 - **One at a time per person per machine:** `ux_open_removal` refuses a second open removal. Asking by
   hand for somebody the automatic mode had planned or was skipping closes that one («Asked for by hand
@@ -53,8 +54,18 @@ fails that person: «The branch server did not get to this in time. Nothing was 
 
 The machine's queue pauses and nobody fails. The page says which it is: the branch server is offline,
 its connector is not running, the machine does not answer, or it is turned off there. A machine that
-did not answer is tried every two minutes with one person, and an answer opens its queue again. A
-person the machine keeps failing on while it answers for others fails alone.
+did not answer is tried every two minutes with one person, and an answer opens its queue again. One
+that is missing from its branch server's reports is waited for, for an hour; after that, or when
+somebody took it off, its people fail and say so.
+
+**A green live light is no proof that a machine answers.** A try that came to nothing counts against
+the person only when the machine answered somebody else since they were last tried, or when they are
+among the last three and that happened to them before (`isTheirOwn`). Five of those in a row and that
+person fails, alone.
+
+**A deletion that worked and whose answer was lost** is asked for again after thirty seconds. By then
+the machine's new list, or its answer «nobody with that ID», says that the person is off it, and the
+removal ends as done with its fingerprints kept.
 
 ## 5. Stop and «Retry all failed»
 
@@ -72,7 +83,11 @@ person the machine keeps failing on while it answers for others fails alone.
 - They can be put back from their last removal that kept a backup.
 - **The automatic mode leaves them** until an admin removes them by hand or presses «إلغاء الاستثناء»
   (`autoSkipClearedAt`). This is worked out from the removal, not stored: it holds for everybody put
-  back before 2026-12-24 too.
+  back before 2026-12-24 too. A later removal by hand that failed or was stopped changes nothing about
+  it; one cleared after that is looked at again like anybody else. Nor does one that found the person
+  off the machine already (`itFpTookNobodyOff`): it took nobody off, so it never stands in for the
+  removal that did.
+- Putting a person back once more, and failing, leaves them put back.
 
 ## 7. What the page reads
 

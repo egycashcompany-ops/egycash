@@ -1070,6 +1070,13 @@ export const itFpPutBackByAdmin = (
   r.autoSkipClearedAt === null &&
   (r.restoredAt !== null || r.restoring || r.earlierRestores.length > 0);
 
+/**
+ * A removal that found its person off the machine already, and never touched them. It says nothing
+ * about who took them off, so it never stands in for the removal that did.
+ */
+export const itFpTookNobodyOff = (r: Pick<ItFpRemovalDto, 'status' | 'reason' | 'backupAt'>): boolean =>
+  r.status === 'done' && r.reason === 'alreadyOff' && r.backupAt === null;
+
 /** What one item of a bulk removal came to, in the same order the page sent them. */
 export interface ItFpRemovalOutcomeDto {
   machineKey: string;

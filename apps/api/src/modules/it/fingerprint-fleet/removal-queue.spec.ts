@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { PROBE_MS, queuePause, secondsLeft, type QueueMachineFacts } from './removal-queue';
+import {
+  GONE_MS,
+  isTheirOwn,
+  PROBE_MS,
+  queuePause,
+  secondsLeft,
+  standsStill,
+  type QueueMachineFacts,
+} from './removal-queue';
 
 const now = new Date('2026-12-24T10:00:00.000Z');
 const ago = (seconds: number): Date => new Date(now.getTime() - seconds * 1000);
@@ -56,11 +64,15 @@ describe('when a machine’s queue stands still', () => {
   it('goes on when the branch server listens to the machine again, or it answers a removal', () => {
     const paused = {
       removalsPausedAt: ago(200),
-      removalsTryAt: new Date(now.getTime() + PROBE_MS),
+      removalsTryAt: new Date(ago(60).getTime() + PROBE_MS),
     };
     expect(
       queuePause(machine({ ...paused, live: live('listening', ago(20)) }), server, now),
     ).toBeNull();
+    // It came up after the first failure, and the machine has failed again since.
+    expect(
+      queuePause(machine({ ...paused, live: live('listening', ago(100)) }), server, now),
+    ).not.toBeNull();
     expect(
       queuePause(machine({ ...paused, live: live('listening', ago(900)) }), server, now),
     ).not.toBeNull();
@@ -79,6 +91,56 @@ describe('when a machine’s queue stands still', () => {
     expect(
       queuePause(machine({ live: live('offline', '24/12 at noon') }), server, now),
     ).toMatchObject({ since: null });
+  });
+});
+
+describe('a machine missing from its branch server’s reports', () => {
+  const gone = (seconds: number | null) => ({
+    isGone: true,
+    goneAt: seconds === null ? null : ago(seconds),
+  });
+
+  it('is waited for, for an hour; then it is gone, as one somebody took off is at once', () => {
+    expect(queuePause(machine(gone(60)), server, now)).toMatchObject({
+      reason: 'machineOffline',
+      probe: false,
+    });
+    expect(standsStill(machine(gone(60)), now)).toBe(true);
+    for (const over of [gone(GONE_MS / 1000 + 1), gone(null)]) {
+      expect(queuePause(machine(over), server, now)).toBeNull();
+      expect(standsStill(machine(over), now)).toBe(false);
+    }
+  });
+});
+
+describe('whose trouble a try for nothing is', () => {
+  const tried = (over: Partial<Parameters<typeof isTheirOwn>[0]> = {}) =>
+    isTheirOwn({
+      answeredAt: null,
+      since: ago(60),
+      misses: 0,
+      others: { count: 0, untried: 0 },
+      live: null,
+      ...over,
+    });
+
+  it('is the machine’s while it answers nobody, however green its light', () => {
+    expect(tried()).toBe(false);
+    expect(tried({ live: live('listening') })).toBe(false);
+    expect(tried({ answeredAt: ago(300), others: { count: 40, untried: 40 } })).toBe(false);
+  });
+
+  it('is the person’s when the machine answered somebody else since', () => {
+    expect(tried({ answeredAt: ago(10) })).toBe(true);
+  });
+
+  it('stays the person’s when they are among the last few and were passed over before', () => {
+    expect(tried({ misses: 1 })).toBe(true);
+    expect(tried({ misses: 1, others: { count: 2, untried: 0 } })).toBe(true);
+    // Too many of them, one never passed over, or a machine known to be down: it is the machine.
+    expect(tried({ misses: 1, others: { count: 3, untried: 0 } })).toBe(false);
+    expect(tried({ misses: 1, others: { count: 1, untried: 1 } })).toBe(false);
+    expect(tried({ misses: 1, live: live('reconnecting') })).toBe(false);
   });
 });
 

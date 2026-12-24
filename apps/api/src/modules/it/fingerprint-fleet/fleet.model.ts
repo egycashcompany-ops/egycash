@@ -121,6 +121,11 @@ export interface ItFpMachineDoc extends BaseDocFields {
   /** No longer in its server's report (removed from that server's Settings). */
   isGone: boolean;
   /**
+   * When it was first left out of its server's report. Null = it is there, or somebody took it off:
+   * a machine that is only missing for a moment keeps its removal queue.
+   */
+  goneAt?: Date | null;
+  /**
    * Its removals (leavers check). `removalsSince`: when its queue last started from empty, which is
    * what its progress counts from. `removalsPausedAt` with the branch's words: the machine did not
    * answer, so the queue stands still and one person is tried at `removalsTryAt`.
@@ -168,6 +173,7 @@ const machineSchema = new Schema<ItFpMachineDoc>(
     peopleAt: { type: Date, default: null },
     lastReportAt: { type: Date, required: true },
     isGone: { type: Boolean, required: true, default: false },
+    goneAt: { type: Date, default: null },
     removalsSince: { type: Date, default: null },
     removalsPausedAt: { type: Date, default: null },
     removalsPausedWhy: { type: String, default: null },
@@ -406,8 +412,10 @@ export interface ItFpRemovalDoc extends BaseDocFields {
   queuedAt: Date | null;
   /** When the machine was first asked in this attempt. Null while it waits its turn: «Stop» may take it. */
   startedAt: Date | null;
-  /** Times in a row the branch server dropped it unread. A few are tried again, then it fails. */
+  /** Times in a row it was tried for nothing while the machine answered others. After a few it fails. */
   misses: number;
+  /** When it was last tried for nothing. */
+  missedAt?: Date | null;
   /** Automatic only: the moment the grace period ends — «will be removed on …». */
   dueAt: Date | null;
   /** The `export_person` reading the fingerprints, then the `delete_person` removing the person. */
@@ -451,6 +459,7 @@ const removalSchema = new Schema<ItFpRemovalDoc>(
     queuedAt: { type: Date, default: null },
     startedAt: { type: Date, default: null },
     misses: { type: Number, required: true, default: 0 },
+    missedAt: { type: Date, default: null },
     dueAt: { type: Date, default: null },
     exportCommandId: { type: Schema.Types.ObjectId, default: null },
     deleteCommandId: { type: Schema.Types.ObjectId, default: null },

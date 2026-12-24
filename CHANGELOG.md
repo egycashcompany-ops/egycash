@@ -1278,6 +1278,8 @@ its entry here in the same PR.
     الاستثناء» is pressed. This includes somebody put back because they were rehired, when they leave
     again.
   - The history can be searched by ID, name or code, past the newest five hundred.
+  - Undoing the skip of an automatic removal that was already in its queue lets it go on. It used to
+    stay planned for good, with no date.
 
 - **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
   كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).

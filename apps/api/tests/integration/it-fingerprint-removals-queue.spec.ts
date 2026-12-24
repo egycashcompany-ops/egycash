@@ -102,6 +102,12 @@ class FakeBranch {
   unreachable = false;
   connectorOnline = true;
   enabled = true;
+  /** The light of the live connection, as the branch server reports it. */
+  live: { state: string; message: string | null; at: string } | null = null;
+  /** Its reports do not name the machine. */
+  leftOut = false;
+  /** What it says of one request, when that is not what the machine did. */
+  says: ((c: ItFpAgentCommandDto, did: ItFpAgentResult) => ItFpAgentResult) | null = null;
   private held: { command: ItFpAgentCommandDto; at: number }[] = [];
   private readonly seen = new Set<string>();
   private outbox: ItFpAgentResult[] = [];
@@ -147,7 +153,8 @@ class FakeBranch {
       if (start + this.stepMs > now) return;
       this.held.shift();
       this.freeAt = start + this.stepMs;
-      this.outbox.push(this.answer(next.command));
+      const did = this.answer(next.command);
+      this.outbox.push(this.says?.(next.command, did) ?? did);
     }
   }
 
@@ -202,30 +209,28 @@ class FakeBranch {
         version: this.version,
         connectorOnline: this.connectorOnline,
         reportedAt: new Date().toISOString(),
-        machines: [
-          {
-            key: KEY,
-            configId: 1,
-            name: 'K40 - sample queue',
-            ip: '192.168.50.20',
-            port: 4370,
-            role: 'attendance',
-            enabled: this.enabled,
-            serial: null,
-            deviceCode: DEVICE,
-            model: 'K40',
-            firmware: null,
-            fpVersion: 10,
-            lastSeenAt: null,
-            lastSync: null,
-            lastScanAt: null,
-            live: null,
-            capacity: null,
-            people: this.people.size,
-            admins: [],
-            peopleHash: `list-${this.version_}`,
-          },
-        ],
+        machines: (this.leftOut ? [] : [KEY]).map((key) => ({
+          key,
+          configId: 1,
+          name: 'K40 - sample queue',
+          ip: '192.168.50.20',
+          port: 4370,
+          role: 'attendance',
+          enabled: this.enabled,
+          serial: null,
+          deviceCode: DEVICE,
+          model: 'K40',
+          firmware: null,
+          fpVersion: 10,
+          lastSeenAt: null,
+          lastSync: null,
+          lastScanAt: null,
+          live: this.live,
+          capacity: null,
+          people: this.people.size,
+          admins: [],
+          peopleHash: `list-${this.version_}`,
+        })),
         results,
       }),
     );
@@ -366,6 +371,13 @@ const untilDone = async (
   throw new Error(`still on their way after ${atMost} reports: ${await onTheirWay()}`);
 };
 
+const timedOut = (c: ItFpAgentCommandDto): ItFpAgentResult => ({
+  commandId: c.id,
+  status: 'failed',
+  message: 'timed out',
+  result: null,
+});
+
 const removalsOf = (userId: string) =>
   ItFpRemovalModel.find({ userId }).sort({ createdAt: 1 }).lean().exec();
 const rowOf = async (userId: string) =>
@@ -385,8 +397,9 @@ afterAll(async () => {
   await replset?.stop();
 });
 
-beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: START });
+/** Nothing on record, and the clock back where it started. */
+const startAgain = async (): Promise<void> => {
+  vi.setSystemTime(START);
   await Promise.all([
     EmployeeModel.deleteMany({}).exec(),
     ItFpRemovalModel.deleteMany({}).exec(),
@@ -396,6 +409,10 @@ beforeEach(async () => {
     ItFpLeaverPolicyModel.deleteMany({}).exec(),
     AuditLogModel.deleteMany({}).exec(),
   ]);
+};
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: START });
+  await startAgain();
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -605,23 +622,155 @@ describe('a branch or a machine that goes away', () => {
   });
 
   it('one person the machine never answers about fails alone, after a few tries', async () => {
-    const branch = await branchWith(15);
-    const [stuck, ...rest] = [...branch.people.keys()] as [string, ...string[]];
-    const answers = branch as unknown as { answer: (c: ItFpAgentCommandDto) => ItFpAgentResult };
-    const usual = answers.answer.bind(branch);
-    answers.answer = (c) =>
-      c.userId === stuck
-        ? { commandId: c.id, status: 'failed', message: 'timed out', result: null }
-        : usual(c);
-    await press([stuck, ...rest]);
-    // The others are answered while this one is not: it is the person, not the machine.
-    for (let i = 0; i < 40 && (await onTheirWay()) > 1; i += 1) {
+    for (const others of [14, 2]) {
+      await startAgain();
+      const branch = await branchWith(others + 1);
+      const [stuck, ...rest] = [...branch.people.keys()] as [string, ...string[]];
+      branch.says = (c, did) => (c.userId === stuck ? timedOut(c) : did);
+      await press([stuck, ...rest]);
+      // The others are answered while this one is not: it is the person, not the machine. Left
+      // alone in the queue they are not asked for for ever.
+      await untilDone(branch, { atMost: 120 });
+      expect(await count('done')).toBe(others);
+      expect(branch.people.has(stuck)).toBe(true);
+      expect((await removalsOf(stuck))[0]).toMatchObject({ status: 'failed', backup: null });
+    }
+  });
+
+  it('a machine that answers nobody fails nobody, however green its live light', async () => {
+    const green = () => ({ state: 'listening', message: null, at: new Date().toISOString() });
+    const lights: [people: number, (i: number, b: FakeBranch) => void][] = [
+      // Never noticed that the machine went away.
+      [3, () => undefined],
+      // Came up once, after the first failure.
+      [12, (i, b) => void (i === 3 && (b.live = green()))],
+      // Up one minute in every ten.
+      [
+        12,
+        (i, b) => {
+          if (i % 40 === 0) b.live = green();
+          if (i % 40 === 4) b.live = { ...green(), state: 'reconnecting' };
+        },
+      ],
+    ];
+    for (const [people, light] of lights) {
+      await startAgain();
+      const branch = await branchWith(people);
+      branch.live = green();
+      pass(MINUTE);
+      await press([...branch.people.keys()]);
+      branch.unreachable = true;
+      for (let i = 0; i < 250; i += 1) {
+        light(i, branch);
+        pass(15 * SECOND);
+        await branch.report();
+      }
+      expect(await count('failed')).toBe(0);
+      expect((await queue())?.paused).toMatchObject({ reason: 'machineOffline' });
+      branch.unreachable = false;
+      await untilDone(branch);
+      expect(await count('done')).toBe(people);
+    }
+  }, 120_000);
+
+  it('a machine left out of a report waits; left out for good, its people fail and say so', async () => {
+    const branch = await branchWith(20);
+    await press([...branch.people.keys()]);
+    pass(5 * SECOND);
+    branch.leftOut = true;
+    await branch.report();
+    pass(5 * SECOND);
+    await branch.report();
+    expect(await count('failed')).toBe(0);
+    expect((await queue())?.paused).toMatchObject({ reason: 'machineOffline' });
+    branch.leftOut = false;
+    while ((await count('done')) < 5) {
       pass(15 * SECOND);
       await branch.report();
     }
-    expect(await count('done')).toBe(14);
-    expect(branch.people.has(stuck)).toBe(true);
-    expect((await removalsOf(stuck))[0]).toMatchObject({ backup: null });
+
+    branch.leftOut = true;
+    await branch.report();
+    pass(61 * MINUTE);
+    await branch.report();
+    await branch.report();
+    expect(await onTheirWay()).toBe(0);
+    expect(await ItFpRemovalModel.distinct('message', { status: 'failed' }).exec()).toEqual([
+      'The machine is no longer reported by its branch server.',
+    ]);
+  });
+
+  it('a branch back with its machine turned off stops nobody', async () => {
+    const branch = await branchWith(8, {
+      version: '1.1.3',
+      stepMs: 9 * SECOND,
+      dropAfterMs: 2 * MINUTE,
+    });
+    await press([...branch.people.keys()]);
+    await branch.report(); // handed over, and this version confirms nothing
+    const back = new FakeBranch('1.1.3', 9 * SECOND, 2 * MINUTE);
+    back.hold(branch.people);
+    back.enabled = false;
+    pass(3 * MINUTE);
+    await back.report();
+    expect(await count('cancelled')).toBe(0);
+    expect(await queue()).toMatchObject({
+      waiting: 8,
+      inProgress: 0,
+      paused: { reason: 'machineOff' },
+    });
+    back.enabled = true;
+    await untilDone(back);
+    expect(await count('done')).toBe(8);
+  });
+
+  it('a deletion whose answer was lost is done, and its person can be put back', async () => {
+    for (const listIsLate of [false, true]) {
+      await startAgain();
+      const branch = await branchWith(3);
+      const ids = [...branch.people.keys()] as [string, string, string];
+      let lied = false;
+      branch.says = (c, did) => {
+        if (c.kind !== 'delete_person' || c.userId !== ids[1] || lied) return did;
+        lied = true;
+        return timedOut(c);
+      };
+      // The machine's new list does not reach ECMS: it is asked again, and says nobody is there.
+      if (listIsLate) branch.sendPeople = () => Promise.resolve();
+      await press(ids);
+      await untilDone(branch);
+      const [r] = await removalsOf(ids[1]);
+      expect(r).toMatchObject({ status: 'done', backupFingers: 1 });
+      expect(r?.message).toMatch(/^Already off the machine/u);
+      expect(branch.deleted.get(ids[1])).toBe(1);
+      await leavers.restore(owner, String(r?._id), everywhere);
+      await branch.report();
+      pass(MINUTE);
+      await branch.report();
+      expect(branch.people.has(ids[1])).toBe(true);
+    }
+  });
+
+  it('a hand-out slower than its turn stops, and the next one takes over', async () => {
+    const branch = await branchWith(30);
+    const inside = leavers as unknown as { advance: (...a: unknown[]) => Promise<boolean> };
+    const step = inside.advance.bind(leavers);
+    let n = 0;
+    const slow = vi.spyOn(inside, 'advance').mockImplementation(async (...a) => {
+      n += 1;
+      if (n === 6) {
+        pass(61 * SECOND);
+        await branch.report();
+      }
+      return step(...a);
+    });
+    await press([...branch.people.keys()]);
+    slow.mockRestore();
+    // The one it was in the middle of, and nobody after them.
+    expect(await inProgress()).toBeLessThanOrEqual(11);
+    await untilDone(branch);
+    expect(await count('done')).toBe(30);
+    expect([...branch.deleted.values()].every((x) => x === 1)).toBe(true);
   });
 });
 
@@ -673,6 +822,85 @@ describe('every rule holds while they wait', () => {
       'cancelled',
     ]);
     expect(await count('cancelled')).toBe(1);
+  });
+
+  it('a deletion made before its branch went quiet is checked again before it is handed over', async () => {
+    const branch = await branchWith(2);
+    const [id, other] = [...branch.people.keys()] as [string, string];
+    await press([id]);
+    await branch.report();
+    pass(4 * SECOND);
+    // Somebody else's press is handing out as the fingerprints arrive, and makes the deletion.
+    await ItFpServerModel.updateOne(
+      { serverId: SRV },
+      { $set: { drainingUntil: new Date(Date.now() + SECOND) } },
+    ).exec();
+    await branch.report();
+    pass(2 * SECOND);
+    await press([other]);
+    const waiting = { userId: id, kind: 'delete_person', status: 'waiting' };
+    expect(await ItFpCommandModel.countDocuments(waiting).exec()).toBe(1);
+    pass(10 * SECOND);
+    await rehire(id); // the exit corrected, which announces nothing
+    pass(80 * SECOND);
+    await branch.report();
+    pass(20 * SECOND);
+    await branch.report();
+    expect(branch.people.has(id)).toBe(true);
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('a press on another branch’s machine touches nothing there, its progress included', async () => {
+    const branch = await branchWith(5);
+    await press([...branch.people.keys()].slice(0, 4));
+    await untilDone(branch);
+    const before = await queue();
+    expect(before).toMatchObject({ removed: 4 });
+    pass(MINUTE);
+    const elsewhere: ScopeSelector = {
+      ...everywhere,
+      scope: 'branch',
+      branchId: String(new Types.ObjectId()),
+    };
+    const [left] = [...branch.people.keys()] as [string];
+    const [out] = await leavers.remove(
+      owner,
+      {
+        items: [{ machineKey: KEY, userId: left }],
+        confirmCount: 1,
+        queueOffline: true,
+        confirmUnknown: false,
+      },
+      elsewhere,
+    );
+    expect(out).toMatchObject({ outcome: 'refused' });
+    expect(await queue()).toEqual(before);
+  });
+
+  it('a backup is not deleted by hand under a removal that is being tried again', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    branch.says = (c, did) =>
+      c.kind === 'delete_person'
+        ? { ...did, status: 'failed', message: 'The machine refused' }
+        : did;
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    expect(r).toMatchObject({ status: 'failed', backupFingers: 1 });
+    // Tried again between the look at the row and the write.
+    const inside = leavers as unknown as { mine: (...a: unknown[]) => Promise<unknown> };
+    const look = inside.mine.bind(leavers);
+    const between = vi.spyOn(inside, 'mine').mockImplementationOnce(async (...a) => {
+      const row = await look(...a);
+      await leavers.retry(owner, String(r?._id), everywhere);
+      return row;
+    });
+    await expect(leavers.deleteBackup(owner, String(r?._id), everywhere)).rejects.toThrow(
+      /still on its way/u,
+    );
+    between.mockRestore();
+    expect((await removalsOf(id))[0]).toMatchObject({ backupFingers: 1 });
   });
 
   it('a deletion that went through after it was stopped is written down as it happened', async () => {
@@ -813,6 +1041,28 @@ describe('Retry all failed, and Stop', () => {
     });
     await expect(leavers.retry(owner, String(old), everywhere)).rejects.toThrow(/later removal/u);
     expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('goes on past somebody who was asked for afresh in the same moment', async () => {
+    const branch = await branchWith(4);
+    const ids = [...branch.people.keys()] as [string, string, string, string];
+    for (const id of ids) branch.refuses.add(id);
+    await press(ids);
+    await untilDone(branch);
+    const failed = (await ItFpRemovalModel.find({}).lean().exec()).map((r) => String(r._id));
+    const inside = leavers as unknown as { scan: (...a: unknown[]) => Promise<unknown> };
+    const look = inside.scan.bind(leavers);
+    const between = vi.spyOn(inside, 'scan').mockImplementationOnce(async (...a) => {
+      const seen = await look(...a);
+      pass(SECOND);
+      await press([ids[1]]);
+      return seen;
+    });
+    const again = await leavers.retryFailed(owner, { ids: failed, preview: false }, everywhere);
+    between.mockRestore();
+    expect(again.ids).toHaveLength(3);
+    expect(again.skipped).toEqual([{ reason: 'superseded', count: 1 }]);
+    expect(await onTheirWay()).toBe(4);
   });
 
   it('Stop leaves the ones not started on the machine, and the ones in progress finish', async () => {
@@ -1038,6 +1288,64 @@ describe('put back, and removed again', () => {
     await leavers.skip(owner, String(r?._id), false, everywhere);
     expect(await rowOf(id)).toMatchObject({ autoHold: null });
     expect(await leavers.sweep(new Date())).toMatchObject({ considered: 1, queued: 1 });
+  });
+
+  it('a press that found them off the machine already does not take the hold away', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await branch.report();
+    pass(4 * SECOND);
+    await branch.report();
+    pass(4 * SECOND);
+    // The second press has read the machine's list when the deletion's outcome lands.
+    const inside = leavers as unknown as { removalsByRow: (...a: unknown[]) => Promise<unknown> };
+    const look = inside.removalsByRow.bind(leavers);
+    const between = vi.spyOn(inside, 'removalsByRow').mockImplementationOnce(async (...a) => {
+      await branch.report();
+      return look(...a);
+    });
+    await press([id]);
+    between.mockRestore();
+    const [first, second] = await removalsOf(id);
+    expect(first).toMatchObject({ status: 'done', backupFingers: 1 });
+    expect(second).toMatchObject({ status: 'done', backupFingers: null });
+
+    await putBack(branch, String(first?._id));
+    await switchOn();
+    expect(await rowOf(id)).toMatchObject({
+      removal: { id: String(first?._id) },
+      autoHold: { removalId: String(first?._id) },
+    });
+    const file = await EmployeeModel.findOne({ code: id }).select({ _id: 1 }).lean().exec();
+    await leavers.onEmployeeExited({
+      employeeId: String(file?._id),
+      code: id,
+      exitType: 'resignation',
+      effectiveDate: new Date(Date.now() - 86_400_000 * 30).toISOString().slice(0, 10),
+    });
+    pass(MINUTE);
+    expect(await leavers.sweep(new Date())).toMatchObject({ queued: 0 });
+    expect(await removalsOf(id)).toHaveLength(2);
+  });
+
+  it('an automatic removal skipped in the queue goes on when the skip is undone', async () => {
+    const branch = await branchWith(15);
+    await switchOn();
+    await leavers.sweep(new Date());
+    const last = await ItFpRemovalModel.findOne({ status: 'waiting', startedAt: null })
+      .sort({ _id: -1 })
+      .lean()
+      .exec();
+    await leavers.skip(owner, String(last?._id), true, everywhere);
+    await untilDone(branch);
+    expect(await count('done')).toBe(14);
+    await leavers.skip(owner, String(last?._id), false, everywhere);
+    pass(MINUTE);
+    await branch.report();
+    await leavers.sweep(new Date());
+    await untilDone(branch);
+    expect(await count('done')).toBe(15);
   });
 
   it('a removal the automatic mode had planned ends when an admin has put the person back', async () => {

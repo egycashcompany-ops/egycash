@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itFpRemovalsAtOnce } from './it-fingerprint-fleet.js';
 import {
+  itFpNobodyThere,
   itFpNotInTime,
   itFpRemovalReason,
   itFpUnreachable,
@@ -84,6 +85,22 @@ describe('the reason a removal’s sentence gives', () => {
       expect(itFpUnreachable(said)).toBe(true);
     }
     expect(itFpUnreachable('The machine refused to give this person')).toBe(false);
+  });
+});
+
+describe('what the machine says of somebody it does not hold', () => {
+  it('is told from a machine that was not found', () => {
+    for (const said of [
+      'Nobody with that ID on the machine',
+      'no such person.',
+      'User 4831 not found',
+      'This person is not on the machine',
+    ]) {
+      expect(itFpNobodyThere(said)).toBe(true);
+    }
+    for (const said of ['timed out', 'The machine refused', 'Machine not found', '', null]) {
+      expect(itFpNobodyThere(said)).toBe(false);
+    }
   });
 });
 

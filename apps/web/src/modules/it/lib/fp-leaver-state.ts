@@ -10,6 +10,7 @@
 import {
   IT_FP_REMOVAL_ACTIVE_STATUSES,
   itFpPutBackByAdmin,
+  itFpTookNobodyOff,
   type ItFpLeaverRowDto,
   type ItFpRemovalDto,
   type ItFpRemovalReason,
@@ -40,12 +41,16 @@ export const currentRemovals = (
   removals: Iterable<ItFpRemovalDto>,
 ): ReadonlyMap<string, ItFpRemovalDto> => {
   const current = new Map<string, ItFpRemovalDto>();
+  const tookOff = new Map<string, ItFpRemovalDto>();
   for (const r of removals) {
+    if (r.status === 'done' && !itFpTookNobodyOff(r) && newer(r, tookOff.get(keyOf(r)))) tookOff.set(keyOf(r), r);
     const had = current.get(keyOf(r));
     const open = onItsWay(r);
     const hadOpen = onItsWay(had ?? null);
     if (open === hadOpen ? newer(r, had) : open) current.set(keyOf(r), r);
   }
+  // One that found them off the machine already gives way to the one that took them off.
+  for (const [key, r] of current) if (itFpTookNobodyOff(r)) current.set(key, tookOff.get(key) ?? r);
   return current;
 };
 
@@ -67,7 +72,7 @@ export const rowsNow = (
   const current = currentRemovals(removals.values());
   const lastDone = new Map<string, ItFpRemovalDto>();
   for (const r of removals.values()) {
-    if (r.status === 'done' && newer(r, lastDone.get(keyOf(r)))) lastDone.set(keyOf(r), r);
+    if (r.status === 'done' && !itFpTookNobodyOff(r) && newer(r, lastDone.get(keyOf(r)))) lastDone.set(keyOf(r), r);
   }
   return rows.map((row) => {
     const removal = current.get(row.rowKey) ?? row.removal;

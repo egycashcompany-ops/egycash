@@ -10,8 +10,14 @@ import { type ItFpQueuePause } from '@ecms/contracts';
 
 /** A paused machine is tried again this often, with one person. */
 export const PROBE_MS = 2 * 60_000;
-/** Dropped unread by the branch server this many times in a row, a removal fails and says so. */
+/** Tried this many times for nothing while the machine answered others, a removal fails and says so. */
 export const MISSES_MAX = 5;
+/** A person the machine did not answer about is asked for again no sooner than this. */
+export const RETRY_MS = 30_000;
+/** How few may be left at a machine for its silence to be read as theirs (`isTheirOwn`). */
+const LAST_FEW = 3;
+/** Missing from its branch server's reports for less than this, a machine is away; longer, it is gone. */
+export const GONE_MS = 60 * 60_000;
 /** Two finishes further apart than this had a pause between them, which says nothing about speed. */
 const GAP_MAX_MS = 5 * 60_000;
 /** How many of the last finished ones the time left is worked out from. */
@@ -22,6 +28,8 @@ const LIVE_DOWN: readonly string[] = ['reconnecting', 'offline', 'error', 'disco
 
 export interface QueueMachineFacts {
   enabled: boolean;
+  isGone?: boolean;
+  goneAt?: Date | null;
   live: { state: string; message: string | null; at: string } | null;
   removalsPausedAt?: Date | null;
   removalsPausedWhy?: string | null;
@@ -51,6 +59,40 @@ const timeOf = (at: string | null | undefined): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+/** Left out of its branch server's last reports, but not for long: a restart can do that. */
+const missingForNow = (m: Pick<QueueMachineFacts, 'isGone' | 'goneAt'>, now: Date): boolean =>
+  m.isGone === true && m.goneAt != null && now.getTime() - m.goneAt.getTime() < GONE_MS;
+
+/** Nothing may be asked of it now, and nobody is failed or stopped for that. */
+export const standsStill = (
+  m: Pick<QueueMachineFacts, 'enabled' | 'isGone' | 'goneAt'>,
+  now: Date,
+): boolean => missingForNow(m, now) || (m.isGone !== true && !m.enabled);
+
+/**
+ * Whether a try that came to nothing is this person's own trouble, or their machine being away.
+ *
+ * THE MACHINE IS GIVEN THE BENEFIT OF THE DOUBT, because the other mistake fails everybody in its
+ * queue. Its live light is no evidence that it answers: it can stay green for hours after the
+ * machine went away. What counts is that it answered SOMEBODY ELSE since this person was last
+ * tried. Such a person goes to the back of the queue each time and ends up alone in it, with
+ * nobody left to compare them with; so among the last few, one that was passed over before is
+ * counted again, unless the machine is known to be down.
+ */
+export const isTheirOwn = (of: {
+  answeredAt: Date | null;
+  /** When they were last tried for nothing, or when this try was handed over. */
+  since: Date;
+  misses: number;
+  /** Everybody else still on their way at this machine, and how many of them were never passed over. */
+  others: { count: number; untried: number };
+  live: QueueMachineFacts['live'];
+}): boolean => {
+  if (of.answeredAt !== null && of.answeredAt > of.since) return true;
+  if (of.misses === 0 || (of.live !== null && LIVE_DOWN.includes(of.live.state))) return false;
+  return of.others.untried === 0 && of.others.count < LAST_FEW;
+};
+
 /**
  * Whether this machine's queue is standing still, and why. Null = it is running.
  *
@@ -63,6 +105,10 @@ export const queuePause = (
 ): QueuePause | null => {
   if (!server.online)
     return { reason: 'branchOffline', since: server.lastReportAt, detail: null, probe: false };
+  if (m.isGone === true) {
+    if (!missingForNow(m, now)) return null;
+    return { reason: 'machineOffline', since: m.goneAt ?? null, detail: null, probe: false };
+  }
   if (!m.enabled) return { reason: 'machineOff', since: null, detail: null, probe: false };
   const pausedAt = m.removalsPausedAt ?? null;
   const tryAt = m.removalsTryAt ?? null;
@@ -78,8 +124,11 @@ export const queuePause = (
     return { reason: 'connectorOff', since: pausedAt, detail: null, probe };
   const down = m.live !== null && LIVE_DOWN.includes(m.live.state);
   if (pausedAt !== null) {
-    // Listening to the machine again since the failure: it is back.
-    const back = m.live?.state === 'listening' && (timeOf(m.live.at) ?? pausedAt) > pausedAt;
+    // Listening to the machine again since it was LAST tried: it is back. Since the first failure
+    // would not do: a connection that came up once after it would end every pause to come.
+    const triedAt = tryAt === null ? pausedAt : new Date(tryAt.getTime() - PROBE_MS);
+    const last = triedAt > pausedAt ? triedAt : pausedAt;
+    const back = m.live?.state === 'listening' && (timeOf(m.live.at) ?? last) > last;
     return back
       ? null
       : { reason: 'machineOffline', since: pausedAt, detail: m.removalsPausedWhy ?? null, probe };

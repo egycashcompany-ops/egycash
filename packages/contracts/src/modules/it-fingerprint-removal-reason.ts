@@ -72,6 +72,12 @@ const NOT_IN_TIME = /did not pick this up|did not get to this in time/iu;
 const UNREACHABLE =
   /could ?n[o']t (reach|connect)|can(no|')t (reach|connect)|unreachable|no route to host|connection (refused|reset|timed out|aborted|lost)|timed ?out|did not answer|not responding/iu;
 
+/** Asked to delete somebody the machine does not hold: they are off it, whoever took them off. */
+const NOBODY_THERE =
+  /nobody with (that|this)|no such (person|user)|(person|user|id)\b[^.]{0,30}(not found|does not exist|(is )?not on the machine)/iu;
+
+export const itFpNobodyThere = (text: string | null | undefined): boolean =>
+  NOBODY_THERE.test(text ?? '');
 export const itFpNotInTime = (text: string | null | undefined): boolean =>
   NOT_IN_TIME.test(text ?? '');
 export const itFpUnreachable = (text: string | null | undefined): boolean =>
@@ -104,7 +110,10 @@ const SENTENCES: readonly (readonly [ItFpRemovalReason, RegExp])[] = [
   ['byHandInstead', /^Asked for by hand instead/u],
   ['adminPutBack', /^An admin put this person back/u],
   ['rehired', /^Cancelled: .* was rehired/u],
-  ['notListed', /^(Cancelled: this person is no longer on the leavers check|This person is not on the check any more)/u],
+  [
+    'notListed',
+    /^(Cancelled: this person is no longer on the leavers check|This person is not on the check any more)/u,
+  ],
   ['notDue', /^No longer due for automatic removal/u],
   ['idMoved', /^ID .* now belongs to /u],
   ['recordMissing', /^The employee record this removal was matched to/u],

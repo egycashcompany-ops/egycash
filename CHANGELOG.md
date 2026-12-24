@@ -29,6 +29,17 @@ its entry here in the same PR.
   - On screen it is its own column, immediately after the holder's code, and a box in each
     register's dialog. Nothing stored moves: no other field, index or row changes.
 
+- **«الحسابات والبصمة»: who activated their account, and who punched** (owner, 2026-12-24: «عايز شاشة للـ HR
+  تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد بصم وكام واحد مبصمش … بدون أى Action عليهم»).
+  - A new HR page under «الحضور والإجازات» with five figures: all accounts, not activated yet, activated,
+    punched, did not punch. Pressing one of the last four shows those people.
+  - Each account shows its state, the username and phone, when it was made, activated and last used, and the
+    day's punches with where they came from. The page changes nothing.
+  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch; a scan
+    that was later corrected still is.
+  - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
+    on the roles page.
+
 - **«الحضور اليومي» is redesigned: when people came, as a wave** (owner, 2026-12-23).
   - Time runs along the bottom and how many came up the side, counted every few minutes: green on time, orange
     late, with a line where work starts. Pressing a time lists who came then, and the CSV and the

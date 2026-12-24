@@ -2274,7 +2274,11 @@ describe('a cancel of what is left (OD-26 A; P4 plan §4.2, §4.4, §7.5)', () =
     expect(row).toMatchObject({ action: 'cancel', by: manager.id });
     expect(row?.changes).toEqual([
       { field: 'scope', old: null, new: 'remainder' },
-      { field: 'lines', old: null, new: [{ itemCode: paper.code, qty: 5 }] },
+      {
+        field: 'lines',
+        old: null,
+        new: [{ itemCode: paper.code, deliveryWarehouse: storeA.code, qty: 5 }],
+      },
       { field: 'reason', old: null, new: 'اعتذر عن الباقي' },
       {
         field: 'givenBack',
@@ -2367,14 +2371,19 @@ describe('a cancel of what is left (OD-26 A; P4 plan §4.2, §4.4, §7.5)', () =
       { lineId: second, qty: 4 },
     ];
     refused(await sent(whole), 422, BLOCKED, ['lines:nothingLeft']);
-    // Down to the last one, which only the cancel takes: nothing is offered of it any more.
+    // Down to the last one, which only the cancel takes: the record says why there is no part of it.
     const last = answered<AdministrationPurchaseOrderDetailDto>(
       await sent([
         { lineId: first?.toUpperCase(), qty: 9 },
         { lineId: second, qty: 4 },
       ]),
     );
-    expect(actsOf(last)).toEqual(['print:on', 'signedCopy:on', 'cancel:on']);
+    expect(actsOf(last)).toEqual([
+      'print:on',
+      'signedCopy:on',
+      'cancel:on',
+      'cancelRemainder:nothingLeft',
+    ]);
     refused(await cancelRemainder(manager, last, [[0, 1]]), 422, BLOCKED, ['lines:nothingLeft']);
     refused(await cancelRemainder(manager, last, [[1, 1]]), 422, BLOCKED, [
       'lines.0.qty:qtyTooLarge:0',
@@ -2506,12 +2515,18 @@ describe('a cancel of what is left (OD-26 A; P4 plan §4.2, §4.4, §7.5)', () =
     });
     refused(await cancel(manager, other, { reason: 'اعتذر المورد' }), 409, 'STALE_DOCUMENT');
     const cut = await read(other);
-    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
-      answered(await issue(officer, cut));
+    setAdministrationHookForTests('purchaseOrder.issue.beforeWrite', async () => {
+      answered(await cancelRemainder(manager, cut, [[0, 1]]));
     });
-    refused(await cancelRemainder(manager, cut, [[0, 1]]), 409, 'STALE_DOCUMENT');
+    refused(await issue(officer, cut), 409, 'STALE_DOCUMENT');
+    const less = await read(other);
+    expect(less).toMatchObject({ status: 'approved', issuedAt: null });
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
+      answered(await issue(officer, less));
+    });
+    refused(await cancelRemainder(manager, less, [[0, 1]]), 409, 'STALE_DOCUMENT');
     expect(await stored(other.id)).toMatchObject({ status: 'issued' });
-    expect((await read(other)).lines[0]?.cancelledQty).toBe(5);
+    expect((await read(other)).lines[0]?.cancelledQty).toBe(6);
   });
 });
 
@@ -3622,9 +3637,9 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
     await holdsEverywhere(near, VIEW);
     expect(actsOf(await read(inA, near))).toEqual(['edit:on', 'print:on', 'cancel:on']);
     const [ours, theirs] = [
-      await submitted(await drafted(from, [lineOf(from, from.palms, 1)]), 'approved'),
+      await submitted(await drafted(from, [lineOf(from, from.palms, 2)]), 'approved'),
       await submitted(
-        await drafted(from, [lineOf(from, from.palms, 1)], {}, buyerB),
+        await drafted(from, [lineOf(from, from.palms, 2)], {}, buyerB),
         'approved',
         buyerB,
       ),
@@ -3633,19 +3648,21 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
       'print:outOfReach',
       'issue:outOfReach',
       'cancel:outOfReach',
+      'cancelRemainder:outOfReach',
     ]);
     for (const refusal of [
       edit(near, inB, { notes: 'x' }),
       print(near, theirs),
       issue(near, theirs),
       cancel(near, theirs, { reason: 'x' }),
+      cancelRemainder(near, theirs, [[0, 1]]),
     ]) {
       refused(await refusal, 404, 'NOT_FOUND');
     }
     expect((await printed(ours, near)).printNumber).toBe(1);
-    expect(answered<AdministrationPurchaseOrderDetailDto>(await issue(near, ours)).status).toBe(
-      'issued',
-    );
+    const sent = answered<AdministrationPurchaseOrderDetailDto>(await issue(near, ours));
+    expect(sent.status).toBe('issued');
+    answered(await cancelRemainder(near, sent, [[0, 1]]));
     expect(await stored(theirs.id)).toMatchObject({ status: 'approved', printCount: 0 });
   });
 
@@ -3942,6 +3959,21 @@ describe('two acts at once (P4 plan §12.2)', () => {
     expect(await stored(order.id)).toMatchObject({ status: 'pendingApproval', __v: order.version });
     expect(await orderedOf(from.pr)).toEqual(['fullyOrdered', 10, 4]);
     expect((await trail(order)).map(({ action }) => action)).toEqual(['create', 'statusChange']);
+  });
+
+  it('nor is a part of one cancelled that cannot be given back', async () => {
+    const from = await award();
+    const order = await submitted(await drafted(from), 'approved');
+    const told = await trail(order);
+    vi.spyOn(administrationPurchaseRequestRepository, 'storeOrderStatus').mockRejectedValueOnce(
+      new Error('the request could not be written'),
+    );
+    expect((await cancelRemainder(manager, order, [[0, 5]])).status).toBe(500);
+    const kept = await stored(order.id);
+    expect(kept).toMatchObject({ __v: order.version, remainderCancelledAt: null });
+    expect(kept?.lines[0]).toMatchObject({ cancelledQty: 0 });
+    expect(await orderedOf(from.pr)).toEqual(['fullyOrdered', 10, 4]);
+    expect(await trail(order)).toEqual(told);
   });
 
   it('an act holds the order to its status as well as its version, for a write that counted none', async () => {

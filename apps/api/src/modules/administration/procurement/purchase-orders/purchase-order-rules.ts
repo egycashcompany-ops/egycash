@@ -2,8 +2,8 @@
 // it from, which award it may be written from, what its lines may take of that award and of the
 // requests behind it, which warehouse, item and supplier it may name, what its money may be and when
 // it stands above the quotation's, what it must hold to be submitted and who signs it, what prints of
-// it, when its cancel needs a reason, and what its record offers each reader. No database and no clock:
-// the service reads the facts, and these decide.
+// it, when its cancel needs a reason, what of it may be cancelled in part, and what its record offers
+// each reader. No database and no clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
   PO_APPROVAL_PENDING,
@@ -483,8 +483,8 @@ export const remainderRefusal = (
  * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
  * they hold, disabled with `outOfReach` when that key does not write to the order's branch. A decision
  * and a return ask instead that the key read the order, since a rung may be held below the branch. A
- * print is offered only of an order that has a paper, and the cancel of a remainder only of one with
- * something to cut and something to keep.
+ * print is offered only of an order that has a paper; and the cancel of a remainder is disabled with
+ * `nothingLeft` once one unit is all that is left, which the cancel takes.
  */
 export const purchaseOrderActions = (
   document: PairFacts & PrintFacts & { lines: readonly Omit<RemainderLine, '_id'>[] },
@@ -503,9 +503,11 @@ export const purchaseOrderActions = (
       return judgeChainAct(act, { document, approve: key, ...facts });
     }
     if (!facts.holds(key) || (act === 'print' && printsAs(document) === null)) return null;
-    if (act === 'cancelRemainder' && !hasRemainder(document.lines)) return null;
-    const reason: AdministrationPurchaseOrderActionReason | null = facts.reaches(key)
-      ? null
-      : 'outOfReach';
+    const whole = act === 'cancelRemainder' && !hasRemainder(document.lines);
+    const reason: AdministrationPurchaseOrderActionReason | null = !facts.reaches(key)
+      ? 'outOfReach'
+      : whole
+        ? 'nothingLeft'
+        : null;
     return { permission: key, enabled: reason === null, reason };
   });

@@ -1,8 +1,8 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
-// quotation, what its submission asks of it, when its cancel needs a reason, what prints of it, and
-// what its record offers, whose decision and return are `shared/chain-acts.spec.ts`'s to prove. No
-// database and no clock.
+// quotation, what its submission asks of it, when its cancel needs a reason, what of it may be cancelled
+// in part, what prints of it, and what its record offers, whose decision and return are
+// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
 import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, MONEY_MAX_AMOUNT } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
@@ -490,7 +490,7 @@ describe('the cancel of what is left (OD-26 A; P4 plan §4.4)', () => {
     ).toBeNull();
   });
 
-  it('is offered where something is still to come and something would stay', () => {
+  it('has a part to cancel where something is still to come and something would stay', () => {
     expect(hasRemainder([line(ONE, 2)])).toBe(true);
     expect(hasRemainder([line(ONE, 1), line(TWO, 1)])).toBe(true);
     expect(hasRemainder([line(ONE, 1)])).toBe(false);
@@ -564,8 +564,13 @@ describe('what the record offers (P4 plan §4.4)', () => {
     const part = { ...cancel, key: 'cancelRemainder' };
     for (const status of ['approved', 'issued'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([cancel, part]);
-      // Of the last one still on order there is no part: that is the cancel.
-      expect(offers(status, [CLOSE], undefined, { left: 1 }), status).toEqual([cancel]);
+      // Of the last one still on order there is no part: that is the cancel. The key comes first.
+      const last = { ...part, enabled: false, reason: 'nothingLeft' };
+      expect(offers(status, [CLOSE], undefined, { left: 1 }), status).toEqual([cancel, last]);
+      expect(offers(status, [CLOSE], [], { left: 1 }).at(-1), status).toEqual({
+        ...last,
+        reason: 'outOfReach',
+      });
     }
     for (const status of ['closed', 'rejected', 'cancelled'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([]);

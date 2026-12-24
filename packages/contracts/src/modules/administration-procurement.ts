@@ -2256,13 +2256,15 @@ export type AdministrationPurchaseOrderAction =
 
 /**
  * Why a listed act is not enabled: the act's key does not reach the order's branch; a
- * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the order
- * waits on, and no override of theirs reaches it.
+ * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the order waits
+ * on, and no override of theirs reaches it; or, of a cancel of a remainder, one unit is all that is
+ * left on order, which the cancel takes.
  */
 export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
+  'nothingLeft',
 ] as const;
 export type AdministrationPurchaseOrderActionReason =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];

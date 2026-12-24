@@ -85,9 +85,9 @@ export const PURCHASE_ORDER_EXPORT_COLUMNS: readonly CsvColumn<OrderRow>[] = [
     typed: true,
     cell: ({ order }, locale) => order.supplier.name[locale],
   },
-  { ar: 'رقم طلب عرض السعر', en: 'RFQ', cell: ({ order }) => order.rfqNumber ?? '' },
+  { ar: 'رقم طلب عروض الأسعار', en: 'RFQ', cell: ({ order }) => order.rfqNumber ?? '' },
   {
-    ar: 'رقم عرض المورد',
+    ar: 'رقم العرض لدى المورد',
     en: 'Supplier’s reference',
     typed: true,
     cell: ({ order }) => order.supplierQuoteRef ?? '',

@@ -8,8 +8,9 @@
 // Each point sits outside any transaction, so the act the callback lands never waits on a lock the
 // paused one holds: a request's decision, its return and the cancel of what is left of it, a close of
 // bidding, an order's issue and its print, and a signed copy's link are one conditional write each, and
-// an order's submission, decision, return and cancel, an RFQ's award and cancel, a quotation's recording
-// and withdrawal and its file's replacement stop before they open theirs (P3 plan §1.4 item 13).
+// an order's submission, decision, return, cancel and the cancel of what is left of it, an RFQ's award
+// and cancel, a quotation's recording and withdrawal and its file's replacement stop before they open
+// theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'

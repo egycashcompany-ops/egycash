@@ -270,9 +270,10 @@ describe('one row and one signal per act', () => {
       {
         reason: 'اعتذر عن الباقي',
         cuts: [
-          { itemCode: 'ITM-00001', qty: 5 },
-          { itemCode: 'ITM-00002', qty: 1 },
-        ],
+          // The line's id is not written: the trail names a line by its item and its store.
+          { lineId: PR_LINE, itemCode: 'ITM-00001', deliveryWarehouse: 'WH-01', qty: 5 },
+          { lineId: PR_LINE, itemCode: 'ITM-00001', deliveryWarehouse: 'WH-02', qty: 1 },
+        ] as never,
       },
       MOVED,
     );
@@ -285,8 +286,8 @@ describe('one row and one signal per act', () => {
           'lines',
           null,
           [
-            { itemCode: 'ITM-00001', qty: 5 },
-            { itemCode: 'ITM-00002', qty: 1 },
+            { itemCode: 'ITM-00001', deliveryWarehouse: 'WH-01', qty: 5 },
+            { itemCode: 'ITM-00001', deliveryWarehouse: 'WH-02', qty: 1 },
           ],
         ],
         ['reason', null, 'اعتذر عن الباقي'],

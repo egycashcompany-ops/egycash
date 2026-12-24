@@ -1,8 +1,9 @@
-// The register's CSV file (P4 plan §8.5, §12.1), read back as a spreadsheet reads it: its columns in
-// both languages; a row per order line, and one for a draft that has none yet; the order's own amounts
-// on its first row alone, so that a column adds each order up once; what nobody said left empty; free
-// text that stays text; what a HEAD request gets; and one audit row for each download, whole, left
-// part-way or broken. The escaping and the formula guard are `csv-cells.spec.ts`'s and the RFQ's.
+// The register's CSV file (P4 plan §8.5, §12.1). Its columns, read cell by cell: their headings in both
+// languages; a row per order line, and one for a draft that has none yet; the order's own amounts on
+// its first row alone, so that a column adds each order up once; what nobody said left empty. Then the
+// file as it is sent: that each cell goes through the module's guard and escaping, whose own rules are
+// `csv-cells.spec.ts`'s; what a HEAD request gets; and one audit row for each download, whole, left
+// part-way or broken.
 import { EventEmitter } from 'node:events';
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
@@ -83,8 +84,8 @@ const COLUMNS = [
   ['Buyer', 'المشتري'],
   ['Supplier code', 'كود المورد'],
   ['Supplier', 'المورد'],
-  ['RFQ', 'رقم طلب عرض السعر'],
-  ['Supplier’s reference', 'رقم عرض المورد'],
+  ['RFQ', 'رقم طلب عروض الأسعار'],
+  ['Supplier’s reference', 'رقم العرض لدى المورد'],
   ['Line number', 'رقم البند'],
   ['Item code', 'كود الصنف'],
   ['Item', 'الصنف'],
@@ -365,6 +366,23 @@ describe('the download', () => {
     expect(mocks.resolve.mock.calls).toEqual([[[BUYER]]]);
     expect(mocks.record.mock.calls).toEqual([[audited(3, true)]]);
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards and escapes what somebody typed, and leaves an amount a number', async () => {
+    const hostile = order({
+      supplierQuoteRef: '=1+1',
+      lines: [
+        line({ itemName: { ar: 'ورق, A4', en: 'x' }, unitName: { ar: '1/2', en: 'x' } }),
+        line({ itemName: { ar: 'قلم "أزرق"', en: 'x' } }),
+      ],
+    });
+    const res = new FakeResponse();
+    await send(res, found([hostile]));
+    const [, first = '', second = ''] = res.body.trimEnd().split('\n');
+    for (const cell of [",'=1+1,", ',"ورق, A4",', ",'1/2,", ',-5.00,']) {
+      expect(first).toContain(cell);
+    }
+    expect(second).toContain(',"قلم ""أزرق""",');
   });
 
   it('answers HEAD with the same headers: nothing read, no byte and no audit row', async () => {

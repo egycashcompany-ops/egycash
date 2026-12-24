@@ -159,6 +159,9 @@ describe('what a purchase order emits', () => {
       deliveryWarehouseIds: [String(STORE)],
       deliveryBranchIds: [String(BRANCH)],
     });
+    mocks.emit.mockClear();
+    await announcePurchaseOrderCancelled({ ...cut, status: 'cancelled' });
+    expect(emitted().payload).toMatchObject({ deliveryBranchIds: [String(BRANCH)] });
   });
 
   it('says no name, no amount and no word of anyone’s', async () => {

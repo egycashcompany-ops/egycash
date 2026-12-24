@@ -147,7 +147,7 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   // Its withdrawal, from fewer statuses, is the copy's own act on the screen.
   { key: 'signedCopy', from: statusesWhere(PO_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
-  // A part of it, the order staying where it is; `hasRemainder` says of which orders.
+  // A part of it, the order staying where it is; `hasRemainder` says whether there is a part.
   { key: 'cancelRemainder', from: statusesWhere(PO_REMAINDER_CANCELLABLE) },
 ];
 

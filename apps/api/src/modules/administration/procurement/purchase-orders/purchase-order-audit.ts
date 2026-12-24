@@ -260,12 +260,15 @@ export const auditPurchaseOrderSignedCopy = async (
 
 /**
  * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
- * status does not move — each line as its item's code and the quantity cut, the reason, and what went
- * back to which request.
+ * status does not move — each line as its item's code, where it was to be delivered and the quantity
+ * cut, since an item may be split by warehouse; the reason; and what went back to which request.
  */
 export const auditPurchaseOrderRemainderCancelled = async (
   after: AdministrationPurchaseOrderDoc,
-  cancelled: { reason: string; cuts: readonly { itemCode: string; qty: number }[] },
+  cancelled: {
+    reason: string;
+    cuts: readonly { itemCode: string; deliveryWarehouse: string | null; qty: number }[];
+  },
   given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
@@ -276,7 +279,11 @@ export const auditPurchaseOrderRemainderCancelled = async (
       {
         field: 'lines',
         old: null,
-        new: cancelled.cuts.map(({ itemCode, qty }) => ({ itemCode, qty })),
+        new: cancelled.cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({
+          itemCode,
+          deliveryWarehouse,
+          qty,
+        })),
       },
       { field: 'reason', old: null, new: cancelled.reason },
     ],

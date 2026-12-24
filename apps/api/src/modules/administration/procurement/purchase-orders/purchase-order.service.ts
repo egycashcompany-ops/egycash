@@ -1,8 +1,8 @@
 // The purchase order's service (P4 plan §4.2, §7.8): a draft written from an RFQ's award and changed;
-// the register, the record, and what may be ordered of an award now; its submission; its decisions and
-// its return; its paper and its issue to the supplier; and its cancel. A draft holds no quantity and
-// promises nothing: it is judged on what is read at that moment, and its submission judges it again,
-// for good, and claims.
+// the register, as a file too, the record, and what may be ordered of an award now; its submission; its
+// decisions and its return; its paper and its issue to the supplier; and its cancel, or the cancel of
+// what is left of it. A draft holds no quantity and promises nothing: it is judged on what is read at
+// that moment, and its submission judges it again, for good, and claims.
 //
 // WHAT AN AWARD FIXES, AN ORDER READS. The supplier, the prices, the items and the requests behind
 // each line are the award's; the buyer chooses the quotation, the quantities, the warehouses, the
@@ -11,8 +11,8 @@
 // answered of the award is their own quotation alone.
 //
 // WHAT AN ORDER HOLDS (§7.5) is claimed as it is submitted, and goes back as it is rejected, returned
-// or cancelled: each act writes the order and then, in the same transaction, the requests it holds of,
-// both or neither.
+// or cancelled, whole or in part: each act writes the order and then, in the same transaction, the
+// requests it holds of, both or neither.
 import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
@@ -827,9 +827,11 @@ class AdministrationPurchaseOrderService {
     refuseIf(remainderRefusal(before.lines, input.lines));
 
     const cut = remainderCuts(input.lines);
-    const cuts = before.lines.flatMap(({ _id, itemCode }) => {
+    const cuts = before.lines.flatMap(({ _id, itemCode, deliveryWarehouse }) => {
       const qty = cut.get(String(_id));
-      return qty === undefined ? [] : [{ lineId: _id, itemCode, qty }];
+      return qty === undefined
+        ? []
+        : [{ lineId: _id, itemCode, deliveryWarehouse: deliveryWarehouse?.code ?? null, qty }];
     });
     const set = {
       remainderCancelledAt: new Date(),
@@ -857,8 +859,8 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
-   * An act's write of the order, and what the order held given back to its requests, together or not
-   * at all (P4 plan §7.5). A write that matched nothing throws `miss`'s answer: a null handed back
+   * An act's write of the order, and what it releases given back to its requests, together or not at
+   * all (P4 plan §7.5). A write that matched nothing throws `miss`'s answer: a null handed back
    * would let the transaction commit without it.
    */
   private async writeAndGiveBack(

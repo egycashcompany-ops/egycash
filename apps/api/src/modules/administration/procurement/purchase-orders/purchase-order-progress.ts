@@ -1,6 +1,7 @@
 // What orders take of what they name (P4 plan §7.5) — PURE: how much of a line each of its sources
-// still holds, what the live orders of an award hold of each offer and of each request's line, and how
-// a new draft shares a quantity out between its sources. The claims themselves move on the purchase
+// still holds, what the live orders of an award hold of each offer and of each request's line, what an
+// order gives back as it ends or as part of it is cancelled, and how a new draft shares a quantity out
+// between its sources. The claims themselves move on the purchase
 // requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
 import { PO_COUNTS_AS_ORDERED, type AdministrationPurchaseOrderStatus } from '@ecms/contracts';
 

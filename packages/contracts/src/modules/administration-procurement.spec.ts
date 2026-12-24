@@ -1844,11 +1844,12 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'cancel',
       'cancelRemainder',
     ]);
-    // A purchase request's own three.
+    // A purchase request's own three, and why no part of an order may be cancelled.
     expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual([
       'outOfReach',
       'separationOfDuties',
       'notYourStep',
+      'nothingLeft',
     ]);
     expect([...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS]).toEqual([
       'notAwarded',

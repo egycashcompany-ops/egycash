@@ -1,7 +1,7 @@
 // How far a purchase request has been bought (P4 plan §7.5; design §5.12): the one file that moves a
 // line's `orderedQty` once the request is approved, and `orderStatus` with it. A purchase order calls
 // it inside its own transaction — a claim as it is submitted, a give-back as it is rejected, returned
-// or cancelled — and signals each request once that commits.
+// or cancelled, whole or in part — and signals each request once that commits.
 //
 // THE INVARIANT it keeps with the order: a line's `orderedQty` is the sum, over the orders that count
 // (`PO_COUNTS_AS_ORDERED`), of what each of their sources still holds of it.
@@ -110,9 +110,10 @@ export const claimPurchaseRequestLines = async (
 };
 
 /**
- * What an order held, given back to its sources as it is rejected, returned or cancelled, whatever
- * their requests' status: what an order holds is its own to return. A miss means that the invariant is broken, which
- * no caller can mend, so it is an internal error and the order stays as it was.
+ * What an order held, or the part of it that is cancelled, given back to its sources as it is
+ * rejected, returned or cancelled, whatever their requests' status: what an order holds is its own to
+ * return. A miss means that the invariant is broken, which no caller can mend, so it is an internal
+ * error and the order stays as it was.
  */
 export const giveBackPurchaseRequestLines = async (
   quantities: readonly PurchaseRequestQuantity[],

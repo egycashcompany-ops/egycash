@@ -5989,8 +5989,8 @@ Repository-wide findings outside this module are listed for the owner in
 - **P4.7 built** (2026-12-24). The cancel of what is left of an order (OD-26 A), and the register as a CSV file (OD-60
   A), as the P4 re-detail's §4.2, §4.4, §7.5, §8.5 and §9 say, with the key `.export`. Their screens come in P4.W3 and
   P4.W4. Where the code had to choose, or shows more than the re-detail says:
-  - *The act is offered while it could do something:* the order is approved or issued, something is still to come of a
-    line, and one unit less would still leave something on order. An order of one unit is offered its cancel alone.
+  - *The trail names each line cut by its item and its store,* since an item may be split by warehouse, and then two
+    lines of one order hold the same item.
   - *A cancel of a remainder that another one overtook is judged again on what is left now:* it is told the quantity
     left, or a newer version where its own lines would still fit. It never lands on figures that its sender did not see.
   - *A line's room is asked in the write too,* received quantities included, though nothing receives before P5.
@@ -6004,8 +6004,9 @@ Repository-wide findings outside this module are listed for the owner in
     platform's directory. A file is named by the Cairo day it was taken on.
   - *Files §13 does not give this slice:* `shared/line-moves.ts`, which moves a line's counter within its room, taken
     from the purchase request's repository and its claim; `shared/csv-cells.ts` and `procurement/rfqs/rfq-export.ts`,
-    since both files now build their columns with the same few lines; `administration.mappers.ts`; and the comment of
-    `apps/api/src/shared/utils/stream-rows.ts`, which names who shares it.
+    since both files now build their columns with the same few lines; `purchase-order-paper.ts`, whose sum of what was
+    cancelled is now the mappers' one function; `purchase-order-events.ts`, for the lines cancelled whole; and the
+    comment of `apps/api/src/shared/utils/stream-rows.ts`, which names who shares it.
   - *Rollback* (RK-30): revert the change. It adds one key, which the boot takes back out of the auditor's ready-made
     role, and no field, event, index or migration. Quantities cancelled meanwhile stay cancelled, since P4.5a's cancel
     and P4.6's paper already count them.

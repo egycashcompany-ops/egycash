@@ -38,6 +38,9 @@ vi.mock('./ReferencePicker', async (importOriginal) => {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'SupplierPicker.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/suppliers-queries.ts'), 'utf8');
+/** One hook of them as written, and no other's. */
+const hook = (name: string): string =>
+  QUERIES.slice(QUERIES.indexOf(`export const ${name} =`)).split('\n  });')[0] ?? '';
 
 const VIEW = 'administrationSupplier.view';
 const P = 'administration.rfqs.suppliers';
@@ -91,12 +94,21 @@ describe('the supplier box', () => {
   });
 
   it('asks the server for the active suppliers only, once something is typed', () => {
-    const search = QUERIES.slice(QUERIES.indexOf('export const useSupplierSearch'));
+    const search = hook('useSupplierSearch');
     // Said to the server, not only in the key the answer is kept under.
     expect(search.slice(search.indexOf('api.listSuppliers('))).toContain('isActive: true');
     expect(search).toMatch(/enabled: enabled && search\.trim\(\) !== ''/u);
     // The category alone lists nothing, and is not sent while none is chosen.
     expect(search).toMatch(/categoryId === '' \? \{\} : \{ categoryId \}/u);
+  });
+
+  it('is apart from the search of a register’s filter, which asks for retired suppliers too (P4.W1)', () => {
+    const filter = hook('useSupplierFilterSearch');
+    expect(filter).toContain('api.listSuppliers({ search, page: 1');
+    expect(filter).not.toContain('isActive');
+    // Under a key of its own, so neither answers for the other; and once something is typed.
+    expect(filter).toContain('supplierListKey({ picker: search, all: true })');
+    expect(filter).toMatch(/enabled: enabled && search\.trim\(\) !== ''/u);
   });
 
   it('draws each supplier by name with its code whole, and marks one already invited', () => {

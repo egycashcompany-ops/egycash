@@ -336,13 +336,32 @@ describe('a day is its check-in and its check-out', () => {
     expect(await storedDay(emp, DAY)).toMatchObject({ workedMinutes: 720, overtimeMinutes: 0 });
   });
 
-  it('nobody scanned: «لا يوجد تسجيل», never «لا يوجد جدول»', async () => {
+  it('nobody scanned: «غائب» on the sheet, and stored as «لا يوجد تسجيل», which payroll does not deduct', async () => {
     for (const shift of [true, false]) {
       const emp = await employee({ shift });
       await recompute(emp, DAY);
-      expect((await sheetRow(emp, DAY)).status).toBe('noRecord');
+      expect((await sheetRow(emp, DAY)).status).toBe('absent');
       expect((await storedDay(emp, DAY))?.status).toBe('noRecord');
     }
+  });
+});
+
+describe('somebody absent, and what changes it', () => {
+  it('is absent today before any scan, and a manager’s decision answers for the day', async () => {
+    const emp = await employee();
+    expect((await sheetRow(emp, DAY)).status).toBe('absent');
+    const decided = await request(app)
+      .post('/api/v1/hr/attendance/decisions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        employeeId: emp.id,
+        workDate: dateOnlyIso(DAY),
+        type: 'markPresent',
+        inAt: cairoInstant(DAY, '09:00').toISOString(),
+        reason: 'كان في الفرع والجهاز معطل',
+      });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(201);
+    expect((await sheetRow(emp, DAY)).status).toBe('checkedIn');
   });
 });
 
@@ -358,7 +377,7 @@ describe('a night, with nobody having said it is one', () => {
     expect(evening?.lastOutAt).toBe(cairoInstant(NEXT, '08:00').toISOString());
     expect((await sheetRow(emp, DAY)).status).toBe('present');
     // …and is not the next day's scan as well.
-    expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
+    expect((await sheetRow(emp, NEXT)).status).toBe('absent');
   });
 
   it('and so it does over a check-in pressed at the reader after midnight', async () => {
@@ -369,7 +388,7 @@ describe('a night, with nobody having said it is one', () => {
     expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 270 });
     await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
     expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 720 });
-    expect((await sheetRow(emp, NEXT)).status).toBe('noRecord');
+    expect((await sheetRow(emp, NEXT)).status).toBe('absent');
   });
 
   it('and gives a check-out back when the day it was made on turns out to be worked', async () => {
@@ -461,7 +480,7 @@ describe('a correction is its own day’s, and its neighbours keep their scans',
 
     await correct(who, B, cairoInstant(B, '20:00'), cairoInstant(C, '08:00'));
     expect(await reads(who, B)).toEqual(night(B));
-    expect((await sheetRow(who, C)).status).toBe('noRecord');
+    expect((await sheetRow(who, C)).status).toBe('absent');
     expect((await storedDay(who, C))?.status).toBe('noRecord');
   });
 

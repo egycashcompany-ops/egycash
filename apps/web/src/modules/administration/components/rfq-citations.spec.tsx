@@ -1,7 +1,7 @@
 // The RFQs that already cite a purchase-request line, proven against what they render (P3 plan
 // §7.7): each by its number and its status, a draft said once and not twice, an awarded RFQ saying
-// whether it was this line — a link only for a reader who may open an RFQ, and only where the caller
-// lets the page be left.
+// whether it was this line, and what became of its offer (P4.W1) — a link only for a reader who may
+// open an RFQ, and only where the caller lets the page be left.
 import { describe, expect, it } from 'vitest';
 import { type AdministrationPurchaseRequestLineRfqDto } from '@ecms/contracts';
 import { ar, renderScreen, text } from '../screen-fixtures';
@@ -40,6 +40,36 @@ describe('the RFQs that cite a line', () => {
       `RFQ-2026-000002${word('rfqs.status.awarded')}${word('purchaseRequests.sourcing.lineAwarded')}`,
       `RFQ-2026-000003${word('rfqs.status.awarded')}${word('purchaseRequests.sourcing.lineNotAwarded')}`,
     ]);
+  });
+
+  it('says what became of an awarded line’s offer: its order by number alone, a draft, or none yet (P4.W1)', () => {
+    const word = (key: string): string => ar(`administration.purchaseRequests.sourcing.${key}`);
+    const said = (order: AdministrationPurchaseRequestLineRfqDto['order']): string =>
+      renderScreen({
+        element: (
+          <RfqCitations
+            rfqs={[{ rfqId: 'r-3', number: null, status: 'awarded', awarded: true, order }]}
+            linked
+          />
+        ),
+        route: '/',
+        path: '/',
+        keys: [RFQ_VIEW, 'administrationPurchaseOrder.view'],
+      });
+    const numbered = said({ state: 'ordered', number: 'PO-2026-000009' });
+    expect(rows(numbered)[0]).toContain(`${word('order.orderedBy')} PO-2026-000009`);
+    expect(numbered).toContain(
+      '<span dir="ltr" class="whitespace-nowrap font-mono text-xs">PO-2026-000009</span>',
+    );
+    // The API gives a number and no id, so the order is no link; the RFQ is the only one.
+    expect(numbered.match(/<a /gu)).toHaveLength(1);
+    for (const state of ['ordered', 'drafted', 'notOrdered'] as const) {
+      const html = said({ state, number: null });
+      expect(rows(html)[0], state).toContain(`${word('lineAwarded')} · ${word(`order.${state}`)}`);
+      expect(html, state).toContain(`data-line-order="${state}"`);
+    }
+    // An RFQ that awarded this line to nobody, or not yet, says nothing of an order.
+    expect(said(null)).not.toContain('data-line-order');
   });
 
   it('writes a number left to right and never breaks it', () => {

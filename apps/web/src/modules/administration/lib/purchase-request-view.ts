@@ -170,8 +170,8 @@ export const requestActs = (
 
 /**
  * Why the record no longer lists a cancel its dialog was refused for: something on the request is
- * ordered, which the page does not show in words, or it moved in some other way. A withdrawal ends
- * with the round's first decision, long before an order.
+ * ordered, or it moved in some other way. A withdrawal ends with the round's first decision, long
+ * before an order.
  */
 export const cancelGoneFor = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'status' | 'lines'>,

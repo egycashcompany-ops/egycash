@@ -9,7 +9,7 @@
 // marked REGRESSION are the ones the owner was looking at: a hundred employees shown as five, and
 // a day with punches reading «يوم راحة».
 import { describe, expect, it } from 'vitest';
-import { resolveDayStatus } from './resolve-display-status';
+import { absentWithoutScan, resolveDayStatus } from './resolve-display-status';
 
 const resolve = (stored: Parameters<typeof resolveDayStatus>[0]['stored'],
                  derived: Parameters<typeof resolveDayStatus>[0]['derived']) =>
@@ -134,5 +134,36 @@ describe('what a reader sees is what a recompute would store', () => {
                            'dayOff', 'substituteDay', 'mission'] as const) {
       expect(resolve(null, derived)).toBe(derived);
     }
+  });
+});
+
+describe('nobody scanned, so they are absent', () => {
+  const due = new Date('2026-12-24T07:00:00.000Z');
+  const read = (
+    status: Parameters<typeof absentWithoutScan>[0],
+    over: Partial<Parameters<typeof absentWithoutScan>[1]> = {},
+  ) => absentWithoutScan(status, { scans: 0, due, now: due, frozen: false, ...over });
+
+  it('from the time work was due to start, and on a day that is over', () => {
+    expect(read('pending')).toBe('absent');
+    expect(read('noRecord')).toBe('absent');
+    expect(read('pending', { now: new Date(due.getTime() - 1) })).toBe('pending');
+  });
+
+  it('never over a scan, a day payroll closed, or anything that explains the day', () => {
+    expect(read('pending', { scans: 1 })).toBe('pending');
+    expect(read('noRecord', { frozen: true })).toBe('noRecord');
+    for (const status of [
+      'onLeave',
+      'weekend',
+      'holiday',
+      'dayOff',
+      'substituteDay',
+      'mission',
+      'present',
+      'checkedIn',
+      'noSchedule',
+    ] as const)
+      expect(read(status)).toBe(status);
   });
 });

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { ErrorCodes } from '@ecms/contracts';
 import { INVALIDATION_REGISTRY, keysForTopic } from '../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
@@ -24,12 +25,18 @@ import {
   supplierListKey,
 } from './api/administration-keys';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
+import {
+  PURCHASE_ORDER_ACT_REREADS,
+  PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_SUBTREES,
+} from './api/purchase-orders-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
 const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
+const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -238,9 +245,36 @@ describe('the RFQ’s realtime row', () => {
   });
 });
 
-// P4.4: the order topic (P4 plan §10.1), ahead of the order's screens (P4.W1).
+// P4.4: the order topic (P4 plan §10.1), read by the order's screens (P4.W1).
 describe('the purchase order’s realtime row', () => {
   const orders = [...administrationKeys.purchaseOrders];
+
+  it('refetches what an order’s own acts re-read, each of them again when the order moved on', () => {
+    expect(PURCHASE_ORDER_SUBTREES).toEqual(keysForTopic('administration.purchaseOrder'));
+    // A press refused because the order moved, or no longer allows it, shows where it stands.
+    expect(PURCHASE_ORDER_ACT_REREADS).toEqual([
+      ErrorCodes.STALE_DOCUMENT,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+    ]);
+    const hooks = ORDER_QUERIES.match(/export const use\w+ = \(\) =>\s*useAdministrationWrite\(/gu);
+    expect(hooks).toHaveLength(2);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_ACT_REREADS,/gu),
+    ).toHaveLength(1);
+    // What is judged again at every save is refused with no version moved, too: what is left was taken,
+    // or a warehouse, an item or the supplier retired. The edit goes by it, and so do the create and
+    // the submission, whose own callbacks re-read when no answer came as well (P4.W2).
+    expect(PURCHASE_ORDER_JUDGED_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_JUDGED_REREADS/gu),
+    ).toHaveLength(2);
+    expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
+    expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
+  });
 
   it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([

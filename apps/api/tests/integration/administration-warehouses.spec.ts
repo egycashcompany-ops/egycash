@@ -834,9 +834,10 @@ describe('the sidebar', () => {
     ]);
   });
 
-  it('the super-admin sees the module’s eight rows, under its own category', async () => {
+  it('the super-admin sees the module’s nine rows, under its own category', async () => {
     const sidebar = await sidebarOf(world.adminToken);
-    // Phase 1's five, the purchase-request register (P2.W1), the RFQs' (P3.W1) and the policy (P3.W3).
+    // Phase 1's five, the registers of the purchase requests (P2.W1), the RFQs (P3.W1) and the
+    // purchase orders (P4.W1), and the policy (P3.W3).
     expect(sidebar.get('Administrative Affairs')).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -845,6 +846,7 @@ describe('the sidebar', () => {
       '/administration/suppliers',
       '/administration/purchase-requests',
       '/administration/rfqs',
+      '/administration/purchase-orders',
       '/administration/procurement-policy',
     ]);
     // Never filed under System Administration, whose English name it must not take.

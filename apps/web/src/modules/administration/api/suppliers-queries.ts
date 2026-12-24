@@ -50,6 +50,18 @@ export const useSupplierSearch = (search: string, categoryId: string, enabled: b
     staleTime: 30_000,
   });
 
+/**
+ * The search of a register's supplier filter (P4.W1): the picker's, over retired suppliers too, since
+ * the orders placed with one stay. Under `suppliers`, as the picker's.
+ */
+export const useSupplierFilterSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: supplierListKey({ picker: search, all: true }),
+    queryFn: () => api.listSuppliers({ search, page: 1, pageSize: api.SUPPLIER_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
 /** Each cached record's scan wait, kept with its cache entry and dropped once none is pending. */
 const scanWaits = new WeakMap<object, ScanWait>();
 

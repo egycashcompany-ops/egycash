@@ -71,7 +71,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’ and the policy’s — no act as a route, and an editor route only for the three documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s and the purchase orders’ — no act as a route, and an editor route only for the four documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -92,13 +92,18 @@ describe('the Administrative Affairs routes', () => {
         'rfqs/:id/quotations/new',
         'rfqs/:id/quotations/:quotationId/edit',
         'procurement-policy',
+        'purchase-orders',
+        'purchase-orders/new',
+        'purchase-orders/:id',
+        'purchase-orders/:id/edit',
       ].sort(),
     );
-    // A request, an RFQ or a quotation of up to a hundred lines is edited on a page (design §13.4
-    // rule 2, P2 plan §9.2, P3 plan §9.4); every other create and edit is a dialog, and no act —
+    // A request, an RFQ, a quotation or an order of up to a hundred lines is edited on a page (design
+    // §13.4 rule 2, P2 plan §9.2, P3 plan §9.4, P4 plan §9.4); every other create and edit is a dialog, and no act —
     // submit, decide, return, cancel, issue, close the bidding, withdraw, award, print — is ever a
-    // route. An RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ. The
-    // policy is one record, edited where it is read (P3.W3).
+    // route. An RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ, and
+    // so has an order, whose address names the award it is written from (P4.W2). The policy is one
+    // record, edited where it is read (P3.W3).
     for (const act of [
       'new',
       'edit',
@@ -118,12 +123,13 @@ describe('the Administrative Affairs routes', () => {
         act,
       ).toEqual(
         act === 'new'
-          ? ['purchase-requests/new', 'rfqs/:id/quotations/new']
+          ? ['purchase-requests/new', 'rfqs/:id/quotations/new', 'purchase-orders/new']
           : act === 'edit'
             ? [
                 'purchase-requests/:id/edit',
                 'rfqs/:id/edit',
                 'rfqs/:id/quotations/:quotationId/edit',
+                'purchase-orders/:id/edit',
               ]
             : [],
       );
@@ -132,9 +138,10 @@ describe('the Administrative Affairs routes', () => {
 
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
-    // guards on each of the request's two routes, on the RFQ's one and on the quotation's two.
+    // guards on each of the request's two routes, of the quotation's and of the order's, and on the
+    // RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 5);
+    expect(guarded).toBe(paths.length + 7);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -181,6 +188,20 @@ describe('the Administrative Affairs routes', () => {
     ]) {
       expect(guardOf(editor), editor).toEqual(['administrationRfq.view', 'administrationRfq.edit']);
     }
+    expect(guardOf('purchase-orders')).toEqual(['administrationPurchaseOrder.view']);
+    // An order's record opens for whoever approves orders too, as a request's does (P4.W1).
+    expect(guardOf('purchase-orders/:id')).toEqual([
+      'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.approve',
+    ]);
+    expect(guardOf('purchase-orders/new')).toEqual([
+      'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.create',
+    ]);
+    expect(guardOf('purchase-orders/:id/edit')).toEqual([
+      'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.edit',
+    ]);
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -225,7 +246,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s eight rows — the procurement policy last (P3.W3)', () => {
+  it('finds the module’s nine rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -234,6 +255,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/suppliers',
       '/administration/purchase-requests',
       '/administration/rfqs',
+      '/administration/purchase-orders',
       '/administration/procurement-policy',
     ]);
   });
@@ -267,6 +289,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/suppliers': 'administration.nav.suppliers',
       '/administration/purchase-requests': 'administration.nav.purchaseRequests',
       '/administration/rfqs': 'administration.nav.rfqs',
+      '/administration/purchase-orders': 'administration.nav.purchaseOrders',
       '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
     for (const row of NAV_ROWS) {
@@ -323,6 +346,9 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/rfqs/:id/edit',
       '/administration/rfqs/:id/quotations/new',
       '/administration/rfqs/:id/quotations/:quotationId/edit',
+      '/administration/purchase-orders/new',
+      '/administration/purchase-orders/:id',
+      '/administration/purchase-orders/:id/edit',
     ]);
   });
 });

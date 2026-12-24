@@ -115,7 +115,7 @@ export const amountMinor = (text: string): number | null | 'tooLarge' => {
 };
 
 /** A whole number, in either digits; null for anything else. */
-const wholeNumber = (text: string): number | null => {
+export const wholeNumber = (text: string): number | null => {
   const digits = asciiDigits(text).trim();
   const value = /^\d+$/u.test(digits) ? Number(digits) : Number.NaN;
   return Number.isSafeInteger(value) ? value : null;
@@ -185,7 +185,7 @@ export interface QuotationFigures {
 }
 
 /** The first of several figures that is not a number, or null when every one is. */
-const missingFigure = (
+export const missingFigure = (
   figures: readonly QuotationFigure[],
 ): { is: null | 'tooLarge' } | undefined => {
   if (figures.includes('tooLarge')) return { is: 'tooLarge' };
@@ -248,7 +248,7 @@ export const quotationFigures = (form: QuotationForm): QuotationFigures => {
 // ── What is sent ────────────────────────────────────────────────────────────
 
 /** An amount box in pounds. A save is only sent once every box it reads names an amount. */
-const pounds = (minor: number | null | 'tooLarge'): number =>
+export const pounds = (minor: number | null | 'tooLarge'): number =>
   typeof minor === 'number' ? fromMinorUnits(minor) : Number.NaN;
 
 /** The offered rows in the RFQ's order. No line total: the server counts it. */
@@ -291,15 +291,15 @@ export const quotationCreateBody = (
 };
 
 /** What each box says, for telling a change from the same thing typed again. */
-const saidAmount = (text: string): string => {
+export const saidAmount = (text: string): string => {
   const minor = amountMinor(text);
   return typeof minor === 'number' ? String(minor) : text.trim();
 };
 const saidCount = (text: string): string => String(wholeNumber(text) ?? text.trim());
-const saidText = (text: string): string => text.trim();
-type Adjustment = Pick<QuotationForm, 'direction' | 'adjustment'>;
+export const saidText = (text: string): string => text.trim();
+export type Adjustment = Pick<QuotationForm, 'direction' | 'adjustment'>;
 /** The direction and the amount are one value: apart, one's sign would meet the other's figure. */
-const saidAdjustment = (value: Adjustment): string => {
+export const saidAdjustment = (value: Adjustment): string => {
   const signed = signedAdjustment(value);
   return typeof signed === 'number'
     ? String(signed)
@@ -350,7 +350,7 @@ export const quotationChanges = (
  * of those sent, it is that one the reader's typing is compared with, so a value put back since is a
  * change and is kept.
  */
-const mergedBox = <T>(
+export const mergedBox = <T>(
   said: (value: T) => string,
   opened: T,
   typed: T,

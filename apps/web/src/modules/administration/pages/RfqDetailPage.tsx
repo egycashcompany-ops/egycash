@@ -22,10 +22,11 @@
 // clock the browser keeps; so is the paper's.
 //
 // ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), and they are compared, each read apart from the record:
-// the page holds both reads, so its one alert speaks for all three, and hands each to the card that draws
-// it. A draft has neither and asks for neither. The record's own dialogs are told of the record's read
-// alone: a list that could not be read again says nothing of whether the RFQ moved. The award's dialog
-// is told of none, since it reads the comparison itself at each opening.
+// the page holds both reads, so its one alert speaks for them all, and hands each to the card that draws
+// it. A draft has neither and asks for neither. Once awarded, whoever may write an order has what is left
+// of the award read too, for the card of the orders (P4.W2). The record's own dialogs are told of the
+// record's read alone: a list that could not be read again says nothing of whether the RFQ moved. The
+// award's dialog is told of none, since it reads the comparison itself at each opening.
 //
 // THE AWARD'S CARD SAYS WHAT THE AWARD STORED, never a figure worked out again from today's comparison:
 // its total, what the policy asked and how many counted, and who won each line and why.
@@ -59,8 +60,11 @@ import {
   localized,
 } from '../../../shared/lib/format';
 import { printRfq } from '../api/rfqs-api';
+import { usePurchaseOrderAward } from '../api/purchase-orders-queries';
 import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries';
 import { AwardDialog } from '../components/AwardDialog';
+import { Fact } from '../components/DocumentFacts';
+import { OrdersCard, SuppliersToOrder } from '../components/OrderCitations';
 import { QuotationsCard } from '../components/QuotationsCard';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
@@ -79,41 +83,6 @@ import { readRefused, rfqRefusalAlert } from '../lib/refusals';
 const P = 'administration.rfqs';
 
 type Translate = ReturnType<typeof useT>;
-
-/**
- * One label/value row, as the request's record writes them. `value` is already formatted — this
- * only lays it out. An empty value is a dash in the page's own direction, and free text or a name
- * stored in Arabic is isolated inside a cell that keeps the page's side (D-22).
- */
-const Fact = ({
-  label,
-  value,
-  note,
-  auto = false,
-  wide = false,
-}: {
-  label: string;
-  value: string | null;
-  /** What the value is, where its name does not say it. */
-  note?: string;
-  /** A person's name or free text: read in its own direction, in either language. */
-  auto?: boolean;
-  /** Takes both columns of the facts' grid. */
-  wide?: boolean;
-}): JSX.Element => {
-  const empty = value === null || value === '';
-  return (
-    <div className={`py-2 ${wide ? 'sm:col-span-2' : ''}`}>
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="mt-0.5 text-sm text-slate-800 dark:text-slate-100">
-        {empty ? '—' : auto ? <span dir="auto">{value}</span> : value}
-      </dd>
-      {note !== undefined && (
-        <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{note}</dd>
-      )}
-    </div>
-  );
-};
 
 /**
  * Prints one paper, and says why when nothing was printed: the browser blocked the tab, or the server
@@ -385,19 +354,28 @@ const AwardCard = ({
 /** One RFQ's record, mounted for one id: neither its dialogs nor its print outlive it. */
 const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: rfq, isPending, isFetching, error, refetch } = useRfq(id);
   const issued = rfq !== undefined && rfq.issuedAt !== null;
   const quotations = useRfqQuotations(id, issued);
   const comparison = useRfqComparison(id, issued);
+  // The two keys the order's editor opens under, so no button here leads to a refusal.
+  const mayOrder =
+    rfq?.status === 'awarded' &&
+    can('administrationPurchaseOrder.view') &&
+    can('administrationPurchaseOrder.create');
+  const toOrder = usePurchaseOrderAward(id, null, mayOrder);
+  // A read refused now lists nothing it held, as the quotations' and the comparison's cards do.
+  const award = mayOrder && !readRefused(toOrder.error) ? toOrder.data : undefined;
   // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
   // place in the cache: that dialog says it, never this page.
-  const listed = issued ? [quotations, comparison] : [];
-  // Either refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
+  const listed = [...(issued ? [quotations, comparison] : []), ...(mayOrder ? [toOrder] : [])];
+  // One refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
   useEffect(() => {
     if (listed.some((read) => readRefused(read.error))) void refetch();
-  }, [quotations.error, comparison.error]);
+  }, [quotations.error, comparison.error, toOrder.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
@@ -668,6 +646,28 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
           <AwardCard rfq={rfq} figures={rfq.awardFigures} className="lg:col-span-2" />
         )}
         <RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />
+        {/* An order comes from an award alone (P4Q-2). */}
+        {rfq.awardFigures !== null && (
+          <OrdersCard orders={rfq.orders} className="lg:col-span-3">
+            {award !== undefined && <SuppliersToOrder rfqId={id} offers={award.offers} />}
+            {/* As the order's record says what is left of its own lines was not read. */}
+            {mayOrder && award === undefined && toOrder.error !== null && (
+              <div className="mt-3 flex flex-wrap items-center gap-3" data-rfq-to-order-unread="">
+                <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                  {t('administration.purchaseOrders.toOrder.unread')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={toOrder.isFetching}
+                  onClick={() => void toOrder.refetch()}
+                >
+                  {t('common.retry')}
+                </Button>
+              </div>
+            )}
+          </OrdersCard>
+        )}
       </div>
 
       <IssueRfqDialog

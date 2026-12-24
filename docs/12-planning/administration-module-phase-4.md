@@ -1014,9 +1014,9 @@ Every page follows the pages P2 and P3 built, through the ui-consistency checkli
 
 **Register** (P4.W1), after `RfqsPage`.
 
-- Columns: number (a dash for a draft), status, supplier, RFQ, final total, delivery date, buyer, created. Filters:
-  status, supplier, dates of creation, search; `rfqId` and `purchaseRequestId` arrive in the link and show as a chip
-  that can be taken off.
+- Columns: number («مسودة» for a draft, as the RFQs' register says), status, supplier, RFQ, final total, delivery date,
+  buyer, created. Filters: status, supplier, dates of creation, search; `rfqId` and `purchaseRequestId` arrive in the
+  link and show as a chip that can be taken off.
 - The branch shows only when the reader sees more than one. The export button comes with P4.W4.
 
 **Record** (P4.W1, then each act's slice), after `RfqDetailPage`, with the PR's `ApprovalChainPanel` and
@@ -1044,14 +1044,15 @@ does neither, and is not the one to copy.
   adjustment too.
 - **The store** is chosen once above the lines and applied to all, and can be changed on a line. A line whose need
   belongs to several branches can be split in two or more, each with its store and its sources. The picker
-  `components/WarehousePicker.tsx` is new: it searches active warehouses, by name, code and branch. It reads `GET
-  /warehouses`, which asks for `administrationWarehouse.view`; both procurement bundles hold it (Phase 1), and a role
-  made by hand without it is told so in the picker's place.
+  `components/WarehousePicker.tsx` is new: it searches active warehouses by code and name, and shows each one's branch.
+  It reads `GET /warehouses`, which asks for `administrationWarehouse.view`; both procurement bundles hold it (Phase 1),
+  and a role made by hand without it is told so in the picker's place.
 - **The adjustment** is typed as a direction and an amount, with its note, as on a quotation.
-- **The offer's last day,** when it has passed, shows above the form with the note it asks for (P4Q-5).
+- **The offer's last day,** when it has passed, is said in the order's card, right over the note it asks for (P4Q-5).
 - **Submit** opens a dialog with the net and the final total. It names no band and no chain, since a buyer cannot read
-  the policy (§9.1). A submission that finds no chain, or nobody to decide it, is refused with the band's number (§4.4),
-  and the screen says who sets one. A refused line is marked on its row with what is left.
+  the policy (§9.1). A submission that finds no chain, or nobody to decide it, is refused with the chain's number
+  (§4.4), and the screen says who sets one. It is an act on the draft's record, so a refused line is named in the dialog
+  by its item, with what is left; in the editor, a line that asks for too much says so on its row.
 - **A draft cannot be deleted.** Whoever lacks `.close` is told who may cancel it.
 
 **Decide, return, cancel, remainder** (P4.W3). The dialogs are the PR's, their parts lifted into shared ones by
@@ -1098,6 +1099,8 @@ that whoever chose the offer does not approve its order; `ADMINISTRATION_APPROVA
   `.view` and no order key, so nothing else would refresh what they see. `signalPurchaseRequest` is exported for it.
 - **A submission also signals its RFQ,** through `signalRfq` on the RFQ's own branch, after the commit. It raises the
   RFQ's version (§7.8), which whoever has that record open must hold to file the award's signed copy.
+- **A PR's own cancel does not read an open draft order again,** though it may leave less to order than the draft asks
+  for. The draft's mark (§9.2) shows it at its next read, and a submission is refused by the server either way.
 - **Whoever holds `.approve` alone joins no room** and reads anew on returning to the tab or opening the page, as a PR's
   approver does until PC-7.
 
@@ -1329,7 +1332,7 @@ search, before it moves it.
 | Web module `administration-api-contract.spec.ts:48-64` | 9 routers | 10, with the order's client; one more PR act | P4.W1 to P4.W4 |
 | Web module `administration-realtime.spec.ts:42-150`; `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | the supplier's row; every topic mapped | and `purchaseOrders`; the order's | P4.4 |
 | Web module `administration-realtime.spec.ts:263-288` | the PR's eight write hooks, by name | nine, with the remainder's cancel | P4.W3 |
-| Web module `api/administration-keys.spec.ts:182-208` | 7 subtrees | 8 | P4.W1 |
+| Web module `api/administration-keys.spec.ts:182-208` | 7 subtrees | 8 | P4.4 |
 | API integration `administration-quotations.spec.ts:447-461` (`setBands`); web module `api/administration-keys.spec.ts:547-551, :579-583`, `pages/procurement-policy-screen.spec.tsx:32-37`, `components/signatories-card.spec.tsx:117` | a policy's bands with two fields | with their number, and in an answer their chains | P4.2 |
 | Web module `pages/home-screen.spec.tsx`, `lib/procurement-policy-form.spec.ts`, `components/quotation-bands-card.spec.tsx`, `components/signatories-card.spec.tsx` | the tiles; a band's two fields; what each role signs | a tile and a count; three fields, and a new band saved and then corrected from the same page, its limit too, keeps its number, after a lost answer as well; the order | P4.W1, P4.W3, P4.2, P4.W4 |
 | Web module `pages/purchase-request-detail-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx` | — | the cards, the column, the filter, the hint | P4.W1, P4.W3 |
@@ -1388,7 +1391,8 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P4.W1; P4.4 | the subtree; the topics' rows |
 | `pages/PurchaseOrdersPage.tsx`, `PurchaseOrderDetailPage.tsx`; `components/PurchaseOrderStatusBadge.tsx`, `DocumentFacts.tsx`, `EarlierRounds.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts` | new | P4.W1 | §9.4. `DocumentFacts` and `EarlierRounds` are lifted from the pages that hold them today |
 | `pages/PurchaseOrderEditorPage.tsx`; `components/PurchaseOrderLineFields.tsx`, `WarehousePicker.tsx`, `SubmitPurchaseOrderDialog.tsx`; `lib/purchase-order-form.ts` | new | P4.W2 | the editor |
-| `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `DecideFields.tsx`; `pages/AwaitingDecisionPage.tsx`; `components/PurchaseRequestActionDialogs.tsx` | new; changed | P4.W3 | the dialogs; what the two documents share |
+| `components/PurchaseOrderActionDialogs.tsx` | new, then changed | P4.W1, then P4.W3 | a draft's cancel; the decisions and the other cancels |
+| `components/CancelRemainderDialog.tsx`, `DecideFields.tsx`; `pages/AwaitingDecisionPage.tsx`; `components/PurchaseRequestActionDialogs.tsx` | new; changed | P4.W3 | the dialogs; what the two documents share |
 | `lib/purchase-order-print.ts`; `components/SignedCopyCard.tsx`, `PrintOrderDialog.tsx`; `lib/rfq-print.ts`, `lib/administration-letterhead.ts`, `components/RfqSignedCopy.tsx`; `components/SignatoriesCard.tsx` | new; changed | P4.W4 | the paper; the signed copy's card, by document |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx`, `PurchaseRequestsPage.tsx`, `AwaitingSourcingPage.tsx`, `AdministrationHomePage.tsx`; `components/AwardDialog.tsx`; `lib/purchase-request-view.ts` | changed | P4.W1 to P4.W3 | §9.4, "on other pages" |
 | `routes.tsx`; `apps/web/src/shared/ui/icons.tsx`, `apps/web/src/platform/navigation/app-icon.tsx` | changed | P4.W1 to P4.W3; P4.W1 | routes; `cart` |

@@ -31,6 +31,10 @@ const endOf = (start: string, hours: number, breakMinutes: number): { time: stri
   return { time: toClock(end), nextDay: end >= 1440 };
 };
 
+/** The same company-wide department in another branch, or one of the same name. */
+const sameDepartment = (a: WorkingHoursDepartment, b: WorkingHoursDepartment): boolean =>
+  a.catalogId !== null ? a.catalogId === b.catalogId : a.name.ar === b.name.ar;
+
 export const WorkingHoursPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -82,11 +86,15 @@ export const WorkingHoursPage = (): JSX.Element => {
   /** «Apply to this department in every branch» — the same company-wide department, or the same name. */
   const applyEverywhere = (source: WorkingHoursDepartment): void => {
     const rule = draft[source.id] ?? null;
-    for (const d of departments) {
-      const same = source.catalogId !== null ? d.catalogId === source.catalogId : d.name.ar === source.name.ar;
-      if (same) setRule(d.id, rule);
-    }
+    for (const d of departments) if (sameDepartment(source, d)) setRule(d.id, rule);
   };
+  /** Its other branches whose hours are not these: one that changes alone is easily taken for them all. */
+  const differentIn = (source: WorkingHoursDepartment): WorkingHoursDepartment[] =>
+    departments.filter(
+      (d) =>
+        sameDepartment(source, d) &&
+        JSON.stringify(draft[d.id] ?? null) !== JSON.stringify(draft[source.id] ?? null),
+    );
 
   const onSave = (): void => {
     save.mutate(draft, { onSuccess: () => setSaved(true) });
@@ -180,6 +188,7 @@ export const WorkingHoursPage = (): JSX.Element => {
               const hours = rule?.hours ?? company?.hours ?? 8;
               const end = endOf(start, hours, company?.breakMinutes ?? 0);
               const dirty = JSON.stringify(d.rule) !== JSON.stringify(rule);
+              const elsewhere = dirty ? differentIn(d) : [];
               return (
                 <li
                   key={d.id}
@@ -272,12 +281,26 @@ export const WorkingHoursPage = (): JSX.Element => {
                       <bdi className={cn('font-semibold', FIG, INK)}>{toReaderDigits(end.time, locale)}</bdi>
                       {end.nextDay && <span className="ms-1 rounded-md bg-[var(--att-info-soft)] px-1.5 py-px text-[11px] font-semibold text-[color:var(--att-info)]">{t('attendance.workingHours.nextDay')}</span>}
                     </span>
-                    {custom && (
+                    {custom && elsewhere.length === 0 && (
                       <button type="button" className={cn('text-[12.5px] font-medium underline-offset-2 hover:underline', 'text-[color:var(--att-accent)]')} onClick={() => applyEverywhere(d)}>
                         {t('attendance.workingHours.applyAll')}
                       </button>
                     )}
                   </div>
+                  {elsewhere.length > 0 && (
+                    <div role="status" className="flex flex-wrap items-center gap-3 lg:col-span-3">
+                      <p className={cn('text-[13.5px] font-medium', INK)}>
+                        {t('attendance.workingHours.elsewhere', {
+                          branch: d.branchName?.[locale] ?? '—',
+                          name: d.name[locale],
+                          others: elsewhere.map((one) => one.branchName?.[locale] ?? '—').join(locale === 'ar' ? '، ' : ', '),
+                        })}
+                      </p>
+                      <button type="button" className="att-btn" onClick={() => applyEverywhere(d)}>
+                        {t('attendance.workingHours.applyAll')}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}

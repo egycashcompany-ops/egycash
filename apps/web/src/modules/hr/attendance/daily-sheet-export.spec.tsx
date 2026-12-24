@@ -20,14 +20,14 @@ import { cairoToday } from './view-model';
 import { DailySheetPage } from './pages/DailySheetPage';
 
 const h = vi.hoisted(() => ({
-  view: null as { onExport?: () => void } | null,
+  view: null as { onExport?: (format: 'pdf' | 'csv') => void } | null,
   download: vi.fn((_path: string, _filename: string | ((narrowedTo: string | null) => string)) =>
     Promise.resolve(),
   ),
 }));
 vi.mock('./views', async (importOriginal) => ({
   ...(await importOriginal<typeof ViewsModule>()),
-  DailySheetView: (props: { onExport?: () => void }) => {
+  DailySheetView: (props: { onExport?: (format: 'pdf' | 'csv') => void }) => {
     h.view = props;
     return null;
   },
@@ -91,7 +91,7 @@ const savedAs = (narrowedTo: string | null, path = '/attendance/daily'): string 
       </QueryClientProvider>
     </Provider>,
   );
-  h.view?.onExport?.();
+  h.view?.onExport?.('csv');
   const [address, filename = ''] = h.download.mock.calls.at(-1) ?? [];
   expect(address).toContain('/hr/attendance/export?');
   return typeof filename === 'string' ? filename : filename(narrowedTo);
@@ -113,6 +113,19 @@ describe('the daily export‘s file name', () => {
     // another branch's people, or several branches'.
     setActiveBranch('b-2');
     expect(savedAs(null)).toBe(`attendance-${cairoToday()}.csv`);
+  });
+
+  it('drops a branch the reader does not reach, so an old address cannot empty the page', () => {
+    savedAs(null, '/attendance/daily?branch=b-1,b-9');
+    expect(h.download.mock.calls.at(-1)?.[0]).toContain('branchId=b-1');
+    expect(h.download.mock.calls.at(-1)?.[0]).not.toContain('b-9');
+  });
+
+  it('holds the tile on screen: the late are everybody who came late', () => {
+    savedAs(null, '/attendance/daily?show=late');
+    const query = new URLSearchParams(String(h.download.mock.calls.at(-1)?.[0]).split('?')[1]);
+    expect(query.get('status')).toBe('present,mission,late,lateAndEarly,earlyLeave,checkedIn');
+    expect(query.get('arrival')).toBe('late');
   });
 
   it('carries the filtered branch when the page holds one', () => {

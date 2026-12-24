@@ -24,17 +24,23 @@
 // abandoned is audited too, with the rows that reached it.
 import { type Response } from 'express';
 import {
-  type AttendanceSheetSort,
+  statusByArrival,
+  type AttendanceEmployeeDayDto,
+  type AttendanceEmployeeReportDto,
+  type AttendancePeriodReportDto,
+  type AttendanceSheetReportDto,
+  type AttendanceSheetRowDto,
+  type AttendanceTimeOriginDto,
   type ExportAttendanceQuery,
   type LocalizedString,
 } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { ACTIVE_BRANCH_HEADER } from '../../../../platform/auth';
-import { NotFoundError } from '../../../../shared/errors';
+import { NotFoundError, ValidationError } from '../../../../shared/errors';
 import { selectorBranches, type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
-import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
+import { addDays, cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, resolvePlacements } from '../../employee-management/employees';
 import { dayRecordService } from './day-record.service';
 import {
@@ -44,6 +50,8 @@ import {
   type ReportLocale,
   type ReportRow,
 } from './attendance-report';
+import { filterSheetRows } from './sheet-filter';
+import { addUpPeriod } from './period-report';
 import { sortSheetRows } from './sheet-order';
 
 
@@ -82,8 +90,7 @@ const sheetRowsFor = async (
   date: Date,
   query: ExportAttendanceQuery,
   scope: ScopeSelector,
-  sortBy: AttendanceSheetSort,
-): Promise<ReportRow[]> => {
+): Promise<AttendanceSheetRowDto[]> => {
   const { rows } = await dayRecordService.resolveSheetDay(
     {
       date,
@@ -93,28 +100,41 @@ const sheetRowsFor = async (
     },
     scope,
   );
-  const wanted = query.status ?? [];
-  const kept = wanted.length === 0 ? rows : rows.filter((row) => wanted.includes(row.status));
-  return sortSheetRows(kept, sortBy, query.sortDir).map((row) => ({
-    employeeCode: row.employeeCode,
-    employeeName: row.employeeName,
-    branch: row.employeeBranch,
-    department: row.employeeDepartment,
-    jobTitle: row.employeeJobTitle,
-    date: row.date,
-    status: row.status,
-    firstInAt: row.day?.firstInAt ?? row.provisionalDay?.firstInAt ?? null,
-    lastOutAt: row.day?.lastOutAt ?? row.provisionalDay?.lastOutAt ?? null,
-    figures: row.figures,
-    approvedOvertimeMinutes: row.day?.approvedOvertimeMinutes ?? null,
-    punchCount: row.punchCount,
-    checkInCount: row.checkInCount,
-    checkOutCount: row.checkOutCount,
-    flags: row.day?.flags ?? [],
-    frozen: row.day?.frozenAt != null,
-    provisional: row.day === null,
-  }));
+  return sortSheetRows(filterSheetRows(rows, query), query.sortBy, query.sortDir);
 };
+
+const toReportRow = (row: AttendanceSheetRowDto): ReportRow => ({
+  employeeCode: row.employeeCode,
+  employeeName: row.employeeName,
+  branch: row.employeeBranch,
+  department: row.employeeDepartment,
+  jobTitle: row.employeeJobTitle,
+  date: row.date,
+  status: statusByArrival(row),
+  firstInAt: row.day?.firstInAt ?? row.provisionalDay?.firstInAt ?? null,
+  lastOutAt: row.day?.lastOutAt ?? row.provisionalDay?.lastOutAt ?? null,
+  arrivalBy: row.arrivalBy,
+  departureBy: row.departureBy,
+  figures: row.figures,
+  arrivedLateMinutes: row.arrivedLateMinutes,
+  completedShift: row.completedShift,
+  approvedOvertimeMinutes: row.day?.approvedOvertimeMinutes ?? null,
+  punchCount: row.punchCount,
+  checkInCount: row.checkInCount,
+  checkOutCount: row.checkOutCount,
+  flags: row.day?.flags ?? [],
+  frozen: row.day?.frozenAt != null,
+  provisional: row.day === null,
+});
+
+/** How a period's time was recorded, read from that day's own scans. */
+const scanBehind = (
+  at: string | null,
+  punches: AttendanceEmployeeDayDto['punches'],
+): AttendanceTimeOriginDto | null =>
+  at === null
+    ? null
+    : { source: punches.find((punch) => punch.at === at)?.source ?? 'manual', area: null };
 
 /**
  * ONE EMPLOYEE'S PERIOD — one row per calendar date, which is what the employee page shows.
@@ -155,7 +175,7 @@ const employeeRowsFor = async (
     scope,
   );
   const wanted = query.status ?? [];
-  const kept = wanted.length === 0 ? days : days.filter((day) => wanted.includes(day.status));
+  const kept = wanted.length === 0 ? days : days.filter((day) => wanted.includes(statusByArrival(day)));
   return kept.map((day) => ({
     employeeCode: identity.code,
     employeeName: identity.name,
@@ -163,10 +183,14 @@ const employeeRowsFor = async (
     department: identity.department,
     jobTitle: identity.jobTitle,
     date: day.date,
-    status: day.status,
+    status: statusByArrival(day),
     firstInAt: day.firstInAt,
     lastOutAt: day.lastOutAt,
+    arrivalBy: scanBehind(day.firstInAt, day.punches),
+    departureBy: scanBehind(day.lastOutAt, day.punches),
     figures: day.figures,
+    arrivedLateMinutes: day.arrivedLateMinutes,
+    completedShift: day.completedShift,
     approvedOvertimeMinutes: day.approvedOvertimeMinutes,
     punchCount: day.punches.length,
     checkInCount: day.checkInCount,
@@ -175,6 +199,96 @@ const employeeRowsFor = async (
     frozen: day.frozen,
     provisional: day.provisional,
   }));
+};
+
+/** The command bar's branch, when it is the one branch this scope covers. */
+const narrowedBranchOf = (ctx: AuthContext, scope: ScopeSelector): string | null => {
+  const covered = selectorBranches(scope);
+  const chosen = ctx.activeBranchId ?? null;
+  return chosen !== null && covered.length === 1 && covered[0] === chosen ? chosen : null;
+};
+
+const auditExport = (
+  query: ExportAttendanceQuery,
+  format: 'csv' | 'pdf',
+  rowCount: number,
+  completed: boolean,
+): Promise<unknown> =>
+  auditService.record({
+    entityRef: { moduleId: 'hr', entityType: 'attendanceDay', entityId: 'export' },
+    action: 'export',
+    changes: [
+      { field: 'format', old: null, new: format },
+      { field: 'rowCount', old: null, new: rowCount },
+      { field: 'completed', old: null, new: completed },
+      { field: 'from', old: null, new: dateOnlyIso(toDateOnly(query.from)) },
+      { field: 'to', old: null, new: dateOnlyIso(toDateOnly(query.to)) },
+      { field: 'filter', old: null, new: JSON.stringify(query) },
+    ],
+  });
+
+/**
+ * The rows of the PDF report, which the browser lays out and prints. The same lines as the CSV of
+ * the same question, and audited like it: the data leaves the system either way.
+ */
+export const attendanceSheetReport = async (
+  ctx: AuthContext,
+  query: ExportAttendanceQuery,
+  scope: ScopeSelector,
+): Promise<AttendanceSheetReportDto> => {
+  if (
+    query.employeeId !== undefined ||
+    toDateOnly(query.from).getTime() !== toDateOnly(query.to).getTime()
+  ) {
+    throw new ValidationError([
+      { field: 'to', code: 'invalid', message: 'the sheet report holds one date of the sheet' },
+    ]);
+  }
+  const rows = await sheetRowsFor(toDateOnly(query.from), query, scope);
+  await auditExport(query, 'pdf', rows.length, true);
+  return { rows, narrowedTo: narrowedBranchOf(ctx, scope) };
+};
+
+/** One employee's period for their PDF report, audited like the CSV of it. */
+export const attendanceEmployeeReport = async (
+  query: ExportAttendanceQuery,
+  scope: ScopeSelector,
+): Promise<AttendanceEmployeeReportDto> => {
+  const { employeeId, from, to } = query;
+  if (employeeId === undefined) {
+    throw new ValidationError([
+      { field: 'employeeId', code: 'required', message: 'this report is of one employee' },
+    ]);
+  }
+  const [days, summary] = await Promise.all([
+    dayRecordService.employeePeriodScoped(employeeId, from, to, scope),
+    dayRecordService.employeeSummary({ employeeId, from, to }, scope),
+  ]);
+  await auditExport(query, 'pdf', days.length, true);
+  return { days, summary };
+};
+
+/**
+ * A week or a month of a branch or a section, a line to each person. It reads the sheet date by date, as
+ * the CSV of the same period does, so the two hold the same people and the same days.
+ */
+export const attendancePeriodReport = async (
+  ctx: AuthContext,
+  query: ExportAttendanceQuery,
+  scope: ScopeSelector,
+): Promise<AttendancePeriodReportDto> => {
+  if (query.employeeId !== undefined) {
+    throw new ValidationError([
+      { field: 'employeeId', code: 'invalid', message: 'this report is of a branch or a section' },
+    ]);
+  }
+  const period = addUpPeriod(dateOnlyIso(cairoToday()));
+  for (const date of datesBetween(query.from, query.to)) {
+    period.add(await sheetRowsFor(date, query, scope));
+  }
+  const employees = period.lines();
+  await auditExport(query, 'pdf', employees.length, true);
+  return { employees, narrowedTo: narrowedBranchOf(ctx, scope) };
 };
 
 export const streamAttendanceExport = async (
@@ -198,11 +312,8 @@ export const streamAttendanceExport = async (
   // The branch chosen in the command bar, said back only when it is the one branch this scope
   // covers: the client names the file after it. It cannot work this out itself, because a choice
   // outside the reach of THIS key is ignored, and the client knows only the reach of all its keys.
-  const covered = selectorBranches(scope);
-  const chosen = ctx.activeBranchId ?? null;
-  if (chosen !== null && covered.length === 1 && covered[0] === chosen) {
-    res.setHeader(ACTIVE_BRANCH_HEADER, chosen);
-  }
+  const chosen = narrowedBranchOf(ctx, scope);
+  if (chosen !== null) res.setHeader(ACTIVE_BRANCH_HEADER, chosen);
 
   if (isHeadRequest(res)) {
     res.end();
@@ -230,7 +341,7 @@ export const streamAttendanceExport = async (
         // employee of every date in memory at once; this holds one branch-day.
         completed = true;
         for (const date of datesBetween(from, to)) {
-          const rows = await sheetRowsFor(date, query, scope, query.sortBy);
+          const rows = (await sheetRowsFor(date, query, scope)).map(toReportRow);
           for (const row of rows) {
             if (!(await write(csvRow(reportCells(row, locale))))) {
               completed = false;
@@ -249,16 +360,6 @@ export const streamAttendanceExport = async (
   }
   if (failure === undefined) res.end();
 
-  await auditService.record({
-    entityRef: { moduleId: 'hr', entityType: 'attendanceDay', entityId: 'export' },
-    action: 'export',
-    changes: [
-      { field: 'rowCount', old: null, new: rowCount },
-      { field: 'completed', old: null, new: completed },
-      { field: 'from', old: null, new: dateOnlyIso(from) },
-      { field: 'to', old: null, new: dateOnlyIso(to) },
-      { field: 'filter', old: null, new: JSON.stringify(query) },
-    ],
-  });
+  await auditExport(query, 'csv', rowCount, completed);
   if (failure !== undefined) throw failure;
 };

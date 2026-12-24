@@ -38,6 +38,8 @@ import {
 const cairo = (time: string): string => `2026-11-18T${time}:00.000Z`;
 
 const row = (over: Partial<ReportRow> = {}): ReportRow => ({
+  arrivalBy: { source: 'device', area: null },
+  departureBy: { source: 'mobile', area: 'المقر الرئيسي' },
   employeeCode: '0910052',
   employeeName: 'محمد أحمد علي',
   branch: { ar: 'المهندسين', en: 'Mohandessin' },
@@ -57,6 +59,8 @@ const row = (over: Partial<ReportRow> = {}): ReportRow => ({
     overtimeMinutes: 5,
     requiredMinutes: 480,
   }),
+  arrivedLateMinutes: null,
+  completedShift: false,
   approvedOvertimeMinutes: 0,
   punchCount: 2,
   checkInCount: 1,
@@ -68,7 +72,7 @@ const row = (over: Partial<ReportRow> = {}): ReportRow => ({
 });
 
 describe('the columns', () => {
-  it('are the twenty the owner asked for, in his order', () => {
+  it('are the ones the owner asked for, in his order', () => {
     expect(ATTENDANCE_REPORT_COLUMNS.map((column) => column.key)).toEqual([
       'code',
       'name',
@@ -79,6 +83,8 @@ describe('the columns', () => {
       'status',
       'checkIn',
       'checkOut',
+      'checkInBy',
+      'checkOutBy',
       'worked',
       'required',
       'late',
@@ -125,6 +131,13 @@ describe('the columns', () => {
   });
 });
 
+describe('how the times were recorded', () => {
+  it('says a fingerprint from a phone, and where the phone was', () => {
+    expect(reportCells(row(), 'ar').slice(9, 11)).toEqual(['بصمة', 'موبايل - المقر الرئيسي']);
+    expect(reportCells(row({ departureBy: null }), 'en').slice(9, 11)).toEqual(['Fingerprint', '']);
+  });
+});
+
 describe('the formats', () => {
   it('writes a duration as h:mm and never as minutes', () => {
     expect(asHoursMinutes(485)).toBe('8:05');
@@ -162,6 +175,7 @@ describe('the formats', () => {
 describe('a day with no check-out', () => {
   /** The shape of the owner's five «present, 0 worked» rows, after the rule. */
   const checkedIn = row({
+    departureBy: null,
     status: 'checkedIn',
     firstInAt: cairo('07:05'),
     lastOutAt: null,
@@ -174,9 +188,11 @@ describe('a day with no check-out', () => {
     expect(cells[6]).toBe('حضر فقط');
     expect(cells[7]).toBe('9:05 ص');
     expect(cells[8]).toBe(''); // no check-out
-    expect(cells[9]).toBe(''); // worked — NOT «0:00», which is the whole complaint
-    expect(cells[10]).toBe('8:00'); // what the day required is still known
-    expect(cells.slice(11, 16)).toEqual(['', '', '', '', '']);
+    expect(cells[9]).toBe('بصمة'); // how the check-in was recorded
+    expect(cells[10]).toBe(''); // and nothing for a check-out nobody recorded
+    expect(cells[11]).toBe(''); // worked — NOT «0:00», which is the whole complaint
+    expect(cells[12]).toBe('8:00'); // what the day required is still known
+    expect(cells.slice(13, 18)).toEqual(['', '', '', '', '']);
   });
 
   it('says why in words, in the notes column', () => {
@@ -203,6 +219,12 @@ describe('the notes', () => {
     expect(reportNotes(row({ provisional: true }), 'ar')).toBe('قراءة مبدئية من البصمات');
     // …but says nothing on a provisional day with no scans: there is no reading to qualify.
     expect(reportNotes(row({ provisional: true, firstInAt: null, lastOutAt: null }), 'ar')).toBe('');
+  });
+
+  it('says that somebody late completed the shift all the same', () => {
+    const late = { arrivedLateMinutes: 20 };
+    expect(reportNotes(row({ ...late, completedShift: true }), 'ar')).toBe('تأخر وأكمل الوردية');
+    expect(reportNotes(row(late), 'ar')).toBe('');
   });
 
   it('says nothing at all about an ordinary day', () => {

@@ -11,6 +11,51 @@ its entry here in the same PR.
 
 ### Added
 
+- **«الحضور اليومي» is redesigned: when people came, as a wave** (owner, 2026-12-23).
+  - Time runs along the bottom and how many came up the side, counted every few minutes: green on time, orange
+    late, with a line where work starts. Pressing a time lists who came then, and the CSV and the
+    PDF follow it (`cameFrom` and `cameTo`, minutes after midnight).
+  - Under it, each status is a button. Pressing one redraws the graph for those people alone: when they
+    came, or for people who never came, how many in each branch (each department inside one branch).
+    The summary takes the same `status` and `arrival` for this and answers `places`; its counts stay whole.
+    On time and late are drawn from what the page already holds, and the lines move to their new place.
+  - In dark mode the page wears ECMS's own greys and brand button, and the dialogs over it do too.
+    The summary's `arrivals` are now per five minutes, not a quarter hour, and say how many were late.
+  - Fingerprint and phone are told apart: each time says how it was recorded, a phone's with the name of
+    the approved area it was in. `method=fingerprint|phone` narrows the sheet, its summary and the export;
+    the person's way in counts, or their way out where there is no way in. A time HR typed is neither. The
+    CSV and the PDF carry it, and so does the exported employee period.
+  - The people are rows: the two times, the hours, the state, and the button for what waits on somebody (an
+    overtime to approve, an absence or a scan to decide). A switch shows them as punch cards instead, and is
+    remembered on the device.
+  - Late shows on the day itself. A day with no check-out yet had no lateness, so «المتأخرون» read zero
+    until the evening. The sheet now answers `arrivedLateMinutes` for such a day and its summary
+    `cameLate` and `cameLateDone`; `arrival=onTime|late|lateDone` narrows by it. The day's own figures and payroll are unchanged.
+  - Somebody who arrives late and stays on until their hours are done (in at 9:20, out at 5:20) is «تأخر
+    وأكمل الوردية»: a count, a button and a colour of the graph of their own, apart from «المتأخرون», with
+    when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
+    say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
+    and still forgive it, so no pay changes.
+  - The times under the graph name every hour people are due to start at, with the department, from «ساعات
+    العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
+    A department whose branches start at different hours is written with the branch.
+  - «ساعات العمل»: changing a department in one branch says which of its other branches keep other hours,
+    with a button that gives them all the same.
+  - On time and late count by arrival, whatever came after. «انصراف مبكر» and «بدون تسجيل انصراف» are asked
+    of the same people, so somebody late with no check-out is in both.
+  - Search, branch and section stand in one row. The section list follows the branches, and one section
+    over several branches is one choice, so the sheet, its summary and the export take up to 200.
+  - The export offers a PDF beside the CSV: the logo, the filters, how many came and every line. Both hold
+    the people on screen. `GET /hr/attendance/export/sheet` (`attendance.export`, audited) feeds it.
+    Browsers no longer print the date and the file's name on its pages.
+  - A person's pop-up puts the day and its decisions first, then their last 7, 14 or 30 days or any two
+    dates: how many days they came, were late and were absent, and a line for each day that says how it
+    went. The hours of every day are in its PDF and CSV (`GET /hr/attendance/export/employee`).
+  - «تقرير أسبوع أو شهر» under the export: any days up to three months, of any branches and sections. The PDF
+    adds up each person's days (`GET /hr/attendance/export/period`); the CSV holds every day.
+  - A branch remembered from before the command bar's «المعروض الآن» changed no longer empties the page,
+    and a day that could not be read says so instead of looking empty.
+
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
   - It opens on everybody. Four figures count everyone, the applicants, the employees and the past

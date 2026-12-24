@@ -103,6 +103,8 @@ export interface EnginePunch {
    * every other source. A phone punch is attributed to that date and no other (`attributePunches`).
    */
   workDate?: Date | null;
+  /** D13 — the area a phone punch was accepted inside, carried only so the sheet can name it. */
+  area?: string | null;
 }
 
 export interface DeriveDayInput {

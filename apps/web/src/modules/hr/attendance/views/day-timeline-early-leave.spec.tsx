@@ -35,6 +35,7 @@ const day = (over: Partial<EmployeeDay> = {}): EmployeeDay => ({
   expected: { start: 9 * 60, end: 17 * 60 },
   worked: 398,
   lateMinutes: 67,
+  completedShift: false,
   earlyLeave: 15,
   shortfall: 82,
   tags: [],

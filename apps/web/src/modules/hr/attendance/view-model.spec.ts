@@ -29,7 +29,6 @@ import {
   previousMonth,
   rangeLabel,
 } from './components/period';
-import { FILTER_STATUSES } from './pages/DailySheetPage';
 
 const label = (key: string): string => key;
 
@@ -58,6 +57,8 @@ const day = (over: Partial<AttendanceDayDto> = {}): AttendanceDayDto => ({
 });
 
 const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRowDto => ({
+  arrivalBy: null,
+  departureBy: null,
   employeeId: 'e-1',
   employeeCode: '0912301',
   employeeName: 'سارة أحمد',
@@ -72,6 +73,8 @@ const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRow
   provisionalDay: null,
   employeeBranch: { ar: 'المهندسين', en: 'Mohandessin' },
   employeeJobTitle: { ar: 'أمين خزينة', en: 'Treasurer' },
+  arrivedLateMinutes: null,
+  completedShift: false,
   punchCount: 2,
   checkInCount: 1,
   checkOutCount: 1,
@@ -201,6 +204,8 @@ const resolvedDay = (
   return {
     date: '2026-11-02',
     status: 'present',
+    arrivedLateMinutes: null,
+    completedShift: false,
     expectedStartAt: null,
     expectedEndAt: null,
     provisional: false,
@@ -353,34 +358,5 @@ describe('the period the screens ask for', () => {
 
   it('labels a range end to end', () => {
     expect(rangeLabel({ from: '2026-10-19', to: '2026-11-17' }, 'en')).toContain('19 Oct 2026');
-  });
-});
-
-describe('the sheet’s counters are also its filter', () => {
-  it('groups the statuses the way the screen reads them', () => {
-    // `late` is a presence, but a supervisor scanning the band wants it called out, so it is its
-    // own counter. `checkedIn` sits with `present`: on this payroll an arrival alone IS the
-    // ordinary present day, and a check-out alone («انصراف فقط») with it. So does a mission, which
-    // payroll counts as attended (E-1).
-    expect(FILTER_STATUSES.present).toEqual(['present', 'checkedIn', 'checkedOut', 'mission']);
-    expect(FILTER_STATUSES.late).toEqual(['late', 'lateAndEarly', 'earlyLeave']);
-    expect(FILTER_STATUSES.notYetIn).toEqual(['pending']);
-    expect(FILTER_STATUSES.absent).toEqual(['absent']);
-    expect(FILTER_STATUSES.onLeave).toEqual(['onLeave']);
-    // «بدل» is a day off that is not deducted, and not leave: it is counted with the rest days.
-    expect(FILTER_STATUSES.offDay).toEqual(['weekend', 'holiday', 'dayOff', 'substituteDay']);
-  });
-
-  it('covers every status a person can be in, once', () => {
-    const all = Object.values(FILTER_STATUSES).flat();
-    expect(new Set(all).size).toBe(all.length);
-    for (const status of all) {
-      expect(ATTENDANCE_DAY_STATUSES).toContain(status);
-    }
-    // And the other direction: a status contracts gained and no counter took would be counted by
-    // the server, shown in the table, and in no counter at all — the band short of its own total.
-    for (const status of ATTENDANCE_DAY_STATUSES) {
-      expect(all, `${status} is in a counter`).toContain(status);
-    }
   });
 });

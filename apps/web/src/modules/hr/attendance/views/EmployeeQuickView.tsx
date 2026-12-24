@@ -1,20 +1,28 @@
-// The pop-up a supervisor gets by pressing a person on the daily board — their recent days without
-// leaving the board. A header (who, today's status, previous/next person, open profile), a period
-// switch, one strip of six figures from the server, and the days on an hour ruler (the same
-// `DayTimelineList` the employee's own daily record uses).
-import { useEffect } from 'react';
-import { cn } from '../../../../shared/lib/cn';
+// The pop-up behind a line of the daily list. It answers two questions in order: what about this day,
+// with the buttons that settle it, and is it a habit, from the person's record over the days chosen: how
+// many days they came, were late and were absent, then a line for each day that says how it went. The
+// hours of every day are in the PDF and the CSV at its foot, and in the profile.
+import type { CSSProperties, ReactNode } from 'react';
 import { useT } from '../../../../platform/localization/useT';
-import { FIG, INK, INK2, INK3, PersonAvatar, StatusPill, type Tone } from './view-parts';
-import { hm, numeral, percentText } from './view-format';
+import { ChevronEndIcon, ChevronStartIcon, DownloadIcon } from '../../../../shared/ui/icons';
+import { Button } from '../../../../shared/ui';
+import { Input } from '../../../../shared/ui/form';
+import { SheetWindow } from './SheetWindow';
+import { dayVerdict } from './day-verdict';
+import { shiftDone } from './stamps';
+import { PersonAvatar, type Tone } from './view-parts';
+import { STATUS_LIGHT } from './status-light';
+import { ofWorkingDays } from '../report-paper';
+import { clock, dayLabel, num, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
-import { DayLegend, DayTimelineList } from './day-timeline';
-import type { EmployeeDay, ViewStatus } from './view-types';
+import { Arrived, Hours, Left } from './day-facts';
+import type { EmployeeDay, SheetRow, ViewStatus } from './view-types';
 
 export interface QuickViewKpis {
   daysPresent: number;
   daysExpected: number;
   lateDays: number;
+  lateDoneDays: number;
   lateMinutesTotal: number;
   absentDays: number;
   incompleteDays: number;
@@ -23,179 +31,327 @@ export interface QuickViewKpis {
 }
 
 export interface EmployeeQuickViewProps {
-  person: { name: string; code: string; photoUrl?: string | null; department?: string | null; status: ViewStatus };
-  position: { index: number; total: number; onPrev: (() => void) | null; onNext: (() => void) | null };
-  period: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; label: string };
+  row: SheetRow;
+  /** The list's day, already written out. */
+  dayTitle: string;
+  live: boolean;
+  position: {
+    index: number;
+    total: number;
+    onPrev: (() => void) | null;
+    onNext: (() => void) | null;
+  };
+  /** The days of the record: a ready choice, or any two dates. */
+  period: {
+    /** The ready choice in force; empty when the dates were picked. */
+    value: string;
+    options: { value: string; label: string }[];
+    onChange: (v: string) => void;
+    from: string;
+    to: string;
+    /** The last day there can be. */
+    max: string;
+    onDates: (next: { from?: string; to?: string }) => void;
+  };
   kpis: QuickViewKpis | null;
   /** Newest first. */
   days: EmployeeDay[];
-  today: string;
-  locale: 'ar' | 'en';
   loading?: boolean;
+  /** Absent for a reader who may not export. */
+  onExport?: (format: 'pdf' | 'csv') => void;
+  exporting?: boolean;
+  exportError?: string | null;
   onOpenProfile: () => void;
   onClose: () => void;
 }
 
-const NOTE: Record<Tone, string> = {
-  ok: 'text-[color:var(--att-ok)]',
-  warn: 'text-[color:var(--att-warn)]',
-  bad: 'text-[color:var(--att-bad)]',
-  info: 'text-[color:var(--att-info)]',
-  muted: 'text-[color:var(--att-ink-3)]',
-  accent: 'text-[color:var(--att-accent)]',
-};
+/** Days nobody owed work: written quietly, so the working days stand out. */
+const QUIET: readonly ViewStatus[] = [
+  'dayOff',
+  'holiday',
+  'substituteDay',
+  'noRecord',
+  'noSchedule',
+  'notYetIn',
+];
 
 export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
-  const { t, status } = useViewLabels();
+  const words = useViewLabels();
+  const { t } = words;
   const tt = useT();
-  const { onClose } = p;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
-
+  const { onClose, row: r } = p;
   const k = p.kpis;
-  const presence = k === null || k.daysExpected === 0 ? 0 : Math.round((k.daysPresent / k.daysExpected) * 100);
-
+  const ownDates = p.period.value === '';
+  const completed = shiftDone(r, words);
+  const today = dayVerdict(
+    {
+      status: r.status,
+      lateMinutes: r.lateMinutes,
+      completedShift: r.completedShift,
+      earlyLeave: r.earlyLeaveMinutes,
+      shortfall: r.shortfallMinutes,
+    },
+    words,
+    p.live,
+  );
   return (
-    <div className="att fixed inset-0 z-50 grid place-items-center p-3 sm:p-6" role="presentation">
-      <button type="button" aria-label={tt('common.close')} className="absolute inset-0 cursor-default bg-[rgba(2,6,23,0.6)] backdrop-blur-[3px]" onClick={p.onClose} />
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="att-quick-title"
-        className="att-open relative flex max-h-[min(54rem,calc(100vh-1.5rem))] w-full max-w-[60rem] flex-col overflow-hidden rounded-2xl border border-[var(--att-line)] bg-[var(--att-canvas,var(--att-sheet))] shadow-[0_30px_80px_-20px_rgba(2,6,23,0.7)]"
-      >
-        {/* HEADER */}
-        <header className="flex flex-wrap items-center gap-4 bg-[var(--att-sheet)] px-5 py-4 sm:px-6">
-          <PersonAvatar name={p.person.name} photoUrl={p.person.photoUrl} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 id="att-quick-title" className={cn('truncate text-[18px] font-semibold', INK)}>
-                {p.person.name}
-              </h2>
-              <StatusPill status={p.person.status} label={status(p.person.status)} />
-            </div>
-            <p className={cn('mt-1 truncate text-[12.5px]', INK3)}>
-              <bdi className={FIG}>{p.person.code}</bdi>
-              {p.person.department ? ` · ${p.person.department}` : ''}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className={cn('whitespace-nowrap text-[12.5px]', FIG, INK3)}>{t('position', { i: p.position.index + 1, n: p.position.total })}</span>
-            <div className="flex items-center overflow-hidden rounded-lg border border-[var(--att-line)]">
-              <NavBtn label={t('prevPerson')} onClick={p.position.onPrev} next={false} />
-              <span className="h-5 w-px bg-[var(--att-line)]" aria-hidden />
-              <NavBtn label={t('nextPerson')} onClick={p.position.onNext} next />
-            </div>
-            <button type="button" onClick={p.onOpenProfile} className="att-btn whitespace-nowrap">
-              {t('openProfile')}
-            </button>
-            <button type="button" onClick={p.onClose} aria-label={tt('common.close')} className={cn('grid h-9 w-9 place-items-center rounded-lg transition-colors hover:bg-[var(--att-sheet-2)]', INK2)}>
-              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-                <path d="M4 4l8 8M12 4l-8 8" />
-              </svg>
-            </button>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-y-auto border-t border-[var(--att-line)] px-5 py-5 sm:px-6">
-          {/* PERIOD */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl bg-[var(--att-sheet-2)] p-1" role="tablist">
-              {p.period.options.map((o) => {
-                const on = o.value === p.period.value;
-                return (
-                  <button
-                    key={o.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => p.period.onChange(o.value)}
-                    className={cn(
-                      'h-8 whitespace-nowrap rounded-lg px-3.5 text-[12.5px] font-medium transition-colors',
-                      on ? cn('bg-[var(--att-sheet)] shadow-[0_1px_2px_rgba(2,6,23,0.35)]', INK) : cn(INK2, 'hover:text-[color:var(--att-ink)]'),
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className={cn('inline-flex items-center gap-2 text-[12.5px]', FIG, INK3)}>
-              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-                <rect x="2.5" y="3.5" width="11" height="10" rx="2" />
-                <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
-              </svg>
-              {p.period.label}
-            </span>
-          </div>
-
-          {/* FIGURES — four, in words; absent / arrived-only only when there are any. */}
-          <div className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--att-line)] bg-[var(--att-sheet)] lg:grid-cols-4 [&>*]:border-[var(--att-line)] [&>*]:border-b [&>*]:border-e">
-            <Figure label={t('daysPresent')} value={k === null ? null : `${numeral(k.daysPresent)} ${t('of')} ${numeral(k.daysExpected)}`} note={k === null ? undefined : percentText(presence)} tone="ok" />
-            <Figure label={t('lateDays')} value={k === null ? null : numeral(k.lateDays)} note={k === null || k.lateMinutesTotal === 0 ? undefined : hm(k.lateMinutesTotal, p.locale)} tone="bad" />
-            <Figure label={t('shortfallCol')} value={k === null ? null : hm(k.shortfallTotal, p.locale)} tone="warn" />
-            <Figure label={t('hoursPerDay')} value={k === null ? null : hm(k.avgWorked, p.locale)} tone="ok" />
-          </div>
-          {k !== null && (k.absentDays > 0 || k.incompleteDays > 0) && (
-            <div className="mt-2 flex flex-wrap gap-2 text-[12px]">
-              {k.absentDays > 0 && (
-                <span className="rounded-full bg-[var(--att-bad-soft)] px-2.5 py-1 font-semibold text-[color:var(--att-bad)]">
-                  {t('absentDays')}: <bdi className={FIG}>{numeral(k.absentDays)}</bdi>
-                </span>
-              )}
-              {k.incompleteDays > 0 && (
-                <span className="rounded-full bg-[var(--att-muted-soft)] px-2.5 py-1 font-semibold text-[color:var(--att-ink-2)]">
-                  {tt('attendanceView.checkedInOnly')}: <bdi className={FIG}>{numeral(k.incompleteDays)}</bdi>
-                </span>
-              )}
+    <SheetWindow
+      title={r.name}
+      about={
+        <>
+          <bdi>{r.code}</bdi>
+          {[r.jobTitle, r.department, r.branch].filter(Boolean).map((part) => ` · ${part ?? ''}`)}
+        </>
+      }
+      face={<PersonAvatar name={r.name} photoUrl={r.photoUrl} size="lg" />}
+      onClose={onClose}
+      footer={
+        <>
+          {p.position.total > 1 && (
+            <div className="dsq-walk">
+              <Step label={t('prevPerson')} onClick={p.position.onPrev}>
+                <ChevronStartIcon className="h-5 w-5 rtl:-scale-x-100" />
+              </Step>
+              <span>
+                {t('position', { i: num(p.position.index + 1), n: num(p.position.total) })}
+              </span>
+              <Step label={t('nextPerson')} onClick={p.position.onNext}>
+                <ChevronEndIcon className="h-5 w-5 rtl:-scale-x-100" />
+              </Step>
             </div>
           )}
-
-          <div className="mb-3 mt-6">
-            <DayLegend />
+          {p.onExport !== undefined && (
+            <div className="dsq-save" aria-busy={p.exporting}>
+              {(['pdf', 'csv'] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  disabled={p.exporting === true || k === null}
+                  onClick={() => p.onExport?.(format)}
+                >
+                  <DownloadIcon />
+                  {t(format === 'pdf' ? 'exportPdf' : 'exportCsv')}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      }
+    >
+      <section>
+        <div className="dsq-line">
+          <h3>
+            {p.dayTitle}
+            {r.expected !== null && (
+              <small>{t('dueHours', { hours: timeSpan(r.expected.start, r.expected.end) })}</small>
+            )}
+          </h3>
+          <strong
+            style={{ '--lamp': STATUS_LIGHT[today.colour] } as CSSProperties}
+            className="dsq-state"
+          >
+            {today.text}
+          </strong>
+        </div>
+        {/* Only what the day has: a row of dashes says nothing about somebody who never came. */}
+        {(r.inAt !== null || r.outAt !== null) && (
+          <div className="dsq-facts">
+            <div>
+              <span>{t('arrived')}</span>
+              <Arrived row={r} />
+            </div>
+            <div>
+              <span>{t('left')}</span>
+              <Left row={r} live={p.live} />
+            </div>
+            {(r.worked ?? r.soFar) !== null && (
+              <div>
+                <span>{t(p.live ? 'hoursSoFar' : 'hoursWorked')}</span>
+                <Hours row={r} />
+              </div>
+            )}
           </div>
-          <DayTimelineList days={p.days} today={p.today} locale={p.locale} />
-          {p.days.length === 0 && p.loading !== true && <p className={cn('py-12 text-center text-sm', INK3)}>{t('noDays')}</p>}
-          {p.loading === true && p.days.length === 0 && <p className={cn('py-12 text-center text-sm', INK3)}>{tt('common.loading')}</p>}
+        )}
+        {completed !== null && <p className="dsq-due">{completed}</p>}
+        {r.tags.length > 0 && <p className="dsq-due">{r.tags.join(' · ')}</p>}
+        {/* A button here opens its own dialog, so this one makes way for it. */}
+        <div className="dsq-do" onClick={onClose}>
+          {r.needs}
+          {r.actions}
+          <Button size="sm" variant="secondary" onClick={p.onOpenProfile}>
+            {t('openProfile')}
+          </Button>
         </div>
       </section>
+
+      <section>
+        <div className="dsq-line">
+          <h3>{t('attendanceRecord')}</h3>
+          <div className="ds-seg" role="group" aria-label={t('attendanceRecord')}>
+            {p.period.options.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={o.value === p.period.value}
+                onClick={() => p.period.onChange(o.value)}
+              >
+                {o.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={ownDates}
+              onClick={() => p.period.onDates({ from: p.period.from })}
+            >
+              {t('otherDates')}
+            </button>
+          </div>
+        </div>
+        {p.exportError != null && (
+          <p role="alert" className="dsq-error">
+            {p.exportError}
+          </p>
+        )}
+        {ownDates && (
+          <DatesBetween
+            from={p.period.from}
+            to={p.period.to}
+            max={p.period.max}
+            onDates={p.period.onDates}
+          />
+        )}
+        <div className="dsq-sums">
+          <Sum
+            label={t('daysPresent')}
+            value={k && num(k.daysPresent)}
+            note={k && ofWorkingDays(k.daysExpected, t)}
+          />
+          <Sum
+            label={t('lateDays')}
+            value={k && num(k.lateDays)}
+            note={
+              k !== null && k.lateDoneDays > 0 ? t('lateDoneOf', { n: num(k.lateDoneDays) }) : null
+            }
+            {...(k !== null && k.lateDays > 0 ? { tone: 'warn' as const } : {})}
+          />
+          <Sum
+            label={t('absentDays')}
+            value={k && num(k.absentDays)}
+            {...(k !== null && k.absentDays > 0 ? { tone: 'bad' as const } : {})}
+          />
+          {k !== null && k.incompleteDays > 0 && (
+            <Sum label={t('noCheckOut')} value={num(k.incompleteDays)} tone="warn" />
+          )}
+        </div>
+        {p.days.length === 0 ? (
+          <p className="ds-none">{p.loading === true ? tt('common.loading') : t('noDays')}</p>
+        ) : (
+          <table className="dsq-days">
+            <thead>
+              <tr>
+                <th>{t('day')}</th>
+                <th>{t('arrived')}</th>
+                <th>{t('left')}</th>
+                <th>{t('status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {p.days.map((d) => (
+                <DayLine key={d.date} day={d} live={p.live && d.date === p.period.max} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </SheetWindow>
+  );
+};
+
+const DayLine = ({ day: d, live }: { day: EmployeeDay; live: boolean }): JSX.Element => {
+  const words = useViewLabels();
+  const said = dayVerdict(d, words, live);
+  const completed = shiftDone(d, words);
+  return (
+    <tr data-quiet={QUIET.includes(d.status) && d.inAt === null}>
+      <td>{dayLabel(d.date, words.locale)}</td>
+      <td>{clock(d.inAt)}</td>
+      <td>{clock(d.outAt)}</td>
+      <td>
+        <span style={{ '--lamp': STATUS_LIGHT[said.colour] } as CSSProperties}>{said.text}</span>
+        {completed !== null && <small>{completed}</small>}
+      </td>
+    </tr>
+  );
+};
+
+/** Two dates of the reader's own, shown only once they ask for them. */
+export const DatesBetween = ({
+  from,
+  to,
+  max,
+  onDates,
+}: {
+  from: string;
+  to: string;
+  max: string;
+  onDates: (next: { from?: string; to?: string }) => void;
+}): JSX.Element => {
+  const { t } = useViewLabels();
+  return (
+    <div className="dsq-when">
+      {(['from', 'to'] as const).map((end) => (
+        <label key={end}>
+          <span>{t(end === 'from' ? 'periodFrom' : 'periodTo')}</span>
+          <Input
+            type="date"
+            dir="ltr"
+            value={end === 'from' ? from : to}
+            max={max}
+            onChange={(e) => {
+              if (e.target.value !== '') onDates({ [end]: e.target.value });
+            }}
+          />
+        </label>
+      ))}
     </div>
   );
 };
 
-const NavBtn = ({ label, onClick, next }: { label: string; onClick: (() => void) | null; next: boolean }): JSX.Element => (
+const Sum = ({
+  label,
+  value,
+  note,
+  tone,
+}: {
+  label: string;
+  value: string | null;
+  note?: string | false | null;
+  tone?: Tone;
+}): JSX.Element => (
+  <div data-tone={tone}>
+    <span>{label}</span>
+    <b>{value ?? '—'}</b>
+    {note && <small>{note}</small>}
+  </div>
+);
+
+const Step = ({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: (() => void) | null;
+  children: ReactNode;
+}): JSX.Element => (
   <button
     type="button"
+    className="dsq-x"
     aria-label={label}
     title={label}
     disabled={onClick === null}
     onClick={onClick ?? undefined}
-    className={cn('grid h-9 w-9 place-items-center transition-colors hover:bg-[var(--att-sheet-2)] disabled:opacity-35 disabled:hover:bg-transparent', INK2)}
   >
-    {/* «Next» points the way the page reads: right in English, left in Arabic. */}
-    <svg viewBox="0 0 16 16" className={cn('h-4 w-4', next ? 'rtl:-scale-x-100' : '-scale-x-100 rtl:scale-x-100')} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M6 3.5L10.5 8 6 12.5" />
-    </svg>
+    {children}
   </button>
-);
-
-const Figure = ({ label, value, suffix, note, tone }: { label: string; value: string | null; suffix?: string | undefined; note?: string | undefined; tone: Tone }): JSX.Element => (
-  <div className="px-4 py-3">
-    <p className={cn('truncate text-[11.5px]', INK3)}>{label}</p>
-    <p className="mt-1.5 flex items-baseline gap-1.5">
-      <span className={cn('text-[20px] font-semibold leading-none', FIG, INK)}>{value ?? '—'}</span>
-      {suffix !== undefined && <span className={cn('text-[12px]', FIG, INK3)}>{suffix}</span>}
-      {note !== undefined && <span className={cn('ms-auto text-[11.5px] font-semibold', FIG, NOTE[tone])}>{note}</span>}
-    </p>
-  </div>
 );

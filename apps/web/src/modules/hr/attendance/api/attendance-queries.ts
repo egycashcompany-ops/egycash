@@ -120,6 +120,8 @@ export const useAttendanceSheet = (params: Params, enabled = true) =>
     queryKey: listKey(MODULE, SHEET, params),
     queryFn: () => api.listAttendanceSheet(params),
     placeholderData: (prev) => prev,
+    // The hours may have been changed in another tab, from this page's own link to them.
+    refetchOnWindowFocus: 'always',
     enabled,
   });
 
@@ -190,6 +192,8 @@ export const useAttendanceSheetSummary = (params: Params, enabled = true) =>
     queryKey: listKey(MODULE, SHEET_SUMMARY, params),
     queryFn: () => api.attendanceSheetSummary(params),
     placeholderData: (prev) => prev,
+    // The hours may have been changed in another tab, from this page's own link to them.
+    refetchOnWindowFocus: 'always',
     enabled,
   });
 

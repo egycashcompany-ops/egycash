@@ -34,11 +34,15 @@
 //   timestamp; a reader is owed «بصمة يدوية» and «الشهر مغلق من المرتبات».
 import { guardCsvFormula } from '../../../atm/register/register-export';
 import {
+  lateMinutesOf,
   ATTENDANCE_DISPLAY_LABELS,
   displayStatusOf,
   type AttendanceDayFigures,
   type AttendanceDayFlag,
   type AttendanceDayStatus,
+  type AttendancePunchSource,
+  type AttendanceRecordedBy,
+  type AttendanceTimeOriginDto,
   type LocalizedString,
 } from '@ecms/contracts';
 
@@ -60,6 +64,8 @@ export const ATTENDANCE_REPORT_COLUMNS: readonly { key: string; ar: string; en: 
   { key: 'status', ar: 'الحالة', en: 'Status' },
   { key: 'checkIn', ar: 'الحضور', en: 'Check-in' },
   { key: 'checkOut', ar: 'الانصراف', en: 'Check-out' },
+  { key: 'checkInBy', ar: 'طريقة تسجيل الحضور', en: 'Checked in by' },
+  { key: 'checkOutBy', ar: 'طريقة تسجيل الانصراف', en: 'Checked out by' },
   { key: 'worked', ar: 'ساعات العمل', en: 'Worked' },
   { key: 'required', ar: 'المطلوب', en: 'Required' },
   { key: 'late', ar: 'التأخير', en: 'Late' },
@@ -142,6 +148,20 @@ export const asReadableDate = (isoDate: string): string => {
 const localized = (value: LocalizedString | null, locale: ReportLocale): string =>
   value === null ? '' : ((locale === 'ar' ? value.ar : value.en) ?? '');
 
+const SOURCES: Record<AttendancePunchSource, LocalizedString> = {
+  device: { ar: 'بصمة', en: 'Fingerprint' },
+  mobile: { ar: 'موبايل', en: 'Phone' },
+  manual: { ar: 'يدوي', en: 'Manual' },
+  regularization: { ar: 'تسوية', en: 'Correction' },
+  web: { ar: 'الويب', en: 'Web' },
+};
+
+/** «بصمة», or «موبايل - المقر الرئيسي»: how a time was recorded and, from a phone, where. */
+export const recordedBy = (origin: AttendanceTimeOriginDto | null, locale: ReportLocale): string =>
+  origin === null
+    ? ''
+    : [localized(SOURCES[origin.source], locale), origin.area].filter(Boolean).join(' - ');
+
 /** The status in the words the screen shows. */
 export const statusLabel = (status: AttendanceDayStatus, locale: ReportLocale): string => {
   const label = ATTENDANCE_DISPLAY_LABELS[displayStatusOf(status)];
@@ -159,6 +179,15 @@ const FLAG_NOTES: Record<AttendanceDayFlag, LocalizedString> = {
 };
 
 const MISSING_CHECK_OUT: LocalizedString = { ar: 'لا يوجد انصراف', en: 'Check-out missing' };
+/** Why an open day is in a file of late people: its «التأخير» cell is blank until it is closed. */
+const arrivedLate = (minutes: number): LocalizedString => ({
+  ar: `حضر بعد الموعد بـ ${asHoursMinutes(minutes)}`,
+  en: `Arrived ${asHoursMinutes(minutes)} after start`,
+});
+const SHIFT_DONE: LocalizedString = {
+  ar: 'تأخر وأكمل الوردية',
+  en: 'Late, completed the shift',
+};
 const FROZEN: LocalizedString = { ar: 'الشهر مغلق من المرتبات', en: 'Payroll month closed' };
 const PROVISIONAL: LocalizedString = {
   ar: 'قراءة مبدئية من البصمات',
@@ -177,6 +206,9 @@ export const reportNotes = (
   day: {
     firstInAt: string | null;
     lastOutAt: string | null;
+    arrivedLateMinutes: number | null;
+    completedShift: boolean;
+    figures: AttendanceDayFigures;
     flags: readonly AttendanceDayFlag[];
     frozen: boolean;
     provisional: boolean;
@@ -185,6 +217,11 @@ export const reportNotes = (
 ): string => {
   const notes: LocalizedString[] = [];
   if (day.firstInAt !== null && day.lastOutAt === null) notes.push(MISSING_CHECK_OUT);
+  if ((day.arrivedLateMinutes ?? 0) > 0) {
+    // With a check-out the lateness has a column of its own, and what is left to say is the hours.
+    if (day.lastOutAt === null) notes.push(arrivedLate(day.arrivedLateMinutes ?? 0));
+    else if (day.completedShift) notes.push(SHIFT_DONE);
+  }
   if (day.frozen) notes.push(FROZEN);
   if (day.provisional && day.firstInAt !== null) notes.push(PROVISIONAL);
   for (const flag of day.flags) if (flag !== 'repeatedPunches') notes.push(FLAG_NOTES[flag]);
@@ -192,7 +229,7 @@ export const reportNotes = (
 };
 
 /** One resolved day, as the report sees it — assembled by the caller from either read shape. */
-export interface ReportRow {
+export interface ReportRow extends AttendanceRecordedBy {
   employeeCode: string;
   employeeName: string;
   branch: LocalizedString | null;
@@ -204,6 +241,10 @@ export interface ReportRow {
   firstInAt: string | null;
   lastOutAt: string | null;
   figures: AttendanceDayFigures;
+  /** Minutes after the start they arrived, whatever they worked afterwards. */
+  arrivedLateMinutes: number | null;
+  /** The hours due were worked, whenever they began. */
+  completedShift: boolean;
   approvedOvertimeMinutes: number | null;
   punchCount: number;
   /** Times Check-in / Check-out was pressed that day — the owner's two export columns. */
@@ -230,9 +271,11 @@ export const reportCells = (row: ReportRow, locale: ReportLocale): string[] => [
   statusLabel(row.status, locale),
   asClockTime(row.firstInAt, locale),
   asClockTime(row.lastOutAt, locale),
+  recordedBy(row.arrivalBy, locale),
+  recordedBy(row.departureBy, locale),
   asHoursMinutes(row.figures.workedMinutes),
   asHoursMinutes(row.figures.requiredMinutes),
-  asHoursMinutes(row.figures.lateMinutes, true),
+  asHoursMinutes(row.lastOutAt === null ? row.figures.lateMinutes : lateMinutesOf(row), true),
   asHoursMinutes(row.figures.shortfallMinutes, true),
   asHoursMinutes(row.figures.earlyLeaveMinutes, true),
   asHoursMinutes(row.figures.overtimeMinutes, true),

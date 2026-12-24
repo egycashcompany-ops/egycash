@@ -384,16 +384,12 @@ describe('«الأرقام» — one writer of the reader’s digits', () => {
     expect(JSON.stringify(withReaderDigits('arab', write))).not.toMatch(/[٠-٩]/u);
   });
 
-  it('(6) re-renders from the root on a change, and the one memo that formats names the digits', () => {
+  it('(6) re-renders from the root on a change', () => {
     const app = codeOf('platform/app/App.tsx');
     const direction = app.slice(app.indexOf('const useDirection'), app.indexOf('export const App'));
     expect(direction).toContain('useAppSelector(selectDigits)');
     expect(direction).toContain('document.documentElement.dataset.digits = digits;');
     expect(app).toMatch(/useDirection\(\);/u);
-
-    const sheet = codeOf('modules/hr/attendance/pages/DailySheetPage.tsx');
-    expect(sheet).toContain('const digits = useAppSelector(selectDigits);');
-    expect(sheet).toContain('}, [counts?.lastPunchAt, locale, digits]);');
   });
 
   it('(7) gives Fleet no reader-digit writer the Fleet guard does not already police', () => {

@@ -190,6 +190,9 @@ Order of resolution (first match wins — the sequence is the specification):
 6. No punches → `absent`.
 7. Punch in but no punch out → `incomplete` (D6).
 8. Otherwise compute minutes and classify `present` / `late` / `earlyLeave` / `lateAndEarly`.
+   A late arrival whose required hours were completed is stored `present`, with no late minutes, and
+   payroll reads it so. Attendance shows and counts it as late (owner, 2026-12-24): each resolved day
+   carries `arrivedLateMinutes`, and `statusByArrival` in the contracts names the day from it.
 
 Properties the implementation must hold, each of which becomes a test:
 
@@ -298,6 +301,9 @@ regularizations,overtime,export}`.
 | **POST** | **`/attendance/regularizations/:id/cancel`** | **own scope** | **added, AT-5** |
 | POST | `/attendance/overtime/:id/approve` | `attendance.approveOvertime` | v1.1 |
 | GET | `/attendance/export` | `attendance.export` | v1.1 |
+| GET | `/attendance/export/sheet` | `attendance.export` | one date of the daily sheet as rows, for its PDF report; audited like the CSV |
+| GET | `/attendance/export/employee` | `attendance.export` | one employee's days and their sums, for their PDF; audited |
+| GET | `/attendance/export/period` | `attendance.export` | a week or a month of branches and sections, a line per person, for its PDF; 92 days at most, audited |
 
 There is deliberately **no freeze endpoint** in this table: the freeze is invoked internally by
 the Payroll Run (§4, D-PR-07 Option A), so it carries the run's own grant rather than one of its

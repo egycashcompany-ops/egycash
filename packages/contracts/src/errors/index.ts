@@ -1041,8 +1041,10 @@ export const ErrorCodes = {
    * answers 'rfqId' with 'notAwarded'. Its submission answers those again, and one of
    * `ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS`; it, a decision and a return also answer
    * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. On
-   * its print, 'status' with 'notAvailable' (a paper the order does not have). Later acts add theirs as
-   * they ship.
+   * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
+   * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
+   * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
+   * come), or 'lines' with 'nothingLeft'. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**

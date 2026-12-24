@@ -2191,6 +2191,17 @@ export const PO_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/** What the cancel of a remainder may cut (OD-26 A): an order whose quantities are agreed. */
+export const PO_REMAINDER_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /**
  * The live orders: what they name of a purchase request's line, or of an offer's, is ordered, less
  * what was cancelled of it. A draft names it and holds nothing; a rejected or cancelled one gave it
@@ -2238,19 +2249,22 @@ export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
   'issue',
   'signedCopy',
   'cancel',
+  'cancelRemainder',
 ] as const;
 export type AdministrationPurchaseOrderAction =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTIONS)[number];
 
 /**
  * Why a listed act is not enabled: the act's key does not reach the order's branch; a
- * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the order
- * waits on, and no override of theirs reaches it.
+ * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the order waits
+ * on, and no override of theirs reaches it; or, of a cancel of a remainder, one unit is all that is
+ * left on order, which the cancel takes.
  */
 export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
+  'nothingLeft',
 ] as const;
 export type AdministrationPurchaseOrderActionReason =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];
@@ -2306,6 +2320,21 @@ export type AdministrationPurchaseOrderSubmitProblem =
 export const ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS = ['notAvailable'] as const;
 export type AdministrationPurchaseOrderPrintProblem =
   (typeof ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS)[number];
+
+/**
+ * Why the cancel of what is left of an order is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail
+ * `code` on it, phase-4 §4.4): 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine';
+ * 'lines.<i>.qty' with 'qtyTooLarge' (more than is still to come of the line, which `message` gives);
+ * or 'lines' with 'nothingLeft' (it would leave nothing on order: the act is the cancel).
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS = [
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'nothingLeft',
+] as const;
+export type AdministrationPurchaseOrderRemainderProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS)[number];
 
 /** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
 export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
@@ -2506,6 +2535,33 @@ export type CancelAdministrationPurchaseOrder = z.infer<
   typeof CancelAdministrationPurchaseOrderSchema
 >;
 
+/** One line of the cancel of an order's remainder: how much of what is still to come is cancelled. */
+export const AdministrationPurchaseOrderRemainderSchema = z
+  .object({ lineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseOrderRemainder = z.infer<
+  typeof AdministrationPurchaseOrderRemainderSchema
+>;
+
+/**
+ * The cancel of what is left of an order, or of a part of it (OD-26 A; phase-4 §4.2): the version it
+ * was read at, always a reason, and the lines with how much of each. Unlike a request's, it names its
+ * lines always, since all of what is left is the cancel.
+ */
+export const CancelAdministrationPurchaseOrderRemainderSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason,
+    lines: z
+      .array(AdministrationPurchaseOrderRemainderSchema)
+      .min(1)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CancelAdministrationPurchaseOrderRemainder = z.infer<
+  typeof CancelAdministrationPurchaseOrderRemainderSchema
+>;
+
 /**
  * The register's query (phase-4 §4.1), newest first: `status` is a comma list, `from` and `to` are
  * Cairo days of the order's creation, both included, and `search` is the start of a number or any
@@ -2527,6 +2583,13 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
   .strict();
 export type ListAdministrationPurchaseOrdersQuery = z.infer<
   typeof ListAdministrationPurchaseOrdersQuerySchema
+>;
+
+/** The register's file (phase-4 §8.5): its filters, and every order they find rather than a page. */
+export const ExportAdministrationPurchaseOrdersQuerySchema =
+  ListAdministrationPurchaseOrdersQuerySchema.omit({ page: true, pageSize: true }).strict();
+export type ExportAdministrationPurchaseOrdersQuery = z.infer<
+  typeof ExportAdministrationPurchaseOrdersQuerySchema
 >;
 
 /** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
@@ -2663,6 +2726,11 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   adjustment: number;
   adjustmentNote: string | null;
   tax: number;
+  /**
+   * What the quantities cancelled since the approval came to, at the order's prices. The totals stay
+   * as approved (phase-4 §6.2): what is still on order comes to `netTotal` less this.
+   */
+  cancelledTotal: number;
   /** That the supplier still holds the price of an offer whose last day has passed. */
   expiredOfferNote: string | null;
   /** Null for an order that no award was behind. */
@@ -2702,6 +2770,10 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The latest cancel of what was left; the audit trail holds each one, with what it cut. */
+  remainderCancelledAt: string | null;
+  remainderCancelledByUserId: string | null;
+  remainderCancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
 }
 

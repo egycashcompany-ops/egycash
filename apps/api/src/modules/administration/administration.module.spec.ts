@@ -76,6 +76,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationPurchaseOrder.close',
       'administrationPurchaseOrder.create',
       'administrationPurchaseOrder.edit',
+      'administrationPurchaseOrder.export',
       'administrationPurchaseOrder.issue',
       'administrationPurchaseOrder.print',
       'administrationPurchaseOrder.view',
@@ -333,6 +334,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationPurchaseOrder.close': {
         en: 'Close, short-close and cancel purchase orders',
         ar: 'إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها',
+      },
+      'administrationPurchaseOrder.export': {
+        en: 'Export purchase orders',
+        ar: 'تصدير أوامر الشراء',
       },
     });
   });
@@ -609,9 +614,12 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     }
   });
 
-  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7)', () => {
+  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7, P4.7)', () => {
     const auditor = bundle('administration-auditor')?.permissionKeys ?? [];
-    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual(['administrationRfq.export']);
+    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual([
+      'administrationRfq.export',
+      'administrationPurchaseOrder.export',
+    ]);
     const exporters = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
       b.permissionKeys.some((k) => k.endsWith('.export')),
     );
@@ -1013,7 +1021,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P4.4’s six, P4.5’s four and P4.6’s five, each under its keys and its schema, and deletes no order', () => {
+  it('serves P4.4’s six, P4.5’s four, P4.6’s five and P4.7’s two, each under its keys and its schema, and deletes no order', () => {
     expect(
       routes.map((r) =>
         [
@@ -1025,7 +1033,8 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationPurchaseOrder.view ListAdministrationPurchaseOrdersQuerySchema',
-      // These two before `/:id`, which would read each as an id.
+      // These three before `/:id`, which would read each as an id.
+      'GET /export administrationPurchaseOrder.export ExportAdministrationPurchaseOrdersQuerySchema',
       'GET /awaiting-decision administrationPurchaseOrder.approve ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema',
       'GET /award administrationPurchaseOrder.create,administrationPurchaseOrder.edit AdministrationPurchaseOrderAwardQuerySchema',
       // One record for whoever views orders and whoever decides them.
@@ -1043,6 +1052,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       // It withdraws the copy: no order is ever deleted.
       'DELETE /:id/signed-copy administrationPurchaseOrder.issue AdministrationPurchaseOrderSignedCopyVersionSchema',
       'POST /:id/cancel administrationPurchaseOrder.close CancelAdministrationPurchaseOrderSchema',
+      'POST /:id/cancel-remainder administrationPurchaseOrder.close CancelAdministrationPurchaseOrderRemainderSchema',
     ]);
     // The key is asked before a byte of the file is read.
     expect(routes.find((r) => r.path === '/:id/signed-copy' && r.method === 'post')?.body).toMatch(

@@ -1,7 +1,7 @@
 // How far a purchase request has been bought (P4 plan §7.5; design §5.12): the one file that moves a
 // line's `orderedQty` once the request is approved, and `orderStatus` with it. A purchase order calls
 // it inside its own transaction — a claim as it is submitted, a give-back as it is rejected, returned
-// or cancelled — and signals each request once that commits.
+// or cancelled, whole or in part — and signals each request once that commits.
 //
 // THE INVARIANT it keeps with the order: a line's `orderedQty` is the sum, over the orders that count
 // (`PO_COUNTS_AS_ORDERED`), of what each of their sources still holds of it.
@@ -16,12 +16,10 @@ import { PR_SOURCEABLE } from '@ecms/contracts';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { InternalError, StaleDocumentError } from '../../../../shared/errors';
 import { statusesWhere } from '../../shared/lifecycle';
+import { everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { orderStatusOf } from './purchase-request-lifecycle';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
-import {
-  administrationPurchaseRequestRepository as repository,
-  type LineMove,
-} from './purchase-request.repository';
+import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
 /** A quantity of one request line that an order takes, or gives back. */
 export interface PurchaseRequestQuantity {
@@ -68,42 +66,6 @@ const movesByRequest = (
     ]);
 };
 
-/**
- * That each line exists and still has open what is claimed of it. An `$expr` that finds the line by
- * its id, since `$elemMatch` cannot compare two fields of one element; it counts the lines that pass,
- * so a line that is not there fails too, where a comparison with a missing value would let it by.
- */
-const everyLineOpen = (
-  moves: readonly LineMove[],
-): QueryFilter<AdministrationPurchaseRequestDoc> => ({
-  $expr: {
-    $and: moves.map(({ lineId, qty }) => ({
-      $eq: [
-        {
-          $size: {
-            $filter: {
-              input: '$lines',
-              as: 'line',
-              cond: {
-                $and: [
-                  { $eq: ['$$line._id', lineId] },
-                  {
-                    $lte: [
-                      { $add: ['$$line.orderedQty', qty] },
-                      { $subtract: ['$$line.qty', '$$line.cancelledQty'] },
-                    ],
-                  },
-                ],
-              },
-            },
-          },
-        },
-        1,
-      ],
-    })),
-  },
-});
-
 /** That each line still holds at least what is given back. */
 const everyLineHolds = (
   moves: readonly LineMove[],
@@ -138,7 +100,7 @@ export const claimPurchaseRequestLines = async (
   for (const [id, moves] of movesByRequest(quantities)) {
     const condition = {
       status: { $in: statusesWhere(PR_SOURCEABLE) },
-      ...everyLineOpen(moves),
+      ...everyLineHasRoom(moves, 'orderedQty', 'cancelledQty'),
     } as QueryFilter<AdministrationPurchaseRequestDoc>;
     const request = await move(id, condition, moves, session);
     if (request === null) throw new PurchaseRequestClaimMissed();
@@ -148,9 +110,10 @@ export const claimPurchaseRequestLines = async (
 };
 
 /**
- * What an order held, given back to its sources as it is rejected, returned or cancelled, whatever
- * their requests' status: what an order holds is its own to return. A miss means that the invariant is broken, which
- * no caller can mend, so it is an internal error and the order stays as it was.
+ * What an order held, or the part of it that is cancelled, given back to its sources as it is
+ * rejected, returned or cancelled, whatever their requests' status: what an order holds is its own to
+ * return. A miss means that the invariant is broken, which no caller can mend, so it is an internal
+ * error and the order stays as it was.
  */
 export const giveBackPurchaseRequestLines = async (
   quantities: readonly PurchaseRequestQuantity[],

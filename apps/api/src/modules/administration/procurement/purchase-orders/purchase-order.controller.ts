@@ -8,8 +8,10 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderSignedCopyVersion,
   type CancelAdministrationPurchaseOrder,
+  type CancelAdministrationPurchaseOrderRemainder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
+  type ExportAdministrationPurchaseOrdersQuery,
   type IssueAdministrationPurchaseOrder,
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
@@ -27,6 +29,7 @@ import {
   toAdministrationPurchaseOrderDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
+import { streamPurchaseOrderExport } from './purchase-order-export';
 import { administrationPurchaseOrderFiles as files } from './purchase-order-files';
 import { type AdministrationPurchaseOrderDoc } from './purchase-order.model';
 import { administrationPurchaseOrderService as service } from './purchase-order.service';
@@ -70,6 +73,16 @@ export const listAdministrationPurchaseOrders = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseOrdersQuery>(req);
   okPage(res, await service.list(query, authContext(req)), toAdministrationPurchaseOrderDto);
+};
+
+/** The register as a file, within the caller's `.export` reach. */
+export const exportAdministrationPurchaseOrders = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ExportAdministrationPurchaseOrdersQuery>(req);
+  const ctx = authContext(req);
+  await streamPurchaseOrderExport(res, service.toExport(query, ctx), query, ctx.locale);
 };
 
 /** What awaits a decision within the reader's `.approve` reach. */
@@ -205,4 +218,15 @@ export const cancelAdministrationPurchaseOrder = async (
   const { body, params } = validated<CancelAdministrationPurchaseOrder, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+export const cancelAdministrationPurchaseOrderRemainder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<CancelAdministrationPurchaseOrderRemainder, never, IdParam>(
+    req,
+  );
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.cancelRemainder(params.id, body, ctx));
 };

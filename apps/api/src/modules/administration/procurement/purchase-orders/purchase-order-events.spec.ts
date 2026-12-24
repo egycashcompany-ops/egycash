@@ -59,7 +59,7 @@ const order = (status: string): AdministrationPurchaseOrderDoc =>
       { deliveryWarehouseId: OTHER_STORE, deliveryBranchId: ELSEWHERE },
       { deliveryWarehouseId: STORE, deliveryBranchId: BRANCH },
       { deliveryWarehouseId: null, deliveryBranchId: null },
-    ],
+    ].map((line) => ({ ...line, qty: 5, cancelledQty: 2 })),
   }) as unknown as AdministrationPurchaseOrderDoc;
 
 /** The one emit a helper made: its name and its payload. */
@@ -148,6 +148,20 @@ describe('what a purchase order emits', () => {
     expect(Object.keys(sent.payload).sort()).toEqual(
       catalogKeys(AdministrationEvents.PurchaseOrderCancelled),
     );
+  });
+
+  it('names no warehouse and no branch whose lines were cancelled whole before then', async () => {
+    const cut = order('issued');
+    for (const line of cut.lines)
+      if (line.deliveryWarehouseId === OTHER_STORE) line.cancelledQty = 5;
+    await announcePurchaseOrderIssued(cut);
+    expect(emitted().payload).toMatchObject({
+      deliveryWarehouseIds: [String(STORE)],
+      deliveryBranchIds: [String(BRANCH)],
+    });
+    mocks.emit.mockClear();
+    await announcePurchaseOrderCancelled({ ...cut, status: 'cancelled' });
+    expect(emitted().payload).toMatchObject({ deliveryBranchIds: [String(BRANCH)] });
   });
 
   it('says no name, no amount and no word of anyone’s', async () => {

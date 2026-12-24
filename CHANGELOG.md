@@ -933,6 +933,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A deployment is no longer held back by a test database that lost its port.** The in-memory
+  MongoDB of a spec file took its port from the ones the system hands out, and a server another spec
+  opened in the same moment could be given it first; the whole file then failed. The port is now
+  picked below those (`apps/api/tests/support/mongo-memory-ports.ts`). It kept #1000 off production
+  for almost six hours on 2026-12-24. Tests only: nothing in the system changed.
+
 - **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
   twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
   about one such meeting in three hundred left two commands, and the branch server reads the whole

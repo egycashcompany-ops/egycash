@@ -3191,6 +3191,9 @@ const en: Record<string, string> = {
   'attendance.statusDecisions.savedForHr':
     'The status was saved and will be sent to HR for approval.',
   'attendance.statusDecisions.savedLeave': 'The leave was recorded.',
+  'attendance.statusDecisions.savedLeaveForHr':
+    'The leave was recorded and sent to HR for approval.',
+  'attendance.statusDecisions.leaveForHr': 'The leave will be sent to HR for approval.',
   'attendance.dayStatus.present': 'Present',
   'attendance.dayStatus.checkedIn': 'Checked in',
   'attendance.dayStatus.checkedOut': 'Checked out only',
@@ -5102,6 +5105,18 @@ const en: Record<string, string> = {
   'organization.chart.reporting.notActive':
     'The reporting lines set here show on employees’ profiles. They do not affect any request yet.',
   'organization.chart.reporting.remaining': 'Company-wide: {{jobs}}, {{employees}}.',
+  'organization.chart.reporting.start': 'Start using the reporting lines',
+  'organization.chart.reporting.startTitle': 'Start using the reporting lines?',
+  'organization.chart.reporting.startBody':
+    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, requests still waiting for a decision included. Groups of status and leave officers stay as they are.',
+  'organization.chart.reporting.startGaps':
+    'The requests of an employee without a direct manager go to HR.',
+  'organization.chart.reporting.started': 'The reporting lines are in use',
+  'organization.chart.reporting.stop': 'Stop using the reporting lines',
+  'organization.chart.reporting.stopTitle': 'Stop using the reporting lines?',
+  'organization.chart.reporting.stopBody':
+    'Requests go back to the manager on each employee’s file, and managers no longer settle absences by the chart. The lines set here stay as they are.',
+  'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
   'organization.chart.reporting.jobHint':
@@ -19248,14 +19263,21 @@ const en: Record<string, string> = {
   'hr.settings.tab.working-hours': 'Working hours',
   // «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.9): the groups of
   // employees whose days without a punch each officer settles.
-  'hr.settings.tab.status-officers': 'Status officers',
+  'hr.settings.tab.status-officers': 'Status and leave officers',
   'hr.settings.group.leave': 'Leave',
   'hr.settings.tab.leave-substitutes': 'Leave substitutes',
-  'hr.statusOfficers.title': 'Status officers',
+  'hr.statusOfficers.title': 'Status and leave officers',
   'hr.statusOfficers.new': 'New group',
   'hr.statusOfficers.edit': 'Edit group',
   'hr.statusOfficers.saved': 'Group saved',
-  'hr.statusOfficers.error.self': 'You cannot make yourself a status officer',
+  'hr.statusOfficers.error.self':
+    'You cannot choose the job you hold: another holder of this screen does',
+  'hr.statusOfficers.error.selfLeave':
+    'You are one of this group’s officers, so you cannot add leave requests to it',
+  'hr.statusOfficers.error.required': 'Choose at least one job title',
+  'hr.statusOfficers.error.personNotAllowed': 'Officers are chosen by job title, not by name',
+  'hr.statusOfficers.error.titleNotFound':
+    'One of the chosen job titles is no longer in the company list. Remove it, then save',
   'hr.statusOfficers.error.notActive': 'Every officer must be an employee in service',
   'hr.statusOfficers.error.nameTaken': 'Another group already has this name',
   'hr.statusOfficers.deleted': 'Group deleted',
@@ -19263,8 +19285,10 @@ const en: Record<string, string> = {
   'hr.statusOfficers.off': 'Off',
   'hr.statusOfficers.empty.title': 'No groups yet',
   'hr.statusOfficers.empty.body':
-    'A group names the employees whose days without a punch its officers settle. Add the first one.',
+    'A group names the employees whose days without a punch its officers settle, instead of their direct manager. Add the first one.',
   'hr.statusOfficers.card.officers': 'Officers:',
+  'hr.statusOfficers.card.noneAble': 'None of the officers has an active account now',
+  'hr.statusOfficers.card.coversLeave': 'Includes leave requests',
   'hr.statusOfficers.card.members.none': 'Covers no employees now',
   'hr.statusOfficers.card.members.one': 'Covers one employee now',
   'hr.statusOfficers.card.members.two': 'Covers two employees now',
@@ -19294,12 +19318,23 @@ const en: Record<string, string> = {
   'hr.statusOfficers.delete.confirm': 'Delete group',
   'hr.statusOfficers.delete.body':
     'Delete "{{name}}"? Its officers will no longer see the days of its employees. Statuses already set stay.',
+  'hr.statusOfficers.delete.leave':
+    'Its employees’ leave requests go back to their direct manager.',
   'hr.statusOfficers.field.name': 'Group name',
   'hr.statusOfficers.field.namePlaceholder': 'For example: Maadi branch operations',
   'hr.statusOfficers.field.officers': 'Officers',
   'hr.statusOfficers.field.officersHint':
-    'Employees in service. One with no active account may be named: they act once it is active. You cannot name yourself: another holder of this screen does.',
-  'hr.statusOfficers.field.officersNone': 'No officer chosen yet',
+    'The officer is whoever holds the job title in the employee’s branch. With nobody there, it is the holder in the only branch that has it. You cannot choose the job you hold.',
+  'hr.statusOfficers.field.titles': 'Job titles',
+  'hr.statusOfficers.field.officersNone': 'No job title chosen yet',
+  'hr.statusOfficers.titles.vacant': 'Nobody holds this job title now',
+  'hr.statusOfficers.titles.stopped': 'Stopped',
+  'hr.statusOfficers.titles.more': '+{{count}} more',
+  'hr.statusOfficers.field.named': 'Chosen by name before',
+  'hr.statusOfficers.field.namedHint': 'They stay officers until you remove them.',
+  'hr.statusOfficers.field.coversLeave': 'Includes leave requests',
+  'hr.statusOfficers.field.coversLeaveHint':
+    'The group’s officers decide its employees’ leave requests instead of their direct manager.',
   'hr.statusOfficers.field.include': 'Add employees by name',
   'hr.statusOfficers.field.includeHint': 'Covered whatever the filter says.',
   'hr.statusOfficers.field.exclude': 'Exclude employees by name',
@@ -19314,8 +19349,7 @@ const en: Record<string, string> = {
   'hr.statusOfficers.filter.sections': 'Sections',
   'hr.statusOfficers.filter.jobTitles': 'Job titles',
   'hr.statusOfficers.filter.managers': 'Direct manager',
-  'hr.statusOfficers.filter.managersHint':
-    'Employees whose file names one of these as their direct manager.',
+  'hr.statusOfficers.filter.managersHint': 'Employees whose direct manager is one of these.',
   'hr.statusOfficers.filter.managersNone': 'No manager chosen',
   'hr.statusOfficers.preview.nobody':
     'Choose a filter or add employees by name to see who the group covers.',
@@ -24217,6 +24251,9 @@ const ar: Record<string, string> = {
   'attendance.statusDecisions.saved': 'حُفظ الموقف.',
   'attendance.statusDecisions.savedForHr': 'حُفظ الموقف، وسيُرسَل إلى الموارد البشرية للاعتماد.',
   'attendance.statusDecisions.savedLeave': 'سُجِّلت الإجازة.',
+  'attendance.statusDecisions.savedLeaveForHr':
+    'سُجِّلت الإجازة، وأُرسلت إلى الموارد البشرية للاعتماد.',
+  'attendance.statusDecisions.leaveForHr': 'ستُرسَل الإجازة إلى الموارد البشرية للاعتماد.',
   'attendance.dayStatus.present': 'حاضر',
   'attendance.dayStatus.checkedIn': 'حضر',
   'attendance.dayStatus.checkedOut': 'انصراف فقط',
@@ -26090,6 +26127,18 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.notActive':
     'التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي طلب بعد.',
   'organization.chart.reporting.remaining': 'على مستوى الشركة: {{jobs}}، و{{employees}}.',
+  'organization.chart.reporting.start': 'بدء العمل بالتبعية',
+  'organization.chart.reporting.startTitle': 'بدء العمل بالتبعية؟',
+  'organization.chart.reporting.startBody':
+    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا، ويشمل الطلبات التي لم يُبتّ فيها. تبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
+  'organization.chart.reporting.startGaps':
+    'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.',
+  'organization.chart.reporting.started': 'بدأ العمل بالتبعية',
+  'organization.chart.reporting.stop': 'إيقاف العمل بالتبعية',
+  'organization.chart.reporting.stopTitle': 'إيقاف العمل بالتبعية؟',
+  'organization.chart.reporting.stopBody':
+    'تعود الطلبات إلى المدير المسجل في ملف كل موظف، ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
+  'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',
   'organization.chart.reporting.jobHint':
@@ -39808,14 +39857,21 @@ const ar: Record<string, string> = {
   'hr.settings.group.attendance': 'الحضور',
   'hr.settings.tab.working-hours': 'ساعات العمل',
   // «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.9).
-  'hr.settings.tab.status-officers': 'مسؤولو المواقف',
+  'hr.settings.tab.status-officers': 'مسؤولو المواقف والإجازات',
   'hr.settings.group.leave': 'الإجازات',
   'hr.settings.tab.leave-substitutes': 'البديل في الإجازات',
-  'hr.statusOfficers.title': 'مسؤولو المواقف',
+  'hr.statusOfficers.title': 'مسؤولو المواقف والإجازات',
   'hr.statusOfficers.new': 'مجموعة جديدة',
   'hr.statusOfficers.edit': 'تعديل المجموعة',
   'hr.statusOfficers.saved': 'تم حفظ المجموعة',
-  'hr.statusOfficers.error.self': 'لا يمكنك تعيين نفسك مسؤول مواقف',
+  'hr.statusOfficers.error.self':
+    'لا يمكنك اختيار المسمى الذي تشغله؛ يختاره غيرك ممن يملك هذه الشاشة',
+  'hr.statusOfficers.error.selfLeave':
+    'أنت من مسؤولي هذه المجموعة، فلا يمكنك إضافة طلبات الإجازة إليها',
+  'hr.statusOfficers.error.required': 'اختر مسمى وظيفيًا واحدًا على الأقل',
+  'hr.statusOfficers.error.personNotAllowed': 'يُختار المسؤولون بالمسمى الوظيفي، لا بالاسم',
+  'hr.statusOfficers.error.titleNotFound':
+    'أحد المسميات المختارة لم يعد في قائمة الشركة. أزله ثم احفظ',
   'hr.statusOfficers.error.notActive': 'يجب أن يكون كل مسؤول موظفًا على رأس العمل',
   'hr.statusOfficers.error.nameTaken': 'توجد مجموعة أخرى بهذا الاسم',
   'hr.statusOfficers.deleted': 'تم حذف المجموعة',
@@ -39823,8 +39879,10 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.off': 'متوقفة',
   'hr.statusOfficers.empty.title': 'لا توجد مجموعات بعد',
   'hr.statusOfficers.empty.body':
-    'تحدد المجموعة الموظفين الذين يحدد مسؤولوها موقف أيامهم التي بلا بصمة. أضف أول مجموعة.',
+    'تحدد المجموعة الموظفين الذين يحدد مسؤولوها موقف أيامهم التي بلا بصمة، بدلًا من مديرهم المباشر. أضف أول مجموعة.',
   'hr.statusOfficers.card.officers': 'المسؤولون:',
+  'hr.statusOfficers.card.noneAble': 'لا يوجد مسؤول لديه حساب مفعل الآن',
+  'hr.statusOfficers.card.coversLeave': 'تشمل طلبات الإجازة',
   'hr.statusOfficers.card.members.none': 'لا تشمل أي موظف الآن',
   'hr.statusOfficers.card.members.one': 'تشمل موظفًا واحدًا الآن',
   'hr.statusOfficers.card.members.two': 'تشمل موظفَين الآن',
@@ -39845,12 +39903,22 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.delete.confirm': 'حذف المجموعة',
   'hr.statusOfficers.delete.body':
     'حذف «{{name}}»؟ لن يرى مسؤولوها أيام موظفيها بعد ذلك. المواقف التي حُددت من قبل تبقى كما هي.',
+  'hr.statusOfficers.delete.leave': 'وتعود طلبات إجازة موظفيها إلى مديرهم المباشر.',
   'hr.statusOfficers.field.name': 'اسم المجموعة',
   'hr.statusOfficers.field.namePlaceholder': 'مثال: عمليات فرع المعادي',
   'hr.statusOfficers.field.officers': 'المسؤولون',
   'hr.statusOfficers.field.officersHint':
-    'موظفون على رأس العمل. يجوز تعيين من ليس لديه حساب مفعل، ويبدأ عمله متى فُعِّل حسابه. لا يمكنك تعيين نفسك؛ يعيّنك من يملك هذه الشاشة غيرك.',
-  'hr.statusOfficers.field.officersNone': 'لم يُختر مسؤول بعد',
+    'المسؤول هو من يشغل المسمى في فرع الموظف، فإن لم يشغله أحد في الفرع فمن يشغله في الفرع الوحيد الموجود به. لا يمكنك اختيار المسمى الذي تشغله.',
+  'hr.statusOfficers.field.titles': 'المسميات الوظيفية',
+  'hr.statusOfficers.field.officersNone': 'لم يُختر مسمى وظيفي بعد',
+  'hr.statusOfficers.titles.vacant': 'لا يشغل أحد هذا المسمى الآن',
+  'hr.statusOfficers.titles.stopped': 'موقوف',
+  'hr.statusOfficers.titles.more': 'وغيرهم {{count}}',
+  'hr.statusOfficers.field.named': 'اختيروا بالاسم من قبل',
+  'hr.statusOfficers.field.namedHint': 'يبقون مسؤولين حتى تزيلهم.',
+  'hr.statusOfficers.field.coversLeave': 'تشمل طلبات الإجازة',
+  'hr.statusOfficers.field.coversLeaveHint':
+    'يبتّ مسؤولو المجموعة في طلبات إجازة موظفيها بدلًا من مديرهم المباشر.',
   'hr.statusOfficers.field.include': 'إضافة موظفين بالاسم',
   'hr.statusOfficers.field.includeHint': 'تشملهم المجموعة أيًّا كان الفلتر.',
   'hr.statusOfficers.field.exclude': 'استبعاد موظفين بالاسم',
@@ -39865,7 +39933,7 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.filter.sections': 'الأقسام',
   'hr.statusOfficers.filter.jobTitles': 'الوظائف',
   'hr.statusOfficers.filter.managers': 'المدير المباشر',
-  'hr.statusOfficers.filter.managersHint': 'الموظفون الذين يذكر ملفهم أحد هؤلاء مديرًا مباشرًا.',
+  'hr.statusOfficers.filter.managersHint': 'الموظفون الذين مديرهم المباشر أحد هؤلاء.',
   'hr.statusOfficers.filter.managersNone': 'لم يُختر مدير',
   'hr.statusOfficers.preview.nobody': 'اختر فلترًا أو أضف موظفين بالاسم لترى من تشملهم المجموعة.',
   'hr.statusOfficers.preview.failed': 'تعذَّر عدّ الموظفين الذين تشملهم المجموعة.',

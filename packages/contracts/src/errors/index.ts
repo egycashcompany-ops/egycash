@@ -1141,8 +1141,9 @@ export const ErrorCodes = {
    */
   STATUS_OFFICER_NOT_ELIGIBLE: 'STATUS_OFFICER_NOT_ELIGIBLE',
   /**
-   * 403 — none of the caller's live, active groups covers the employee. An unknown employee id is
-   * answered the same, so the refusal does not tell whether the employee exists.
+   * 403 — the employee's days are not the caller's to settle, by a group or by the org chart. An
+   * unknown employee id is answered the same, so the refusal does not tell whether the employee
+   * exists.
    */
   STATUS_OFFICER_NOT_COVERED: 'STATUS_OFFICER_NOT_COVERED',
   /** 403 — a `groupId` on the officer's list is not one of the caller's live, active groups. */

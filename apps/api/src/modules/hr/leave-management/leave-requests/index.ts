@@ -8,3 +8,4 @@ export { registerLeaveRequestDesk } from './leave-request.desk';
 export { leaveRequestFileAuthorizer } from './leave-request.file-access';
 export { LeaveRequestModel, type LeaveRequestDoc } from './leave-request.model';
 export { officerLeaveTypeProblem, type OfficerLeaveTypeProblem } from './officer-leave-types';
+export { setLeaveCoverage, type LeaveCoverage } from './leave-deciders';

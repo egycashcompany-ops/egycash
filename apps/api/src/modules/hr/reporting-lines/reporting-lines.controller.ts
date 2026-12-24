@@ -1,6 +1,10 @@
 // Thin HTTP mapping only (ADR-003).
 import { type Request, type Response } from 'express';
-import { type PreviewReportingLine, type SetReportingLine } from '@ecms/contracts';
+import {
+  type PreviewReportingLine,
+  type SetReportingLine,
+  type SetReportingState,
+} from '@ecms/contracts';
 import { authContext } from '../../../platform/auth';
 import { ok, validated } from '../../../platform/web';
 import { NotFoundError } from '../../../shared/errors';
@@ -22,6 +26,11 @@ export const previewReportingLine = async (req: Request, res: Response): Promise
 
 export const getReportingState = async (_req: Request, res: Response): Promise<void> => {
   ok(res, await reportingLinesService.state());
+};
+
+export const setReportingState = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<SetReportingState>(req);
+  ok(res, await reportingLinesService.setState(authContext(req), body.active));
 };
 
 export const clearPersonalLines = async (req: Request, res: Response): Promise<void> => {

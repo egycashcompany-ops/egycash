@@ -275,7 +275,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // does any other surface they reach.
     STATUS_OFFICER_NOT_ELIGIBLE:
       'Your login is not linked to a serving employee, so you cannot set statuses.',
-    STATUS_OFFICER_NOT_COVERED: 'This employee is not in your groups.',
+    STATUS_OFFICER_NOT_COVERED: 'You do not set the status of this employee.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'This group is not one of yours.',
     STATUS_OFFICER_OWN_DAY: 'You cannot set the status of your own day.',
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'This day is outside the period you can settle.',
@@ -483,7 +483,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
-    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس ضمن مجموعاتك.',
+    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس من الموظفين الذين تحدد مواقفهم.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',
     STATUS_OFFICER_OWN_DAY: 'لا يمكنك تحديد موقف يومك.',
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'هذا اليوم خارج الفترة المتاحة.',

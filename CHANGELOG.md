@@ -11,12 +11,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **«بدء العمل بالتبعية»: the reporting lines can be put in use** (part 5 of the reporting lines; owner,
+  2026-12-23: «المسميات دي تبعيتها هتكون لمواقف الغياب وفى نفس الوقت للأجازات وطلباتها»).
+  - A button over «شجرة الهيكل التنظيمي», for whoever may set the lines. It asks first, naming how many
+    jobs have no line and how many employees no manager. **It is off until somebody presses it**, and
+    «إيقاف العمل بالتبعية» takes everything back to the manager on each file and keeps the lines.
+  - Once it is on, a manager finds on «تحديد موقف الموظفين» the days of the people under them, with the
+    morning count, and the page appears for whoever comes to manage somebody and goes from whoever stops.
+  - «إجازة» recorded there by a manager goes to HR for the final approval, and the window says so.
+    What a group's officer records stays final, as it was.
+- **«مسؤولو المواقف والإجازات»: groups name job titles, and are the exception** («عايز أحدد مسميات وظيفيه مش
+  أشخاص»).
+  - The officers are job titles: whoever holds one in the employee's branch, from the day they hold it.
+    The editor shows who that is now and whether each has an active account, or that nobody holds the job.
+    The people named before stay until they are removed; no other can be added.
+  - An employee in a group is settled by its officers, not by their manager. With nobody there who can act,
+    the org chart answers.
+  - «تشمل طلبات الإجازة» gives the group's officers its employees' leave requests too. It is ticked on a new
+    group and off on every group made before, so nothing changes until HR ticks it.
+  - Nobody can choose the job they hold, or give their own group its employees' leave.
 - **Every request asks one place who the manager is** (part 4 of the reporting lines). Leave, punch
   corrections, the reviews' default evaluator, hiring and probation notices, notification rules, and
   «المدير المباشر» as a filter all ask the reporting lines.
   - **Nothing changes yet.** While `hr.reporting.linesActive` is off, as it ships, each of them goes to
-    the manager on the employee's file, as before. Its button comes with the last part, on «شجرة
-    الهيكل التنظيمي».
+    the manager on the employee's file, as before. Its button is «بدء العمل بالتبعية», above.
   - Once it is on, a request goes to whoever holds the job above. With that job vacant, or held by
     somebody who is suspended or has no account, it goes up to the nearest level that can answer, then
     to HR, and the profile says who receives it («يستقبل طلباته»).

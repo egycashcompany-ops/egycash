@@ -114,14 +114,4 @@ describe('memberQuery', () => {
       ],
     });
   });
-
-  it('narrows to one employee for "is this person a member?"', () => {
-    const [branch, person] = [id(), id()];
-    const query = memberQuery(
-      group({ filter: { ...emptyFilter(), branchIds: [branch] } }),
-      NO_UNITS,
-      person,
-    ) as { $and: unknown[] };
-    expect(query.$and.at(-1)).toEqual({ _id: new Types.ObjectId(person) });
-  });
 });

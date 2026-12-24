@@ -107,7 +107,9 @@ HR path (§16).
   change re-routes the pending step; the daily reminder re-notifies the current holder). Who that is
   comes from `hr/reporting-lines`: the manager on the file, or, once `hr.reporting.linesActive` is on,
   everybody at the nearest level of the org chart who can act, any of whom decides
-  ([reporting lines §4.6](reporting-lines-design.md)); step 2
+  ([reporting lines §4.6](reporting-lines-design.md)). A group on «مسؤولو المواقف والإجازات» ticked
+  «تشمل طلبات الإجازة» stands before both: its officers take the manager's place for its members, in
+  every act and notice that asks for the manager (`leave-deciders.ts`); step 2
   (per type) = HR (`leave.approve`). HR may decide any pending step (override — prevents chain
   deadlock). A request on the chain is decided by the approvals engine; when a decision leaves
   nobody on the rungs that remain, it goes to HR's step (§16.2). Decisions are status-conditional atomic updates with a `version` guard (R3).
@@ -129,12 +131,15 @@ HR path (§16).
   for today stays `active` until the scheduler completes it, so the team calendar and the platform's
   leave seam, which count `active` and not `completed`, see the day as taken. Early return refuses it, so it cannot be undone. The request stores
   `recordedBy: 'statusOfficer'`.
+- **Recorded by the manager** (reporting lines Q-RL-2; `recordedBy: 'manager'`): from the same page and
+  by the same call, on a day no group covers. Their approval is the `manager` step alone; the request
+  stays `pendingHr`, HR is notified and decides it as any other. Early return refuses it too.
 - **Active/complete**: at start (scheduler or catch-up) the request activates; for
   `affectsEmployeeStatus` types the module drives `leaveStart` (§1.2). Day after end →
   `completed`; reservation → consumption; `leaveEnd` drives status back. **Early return**:
   an action on `active` (`POST /:id/return`, manager or HR) recording `actualReturnDate`;
-  resulting status `completed`; unused days released. Refused on a leave a status officer recorded
-  (above).
+  resulting status `completed`; unused days released. Refused on a leave recorded for an absence
+  (above), whoever recorded it.
 - **Cancel**: requester cancels any pending request; approved-not-started needs approver or
   `leave.cancelApproved`; active leave closes via early return, never cancel.
 - **Status-drive failure semantics** (R5): the absence is a fact, the status is a projection —
@@ -195,8 +200,8 @@ handed to HR after engine decisions carries both lists),
 on and its rungs, written at submission and never rewritten; null and empty otherwise, and missing
 on a request submitted before the pin shipped, which reads its chain live;
 [ADR-041](../03-decisions/ADR-041-money-approvals-on-the-platform-engine.md) decision 4),
-`actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` on a leave a status officer
-recorded, null otherwise), `substitute` (null where none is asked for, §17), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
+`actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` or `manager` on a leave recorded
+for an absence, null otherwise), `substitute` (null where none is asked for, §17), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
 `(branchId, status, startDate)`, `(employeeUserId, startDate)` · `hr_leave_ledger` (§4) ·
 `hr_leave_balances` (§4) · `hr_holidays` (§5) · `hr_leave_substitute_departments` (§17).
 

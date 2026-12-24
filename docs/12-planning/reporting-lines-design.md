@@ -2,8 +2,8 @@
 
 **Status:** approved by the owner on 2026-12-23 in the Claude Code session of that day: the request (§1.1),
 four decisions (§1.2, «موافق على التوصيات»), the defaults of §1.3 and a drawn sample of the five screens
-(«ابدأ التنفيذ»). §1.4 lists three questions the review raised that he has not answered yet, and §1.5 what the author
-chose. The decision this rests on is
+(«ابدأ التنفيذ»). He took the recommendation on §1.4's three questions on 2026-12-24 («موافق على التوصيات»), and §1.5
+lists what the author chose. The decision this rests on is
 [ADR-047](../03-decisions/ADR-047-reporting-lines-on-job-places.md). His words are quoted in «»; «» also marks
 Arabic interface text.
 
@@ -21,7 +21,7 @@ Arabic interface text.
 | **direct managers** | Who stands above an employee: what «المدير المباشر» shows. |
 | **deciders** | Who acts on that employee's requests today: the direct managers who are able, or the nearest level above that has one. |
 | **personal line** | «تبعية خاصة»: one employee answers to one named employee, whatever the chart says. |
-| **exception group** | A group on «مسؤولو المواقف» (`hr_attendance_status_officer_groups`). |
+| **exception group** | A group on «مسؤولو المواقف والإجازات» («مسؤولو المواقف» before PR 5; `hr_attendance_status_officer_groups`). |
 
 ## 1. The request and the decisions
 
@@ -63,14 +63,13 @@ On 2026-12-23, with screenshots of the group editor and the IT department's char
 
 ### 1.4 Three questions the review raised
 
-Put to him on 2026-12-23, each with a recommendation. **He has not answered yet**; the design below is written on the
-recommendations, and each says where it changes if he answers otherwise.
+Put to him on 2026-12-23, each with a recommendation. **He took all three on 2026-12-24**: «موافق على التوصيات».
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | Q-RL-1 | A job that several branches have is vacant in one of them (Maadi's branch manager has left). By §1.3 every other branch manager would decide for Maadi's staff. | **A job held in more than one branch goes up a level.** A job held in one branch only, such as a section head at headquarters, serves every branch (§4.3). |
 | Q-RL-2 | «إجازة» recorded from the absences page is final today, with no HR step. Every manager would get that. | **A manager's goes to HR for the final approval**, as D-RL-2. The officers of groups keep what they have (§4.6). |
-| Q-RL-3 | A job is filled again after its people were given to somebody else. They would stay there, and the new holder would start with nobody. | **Ask when the job is filled:** «كان {n} موظفًا يتبعون هذه الوظيفة. هل يعودون إليها؟» (§4.7). |
+| Q-RL-3 | A job is filled again after its people were given to somebody else. They would stay there, and the new holder would start with nobody. | **Ask when the job is filled:** «كان {n} موظفًا يتبعون هذه الوظيفة. هل يعودون إليها؟» (PR 6). |
 
 ### 1.5 Defaults chosen by the author
 
@@ -257,7 +256,7 @@ Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at o
 |---|---|
 | `PUT /:placeId` | Sets a box's line: `{ toPlaceId \| null, isTop, exceptions, basedOn }`. Refuses a save that puts somebody new under the caller, as their direct manager or as the one who receives their requests over a vacant job (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
 | `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
-| `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager }`: whether the switch (§4.8) is on, and how far the chart is from complete. Set through `PUT`, with its button (PR 5). |
+| `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager }`: whether the switch (§4.8) is on, and how far the chart is from complete. `PUT { active }` turns it and answers the same (PR 5); it writes the setting under this key alone, without `setting.edit`. |
 | `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
 | `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
 
@@ -365,16 +364,18 @@ own day" are unchanged.
 Lines are read as they are **today**, for past days too: that is how groups work now, and the operating-branch design's
 PR 2 is what makes coverage per day (`coversDay`). Whichever lands second applies that rule to both.
 
-**«إجازة» by a decider** (Q-RL-2) is filed as the officer's is, but stops at HR's step (`pendingHr`) instead of being
-approved in the same call. The day stays on the page, marked as waiting for HR, and is not offered again meanwhile.
+**«إجازة» by a decider** (Q-RL-2) is filed as the officer's is, but stops at HR's step (`pendingHr`) with the manager's own
+step written (`recordedBy: 'manager'`), instead of being approved in the same call. The dialog says so before it is sent.
+The day leaves the page while the leave waits, as a day with any pending leave does, and comes back if HR refuses it.
 
 **The page's key.** `officer-role.ts` gives the managed role to every login that may settle somebody's days, whether
 through a group or a line. One chart edit or transfer can change this for people it does not name, so the sync stops
-working person by person: `reconcileOfficerGrants()` computes the whole set from one snapshot, compares it with who
-holds the grant and writes the difference; a removal is checked again against a fresh snapshot, as today. It runs at
-boot, and after a group write, a line or job-place write (`OrgUnitChanged` of a job title), the switch, every applied
-personnel action, a hire, the roster import, and the login events that already call it. Runs are coalesced: one at a
-time, and at most one waiting.
+working person by person: `syncOfficerGrants()` computes the whole set from one snapshot, compares it with who
+holds the grant and writes the difference; a removal is checked again against a fresh snapshot. It runs at
+boot, and after a group write, any `OrgUnitChanged` (a line, a job moved, a unit linked to the company list), the switch,
+every applied personnel action, a hire, an uploaded roster (`hr.employee.rosterApplied`, once for the file: the import
+cannot call it, attendance reads employees and employees may not read attendance), and the login events. Runs are
+coalesced: one at a time, and at most one waiting.
 
 **The morning reminder** counts the days each decider has waiting, as it does for officers.
 
@@ -386,8 +387,10 @@ time, and at most one waiting.
   for, and `memberCount` on their page counts those.
 - **New names are titles.** A save may keep or remove people already named and may not add one (a field problem,
   `STATUS_OFFICER_PERSON_NOT_ALLOWED`). A group needs at least one title or one remaining person.
-- A caller may not add a title they hold (`STATUS_OFFICER_SELF_APPOINTMENT`, today's rule).
-- `coversLeave: boolean`. Missing reads as false (E-4). When true, the group's able officers other than the employee
+- A caller may not add a title they hold (`STATUS_OFFICER_SELF_APPOINTMENT`, today's rule), nor tick `coversLeave` on a
+  group whose officer they already are.
+- The page's group filter counts the members the reader is taken for, never the reader.
+- `coversLeave: boolean`. Missing reads as false (E-4), and an edit that does not send it keeps it. When true, the group's able officers other than the employee
   stand **instead of** the deciders of §4.6 for leave, in every place that asks `isSubjectManager`. The lookup is
   registered by the attendance module on a seam the leave module declares, because attendance already imports leave.
 - Punch corrections always follow §4.6: a group never covered them.
@@ -476,9 +479,10 @@ does not exist.
 |---|---|
 | 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
 | 2 (built) | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
-| 3 (built, but for Q-RL-3) | §4.5: personal lines, the question, «تغيير المدير», the import. |
+| 3 (built) | §4.5: personal lines, the question, «تغيير المدير», the import. |
 | 4 (built) | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
-| 5 | §4.7: absences, the groups page, and the switch's button. |
+| 5 (built) | §4.7: absences, the groups page, and the switch's button. Nothing is routed until the owner presses it. |
+| 6 | Q-RL-3: the question when a job is filled again. |
 
 **PR 1's files.** Contracts: `platform/org-chart.ts` (the line's schemas and DTO), `modules/hr-reporting-lines.ts` (new:
 preview, state, profile), `modules/hr-employee.ts` (`reporting`), `permissions/platform.ts`

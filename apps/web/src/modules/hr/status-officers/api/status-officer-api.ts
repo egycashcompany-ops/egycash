@@ -6,8 +6,8 @@ import {
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerJobHoldingDto,
+  type StatusOfficerJobTitleDto,
   type StatusOfficerNamedEmployeeDto,
-  type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
   type UpdateStatusOfficerGroup,
 } from '@ecms/contracts';
@@ -19,7 +19,7 @@ export const statusOfficerKeys = {
   all: ['status-officers'] as const,
   groups: ['status-officers', 'groups'] as const,
   people: (search: string) => ['status-officers', 'people', search] as const,
-  officers: (search: string) => ['status-officers', 'officers', search] as const,
+  officerTitles: ['status-officers', 'officer-titles'] as const,
   employees: (search: string) => ['status-officers', 'employees', search] as const,
   preview: (draft: PreviewStatusOfficerGroup) => ['status-officers', 'preview', draft] as const,
   jobHoldings: ['status-officers', 'job-holdings'] as const,
@@ -50,14 +50,9 @@ export const updateStatusOfficerGroup = (
 export const deleteStatusOfficerGroup = (id: string): Promise<void> =>
   del<void>(`${BASE}/groups/${id}`);
 
-/**
- * Serving employees, with or without an account, searched on the server: the officers picker. Each
- * says whether the login linked to them is active (§4.1).
- */
-export const searchStatusOfficerOfficers = (
-  search: string,
-): Promise<Paginated<StatusOfficerOfficerDto>> =>
-  getPage<StatusOfficerOfficerDto>(`${BASE}/officers${buildQuery({ search, pageSize: 20 })}`);
+/** The job titles an officer may be named by, each with who holds it now. */
+export const listStatusOfficerJobTitles = (): Promise<StatusOfficerJobTitleDto[]> =>
+  get<StatusOfficerJobTitleDto[]>(`${BASE}/officer-titles`);
 
 /** Active employee logins, searched on the server: the managers picker. */
 export const searchStatusOfficerPeople = (

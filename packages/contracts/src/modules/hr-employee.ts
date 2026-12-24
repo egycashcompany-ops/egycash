@@ -1254,6 +1254,11 @@ export const HrEmployeeEvents = {
    * employee's (Compliance's folder reader, attendance's status officer) re-checks it.
    */
   EmployeeLoginUnlinked: 'hr.employee.loginUnlinked',
+  /**
+   * An uploaded roster wrote its changes, once for the whole file: it records moves and exits as
+   * state, with no personnel action of their own, and who manages whom may have changed with them.
+   */
+  EmployeeRosterApplied: 'hr.employee.rosterApplied',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1310,6 +1315,9 @@ export const EmployeeLoginUnlinkedPayloadV1 = z.object({
   userId: objectId(),
   code: z.string(),
 });
+
+/** Who uploaded it; what it wrote is on each employee's own trail. */
+export const EmployeeRosterAppliedPayloadV1 = z.object({ actorId: objectId() });
 
 /**
  * `effectiveDate` is the day the exit takes business effect, as a date-only ISO string.

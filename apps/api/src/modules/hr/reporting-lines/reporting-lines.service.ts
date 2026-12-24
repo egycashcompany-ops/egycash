@@ -5,6 +5,7 @@
 // asks HR the one thing it cannot know, whether a change makes its author a manager
 // (`self-appointment.ts`). The preview asks the same, so it refuses what the save would.
 import {
+  HrReportingSettingKeys,
   type ClearPersonalLinesDto,
   type EmployeeReportingDto,
   type OrgChartDto,
@@ -21,6 +22,7 @@ import {
   withLine,
 } from '../../../platform/organization';
 import { auditService } from '../../../platform/audit';
+import { settingsService } from '../../../platform/settings';
 import { NotFoundError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
@@ -152,6 +154,18 @@ class ReportingLinesService {
         return answer !== null && answer.direct.length === 0 && answer.gap !== 'top';
       }).length,
     };
+  }
+
+  /**
+   * «بدء العمل بالتبعية», or stopping it: from the next request on. Under the chart's own key, which is
+   * who fills the chart in and knows when it is ready; `setting.edit` is not asked for this one setting.
+   */
+  async setState(ctx: AuthContext, active: boolean): Promise<ReportingStateDto> {
+    await settingsService.set(
+      { ...ctx, permissions: { ...ctx.permissions, 'setting.edit': 'organization' } },
+      { key: HrReportingSettingKeys.LinesActive, scope: 'organization', value: active },
+    );
+    return this.state();
   }
 
   /** An employee's manager, for their profile: null once they have left. */

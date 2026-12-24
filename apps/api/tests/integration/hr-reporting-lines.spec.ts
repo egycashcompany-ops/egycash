@@ -8,8 +8,9 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { type Express } from 'express';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  HrEmployeeEvents,
   HrReportingSettingKeys,
   SettingKeys,
   platformPermissions,
@@ -24,13 +25,18 @@ import {
   type OrgChartJobPlaceDto,
   type ReportingPreviewDto,
   type ReportingStateDto,
+  type StatusOfficerDayDto,
+  type StatusOfficerLeaveResultDto,
+  type StatusOfficerLeaveTypeDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { emit } from '../../src/platform/kernel/event-bus';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel, type RoleDoc } from '../../src/platform/rbac/role.model';
+import { RoleAssignmentModel } from '../../src/platform/rbac/role-assignment.model';
 import { userService } from '../../src/platform/users';
 import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
@@ -54,12 +60,18 @@ import {
   HR_REPORTING_LINE_GRANTS_MARK,
   copyHrReportingLineGrants,
 } from '../../src/modules/hr/go-live/reporting-line-grants';
+import {
+  STATUS_OFFICER_ROLE,
+  syncOfficerGrants,
+} from '../../src/modules/hr/attendance/status-officers';
+import { StatusOfficerGroupModel } from '../../src/modules/hr/attendance/status-officers/group.model';
 import { AttendanceRegularizationModel } from '../../src/modules/hr/attendance/regularizations/regularization.model';
 import { LeaveRequestModel } from '../../src/modules/hr/leave-management/leave-requests/leave-request.model';
 import { resolveUserIds } from '../../src/modules/hr/notification-rules/rule-bridge';
 import { materializeReviews } from '../../src/modules/hr/performance/cycles/cycle-materializer';
 import { type PerformanceCycleDoc } from '../../src/modules/hr/performance/cycles/performance-cycle.model';
 import { PerformanceReviewModel } from '../../src/modules/hr/performance/reviews/performance-review.model';
+import { cairoToday, leaveYearOf } from '../../src/modules/hr/shared/business-date';
 import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
@@ -226,6 +238,19 @@ const profile = async (name: Name): Promise<EmployeeDto['reporting']> => {
   const res = await call('get', `/hr/employees/${person[name]}`, adminToken);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<EmployeeDto>(res).reporting;
+};
+/** Records a personnel action on somebody, as their file does. */
+const act = async (
+  name: Name,
+  group: 'employment' | 'exit',
+  body: object,
+  token = adminToken,
+): Promise<request.Response> => {
+  const read = await call('get', `/hr/employees/${person[name]}`, adminToken);
+  return call('post', `/hr/employees/${person[name]}/actions/${group}`, token).send({
+    ...body,
+    version: data<EmployeeDto>(read).version,
+  });
 };
 const namesIn = (res: request.Response, locale: 'ar' | 'en'): string[] =>
   (res.body as { error: { details: { code: string; message: string }[] } }).error.details
@@ -697,18 +722,6 @@ describe('GET /hr/reporting-lines/state', () => {
 // ── A manager moves or leaves (§4.5) ────────────────────────────────────────
 
 describe('what happens to a manager’s people', () => {
-  const act = async (
-    name: Name,
-    group: 'employment' | 'exit',
-    body: object,
-    token = adminToken,
-  ): Promise<request.Response> => {
-    const read = await call('get', `/hr/employees/${person[name]}`, adminToken);
-    return call('post', `/hr/employees/${person[name]}/actions/${group}`, token).send({
-      ...body,
-      version: data<EmployeeDto>(read).version,
-    });
-  };
   const managersOf = async (name: Name): Promise<string[]> =>
     ((await profile(name))?.managers.named ?? []).map((manager) => manager.name);
   const leave = { type: 'resignation', eligibleForRehire: true };
@@ -1284,6 +1297,264 @@ describe('requests while the lines are in use', () => {
     expect(asked.status).toBe('pendingManager');
     expect(await waiting(managerLogin.token)).toEqual([asked.id]);
     expect(await waiting(hrHeadToken)).toEqual([]);
+  });
+
+  describe('on the absences page', () => {
+    const DAYS = '/hr/attendance/status-officers';
+    /** The people whose unsettled days a login's page lists, by name; a refusal is nobody. */
+    const settles = async (token: string): Promise<Name[]> => {
+      const res = await call('get', `${DAYS}/my-days?pageSize=100`, token);
+      if (res.status === 403) return [];
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const names = data<StatusOfficerDayDto[]>(res).map((day) => day.employeeName as Name);
+      return [...new Set(names)].sort();
+    };
+    /** A day of theirs an answer takes effect on at once. */
+    const recentDay = async (token: string, name: Name): Promise<StatusOfficerDayDto> => {
+      const days = data<StatusOfficerDayDto[]>(
+        await call('get', `${DAYS}/my-days?pageSize=100`, token),
+      );
+      const day = days.find((row) => row.employeeId === person[name] && !row.landsPendingHr);
+      if (day === undefined) throw new Error(`no recent day of ${name}`);
+      return day;
+    };
+    const record = (token: string, name: Name, workDate: string, body: object) =>
+      call('post', `${DAYS}/decisions`, token).send({
+        employeeId: person[name],
+        workDate,
+        reason: 'لم يسجل بصمته',
+        ...body,
+      });
+    const holdsPageKey = async (userId: string): Promise<boolean> => {
+      const role = await RoleModel.findOne({ key: STATUS_OFFICER_ROLE.key }).lean().orFail();
+      return (
+        (await RoleAssignmentModel.exists({
+          userId: new Types.ObjectId(userId),
+          roleId: role._id,
+          isDeleted: false,
+        })) !== null
+      );
+    };
+    /** A change is followed by an event, delivered a moment after it. */
+    const keyBecomes = (userId: string, held: boolean): Promise<void> =>
+      vi.waitFor(async () => expect(await holdsPageKey(userId)).toBe(held), { timeout: 5_000 });
+    const comesToSettle = (token: string, names: Name[]): Promise<void> =>
+      vi.waitFor(async () => expect(await settles(token)).toEqual(names), { timeout: 5_000 });
+    const newGroup = async (body: object): Promise<void> => {
+      const res = await call('post', `${DAYS}/groups`, adminToken).send({
+        name: 'استثناء',
+        filter: {},
+        includeEmployeeIds: [person['فني ١']],
+        ...body,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    };
+
+    beforeEach(async () => {
+      await StatusOfficerGroupModel.deleteMany({}).exec();
+      await syncOfficerGrants();
+    });
+    afterAll(async () => {
+      await StatusOfficerGroupModel.deleteMany({}).exec();
+    });
+
+    it('gives a manager the days of the people under them, and nobody else’s', async () => {
+      expect(await settles(hrHeadToken)).toEqual(['فني ١', 'فني ٢', 'فني ٣']);
+      expect(await settles(managerLogin.token)).toEqual(['الرئيس']);
+      const { date } = await recentDay(hrHeadToken, 'فني ١');
+      const byOther = await record(managerLogin.token, 'فني ١', date, { outcome: 'absent' });
+      expect(errorCode(byOther)).toBe('STATUS_OFFICER_NOT_COVERED');
+      const own = await record(hrHeadToken, 'الرئيس', date, { outcome: 'absent' });
+      expect(errorCode(own)).toBe('STATUS_OFFICER_OWN_DAY');
+      const res = await record(hrHeadToken, 'فني ١', date, { outcome: 'absent' });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const again = await record(hrHeadToken, 'فني ١', date, { outcome: 'rest' });
+      expect(errorCode(again)).toBe('STATUS_OFFICER_DAY_SETTLED');
+    });
+
+    it('goes up a level while the manager cannot act', async () => {
+      await suspend('الرئيس');
+      expect(await settles(managerLogin.token)).toEqual(['الرئيس', 'فني ١', 'فني ٢', 'فني ٣']);
+      expect(await settles(hrHeadToken)).toEqual([]);
+    });
+
+    it('starts and stops with the lines, under the chart’s own key', async () => {
+      const put = (active: unknown, token: string) =>
+        call('put', '/hr/reporting-lines/state', token).send({ active });
+      expect((await put(false, chartReaderToken)).status).toBe(403);
+      expect((await put(false, branchHolderToken)).status).toBe(403);
+      expect((await put('yes', hrHeadToken)).status).toBe(400);
+      expect(await holdsPageKey(hrHeadUserId)).toBe(true);
+
+      const stopped = await put(false, hrHeadToken);
+      expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+      expect(data<ReportingStateDto>(stopped)).toMatchObject({ active: false });
+      await keyBecomes(hrHeadUserId, false);
+      await keyBecomes(managerLogin.userId, false);
+      expect(await settles(hrHeadToken)).toEqual([]);
+
+      // Whoever holds the chart's key and no settings key starts it again.
+      const started = await put(true, hrHeadToken);
+      expect(started.status, JSON.stringify(started.body)).toBe(200);
+      expect(data<ReportingStateDto>(started)).toMatchObject({ active: true });
+      await comesToSettle(hrHeadToken, ['فني ١', 'فني ٢', 'فني ٣']);
+    });
+
+    it('gives the page to whoever comes to manage somebody, and takes it from whoever stops', async () => {
+      expect(await holdsPageKey(techLogin.userId)).toBe(false);
+      // One line on the chart: the technicians answer to the IT manager, and the head to nobody.
+      expect((await setLine('tech', line(box.manager, { basedOn: 1 }))).status).toBe(200);
+      await keyBecomes(hrHeadUserId, false);
+      expect((await setLine('tech', line(box.head, { basedOn: 2 }))).status).toBe(200);
+      await keyBecomes(hrHeadUserId, true);
+      // A technician promoted to the head's job.
+      const promoted = await act('فني ١', 'employment', {
+        type: 'promotion',
+        jobTitleId: jobId.head,
+      });
+      expect(promoted.status, JSON.stringify(promoted.body)).toBe(201);
+      await comesToSettle(techLogin.token, ['فني ٢', 'فني ٣']);
+    });
+
+    it('follows a roster, which moves people with no action of their own', async () => {
+      const roster = { 'employment.jobTitleId': new Types.ObjectId(jobId.head) };
+      await applyImportedUpdate(person['فني ١'], roster, adminId);
+      expect(await holdsPageKey(techLogin.userId)).toBe(false);
+      await emit(HrEmployeeEvents.EmployeeRosterApplied, { actorId: adminId });
+      await keyBecomes(techLogin.userId, true);
+    });
+
+    it('leaves a member to the group that covers them, unless it has nobody to act', async () => {
+      await newGroup({ officerJobTitleIds: [jobId.manager] });
+      expect(await settles(managerLogin.token)).toEqual(['الرئيس', 'فني ١']);
+      expect(await settles(hrHeadToken)).toEqual(['فني ٢', 'فني ٣']);
+      // The one the group names cannot act: the chart answers again, for the member too.
+      await suspend('المدير');
+      expect(await settles(hrHeadToken)).toEqual(['فني ١', 'فني ٢', 'فني ٣']);
+    });
+
+    describe('«إجازة»', () => {
+      const YEAR = leaveYearOf(cairoToday());
+      let regular: string;
+
+      beforeEach(async () => {
+        const types = data<LeaveTypeDto[]>(await call('get', '/hr/leave-types', adminToken));
+        const idOf = (code: string): string => types.find((type) => type.code === code)?.id ?? '';
+        regular = idOf('REGULAR');
+        // The direct window may reach into the leave year before this one.
+        for (const year of [YEAR - 1, YEAR]) {
+          const res = await call(
+            'post',
+            `/hr/employees/${person['فني ١']}/leave-balances/adjust`,
+            adminToken,
+          ).send({ typeId: idOf('ANNUAL'), year, days: 10, reason: 'رصيد للاختبار' });
+          expect(res.status, JSON.stringify(res.body)).toBe(200);
+        }
+      });
+      const recordLeave = async (
+        token: string,
+      ): Promise<{ day: StatusOfficerDayDto; result: StatusOfficerLeaveResultDto }> => {
+        const day = await recentDay(token, 'فني ١');
+        const offered = await call(
+          'get',
+          `${DAYS}/my-days/${person['فني ١']}/leave-types?date=${day.date}`,
+          token,
+        );
+        expect(data<StatusOfficerLeaveTypeDto[]>(offered).map((type) => type.id)).toContain(
+          regular,
+        );
+        const res = await record(token, 'فني ١', day.date, {
+          outcome: 'leave',
+          leaveTypeId: regular,
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        return { day, result: data<StatusOfficerLeaveResultDto>(res) };
+      };
+      const leaveById = async (id: string): Promise<LeaveRequestDto> =>
+        data<LeaveRequestDto>(await call('get', `/hr/leave-requests/${id}`, adminToken));
+      const listed = async (token: string, date: string): Promise<boolean> =>
+        data<StatusOfficerDayDto[]>(await call('get', `${DAYS}/my-days?pageSize=100`, token)).some(
+          (row) => row.employeeId === person['فني ١'] && row.date === date,
+        );
+
+      it('recorded by the manager waits for HR, who approves it', async () => {
+        const { day, result } = await recordLeave(hrHeadToken);
+        expect(day.leaveNeedsHr).toBe(true);
+        expect(result.awaitsHr).toBe(true);
+        const asked = await leaveById(result.leaveRequestId);
+        expect(asked).toMatchObject({ status: 'pendingHr', recordedBy: 'manager' });
+        expect(asked.approvals).toEqual([
+          expect.objectContaining({ step: 'manager', decision: 'approved' }),
+        ]);
+        // Out of the manager's page while it waits, and on HR's list.
+        expect(await listed(hrHeadToken, day.date)).toBe(false);
+        expect(await waiting(adminToken)).toEqual([asked.id]);
+        const told = await NotificationModel.find({ 'entityRef.entityId': asked.id }).lean();
+        expect(told.map((entry) => String(entry.recipientUserId))).toContain(adminId);
+
+        const approved = await call(
+          'post',
+          `/hr/leave-requests/${asked.id}/approve`,
+          adminToken,
+        ).send({ version: asked.version });
+        expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+        expect((await leaveById(asked.id)).approvals.map((step) => step.step)).toEqual([
+          'manager',
+          'hr',
+        ]);
+        expect(await listed(hrHeadToken, day.date)).toBe(false);
+      });
+
+      it('comes back to the manager’s page when HR refuses it', async () => {
+        const { day, result } = await recordLeave(hrHeadToken);
+        const asked = await leaveById(result.leaveRequestId);
+        const refused = await call(
+          'post',
+          `/hr/leave-requests/${asked.id}/reject`,
+          adminToken,
+        ).send({ version: asked.version, comment: 'بدون طلب' });
+        expect(refused.status, JSON.stringify(refused.body)).toBe(200);
+        expect(await listed(hrHeadToken, day.date)).toBe(true);
+      });
+
+      it('recorded by a group’s officer is final, as it was', async () => {
+        await newGroup({ officerJobTitleIds: [jobId.manager] });
+        const { day, result } = await recordLeave(managerLogin.token);
+        expect(day.leaveNeedsHr).toBe(false);
+        expect(result.awaitsHr).toBe(false);
+        expect(await leaveById(result.leaveRequestId)).toMatchObject({
+          recordedBy: 'statusOfficer',
+          approvals: [expect.objectContaining({ step: 'officer' })],
+        });
+        expect(await waiting(adminToken)).toEqual([]);
+      });
+    });
+
+    it('hands a member’s leave requests to the group only when it covers leave', async () => {
+      await newGroup({ officerJobTitleIds: [jobId.manager] });
+      const before = await ask();
+      expect(await waiting(hrHeadToken)).toEqual([before.id]);
+      expect(await waiting(managerLogin.token)).toEqual([]);
+
+      await LeaveRequestModel.collection.deleteMany({});
+      await StatusOfficerGroupModel.deleteMany({}).exec();
+      await newGroup({ officerJobTitleIds: [jobId.manager], coversLeave: true });
+      const asked = await ask();
+      expect(asked.status).toBe('pendingManager');
+      expect(await waiting(managerLogin.token)).toEqual([asked.id]);
+      expect(await waiting(hrHeadToken)).toEqual([]);
+      const told = await NotificationModel.find({ 'entityRef.entityId': asked.id }).lean();
+      expect([...new Set(told.map((entry) => String(entry.recipientUserId)))]).toEqual([
+        managerLogin.userId,
+      ]);
+      const approve = (token: string) =>
+        call('post', `/hr/leave-requests/${asked.id}/approve`, token).send({
+          version: asked.version,
+        });
+      expect((await approve(hrHeadToken)).status).toBe(403);
+      const approved = await approve(managerLogin.token);
+      expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    });
   });
 });
 

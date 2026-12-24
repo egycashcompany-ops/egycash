@@ -80,6 +80,10 @@ export interface ReportingStateDto {
   employeesWithoutManager: number;
 }
 
+/** `PUT /hr/reporting-lines/state`: «بدء العمل بالتبعية», or stopping it. */
+export const SetReportingStateSchema = z.object({ active: z.boolean() }).strict();
+export type SetReportingState = z.infer<typeof SetReportingStateSchema>;
+
 /** An employee's own reporting line, on their profile. */
 export interface EmployeeReportingDto {
   source: ReportingSource;

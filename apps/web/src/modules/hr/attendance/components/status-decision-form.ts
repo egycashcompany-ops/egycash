@@ -61,6 +61,19 @@ export const outcomesFor = (
     ? STATUS_OFFICER_OUTCOMES.filter((o) => o !== 'leave')
     : STATUS_OFFICER_OUTCOMES;
 
+/**
+ * What the dialog says of HR before anything is sent; null when the outcome takes effect at once. An
+ * older day waits whatever the outcome; a «إجازة» recorded by the employee's manager waits on any day,
+ * where a group's officer finishes it alone (reporting lines design, Q-RL-2).
+ */
+export const hrNoteOf = (
+  outcome: StatusOfficerOutcome | null,
+  row: Pick<StatusOfficerDayDto, 'landsPendingHr' | 'leaveNeedsHr'>,
+): string | null => {
+  if (row.landsPendingHr) return 'attendance.statusDecisions.oldDay';
+  return outcome === 'leave' && row.leaveNeedsHr ? 'attendance.statusDecisions.leaveForHr' : null;
+};
+
 /** A field the dialog shows beside the reason, which every outcome needs. */
 export type StatusDecisionField = 'inTime' | 'outTime' | 'substituteFor' | 'leaveTypeId';
 

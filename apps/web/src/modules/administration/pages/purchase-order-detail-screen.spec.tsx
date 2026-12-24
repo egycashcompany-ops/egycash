@@ -442,8 +442,14 @@ describe('its acts', () => {
       press('data-order-act', key);
       expect(render(order), key).toContain('role="dialog"');
       expect(dialog.mock.lastCall?.[0], key).toMatchObject({ open: true, order, unread: false });
-      dialog.mock.lastCall?.[0].onClose();
+      const close = dialog.mock.lastCall?.[0].onClose;
+      close?.();
       expect(state.open, key).toBeNull();
+      // An answer that comes once it was closed leaves alone the one opened since.
+      state.open = 'print';
+      close?.();
+      expect(state.open, key).toBe('print');
+      state.open = null;
     }
   });
 

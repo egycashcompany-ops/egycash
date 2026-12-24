@@ -169,11 +169,13 @@ describe.each(['decision', 'note'] as const)('the answer to a %s', (dialog) => {
   it.each([
     ['closed', null],
     ['opened on another', TEN],
+    ['opened again on the same', NINE],
   ] as const)(
     'names its request when the dialog was %s meanwhile, and leaves it alone',
     async (_, on) => {
       for (const how of ['refused', 'taken'] as const) {
         const press = pressed(dialog);
+        drawn(dialog, null);
         drawn(dialog, on);
         await press[how]();
         expect(drawn(dialog, on).error, how).toBeNull();

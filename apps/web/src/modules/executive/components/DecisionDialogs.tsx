@@ -3,8 +3,8 @@
 // back from here, which is why it is asked about first, and why the dialog says again all that the row
 // says of the request.
 //
-// The dialog can be closed, and opened on another request, while a press is out. The answer to the first is
-// then told by a toast that names it, and leaves the other request's dialog as it is.
+// The dialog can be closed, and opened again, while a press is out. The answer is then told by a toast that
+// names its request, and leaves what was opened since as it is.
 import { useEffect, useRef, useState } from 'react';
 import { type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -22,16 +22,22 @@ export interface PendingDecision {
   decision: 'approved' | 'rejected';
 }
 
-/** Whether the dialog is still open on what was pressed, once its answer comes. */
-const useStillAsked = <T extends object>(asked: T | null): ((pressed: T) => boolean) => {
-  const now = useRef<T | null>(asked);
+/**
+ * Asked as a press goes out, it answers, once the press is answered, whether the dialog is still open as
+ * it was: closed and opened again is another opening, on the same request too.
+ */
+const useOpening = (asked: object | null): (() => () => boolean) => {
+  const now = useRef<symbol | null>(null);
   useEffect(() => {
-    now.current = asked;
+    now.current = asked === null ? null : Symbol('opening');
     return () => {
       now.current = null;
     };
   }, [asked]);
-  return (pressed) => now.current === pressed;
+  return () => {
+    const opened = now.current;
+    return () => now.current === opened;
+  };
 };
 
 export const DecideDialog = ({
@@ -47,7 +53,7 @@ export const DecideDialog = ({
   const decide = useDecide();
   const [comment, setComment] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
-  const stillAsked = useStillAsked(pending);
+  const opening = useOpening(pending);
   useEffect(() => {
     setComment('');
     setRefusal(null);
@@ -63,6 +69,7 @@ export const DecideDialog = ({
   const submit = async (): Promise<void> => {
     if (pending === null) return;
     const { request, decision } = pending;
+    const stillOpen = opening();
     try {
       await decide.mutateAsync({
         ref: request,
@@ -73,13 +80,13 @@ export const DecideDialog = ({
         },
       });
       const done = t(`executive.decide.done.${decision}`);
-      if (stillAsked(pending)) {
+      if (stillOpen()) {
         toast.success(done);
         onClose();
       } else toast.success(done, decisionName(t, locale, request));
     } catch (error) {
       const refused = refusalText(t, locale, error, 'executive.decide.moved');
-      if (stillAsked(pending)) setRefusal(refused);
+      if (stillOpen()) setRefusal(refused);
       else toast.error(decisionName(t, locale, request), refused);
     }
   };
@@ -128,7 +135,7 @@ export const DecisionNoteDialog = ({
   const addNote = useAddDecisionNote();
   const [note, setNote] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
-  const stillAsked = useStillAsked(request);
+  const opening = useOpening(request);
   useEffect(() => {
     setNote('');
     setRefusal(null);
@@ -140,15 +147,16 @@ export const DecisionNoteDialog = ({
 
   const submit = async (): Promise<void> => {
     if (request === null) return;
+    const stillOpen = opening();
     try {
       await addNote.mutateAsync({ ref: request, note: note.trim() });
-      if (stillAsked(request)) {
+      if (stillOpen()) {
         toast.success(t('executive.note.sent'));
         onClose();
       } else toast.success(t('executive.note.sent'), decisionName(t, locale, request));
     } catch (error) {
       const refused = refusalText(t, locale, error, 'executive.decide.moved');
-      if (stillAsked(request)) setRefusal(refused);
+      if (stillOpen()) setRefusal(refused);
       else toast.error(decisionName(t, locale, request), refused);
     }
   };

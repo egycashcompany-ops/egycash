@@ -22,8 +22,9 @@
 // clock the browser keeps; so is the paper's.
 //
 // ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), and they are compared, each read apart from the record:
-// the page holds both reads, so its one alert speaks for all three, and hands each to the card that draws
-// it. A draft has neither and asks for neither. The record's own dialogs are told of the record's read
+// the page holds both reads, so its one alert speaks for them all, and hands each to the card that draws
+// it. A draft has neither and asks for neither. Once awarded, whoever may write an order has what is left
+// of the award read too, for the card of the orders (P4.W2). The record's own dialogs are told of the record's read
 // alone: a list that could not be read again says nothing of whether the RFQ moved. The award's dialog
 // is told of none, since it reads the comparison itself at each opening.
 //
@@ -45,6 +46,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
@@ -59,10 +61,11 @@ import {
   localized,
 } from '../../../shared/lib/format';
 import { printRfq } from '../api/rfqs-api';
+import { usePurchaseOrderAward } from '../api/purchase-orders-queries';
 import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries';
 import { AwardDialog } from '../components/AwardDialog';
 import { Fact } from '../components/DocumentFacts';
-import { OrdersCard } from '../components/OrderCitations';
+import { OrdersCard, SuppliersToOrder } from '../components/OrderCitations';
 import { QuotationsCard } from '../components/QuotationsCard';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
@@ -352,6 +355,7 @@ const AwardCard = ({
 /** One RFQ's record, mounted for one id: neither its dialogs nor its print outlive it. */
 const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: rfq, isPending, isFetching, error, refetch } = useRfq(id);
@@ -360,11 +364,17 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const comparison = useRfqComparison(id, issued);
   // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
   // place in the cache: that dialog says it, never this page.
-  const listed = issued ? [quotations, comparison] : [];
-  // Either refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
+  // The two keys the order's editor opens under, so no button here leads to a refusal.
+  const mayOrder =
+    rfq?.status === 'awarded' &&
+    can('administrationPurchaseOrder.view') &&
+    can('administrationPurchaseOrder.create');
+  const toOrder = usePurchaseOrderAward(id, null, mayOrder);
+  const listed = [...(issued ? [quotations, comparison] : []), ...(mayOrder ? [toOrder] : [])];
+  // One refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
   useEffect(() => {
     if (listed.some((read) => readRefused(read.error))) void refetch();
-  }, [quotations.error, comparison.error]);
+  }, [quotations.error, comparison.error, toOrder.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
@@ -636,7 +646,18 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         )}
         <RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />
         {/* An order comes from an award alone (P4Q-2). */}
-        {rfq.awardFigures !== null && <OrdersCard orders={rfq.orders} className="lg:col-span-3" />}
+        {rfq.awardFigures !== null && (
+          <OrdersCard orders={rfq.orders} className="lg:col-span-3">
+            {mayOrder &&
+              (toOrder.data !== undefined ? (
+                <SuppliersToOrder rfqId={id} offers={toOrder.data.offers} />
+              ) : (
+                toOrder.error !== null && (
+                  <ErrorState error={toOrder.error} onRetry={() => void toOrder.refetch()} />
+                )
+              ))}
+          </OrdersCard>
+        )}
       </div>
 
       <IssueRfqDialog

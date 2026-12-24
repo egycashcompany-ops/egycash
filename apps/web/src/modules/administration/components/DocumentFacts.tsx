@@ -1,7 +1,8 @@
 // A document's facts (P4 plan §13.2): one label and its value, as the records of a purchase request, a
-// request for quotation and a purchase order lay them out inside a `<dl>`. It lays out alone: the
-// value comes already formatted, worded and in the reader's language. The records of master data, a
-// supplier's and an item's, keep their own.
+// request for quotation and a purchase order lay them out inside a `<dl>`; and, on the forms of a
+// quotation and of an order, a figure the form works out. It lays out alone: the value comes already
+// formatted, worded and in the reader's language. The records of master data, a supplier's and an
+// item's, keep their own.
 import { Link } from 'react-router-dom';
 
 /**
@@ -55,3 +56,13 @@ export const Fact = ({
     </div>
   );
 };
+
+/** A figure a form works out, beside its name. */
+export const Figure = ({ label, value }: { label: string; value: string }): JSX.Element => (
+  <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+    <span>{label}</span>
+    <span className="whitespace-nowrap font-medium tabular-nums text-slate-800 dark:text-slate-100">
+      {value}
+    </span>
+  </p>
+);

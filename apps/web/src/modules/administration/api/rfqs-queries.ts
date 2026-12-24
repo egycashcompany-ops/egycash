@@ -10,7 +10,7 @@
 // that differs by write (`rereadOn` replaces the default of `useAdministrationWrite`):
 //   • a create holds no version; a line no longer sourceable, a quantity over what is left or a
 //     retired item says the queue it was picked from has moved. One that left and met no answer, or
-//     the server's own error, may have saved its draft (ADR-044 decision 2; `maybeStored`), so it
+//     the server's own error, may have saved its draft (ADR-044 decision 2; `orMaybeStored`), so it
 //     re-reads them too: the queue then shows the draft beside its lines, before anyone makes a
 //     second;
 //   • an edit's stale version (409 `STALE_DOCUMENT`) says the record has;
@@ -65,7 +65,6 @@ import {
   type WriteCallbacks,
 } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
-import { maybeStored } from '../lib/refusals';
 import { dueCameUnread, dueRecheckDelay, scanAnswered } from '../lib/rfq-view';
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
 import * as api from './rfqs-api';

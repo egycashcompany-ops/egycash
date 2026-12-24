@@ -1,7 +1,7 @@
 // Where a document's creator works (design §7.5): the department copy their employee is placed in,
-// and the branch that copy lies in. A purchase request is filed on that copy, and an RFQ on its
-// branch (P3.2), so the read is written once here and both creates share it; each words its own
-// refusal, since each names its own document.
+// and the branch that copy lies in. A purchase request is filed on that copy, an RFQ on its branch
+// (P3.2), and a purchase order on both (P4.4), so the read is written once here and the three creates
+// share it; each words its own refusal, since each names its own document.
 import { ErrorCodes, type AdministrationPersonStatus, type LocalizedString } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';

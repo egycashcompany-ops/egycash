@@ -86,8 +86,8 @@ export interface SentSource {
 export interface SentLine {
   /** The stored line it says it keeps; undefined for a new one. */
   lineId?: string | undefined;
-  /** The award's line it buys, and what the live orders left of it; null for no such line. */
-  offer: { quotationLineId: string; leftQty: number } | null;
+  /** The award's line it buys, its price, and what the live orders left of it; null for no such line. */
+  offer: { quotationLineId: string; leftQty: number; unitPriceMinor: number } | null;
   sources: readonly SentSource[];
 }
 
@@ -117,16 +117,16 @@ const orderable = (sources: readonly SentSource[]): { key: string; qty: number }
   sources.filter((source, j) => sourceProblem(source, j, sources) === null);
 
 /**
- * Why the lines a draft sends are refused (P4 plan §4.4), or null: every failed rule at once. A line
- * is a line the award gave this quotation; each source is one that line was asked for, once, of a
+ * Why the lines a draft sends may not stand (P4 plan §4.4), every failed rule at once. A line is a
+ * line the award gave this quotation; each source is one that line was asked for, once, of a
  * request still approved. Two limits hold over the whole order, since a line may be split by
  * warehouse: no more of a request's line than is still to buy, and no more of an offer than the live
  * orders left. Every place that shares a limit is named, with what is left.
  */
-export const linesRefusal = (
+const lineProblems = (
   lines: readonly SentLine[],
-  storedLineIds: ReadonlySet<string> = new Set(),
-): AppError | null => {
+  storedLineIds: ReadonlySet<string>,
+): Problem[] => {
   const ofSource = sumsBy(
     lines.flatMap((line) => orderable(line.sources).map(({ key, qty }) => [key, qty] as const)),
   );
@@ -136,7 +136,7 @@ export const linesRefusal = (
     ),
   );
   const kept = new Set<string>();
-  const problems = lines.flatMap(({ lineId, offer, sources }, i): Problem[] => {
+  return lines.flatMap(({ lineId, offer, sources }, i): Problem[] => {
     const at = `lines.${String(i)}`;
     const found: Problem[] = [];
     if (lineId !== undefined) {
@@ -162,8 +162,6 @@ export const linesRefusal = (
     }
     return found;
   });
-  if (problems.length === 0) return null;
-  return blocked('a purchase order buys what the award chose and is still to buy', problems);
 };
 
 /**
@@ -194,40 +192,86 @@ export interface OrderMoney {
   finalTotalMinor: number;
 }
 
-/**
- * What an order's lines, adjustment and tax make (P4 plan §6.2), or why they may not stand: an
- * adjustment without the word that explains it, a sum out of range, or a discount above all the rest.
- */
-export const moneyOf = (input: {
-  lines: readonly { qty: number; unitPriceMinor: number }[];
+/** What an order carries beside its lines. */
+export interface OrderCharges {
   adjustmentMinor: number;
   adjustmentNote: string | null;
   taxMinor: number;
-}): { money: OrderMoney; refusal: null } | { money: null; refusal: AppError } => {
-  const { lineTotalsMinor, netTotalMinor, finalTotalMinor } = orderTotals(input);
-  const inRange = lineTotalsMinor.flatMap((total) => (total === null ? [] : [total]));
-  const problems: Problem[] = [];
-  if (input.adjustmentMinor !== 0 && (input.adjustmentNote ?? '').trim() === '') {
-    problems.push({ field: 'adjustmentNote', code: 'required' });
-  }
-  if (finalTotalMinor === null || finalTotalMinor < 0) {
-    problems.push({
-      field: 'finalTotal',
-      code: finalTotalMinor === null ? 'tooLarge' : 'negative',
-    });
-  }
-  if (problems.length > 0) {
-    const message = 'a purchase order says why it adds or takes off an amount, and stays in range';
-    return { money: null, refusal: blocked(message, problems) };
-  }
+}
+
+/** A draft's figures, or the one refusal that names everything wrong with it. */
+type Judged = { money: OrderMoney; refusal: null } | { money: null; refusal: AppError };
+const judged = (money: OrderMoney, problems: readonly Problem[]): Judged =>
+  problems.length === 0
+    ? { money, refusal: null }
+    : {
+        money: null,
+        refusal: blocked(
+          'a purchase order buys what the award chose and is still to buy, says why it adds or takes off an amount, and stays in range',
+          problems,
+        ),
+      };
+
+/** Why an adjustment may not stand: it is without the word that explains it. */
+const noteProblems = ({ adjustmentMinor, adjustmentNote }: OrderCharges): Problem[] =>
+  adjustmentMinor !== 0 && (adjustmentNote ?? '').trim() === ''
+    ? [{ field: 'adjustmentNote', code: 'required' }]
+    : [];
+
+/**
+ * What an order's lines, adjustment and tax make (P4 plan §6.2), and why the sum may not stand: it is
+ * out of range, or a discount is above all the rest.
+ */
+const figuresOf = (
+  lines: readonly { qty: number; unitPriceMinor: number }[],
+  { adjustmentMinor, taxMinor }: OrderCharges,
+): { money: OrderMoney; problems: Problem[] } => {
+  const { lineTotalsMinor, netTotalMinor, finalTotalMinor } = orderTotals({
+    lines,
+    adjustmentMinor,
+    taxMinor,
+  });
   return {
     money: {
-      lineTotalsMinor: inRange,
+      lineTotalsMinor: lineTotalsMinor.flatMap((total) => (total === null ? [] : [total])),
       totalMinor: netTotalMinor ?? 0,
       finalTotalMinor: finalTotalMinor ?? 0,
     },
-    refusal: null,
+    problems:
+      finalTotalMinor === null || finalTotalMinor < 0
+        ? [{ field: 'finalTotal', code: finalTotalMinor === null ? 'tooLarge' : 'negative' }]
+        : [],
   };
+};
+
+/** The figures of an edit that sends no line: what is stored is not judged again (P4 plan §7.3). */
+export const moneyOf = (
+  lines: readonly { qty: number; unitPriceMinor: number }[],
+  charges: OrderCharges,
+): Judged => {
+  const { money, problems } = figuresOf(lines, charges);
+  return judged(money, [...noteProblems(charges), ...problems]);
+};
+
+/**
+ * The figures of the lines a create or an edit sends, or everything wrong with them and with what the
+ * order carries beside them, in one answer (P4 plan §4.2 step 6). A line that names no line of the
+ * award has no price, so until each has one the sum is not judged.
+ */
+export const draftOf = (
+  lines: readonly SentLine[],
+  storedLineIds: ReadonlySet<string>,
+  charges: OrderCharges,
+): Judged => {
+  const priced = lines.flatMap(({ offer, sources }) =>
+    offer === null ? [] : [{ qty: quantityOf(sources), unitPriceMinor: offer.unitPriceMinor }],
+  );
+  const { money, problems } = figuresOf(priced, charges);
+  return judged(money, [
+    ...lineProblems(lines, storedLineIds),
+    ...noteProblems(charges),
+    ...(priced.length === lines.length ? problems : []),
+  ]);
 };
 
 /** What a quotation's lines came to, all of them, and what it asked beside them. */

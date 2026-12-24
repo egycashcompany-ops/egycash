@@ -1214,7 +1214,7 @@ export interface PurchaseRequestSource {
   prLineId: string;
 }
 
-/** What the RFQ feature reads of a source (P3 plan §7.7). */
+/** What an RFQ, and an order bought from its award, read of a source (P3 plan §7.7; P4 plan §7.8). */
 export interface SourceableLine {
   /** Null on a request that never left draft. */
   number: string | null;
@@ -1231,10 +1231,12 @@ export interface SourceableLine {
 }
 
 /**
- * The lines an RFQ's sources name, each answered in its source's place (P3 plan §7.7; P3.1). A
+ * The lines an RFQ's or an order's sources name, each answered in its source's place (P3 plan §7.7;
+ * P3.1). A
  * source named anew is read as the queue reads for `reader`: under `.view`'s scope, and not at all
  * without that key, for which a selector would answer the reader's own requests. A null `reader`
- * reads without a scope the sources an RFQ already cites. Null where the read finds no such request
+ * reads without a scope the sources an RFQ or its award already cites. Null where the read finds no
+ * such request
  * or the request has no such line.
  */
 export const sourceableLines = async (

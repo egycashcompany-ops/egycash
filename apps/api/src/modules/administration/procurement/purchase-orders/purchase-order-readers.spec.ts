@@ -42,6 +42,13 @@ describe('who opens an order', () => {
     expect([both(HERE), both(THERE)]).toEqual([true, true]);
   });
 
+  it('is narrowed to the branch the top bar chose, as the record’s read is', () => {
+    const under = (activeBranchId: string) =>
+      opensOrdersOf(caller({ [VIEW]: 'organization' }, { activeBranchId }));
+    expect([under(HERE)(HERE), under(HERE)(THERE)]).toEqual([true, false]);
+    expect([under(THERE)(HERE), under(THERE)(THERE)]).toEqual([false, true]);
+  });
+
   it('is nobody by a grant that names their own documents', () => {
     expect(opensOrdersOf(caller({ [VIEW]: 'own' }))(HERE)).toBe(false);
   });

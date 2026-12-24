@@ -171,7 +171,6 @@ describe('the feature graph inside the module (§3.6)', () => {
     const ORDERS = 'procurement/purchase-orders';
     const cited = [
       'procurement/purchase-requests',
-      'procurement/quotations',
       'procurement/rfqs',
       'procurement/suppliers',
       'catalog/items',
@@ -183,6 +182,14 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(imported)], 'the scan sees the direction that is allowed').toEqual(
       expect.arrayContaining(cited),
     );
+  });
+
+  it('nobody but `rfqs` imports `quotations`, whose prices it alone shows (P4 plan §1.4 item 5, §12.3)', () => {
+    const importers = internal
+      .filter((entry) => entry.to === 'procurement/quotations' && entry.from !== entry.to)
+      .map((entry) => entry.from);
+    // The module's root maps what `rfqs` read.
+    expect([...new Set(importers)].sort()).toEqual(['', 'procurement/rfqs']);
   });
 
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {

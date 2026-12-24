@@ -304,7 +304,7 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
-  it('an order’s register, its RFQ’s orders and its citations have their indexes (P4 plan §6.3)', () => {
+  it('an order’s register, its RFQ’s orders and its citations have their indexes (P4 plan §6.5)', () => {
     const indexes = Object.fromEntries(
       (
         administrationModels

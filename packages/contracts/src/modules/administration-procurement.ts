@@ -2446,7 +2446,7 @@ export interface AdministrationPurchaseOrderAwardFactsDto {
   total: number;
   /** The last Cairo day the offer holds, YYYY-MM-DD. */
   validUntil: string;
-  /** Whether that day has passed: today on a draft, else on the day the order was submitted. */
+  /** Whether that day has passed: on the day the order was submitted, or today before it was, or once it is a draft again. */
   expired: boolean;
   awardedByUserId: string | null;
   /** Why the award went ahead on fewer quotations than the policy asks for; null when it had them. */

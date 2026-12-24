@@ -14,15 +14,15 @@ its entry here in the same PR.
 - **Administrative Affairs: a purchase order is drafted from an award.** P4.4 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §4.4, §6, §7.8). The supplier, the items
   and the prices come from the quotation the award chose; the buyer picks how much, for which
-  requests, to which warehouse and by when, and types the tax and any charge or discount. A draft
-  never asks for more than was offered or is still to buy, and takes nothing until it is
-  submitted, which comes in a later slice. A request's and an RFQ's record list the orders their
-  reader may open, and never a price; the queue says of an awarded line whether it is ordered
-  yet; a request partly ordered already refuses its cancel, naming the orders. A warehouse that
-  an open order is delivered to cannot be retired, nor an item's unit changed under an order. The
-  ready-made roles gain the orders' keys: the procurement officer drafts and edits, the
-  procurement manager cancels too, and the affairs manager and the auditor read. There is no
-  screen for it yet: the orders' pages come in the web slices.
+  requests, to which warehouse and by when, and types the tax and any charge or discount. The
+  lines a draft is given may not ask for more than was offered or is still to buy at that moment,
+  and it takes nothing until it is submitted, which comes in a later slice. A request's and an
+  RFQ's record list the orders their reader may open, and never a price; the queue says of an
+  awarded line whether it is ordered yet; a request partly ordered already refuses its cancel,
+  naming the orders. A warehouse that an open order is delivered to cannot be retired, nor an
+  item's unit changed under an order. The ready-made roles gain the orders' keys: the procurement
+  officer drafts and edits, the procurement manager cancels too, and the affairs manager and the
+  auditor read. There is no screen for it yet: the orders' pages come in the web slices.
 - **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
   is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
   A purchase order will take what it buys from the lines of the requests behind it, and give it

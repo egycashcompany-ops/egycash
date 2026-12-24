@@ -130,7 +130,7 @@ const REFERENCE_ONLY_DEPARTMENTS = [
   },
   {
     model: 'procurement/purchase-orders/purchase-order.model.ts',
-    why: 'the unit of its approval chain, never of a read: one department buys for the branch (P3Q-2)',
+    why: 'the unit of its approval chain, never of a read: one department buys for all (P3Q-2)',
   },
 ] as const;
 
@@ -480,8 +480,6 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
   it('the RFQ’s feature alone reads it, after its own load', () => {
     const callers = sources().filter((file) => read(file).includes("'../quotations/index'"));
     expect(callers.sort()).toEqual([
-      // The test of an offer's last day and nothing else (P4.4).
-      'procurement/purchase-orders/purchase-order.service.ts',
       // What an order reads of an award (P4.4), of the RFQ it has just loaded.
       'procurement/rfqs/rfq-award-reader.ts',
       // Pure: it is handed the quotations, and reads none (P3.6).
@@ -492,9 +490,6 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
       'procurement/rfqs/rfq.controller.ts',
       'procurement/rfqs/rfq.service.ts',
     ]);
-    expect(read('procurement/purchase-orders/purchase-order.service.ts')).toMatch(
-      /import \{ isExpired \} from '\.\.\/quotations\/index'/,
-    );
     // Each file asks for the RFQ under the act's key first, and hands its quotations the id it read.
     for (const file of callers) {
       for (const [, asked] of read(file).matchAll(

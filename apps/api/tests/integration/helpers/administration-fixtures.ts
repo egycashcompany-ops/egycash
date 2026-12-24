@@ -31,6 +31,7 @@ import { moduleManifests } from '../../../src/modules';
 import { administrationPermissions } from '../../../src/modules/administration/administration.module';
 import { heldBySource } from '../../../src/modules/administration/procurement/purchase-orders/purchase-order-progress';
 import { AdministrationPurchaseOrderModel } from '../../../src/modules/administration/procurement/purchase-orders/purchase-order.model';
+import { orderStatusOf } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request-lifecycle';
 import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../../src/modules/administration/procurement/rfqs/rfq.model';
 import { rbacService } from '../../../src/platform/rbac';
@@ -451,12 +452,15 @@ export const awardedRfq = async (
 };
 
 /**
- * By purchase-request line, what the live orders hold of it and what its request says was ordered
- * (P4 plan §12.2): the two are equal after every act, whatever the case was about.
+ * By purchase-request line, what the live orders hold of it and what its request says was ordered;
+ * and by request, how far its lines say it went and how far it says so itself (P4 plan §12.2). Each
+ * pair is equal after every act, whatever the case was about.
  */
 export const orderedClaims = async (): Promise<{
   held: Record<string, number>;
   said: Record<string, number>;
+  reached: Record<string, string>;
+  told: Record<string, string>;
 }> => {
   const [orders, requests] = await Promise.all([
     AdministrationPurchaseOrderModel.find().lean().exec(),
@@ -475,10 +479,19 @@ export const orderedClaims = async (): Promise<{
   const said = Object.fromEntries(
     requests
       .flatMap(({ lines }) => lines)
-      .filter(({ orderedQty }) => orderedQty > 0)
+      .filter(({ orderedQty }) => orderedQty !== 0)
       .map(({ _id, orderedQty }) => [String(_id), orderedQty]),
   );
-  return { held, said };
+  // Of the approved alone: a request's lines start their progress once it is.
+  const approved = requests.filter(({ approvedAt }) => approvedAt !== null);
+  const by = (statusOf: (request: (typeof approved)[number]) => string) =>
+    Object.fromEntries(approved.map((one) => [String(one._id), statusOf(one)]));
+  return {
+    held,
+    said,
+    reached: by(({ lines }) => orderStatusOf(lines)),
+    told: by(({ orderStatus }) => orderStatus),
+  };
 };
 
 // ── Warehouses (P1a.3) ──────────────────────────────────────────────────────

@@ -878,8 +878,9 @@ by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its c
 ```
 - Money is in minor units. `totalMinor` is the lines alone, which picks the approval band; what the
   supplier is paid is `finalTotalMinor`.
-- A draft has no number and holds nothing of a purchase request. From its submission until it ends
-  without buying, what its lines hold is counted in the requests' `lines.orderedQty`.
+- A draft that was never submitted has no number, and no draft holds anything of a purchase request.
+  From its submission until it is returned or ends without buying, what its lines hold is counted in
+  the requests' `lines.orderedQty`.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an

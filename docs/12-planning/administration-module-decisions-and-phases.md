@@ -5848,15 +5848,30 @@ Repository-wide findings outside this module are listed for the owner in
   - *The quotation's words are the draft's* unless the body says others: a term or a note left out copies the
     quotation's, and `null` writes none.
   - *What may be ordered has two doors.* For a new draft it asks `.create` and an RFQ the caller may open; for the draft
-    being edited, `.edit` on the order, and reads its RFQ without a scope, since the order cites it already.
+    being edited, `.edit` on the order, and reads its RFQ without a scope, since the order cites it already. That second
+    answer holds the draft's own quotation alone: whoever edits an order need not be able to open its RFQ, and an order
+    never changes its quotation.
+  - *What is wrong with the lines, the note and the total comes in one answer*, as §4.2 step 6 asks. The final total is
+    judged once every line names an offer, since until then it has no price to add up.
   - *A draft's cancel is the only one here.* It holds no quantity, so it is one conditional write. An order past its
     draft answers 422 until P4.5a, whose cancel gives back what it holds.
   - *The mark of §6.2 has a reader's end:* an order that was rejected or cancelled carries nothing, so its own record
     shows no mark, and a draft is counted on its own record alone.
-  - *Snapshots of a warehouse* are read by a small file of the warehouses' feature, `warehouse-snapshots.ts`, and the
-    paper's signatories by `shared/signatory-snapshot.ts`, which the RFQ's model now shares.
+  - *Snapshots of a warehouse* are read by a small file of the warehouses' feature, `warehouse-snapshots.ts`. The shape
+    in which a document keeps its paper's signatories moved to `shared/signatory-snapshot.ts`, which the RFQ's model
+    now shares.
+  - *The test of an offer's last day* moved from the quotations' lifecycle to `shared/cairo-day.ts`: the order asks it
+    too, and no feature but the RFQ's imports the quotations'.
   - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
     award's dialog says it from P4.W1.
+  - *Files §13 does not list:* beside the three named above, `purchase-order-award.ts`, what an award still offers an
+    order; `purchase-order-readers.ts`, who may open an order named on another record; `grantsOver` in
+    `shared/branch-scope.ts`, what a reader's keys do on a document of a branch; `people/placement.ts`, which also
+    answers the department's name; and the `purchaseOrders` subtree of the web's `administration-keys.ts`, brought
+    forward from P4.W1 because the topic's row in the invalidation registry names it.
+  - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
+    its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
+    a request and stays unread in its collection. The next start takes the keys off the ready-made roles.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

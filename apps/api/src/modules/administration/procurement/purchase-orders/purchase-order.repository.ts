@@ -27,6 +27,15 @@ export type PurchaseOrderCitationRow = Pick<
   '_id' | 'number' | 'status' | 'branchId' | 'rfqId' | 'lines'
 >;
 
+/**
+ * The orders of one RFQ, as `ix_rfq` answers them: the index is partial on the id's type, and an
+ * equality alone does not tell the planner that the id is one, so it would read every order.
+ */
+export const ofRfqFilter = (rfqId: string): Record<string, unknown> => ({
+  $eq: new Types.ObjectId(rfqId),
+  $type: 'objectId',
+});
+
 class AdministrationPurchaseOrderRepository extends BaseRepository<AdministrationPurchaseOrderDoc> {
   /** Awaited before every write: `ux_number` is what two submissions taking one number would meet. */
   readonly ensureCollection = collectionReady(AdministrationPurchaseOrderModel);
@@ -106,7 +115,7 @@ class AdministrationPurchaseOrderRepository extends BaseRepository<Administratio
    */
   async ofRfq(rfqId: string): Promise<AdministrationPurchaseOrderDoc[]> {
     return this.model
-      .find(this.baseFilter(undefined, { rfqId: new Types.ObjectId(rfqId) }))
+      .find(this.baseFilter(undefined, { rfqId: ofRfqFilter(rfqId) }))
       .sort({ _id: -1 })
       .lean<AdministrationPurchaseOrderDoc[]>()
       .exec();

@@ -9,17 +9,20 @@ import {
   aboveQuotation,
   cancelReasonRefusal,
   creatorRefusal,
+  draftOf,
   inactiveReferencesRefusal,
   invalidTransition,
-  linesRefusal,
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
   purchaseOrderActions,
   takesWholeQuotation,
+  type OrderCharges,
   type SentLine,
   type SentSource,
 } from './purchase-order-rules';
+
+const NO_CHARGE: OrderCharges = { adjustmentMinor: 0, adjustmentNote: null, taxMinor: 0 };
 
 /** A refusal as the client reads it, or null for none. */
 const answer = (refusal: AppError | null) =>
@@ -78,16 +81,21 @@ describe('what the lines may take (P4 plan §4.4)', () => {
     };
   };
   const line = (sources: SentSource[], over: Partial<SentLine> = {}): SentLine => ({
-    offer: { quotationLineId: 'offer-1', leftQty: 10 },
+    offer: { quotationLineId: 'offer-1', leftQty: 10, unitPriceMinor: 1000 },
     sources,
     ...over,
   });
-  const refused = (lines: SentLine[], stored?: string[]) =>
-    problemsOf(linesRefusal(lines, stored === undefined ? undefined : new Set(stored)));
+  const refused = (lines: SentLine[], stored: string[] = [], charges = NO_CHARGE) =>
+    problemsOf(draftOf(lines, new Set(stored), charges).refusal);
 
-  it('is all that is left of the offer, and all that is still to buy of each source', () => {
-    expect(linesRefusal([])).toBeNull();
-    expect(linesRefusal([line([source({ qty: 5 }), source({ qty: 5 })])])).toBeNull();
+  it('is all that is left of the offer, and all that is still to buy of each source, at its price', () => {
+    expect(refused([])).toEqual([]);
+    expect(draftOf([line([source({ qty: 5 }), source({ qty: 5 })])], new Set(), NO_CHARGE)).toEqual(
+      {
+        money: { lineTotalsMinor: [10_000], totalMinor: 10_000, finalTotalMinor: 10_000 },
+        refusal: null,
+      },
+    );
   });
 
   it('is nothing of a quotation’s line the award did not choose, whatever its sources', () => {
@@ -135,7 +143,7 @@ describe('what the lines may take (P4 plan §4.4)', () => {
       'lines.0.qty overOffered 10',
       'lines.1.qty overOffered 10',
     ]);
-    const other = { offer: { quotationLineId: 'offer-2', leftQty: 0 } };
+    const other = { offer: { quotationLineId: 'offer-2', leftQty: 0, unitPriceMinor: 1000 } };
     expect(refused([line([lots(10)]), line([lots(1)], other)])).toEqual([
       'lines.1.qty overOffered 0',
     ]);
@@ -150,16 +158,26 @@ describe('what the lines may take (P4 plan §4.4)', () => {
     ]);
   });
 
-  it('answers every failed rule at once', () => {
-    expect(
-      refused(
-        [line([source({ qty: 6, left: 2 }), source({ qty: 6, left: 6 })], { lineId: 'z' })],
-        [],
-      ),
-    ).toEqual([
+  it('answers every failed rule at once, the lines’ and the charges’ beside them (P4 plan §4.2)', () => {
+    const tooMany = line([source({ qty: 6, left: 2 }), source({ qty: 6, left: 6 })], {
+      lineId: 'z',
+    });
+    const gift = { ...NO_CHARGE, adjustmentMinor: -50_000 };
+    const wrong = [
       'lines.0.lineId unknownLine',
       'lines.0.sources.0.qty qtyTooLarge 2',
       'lines.0.qty overOffered 10',
+    ];
+    expect(refused([tooMany], [])).toEqual(wrong);
+    expect(refused([tooMany], [], gift)).toEqual([
+      ...wrong,
+      'adjustmentNote required',
+      'finalTotal negative',
+    ]);
+    // A line the award does not know has no price: until it has one, the sum is not judged.
+    expect(refused([line([source()], { offer: null })], [], gift)).toEqual([
+      'lines.0.quotationLineId notSelected',
+      'adjustmentNote required',
     ]);
   });
 });
@@ -183,24 +201,19 @@ describe('what a new order would name and is retired (OD-70 B)', () => {
 
 describe('an order’s money (P4 plan §6.2)', () => {
   const MAX = MONEY_MAX_AMOUNT * 100;
-  const money = (over: Partial<Parameters<typeof moneyOf>[0]> = {}) =>
-    moneyOf({
-      lines: [
-        { qty: 3, unitPriceMinor: 3333 },
-        { qty: 2, unitPriceMinor: 5000 },
-      ],
-      adjustmentMinor: 0,
-      adjustmentNote: null,
-      taxMinor: 0,
-      ...over,
-    });
+  const LINES = [
+    { qty: 3, unitPriceMinor: 3333 },
+    { qty: 2, unitPriceMinor: 5000 },
+  ];
+  const money = (over: Partial<OrderCharges> = {}, lines = LINES) =>
+    moneyOf(lines, { ...NO_CHARGE, ...over });
 
   it('is the lines’ sum, and that sum with the adjustment and the tax', () => {
     expect(money({ adjustmentMinor: -500, adjustmentNote: 'خصم', taxMinor: 2800 })).toEqual({
       money: { lineTotalsMinor: [9999, 10000], totalMinor: 19999, finalTotalMinor: 22299 },
       refusal: null,
     });
-    expect(money({ lines: [] }).money).toEqual({
+    expect(money({}, []).money).toEqual({
       lineTotalsMinor: [],
       totalMinor: 0,
       finalTotalMinor: 0,
@@ -223,9 +236,9 @@ describe('an order’s money (P4 plan §6.2)', () => {
     expect(money({ adjustmentMinor: -19999, adjustmentNote: 'هدية' }).money?.finalTotalMinor).toBe(
       0,
     );
-    const above = { lines: [{ qty: 2, unitPriceMinor: MAX }] };
-    expect(problemsOf(money(above).refusal)).toEqual(['finalTotal tooLarge']);
-    expect(money(above).money).toBeNull();
+    const above = money({}, [{ qty: 2, unitPriceMinor: MAX }]);
+    expect(problemsOf(above.refusal)).toEqual(['finalTotal tooLarge']);
+    expect(above.money).toBeNull();
   });
 });
 

@@ -59,6 +59,7 @@ import {
   type AdministrationWorld,
   type OfferedQuotation,
 } from './helpers/administration-fixtures';
+import { commandsOn } from './helpers/explain-plan';
 
 const VIEW = 'administrationPurchaseOrder.view';
 const CREATE = 'administrationPurchaseOrder.create';
@@ -72,6 +73,10 @@ const INACTIVE = 'ADMINISTRATION_REFERENCE_INACTIVE';
 let world: AdministrationWorld;
 let atA: { branchId: string; departmentId: string };
 let atB: { branchId: string; departmentId: string };
+/** A's other department, which no order is written for. */
+let elsewhereInA: { branchId: string; departmentId: string };
+/** This Cairo year's series as the boot raised it. */
+let yearAtBoot: string;
 let ream: AdministrationCatalogItemDto;
 let box: AdministrationCatalogItemDto;
 let category: AdministrationItemCategoryDto;
@@ -380,6 +385,7 @@ const signIn = async (
 };
 
 beforeAll(async () => {
+  yearAtBoot = documentNumberAt('purchaseOrder', new Date()).series.key;
   world = await bootAdministration('purchase-orders');
   const org = async (path: string, body: Record<string, unknown>): Promise<string> => {
     const res = await request(world.app)
@@ -393,10 +399,18 @@ beforeAll(async () => {
     code: 'ADM-PO',
     name: { ar: 'المشتريات', en: 'Purchasing' },
   });
-  const department = (code: string, branchId: string) =>
-    org('/departments', { code, branchId, catalogId });
+  const otherId = await org('/department-catalog', {
+    code: 'ADM-PO-2',
+    name: { ar: 'الأرشيف', en: 'Archive' },
+  });
+  const department = (code: string, branchId: string, of = catalogId) =>
+    org('/departments', { code, branchId, catalogId: of });
   atA = { branchId: world.branchAId, departmentId: await department('PO-A', world.branchAId) };
   atB = { branchId: world.branchBId, departmentId: await department('PO-B', world.branchBId) };
+  elsewhereInA = {
+    branchId: world.branchAId,
+    departmentId: await department('PO-A2', world.branchAId, otherId),
+  };
 
   ream = await made('/catalog-items', { kind: 'unit', name: { ar: 'رزمة', en: 'Ream' } });
   box = await made('/catalog-items', { kind: 'unit', name: { ar: 'علبة', en: 'Box' } });
@@ -438,8 +452,9 @@ beforeAll(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   setAdministrationHookForTests('purchaseOrder.cancel.beforeWrite', null);
-  const { held, said } = await orderedClaims();
+  const { held, said, reached, told } = await orderedClaims();
   expect(said, 'what the requests say was ordered is what the live orders hold').toEqual(held);
+  expect(told, 'and how far each says it went is how far its lines did').toEqual(reached);
 });
 
 afterAll(async () => {
@@ -797,6 +812,32 @@ describe('what a draft may take (P4 plan §4.4)', () => {
     const free = await drafted(from, lines, { adjustment: -50, adjustmentNote: 'عينة مجانية' });
     expect(free.finalTotal).toBe(0);
   });
+
+  it('says everything wrong with the lines and the charges in one answer, and then what they name', async () => {
+    const from = await award();
+    const closes = await warehouse();
+    await retire('/warehouses', closes);
+    const to = { deliveryWarehouseId: closes.id };
+    const [tooMany, enough] = [
+      [lineOf(from, from.palms, 11, 0, to)],
+      [lineOf(from, from.palms, 10, 0, to)],
+    ];
+    const order = await drafted(from, []);
+    const charge = { adjustment: 5 };
+    for (const send of [
+      (lines: Line[], over: Line) => post(officer, bodyOf(from, lines, over)),
+      (lines: Line[], over: Line) => edit(officer, order, { lines, ...over }),
+    ]) {
+      refused(await send(tooMany, charge), 422, BLOCKED, [
+        'lines.0.sources.0.qty:qtyTooLarge:10',
+        'lines.0.qty:overOffered:10',
+        'adjustmentNote:required',
+      ]);
+      refused(await send(enough, { ...charge, adjustmentNote: 'نقل' }), 422, INACTIVE, [
+        'lines.0.deliveryWarehouseId:inactive',
+      ]);
+    }
+  });
 });
 
 describe('a draft’s edit (P4 plan §4.2, §7.3)', () => {
@@ -846,18 +887,27 @@ describe('a draft’s edit (P4 plan §4.2, §7.3)', () => {
       lineOf(from, from.palms, 5, 0, { deliveryWarehouseId: closes.id }),
     ]);
     const renamed = { ar: 'مخزن القاهرة الجديد', en: 'New Cairo store' };
+    const [itemNow, supplierNow] = [
+      { ar: 'ورق طباعة', en: 'Printing paper' },
+      { ar: 'شركة النيل الجديدة', en: 'New Nile Company' },
+    ];
     answered(await change('/warehouses', closes, { name: renamed }));
-    await retire('/items', goes);
-    await retire('/suppliers', sells);
+    await retire('/items', answered(await change('/items', goes, { name: itemNow })));
+    await retire('/suppliers', answered(await change('/suppliers', sells, { name: supplierNow })));
     await AdministrationPurchaseRequestModel.collection.updateOne(
       { _id: new Types.ObjectId(pr.id) },
       { $set: { status: 'cancelled' } },
     );
     const after = await edited(order, { notes: 'الاتصال قبل التسليم' });
-    expect(after).toMatchObject({ notes: 'الاتصال قبل التسليم', netTotal: 50 });
+    expect(after).toMatchObject({
+      notes: 'الاتصال قبل التسليم',
+      supplier: { supplierId: sells.id, name: supplierNow },
+      netTotal: 50,
+    });
     expect(after.lines).toEqual([
       {
         ...order.lines[0],
+        itemName: itemNow,
         deliveryWarehouse: { warehouseId: closes.id, code: closes.code, name: renamed },
       },
     ]);
@@ -1085,6 +1135,17 @@ describe('what may be ordered of an award now (P4 plan §7.5, §7.8)', () => {
     expect(shared(await offers(from.rfq.id))[0]?.lines[0]).toEqual([0, 10, [10, 10]]);
   });
 
+  it('says that an offer’s last day has passed: the order must say what the supplier answered (P4Q-5)', async () => {
+    const from = await award({ winners: [[0], [1]] });
+    await plantQuotation(from.palms.id, { validUntil: new Date('2026-01-10T00:00:00.000Z') });
+    expect(
+      (await offers(from.rfq.id)).offers.map(({ validUntil, expired }) => [validUntil, expired]),
+    ).toEqual([
+      ['2026-01-10', true],
+      ['2099-06-30', false],
+    ]);
+  });
+
   it('is the buyer’s for a new draft: `.create`, and an RFQ they may open, once awarded', async () => {
     const from = await award();
     refused(await awardNow(buyerB, from.rfq.id), 404, 'NOT_FOUND');
@@ -1100,12 +1161,16 @@ describe('what may be ordered of an award now (P4 plan §7.5, §7.8)', () => {
   });
 
   it('is the editor’s for the draft they edit, which already cites the RFQ, and for no other', async () => {
-    const from = await award();
+    const from = await award({ winners: [[0], [1]] });
     const other = await award();
-    const order = await drafted(from);
-    // Whoever edits orders may hold no key on RFQs at all.
+    const order = await drafted(from, [lineOf(from, from.palms, 10)]);
+    // Whoever edits orders may hold no key on RFQs at all. What another supplier asked is not theirs
+    // to read (OD-73 A), nor of use to them: an order keeps its quotation.
     const editor = await signIn('draft-editor', [EDIT], 'branch', atA);
-    expect((await offers(from.rfq.id, editor, order.id)).offers).toHaveLength(1);
+    for (const who of [editor, officer]) {
+      const { offers: mine } = await offers(from.rfq.id, who, order.id);
+      expect(mine.map(({ quotationId }) => quotationId)).toEqual([from.palms.id]);
+    }
     refused(await awardNow(editor, other.rfq.id, order.id), 404, 'NOT_FOUND');
     refused(await awardNow(buyerB, from.rfq.id, order.id), 404, 'NOT_FOUND');
     await submitted(order);
@@ -1145,6 +1210,9 @@ describe('the record (P4 plan §6.7)', () => {
     await submitted(order);
     await plant(order, { submittedAt: new Date('2026-01-10T20:00:00.000Z') });
     expect((await read(order)).award).toEqual({ ...expired, expired: false });
+    // Half past midnight on the 11th in Cairo.
+    await plant(order, { submittedAt: new Date('2026-01-10T22:30:00.000Z') });
+    expect((await read(order)).award).toEqual({ ...expired, expired: true });
   });
 
   it('marks what the orders of a quotation carry together above what it said (P4-R3)', async () => {
@@ -1169,6 +1237,20 @@ describe('the record (P4 plan §6.7)', () => {
       tax: false,
     });
     expect(await marks(second)).toEqual({ adjustment: true, tax: false });
+  });
+
+  it('counts for that mark the orders of its own quotation, and not another supplier’s', async () => {
+    const from = await award({ winners: [[0], [1]] });
+    await submitted(
+      await drafted(from, [lineOf(from, from.niles, 4, 1)], {
+        quotationId: from.niles.id,
+        tax: 900,
+        adjustment: 50,
+        adjustmentNote: 'نقل',
+      }),
+    );
+    const palms = await drafted(from, [lineOf(from, from.palms, 5)], { tax: 168 });
+    expect((await read(palms)).aboveQuotation).toEqual({ adjustment: false, tax: false });
   });
 
   it('names the other orders of its award that the reader may open, no draft, and the reason one was rejected', async () => {
@@ -1196,6 +1278,8 @@ describe('the record (P4 plan §6.7)', () => {
       'issued',
     );
     await drafted(from, [lineOf(from, from.palms, 1)]);
+    // One returned for amendment is a draft again, though it keeps its number.
+    await ended(await submitted(await drafted(from, [lineOf(from, from.palms, 1)])), 'draft');
     const again = await drafted(from, [lineOf(from, from.palms, 4)]);
     const others = [
       expect.objectContaining({
@@ -1304,7 +1388,7 @@ describe('the register (P4 plan §4.1)', () => {
     await plant(second, { createdAt: new Date('2026-03-04T22:00:00.000Z') });
     expect(await found('&to=2026-03-04')).toEqual([first.id]);
     expect(await found('&from=2026-03-05&to=2026-03-05')).toEqual([second.id]);
-    expect(await found(`&from=${cairoYmd(new Date())}`)).toEqual([third.id]);
+    expect(await found(`&from=${cairoYmd(new Date(third.createdAt))}`)).toEqual([third.id]);
   });
 
   it('is searched by the start of a number or any part of the supplier’s name', async () => {
@@ -1358,8 +1442,8 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
     );
   });
 
-  it('a department’s grant reads its branch’s orders and writes none: 403, its acts out of reach', async () => {
-    const clerk = await signIn('department', [VIEW, EDIT, CLOSE], 'department', atA);
+  it('a department’s grant reads its branch’s orders, whichever department wrote them, and writes none: 403, its acts out of reach', async () => {
+    const clerk = await signIn('department', [VIEW, EDIT, CLOSE], 'department', elsewhereInA);
     expect(actsOf(await read(inA, clerk))).toEqual(['edit:outOfReach', 'cancel:outOfReach']);
     refused(await as(clerk.token).get(`/purchase-orders/${inB.id}`), 404, 'NOT_FOUND');
     refused(await edit(clerk, inA, { notes: 'x' }), 403, 'FORBIDDEN');
@@ -1578,10 +1662,9 @@ describe('two acts at once (P4 plan §12.2)', () => {
 
 describe('what the boot leaves (P4 plan §6.5, §6.6)', () => {
   it('raises this year’s counter, and the indexes the reads of an award and of a request need', async () => {
-    const { key } = documentNumberAt('purchaseOrder', new Date()).series;
-    expect(await AdministrationCounterModel.findOne({ key }).lean().exec()).toMatchObject({
-      seq: 0,
-    });
+    expect(
+      await AdministrationCounterModel.findOne({ key: yearAtBoot }).lean().exec(),
+    ).toMatchObject({ seq: 0 });
     const indexes = await AdministrationPurchaseOrderModel.collection.indexes();
     expect(indexes.map(({ name }) => name).sort()).toEqual([
       '_id_',
@@ -1592,5 +1675,28 @@ describe('what the boot leaves (P4 plan §6.5, §6.6)', () => {
       'ux_number',
     ]);
     expect(indexes.find(({ name }) => name === 'ux_number')).toMatchObject({ unique: true });
+  });
+
+  it('answers an RFQ’s orders from `ix_rfq` and a request’s from `ix_pr`, never by reading every order', async () => {
+    const from = await award();
+    const order = await drafted(from);
+    const { collection } = AdministrationPurchaseOrderModel;
+    /** The indexes the planner may answer the read with, as the code sends it. */
+    const mayUse = async (run: () => Promise<unknown>): Promise<string[]> => {
+      const sent = (await commandsOn(collection.name, run)).find(
+        ({ commandName }) => commandName === 'find',
+      );
+      const { filter, sort } = sent?.command as {
+        filter: Record<string, unknown>;
+        sort: Record<string, 1 | -1>;
+      };
+      const plans = await collection.find(filter).sort(sort).explain('queryPlanner');
+      return [...JSON.stringify(plans).matchAll(/"indexName":"([^"]+)"/g)].map((m) => String(m[1]));
+    };
+    const repository = administrationPurchaseOrderRepository;
+    expect(await mayUse(() => repository.ofRfq(from.rfq.id))).toContain('ix_rfq');
+    expect(await mayUse(() => listed(auditor, `&rfqId=${from.rfq.id}`))).toContain('ix_rfq');
+    expect(await mayUse(() => repository.citing([from.pr.id]))).toContain('ix_pr');
+    expect((await repository.ofRfq(from.rfq.id)).map(({ _id }) => String(_id))).toEqual([order.id]);
   });
 });

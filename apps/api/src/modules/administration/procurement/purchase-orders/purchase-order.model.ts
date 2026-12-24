@@ -291,7 +291,7 @@ purchaseOrderSchema.index(
   { branchId: 1, status: 1, createdAt: -1 },
   { name: 'ix_branch_status_created' },
 );
-// A supplier's orders, and what a retirement of theirs will ask.
+// The register, by supplier.
 purchaseOrderSchema.index({ supplierId: 1, status: 1 }, { name: 'ix_supplier_status' });
 // Which orders buy for a purchase request: its record, the queue's hint and its cancel's answer.
 purchaseOrderSchema.index({ 'lines.sources.purchaseRequestId': 1 }, { name: 'ix_pr' });

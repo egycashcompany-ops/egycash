@@ -19408,7 +19408,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request or a request for quotation already names this item in this unit — keep the unit.',
+    'A purchase request, a request for quotation or a purchase order already names this item in this unit — keep the unit.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -39791,7 +39791,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'يذكر بند في طلب شراء أو في طلب عروض أسعار هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
+    'يذكر بند في طلب شراء أو طلب عروض أسعار أو أمر شراء هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',

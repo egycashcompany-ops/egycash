@@ -8,7 +8,8 @@
 //  · `cairoYmd(instant)` — the Cairo date of an instant as 'YYYY-MM-DD';
 //  · `cairoDayStart(ymd)` and `addDaysYmd(ymd, 1)` — a filter's bounds: from the start of `from`
 //    to before the start of the day after `to`;
-//  · `CAIRO_TIME_ZONE` — the same calendar for a database read that groups by Cairo date (P2.7).
+//  · `CAIRO_TIME_ZONE` — the same calendar for a database read that groups by Cairo date (P2.7);
+//  · `isExpired(validUntil, cairoDay)` — whether a supplier's offer still stands on a day.
 export {
   CAIRO_TIME_ZONE,
   addDaysYmd,
@@ -16,3 +17,10 @@ export {
   cairoDayStart,
   cairoYmd,
 } from '@ecms/contracts';
+
+/**
+ * Whether an offer valid until `validUntil` (a Cairo date, stored at UTC midnight) has expired on
+ * `cairoDay`, 'YYYY-MM-DD': from the day after, so it holds all of its last day.
+ */
+export const isExpired = (validUntil: Date, cairoDay: string): boolean =>
+  validUntil.toISOString().slice(0, 10) < cairoDay;

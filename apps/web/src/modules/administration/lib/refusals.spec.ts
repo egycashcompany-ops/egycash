@@ -161,14 +161,14 @@ describe('a refusal lands on the box it names', () => {
         ]),
       ),
     ).toEqual({ unitId: 'administration.refusals.unitLocked' });
-    // Beside the box and in the alert, in either language: both documents hold the unit (P3.W1).
+    // Beside the box and in the alert, in either language: all three documents hold the unit (P3.W1, P4.4).
     const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
     const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');
     for (const words of [box('ar'), errorMessage(locked, 'ar')]) {
-      expect(words).toContain('طلب شراء أو في طلب عروض أسعار');
+      expect(words).toContain('طلب شراء أو طلب عروض أسعار أو أمر شراء');
     }
     for (const words of [box('en'), errorMessage(locked, 'en')]) {
-      expect(words).toMatch(/a purchase request or a request for quotation/iu);
+      expect(words).toMatch(/a purchase request, a request for quotation or a purchase order/iu);
     }
     // A lock the contracts do not name is left to the alert's sentence.
     expect(

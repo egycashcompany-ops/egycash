@@ -5,9 +5,9 @@
 //
 // WHAT AN AWARD FIXES, AN ORDER READS. The supplier, the prices, the items and the requests behind
 // each line are the award's; the buyer chooses the quotation, the quantities, the warehouses, the
-// charges and the words. Every read of the award and of the requests by an order that already cites
-// them is without a scope: one department buys for all (P3Q-2), and the RFQ was theirs to open when
-// they drafted it.
+// charges and the words. An order that already cites an award reads it, and the requests behind it,
+// without a scope, whoever edits it: one department buys for all (P3Q-2). What its editor is
+// answered of the award is their own quotation alone.
 import {
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
@@ -42,14 +42,13 @@ import {
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
 import { grantsOver } from '../../shared/branch-scope';
-import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { addDaysYmd, cairoDayStart, isExpired } from '../../shared/cairo-day';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import { warehouseSnapsOf } from '../../warehouses/warehouses/index';
 import { branchSnap, sourceableLines, type SourceableLine } from '../purchase-requests/index';
-import { isExpired } from '../quotations/index';
 import { awardOf, type RfqAwardView, type WinningQuotation } from '../rfqs/index';
 import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
 import {
@@ -64,20 +63,24 @@ import {
   aboveQuotation,
   cancelReasonRefusal,
   creatorRefusal,
+  draftOf,
   inactiveReferencesRefusal,
   invalidTransition,
-  linesRefusal,
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
   purchaseOrderActions,
+  type OrderCharges,
   type OrderMoney,
 } from './purchase-order-rules';
 import {
   type AdministrationPurchaseOrderDoc,
   type AdministrationPurchaseOrderLineSub,
 } from './purchase-order.model';
-import { administrationPurchaseOrderRepository as repository } from './purchase-order.repository';
+import {
+  administrationPurchaseOrderRepository as repository,
+  ofRfqFilter,
+} from './purchase-order.repository';
 
 const VIEW = 'administrationPurchaseOrder.view';
 const CREATE = 'administrationPurchaseOrder.create';
@@ -110,6 +113,12 @@ const chosenFrom = (award: RfqAwardView | null, quotationId: string): ChosenOffe
   return award === null || quotation === undefined ? null : { award, quotation };
 };
 
+/** Of an award, the quotation a draft was written from, and no other. */
+const ownQuotation = (
+  { quotations }: RfqAwardView,
+  quotationId: Types.ObjectId | null,
+): WinningQuotation[] => quotations.filter((one) => quotationId?.equals(one.quotationId) === true);
+
 /** What the record says beside the order itself (P4 plan §6.7). */
 export interface PurchaseOrderRecord {
   /** What the award's quotation said, and whether its last day had passed; null with no award. */
@@ -128,7 +137,7 @@ class AdministrationPurchaseOrderService {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
     if (query.supplierId !== undefined) filter.supplierId = new Types.ObjectId(query.supplierId);
-    if (query.rfqId !== undefined) filter.rfqId = new Types.ObjectId(query.rfqId);
+    if (query.rfqId !== undefined) filter.rfqId = ofRfqFilter(query.rfqId);
     if (query.purchaseRequestId !== undefined) {
       filter['lines.sources.purchaseRequestId'] = new Types.ObjectId(query.purchaseRequestId);
     }
@@ -238,23 +247,27 @@ class AdministrationPurchaseOrderService {
   /**
    * What may be ordered of an award now, for a new draft or for the one being edited. A new one needs
    * `.create`, and an RFQ the caller may open; a draft that already cites the RFQ is found under
-   * `.edit` and reads it without a scope.
+   * `.edit` and reads it without a scope. So a draft is answered with its own quotation alone: an
+   * order never changes it, and what the other suppliers asked is for whoever may open the RFQ.
    */
   async awardToOrder(
     { rfqId, purchaseOrderId }: AdministrationPurchaseOrderAwardQuery,
     ctx: AuthContext,
   ): Promise<{ award: RfqAwardView; offers: OrderableOffer[]; at: Date }> {
+    let draft: AdministrationPurchaseOrderDoc | null = null;
     if (purchaseOrderId === undefined) {
       if (!hasPermission(ctx, CREATE)) throw new ForbiddenError(`${CREATE} is required`);
     } else {
-      const draft = await repository.findById(purchaseOrderId, scopeSelector(ctx, EDIT));
+      draft = await repository.findById(purchaseOrderId, scopeSelector(ctx, EDIT));
       if (draft === null || String(draft.rfqId) !== canonicalId(rfqId)) {
         throw new NotFoundError('purchase order not found');
       }
       if (!PO_CONTENT_EDITABLE[draft.status]) throw invalidTransition(draft.status);
     }
-    const award = await awardOf(rfqId, purchaseOrderId === undefined ? ctx : null);
-    if (award === null) throw notAwardedRefusal();
+    const whole = await awardOf(rfqId, draft === null ? ctx : null);
+    if (whole === null) throw notAwardedRefusal();
+    const award =
+      draft === null ? whole : { ...whole, quotations: ownQuotation(whole, draft.quotationId) };
     const sources = award.quotations.flatMap(({ lines }) => lines.flatMap((line) => line.sources));
     const [found, orders] = await Promise.all([
       this.sourcesFound(sources),
@@ -283,19 +296,14 @@ class AdministrationPurchaseOrderService {
     const chosen = chosenFrom(award, canonicalId(input.quotationId));
     if (chosen === null) throw notSelectedRefusal();
     const { quotation } = chosen;
-    const lines = await this.linesFrom(input.lines, [], chosen);
+    const charges: OrderCharges = {
+      adjustmentMinor: toMinorUnits(input.adjustment ?? 0),
+      adjustmentNote: input.adjustmentNote ?? null,
+      taxMinor: toMinorUnits(input.tax),
+    };
+    const { entries, money, retired } = await this.linesFrom(input.lines, [], chosen, charges);
     const supplier = await this.supplierNow(quotation);
-    refuseIf(inactiveReferencesRefusal({ ...lines.retired, supplier: supplier.retired }));
-    const adjustmentMinor = toMinorUnits(input.adjustment ?? 0);
-    const adjustmentNote = input.adjustmentNote ?? null;
-    const taxMinor = toMinorUnits(input.tax);
-    const { money, refusal } = moneyOf({
-      lines: lines.entries,
-      adjustmentMinor,
-      adjustmentNote,
-      taxMinor,
-    });
-    if (refusal !== null) throw refusal;
+    refuseIf(inactiveReferencesRefusal({ ...retired, supplier: supplier.retired }));
 
     await repository.ensureCollection();
     const doc = await repository.create(
@@ -323,10 +331,8 @@ class AdministrationPurchaseOrderService {
           input.paymentTerms === undefined ? quotation.paymentTerms : input.paymentTerms,
         notes: input.notes === undefined ? quotation.notes : input.notes,
         currency: quotation.currency,
-        ...withTotals(lines.entries, money),
-        adjustmentMinor,
-        adjustmentNote,
-        taxMinor,
+        ...withTotals(entries, money),
+        ...charges,
         expiredOfferNote: input.expiredOfferNote ?? null,
       },
       { by: ctx.userId },
@@ -350,26 +356,27 @@ class AdministrationPurchaseOrderService {
     const chosen = await this.offerBehind(before);
     if (chosen === null) throw notSelectedRefusal();
     const supplier = await this.supplierNow(chosen.quotation);
+    const charges: OrderCharges = {
+      adjustmentMinor:
+        input.adjustment === undefined
+          ? before.adjustmentMinor
+          : toMinorUnits(input.adjustment ?? 0),
+      adjustmentNote:
+        input.adjustmentNote === undefined ? before.adjustmentNote : input.adjustmentNote,
+      taxMinor: input.tax === undefined ? before.taxMinor : toMinorUnits(input.tax),
+    };
     let entries: AdministrationPurchaseOrderLineSub[];
+    let money: OrderMoney;
     if (input.lines === undefined) {
+      const stored = moneyOf(before.lines, charges);
+      if (stored.refusal !== null) throw stored.refusal;
+      ({ money } = stored);
       entries = await this.linesNow(before.lines);
     } else {
-      const lines = await this.linesFrom(input.lines, before.lines, chosen);
-      refuseIf(inactiveReferencesRefusal({ ...lines.retired, supplier: supplier.retired }));
-      ({ entries } = lines);
+      const sent = await this.linesFrom(input.lines, before.lines, chosen, charges);
+      refuseIf(inactiveReferencesRefusal({ ...sent.retired, supplier: supplier.retired }));
+      ({ entries, money } = sent);
     }
-    const adjustmentMinor =
-      input.adjustment === undefined ? before.adjustmentMinor : toMinorUnits(input.adjustment ?? 0);
-    const adjustmentNote =
-      input.adjustmentNote === undefined ? before.adjustmentNote : input.adjustmentNote;
-    const taxMinor = input.tax === undefined ? before.taxMinor : toMinorUnits(input.tax);
-    const { money, refusal } = moneyOf({
-      lines: entries,
-      adjustmentMinor,
-      adjustmentNote,
-      taxMinor,
-    });
-    if (refusal !== null) throw refusal;
 
     // Never the branch, nor the award: an order stays filed where it was drafted, and for another
     // supplier the buyer writes another order.
@@ -377,9 +384,7 @@ class AdministrationPurchaseOrderService {
       branch: await branchSnap(String(before.branchId)),
       supplier: supplier.snap,
       ...withTotals(entries, money),
-      adjustmentMinor,
-      adjustmentNote,
-      taxMinor,
+      ...charges,
     };
     if (input.expectedDeliveryAt !== undefined) {
       set.expectedDeliveryAt =
@@ -500,17 +505,19 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
-   * The lines a create or an edit sends, as the draft will hold them: each judged against the offer it
-   * buys, the live orders of the award and the requests behind it, then its item and its warehouse
-   * copied. An edit's line keeps the id it is sent with; a source keeps no order of its own, for the
+   * The lines a create or an edit sends, as the draft will hold them, and what they come to with its
+   * charges: each judged against the offer it buys, the live orders of the award and the requests
+   * behind it, in one answer with the charges, then its item and its warehouse copied. An edit's line keeps the id it is sent with; a source keeps no order of its own, for the
    * oldest request comes first. `stored` are the draft's lines, whose ids an edit may keep.
    */
   private async linesFrom(
     sent: readonly AdministrationPurchaseOrderLineEdit[],
     stored: readonly AdministrationPurchaseOrderLineSub[],
     { award, quotation }: ChosenOffer,
+    charges: OrderCharges,
   ): Promise<{
     entries: AdministrationPurchaseOrderLineSub[];
+    money: OrderMoney;
     retired: { warehouses: number[]; items: number[] };
   }> {
     const [found, orders] = await Promise.all([
@@ -532,6 +539,7 @@ class AdministrationPurchaseOrderService {
             : {
                 quotationLineId,
                 leftQty: Math.max(0, won.offeredQty - holdings.ofOffer(quotationLineId)),
+                unitPriceMinor: won.unitPriceMinor,
               },
         sources: line.sources.map((source) => {
           const key = sourceKey(source);
@@ -539,7 +547,9 @@ class AdministrationPurchaseOrderService {
         }),
       };
     });
-    refuseIf(linesRefusal(wanted, new Set(stored.map((line) => String(line._id)))));
+    const storedLineIds = new Set(stored.map((line) => String(line._id)));
+    const { money, refusal } = draftOf(wanted, storedLineIds, charges);
+    if (refusal !== null) throw refusal;
 
     // From here every line names one the award gave this quotation.
     const [items, warehouses] = await Promise.all([
@@ -590,7 +600,7 @@ class AdministrationPurchaseOrderService {
         },
       ];
     });
-    return { entries, retired };
+    return { entries, money, retired };
   }
 
   /** The stored lines, each under its id, its item's and its warehouse's snapshots read again. */

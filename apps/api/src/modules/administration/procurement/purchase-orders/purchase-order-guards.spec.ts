@@ -141,6 +141,12 @@ describe('what an order takes from the award, and not from the body (OD-27 A)', 
     expect(lines).toContain('qty: sources.reduce((sum, source) => sum + source.qty, 0),');
   });
 
+  it('a draft’s editor is shown its own quotation, and never another supplier’s prices (OD-73 A)', () => {
+    expect(method('awardToOrder')).toContain(
+      'draft === null ? whole : { ...whole, quotations: ownQuotation(whole, draft.quotationId) };',
+    );
+  });
+
   it('an edit changes neither the award, nor the supplier it names, nor the branch', () => {
     const update = method('update');
     expect(update).not.toMatch(/\b(rfqId|quotationId|supplierId|branchId|departmentId):/);
@@ -193,10 +199,23 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'notSelectedRefusal()',
       'this.linesFrom(',
       'inactiveReferencesRefusal(',
-      'moneyOf(',
       'repository.ensureCollection()',
       'repository.create(',
       'auditPurchaseOrderCreated(',
+    ]);
+  });
+
+  it('the lines sent and the charges beside them are judged in one answer, before what they name is read', () => {
+    inOrder(helper('linesFrom'), [
+      'draftOf(wanted, storedLineIds, charges)',
+      'if (refusal !== null) throw refusal;',
+      'itemSnapsOf(',
+      'warehouseSnapsOf(',
+    ]);
+    // An edit that sends no line judges its charges alone, against the lines it keeps.
+    expect(method('create')).not.toContain('moneyOf(');
+    expect([...service.matchAll(/\bmoneyOf\(([^)]*)\)/g)].map(([, asked]) => asked)).toEqual([
+      'before.lines, charges',
     ]);
   });
 
@@ -204,9 +223,9 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     inOrder(method('update'), [
       'this.loadFor(',
       'this.offerBehind(before)',
+      'moneyOf(',
       'this.linesFrom(',
       'inactiveReferencesRefusal(',
-      'moneyOf(',
       'repository.ensureCollection()',
       'repository.updateById(',
       'auditPurchaseOrderEdited(',

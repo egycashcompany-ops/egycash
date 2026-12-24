@@ -165,7 +165,7 @@ describe('the authorizer (P4 plan §8.2)', () => {
     expect(new Set(asked)).toEqual(new Set(['branch']));
   });
 
-  it('a delete, asked apart, only until it closes: Files’ own route removes no closed order’s copy', async () => {
+  it('a delete, asked apart, only until it closes: Files’ own delete takes no closed order’s copy', async () => {
     expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(await allowedIn('delete')).toEqual(['issued']);
     // What an order names is kept; one that names none holds nothing that a delete could take.
@@ -273,6 +273,23 @@ describe('the signed copy (P4 plan §8.2)', () => {
     );
     expect(mocks.softDelete).toHaveBeenCalledWith(expect.anything(), FILE);
     expect(mocks.audited).not.toHaveBeenCalled();
+  });
+
+  it('a link that missed is judged again as the act it was: a filing where one may be filed, a withdrawal where one may be withdrawn', async () => {
+    mocks.linkSignedCopy.mockResolvedValue(null);
+    mocks.loadFor.mockResolvedValue({ before: order('issued', FILE), scope: SCOPE });
+    const judgedAgain = async (act: () => Promise<unknown>) => {
+      mocks.loadFor.mockClear();
+      await expect(act()).rejects.toMatchObject({ code: 'STALE_DOCUMENT' });
+      const statuses = mocks.loadFor.mock.calls[1]?.[1] as Record<string, boolean>;
+      return from({ version: 7, from: statuses });
+    };
+    expect(
+      await judgedAgain(() => files.fileSignedCopy(buyer(), ORDER, { version: 7 }, binary)),
+    ).toEqual(['issued', 'closed']);
+    expect(
+      await judgedAgain(() => files.withdrawSignedCopy(buyer(), ORDER, { version: 7 })),
+    ).toEqual(['issued']);
   });
 
   it('is read by whoever may open the order, whatever became of it, through the scan-gated read', async () => {

@@ -244,7 +244,8 @@ its entry here in the same PR.
     supplier, the lines with their prices and stores, the totals, the terms, who approved it, and
     three places to sign, the supplier's last. Before the approval it is a preview, marked so and not
     counted. After it, the first print is «أصل» and each one since is «نسخة رقم n»; from the second on,
-    the page asks first, and says how many there were. An order of a few lines takes one page.
+    the page asks first, and says how many there were. A short order usually takes one page, and the
+    foot of every page names the order.
   - After part of an order is cancelled the paper says so under each line, and a cancelled order prints
     as its notice to the supplier.
   - «إصدار للمورد» records that the order was sent. It says when the paper was not printed yet, or was
@@ -252,6 +253,8 @@ its entry here in the same PR.
   - The copy the supplier signed is filed on the issued order's page, replaced or taken off, as the
     signed award sheet is on a request for quotation.
   - The register of orders is exported to CSV with the filters it shows.
+  - An act on a purchase order, or the decision on a purchase request, that is refused after its dialog
+    was closed is now told in a message that names the act. Nothing was said of it before.
 - **Administrative Affairs: people are told of a purchase order that waits for them, and the general
   manager decides one from their own page.** P4.8 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §11).

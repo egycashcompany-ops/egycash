@@ -6150,12 +6150,20 @@ Repository-wide findings outside this module are listed for the owner in
   signed is kept there, and the register is taken away as a file, as the P4 re-detail's §8, §9.4 and §13.2 say. No
   route, key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
   - *The paper stands in two columns,* the supplier beside the order and the money beside the terms, where the RFQ's
-    papers have one fact under another. An order of up to about three lines is then signed on the page that lists
-    them; in one column, one of two lines ran to a second page that held only the approvals and the signatures. On a
-    longer order the approvals and the signatures stay together, on its last page.
+    papers have one fact under another. An order of up to about three lines is then usually signed on the page that
+    lists them; in one column, one of two lines ran to a second page that held only the approvals and the signatures.
+    Long terms, long names of stores or a cancelled part can still push a short order to a second page. The totals,
+    the terms, the approvals and the signatures then go there together, so whoever signs sees what the order comes to.
+    Only terms and notes near their longest (about 2,900 characters in all) part them: the signatures then stand alone
+    on the last page, under the order's number.
+  - *The foot of every page names the order,* before the copy's words and the page's number out of how many, so a loose
+    page of prices is still its order's (§8.3 had the words and the page alone).
+  - *An order cancelled whole says nothing of a part cancelled before that,* on its paper and in its page's totals: the
+    part's figures alone would read as all that was cancelled.
   - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
     the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
-    it is said so too: the next one is then a copy.
+    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came, and
+    the count the server answered with is the one the next press goes by, before the page has been read again.
   - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
     before a part of it was cancelled, says so over a confirm that stays open.
   - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
@@ -6164,7 +6172,13 @@ Repository-wide findings outside this module are listed for the owner in
     in. It shows on an issued order, with a copy or without, and later while the order holds one. A filing that no
     answer came to is told by the new file's size, since its name does not come back as it was sent. If the reader
     presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
-    that the copy was filed.
+    that the copy was filed. The award sheet's copy is read again after a lost answer too, and its removal is sent once
+    by a double click, as every other act's is since P4.W3.
+  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and says why, for every
+    act on an order, the decision and the remainder's cancel of a request, and both signed copies. A dialog can be
+    closed while its press is out, and until now only the answer that took the act was told. One no answer came to is
+    called not confirmed, since it may have been done. Whichever way it went, it closes no other dialog opened since.
+    A request's other acts and an RFQ's keep what they did.
   - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
     `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
   - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award

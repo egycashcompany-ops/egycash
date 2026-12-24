@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
 import type * as SignedCopyModule from '../components/SignedCopyCard';
@@ -42,6 +43,7 @@ import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-win
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
+import { usePrintPurchaseOrder } from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
 import {
   CancelPurchaseOrderDialog,
@@ -100,7 +102,11 @@ vi.mock('react', async (importOriginal) => {
       if (initial === false) return [state.lines, (next: boolean) => (state.lines = next)];
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
-      return [state.open, (open: string | null) => (state.open = open)];
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
     },
   };
 });
@@ -155,6 +161,10 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   getPurchaseOrderAward: vi.fn(),
   printPurchaseOrder: vi.fn(),
 }));
+vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, usePrintPurchaseOrder: vi.fn(actual.usePrintPurchaseOrder) };
+});
 vi.mock('../../../shared/lib/print-window', () => ({
   openPrintWindow: vi.fn(),
   writePrintWindow: vi.fn(),
@@ -476,7 +486,7 @@ describe('its paper (P4.W4)', () => {
   const asked = vi.mocked(ordersApi.printPurchaseOrder);
   const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
   const FAILED = ar(`${R}.paper.failed`);
-  const COUNTED = ar(`${P}.paper.maybeCounted`);
+  const COUNTED = ar(`${P}.paper.maybeCounted`, { number: 'PO-2026-000007' });
   const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
   /** What a print meets when the network drops, sent with the browser online or not. */
   const dropped = async (onLine: boolean): Promise<Error> => {
@@ -514,8 +524,48 @@ describe('its paper (P4.W4)', () => {
       expect(open.mock.invocationCallOrder[0]).toBeLessThan(asked.mock.invocationCallOrder[0] ?? 0);
       expect(said, order.status).not.toHaveBeenCalled();
     }
-    // One at a time.
-    expect(SOURCE).toContain('disabled={!act.enabled || print.isPending}');
+  });
+
+  /** The page's print as it stands: `usePrintPurchaseOrder`'s own answer, but for these. */
+  const printing = (state: {
+    isPending?: boolean;
+    data?: AdministrationPurchaseOrderPaperDto;
+  }): void =>
+    void vi.mocked(usePrintPurchaseOrder).mockReturnValueOnce({
+      isPending: false,
+      mutateAsync: asked,
+      ...state,
+    } as unknown as ReturnType<typeof usePrintPurchaseOrder>);
+
+  it('is made one at a time, by a button that says so and keeps the focus', () => {
+    const order = orderDetail({ availableActions: mayPrint });
+    printing({ isPending: true });
+    const html = render(order);
+    expect(actsDrawn(html)).toEqual(['print:on']);
+    expect(html).toMatch(
+      /<button[^>]*aria-disabled="true"[^>]*data-order-act="print"|<button[^>]*data-order-act="print"[^>]*aria-disabled="true"/u,
+    );
+    press('data-order-act', 'print');
+    expect(open).not.toHaveBeenCalled();
+    expect(state.open).toBeNull();
+    expect(render(order)).not.toContain('aria-disabled="true"');
+  });
+
+  it('asks before the second though the record has not been read again since the first', () => {
+    const order = orderDetail({ status: 'approved', availableActions: mayPrint });
+    printing({ data: orderPaper({ printNumber: 1 }) });
+    render(order);
+    press('data-order-act', 'print');
+    expect(open).not.toHaveBeenCalled();
+    expect(state.open).toBe('print');
+    printing({ data: orderPaper({ printNumber: 1 }) });
+    expect(factsOf(render(order), 'data-order-prints=""')[0]).toEqual([f('printCount'), '1']);
+    // Neither is a preview's: it has no number.
+    state.open = null;
+    printing({ data: orderPaper({ status: 'pendingApproval', printNumber: null }) });
+    render(orderDetail({ status: 'pendingApproval', availableActions: mayPrint }));
+    press('data-order-act', 'print');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('is asked about once one was printed, and nothing is opened or sent before the confirm', async () => {
@@ -550,12 +600,12 @@ describe('its paper (P4.W4)', () => {
   it('says a blocked tab, for which nothing was asked, and nothing over a paper that printed', async () => {
     const load = vi.fn(() => Promise.resolve(orderPaper()));
     open.mockReturnValue(null);
-    await printOrderAndSay(load, 'approved', 'ar', t);
+    await printOrderAndSay(load, orderDetail({ status: 'approved' }), 'ar', t);
     expect(load).not.toHaveBeenCalled();
     expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, ar(`${R}.paper.popupBlocked`));
     said.mockClear();
     open.mockReturnValue({ close: vi.fn() } as unknown as Window);
-    await printOrderAndSay(load, 'approved', 'ar', t);
+    await printOrderAndSay(load, orderDetail({ status: 'approved' }), 'ar', t);
     expect(load).toHaveBeenCalledTimes(1);
     // The tab's own words, while it waits and once it is written.
     expect(open).toHaveBeenLastCalledWith(ar('common.loading'));
@@ -571,7 +621,7 @@ describe('its paper (P4.W4)', () => {
     status: AdministrationPurchaseOrderStatus,
   ): Promise<unknown> => {
     said.mockClear();
-    await printOrderAndSay(load, status, 'ar', t);
+    await printOrderAndSay(load, orderDetail({ status }), 'ar', t);
     expect(said).toHaveBeenCalledTimes(1);
     expect(said.mock.lastCall?.[0]).toBe(FAILED);
     return said.mock.lastCall?.[1];
@@ -798,13 +848,8 @@ describe('what it says of the order', () => {
       [total('cancelled'), money(375)],
       [total('remaining'), money(875)],
     ]);
-    // An order that ended holds nothing, so nothing of it is still on order.
-    for (const status of ['cancelled', 'rejected'] as const) {
-      expect(said({ ...cut, status }), status).toEqual([
-        [total('final'), money(1482)],
-        [total('cancelled'), money(375)],
-      ]);
-    }
+    // Cancelled whole since, the part alone would read as all that was cancelled.
+    expect(said({ ...cut, status: 'cancelled' })).toEqual([[total('final'), money(1482)]]);
   });
 
   it('says each step it went through, by whom and why, and none it did not', () => {

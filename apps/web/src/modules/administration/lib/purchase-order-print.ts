@@ -7,10 +7,11 @@
 // print of an approved order, and «نسخة رقم n» on each one after it, by the server's own count.
 //
 // One cancelled after its approval is the notice the supplier is handed: «ملغى» before its copy's words,
-// with the day it ended and no reason.
+// with the day it ended and no reason. It ended whole, so it says nothing of a part cancelled before that:
+// the part's figures alone would read as all that was cancelled.
 //
-// WHAT WAS CANCELLED STANDS UNDER WHAT WAS APPROVED: a line's quantity and price, and the totals, stay as
-// they were approved, with what was cancelled and what stays on order under each.
+// WHAT WAS CANCELLED STANDS UNDER WHAT WAS APPROVED while the order stands: a line's quantity and price,
+// and the totals, stay as they were approved, with what was cancelled and what stays on order under each.
 //
 // Arabic whoever prints it, and Latin digits for everyone (`withLatinFigures`), as every file the
 // browser makes. The page carries no script; the tab goes through the one print door.
@@ -79,8 +80,6 @@ const ORDER_STYLE = `  .lines.order { font-size: 11pt; }
   .sums { display: flow-root; margin-top: 3mm; break-inside: avoid; }
   .facts.money { float: left; width: 46%; margin-right: 6mm; }
   .terms .fact { white-space: pre-line; }
-  /* The approvals and the signatures are one block, so nothing before them need come with them. */
-  .award-close.approved { break-before: auto; }
   /* The tab on a phone, never the paper: one fact under another, a figure and a head keep to their column,
      and a long mark takes two lines. */
   @media screen and (max-width: 860px) {
@@ -95,15 +94,19 @@ const ORDER_STYLE = `  .lines.order { font-size: 11pt; }
 `;
 
 /**
- * The foot of every page: the paper's mark, and which page this is of how many. Only the browser can
- * count them, so it is a rule, over the letterhead's own, which numbers the page alone. Its words are the
- * paper's own: nothing typed enters a rule.
+ * The foot of every page: whose paper it is, its mark, and which page this is of how many, so that a loose
+ * page of prices is still its order's. Only the browser can count the pages, so it is a rule, over the
+ * letterhead's own, which numbers the page alone. Its words are the paper's own; of the number it takes
+ * only what the server makes one of, so that nothing could ever end the rule.
  */
-const pageFoot = (mark: string): string =>
-  `  @page { @bottom-center { direction: rtl; content: "${mark} — ${word('common.pagination.page', {
-    page: '" counter(page) "',
-    total: '" counter(pages) "',
-  })}"; } }
+const pageFoot = (number: string | null, mark: string): string =>
+  `  @page { @bottom-center { direction: rtl; content: "${number === null ? '' : `${number.replace(/[^A-Z0-9-]/gu, '')} — `}${mark} — ${word(
+    'common.pagination.page',
+    {
+      page: '" counter(page) "',
+      total: '" counter(pages) "',
+    },
+  )}"; } }
 `;
 
 const COLUMNS = [
@@ -116,16 +119,16 @@ const COLUMNS = [
   ['warehouse', `${P}.lines.warehouse`],
 ] as const;
 
-/** What was cancelled of a line, and what stays on order of it while the order holds any. */
-const cutOf = (
-  { qty, cancelledQty }: Pick<AdministrationPurchaseOrderPaperLineDto, 'cancelledQty' | 'qty'>,
-  live: boolean,
-): string =>
+/** What was cancelled of a line, and what stays on order of it. */
+const cutOf = ({
+  qty,
+  cancelledQty,
+}: Pick<AdministrationPurchaseOrderPaperLineDto, 'cancelledQty' | 'qty'>): string =>
   cancelledQty === 0
     ? ''
     : [
         word(`${P}.lines.cancelled`, { qty: formatNumber(cancelledQty, 'ar') }),
-        ...(live ? [word(`${P}.lines.left`, { qty: formatNumber(qty - cancelledQty, 'ar') })] : []),
+        word(`${P}.lines.left`, { qty: formatNumber(qty - cancelledQty, 'ar') }),
       ]
         .map((words) => `<span class="cut">${esc(words)}</span>`)
         .join('');
@@ -143,7 +146,7 @@ const linesTable = (paper: AdministrationPurchaseOrderPaperDto): string => {
   const live = stillOrdered(paper);
   const rows = paper.lines.map(
     (line, index) =>
-      `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${cell(line.itemName.ar)}<span class="code">${ltr(line.itemCode)}</span></td><td class="unit">${cell(line.unitName?.ar ?? null)}</td><td class="qty">${formatNumber(line.qty, 'ar')}${cutOf(line, live)}</td><td class="f">${figure(line.unitPrice, currency)}</td><td class="f">${figure(line.lineTotal, currency)}</td><td>${storeOf(line.warehouse)}</td></tr>`,
+      `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${cell(line.itemName.ar)}<span class="code">${ltr(line.itemCode)}</span></td><td class="unit">${cell(line.unitName?.ar ?? null)}</td><td class="qty">${formatNumber(line.qty, 'ar')}${live ? cutOf(line) : ''}</td><td class="f">${figure(line.unitPrice, currency)}</td><td class="f">${figure(line.lineTotal, currency)}</td><td>${storeOf(line.warehouse)}</td></tr>`,
   );
   return `<table class="lines order">
     ${cols(COLUMNS.map(([column]) => column))}
@@ -179,7 +182,7 @@ const headFacts = ({
   ])}
   </div>`;
 
-/** What the order comes to, in the order it adds up, then what was cancelled of it since. */
+/** What the order comes to, in the order it adds up, then what was cancelled of one that stands. */
 const moneyFacts = (paper: AdministrationPurchaseOrderPaperDto): string => {
   const { adjustment, adjustmentNote, cancelledTotal } = paper;
   const money = (amount: number): string => formatMoney(amount, paper.currency, 'ar');
@@ -203,11 +206,8 @@ const moneyFacts = (paper: AdministrationPurchaseOrderPaperDto): string => {
         ]),
     sum('tax', money(paper.tax)),
     sum('final', money(paper.finalTotal)),
-    ...(cancelledTotal > 0
-      ? [
-          sum('cancelled', money(cancelledTotal)),
-          ...(stillOrdered(paper) ? [sum('remaining', money(remainingTotal(paper)))] : []),
-        ]
+    ...(cancelledTotal > 0 && stillOrdered(paper)
+      ? [sum('cancelled', money(cancelledTotal)), sum('remaining', money(remainingTotal(paper)))]
       : []),
   ];
   return facts(rows, ' money');
@@ -252,7 +252,7 @@ const closeHtml = (paper: AdministrationPurchaseOrderPaperDto): string => {
       `${cell(deciderName)} — ${esc(dayOf(decidedAt))}`,
     ),
   );
-  return `<div class="award-close approved">
+  return `<div class="award-close">
   <h2>${esc(word('approvals.title'))}</h2>
   ${facts(rungs)}
   ${signs(paper, [supplier])}</div>`;
@@ -271,7 +271,7 @@ const orderHtml = (
     reference,
     office: word('administration.paper.department.procurement'),
     footer: number === null ? mark : `${number} | ${mark}`,
-    style: `${PAPER_PARTS_STYLE}${SHEET_PARTS_STYLE}${ORDER_STYLE}${pageFoot(mark)}`,
+    style: `${PAPER_PARTS_STYLE}${SHEET_PARTS_STYLE}${ORDER_STYLE}${pageFoot(number, mark)}`,
     labels,
     body: `<div>
   <h1>${esc(title)}</h1>
@@ -299,7 +299,8 @@ export const buildPurchaseOrderHtml = (
  * The whole print, start to finish, as an RFQ's (`printRfqPaper`): the tab first, while the click still
  * counts as the reader's, then the paper. Answers the paper that was printed, or null when the browser
  * refused the tab, and then nothing is asked and so nothing is counted. A paper that is refused closes
- * the tab and rethrows, so no empty tab is left.
+ * the tab and rethrows, so no empty tab is left. So does one that was counted for a tab its reader had
+ * closed meanwhile, since a closed tab takes what is written into it and says nothing.
  */
 export const printPurchaseOrderPaper = async (
   load: () => Promise<AdministrationPurchaseOrderPaperDto>,
@@ -309,6 +310,8 @@ export const printPurchaseOrderPaper = async (
   if (win === null) return null;
   try {
     const paper = await load();
+    if (win.closed && paper.printNumber !== null)
+      throw new Error('The tab was closed before its paper came');
     writePrintWindow(win, buildPurchaseOrderHtml(paper, labels));
     return paper;
   } catch (error) {

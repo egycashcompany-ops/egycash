@@ -196,7 +196,8 @@ describe('the RFQ’s realtime row', () => {
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );
-    // The recording's and the award's have callbacks of their own too, run in the same spec. An upload
+    // The recording's, the award's and the signed copy's have callbacks of their own too, run in the
+    // same spec. An upload
     // writes nothing a screen shows: only its refusal by an RFQ that moved on re-reads anything.
     const wholeOf = (hook: string): string => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
@@ -205,14 +206,23 @@ describe('the RFQ’s realtime row', () => {
     for (const [hook, callbacks] of [
       ['useRecordQuotation', 'recordQuotationCallbacks'],
       ['useAwardRfq', 'awardRfqCallbacks'],
+      ['useFileRfqSignedCopy', 'rfqSignedCopyCallbacks'],
+      ['useRemoveRfqSignedCopy', 'rfqSignedCopyCallbacks'],
     ] as const) {
-      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc),`);
+      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc)`);
     }
     expect(wholeOf('useUploadQuotationFile')).not.toContain('onSuccess');
     expect(wholeOf('useUploadQuotationFile')).toMatch(
       /onError: writeCallbacks\(qc, RFQ_SUBTREES, \[ErrorCodes\.ADMINISTRATION_INVALID_TRANSITION\]\)\s*\.onError/u,
     );
-    const own = ['useCreateRfq', 'useUploadQuotationFile', 'useRecordQuotation', 'useAwardRfq'];
+    const own = [
+      'useCreateRfq',
+      'useUploadQuotationFile',
+      'useRecordQuotation',
+      'useAwardRfq',
+      'useFileRfqSignedCopy',
+      'useRemoveRfqSignedCopy',
+    ];
     for (const hook of hooks.filter((one) => !own.includes(one))) {
       expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
     }
@@ -229,7 +239,6 @@ describe('the RFQ’s realtime row', () => {
         ],
       ],
       ['RFQ_JUDGED_REREADS', ['useReplaceQuotationFile']],
-      ['RFQ_SIGNED_COPY_REREADS', ['useFileRfqSignedCopy', 'useRemoveRfqSignedCopy']],
     ] as const) {
       for (const hook of acting) expect(bodyOf(hook), hook).toContain(rereads);
     }

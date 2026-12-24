@@ -92,6 +92,7 @@ import {
   recordQuotationCallbacks,
   rereadQuotation,
   rereadRfq,
+  rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -410,6 +411,13 @@ describe('an RFQ write’s refusal', () => {
         awardRfqCallbacks,
         [...moved, ErrorCodes.STALE_DOCUMENT],
         ErrorCodes.ADMINISTRATION_REASON_REQUIRED,
+      ],
+      // The signed copy's: another reader may have taken it off already (P4.W4).
+      [
+        'signed copy',
+        rfqSignedCopyCallbacks,
+        RFQ_SIGNED_COPY_REREADS,
+        ErrorCodes.FILE_TYPE_NOT_ALLOWED,
       ],
     ] as const) {
       expect(rereadAfterCreate(undefined, callbacks), name).toEqual(both);

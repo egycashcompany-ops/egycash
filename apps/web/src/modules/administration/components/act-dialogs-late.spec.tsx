@@ -1,0 +1,75 @@
+// What each dialog of a document's acts hands over for a refusal that comes after its reader closed it
+// (P4.W4): its own title, which names the act, and the words the refusal would have had in the dialog. How
+// the two are told is the hook's (`act-dialog-hooks.spec.ts`); the signed copy's dialogs are their own
+// spec's.
+import { describe, expect, it, vi } from 'vitest';
+import type * as ActDialogs from './act-dialogs';
+import { ErrorCodes } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { purchaseRequestDetail } from '../purchase-request-fixtures';
+import { orderDetail } from '../purchase-order-fixtures';
+import { ar, renderScreen } from '../screen-fixtures';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import {
+  CancelPurchaseOrderRemainderDialog,
+  CancelPurchaseRequestRemainderDialog,
+} from './CancelRemainderDialog';
+import {
+  CancelPurchaseOrderDialog,
+  DecidePurchaseOrderDialog,
+  IssuePurchaseOrderDialog,
+  ReturnPurchaseOrderDialog,
+} from './PurchaseOrderActionDialogs';
+import { DecidePurchaseRequestDialog } from './PurchaseRequestActionDialogs';
+import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
+import { useRefusedPress } from './act-dialogs';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+vi.mock('./act-dialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof ActDialogs>();
+  return { ...actual, useRefusedPress: vi.fn(actual.useRefusedPress) };
+});
+vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
+  const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
+  return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
+});
+
+const order = orderDetail();
+const request = purchaseRequestDetail();
+const read = { open: true, onClose: () => undefined, unread: false, rereading: false };
+const DIALOGS = [
+  ['purchaseOrders', 'submit', <SubmitPurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'decide', <DecidePurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'return', <ReturnPurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'issue', <IssuePurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'cancel', <CancelPurchaseOrderDialog {...read} order={order} />],
+  [
+    'purchaseOrders',
+    'cancel a part',
+    <CancelPurchaseOrderRemainderDialog {...read} order={order} />,
+  ],
+  ['purchaseRequests', 'decide', <DecidePurchaseRequestDialog {...read} request={request} />],
+  [
+    'purchaseRequests',
+    'cancel the rest',
+    <CancelPurchaseRequestRemainderDialog {...read} request={request} />,
+  ],
+] as const;
+
+describe('a refusal that comes after its dialog was closed', () => {
+  it.each(DIALOGS)('is told by the dialog’s own title and words: %s, %s', (of, _act, element) => {
+    renderScreen({ element, route: '/', path: '/', keys: [] });
+    const [, act, say] = vi.mocked(useRefusedPress).mock.lastCall ?? [];
+    expect(act).toBe(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].title);
+    const saying = (code: string, status: number): string | null | undefined => {
+      const error = new ApiError(code, 'server english', status);
+      return say?.({ error, order, request, record: order, sent: [], unanswered: false } as never);
+    };
+    expect(saying(ErrorCodes.STALE_DOCUMENT, 409)).toBe(ar(`administration.${of}.refusals.stale`));
+    expect(saying(ErrorCodes.FORBIDDEN, 403)).toMatch(/^[^a-z]+$/iu);
+  });
+});

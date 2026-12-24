@@ -57,6 +57,7 @@ vi.mock('react', async (importOriginal) => {
     'SignedCopyCard',
     'FileSignedCopyDialog',
     'RemoveSignedCopyDialog',
+    'useRefusedPress',
     'useRequiredFields',
   ];
   const CLOSING = ['useClosedWhenActGone', 'useClosedWhenLanded'];
@@ -85,7 +86,7 @@ vi.mock('react', async (importOriginal) => {
     },
     useRef: (initial: unknown) => {
       const caller = callerOf('useRef');
-      if (caller !== 'SignedCopyCard') return actual.useRef(initial);
+      if (!['SignedCopyCard', 'useRefusedPress'].includes(caller)) return actual.useRef(initial);
       const [held, at] = slot(`${caller}:refs`, { current: initial });
       return held[at];
     },
@@ -146,6 +147,8 @@ const O = 'administration.purchaseOrders';
 /** What names no document is said in the RFQ's words. */
 const P = 'administration.rfqs.signedCopy';
 const FILES = 'administration.purchaseRequests.attachments';
+/** What is said of a press refused after its dialog was closed. */
+const LATE = 'administration.purchaseRequests.refusals';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const file = vi.mocked(ordersApi.filePurchaseOrderSignedCopy);
 const remove = vi.mocked(ordersApi.removePurchaseOrderSignedCopy);
@@ -347,15 +350,15 @@ describe('the card', () => {
   });
 });
 
-describe('the filing', () => {
-  /** The dialog open over an issued order with `copy`, a file chosen in it. */
-  const chosen = (copy: AdministrationPurchaseOrderDetailDto['signedCopy'] = null): void => {
-    record({ version: 6, signedCopy: copy });
-    drawn();
-    press(copy === null ? `${P}.add` : `${P}.replace`);
-    pick(PAPER);
-  };
+/** The dialog open over an issued order with `copy`, a file chosen in it. */
+const chosen = (copy: AdministrationPurchaseOrderDetailDto['signedCopy'] = null): void => {
+  record({ version: 6, signedCopy: copy });
+  drawn();
+  press(copy === null ? `${P}.add` : `${P}.replace`);
+  pick(PAPER);
+};
 
+describe('the filing', () => {
   it('sends the file with the version the order now has, and says so in the order’s words', async () => {
     chosen();
     expect(frame().description).toBe('PO-2026-000007');
@@ -375,8 +378,8 @@ describe('the filing', () => {
     chosen();
     for (const [code, words] of [
       // Both would else be said in the server's English.
-      [ErrorCodes.FILE_CATEGORY_INACTIVE, ar(`${O}.signedCopy.notSaved`)],
-      [ErrorCodes.BUSINESS_RULE_VIOLATION, ar(`${O}.signedCopy.notSaved`)],
+      [ErrorCodes.FILE_CATEGORY_INACTIVE, ar(`${P}.notSaved`)],
+      [ErrorCodes.BUSINESS_RULE_VIOLATION, ar(`${P}.notSaved`)],
       [ErrorCodes.FILE_TYPE_NOT_ALLOWED, null],
       [ErrorCodes.FILE_TOO_LARGE, null],
       [ErrorCodes.FORBIDDEN, null],
@@ -446,7 +449,7 @@ describe('the filing', () => {
       // Until it has closed, it offers no press that would file it once more.
       expect(waited('common.save')).toEqual([true]);
       // It is claimed for nobody: a copy does not say who filed it.
-      expect(told.mock.calls).toEqual([[ar(`${P}.saved`), ar(`${O}.signedCopy.unconfirmed`)]]);
+      expect(told.mock.calls).toEqual([[ar(`${P}.saved`), ar(`${P}.unconfirmed`)]]);
       expect(failed).not.toHaveBeenCalled();
       expect(success).not.toHaveBeenCalled();
     }
@@ -464,6 +467,10 @@ describe('the filing', () => {
     press('common.cancel');
     refuse(lost);
     await pressing;
+    // It is told at once, by the act's name: it may have landed.
+    expect(failed.mock.calls).toEqual([
+      [ar(`${LATE}.unconfirmedTitle`, { act: ar(`${P}.add`) }), ar(`${LATE}.unconfirmed`)],
+    ]);
     record({ version: 7, signedCopy: FILED });
     drawn();
     expect(isOpen(press(`${P}.replace`))).toBe(true);
@@ -501,6 +508,37 @@ describe('the filing', () => {
   });
 });
 
+describe('an answer that comes after its dialog was closed', () => {
+  it('leaves alone the other act opened meanwhile, whichever way it went', async () => {
+    for (const answers of ['taken', 'refused'] as const) {
+      vi.clearAllMocks();
+      chosen(COPY);
+      let answer: (how: typeof answers) => void = () => undefined;
+      file.mockReturnValue(
+        new Promise((resolve, reject) => {
+          answer = (how) => {
+            if (how === 'taken') resolve(orderDetail());
+            else reject(stale);
+          };
+        }),
+      );
+      const pressing = save();
+      press('common.cancel');
+      expect(press(`${P}.remove`), answers).toContain(ar(`${O}.signedCopy.removeBody`));
+      answer(answers);
+      await pressing;
+      expect(drawn(), answers).toContain(ar(`${O}.signedCopy.removeBody`));
+      if (answers === 'taken') expect(success).toHaveBeenCalledWith(ar(`${P}.saved`));
+      else
+        expect(failed).toHaveBeenCalledExactlyOnceWith(
+          ar(`${LATE}.notDoneTitle`, { act: ar(`${P}.replace`) }),
+          ar(`${O}.refusals.stale`),
+        );
+      press('common.cancel');
+    }
+  });
+});
+
 describe('the removal', () => {
   const HELD = { signedCopy: COPY, version: 9 };
   const asked = (): string => {
@@ -516,6 +554,15 @@ describe('the removal', () => {
     expect(isOpen(await confirmRemoval())).toBe(false);
     expect(remove.mock.lastCall?.[0]).toEqual({ id: 'po-1', version: 9 });
     expect(success).toHaveBeenCalledWith(ar(`${P}.removed`));
+  });
+
+  it('is sent once by a double click', async () => {
+    asked();
+    const confirm = button('common.remove')?.onClick as () => void;
+    confirm();
+    confirm();
+    await vi.waitFor(() => expect(success).toHaveBeenCalled());
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 
   it('says that the order moved, in the order’s words, and carries the version it then has', async () => {
@@ -557,7 +604,7 @@ describe('the removal', () => {
     record({ version: 11 });
     expect(isOpen(drawn())).toBe(false);
     expect(waited('common.remove')).toEqual([true]);
-    expect(told.mock.calls).toEqual([[ar(`${P}.removed`), ar(`${O}.signedCopy.unconfirmed`)]]);
+    expect(told.mock.calls).toEqual([[ar(`${P}.removed`), ar(`${P}.unconfirmed`)]]);
     expect(failed).not.toHaveBeenCalled();
   });
 });
@@ -589,7 +636,7 @@ describe('a write that landed and was never confirmed', () => {
     expect(focused).toHaveBeenCalledTimes(2);
   });
 
-  it('is said of an order alone: an RFQ, which is not read again for it, keeps its dialog open', async () => {
+  it('is said of an RFQ’s too, which is read again for it', async () => {
     const RFQ = { availableActions: [act('signedCopy', 'administrationRfq.award')] };
     rfq = awardedRfq(RFQ);
     expect(drawn()).toContain('data-rfq-signed-copy=""');
@@ -597,10 +644,9 @@ describe('a write that landed and was never confirmed', () => {
     pick(PAPER);
     vi.mocked(rfqsApi.fileRfqSignedCopy).mockRejectedValue(lost);
     await save();
-    rfq = awardedRfq({ ...RFQ, awardSignedCopy: FILED });
     expect(alertOf(drawn())).toBe(errorMessage(lost, 'ar'));
-    press('common.cancel');
-    // Its removal ends as it did: there is nothing left to take off.
+    rfq = awardedRfq({ ...RFQ, awardSignedCopy: FILED });
+    expect(isOpen(drawn())).toBe(false);
     press(`${P}.remove`);
     vi.mocked(rfqsApi.removeRfqSignedCopy).mockRejectedValue(lost);
     (button('common.remove')?.onClick as () => void)();
@@ -608,10 +654,10 @@ describe('a write that landed and was never confirmed', () => {
     expect(isOpen(drawn())).toBe(true);
     rfq = awardedRfq(RFQ);
     expect(isOpen(drawn())).toBe(false);
-    expect(failed).toHaveBeenCalledExactlyOnceWith(
-      MOVED[0],
-      ar('administration.rfqs.refusals.moved'),
-    );
-    expect(told).not.toHaveBeenCalled();
+    expect(told.mock.calls).toEqual([
+      [ar(`${P}.saved`), ar(`${P}.unconfirmed`)],
+      [ar(`${P}.removed`), ar(`${P}.unconfirmed`)],
+    ]);
+    expect(failed).not.toHaveBeenCalled();
   });
 });

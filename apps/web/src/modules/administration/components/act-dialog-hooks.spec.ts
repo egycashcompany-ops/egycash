@@ -8,10 +8,27 @@
 // `useEffect` runs its effect at once where a dependency changed.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import { ErrorCodes } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { ar } from '../screen-fixtures';
 import { usePress } from './AdministrationDialogFrame';
 import { goToBox, useChoiceOn, useRefusedPress } from './act-dialogs';
 
-const kept = vi.hoisted(() => ({ cells: [] as unknown[], at: 0, deps: [] as unknown[][] }));
+const kept = vi.hoisted(() => ({
+  cells: [] as unknown[],
+  at: 0,
+  deps: [] as unknown[][],
+  /** What each effect undoes, by its cell. */
+  undo: [] as (() => void)[],
+}));
+vi.mock('../../../platform/localization/useT', async () => {
+  const { translate } = await import('../../../platform/localization/i18n');
+  return {
+    useT: () => (key: string, params?: Record<string, string>) => translate('ar', key, params),
+  };
+});
+const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
 vi.mock('react', async (importOriginal) => {
   const cell = (initial: unknown): number => {
     const at = kept.at++;
@@ -25,17 +42,21 @@ vi.mock('react', async (importOriginal) => {
       return [kept.cells[at], (next: unknown) => (kept.cells[at] = next)];
     },
     useRef: (initial: unknown) => kept.cells[cell({ current: initial })],
-    useEffect: (effect: () => void, deps: unknown[]) => {
+    useEffect: (effect: () => (() => void) | undefined, deps: unknown[]) => {
       const at = cell(null);
       const before = kept.deps[at];
       kept.deps[at] = deps;
-      if (before === undefined || deps.some((dep, i) => dep !== before[i])) effect();
+      if (before !== undefined && deps.every((dep, i) => dep === before[i])) return;
+      kept.undo[at]?.();
+      kept.undo[at] = effect() ?? (() => undefined);
     },
   };
 });
 beforeEach(() => {
   kept.cells = [];
   kept.deps = [];
+  kept.undo = [];
+  said.mockClear();
 });
 const drawing = <T>(hook: () => T): T => {
   kept.at = 0;
@@ -43,29 +64,56 @@ const drawing = <T>(hook: () => T): T => {
 };
 
 describe('a refused press', () => {
-  const drawn = (open: boolean) => drawing(() => useRefusedPress<string>(open));
+  const R = 'administration.purchaseRequests.refusals';
+  const refused = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
+  const lost = { error: new ApiError(ErrorCodes.INTERNAL, 'server english', 503) };
+  const drawn = (open: boolean) =>
+    drawing(() => useRefusedPress<{ error: unknown }>(open, 'إصدار', () => 'تغيّر المستند'));
 
   it('is held while the dialog is open, and gone before it opens again', () => {
-    drawn(true)[1]('refused');
-    expect(drawn(true)[0]).toBe('refused');
+    drawn(true)[1](refused);
+    expect(drawn(true)[0]).toBe(refused);
     drawn(false);
     expect(drawn(true)[0]).toBeNull();
+    expect(said).not.toHaveBeenCalled();
   });
 
   it('is taken back by the next press', () => {
-    drawn(true)[1]('refused');
+    drawn(true)[1](refused);
     drawn(true)[1](null);
     expect(drawn(true)[0]).toBeNull();
   });
 
-  it('is not held when its answer finds the dialog closed, and is when it finds it open again', () => {
+  it('is told, and not held, when its answer finds the dialog closed', () => {
     const [, refuse] = drawn(true);
     drawn(false);
-    refuse('late');
+    refuse(refused);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.notDoneTitle`, { act: 'إصدار' }),
+      'تغيّر المستند',
+    );
     expect(drawn(true)[0]).toBeNull();
     // The press that was still out when they opened it again is the one this dialog now waits for.
-    refuse('late');
-    expect(drawn(true)[0]).toBe('late');
+    refuse(refused);
+    expect(drawn(true)[0]).toBe(refused);
+    expect(said).toHaveBeenCalledOnce();
+  });
+
+  it('is told too to a reader who left the page with the dialog open', () => {
+    const [, refuse] = drawn(true);
+    for (const undo of kept.undo) undo?.();
+    refuse(refused);
+    expect(said).toHaveBeenCalledOnce();
+  });
+
+  it('is not called refused where no answer came: it may have landed', () => {
+    const [, refuse] = drawn(true);
+    drawn(false);
+    refuse(lost);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.unconfirmedTitle`, { act: 'إصدار' }),
+      ar(`${R}.unconfirmed`),
+    );
   });
 });
 

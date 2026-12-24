@@ -77,7 +77,7 @@ describe('what the paper is', () => {
       toolbar: `PO-2026-000007 — ${mark}`,
       tab: `أمر شراء PO-2026-000007 — ${mark}`,
       foot: `EGYCASH | PO-2026-000007 | ${mark}`,
-      everyPage: mark,
+      everyPage: `PO-2026-000007 — ${mark}`,
     });
   });
 
@@ -105,7 +105,7 @@ describe('what the paper is', () => {
   it('numbers each page out of how many there are, over the letterhead’s own rule', () => {
     const html = paper();
     expect(html).toContain(
-      '@page { @bottom-center { direction: rtl; content: "أصل — صفحة " counter(page) " من " counter(pages) ""; } }',
+      '@page { @bottom-center { direction: rtl; content: "PO-2026-000007 — أصل — صفحة " counter(page) " من " counter(pages) ""; } }',
     );
     expect(html.indexOf('counter(pages)')).toBeGreaterThan(html.indexOf('counter(page);'));
     expect(html.indexOf('counter(pages)')).toBeLessThan(html.indexOf('</style>'));
@@ -277,11 +277,13 @@ describe('what was cancelled of it', () => {
     expect(sums).toContain(`قيمة المتبقي في الأمر قبل الضريبة: ${money(7500)}`);
   });
 
-  it('leaves nothing to order of an order cancelled since', () => {
+  it('is not spoken of on an order cancelled whole since: its part alone would read as all of it', () => {
     const html = paper({ ...CUT, status: 'cancelled', cancelledAt: '2026-12-22T09:00:00.000Z' });
-    expect(rowsOf(html)[1]?.[3]).toBe('1,250 الملغى: 1,200');
-    expect(says(html)).toContain(`قيمة الكميات الملغاة قبل الضريبة: ${money(150000)}`);
-    expect(says(html)).not.toContain('المتبقي');
+    expect(rowsOf(html)[1]?.[3]).toBe('1,250');
+    expect(sheet(html)).not.toContain('class="cut"');
+    for (const word of ['الملغى', 'الملغاة', 'المتبقي'])
+      expect(says(html), word).not.toContain(word);
+    expect(says(html)).toContain(`إجمالي الأمر: ${money(1482)}`);
   });
 
   it('is not spoken of where nothing was', () => {
@@ -363,20 +365,21 @@ describe('who approved it, and who signs', () => {
       'procurementManager',
       'supplier',
     ]);
-    expect(between(html, '<div class="award-close approved">', '<footer')).toMatch(
+    expect(between(html, '<div class="award-close">', '<footer')).toMatch(
       /مسؤول المشتريات الاسم: هالة نبيل التوقيع: مدير المشتريات الاسم: التوقيع: المورد الاسم: التوقيع: الختم: التاريخ:$/u,
     );
   });
 
-  it('keeps the approvals and the signatures in one block, so no page has the signatures alone', () => {
+  it('keeps the approvals and the signatures in one block, and the totals and the terms with them', () => {
     const html = paper();
     expect(sheet(html)).toMatch(
-      /<div class="award-close approved">\s*<h2>(?:(?!award-close)[\s\S])*<div class="signs">(?:(?!<footer)[\s\S])*<\/div>\s*<\/div>\s*<footer class="foot">/u,
+      /<div class="award-close">\s*<h2>(?:(?!award-close)[\s\S])*<div class="signs">(?:(?!<footer)[\s\S])*<\/div>\s*<\/div>\s*<footer class="foot">/u,
     );
+    // So the page the supplier signs says what it comes to: the close asks for what is before it, and
+    // that is one block too.
     expect(html).toContain('.award-close { break-before: avoid; break-inside: avoid;');
-    expect(html.indexOf('.award-close.approved { break-before: auto; }')).toBeGreaterThan(
-      html.indexOf('.award-close { break-before: avoid;'),
-    );
+    expect(html.match(/break-before/gu)).toHaveLength(1);
+    expect(html).toMatch(/\.sums \{[^}]*break-inside: avoid; \}/u);
     // A browser keeps blocks together and not the parts of a flex box, which the page is.
     expect(html).toMatch(/<\/p>\s*<div>\s*<h1>/u);
   });
@@ -463,7 +466,9 @@ describe('the page', () => {
     // The number's four places; the RFQ and the reference (2); the supplier (4); the line (6); the reason
     // for the adjustment (1); the terms and the notes (3); the approval (2); the signature (2).
     expect(html.match(/&lt;img src=x onerror=&quot;a\(\)&quot;&gt;&amp;&#39;/gu)).toHaveLength(24);
-    expect(html.slice(html.indexOf('<style>'), html.indexOf('</style>'))).not.toContain('img src');
+    expect(html.slice(html.indexOf('<style>'), html.indexOf('</style>'))).not.toMatch(
+      /img src|onerror|a\(\)/u,
+    );
   });
 
   it('carries no script and no handler: its buttons are marked, and in the reader’s words', () => {
@@ -521,6 +526,16 @@ describe('the print, start to finish', () => {
     expect(open).toHaveBeenCalledWith('Loading…');
     expect(write).toHaveBeenCalledWith(win, buildPurchaseOrderHtml(orderPaper(), labels));
     expect(win.close).not.toHaveBeenCalled();
+  });
+
+  it('says that a counted paper came to a tab closed meanwhile, and nothing of a preview', async () => {
+    open.mockReturnValue({ close: vi.fn(), closed: true } as unknown as Window);
+    await expect(
+      printPurchaseOrderPaper(() => Promise.resolve(orderPaper({ printNumber: 1 })), labels),
+    ).rejects.toThrow('closed');
+    expect(write).not.toHaveBeenCalled();
+    const preview = orderPaper({ status: 'pendingApproval', printNumber: null });
+    expect(await printPurchaseOrderPaper(() => Promise.resolve(preview), labels)).toEqual(preview);
   });
 
   it('closes the tab on a refusal and hands it back', async () => {

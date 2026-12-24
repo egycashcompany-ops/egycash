@@ -261,7 +261,10 @@ export const DecidePurchaseRequestDialog = ({
   const [cuts, setCuts] = useState<Record<string, string>>({});
   /** The lines the refused press cut, in the order sent: a cut's refusal names its index there. */
   const [sentCuts, setSentCuts] = useState<string[]>([]);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.decide.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    requestAlert(refused, false, locale, t),
+  );
   useEffect(() => {
     if (open) return;
     choose(null);
@@ -319,7 +322,7 @@ export const DecidePurchaseRequestDialog = ({
       open={open}
       onClose={onClose}
       size="lg"
-      title={t(`${P}.dialogs.decide.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={sending || waits}

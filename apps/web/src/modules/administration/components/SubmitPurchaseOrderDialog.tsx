@@ -78,7 +78,10 @@ export const SubmitPurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const submit = useSubmitPurchaseOrder();
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.submit.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    submissionAlert(refused, false, locale, t),
+  );
   const required = useRequiredFields([], open);
   /** A press the server never confirmed, on an order that stands submitted: it landed, or another's did. */
   const mine = order.submittedBy === readerId;
@@ -119,7 +122,7 @@ export const SubmitPurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.submit.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={submit.isPending || waits}

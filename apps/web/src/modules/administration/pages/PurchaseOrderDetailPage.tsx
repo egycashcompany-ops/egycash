@@ -41,7 +41,6 @@ import {
   type AdministrationPurchaseOrderLineDto,
   type AdministrationPurchaseOrderPaperDto,
   type AdministrationPurchaseOrderSiblingDto,
-  type AdministrationPurchaseOrderStatus,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -111,11 +110,12 @@ type Translate = ReturnType<typeof useT>;
  * Prints the order's paper, and says why when none was printed: the browser blocked the tab, the server
  * refused it, or it failed on the way. One that may have been counted says so in place of its failure:
  * the server had answered its number, or never answered for an order whose prints are counted (`status`).
+ * It names the order, whose page the reader may have left meanwhile.
  * The toast's title is cut to one line, so the reason is its description.
  */
 export const printOrderAndSay = async (
   load: () => Promise<AdministrationPurchaseOrderPaperDto>,
-  status: AdministrationPurchaseOrderStatus,
+  { number, status }: Pick<AdministrationPurchaseOrderDetailDto, 'number' | 'status'>,
   locale: Locale,
   t: Translate,
 ): Promise<void> => {
@@ -135,7 +135,9 @@ export const printOrderAndSay = async (
         : server.paper.printNumber !== null;
     toast.error(
       t(`${R}.paper.failed`),
-      counted ? t(`${P}.paper.maybeCounted`) : orderRefusalAlert(error, locale, t),
+      counted
+        ? t(`${P}.paper.maybeCounted`, { number: number ?? '' })
+        : orderRefusalAlert(error, locale, t),
     );
   }
 };
@@ -528,12 +530,11 @@ const OrderCard = ({
           {order.adjustmentNote !== null && (
             <Fact label={t(`${P}.totals.adjustmentNote`)} value={order.adjustmentNote} auto wide />
           )}
-          {order.cancelledTotal > 0 && (
+          {/* Of an order that ended whole, a part's value would read as all that was cancelled. */}
+          {order.cancelledTotal > 0 && stillOrdered(order) && (
             <>
               <Fact label={t(`${P}.totals.cancelled`)} value={money(order.cancelledTotal)} />
-              {stillOrdered(order) && (
-                <Fact label={t(`${P}.totals.remaining`)} value={money(remainingTotal(order))} />
-              )}
+              <Fact label={t(`${P}.totals.remaining`)} value={money(remainingTotal(order))} />
             </>
           )}
         </dl>
@@ -745,6 +746,9 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   }, [left.error]);
   const print = usePrintPurchaseOrder();
   const [open, setOpen] = useState<OpenAct>(null);
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
   const returnedBy = usePersonName(order?.returnedByUserId);
 
   if (isPending) {
@@ -772,9 +776,11 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const taken = offered === undefined ? NOTHING_TAKEN : takenSince(order.lines, offered);
   const title = order.number ?? t(purchaseOrderUnnumberedKey(order.status));
   const acts = purchaseOrderActs(order);
+  /** The papers of record so far: the last print's own number, until the record read again says it. */
+  const printCount = Math.max(order.printCount, print.data?.printNumber ?? 0);
   /** Awaits nothing before the tab opens, so it runs within the click that asked for it. */
   const printNow = (): Promise<void> =>
-    printOrderAndSay(() => print.mutateAsync(order.id), order.status, locale, t);
+    printOrderAndSay(() => print.mutateAsync(order.id), order, locale, t);
   const reasonOf = (act: PurchaseOrderAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
@@ -817,10 +823,16 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
           {...common}
           variant="secondary"
           leftIcon={<PrinterIcon className="h-4 w-4" />}
-          // One at a time: the next waits for the one being made.
-          disabled={!act.enabled || print.isPending}
-          // A preview is never counted, so it asks nothing, as the first paper does.
-          onClick={() => (order.printCount > 0 ? setOpen('print') : void printNow())}
+          // One at a time: the next waits for the one being made. It is not disabled meanwhile, since the
+          // focus comes back to it from the dialog, which prints as it closes.
+          aria-disabled={print.isPending}
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-70"
+          onClick={() => {
+            if (print.isPending) return;
+            // A preview is never counted, so it asks nothing, as the first paper does.
+            if (printCount > 0) setOpen('print');
+            else void printNow();
+          }}
         >
           {t(`${P}.acts.print`)}
         </Button>
@@ -951,48 +963,48 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
 
       <SubmitPurchaseOrderDialog
         open={open === 'submit'}
-        onClose={() => setOpen(null)}
+        onClose={close('submit')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <DecidePurchaseOrderDialog
         open={open === 'decide'}
-        onClose={() => setOpen(null)}
+        onClose={close('decide')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <ReturnPurchaseOrderDialog
         open={open === 'return'}
-        onClose={() => setOpen(null)}
+        onClose={close('return')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <PrintOrderDialog
         open={open === 'print'}
-        onClose={() => setOpen(null)}
-        order={order}
+        onClose={close('print')}
+        order={{ printCount, lastPrintedAt: order.lastPrintedAt }}
         onPrint={() => void printNow()}
       />
       <IssuePurchaseOrderDialog
         open={open === 'issue'}
-        onClose={() => setOpen(null)}
+        onClose={close('issue')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseOrderDialog
         open={open === 'cancel'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancel')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseOrderRemainderDialog
         open={open === 'cancelRemainder'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancelRemainder')}
         order={order}
         unread={unread}
         rereading={isFetching}

@@ -128,7 +128,10 @@ export const DecidePurchaseOrderDialog = ({
     choose,
   } = useChoiceOn<ApprovalDecision>(order.version, sending);
   const [comment, setComment] = useState('');
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.decide.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    actAlert(refused, false, order, locale, t),
+  );
   const landed = failure !== null && decidedByReader(order, readerId);
   useEffect(() => {
     if (open) return;
@@ -190,7 +193,7 @@ export const DecidePurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.decide.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={sending || waits}
@@ -243,7 +246,10 @@ export const ReturnPurchaseOrderDialog = ({
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const ret = useReturnPurchaseOrder();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.return.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    actAlert(refused, false, order, locale, t),
+  );
   const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useEffect(() => {
     if (open) return;
@@ -289,7 +295,7 @@ export const ReturnPurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.return.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={ret.isPending || waits}
@@ -321,7 +327,10 @@ export const IssuePurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const issue = useIssuePurchaseOrder();
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.issue.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    actAlert(refused, false, order, locale, t),
+  );
   const required = useRequiredFields([], open);
   /**
    * A press the server never confirmed, on an order that was issued: it landed, or another's did. By
@@ -363,7 +372,7 @@ export const IssuePurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.issue.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={issue.isPending || waits}
@@ -439,7 +448,10 @@ export const CancelPurchaseOrderDialog = ({
   const cancel = useCancelPurchaseOrder();
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.cancel.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
+    actAlert(refused, false, order, locale, t),
+  );
   useEffect(() => {
     if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
@@ -496,7 +508,7 @@ export const CancelPurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.cancel.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}

@@ -948,7 +948,7 @@ describe('the act dialogs', () => {
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
     expect(hook).toMatch(
-      /toast\.error\(t\('administration\.purchaseRequests\.refusals\.movedTitle'\), moved\);\n\s+onClose\(\);/u,
+      /toast\.error\(t\(`\$\{REFUSALS\}\.movedTitle`\), moved\);\n\s+onClose\(\);/u,
     );
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);

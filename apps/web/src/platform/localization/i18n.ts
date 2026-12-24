@@ -20089,6 +20089,10 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.staleUnread':
     'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
+  'administration.purchaseRequests.refusals.notDoneTitle': 'Not done: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmedTitle': 'Not confirmed: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmed':
+    'No answer came from the server, so this may or may not have been done. Check where the document stands before you try again.',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.items.picker.placeholder': 'Search items by code, name or barcode',
@@ -20585,6 +20589,10 @@ const en: Record<string, string> = {
     'The signed copy is taken off the request for quotation and can no longer be opened; another can be uploaded in its place.',
   'administration.rfqs.signedCopy.saved': 'Signed copy saved',
   'administration.rfqs.signedCopy.removed': 'Signed copy removed',
+  'administration.rfqs.signedCopy.unconfirmed':
+    'The server did not confirm this — check the signed copy on this page.',
+  'administration.rfqs.signedCopy.notSaved':
+    'The file was not saved. Try again; if it is refused again, ask an administrator.',
   'administration.rfqs.paper.award.title': 'Award of quotations',
   'administration.rfqs.paper.award.print': 'Print the award sheet',
   'administration.rfqs.paper.award.awardedOn': 'Awarded on',
@@ -20772,7 +20780,7 @@ const en: Record<string, string> = {
     'This return is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.print.body':
     'This purchase order was printed before. Each new print carries its copy number.',
-  'administration.purchaseOrders.dialogs.issue.title': 'Issue the purchase order to the supplier',
+  'administration.purchaseOrders.dialogs.issue.title': 'Issue the purchase order',
   'administration.purchaseOrders.dialogs.issue.body':
     'The order is recorded as issued to the supplier. Hand over the printed paper; the copy they sign is then uploaded on this page.',
   'administration.purchaseOrders.dialogs.issue.notPrinted':
@@ -20811,14 +20819,10 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.paper.copy': 'Copy no. {{n}}',
   'administration.purchaseOrders.paper.stamp': 'Stamp',
   'administration.purchaseOrders.paper.maybeCounted':
-    'This print may have been counted although it did not reach you. Check the number of prints on this page before you print again.',
+    'This print may have been counted although it did not reach you. Check the number of prints on the page of {{number}} before you print again.',
   'administration.purchaseOrders.signedCopy.title': 'Supplier’s signed copy',
   'administration.purchaseOrders.signedCopy.removeBody':
     'The signed copy is taken off the purchase order and can no longer be opened; another can be uploaded in its place.',
-  'administration.purchaseOrders.signedCopy.notSaved':
-    'The file was not saved. Try again; if it is refused again, ask an administrator.',
-  'administration.purchaseOrders.signedCopy.unconfirmed':
-    'The server did not confirm this — check the signed copy on this page.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -41176,6 +41180,10 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.staleUnread':
     'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
+  'administration.purchaseRequests.refusals.notDoneTitle': 'لم يتم: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmedTitle': 'لم يؤكد الخادم: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmed':
+    'لم يصل رد من الخادم، فربما تم الإجراء وربما لم يتم. راجع حالة المستند قبل أن تعيد المحاولة.',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.items.picker.placeholder': 'ابحث عن صنف بالكود أو الاسم أو الباركود',
@@ -41651,6 +41659,10 @@ const ar: Record<string, string> = {
     'تُزال النسخة الموقّعة من طلب العروض ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
   'administration.rfqs.signedCopy.saved': 'حُفظت النسخة الموقّعة',
   'administration.rfqs.signedCopy.removed': 'تمت إزالة النسخة الموقّعة',
+  'administration.rfqs.signedCopy.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع النسخة الموقّعة في هذه الصفحة.',
+  'administration.rfqs.signedCopy.notSaved':
+    'لم يُحفظ الملف. أعد المحاولة، وإن رُفض مرة أخرى فراجع مسؤول النظام.',
   'administration.rfqs.paper.award.title': 'محضر ترسية عروض الأسعار',
   'administration.rfqs.paper.award.print': 'طباعة محضر الترسية',
   'administration.rfqs.paper.award.awardedOn': 'تاريخ الترسية',
@@ -41833,9 +41845,9 @@ const ar: Record<string, string> = {
     'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.print.body':
     'طُبع أمر الشراء هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
-  'administration.purchaseOrders.dialogs.issue.title': 'إصدار أمر الشراء للمورد',
+  'administration.purchaseOrders.dialogs.issue.title': 'إصدار أمر الشراء',
   'administration.purchaseOrders.dialogs.issue.body':
-    'يُسجَّل أمر الشراء صادرًا للمورد. تُسلَّم إليه النسخة المطبوعة، ثم تُرفع النسخة التي يوقّعها في هذه الصفحة.',
+    'يُسجَّل أمر الشراء صادرًا للمورد. تُسلَّم إليه النسخة المطبوعة، ثم تُرفع في هذه الصفحة النسخة التي يوقّعها.',
   'administration.purchaseOrders.dialogs.issue.notPrinted':
     'لم يُطبع أمر الشراء هذا منذ اعتماده، ولا يمنع ذلك إصداره.',
   'administration.purchaseOrders.dialogs.issue.printedBeforeCut':
@@ -41870,14 +41882,10 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.paper.copy': 'نسخة رقم {{n}}',
   'administration.purchaseOrders.paper.stamp': 'الختم',
   'administration.purchaseOrders.paper.maybeCounted':
-    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في هذه الصفحة قبل أن تطبع من جديد.',
+    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في صفحة أمر الشراء {{number}} قبل أن تطبع من جديد.',
   'administration.purchaseOrders.signedCopy.title': 'النسخة الموقّعة من المورد',
   'administration.purchaseOrders.signedCopy.removeBody':
     'تُزال النسخة الموقّعة من أمر الشراء ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
-  'administration.purchaseOrders.signedCopy.notSaved':
-    'لم يُحفظ الملف. أعد المحاولة، وإن رُفض مرة أخرى فراجع مسؤول النظام.',
-  'administration.purchaseOrders.signedCopy.unconfirmed':
-    'لم يؤكد الخادم هذا الإجراء — راجع النسخة الموقّعة في هذه الصفحة.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.purchaseOrders.refusals.staleUnread':

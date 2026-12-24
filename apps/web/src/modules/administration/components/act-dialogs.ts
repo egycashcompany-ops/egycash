@@ -7,6 +7,9 @@
 // and the cancel of a part of either document, close too, saying in whose name it stands; its signed
 // copy's name no one, since the record does not. Each document hands in its words and its listed acts.
 //
+// THE READER MAY CLOSE A DIALOG WHILE ITS PRESS IS OUT. An answer that lands then is told as any other, so
+// a refusal is too, by a toast that names the act: silence would read as done (`useRefusedPress`).
+//
 // A CHOICE IS OF THE RECORD IT WAS MADE ON. A dialog is handed the live record, and its press carries the
 // version on the page: so a decision chosen on one version is asked for again on the next
 // (`useChoiceOn`), or an approver would approve what they never read.
@@ -15,7 +18,9 @@ import { type AdministrationAvailableActionDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal } from '../lib/refusals';
+import { isStaleRefusal, maybeStored } from '../lib/refusals';
+
+const REFUSALS = 'administration.purchaseRequests.refusals';
 
 /** A document as its dialogs read it: the acts the server lists on it. */
 export interface ListedActs {
@@ -67,19 +72,32 @@ export const rereadFailed = (
  * The refused press a dialog holds while it is open. It is forgotten as the dialog closes, not as it opens
  * again: held until then, the next opening would be drawn over it first, and a press that had landed would
  * close the dialog at once and be told a second time. Nor is one held that is answered once the reader has
- * closed the dialog.
+ * closed the dialog, or left the page: it is told there and then, by the dialog's title (`act`) and the
+ * words it would have had in the dialog (`say`). One no answer came to may have landed, and is not called
+ * refused.
  */
-export const useRefusedPress = <T>(open: boolean): [T | null, (refused: T | null) => void] => {
+export const useRefusedPress = <T extends { error: unknown }>(
+  open: boolean,
+  act: string,
+  say: (refused: T) => string | null,
+): [T | null, (refused: T | null) => void] => {
+  const t = useT();
   const [refused, setRefused] = useState<T | null>(null);
   const shown = useRef(open);
-  shown.current = open;
   useEffect(() => {
+    shown.current = open;
     if (!open) setRefused(null);
+    return () => {
+      shown.current = false;
+    };
   }, [open]);
   return [
     refused,
     (press) => {
       if (press === null || shown.current) setRefused(press);
+      else if (maybeStored(press.error))
+        toast.error(t(`${REFUSALS}.unconfirmedTitle`, { act }), t(`${REFUSALS}.unconfirmed`));
+      else toast.error(t(`${REFUSALS}.notDoneTitle`, { act }), say(press) ?? undefined);
     },
   ];
 };
@@ -138,7 +156,7 @@ export const useClosedWhenActGone = (
   const t = useT();
   useEffect(() => {
     if (!actGoneAfterRefusal(open, failure, record, key)) return;
-    toast.error(t('administration.purchaseRequests.refusals.movedTitle'), moved);
+    toast.error(t(`${REFUSALS}.movedTitle`), moved);
     onClose();
   }, [open, failure, record, key]);
 };

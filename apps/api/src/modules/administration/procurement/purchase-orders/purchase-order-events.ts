@@ -7,6 +7,20 @@ import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
+/** An order sent to its band's chain, its quantities claimed (design §5.6 row 2). */
+export const announcePurchaseOrderSubmitted = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderSubmitted, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    status: doc.status,
+  });
+};
+
 /** Its chain approved the order (design §5.6 row 3). */
 export const announcePurchaseOrderApproved = async (
   doc: AdministrationPurchaseOrderDoc,

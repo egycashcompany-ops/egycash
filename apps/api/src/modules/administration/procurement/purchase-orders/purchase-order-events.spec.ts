@@ -1,12 +1,13 @@
 // What a purchase order emits (P4 plan §10.3, §12.1; design §8.4): each helper's payload parses
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
-// line rule, which the platform's publisher scan reads only where each key starts a line. P4.5a: the
-// approval, the rejection and the cancel. The bus is mocked; the catalog is the contracts' own.
+// line rule, which the platform's publisher scan reads only where each key starts a line. P4.5: the
+// submission, the approval, the rejection and the cancel. The bus is mocked; the catalog is the contracts' own.
 import {
   AdministrationEvents,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
+  AdministrationPurchaseOrderSubmittedPayloadV1,
   eventCatalogEntry,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
@@ -20,6 +21,7 @@ const {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
   announcePurchaseOrderRejected,
+  announcePurchaseOrderSubmitted,
 } = await import('./purchase-order-events');
 
 const [ORDER, BRANCH, ELSEWHERE, SUPPLIER] = [
@@ -81,6 +83,12 @@ beforeEach(() => {
 describe('what a purchase order emits', () => {
   it.each([
     [
+      AdministrationEvents.PurchaseOrderSubmitted,
+      'pendingApproval',
+      announcePurchaseOrderSubmitted,
+      AdministrationPurchaseOrderSubmittedPayloadV1,
+    ],
+    [
       AdministrationEvents.PurchaseOrderApproved,
       'approved',
       announcePurchaseOrderApproved,
@@ -119,6 +127,7 @@ describe('what a purchase order emits', () => {
   });
 
   it('says no name, no amount and no word of anyone’s', async () => {
+    await announcePurchaseOrderSubmitted(order('pendingApproval'));
     await announcePurchaseOrderApproved(order('approved'));
     await announcePurchaseOrderRejected(order('rejected'));
     await announcePurchaseOrderCancelled(order('cancelled'));

@@ -148,11 +148,13 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
 
   /**
    * Every order written from this RFQ's award, in any status, newest first and unscoped: what the
-   * live ones hold together binds whoever may open them (P4 plan §6.2, §7.5). Served by `ix_rfq`.
+   * live ones hold together binds whoever may open them (P4 plan §6.2, §7.5). A submission reads them
+   * in its own transaction, its order among them as it has just been written. Served by `ix_rfq`.
    */
-  async ofRfq(rfqId: string): Promise<AdministrationPurchaseOrderDoc[]> {
+  async ofRfq(rfqId: string, session?: ClientSession): Promise<AdministrationPurchaseOrderDoc[]> {
     return this.model
       .find(this.baseFilter(undefined, { rfqId: ofRfqFilter(rfqId) }))
+      .session(session ?? null)
       .sort({ _id: -1 })
       .lean<AdministrationPurchaseOrderDoc[]>()
       .exec();

@@ -2184,6 +2184,7 @@ export const PO_LOCKS_ITEM_UNIT: AdministrationPurchaseOrderGuardSet = {
 /** The acts an order's record may offer (phase-4 §4.4): each joins with the slice that ships it. */
 export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
   'edit',
+  'submit',
   'decide',
   'return',
   'cancel',
@@ -2231,6 +2232,22 @@ export const ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseOrderDraftProblem =
   (typeof ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is submitted (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`,
+ * phase-4 §4.4), beside a draft's own problems above, which it is judged by again: 'lines' with
+ * 'noLines'; 'lines.<i>.deliveryWarehouseId' with 'missing'; 'expectedDeliveryAt' with 'missing', or
+ * with 'past', a Cairo day before today; or 'expiredOfferNote' with 'required', where the offer's last
+ * day has passed and nothing says that the supplier still holds its price.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS = [
+  'noLines',
+  'missing',
+  'past',
+  'required',
+] as const;
+export type AdministrationPurchaseOrderSubmitProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS)[number];
 
 /** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
 export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
@@ -2372,6 +2389,17 @@ export const UpdateAdministrationPurchaseOrderSchema = z
   .strict();
 export type UpdateAdministrationPurchaseOrder = z.infer<
   typeof UpdateAdministrationPurchaseOrderSchema
+>;
+
+/**
+ * A draft sent to the chain of its band (phase-4 §4.2): the version it was read at, and nothing else.
+ * The number, the business date, the band, its chain and the quantities it claims are the server's.
+ */
+export const SubmitAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type SubmitAdministrationPurchaseOrder = z.infer<
+  typeof SubmitAdministrationPurchaseOrderSchema
 >;
 
 /**
@@ -2538,6 +2566,8 @@ export interface AdministrationPurchaseOrderSiblingDto extends AdministrationPur
 
 /** The record (phase-4 §6.7), one for whoever views orders and whoever decides them. */
 export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurchaseOrderDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is first submitted. */
+  businessDate: string | null;
   supplier: AdministrationQuotationSupplierDto;
   deliveryTerms: string | null;
   paymentTerms: string | null;

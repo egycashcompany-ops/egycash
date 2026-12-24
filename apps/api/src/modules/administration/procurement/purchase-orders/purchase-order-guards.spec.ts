@@ -73,11 +73,12 @@ describe('spec 9: one writer of an order’s status', () => {
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does: a create, a decision that settles, a return and a cancel', () => {
+  it('writes a status where an act of the table does: a create, a submission, a decision that settles, a return and a cancel', () => {
     const written = (act: string) =>
       [...method(act).matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(5);
+    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(6);
     expect(written('create')).toEqual(['draft']);
+    expect(written('submit')).toEqual(['pendingApproval']);
     expect(written('decide')).toEqual(['approved', 'rejected']);
     expect(written('returnForAmendment')).toEqual(['draft']);
     expect(written('cancel')).toEqual(['cancelled']);
@@ -103,12 +104,14 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(repository).toContain('status: { $in: statusesWhere(read.from) },');
     for (const [act, key, set] of [
       ['update', 'EDIT', 'PO_CONTENT_EDITABLE'],
+      ['submit', 'CREATE', 'PO_CONTENT_EDITABLE'],
       ['cancel', 'CLOSE', 'PO_CANCELLABLE'],
     ] as const) {
       expect(method(act), act).toContain(
         `const { before, scope } = await this.loadFor(${key}, ${set}, id, input, ctx);`,
       );
     }
+    expect(method('submit')).toContain('{ version: input.version, from: PO_CONTENT_EDITABLE },');
     expect(method('cancel')).toContain('{ version: input.version, from: PO_CANCELLABLE },');
     expect(method('cancel')).toContain('() => this.moveMiss(id, PO_CANCELLABLE, scope),');
     // A decision and a return, of what waits on one: as it is read, as it is written, and as a miss.
@@ -160,10 +163,12 @@ describe('what an order takes from the award, and not from the body (OD-27 A)', 
     );
   });
 
-  it('an edit changes neither the award, nor the supplier it names, nor the branch', () => {
-    const update = method('update');
-    expect(update).not.toMatch(/\b(rfqId|quotationId|supplierId|branchId|departmentId):/);
-    expect(update).toContain('branch: await branchSnap(String(before.branchId)),');
+  it('neither an edit nor a submission changes the award, the supplier it names, or the branch', () => {
+    for (const act of ['update', 'submit']) {
+      const body = method(act);
+      expect(body, act).not.toMatch(/\b(rfqId|quotationId|supplierId|branchId|departmentId):/);
+      expect(body, act).toContain('branch: await branchSnap(String(before.branchId)),');
+    }
   });
 });
 
@@ -176,10 +181,11 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     );
     const conditional = [
       ...service.matchAll(
-        /repository\.(moveStatus|appendDecision|archiveRound)\(([\s\S]*?)\n {8}\),/g,
+        /repository\.(moveStatus|appendDecision|archiveRound)\(([\s\S]*?)\n {6,8}\)[,;]/g,
       ),
     ];
     expect(conditional.map((write) => write[1])).toEqual([
+      'moveStatus',
       'appendDecision',
       'archiveRound',
       'moveStatus',
@@ -233,7 +239,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
 
   it('the lines sent and the charges beside them are judged in one answer, before what they name is read', () => {
     inOrder(helper('linesFrom'), [
-      'draftOf(wanted, storedLineIds, charges)',
+      'draftOf(wanted, storedLineIds, charges, beside)',
       'if (refusal !== null) throw refusal;',
       'itemSnapsOf(',
       'warehouseSnapsOf(',
@@ -256,6 +262,68 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.updateById(',
       'auditPurchaseOrderEdited(',
     ]);
+  });
+
+  it('a submission is judged whole, then finds its band and its chain, then writes, and is told after', () => {
+    const submit = method('submit');
+    inOrder(submit, [
+      'this.loadFor(',
+      'this.toSubmit(before, submittedAt)',
+      'bandFor(policyBandsOf(await policy.ensure()), money.totalMinor)',
+      'purchaseOrderApprovalType(band.approvalBand)',
+      'chainForSubmission(',
+      'approvalUnitOf(before)',
+      "barredFrom({ ...before, submittedBy: ctx.userId }, 'decide')",
+      'repository.ensureCollection()',
+      'rfqsReady()',
+      'administrationPurchaseRequestService.ready()',
+      'ensureSeriesCounter(numbering.series)',
+      "runAdministrationHook('purchaseOrder.submit.beforeWrite')",
+      'unitOfWork(written)',
+      'auditPurchaseOrderSubmitted(',
+      'announcePurchaseOrderSubmitted(',
+    ]);
+    // What a draft lacks is answered with what its lines are refused for, and before what they name.
+    inOrder(helper('toSubmit'), [
+      'this.offerBehind(doc)',
+      'notSelectedRefusal()',
+      'this.linesFrom(',
+      'submissionProblems(doc, chosen.quotation.validUntil, cairoYmd(at))',
+      'this.supplierNow(',
+      'inactiveReferencesRefusal(',
+    ]);
+    // One clock: the day it is judged on, the stamp, and the year its number is of.
+    expect(submit.match(/new Date\(\)/g)).toHaveLength(1);
+    expect(submit).toContain("documentNumberAt('purchaseOrder', submittedAt)");
+  });
+
+  it('a submission numbers, moves the order, touches its RFQ, counts the offers, then claims, in one transaction (P4 plan §7.8)', () => {
+    const submit = method('submit');
+    const [writes = '', after = ''] = submit.split('done = await unitOfWork(written);');
+    inOrder(writes.slice(writes.indexOf('const written = async (')), [
+      'nextNumber(key, session)',
+      'repository.moveStatus(',
+      'if (after === null) throw new StaleDocumentError();',
+      'touchAwarded(rfqId, session)',
+      'repository.ofRfq(rfqId, session)',
+      'if (holdsMoreThanOffered(after, quotation.lines, orders)) throw new StaleDocumentError();',
+      // Each request it wrote is told, and its RFQ on the RFQ's own branch (P4 plan §10.1).
+      'claimed: { held, requests: await claimPurchaseRequestLines(held, session) }',
+    ]);
+    // Only what lost to another act is read again, whole; whatever that finds, or the loss itself, is
+    // the answer, and nothing is told of it.
+    inOrder(after, [
+      'if (!(missed instanceof StaleDocumentError)) throw missed;',
+      'this.loadFor(CREATE, PO_CONTENT_EDITABLE, id, input, ctx)',
+      'this.toSubmit(now.before, submittedAt)',
+      'throw missed;\n    }',
+      'auditPurchaseOrderSubmitted(before, after, claimed, String(award.branchId))',
+    ]);
+    // A number is taken once, and given back by no act.
+    expect(submit).toMatch(
+      /before\.number === null \? documentNumberAt\('purchaseOrder', submittedAt\) : null;/,
+    );
+    expect(service.match(/\bnextNumber\(/g)).toHaveLength(1);
   });
 
   it('a cancel asks its reason after the load, writes the order once, and is told after', () => {
@@ -323,7 +391,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
   });
 
   it('what an order held goes back in the transaction that ends it, and a miss throws there (P4 plan §7.5)', () => {
-    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(1);
+    // The submission's own, and this one.
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
     const write = helper('writeAndGiveBack');
     inOrder(write, [
       'unitOfWork(async (session)',
@@ -342,8 +411,11 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     for (const act of ['returnForAmendment', 'cancel']) {
       expect(method(act), act).toMatch(/this\.writeAndGiveBack\(\s*heldSourcesOf\(before\),/);
     }
-    // Nothing claims yet (P4.5b), and no draft's act writes a request or an RFQ.
-    expect(service).not.toMatch(/touchAwarded|claimPurchaseRequestLines/);
+    // The submission alone claims, and no draft's act writes a request or an RFQ.
+    for (const claims of ['touchAwarded', 'claimPurchaseRequestLines']) {
+      expect(service.match(new RegExp(`\\b${claims}\\(`, 'g')), claims).toHaveLength(1);
+      expect(method('submit'), claims).toContain(`${claims}(`);
+    }
     for (const act of ['create', 'update']) {
       expect(method(act), act).not.toMatch(/writeAndGiveBack|heldSourcesOf/);
     }

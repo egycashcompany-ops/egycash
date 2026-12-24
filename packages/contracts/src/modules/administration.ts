@@ -260,8 +260,9 @@ export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)
 /**
  * Why a document may not go to its approval chain (`ADMINISTRATION_APPROVAL_CHAIN_MISSING`'s
  * detail `code`, OD-19 A): no chain applies to its Unit; nobody holds any rung of the chain that
- * does; or the rung it would wait on is held only by its requester, creator or submitter, whom pair
- * A1 keeps off every rung (design §6.4 item 5, §6.6), so nobody could decide it there.
+ * does; or the rung it would wait on is held only by those the pairs keep off it (design §6.4 item 5,
+ * §6.6) — its requester, creator or submitter, and of a purchase order whoever made the award it buys
+ * from — so nobody could decide it there.
  */
 export const ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS = [
   'noChain',
@@ -296,7 +297,7 @@ export type AdministrationSeparationOfDutiesPair =
 
 /**
  * The three roles whose titles and names the papers print, in the order they sign: the first two
- * sign the request for quotation, and all three the award sheet.
+ * sign the request for quotation and the purchase order, and all three the award sheet.
  */
 export const ADMINISTRATION_SIGNATORY_ROLES = [
   'procurementOfficer',
@@ -334,7 +335,7 @@ export interface AdministrationSignatoryDto {
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
-// and cancel together (P4.5a).
+// and cancel together (P4.5a), then its submission (P4.5b).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -344,6 +345,7 @@ export const AdministrationEvents = {
   RfqIssued: 'administration.rfq.issued',
   RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
+  PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
   PurchaseOrderApproved: 'administration.purchaseOrder.approved',
   PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
   PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
@@ -459,6 +461,18 @@ const purchaseOrderFacts = {
   lineCount: zod3Number().check(integer()).min(0),
   supplierId: objectId(),
 };
+
+/**
+ * A purchase order left draft for the chain of its band (design §5.6 row 2; phase-4 §10.3), its
+ * quantities claimed of the requests it buys for. One submitted again after a return says so again.
+ */
+export const AdministrationPurchaseOrderSubmittedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('pendingApproval'),
+});
+export type AdministrationPurchaseOrderSubmittedPayload = z.infer<
+  typeof AdministrationPurchaseOrderSubmittedPayloadV1
+>;
 
 /**
  * A purchase order's chain settled it (design §5.6 rows 3 and 4; phase-4 §10.3): approved, or

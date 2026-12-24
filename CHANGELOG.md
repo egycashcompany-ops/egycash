@@ -140,6 +140,22 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is sent for approval.** P4.5b of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.8). There is no screen yet;
+  those come later in Phase 4.
+  - Sending an order gives it the next number of the year, takes its quantities from the purchase
+    requests it buys for, and puts it before the people its value names. All of it happens, or
+    none.
+  - The same quantity cannot be ordered twice, even by two buyers at the same moment: the second
+    is told what is still to buy.
+  - An order is refused, with everything it lacks in one answer, without a line, a warehouse on
+    each line, or a delivery day from today on. An offer past its last day needs a note that the
+    supplier still holds its price.
+  - It is refused too when nobody could approve it: its value's approval path is not set, or its
+    first step holds only whoever wrote, sent or awarded the order.
+  - A returned order goes out again under the number it had, on the path of its new value.
+  - One new event for automation, `administration.purchaseOrder.submitted`. The three of the next
+    entry fire from now on.
 - **Administrative Affairs: how a submitted purchase order is decided, returned or cancelled.**
   P4.5a of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.6).
   Submitting an order comes in the next slice, so nobody can use this yet.

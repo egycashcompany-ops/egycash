@@ -1,14 +1,15 @@
 // What an order's writes leave behind, after the write (design §10.1–§10.2; P4 plan §10): one audit
 // row per act, then one `update` signal WITH the order's branch — the audit row announces itself to
 // the organization-wide room only, since it names no branch, and a buyer whose key is a branch's
-// joins that branch's room. The RFQ's shape. An act that gives back also signals each request it wrote,
-// on the request's own branch: its requester holds no key to orders, and nothing else would refresh
-// what they see of it.
+// joins that branch's room. The RFQ's shape. An act that claims or gives back also signals each request
+// it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
+// refresh what they see of it. A submission signals its RFQ too, whose version it raised.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
+import { signalRfq } from '../rfqs/index';
 import type { HeldSource } from './purchase-order-progress';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
@@ -98,19 +99,19 @@ export const auditPurchaseOrderEdited = async (
   signalPurchaseOrder(id, String(after.branchId));
 };
 
-/** What an act gave back: what its order's sources held, and the requests that were written. */
-export interface GivenBack {
+/** What an act moved: what its order's sources hold, or held, and the requests that were written. */
+export interface MovedQuantities {
   held: readonly HeldSource[];
   requests: readonly MovedPurchaseRequest[];
 }
 
-/** What went back, by request, for the act's row; nothing when the order held nothing. */
-const givenBackChange = ({ held }: GivenBack): AuditChange[] =>
+/** What was claimed or went back, by request, for the act's row; nothing when nothing moved. */
+const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities): AuditChange[] =>
   held.length === 0
     ? []
     : [
         {
-          field: 'givenBack',
+          field,
           old: null,
           new: held.map(
             ({ purchaseRequestId, purchaseRequestNumber, prLineId, itemCode, qty }) => ({
@@ -123,23 +124,55 @@ const givenBackChange = ({ held }: GivenBack): AuditChange[] =>
         },
       ];
 
-/** One row of an act on a submitted order, then its signal and each written request's. */
+/** One row of an act that moves quantities, then its signal and each written request's. */
 const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
   action: 'approvalDecision' | 'statusChange' | 'cancel',
   changes: AuditChange[],
-  given: GivenBack,
+  moved: MovedQuantities,
+  as: 'claimed' | 'givenBack' = 'givenBack',
 ): Promise<void> => {
   const id = String(after._id);
   await auditService.record({
     entityRef: purchaseOrderEntityRef(id),
     action,
-    changes: [...changes, ...givenBackChange(given)],
+    changes: [...changes, ...movedChange(as, moved)],
   });
   signalPurchaseOrder(id, String(after.branchId));
-  for (const { id: requestId, branchId } of given.requests) {
+  for (const { id: requestId, branchId } of moved.requests) {
     signalPurchaseRequest(requestId, branchId);
   }
+};
+
+/**
+ * A draft submitted: one `statusChange` row — the number it is approved by, one kept from before a
+ * return among them; its band's type; the total the band is picked by and the one the supplier is
+ * paid; the word on an offer that had expired; and what it claimed of each request. Then the signals,
+ * and the RFQ's on its own branch: whoever has it open must read its new version.
+ */
+export const auditPurchaseOrderSubmitted = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  claimed: MovedQuantities,
+  rfqBranchId: string,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'number', old: before.number, new: after.number },
+      { field: 'requestType', old: null, new: after.approvalRequestType },
+      { field: 'totalMinor', old: null, new: after.totalMinor },
+      { field: 'finalTotalMinor', old: null, new: after.finalTotalMinor },
+      ...(after.expiredOfferNote === null
+        ? []
+        : [{ field: 'expiredOfferNote', old: null, new: after.expiredOfferNote }]),
+    ],
+    claimed,
+    'claimed',
+  );
+  signalRfq(String(after.rfqId), rfqBranchId);
 };
 
 /**
@@ -151,7 +184,7 @@ export const auditPurchaseOrderDecided = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
   decision: { auditChanges: readonly AuditChange[]; comment: string | null },
-  given: GivenBack,
+  given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
     after,
@@ -171,7 +204,7 @@ export const auditPurchaseOrderReturned = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
   { reason, round }: { reason: string; round: number },
-  given: GivenBack,
+  given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
     after,
@@ -189,7 +222,7 @@ export const auditPurchaseOrderReturned = async (
 export const auditPurchaseOrderCancelled = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
-  given: GivenBack,
+  given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
     after,

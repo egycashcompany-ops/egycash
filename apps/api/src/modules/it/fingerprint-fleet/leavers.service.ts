@@ -1286,12 +1286,13 @@ class ItFpLeaversService {
       await ItFpRemovalModel.updateOne(
         { _id: r._id },
         {
-          $set: {
-            message: ok
-              ? 'Put back on the machine from the saved fingerprints.'
-              : (result.message ?? 'Putting this person back on the machine failed.'),
-            ...(ok ? { restoredAt: now } : { restoreCommandId: null }),
-          },
+          $set: ok
+            ? { restoredAt: now, message: 'Put back on the machine from the saved fingerprints.' }
+            : {
+                restoreCommandId: null,
+                // Fingerprints deleted by hand meanwhile: the row says so already, and that stays.
+                ...(r.backupAt === null ? {} : { message: result.message ?? 'Putting this person back on the machine failed.' }),
+              },
         },
       ).exec();
       await auditService.record({

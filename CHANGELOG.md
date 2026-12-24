@@ -931,8 +931,8 @@ its entry here in the same PR.
     leaver's removal then stayed open, could be neither skipped nor asked again, and the person
     stayed on the machine if it came back; it now waits, and is made again when the branch server
     reports the machine (it fails, with the reason, when the server reports without it). A move
-    between branches that the machine had not started on ends at once, instead of after 24 hours, and
-    can be started again.
+    between branches whose part on that machine was still waiting ends at once, instead of after 24
+    hours, and can be started again.
   - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
     ago, so what is stuck already is released after the deployment. A removal goes through every
     check again before anything is asked of the machine.

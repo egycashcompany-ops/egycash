@@ -300,6 +300,28 @@ describe('the expiry sweep', () => {
     },
   );
 
+  it.each([
+    ['succeeded', null, 'done', /Copied/u],
+    ['failed', 'The machine is full', 'failed', /The machine is full/u],
+  ] as const)(
+    'gives a move the outcome «%s» its copy ended with and never told it',
+    async (status, message, becomes, says) => {
+      const { transferId, exportId } = await startMove();
+      await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+      const t = await transferOf(transferId);
+      expect(t?.status).toBe('importing');
+      await ItFpCommandModel.updateOne(
+        { _id: String(t?.importCommandId) },
+        { $set: { status, message, finishedAt: new Date(Date.now() - 3_600_000) } },
+      ).exec();
+
+      await fleet.expire();
+      const after = await transferOf(transferId);
+      expect(after).toMatchObject({ status: becomes, payload: null, payloadExpiresAt: null });
+      expect(after?.message).toMatch(says);
+    },
+  );
+
   it('ends a move still open after 24 hours, with nothing held', async () => {
     const { transferId, exportId } = await startMove();
     // A move left «exporting» with its export already closed — what a failed seal left behind

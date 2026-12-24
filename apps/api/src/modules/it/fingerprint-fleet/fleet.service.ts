@@ -704,24 +704,8 @@ class ItFingerprintFleetService {
       }
     }
     if (cmd.kind === 'import_person' && final) {
-      await ItFpTransferModel.updateOne(
-        { _id: transfer._id },
-        {
-          $set: {
-            status: r.status === 'succeeded' ? 'done' : 'failed',
-            message: r.status === 'succeeded' ? (result.updated ? 'Already on the new machine: fingerprints updated.' : 'Copied.') : (r.message ?? 'The new branch could not write the person.'),
-            payload: null,
-            payloadExpiresAt: null,
-            finishedAt: now,
-          },
-        },
-      ).exec();
-      await auditService.record({
-        entityRef: transferRef(String(transfer._id)),
-        action: 'statusChange',
-        changes: [{ field: 'status', old: transfer.status, new: r.status === 'succeeded' ? 'done' : 'failed' }],
-        actor: { userId: null, ip: null, userAgent: null },
-      });
+      if (r.status === 'succeeded') await this.completeTransfer(transfer, result.updated === true, now);
+      else await this.failTransfer(transfer, r.message ?? 'The new branch could not write the person.', now);
     }
   }
 
@@ -791,15 +775,25 @@ class ItFingerprintFleetService {
     }
   }
 
-  private async failTransfer(transfer: ItFpTransferDoc, message: string, now: Date): Promise<void> {
+  /** The person is on the new machine. */
+  private completeTransfer(transfer: ItFpTransferDoc, updated: boolean, now: Date): Promise<void> {
+    return this.closeTransfer(transfer, 'done', updated ? 'Already on the new machine: fingerprints updated.' : 'Copied.', now);
+  }
+
+  private failTransfer(transfer: ItFpTransferDoc, message: string, now: Date): Promise<void> {
+    return this.closeTransfer(transfer, 'failed', message, now);
+  }
+
+  /** End a move, one way or the other: nothing is held for it any longer. */
+  private async closeTransfer(transfer: ItFpTransferDoc, status: 'done' | 'failed', message: string, now: Date): Promise<void> {
     await ItFpTransferModel.updateOne(
       { _id: transfer._id },
-      { $set: { status: 'failed', message, payload: null, payloadExpiresAt: null, finishedAt: now } },
+      { $set: { status, message, payload: null, payloadExpiresAt: null, finishedAt: now } },
     ).exec();
     await auditService.record({
       entityRef: transferRef(String(transfer._id)),
       action: 'statusChange',
-      changes: [{ field: 'status', old: transfer.status, new: 'failed' }],
+      changes: [{ field: 'status', old: transfer.status, new: status }],
       actor: { userId: null, ip: null, userAgent: null },
     });
   }
@@ -846,14 +840,24 @@ class ItFingerprintFleetService {
     }
   }
 
-  /** End the moves still waiting on a command that ended without telling them (`endedUnheard`). */
+  /**
+   * End the moves still waiting on a command that ended without telling them (`endedUnheard`), with
+   * the outcome the branch server reported when there is one. An export that succeeded is not one:
+   * the person it read is never kept on the command, so there is nothing to go on with.
+   */
   private async endLostMoves(now: Date): Promise<void> {
     const open = await ItFpTransferModel.find({ status: { $in: ['exporting', 'importing'] } }).select({ payload: 0 }).lean<ItFpTransferDoc[]>().exec();
     if (open.length === 0) return;
     const waitedOn = (t: ItFpTransferDoc) => (t.status === 'exporting' ? t.exportCommandId : t.importCommandId);
-    const lost = new Set((await endedUnheard(open.map(waitedOn), now)).map((c) => String(c._id)));
+    const ended = new Map((await endedUnheard(open.map(waitedOn), now)).map((c) => [String(c._id), c]));
     for (const t of open) {
-      if (lost.has(String(waitedOn(t)))) await this.failTransfer(t, 'The move stopped without an outcome, so it was ended. Check the new machine, then start it again.', now);
+      const c = ended.get(String(waitedOn(t)));
+      if (c === undefined) continue;
+      if (c.status === 'succeeded' && t.status === 'importing') await this.completeTransfer(t, c.result?.updated === true, c.finishedAt ?? now);
+      else {
+        const reason = c.status === 'failed' ? c.message : null;
+        await this.failTransfer(t, reason ?? 'The move stopped without an outcome, so it was ended. Check the new machine, then start it again.', now);
+      }
     }
   }
 

@@ -1188,6 +1188,26 @@ describe('putting somebody back, and the fingerprints we keep for it', () => {
     expect(r?.message).toMatch(/can no longer be put back/u);
   });
 
+  it('a restore that failed unheard, its fingerprints deleted since, keeps saying they are gone', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    await leavers.deleteBackup(owner, id, everywhere);
+    await ItFpCommandModel.updateOne(
+      { _id: first },
+      {
+        $set: {
+          status: 'failed',
+          message: 'Could not reach the machine',
+          finishedAt: new Date(Date.now() - 3_600_000),
+        },
+      },
+    ).exec();
+    await fleet.expire();
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.message).toMatch(/can no longer be put back/u);
+  });
+
   it('a restore whose fingerprints were deleted before it was picked up ends there', async () => {
     const id = await removed();
     const first = await askRestore(id);

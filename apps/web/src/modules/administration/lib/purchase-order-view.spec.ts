@@ -1,14 +1,16 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4), proven by its rules: the
 // pill each status wears, the words of an order without a number, whose cancel asks a reason, when a
 // list says the branch and how long an order has waited; the acts drawn here, as the server listed
-// them, and which of them stand in the approval panel; which decision or return on the record is this
-// reader's; what each request behind a line still holds, the newest losing first; what is still on
-// order; and what of a draft was taken since, over the whole order and by the submission's own two
-// rules.
+// them, and which of them stand in the approval panel; what the issue warns of the paper, and when the
+// signed copy has a card (P4.W4); which decision or return on the record is this reader's; what each
+// request behind a line still holds, the newest losing first; what is still on order; and what of a
+// draft was taken since, over the whole order and by the submission's own two rules.
 import { describe, expect, it } from 'vitest';
 import {
+  ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_COUNTS_AS_ORDERED,
+  PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
 import { act, pendingTrail } from '../purchase-request-fixtures';
@@ -19,16 +21,20 @@ import {
   orderLine,
   orderSource,
 } from '../purchase-order-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import {
+  PURCHASE_ORDER_RECORD_ACTS,
   PURCHASE_ORDER_STATUS_TONE,
   decidedByReader,
   heldBySource,
+  issueWarning,
   purchaseOrderActs,
   purchaseOrderCancelNeedsReason,
   purchaseOrderUnnumberedKey,
   remainingTotal,
   returnedByReaderSince,
   seesSeveralBranches,
+  showsSignedCopy,
   stillOrdered,
   stillToOrder,
   takenSince,
@@ -39,6 +45,8 @@ import {
 const V = 'administrationPurchaseOrder.view';
 const APPROVE = 'administrationPurchaseOrder.approve';
 const EDIT = 'administrationPurchaseOrder.edit';
+const PRINT = 'administrationPurchaseOrder.print';
+const ISSUE = 'administrationPurchaseOrder.issue';
 const CANCEL = 'administrationPurchaseOrder.cancel';
 
 describe('words and tones', () => {
@@ -134,6 +142,8 @@ describe('the acts drawn on a record', () => {
     act('submit', EDIT),
     act('decide', APPROVE),
     act('return', APPROVE, 'separationOfDuties'),
+    act('print', PRINT),
+    act('issue', ISSUE, 'outOfReach'),
     act('cancel', CANCEL, 'outOfReach'),
     act('cancelRemainder', CANCEL),
   ];
@@ -144,8 +154,13 @@ describe('the acts drawn on a record', () => {
     expect(acts(null)).toEqual({ header: listed, panel: [] });
     expect(acts(null, [...listed].reverse())).toEqual({ header: listed, panel: [] });
     expect(acts(null, [])).toEqual({ header: [], panel: [] });
-    // Those whose screen has not come yet draw nothing.
-    const later = ['issue', 'print', 'attachSignedCopy', 'removeSignedCopy', 'withdraw'];
+    // The server's order is the contracts'.
+    const drawn: readonly string[] = PURCHASE_ORDER_RECORD_ACTS;
+    expect(ADMINISTRATION_PURCHASE_ORDER_ACTIONS.filter((key) => drawn.includes(key))).toEqual(
+      drawn,
+    );
+    // The signed copy's act is drawn by its own card, and one the module does not know by nothing.
+    const later = ['signedCopy', 'attachSignedCopy', 'removeSignedCopy', 'withdraw'];
     expect(
       acts(
         null,
@@ -155,15 +170,56 @@ describe('the acts drawn on a record', () => {
   });
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
-    const [edit, submit, decide, back, cancel, part] = listed;
+    const [edit, submit, decide, back, print, issue, cancel, part] = listed;
     for (const trail of [
       pendingTrail(),
       pendingTrail({ viewerMayDecide: false, viewerMayOverride: true }),
     ]) {
-      expect(acts(trail)).toEqual({ header: [edit, submit, cancel, part], panel: [decide, back] });
+      expect(acts(trail)).toEqual({
+        header: [edit, submit, print, issue, cancel, part],
+        panel: [decide, back],
+      });
     }
     // The panel draws nothing for a reader it takes no decision from: the header says why.
     expect(acts(pendingTrail({ viewerMayDecide: false }))).toEqual({ header: listed, panel: [] });
+  });
+});
+
+describe('the issue’s warning of the paper handed over (P4.W4)', () => {
+  const of = (
+    printCount: number,
+    lastPrintedAt: string | null = null,
+    remainderCancelledAt: string | null = null,
+  ) => issueWarning({ printCount, lastPrintedAt, remainderCancelledAt });
+  const PRINTED = '2026-12-20T09:00:00.000Z';
+
+  it('is that none was printed since the approval, whatever was cancelled since', () => {
+    expect(of(0)).toBe('notPrinted');
+    expect(of(0, null, '2026-12-21T09:00:00.000Z')).toBe('notPrinted');
+  });
+
+  it('is that the last one was printed before a part was cancelled, and nothing once it is printed again', () => {
+    expect(of(1, PRINTED)).toBeNull();
+    // A second later, then a second earlier: the paper says what was cut only in the second.
+    expect(of(1, PRINTED, '2026-12-20T09:00:01.000Z')).toBe('printedBeforeCut');
+    expect(of(2, PRINTED, '2026-12-20T08:59:59.000Z')).toBeNull();
+    expect(of(2, PRINTED, PRINTED)).toBeNull();
+    // A count with no day of its own says nothing of what came first.
+    expect(of(1, null, '2026-12-21T09:00:00.000Z')).toBeNull();
+  });
+});
+
+describe('the card of the supplier’s signed copy (P4.W4)', () => {
+  it('stands while the order takes one, filed or not, and after that for the one it kept', () => {
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      expect(showsSignedCopy({ status, signedCopy: null }), status).toBe(
+        PO_TAKES_SIGNED_COPY[status],
+      );
+      expect(showsSignedCopy({ status, signedCopy: signedCopy() }), status).toBe(true);
+    }
+    // "Not uploaded yet" is true of an issued order, and never of one cancelled with none.
+    expect(showsSignedCopy({ status: 'issued', signedCopy: null })).toBe(true);
+    expect(showsSignedCopy({ status: 'cancelled', signedCopy: null })).toBe(false);
   });
 });
 

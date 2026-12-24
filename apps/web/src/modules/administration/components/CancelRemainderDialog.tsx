@@ -76,6 +76,7 @@ import {
 import {
   awaitsReread,
   goToBox,
+  mayHaveLanded,
   rereadFailed,
   useClosedWhenActGone,
   useClosedWhenLanded,
@@ -102,6 +103,7 @@ interface RemainderRow extends RemainderLine {
 
 /** What the dialog reads of either record. */
 interface RemainderRecord {
+  number: string | null;
   version: number;
   availableActions: AdministrationAvailableActionDto[];
   remainderCancelledAt: string | null;
@@ -113,8 +115,6 @@ interface RefusedRemainder {
   error: unknown;
   record: Pick<RemainderRecord, 'remainderCancelledAt' | 'version'>;
   sent: (SentCut & { itemName: string })[];
-  /** Whether it, or one pressed before it in this opening, may have landed: no answer to it came. */
-  unanswered: boolean;
 }
 
 const RemainderDialog = ({
@@ -167,10 +167,31 @@ const RemainderDialog = ({
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useRefusedPress<RefusedRemainder>(open);
+  const [failure, setFailure, stillThere] = useRefusedPress<RefusedRemainder>(
+    open,
+    { act: words.title, of: record.number },
+    (refused) =>
+      sentencesOf(refused, () => false)
+        .map(({ text }) => text)
+        .join(' '),
+    () => setReason(reason),
+  );
+  /** Each reason of a refusal: `shown` says whether the box a reason is of is on the page beside it. */
+  const sentencesOf = (
+    { error, sent }: RefusedRemainder,
+    shown: (lineId: string | undefined) => boolean,
+  ): RefusalSentence[] =>
+    remainderRefusalSentences(error, of, locale, t, {
+      shown: (at) => shown(sent[at]?.lineId),
+      itemName: (at) => {
+        const line = sent[at];
+        return line === undefined ? undefined : isolatedLabel(line.itemName);
+      },
+    });
   /** What they sent, cancelled in this reader's name since they pressed. */
   const landed =
-    failure?.unanswered === true &&
+    failure !== null &&
+    mayHaveLanded(failure) &&
     readerId !== undefined &&
     record.remainderCancelledByUserId === readerId &&
     record.remainderCancelledAt !== failure.record.remainderCancelledAt &&
@@ -231,19 +252,12 @@ const RemainderDialog = ({
   };
   const refusal = ((): RefusalSentence[] | null => {
     if (failure === null || waits) return null;
-    const { error, sent } = failure;
     if (moved) {
       return [
         { text: rereadFailed(unread, failure.record, record) ? words.staleUnread : words.stale },
       ];
     }
-    return remainderRefusalSentences(error, of, locale, t, {
-      shown: (at) => rows.some((row) => row.lineId === sent[at]?.lineId && hasBox(row)),
-      itemName: (at) => {
-        const line = sent[at];
-        return line === undefined ? undefined : isolatedLabel(line.itemName);
-      },
-    });
+    return sentencesOf(failure, (id) => rows.some((row) => row.lineId === id && hasBox(row)));
   })();
 
   const save = async (): Promise<void> => {
@@ -258,7 +272,8 @@ const RemainderDialog = ({
     try {
       const answered = await send(body);
       onDone(answered);
-      onClose();
+      // Opened again meanwhile, the dialog is for another part.
+      if (stillThere()) onClose();
     } catch (error) {
       setFailure({
         error,
@@ -267,7 +282,6 @@ const RemainderDialog = ({
           const of = rows.find(({ lineId }) => lineId === line.lineId);
           return { ...line, before: of?.cancelled ?? 0, itemName: of?.itemName ?? '' };
         }),
-        unanswered: maybeStored(error) || failure?.unanswered === true,
       });
     }
   };

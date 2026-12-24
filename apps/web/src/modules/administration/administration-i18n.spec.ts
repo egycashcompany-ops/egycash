@@ -99,7 +99,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   // A purchase order's pill, the acts its record draws, and the reasons the API gives for one it lists
-  // and does not enable (P4.W1, P4.W3).
+  // and does not enable (P4.W1, P4.W3); the print and the issue joined its acts in P4.W4.
   {
     name: 'purchase order status',
     keys: ADMINISTRATION_PURCHASE_ORDER_STATUSES.map(
@@ -143,6 +143,9 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'cancelledAt',
       'cancelledBy',
       'cancelReason',
+      // How often its paper was printed, and when it last was (P4.W4).
+      'printCount',
+      'lastPrintedAt',
     ].map((field) => `administration.purchaseOrders.fields.${field}`),
   },
   {
@@ -151,9 +154,16 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
   {
-    name: 'what became of an order’s submission or cancel that no answer came to',
-    keys: ['submit', 'cancel'].flatMap((act) =>
+    name: 'what became of an order’s submission, issue or cancel that no answer came to',
+    keys: ['submit', 'issue', 'cancel'].flatMap((act) =>
       ['landed', 'overtaken'].map((word) => `administration.purchaseOrders.dialogs.${act}.${word}`),
+    ),
+  },
+  // Picked from `issueWarning`, beneath what the issue says (P4.W4).
+  {
+    name: 'the issue’s warning of its paper',
+    keys: ['notPrinted', 'printedBeforeCut'].map(
+      (warning) => `administration.purchaseOrders.dialogs.issue.${warning}`,
     ),
   },
   // The same of a request for quotation (P3.W1); its acts are those the screens draw.
@@ -330,6 +340,9 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
       'purchaseOrders.outcomes.remainderCancelled',
+      // P4.W4: the print's own title is the RFQ's, and so are the signed copy's two.
+      'purchaseOrders.exportFailed',
+      'purchaseOrders.outcomes.issued',
       // The return's outcome is the notice its order then wears.
       'purchaseOrders.returnedNotice',
       'procurementPolicy.bands.saved',

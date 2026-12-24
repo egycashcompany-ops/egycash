@@ -3,16 +3,18 @@
 // among them for whoever reads more than one; an order without a number said in words, its total, its
 // day and its buyer by name; each filter sent to the server and written into the address; the RFQ and
 // the purchase request a link asked about each a chip, named where its number can be read and taken off
-// by its own button; and a row, an empty register and a failed read.
+// by its own button; a row, an empty register and a failed read; and the file, for who holds its key,
+// under the filters the list was asked with (P4.W4).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
@@ -22,18 +24,21 @@ import type * as ReferencePickerModule from '../components/ReferencePicker';
 import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, ErrorCodes, type MeDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney } from '../../../shared/lib/format';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Input } from '../../../shared/ui/form';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   purchaseOrderListKey,
   purchaseRequestKey,
   rfqKey,
   supplierKey,
 } from '../api/administration-keys';
+import * as ordersApi from '../api/purchase-orders-api';
 import { useSupplierFilterSearch } from '../api/suppliers-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { formatYmd } from '../lib/purchase-request-view';
@@ -52,6 +57,36 @@ import {
 import { PurchaseOrdersPage } from './PurchaseOrdersPage';
 
 const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const page = vi.hoisted(() => ({
+  /** Whether the file is being written, as the page keeps it between two drawings. */
+  exporting: false as unknown,
+  buttons: [] as Record<string, unknown>[],
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    // The page's one state that starts false: what was picked starts as a supplier's.
+    useState: (initial: unknown) =>
+      initial === false && /at PurchaseOrdersPage /u.test(new Error().stack ?? '')
+        ? [page.exporting, (next: unknown) => (page.exporting = next)]
+        : actual.useState(initial),
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof ordersApi>()),
+  exportPurchaseOrders: vi.fn(),
+}));
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
@@ -535,5 +570,73 @@ describe('a row, an empty register and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render(PATH, [])])
       expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+  });
+});
+
+describe('the file (P4.W4)', () => {
+  const EXPORT = 'administrationPurchaseOrder.export';
+  const words = `${ar('administration.rfqs.comparison.export')}</`;
+  const exportFile = vi.mocked(ordersApi.exportPurchaseOrders);
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const button = (): Record<string, unknown> | undefined =>
+    page.buttons.findLast((props) => 'data-orders-export' in props);
+  const press = (): void => (button()?.onClick as () => void)();
+
+  beforeEach(() => {
+    page.exporting = false;
+    page.buttons = [];
+    exportFile.mockReset();
+    failed.mockClear();
+  });
+
+  it('is offered to who holds its key, after what awaits a decision, and of an empty register too', () => {
+    expect(render()).not.toContain(words);
+    const html = render(undefined, undefined, [VIEW, APPROVE, EXPORT]);
+    const awaiting = html.indexOf(`${ar('administration.purchaseRequests.awaiting.title')}</`);
+    expect(awaiting).toBeGreaterThan(-1);
+    expect(html.indexOf(words)).toBeGreaterThan(awaiting);
+    const empty = render(PATH, [[purchaseOrderListKey(FIRST_PAGE), pageOf([])]], [VIEW, EXPORT]);
+    expect(empty).toContain(words);
+    expect(button()?.disabled).toBeUndefined();
+  });
+
+  it('is of every order the list’s filters find: the seven of them, and never its page', () => {
+    exportFile.mockResolvedValue();
+    render(`${FILTERED}&page=2&size=50`, [], [VIEW, EXPORT]);
+    press();
+    // The API refuses a page here: the query is strict.
+    expect(exportFile).toHaveBeenCalledExactlyOnceWith(ASKED);
+    // One the address does not hold is not sent at all.
+    render(PATH, [], [VIEW, EXPORT]);
+    press();
+    expect(exportFile).toHaveBeenLastCalledWith({});
+  });
+
+  it('is waited for, and says nothing once it came', async () => {
+    let written: () => void = () => undefined;
+    exportFile.mockImplementation(() => new Promise<void>((resolve) => (written = resolve)));
+    const draw = (): string => render(undefined, undefined, [VIEW, EXPORT]);
+    draw();
+    expect(button()?.loading).toBe(false);
+    press();
+    draw();
+    expect(button()?.loading).toBe(true);
+    written();
+    await vi.waitFor(() => expect(page.exporting).toBe(false));
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('says that none was written, and why, in a title that fits one line', async () => {
+    const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    exportFile.mockRejectedValue(refusal);
+    render(undefined, undefined, [VIEW, EXPORT]);
+    press();
+    await vi.waitFor(() =>
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${P}.exportFailed`),
+        errorMessage(refusal, 'ar'),
+      ),
+    );
+    expect(page.exporting).toBe(false);
   });
 });

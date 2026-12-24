@@ -7,6 +7,7 @@ import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS,
@@ -1052,6 +1053,8 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
     [BLOCKED, 'expectedDeliveryAt', 'past', `${P}.deliveryPast`, null],
     [BLOCKED, 'expiredOfferNote', 'required', `${P}.expiredNote`, null],
     [BLOCKED, 'departmentId', 'copyMoved', `${P}.copyMoved`, null],
+    // An order rejected, or cancelled before it was approved, has no paper (P4.W4).
+    [BLOCKED, 'status', 'notAvailable', `${P}.paperNotAvailable`, null],
   ] as const;
 
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
@@ -1117,11 +1120,12 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
     },
   );
 
-  it('words every problem the contracts name for a draft and a submission', () => {
+  it('words every problem the contracts name for a draft, a submission and a print', () => {
     const worded = [...ROWS, ...NUMBERED].map(([, , detail]): string => detail);
     for (const problem of [
       ...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
       ...ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
+      ...ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
     }

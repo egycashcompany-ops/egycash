@@ -29,7 +29,14 @@ import { fileMissingKey, isStaleRefusal, quotationRefusalAlert } from '../lib/re
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { sayRfqOutcome } from './RfqActionDialogs';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  sayGoneOrDone,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const P = 'administration.rfqs.quotations';
 
@@ -51,6 +58,15 @@ export interface QuotationDialogProps {
   /** It is being read: what the page shows of a moved version is not known yet. */
   rereading: boolean;
 }
+
+/** What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. */
+export const quotationNamed = (
+  { rfqNumber, supplier }: Pick<AdministrationQuotationDto, 'rfqNumber' | 'supplier'>,
+  locale: Locale,
+): string => {
+  const name = isolatedLabel(localized(supplier.name, locale));
+  return rfqNumber === null ? name : `${rfqNumber} — ${name}`;
+};
 
 /** A refused press: what refused it, and the quotation it was made on. */
 export interface RefusedQuotationPress {
@@ -92,20 +108,32 @@ export const ReplaceQuotationFileDialog = ({
   const replace = useReplaceQuotationFile();
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
-  const [failure, setFailure] = useState<(RefusedQuotationPress & { file: File }) | null>(null);
+  const title = t(`${P}.acts.replaceFile`);
+  const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
+  const [failure, setFailure, stillThere] = useRefusedPress<RefusedQuotationPress & { file: File }>(
+    open,
+    { act: title, of: quotationNamed(quotation, locale) },
+    ({ error }) => quotationRefusalAlert(error, locale, t, { shown: () => false }),
+    () => setFile(file),
+  );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
   const [picker, setPicker] = useState(0);
   useEffect(() => {
-    if (open) {
-      setFailure(null);
-      return;
-    }
+    if (open) return;
     setWrongType(false);
     // A moved version sends the reader to the page and back here: the file they chose waits.
     if (!isStaleRefusal(failure?.error)) setFile(null);
   }, [open]);
-  useClosedWhenActGone(open, failure, quotation, 'replaceFile', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    quotation,
+    'replaceFile',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.quotation, quotation, rereading);
   // A refusal stands while it speaks of the version, or of the file still chosen.
   const stands = failure !== null && (isStaleRefusal(failure.error) || failure.file === file);
@@ -134,7 +162,8 @@ export const ReplaceQuotationFileDialog = ({
         version: quotation.version,
       });
       sayRfqOutcome(t, t('administration.rfqs.outcomes.quotationFileReplaced'), answered);
-      onClose();
+      // Opened again meanwhile, the dialog is for another file.
+      if (stillThere()) onClose();
       onReplaced?.(answered);
     } catch (error) {
       setFailure({ error, quotation, file });
@@ -146,8 +175,8 @@ export const ReplaceQuotationFileDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.acts.replaceFile`)}
-      description={isolatedLabel(localized(quotation.supplier.name, locale))}
+      title={title}
+      description={supplier}
       required={required}
       onSave={save}
       busy={replace.isPending || waits}

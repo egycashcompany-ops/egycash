@@ -15,7 +15,8 @@
 //     second;
 //   • an edit's stale version (409 `STALE_DOCUMENT`) says the record has;
 //   • an act's says so too, and so does a status that no longer allows it (422
-//     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ;
+//     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ. One that no
+//     answer came to may have landed, and re-reads too (`useAdministrationAct`);
 //   • a recorded quotation holds no version either: a bidding closed since, a supplier or a file
 //     already taken (409 `ADMINISTRATION_DUPLICATE`), or a line, a supplier or a file that does not
 //     stand (422 `ADMINISTRATION_TRANSITION_BLOCKED`) each say the record or its list is behind, and
@@ -60,6 +61,7 @@ import {
 } from './administration-keys';
 import {
   orMaybeStored,
+  useAdministrationAct,
   useAdministrationWrite,
   writeCallbacks,
   type WriteCallbacks,
@@ -80,7 +82,7 @@ export const useRfqs = (params: AdministrationListParams) =>
 const scanWaits = new WeakMap<object, ScanWait>();
 
 /** How long a read that shows files waits before it asks again, while one is still being scanned. */
-const scanDelay = (
+export const scanDelay = (
   query: object,
   files: readonly Pick<AdministrationQuotationFileDto, 'fileId' | 'scanStatus'>[],
   now: number,
@@ -268,6 +270,10 @@ export const recordQuotationCallbacks = (qc: QueryClient): WriteCallbacks =>
 export const awardRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_JUDGED_REREADS));
 
+/** The same of the signed award sheet filed or taken off (P4.W4). */
+export const rfqSignedCopyCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS));
+
 export const useCreateRfq = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -283,14 +289,14 @@ export const useUpdateRfq = () =>
   );
 
 export const useIssueRfq = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: IssueAdministrationRfq }) => api.issueRfq(id, body),
     RFQ_SUBTREES,
     RFQ_ACT_REREADS,
   );
 
 export const useCloseRfqBidding = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CloseAdministrationRfqBidding }) =>
       api.closeRfqBidding(id, body),
     RFQ_SUBTREES,
@@ -298,7 +304,7 @@ export const useCloseRfqBidding = () =>
   );
 
 export const useCancelRfq = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CancelAdministrationRfq }) => api.cancelRfq(id, body),
     RFQ_SUBTREES,
     RFQ_ACT_REREADS,
@@ -345,10 +351,10 @@ export const useUpdateQuotation = () =>
   );
 
 export const useReplaceQuotationFile = () =>
-  useAdministrationWrite(api.replaceQuotationFile, RFQ_SUBTREES, RFQ_JUDGED_REREADS);
+  useAdministrationAct(api.replaceQuotationFile, RFQ_SUBTREES, RFQ_JUDGED_REREADS);
 
 export const useWithdrawQuotation = () =>
-  useAdministrationWrite(api.withdrawQuotation, RFQ_SUBTREES, RFQ_ACT_REREADS);
+  useAdministrationAct(api.withdrawQuotation, RFQ_SUBTREES, RFQ_ACT_REREADS);
 
 export const useAwardRfq = () => {
   const qc = useQueryClient();
@@ -359,8 +365,12 @@ export const useAwardRfq = () => {
   });
 };
 
-export const useFileRfqSignedCopy = () =>
-  useAdministrationWrite(api.fileRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useFileRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.fileRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};
 
-export const useRemoveRfqSignedCopy = () =>
-  useAdministrationWrite(api.removeRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useRemoveRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.removeRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};

@@ -1960,6 +1960,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
 | P3's three working defaults (P3 re-detail §16, criterion 15) | kept as built: an award stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other work; a close with no offer left to award tells nobody | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
+| The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
 
 ---
 
@@ -6157,6 +6158,125 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. The acts tell nobody again, and approvers find what waits on the awaiting
     page. The templates already seeded stay, unused, and notices already sent stay readable; one that opens an order
     loses its link.
+- **P4.W4 built** (2026-12-24). An order is printed and issued to its supplier from its record, the copy its supplier
+  signed is kept there, and the register is taken away as a file, as the P4 re-detail's §8, §9.4 and §13.2 say. No
+  route, key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The paper stands in two columns,* the supplier beside the order and the money beside the terms, where the RFQ's
+    papers have one fact under another. An order of up to about three lines is then usually signed on the page that
+    lists them; in one column, one of two lines ran to a second page that held only the approvals and the signatures.
+    Long terms, long names of stores or a cancelled part can still push a short order to a second page. The totals,
+    the terms, the approvals and the signatures then go there together, so whoever signs sees what the order comes to.
+    Only terms and notes near their longest (more than about 2,600 characters in all) part them: the signatures then
+    stand alone on the last page, over the order's number.
+  - *The foot of every page names the order,* before the copy's words and the page's number out of how many, so a loose
+    page of prices is still its order's (§8.3 had the words and the page alone).
+  - *An order cancelled whole says nothing of a part cancelled before that,* on its paper and in its page's totals: the
+    part's figures alone would read as all that was cancelled.
+  - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
+    the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
+    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came. The
+    next press goes by the highest number the server answered with, before the page has been read again; and after a
+    print that may have been counted it asks, and says that the number shown may be too low, until then.
+  - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
+    before a part of it was cancelled, says so over a confirm that stays open.
+  - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
+    where they only said to tell them (§8.3).
+  - *The signed copy's card is the RFQ's,* moved to `SignedCopyCard.tsx`, with each document's words and calls handed
+    in. It shows on an issued order, with a copy or without, and later while the order holds one. A filing that no
+    answer came to is told by the new file's size, since its name does not come back as it was sent. If the reader
+    presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
+    that the copy was filed (until the change below). The award sheet's copy is read again after a lost answer too, and
+    its removal is sent once by a double click, as every other act's is since P4.W3.
+  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and the document and
+    says why, for every act on an order or a request, and both signed copies. A dialog can be closed while its press is
+    out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
+    it may have been done; one refused for a moved version says only that the document changed, since the reader may be
+    on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
+    its quotations, the award, and a request's files kept what they did until the change below.
+  - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
+    `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
+  - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
+    sheet.
+  - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
+    P4.W1's pages read the order.
+- **The same of P3's dialogs and a request's files** (2026-12-24), after P4.W4. An RFQ's issue, close and cancel, its
+  award, a quotation's withdrawal and its new file, and a request's file added or removed told nothing of a refusal
+  that came after the dialog was closed, and a late answer on the RFQ's page or a quotation's row closed whichever
+  dialog was open. Each now does as P4.W4's do. The message names a draft RFQ by its subject, a quotation by its RFQ's
+  number and its supplier, and a file to remove by its label; a draft request has nothing yet to be named by.
+  - *Each opening of a dialog is its own.* A refusal that finds the dialog open again is told by the message too, and is
+    not shown in it: whoever opened it again has pressed nothing there yet. The orders' dialogs now do the same. One
+    file's refusal is not shown over the question about the next. And an act that can be done again (a file added, a
+    quotation's new file, a signed copy, the cancel of a part) no longer closes, as it lands, its own dialog opened
+    again meanwhile for the next one.
+  - *What was entered* is let go as the dialog closes, not as it opens again. A moved version alone keeps it, since its
+    words ask the reader to try again: refused before the dialog was closed, or after, the reason, the comment, the file
+    and the award's choices are there at the next opening. A decision's own answer and the quantities it cuts, and those
+    of the cancel of a part, are entered anew over the document as it then is. Nothing is put back under a dialog that
+    is open by then.
+  - *A file no answer came to is told by the request,* once it is read again: the new file of that label and size is
+    attached, or the file to remove is gone. The dialog closes and says so, where it asked for the same press again. Any
+    other act on a request, an RFQ or a quotation that is offered no more after a lost answer is not called refused: it
+    may be what took it away. A press made again before the record was read is refused for what the first one changed,
+    the version or the status. The dialog still remembers that the first may have landed: without that, a request's file
+    could be attached twice, and a signed copy that was filed was not said to be.
+  - *What the second reading of P4.W4 found*, in the running app. An act on a purchase request or an RFQ that no answer
+    came to did not read the document again, so that the page the reader was sent to look at could still show it as it
+    was, where the live signals did not reach it either. It does now, as an order's acts do. After a print that may have
+    been counted, the question before the next one no longer gives the day of an earlier print, and once a later print
+    has its number the count is in no doubt.
+  - *Accepted.* What the page knows of a print that its record does not say yet is kept while the page is open. Left
+    while the record cannot be read, and opened again, it goes by the record. A quotation's new file whose answer was
+    lost may be sent once more: the same file takes its own place. A request's file whose answer was lost, and whose
+    label the reader then changed before pressing again, is not recognised as attached, and may be attached under both.
+    After a lost answer, a second press refused for a reason of its own once the dialog was closed is told as not
+    confirmed, without that reason. And a dialog opened while another act of the same document is still out stays open
+    once that act lands, though its own is offered no more, as it does when someone else has acted: its press is
+    refused, changes nothing, and closes it saying so.
+  - *Rollback* (RK-30): revert the change. P4.W4 stands without it.
+- **P4 built, its acceptance owed** (2026-12-24). Purchase orders are merged, in the fourteen slices of the re-detail's §3
+  ([administration-module-phase-4.md](administration-module-phase-4.md)), from an award to an order that is approved,
+  printed, issued to its supplier and filed with the copy they signed. Its criteria (§16 there) 1 to 16 are met as they
+  now read. 17, the owner's acceptance on staging, is not: a "P4 closed" entry records it here, with their words, when
+  it is given.
+  - *How the criteria were checked.* Four readers read the code and the specs against each criterion's own words, 127
+    clauses that held as they stood and 40 that they questioned. None is a fault of the code. Where a clause was held by
+    reading alone, or by a test weaker than it, it got a test if one could tell a fault: the three rows of the machine
+    that wait for a receipt, with `closed` and the received quantity that nothing writes; pair B1 refused to a delegate
+    who decided the step below; the award read by whoever holds the order's `.approve` alone; a request stored before
+    P4's fields existed; and the general manager's ready-made role, which carries no key of another module. The words of
+    the eleven notices were compared with §11.1's table by reading, and a spec would only repeat them.
+  - *What the check corrected in the words.* Criterion 11 left out Files' own archive and audited purge, which take a
+    signed copy away for whoever holds Files' keys beside the order's `.issue`, as its §1.4 item 17 says and accepts.
+    Criterion 12 left out the order's `.print` and `.export`, each of which gives amounts without `.view`, and the audit
+    log; the ready-made roles that hold either hold `.view` too. §15 said that the seed's log always shows the five
+    indexes, that a role over a branch is told of nothing, and that one rehearsal discharges all that is owed on
+    staging. Two rollback notes of this section were true on their day and are not now: P4.3's, that no request holds an
+    ordered quantity, and P4.4's, that a draft holds nothing. §15's order of reverts there is the one to follow.
+  - *Pins that others moved too* (its §12.3). HR's slices since `27e2cc50` added a navigation row, two pages, a setting
+    and three keys, and Marketing's first slice its own, so the counts stand higher than the table's; the module's own
+    shares are as planned: 9 rows, 1 page and 8 keys more. The orders' cases of senior management's page are in
+    `administration-purchase-orders.spec.ts`, beside the acts that make them, and not in `executive.spec.ts`.
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#990) 11.2 / 60.2, P4.0 (#991) 10.4 / 56.6, P4.1 (#994) 9.3 / 53.0,
+    P4.2 (#1013) 10.1 / 55.0, P4.3 (#1015) 10.3 / 53.5, P4.4 (#1016) 9.4 / 53.4, P4.5a (#1017) 10.6 / 56.5, P4.5b
+    (#1018) 9.1 / 51.3, P4.6 (#1019) 11.3 / 55.6, P4.7 (#1021) 10.1 / 54.9, P4.W1 (#1023) 9.4 / 54.1, P4.W2 (#1024)
+    10.9 / 53.1, P4.W3 (#1031) 9.4 / 53.9, P4.8 (#1034) 9.3 / 51.4, P4.W4 (#1035) 10.1 / 56.3 and the change after it
+    (#1036) 10.2 / 57.8. A run stays near ten minutes.
+  - *Order of the merges* (criterion 1, RK-29). P4.0 was merged on 2026-12-23 and its first writer, P4.6, fifteen hours
+    later. That it was deployed first is in the host's log, not here.
+  - *The owner's answers.* One, on 2026-12-24, to the allowlist's entry (§16.12). None yet to P4Q-1 to P4Q-9.
+  - *To put to the owner with the close's report:* the nine working defaults of the re-detail's §2, the first of them
+    being that a real order cannot be received in ECMS before P5; the readings of its §1.2, with the two that depart, an
+    order that records no channel and one that carries two company signatures and the supplier's; the paper in two
+    columns (P4.W4 above); and §15's list before the first real order.
+  - *Owed before the acceptance.* On staging, §15's set-up and one rehearsal from a request to the signed copy, with a
+    chain of two steps at least, and with the general manager's page. In production, the list of who holds the four
+    ready-made roles the phase widened, asked for since 2026-12-22 and not recorded.
+  - *Still owed from before.* P3's criterion 15, with one exported comparison opened in Microsoft Excel itself; P2's 8,
+    the contention run on staging, and 15; and Phase 1's 9. The order register's file waits for Excel too (criterion
+    13): one of 942 rows opened in LibreOffice 24.2 with its Arabic, its amounts as numbers and its days as dates.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

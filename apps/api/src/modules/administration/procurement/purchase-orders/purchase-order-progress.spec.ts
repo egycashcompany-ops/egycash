@@ -1,12 +1,14 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
-// cancelled newest first, what an order gives back as it ends, the live orders of an award counted by offer and by request, the order needs
-// are met in, and how a new draft is shared out. Pure: no database.
+// cancelled newest first, what an order gives back as it ends, the live orders of an award counted by
+// offer and by request, whether they hold more of an offer than it has, the order needs are met in, and
+// how a new draft is shared out. Pure: no database.
 import { describe, expect, it } from 'vitest';
 import {
   defaultSplit,
   heldBySource,
   heldSourcesOf,
   holdingsOf,
+  holdsMoreThanOffered,
   oldestFirst,
   type OrderOfAward,
 } from './purchase-order-progress';
@@ -133,6 +135,46 @@ describe('what the live orders of an award hold', () => {
     ['cancelled', 0],
   ] as const)('of an order in %s, %i', (status, qty) => {
     expect(holdingsOf([order({ status })]).ofOffer('offer-1')).toBe(qty);
+  });
+});
+
+describe('a submission beside the other orders of its award (P4 plan §7.8)', () => {
+  const bought = (over: Partial<OrderOfAward['lines'][number]>[]) => ({
+    lines: over.map((line) => ({
+      quotationLineId: 'offer-1',
+      qty: 4,
+      cancelledQty: 0,
+      sources: [{ prLineId: 'need-1', qty: 4 }],
+      ...line,
+    })),
+  });
+  const waiting = (order: Pick<OrderOfAward, 'lines'>): OrderOfAward => ({
+    ...order,
+    status: 'pendingApproval',
+  });
+  const offers = [
+    { quotationLineId: 'offer-1', offeredQty: 8 },
+    { quotationLineId: 'offer-2', offeredQty: 3 },
+  ];
+  const [mine, theirs] = [bought([{}]), bought([{}])];
+
+  it('takes what is left of each offer, to the last of it, and no more', () => {
+    const over = (others: OrderOfAward[]) =>
+      holdsMoreThanOffered(mine, offers, [waiting(mine), ...others]);
+    expect(over([waiting(theirs)])).toBe(false);
+    expect(over([waiting(bought([{ qty: 5 }]))])).toBe(true);
+    // What another cancelled of it, or never sent, is left again.
+    expect(over([waiting(bought([{ qty: 5, cancelledQty: 1 }]))])).toBe(false);
+    expect(over([{ ...bought([{ qty: 5 }]), status: 'draft' }])).toBe(false);
+  });
+
+  it('asks each offer it buys, and none it does not', () => {
+    const both = bought([{}, { quotationLineId: 'offer-2', qty: 3 }]);
+    expect(holdsMoreThanOffered(both, offers, [waiting(both)])).toBe(false);
+    const more = bought([{}, { quotationLineId: 'offer-2', qty: 4 }]);
+    expect(holdsMoreThanOffered(more, offers, [waiting(more)])).toBe(true);
+    // Another's excess is not this order's to answer for.
+    expect(holdsMoreThanOffered(mine, offers, [waiting(mine), waiting(more)])).toBe(false);
   });
 });
 

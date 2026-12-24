@@ -355,8 +355,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scope',
         'id, scope',
       ],
-      acts: ['EDIT', 'CLOSE'],
-      moves: 1,
+      // A submission reads its order again when it lost to another act (P4.5b).
+      acts: ['EDIT', 'CREATE', 'CREATE', 'CLOSE'],
+      moves: 2,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
@@ -434,8 +435,10 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
 
   it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {
     const service = read(ORDER.replace('.repository.ts', '.service.ts'));
-    // `ofRfq` reads without a scope: what is left of an offer binds the company.
-    expect(service.match(/repository\.ofRfq\(/g)).toHaveLength(3);
+    // `ofRfq` reads without a scope: what is left of an offer binds the company. The submission's
+    // counts them again in its own transaction (P4.5b).
+    expect(service.match(/repository\.ofRfq\(/g)).toHaveLength(4);
+    expect(service).toContain('repository.ofRfq(rfqId, session)');
     expect(service).toMatch(/const opens = opensOrdersOf\(ctx\);[\s\S]*?&& opens\(branchId\)/);
   });
 

@@ -210,7 +210,8 @@ describe('coverage', () => {
       'administration.rfq.issued',
       'administration.rfq.awarded',
       'administration.rfq.cancelled',
-      // P4.5a: an order's chain settled, and its cancel once submitted.
+      // P4.5b: an order's submission; P4.5a: its chain settled, and its cancel once submitted.
+      'administration.purchaseOrder.submitted',
       'administration.purchaseOrder.approved',
       'administration.purchaseOrder.rejected',
       'administration.purchaseOrder.cancelled',

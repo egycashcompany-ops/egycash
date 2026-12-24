@@ -115,6 +115,7 @@ import {
   ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES,
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   AdministrationPurchaseOrderAwardQuerySchema,
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
@@ -128,6 +129,7 @@ import {
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
   ReturnAdministrationPurchaseOrderSchema,
+  SubmitAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
   orderTotals,
   type AdministrationPurchaseOrderGuardSet,
@@ -1801,7 +1803,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
   const edits = (body: object): boolean =>
     UpdateAdministrationPurchaseOrderSchema.safeParse({ version: 3, ...body }).success;
 
-  it('names its statuses, its acts and their reasons, and each refusal of a draft', () => {
+  it('names its statuses, its acts and their reasons, and each refusal of a draft and of its submission', () => {
     expect([...ADMINISTRATION_PURCHASE_ORDER_STATUSES]).toEqual([
       'draft',
       'pendingApproval',
@@ -1818,6 +1820,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
     ]);
     expect([...ADMINISTRATION_PURCHASE_ORDER_ACTIONS]).toEqual([
       'edit',
+      'submit',
       'decide',
       'return',
       'cancel',
@@ -1841,6 +1844,12 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'required',
       'negative',
       'tooLarge',
+    ]);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS]).toEqual([
+      'noLines',
+      'missing',
+      'past',
+      'required',
     ]);
   });
 
@@ -1988,6 +1997,16 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       { lines: [{ ...line, unitPrice: 10 }] },
     ]) {
       expect(edits(body), JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('a submission takes the version alone: everything else is what the draft holds', () => {
+    expect(SubmitAdministrationPurchaseOrderSchema.parse({ version: 2 })).toEqual({ version: 2 });
+    for (const body of [{}, { version: -1 }, { version: 2, lines: [] }, { version: 2, tax: 0 }]) {
+      expect(
+        SubmitAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
     }
   });
 

@@ -126,6 +126,7 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   AdministrationPurchaseOrderAction
 >[] = [
   { key: 'edit', from: statusesWhere(PO_CONTENT_EDITABLE) },
+  { key: 'submit', from: statusesWhere(PO_CONTENT_EDITABLE) },
   { key: 'decide', from: statusesWhere(PO_APPROVAL_PENDING) },
   { key: 'return', from: statusesWhere(PO_APPROVAL_PENDING) },
   { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
@@ -135,6 +136,7 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
 export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrderAction, string>> =
   {
     edit: EDIT,
+    submit: CREATE,
     decide: APPROVE,
     return: APPROVE,
     cancel: CLOSE,

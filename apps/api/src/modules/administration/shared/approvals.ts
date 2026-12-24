@@ -20,7 +20,7 @@
 // decide at.
 //
 // Shared, so it imports no feature (`administration-isolation.spec.ts`): a document hands in what
-// this file reads of it, and the pair A1 set its own rules name.
+// this file reads of it, and whom its own pairs keep off a decision (`separation-of-duties.ts`).
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ErrorCodes,
@@ -200,11 +200,16 @@ export const approvalSubjectOf = (
 
 // ── OD-19 A: nobody to decide it, refused at submission ─────────────────────
 
-/** 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, `approval` · the reason (OD-19 A). */
-const chainMissing = (code: AdministrationApprovalChainProblem): AppError => {
+/**
+ * 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, `approval` · the reason (OD-19 A). A purchase order's
+ * names its band by its approval number: a buyer reads no policy, and says to whoever sets the chains
+ * which one is missing (P4 plan §4.4).
+ */
+const chainMissing = (requestType: string, code: AdministrationApprovalChainProblem): AppError => {
   const message = 'nobody can decide this document on its approval chain';
+  const band = purchaseOrderBandOf(requestType);
   return new AppError(ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING, 422, message, {
-    details: [{ field: 'approval', code, message }],
+    details: [{ field: 'approval', code, message: band === null ? message : String(band) }],
   });
 };
 
@@ -213,55 +218,55 @@ const chainMissing = (code: AdministrationApprovalChainProblem): AppError => {
  * null: no chain applies, or nobody holds any of its rungs. The engine reads neither as approved,
  * and the module's policy for both is to refuse (OD-19 A).
  */
-export const chainStatusRefusal = (status: ChainStatus): AppError | null =>
-  status === 'noChain' || status === 'unstaffed' ? chainMissing(status) : null;
+export const chainStatusRefusal = (requestType: string, status: ChainStatus): AppError | null =>
+  status === 'noChain' || status === 'unstaffed' ? chainMissing(requestType, status) : null;
 
 /**
  * The live rung's eligible approvers (P2 plan, Terms): its holders as the engine names them, less
- * pair A1's set and anybody who decided another rung of the current round (pair B1), in the
- * engine's order and each once.
+ * those the document's own pairs bar (A1, and B3 of an order) and anybody who decided another rung of
+ * the current round (pair B1), in the engine's order and each once.
  */
 export const eligibleAmong = (
   holders: readonly string[],
   decisions: readonly DecidedEntry[],
-  pairA1: readonly string[],
+  barred: readonly string[],
 ): string[] => {
-  const barred = new Set([
-    ...pairA1,
+  const excluded = new Set([
+    ...barred,
     ...decisions.flatMap((entry) => (entry.deciderUserId === null ? [] : [entry.deciderUserId])),
   ]);
-  return [...new Set(holders)].filter((id) => !barred.has(id));
+  return [...new Set(holders)].filter((id) => !excluded.has(id));
 };
 
 /**
  * What a submission pins and tells (P2 plan §8.2 steps 3–5): the chain that applies to the Unit
  * now, refused when there is none or nobody holds a rung of it; its pin, the chain's row and its
  * rungs as `pinOf` gives them; and the live rung's eligible approvers, refused when none is left
- * once pair A1 is taken off it — a live rung held only by the requester, the creator or the
- * submitter counts as unstaffed (design §6.4 item 5), even when a staffed rung above it could
- * decide early.
+ * once those the pairs bar are taken off it — a live rung held only by the requester, the creator or
+ * the submitter, or of an order by its awarder too, counts as unstaffed (design §6.4 item 5), even
+ * when a staffed rung above it could decide early.
  *
  * Only the live rung can be checked: the engine names no other rung's holders, so a later rung held
- * only by the A1 set passes here and is met after the decision before it (design §5.2).
+ * only by the barred passes here and is met after the decision before it (design §5.2).
  */
 export const chainForSubmission = async (
   requestType: string,
   unit: Unit,
-  pairA1: readonly string[],
+  barred: readonly string[],
 ): Promise<{ pin: ApprovalChainPin; approvers: string[] }> => {
   const chain = await approvalService.chainFor(requestType, unit);
-  const refusal = chainStatusRefusal(chain.status);
+  const refusal = chainStatusRefusal(requestType, chain.status);
   if (refusal !== null) throw refusal;
   // After the status check `pinOf` always pins: a chain that is pending has a row and rungs.
   const pin = pinOf(chain);
-  if (pin === null) throw chainMissing('noChain');
+  if (pin === null) throw chainMissing(requestType, 'noChain');
   // A new round: no entries yet, and the pin this submission is about to store.
   const holders = await approvalService.currentApprovers({
     ...approvalSubjectOf(requestType, unit, { approvalSteps: [] }),
     pin,
   });
-  const approvers = eligibleAmong(holders, [], pairA1);
-  if (approvers.length === 0) throw chainMissing('noEligibleApprover');
+  const approvers = eligibleAmong(holders, [], barred);
+  if (approvers.length === 0) throw chainMissing(requestType, 'noEligibleApprover');
   return { pin, approvers };
 };
 
@@ -364,15 +369,15 @@ export const settledTrail = (trail: ApprovalTrailDto): ApprovalTrailDto => ({
 
 /**
  * The live rung's eligible approvers now (P2 plan, Terms; §8.3 step 7): its holders as the engine
- * reads them on the pinned chain, less pair A1 and the round's deciders. Empty on an `unstaffed`
+ * reads them on the pinned chain, less the barred and the round's deciders. Empty on an `unstaffed`
  * chain, which has no live rung, and on a live rung held only by those the pairs bar — either way,
  * nobody the document can wait on.
  */
 export const eligibleApproversOf = async (
   subject: ApprovalSubject,
-  pairA1: readonly string[],
+  barred: readonly string[],
 ): Promise<string[]> =>
-  eligibleAmong(await approvalService.currentApprovers(subject), subject.decisions, pairA1);
+  eligibleAmong(await approvalService.currentApprovers(subject), subject.decisions, barred);
 
 /**
  * The first rung the current round has not settled (P2 plan, Terms): one past the highest rung its

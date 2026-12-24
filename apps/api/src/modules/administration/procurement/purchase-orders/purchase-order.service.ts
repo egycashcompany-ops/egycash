@@ -1,7 +1,8 @@
 // The purchase order's service (P4 plan §4.2, §7.8): a draft written from an RFQ's award and changed;
-// the register, the record, and what may be ordered of an award now; and the ways out of a submitted
-// order, its decisions, its return and its cancel. A draft holds no quantity and promises nothing: it
-// is judged on what is read at that moment, and its submission (P4.5b) judges it again and claims.
+// the register, the record, and what may be ordered of an award now; its submission; and the ways out
+// of a submitted order, its decisions, its return and its cancel. A draft holds no quantity and
+// promises nothing: it is judged on what is read at that moment, and its submission judges it again,
+// for good, and claims.
 //
 // WHAT AN AWARD FIXES, AN ORDER READS. The supplier, the prices, the items and the requests behind
 // each line are the award's; the buyer chooses the quotation, the quantities, the warehouses, the
@@ -9,14 +10,16 @@
 // without a scope, whoever edits it: one department buys for all (P3Q-2). What its editor is
 // answered of the award is their own quotation alone.
 //
-// WHAT AN ORDER HOLDS GOES BACK WITH IT (§7.5). A rejection, a return and a cancel each write the
-// order and then, in the same transaction, the requests it held of: both, or neither.
+// WHAT AN ORDER HOLDS (§7.5) is claimed as it is submitted, and goes back as it is rejected, returned
+// or cancelled: each act writes the order and then, in the same transaction, the requests it holds of,
+// both or neither.
 import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   cairoYmd,
+  formatAdministrationNumber,
   toMinorUnits,
   ymdToUtcDate,
   type AdministrationAvailableActionDto,
@@ -32,6 +35,7 @@ import {
   type ListAdministrationPurchaseOrdersQuery,
   type Paginated,
   type ReturnAdministrationPurchaseOrder,
+  type SubmitAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
 import { Types, type ClientSession } from 'mongoose';
@@ -56,27 +60,44 @@ import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
 import {
   approvalNotPending,
   approvalNotYourStep,
+  approvalUnitOf,
+  chainForSubmission,
   decideOnChain,
+  purchaseOrderApprovalType,
   trailOnChain,
 } from '../../shared/approvals';
 import { grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart, isExpired } from '../../shared/cairo-day';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
+import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf, rejectionReasonRefusal } from '../../shared/refusals';
-import { separationOfDutiesRefusal } from '../../shared/separation-of-duties';
+import { barredFrom, separationOfDutiesRefusal } from '../../shared/separation-of-duties';
+import { signatoriesInForce } from '../../shared/signatories';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import { warehouseSnapsOf } from '../../warehouses/warehouses/index';
 import {
+  administrationProcurementPolicyService as policy,
+  bandFor,
+  policyBandsOf,
+} from '../procurement-policy/index';
+import {
   administrationPurchaseRequestService,
   branchSnap,
+  claimPurchaseRequestLines,
   giveBackPurchaseRequestLines,
   sourceableLines,
   type SourceableLine,
 } from '../purchase-requests/index';
-import { awardOf, type RfqAwardView, type WinningQuotation } from '../rfqs/index';
+import {
+  awardOf,
+  rfqsReady,
+  touchAwarded,
+  type RfqAwardView,
+  type WinningQuotation,
+} from '../rfqs/index';
 import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
 import { purchaseOrderSubject, purchaseOrderTrail } from './purchase-order-approval';
 import {
@@ -85,17 +106,26 @@ import {
   auditPurchaseOrderDecided,
   auditPurchaseOrderEdited,
   auditPurchaseOrderReturned,
-  type GivenBack,
+  auditPurchaseOrderSubmitted,
+  type MovedQuantities,
 } from './purchase-order-audit';
 import { orderableOffers, type OrderableOffer } from './purchase-order-award';
 import {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
   announcePurchaseOrderRejected,
+  announcePurchaseOrderSubmitted,
 } from './purchase-order-events';
-import { heldSourcesOf, holdingsOf, oldestFirst, type HeldSource } from './purchase-order-progress';
+import {
+  heldSourcesOf,
+  holdingsOf,
+  holdsMoreThanOffered,
+  oldestFirst,
+  type HeldSource,
+} from './purchase-order-progress';
 import { PURCHASE_ORDER_READ_KEYS, findsOrdersOf, opensOrdersOf } from './purchase-order-readers';
 import {
+  PURCHASE_ORDER_SIGNATORIES,
   aboveQuotation,
   cancelReasonRefusal,
   creatorRefusal,
@@ -106,8 +136,10 @@ import {
   notAwardedRefusal,
   notSelectedRefusal,
   purchaseOrderActions,
+  submissionProblems,
   type OrderCharges,
   type OrderMoney,
+  type OrderProblem,
 } from './purchase-order-rules';
 import {
   type AdministrationPurchaseOrderDoc,
@@ -469,6 +501,95 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
+   * A draft sent to the chain of its band (PO2; P4 plan §4.2): judged whole again, then numbered, its
+   * quantities claimed and its chain pinned, all in one transaction or not at all. A returned order
+   * keeps its number, and takes the band of its new total.
+   *
+   * THE ORDER OF THE WRITES. The number, so that submissions wait for one another on their series' row;
+   * the order itself; the RFQ's touch, on which two submissions of one award meet, so that the second
+   * counts what the first took; then the requests, ascending. The policy and the chain are read
+   * before: an edit of either that lands meanwhile applies to the next submission.
+   *
+   * What it loses to another act is said by a second reading, once nothing of it was written: its
+   * status, its version, then each line with what is left of it.
+   */
+  async submit(
+    id: string,
+    input: SubmitAdministrationPurchaseOrder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderDoc> {
+    const { before, scope } = await this.loadFor(CREATE, PO_CONTENT_EDITABLE, id, input, ctx);
+    // One instant for what is judged by the day, the stamp, and the number's year (OD-57 A).
+    const submittedAt = new Date();
+    const { award, quotation, entries, money, supplier } = await this.toSubmit(before, submittedAt);
+    const band = bandFor(policyBandsOf(await policy.ensure()), money.totalMinor);
+    const approvalRequestType = purchaseOrderApprovalType(band.approvalBand);
+    const { pin } = await chainForSubmission(
+      approvalRequestType,
+      await approvalUnitOf(before),
+      barredFrom({ ...before, submittedBy: ctx.userId }, 'decide'),
+    );
+    const content: Partial<AdministrationPurchaseOrderDoc> = {
+      status: 'pendingApproval',
+      approvalRequestType,
+      approvalWorkflowId: new Types.ObjectId(pin.workflowId),
+      approvalChainShape: [...pin.steps],
+      signatories: await signatoriesInForce(PURCHASE_ORDER_SIGNATORIES),
+      submittedAt,
+      submittedBy: new Types.ObjectId(ctx.userId),
+      branch: await branchSnap(String(before.branchId)),
+      supplier,
+      ...withTotals(entries, money),
+    };
+    const numbering =
+      before.number === null ? documentNumberAt('purchaseOrder', submittedAt) : null;
+
+    await repository.ensureCollection();
+    await rfqsReady();
+    await administrationPurchaseRequestService.ready();
+    if (numbering !== null) await ensureSeriesCounter(numbering.series);
+    await runAdministrationHook('purchaseOrder.submit.beforeWrite');
+    const rfqId = String(award.rfqId);
+    const written = async (
+      session: ClientSession,
+    ): Promise<{ after: AdministrationPurchaseOrderDoc; claimed: MovedQuantities }> => {
+      const numbered: Partial<AdministrationPurchaseOrderDoc> = {};
+      if (numbering !== null) {
+        const { kind, year, key } = numbering.series;
+        numbered.number = formatAdministrationNumber(kind, year, await nextNumber(key, session));
+        numbered.businessDate = numbering.businessDate;
+      }
+      const after = await repository.moveStatus(
+        id,
+        { version: input.version, from: PO_CONTENT_EDITABLE },
+        { ...content, ...numbered },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (after === null) throw new StaleDocumentError();
+      await touchAwarded(rfqId, session);
+      const orders = await repository.ofRfq(rfqId, session);
+      if (holdsMoreThanOffered(after, quotation.lines, orders)) throw new StaleDocumentError();
+      const held = heldSourcesOf(after);
+      return { after, claimed: { held, requests: await claimPurchaseRequestLines(held, session) } };
+    };
+    let done: Awaited<ReturnType<typeof written>>;
+    try {
+      done = await unitOfWork(written);
+    } catch (missed) {
+      if (!(missed instanceof StaleDocumentError)) throw missed;
+      const now = await this.loadFor(CREATE, PO_CONTENT_EDITABLE, id, input, ctx);
+      await this.toSubmit(now.before, submittedAt);
+      throw missed;
+    }
+    const { after, claimed } = done;
+    await auditPurchaseOrderSubmitted(before, after, claimed, String(award.branchId));
+    await announcePurchaseOrderSubmitted(after);
+    return after;
+  }
+
+  /**
    * A decision on the order's chain (PO3, PO4, and a rung that does not settle). The engine is asked
    * once, and what is stored of its answer worked out, before the transaction, whose callback may run
    * twice. A rejection is final, and gives back all that the order held.
@@ -614,7 +735,7 @@ class AdministrationPurchaseOrderService {
     held: readonly HeldSource[],
     write: (session: ClientSession) => Promise<AdministrationPurchaseOrderDoc | null>,
     miss: () => Promise<AppError>,
-  ): Promise<{ after: AdministrationPurchaseOrderDoc; given: GivenBack }> {
+  ): Promise<{ after: AdministrationPurchaseOrderDoc; given: MovedQuantities }> {
     return unitOfWork(async (session) => {
       const after = await write(session);
       if (after === null) throw await miss();
@@ -690,6 +811,35 @@ class AdministrationPurchaseOrderService {
     return chosenFrom(await awardOf(String(doc.rfqId), null), String(doc.quotationId));
   }
 
+  /**
+   * A draft as its submission `at` would store it, or why it may not be sent (P4 plan §4.4): its stored
+   * lines judged as if they were sent now, with what a submission asks beside them, in one answer; then
+   * what they name.
+   */
+  private async toSubmit(
+    doc: AdministrationPurchaseOrderDoc,
+    at: Date,
+  ): Promise<
+    ChosenOffer & {
+      entries: AdministrationPurchaseOrderLineSub[];
+      money: OrderMoney;
+      supplier: WinningQuotation['supplier'];
+    }
+  > {
+    const chosen = await this.offerBehind(doc);
+    if (chosen === null) throw notSelectedRefusal();
+    const { entries, money, retired } = await this.linesFrom(
+      doc.lines.map(asSent),
+      doc.lines,
+      chosen,
+      doc,
+      submissionProblems(doc, chosen.quotation.validUntil, cairoYmd(at)),
+    );
+    const supplier = await this.supplierNow(chosen.quotation);
+    refuseIf(inactiveReferencesRefusal({ ...retired, supplier: supplier.retired }));
+    return { ...chosen, entries, money, supplier: supplier.snap };
+  }
+
   /** The purchase-request lines these sources name, by `sourceKey`, null where the read finds none. */
   private async sourcesFound(
     sources: readonly { purchaseRequestId: unknown; prLineId: unknown }[],
@@ -717,17 +867,19 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
-   * The lines a create or an edit sends, as the draft will hold them, and what they come to with its
-   * charges: each judged against the offer it buys, the live orders of the award and the requests
-   * behind it, in one answer with the charges, then its item and its warehouse copied. An edit's line
-   * keeps the id it is sent with; a source keeps no order of its own, for the oldest request comes
-   * first. `stored` are the draft's lines, whose ids an edit may keep.
+   * The lines a create or an edit sends, or a submission stores again, as the order will hold them, and
+   * what they come to with its charges: each judged against the offer it buys, the live orders of the
+   * award and the requests behind it, in one answer with the charges and with what the act asks
+   * `beside` them, then its item and its warehouse copied. A line keeps the id it is sent with; a source
+   * keeps no order of its own, for the oldest request comes first. `stored` are the draft's lines,
+   * whose ids may be kept.
    */
   private async linesFrom(
     sent: readonly AdministrationPurchaseOrderLineEdit[],
     stored: readonly AdministrationPurchaseOrderLineSub[],
     { award, quotation }: ChosenOffer,
     charges: OrderCharges,
+    beside: readonly OrderProblem[] = [],
   ): Promise<{
     entries: AdministrationPurchaseOrderLineSub[];
     money: OrderMoney;
@@ -761,7 +913,7 @@ class AdministrationPurchaseOrderService {
       };
     });
     const storedLineIds = new Set(stored.map((line) => String(line._id)));
-    const { money, refusal } = draftOf(wanted, storedLineIds, charges);
+    const { money, refusal } = draftOf(wanted, storedLineIds, charges, beside);
     if (refusal !== null) throw refusal;
 
     // From here every line names one the award gave this quotation.
@@ -834,6 +986,25 @@ class AdministrationPurchaseOrderService {
 }
 
 const idOf = (id: Types.ObjectId | null): string[] => (id === null ? [] : [String(id)]);
+
+/** A stored line as an edit would send it, unchanged. */
+const asSent = ({
+  _id,
+  quotationLineId,
+  sources,
+  deliveryWarehouseId,
+  notes,
+}: AdministrationPurchaseOrderLineSub): AdministrationPurchaseOrderLineEdit => ({
+  lineId: String(_id),
+  quotationLineId: String(quotationLineId),
+  sources: sources.map(({ purchaseRequestId, prLineId, qty }) => ({
+    purchaseRequestId: String(purchaseRequestId),
+    prLineId: String(prLineId),
+    qty,
+  })),
+  ...(deliveryWarehouseId === null ? {} : { deliveryWarehouseId: String(deliveryWarehouseId) }),
+  ...(notes === null ? {} : { notes }),
+});
 
 /** The lines with their totals, and the order's own, as one save writes them. */
 const withTotals = (

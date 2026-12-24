@@ -792,6 +792,7 @@ export const toAdministrationPurchaseOrderDetailDto = (
   actions: AdministrationAvailableActionDto[],
 ): AdministrationPurchaseOrderDetailDto => ({
   ...toAdministrationPurchaseOrderDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
   supplier: {
     ...supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
     taxNumber: doc.supplier.taxNumber,

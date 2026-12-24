@@ -1,11 +1,13 @@
-// The separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set,
-// which a submission takes off the live rung's holders, whom each pair names, and their refusal over
+// The separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set and
+// everybody the pairs keep off an act, which a submission takes off the live rung's holders, whom each
+// pair names, and their refusal over
 // every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an order.
 // Moved with the functions from the purchase request's rules (P4.1).
 import { ErrorCodes } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../shared/errors';
 import {
+  barredFrom,
   inPairA1,
   pairA1Of,
   pairBarring,
@@ -74,6 +76,21 @@ describe('the pairs, as the record reads them (OD-21 B)', () => {
     expect(pairBarring(bought, APPROVER, 'decide')).toBeNull();
     expect(pairBarring({ ...order, awardedByUserId: null }, 'null', 'decide')).toBeNull();
     expect(pairBarring(order, 'undefined', 'decide')).toBeNull();
+  });
+
+  it('everybody barred from an act: each pair’s that binds it, each once (P4 plan §6.6)', () => {
+    const order = {
+      createdBy: REQUESTER,
+      submittedBy: REQUESTER,
+      awardedByUserId: { toString: () => COLLEAGUE },
+      approvalSteps: [] as { deciderUserId: string | null }[],
+    };
+    expect(barredFrom(order, 'decide')).toEqual([REQUESTER, COLLEAGUE]);
+    // Whoever chose the offer may still send the order back.
+    expect(barredFrom(order, 'return')).toEqual([REQUESTER]);
+    expect(barredFrom({ ...order, awardedByUserId: REQUESTER }, 'decide')).toEqual([REQUESTER]);
+    const decided = { ...order, approvalSteps: [{ deciderUserId: APPROVER }] };
+    expect(barredFrom(decided, 'decide')).toEqual([REQUESTER, APPROVER, COLLEAGUE]);
   });
 
   it('whoever two pairs bar is told the first: A1, then B1, then B3', () => {

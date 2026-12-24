@@ -58,6 +58,13 @@ export interface EmployeeStatusEvent {
   actionId: Types.ObjectId | null;
 }
 
+/** A job on the org chart, in the branch its holder worked in, and when its people were given away. */
+export interface ManagerLeftFrom {
+  placeId: Types.ObjectId;
+  branchId: Types.ObjectId;
+  at: Date;
+}
+
 export interface EmploymentDetails {
   jobTitleId: Types.ObjectId;
   departmentId: Types.ObjectId;
@@ -74,6 +81,12 @@ export interface EmploymentDetails {
    * from before P-ORG-4, which reads as null.
    */
   personalManagerId?: Types.ObjectId | null;
+  /**
+   * The job this person answered to when they were given to `personalManagerId` because its holder moved
+   * or left (P-ORG-4 §4.5): whoever fills it again is asked whether they come back. Null for a line
+   * named for any other reason, and ended with the line.
+   */
+  personalManagerFrom?: ManagerLeftFrom | null;
   employmentType: EmploymentType;
   /** Compensation — null when none was set. */
   salary: EmployeeMoney | null;
@@ -296,6 +309,17 @@ const employmentSchema = new Schema<EmploymentDetails>(
     branchId: { type: Schema.Types.ObjectId, required: true },
     managerId: { type: Schema.Types.ObjectId, default: null },
     personalManagerId: { type: Schema.Types.ObjectId, default: null },
+    personalManagerFrom: {
+      type: new Schema<ManagerLeftFrom>(
+        {
+          placeId: { type: Schema.Types.ObjectId, required: true },
+          branchId: { type: Schema.Types.ObjectId, required: true },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     employmentType: { type: String, enum: EMPLOYMENT_TYPES, required: true },
     salary: {
       type: new Schema<EmployeeMoney>(

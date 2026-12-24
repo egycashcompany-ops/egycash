@@ -386,6 +386,20 @@ const ensureEmployeeTemplates = async (): Promise<void> => {
     variables: ['employeeCode', 'exitType'],
     defaultExpiryHours: null,
   });
+  // Asked on the profile it opens (reporting lines §4.5). The number after a colon agrees with no noun.
+  await notificationTemplateService.ensure({
+    key: HrEmployeeTemplates.ReportsMayReturn,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'وظيفة شُغلت من جديد', en: 'A job was filled again' },
+    body: {
+      ar: 'عدد الموظفين الذين كانوا يتبعون وظيفة {{employeeCode}} الحالية: {{count}} — هل يعودون إليها؟',
+      en: 'Employees who used to answer to the job {{employeeCode}} holds now: {{count}} — do they come back?',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'count'],
+    defaultExpiryHours: null,
+  });
   await notificationTemplateService.ensure({
     key: HrEmployeeTemplates.Rehired,
     category: 'hr',

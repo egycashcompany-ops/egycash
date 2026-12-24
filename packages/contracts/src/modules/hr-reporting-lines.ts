@@ -111,6 +111,20 @@ export interface ManagerReportsDto {
   otherHolders: ReportingPersonDto[];
 }
 
+/**
+ * `GET /hr/reporting-lines/employees/:id/returning`: the people given to somebody else when the job this
+ * employee holds now was left, and who would answer to them again on the chart. Empty when nobody is.
+ */
+export interface ReturningReportsDto {
+  people: ReportingPersonDto[];
+  /** Whom they answer to meanwhile. */
+  managers: ReportingPeopleDto;
+}
+
+/** `POST` on the same path: «هل يعودون إليها؟». Either answer is final: the question is not asked again. */
+export const AnswerReturningReportsSchema = z.object({ back: z.boolean() }).strict();
+export type AnswerReturningReports = z.infer<typeof AnswerReturningReportsSchema>;
+
 /** `POST /hr/reporting-lines/:placeId/clear-personal`. */
 export interface ClearPersonalLinesDto {
   cleared: number;

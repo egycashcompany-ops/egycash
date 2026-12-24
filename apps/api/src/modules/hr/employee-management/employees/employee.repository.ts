@@ -19,6 +19,7 @@ import {
   byLinkedUserId,
   type EmployeeDoc,
   type EmployeeEntity,
+  type ManagerLeftFrom,
 } from './employee.model';
 import {
   codeNumberExpression,
@@ -77,7 +78,10 @@ export type ReportingEmployeeFacts = Pick<
   '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
-  employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId' | 'personalManagerId'>;
+  employment: Pick<
+    EmployeeDoc['employment'],
+    'jobTitleId' | 'managerId' | 'personalManagerId' | 'personalManagerFrom'
+  >;
 };
 
 const EMPLOYED_NOW: QueryFilter<EmployeeDoc> = {
@@ -224,9 +228,20 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         'employment.jobTitleId': 1,
         'employment.managerId': 1,
         'employment.personalManagerId': 1,
+        'employment.personalManagerFrom': 1,
       })
       .lean<ReportingEmployeeFacts[]>()
       .exec();
+  }
+
+  /** Is anybody employed waiting to be asked back to a job that was left? Mostly not. */
+  async anyGivenAway(): Promise<boolean> {
+    const found = await this.model.exists({
+      ...EMPLOYED_NOW,
+      'employment.personalManagerId': { $type: 'objectId' },
+      'employment.personalManagerFrom': { $type: 'object' },
+    });
+    return found !== null;
   }
 
   /** Hydrated (save-able) doc for the Personnel Actions engine's apply path. Unscoped. */
@@ -249,12 +264,15 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
 
   /**
    * Who each of these employees answers to by name, in one write (P-ORG-4 §4.5): the personal line,
-   * and the manager on the file where the caller moves that too.
+   * the job they were given away from when that is why, and the manager on the file where the caller
+   * moves that too.
    */
   async setManagerLines(
     lines: readonly {
       employeeId: string;
       personalManagerId: string | null;
+      /** None unless said: a line that ends, or is named anew, has nowhere to go back to. */
+      from?: ManagerLeftFrom | null;
       /** The file's manager, a login; left as it is when undefined. */
       managerId?: string | null;
     }[],
@@ -270,6 +288,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
           update: {
             $set: {
               'employment.personalManagerId': oid(line.personalManagerId),
+              'employment.personalManagerFrom': line.from ?? null,
               ...(line.managerId === undefined ? {} : { 'employment.managerId': oid(line.managerId) }),
               updatedBy: new Types.ObjectId(by),
             },

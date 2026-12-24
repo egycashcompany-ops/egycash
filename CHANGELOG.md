@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
+  recommendation on 2026-12-24).
+  - When a manager left and their people were given to somebody else, the profile of whoever fills the job
+    again asks whether they come back, says how many they are and whom they answer to now.
+  - «نعم» gives them back to the org chart; «لا» leaves them where they are, and nobody is asked again.
+  - It asks however the job was filled: a hire, a promotion, a transfer, a rehire, an uploaded roster or an
+    action dated ahead. HR is told once in the app. People who moved with their manager are not asked about.
 - **«بدء العمل بالتبعية»: the reporting lines can be put in use** (part 5 of the reporting lines; owner,
   2026-12-23: «المسميات دي تبعيتها هتكون لمواقف الغياب وفى نفس الوقت للأجازات وطلباتها»).
   - A button over «شجرة الهيكل التنظيمي», for whoever may set the lines. It asks first, naming how many

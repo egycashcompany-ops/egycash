@@ -6224,7 +6224,7 @@ Repository-wide findings outside this module are listed for the owner in
     minutes of all the jobs together: the re-detail (#990) 11.2 / 60.2, P4.0 (#991) 10.4 / 56.6, P4.1 (#994) 9.3 / 53.0,
     P4.2 (#1013) 10.1 / 55.0, P4.3 (#1015) 10.3 / 53.5, P4.4 (#1016) 9.4 / 53.4, P4.5a (#1017) 10.6 / 56.5, P4.5b
     (#1018) 9.1 / 51.3, P4.6 (#1019) 11.3 / 55.6, P4.7 (#1021) 10.1 / 54.9, P4.W1 (#1023) 9.4 / 54.1, P4.W2 (#1024)
-    10.9 / 53.1, P4.W3 (#1031) 9.4 / 53.9, @CI8@ and @CIW4@. A run stays near ten minutes.
+    10.9 / 53.1, P4.W3 (#1031) 9.4 / 53.9, P4.8 (#1034) 9.3 / 51.4 and @CIW4@. A run stays near ten minutes.
   - *Order of the merges* (criterion 1, RK-29). P4.0 was merged on 2026-12-23 and its first writer, P4.6, fifteen hours
     later. That it was deployed first is in the host's log, not here.
   - *The owner's answers.* One, on 2026-12-24, to the allowlist's entry (§16.12). None yet to P4Q-1 to P4Q-9.

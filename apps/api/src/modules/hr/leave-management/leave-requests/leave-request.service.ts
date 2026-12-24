@@ -11,24 +11,30 @@ import {
   HrLeaveTemplates,
   LEAVE_PENDING_STATUSES,
   MAX_PAGE_SIZE,
+  type AnswerLeaveSubstitute,
+  type AssignLeaveSubstitute,
   type AuditChange,
   type CancelLeaveRequest,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type LeaveEligibilityDto,
   type LeaveRecordedBy,
+  type LeaveRequestViewerDto,
   type LeaveRuleViolationDto,
+  type LeaveSubstituteCandidateDto,
   type ListLeaveRequestsQuery,
   type Paginated,
   type ApprovalTrailDto,
   type ReturnLeaveRequest,
   type UnreconciledLeaveDto,
+  leaveTypeNamesSubstitute,
 } from '@ecms/contracts';
 import {
   BusinessRuleError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  StaleDocumentError,
 } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
@@ -60,15 +66,30 @@ import {
 } from '../../shared/business-date';
 import { workCalendarService } from '../../work-calendar';
 import { leaveTypeService, type LeaveTypeDoc } from '../leave-types';
+import { leaveSubstituteDepartmentService } from '../leave-substitutes';
 import {
   leaveBalanceService,
   serviceMonthsOf,
   type YearPortion,
 } from '../leave-balances';
+import { loadLeaveDeciders, type LeaveDeciders } from './leave-deciders';
 import { resolveLeaveAttachmentsCategoryId } from './leave-request.files';
-import { LeaveRequestModel, type LeaveRequestDoc, type LeaveRequestEntity } from './leave-request.model';
+import {
+  LeaveRequestModel,
+  type LeaveRequestDoc,
+  type LeaveRequestEntity,
+  type LeaveSubstitute,
+} from './leave-request.model';
 import { leaveRequestRepository } from './leave-request.repository';
 import { initialStatusFor, statusAfterChainDecision } from './leave-request.routing';
+import {
+  awaitsSubstitute,
+  coversLeave,
+  missingSubstitute,
+  namedSubstitute,
+  substituteCandidates,
+  substituteLabel,
+} from './leave-request.substitute';
 import {
   genderAllows,
   officerLeaveTypeProblem,
@@ -88,6 +109,10 @@ const violationsRefusal = (blocking: LeaveRuleViolationDto[]): BusinessRuleError
     blocking.map((x) => ({ code: x.rule, message: x.detail ?? x.rule })),
   );
 
+/** The request no longer takes a substitute, or this colleague's answer: it moved, or never did. */
+const substituteClosed = (detail: string): BusinessRuleError =>
+  violationsRefusal([{ rule: 'substituteClosed', severity: 'hard', detail }]);
+
 /**
  * The engine's name for this kind of request, and the keys a chain may be built from.
  *
@@ -105,6 +130,39 @@ registerApprovalRequestType({
   permissionKeys: ['leave.approve'],
 });
 const requestRef = (id: string) => ({ moduleId: 'hr', entityType: 'leaveRequest', entityId: id });
+
+const HR_DESK = { permission: 'leave.approve', scope: 'organization' } as const;
+
+/** Whom a notice for the employee's manager goes to: everybody who decides for them now, else HR. */
+const managersOrHr = (
+  deciders: LeaveDeciders,
+  employee: EmployeeDoc | null,
+): { userIds: string[] } | typeof HR_DESK => {
+  const userIds = employee === null ? [] : deciders.of(employee);
+  return userIds.length > 0 ? { userIds } : HR_DESK;
+};
+
+/** The same, for a notice about something already done: it never fails what it reports. */
+const managersOrHrNow = async (
+  employee: EmployeeDoc,
+): Promise<{ userIds: string[] } | typeof HR_DESK> => {
+  try {
+    return managersOrHr(await loadLeaveDeciders(), employee);
+  } catch (err) {
+    logger.warn({ err, employeeId: String(employee._id) }, 'the managers to tell were not read');
+    return HR_DESK;
+  }
+};
+
+/** What a notice about the substitute points at: acting on it opens the request (`notificationTargetPath`). */
+const substituteRef = (id: string) => ({ ...requestRef(id), entityType: 'leaveSubstitute' });
+
+/** A notice about a request: its template, what it says besides the request's own facts, and what it opens. */
+interface LeaveNotice {
+  template: string;
+  data?: Record<string, string>;
+  entityRef?: ReturnType<typeof requestRef>;
+}
 
 /** Files are read whole by entity: the files collection carries no scope of its own. */
 const filesUnscoped = (ctx: AuthContext): ScopeSelector => ({
@@ -200,9 +258,9 @@ class LeaveRequestService {
     };
   }
 
+  /** Whether this login decides the employee's requests NOW: the manager may have changed since. */
   private async isSubjectManager(employee: EmployeeDoc, userId: string): Promise<boolean> {
-    const managerId = employee.employment.managerId;
-    return Promise.resolve(managerId !== null && String(managerId) === userId);
+    return (await loadLeaveDeciders()).of(employee).includes(userId);
   }
 
   /** The leave days in each slice of a span; its half days fall on its own first and last day. */
@@ -413,8 +471,17 @@ class LeaveRequestService {
     // place. That is what makes this change migrate nothing: until an administrator writes a
     // chain, every leave request behaves exactly as it did yesterday.
     const unit = await this.unitOf(employee);
+    const substitute = await this.substituteOnFiling({
+      employee,
+      type,
+      span,
+      departmentCatalogId: unit.departmentCatalogId,
+      chosenId: input.substituteEmployeeId,
+      onBehalf: opts.onBehalf,
+    });
     const chain = await approvalService.chainFor(LEAVE_REQUEST_TYPE, unit);
-    const initialStatus = initialStatusFor(chain.status, employee.employment.managerId !== null);
+    const deciders = await loadLeaveDeciders();
+    const initialStatus = initialStatusFor(chain.status, deciders.of(employee).length > 0);
     const pin = initialStatus === 'pendingApproval' ? pinOf(chain) : null;
     const doc = await this.insertReserved({
       byUserId: ctx.userId,
@@ -426,19 +493,287 @@ class LeaveRequestService {
       status: initialStatus,
       pin,
       recordedBy: null,
+      substitute,
     });
-    await this.recordFiled(
-      doc,
-      employee,
-      type,
+    await this.recordFiled(doc, employee, type, [
       // The chain that applied and that nobody staffs, so a reader of the row sees why the
       // request took the manager and HR path (leave design §16.2 item 5).
-      chain.status === 'unstaffed'
+      ...(chain.status === 'unstaffed'
         ? [{ field: 'unstaffedChain', old: null, new: chain.workflowId }]
-        : [],
-    );
+        : []),
+      ...(substitute === null
+        ? []
+        : [{ field: 'substitute', old: null, new: substituteLabel(substitute) }]),
+    ]);
     await this.notifyPendingApprover(doc, employee);
+    await this.notifySubstitute(doc, HrLeaveTemplates.SubstituteRequested);
     return doc;
+  }
+
+  // ── The substitute, «البديل» (leave design §17) ───────────────────────────
+
+  /** Whether HR asks this employee to name a substitute on this leave. */
+  private async asksForSubstitute(
+    employee: EmployeeDoc,
+    type: LeaveTypeDoc,
+    departmentCatalogId: string | null,
+  ): Promise<boolean> {
+    return (
+      leaveTypeNamesSubstitute(type) &&
+      (await leaveSubstituteDepartmentService.asks(
+        departmentCatalogId,
+        String(employee.employment.jobTitleId),
+      ))
+    );
+  }
+
+  /**
+   * The substitute a new request carries, or null when HR asks this employee for none; a name sent
+   * then is left out, as when HR took the department off while the form was open. The employee names
+   * one whenever a colleague is available. HR filing for them may leave it to the manager.
+   */
+  private async substituteOnFiling(p: {
+    employee: EmployeeDoc;
+    type: LeaveTypeDoc;
+    span: LeaveSpan;
+    departmentCatalogId: string | null;
+    chosenId: string | undefined;
+    onBehalf: boolean;
+  }): Promise<LeaveSubstitute | null> {
+    if (!(await this.asksForSubstitute(p.employee, p.type, p.departmentCatalogId))) return null;
+    const candidates = await substituteCandidates(p.employee, p.span, 'department');
+    if (p.chosenId !== undefined) {
+      return namedSubstitute(this.candidateIn(candidates, p.chosenId), 'pending');
+    }
+    if (candidates.length > 0 && !p.onBehalf) {
+      throw violationsRefusal([
+        { rule: 'substituteRequired', severity: 'hard', detail: 'choose who covers' },
+      ]);
+    }
+    return missingSubstitute();
+  }
+
+  private candidateIn(
+    candidates: readonly LeaveSubstituteCandidateDto[],
+    employeeId: string,
+  ): LeaveSubstituteCandidateDto {
+    const chosen = candidates.find((c) => c.employeeId === employeeId.toLowerCase());
+    if (chosen === undefined) {
+      throw violationsRefusal([
+        {
+          rule: 'substituteUnavailable',
+          severity: 'hard',
+          detail: 'not an available colleague',
+        },
+      ]);
+    }
+    return chosen;
+  }
+
+  private isPending(request: LeaveRequestDoc): boolean {
+    return (LEAVE_PENDING_STATUSES as readonly string[]).includes(request.status);
+  }
+
+  /** Whether this caller is the colleague named on the request. */
+  private async isSubstitute(request: LeaveRequestDoc, ctx: AuthContext): Promise<boolean> {
+    const named = request.substitute?.employeeId ?? null;
+    if (named === null) return false;
+    const own = await employeeRepository.findByUserIdSystem(ctx.userId);
+    return own !== null && String(own._id) === String(named);
+  }
+
+  /**
+   * Whether this caller may name the substitute, or another one: whoever may decide the request
+   * now, and the employee's manager at every step of it («المدير نفسه يعين أو يغير البديل»). Never
+   * the employee (C7), whose own choice was made on filing.
+   */
+  private async mayAssignSubstitute(
+    request: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    ctx: AuthContext,
+    flags: LeaveCallerFlags,
+  ): Promise<boolean> {
+    if (request.substitute == null || !this.isPending(request)) return false;
+    if (employee.userId !== null && String(employee.userId) === ctx.userId) return false;
+    if (await this.isSubjectManager(employee, ctx.userId)) return true;
+    if (await this.approveCoversEmployee(employee, flags)) return true;
+    if (request.status !== 'pendingApproval') return false;
+    return (await this.trailFor(request, ctx))?.viewerMayDecide === true;
+  }
+
+  /** The pending request this caller may name a substitute on, or the refusal. */
+  private async substituteTarget(
+    ctx: AuthContext,
+    id: string,
+    flags: LeaveCallerFlags,
+  ): Promise<{
+    request: LeaveRequestEntity;
+    employee: EmployeeDoc;
+    substitute: LeaveSubstitute;
+  }> {
+    const request = await leaveRequestRepository.findRawById(id);
+    if (request === null) throw new NotFoundError('leave request not found');
+    const employee = await employeeRepository.findById(String(request.employeeId));
+    if (employee === null) throw new NotFoundError('employee not found');
+    const { substitute } = request;
+    if (substitute == null || !this.isPending(request)) {
+      throw substituteClosed('a substitute is named only on a pending request that asks for one');
+    }
+    if (!(await this.mayAssignSubstitute(request, employee, ctx, flags))) {
+      throw new ForbiddenError('only the manager or an approver names the substitute');
+    }
+    return { request, employee, substitute };
+  }
+
+  /** The colleagues the manager may name on this request, from the employee's whole branch. */
+  async substituteCandidatesFor(
+    ctx: AuthContext,
+    id: string,
+    flags: LeaveCallerFlags,
+  ): Promise<LeaveSubstituteCandidateDto[]> {
+    const { request, employee } = await this.substituteTarget(ctx, id, flags);
+    return substituteCandidates(employee, this.spanOf(request), 'branch');
+  }
+
+  /** The manager names the substitute, who then has nothing to answer. */
+  async assignSubstitute(
+    ctx: AuthContext,
+    id: string,
+    input: AssignLeaveSubstitute,
+    flags: LeaveCallerFlags,
+  ): Promise<void> {
+    const target = await this.substituteTarget(ctx, id, flags);
+    const { request, employee, substitute: before } = target;
+    if (input.version !== request.__v || input.state !== before.state) {
+      throw new StaleDocumentError();
+    }
+    const chosen = this.candidateIn(
+      await substituteCandidates(employee, this.spanOf(request), 'branch'),
+      input.employeeId,
+    );
+    const samePerson = String(before.employeeId) === chosen.employeeId;
+    if (samePerson && (before.state === 'accepted' || before.state === 'assigned')) return;
+
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      {
+        _id: request._id,
+        status: request.status,
+        __v: input.version,
+        // An answer leaves the version as it was, so one given since the read above is caught here.
+        'substitute.state': before.state,
+        isDeleted: false,
+      },
+      { $set: { substitute: namedSubstitute(chosen, 'assigned') }, $inc: { __v: 1 } },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new StaleDocumentError();
+
+    await auditService.record({
+      entityRef: requestRef(id),
+      action: 'update',
+      changes: [
+        {
+          field: 'substitute',
+          old: substituteLabel(before),
+          new: substituteLabel(updated.substitute),
+        },
+      ],
+    });
+    if (!samePerson) {
+      await this.notifySubstitute(request, HrLeaveTemplates.SubstituteReleased);
+    }
+    await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteAssigned);
+  }
+
+  /**
+   * The colleague's own answer. A refusal leaves the request waiting, for the manager to name another.
+   * It does not move the request's version: no answer holds the decision back, so a manager reading
+   * the request while the colleague answers approves it from the page they have open.
+   */
+  async answerSubstitute(
+    ctx: AuthContext,
+    id: string,
+    input: AnswerLeaveSubstitute,
+  ): Promise<void> {
+    const request = await leaveRequestRepository.findRawById(id);
+    if (request === null || !(await this.isSubstitute(request, ctx))) {
+      throw new NotFoundError('leave request not found');
+    }
+    if (!awaitsSubstitute(request)) {
+      throw substituteClosed('this request no longer waits for your answer');
+    }
+    const state = input.accept ? 'accepted' : 'declined';
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      {
+        _id: request._id,
+        status: { $in: [...LEAVE_PENDING_STATUSES] },
+        'substitute.employeeId': request.substitute?.employeeId ?? null,
+        'substitute.state': 'pending',
+        isDeleted: false,
+      },
+      {
+        $set: {
+          'substitute.state': state,
+          'substitute.comment': input.comment ?? null,
+          'substitute.answeredAt': new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new StaleDocumentError();
+
+    await auditService.record({
+      entityRef: requestRef(id),
+      action: 'update',
+      changes: [
+        {
+          field: 'substitute',
+          old: substituteLabel(request.substitute),
+          new: substituteLabel(updated.substitute),
+        },
+      ],
+    });
+    if (input.accept) return;
+    // Told to whoever names the next one, and to the employee, whose choice it was.
+    const employee = await employeeRepository.findById(String(request.employeeId));
+    if (employee === null) return;
+    const notice = {
+      template: HrLeaveTemplates.SubstituteDeclined,
+      data: { substituteName: updated.substitute?.employeeName ?? '' },
+      entityRef: substituteRef(id),
+    };
+    await this.notifyPendingApprover(updated, employee, notice);
+    await this.notifyEmployee(updated, employee, notice);
+  }
+
+  /** The pending requests that wait for this caller's answer. */
+  async substituteAsks(ctx: AuthContext): Promise<LeaveRequestDoc[]> {
+    const own = await employeeRepository.findByUserIdSystem(ctx.userId);
+    return own === null ? [] : leaveRequestRepository.findAwaitingSubstitute(String(own._id));
+  }
+
+  /** A notice to the colleague who is expected to cover; none when nobody is, or they refused. */
+  private async notifySubstitute(doc: LeaveRequestDoc, template: string): Promise<void> {
+    if (!coversLeave(doc.substitute)) return;
+    const colleague = await employeeRepository.findById(String(doc.substitute?.employeeId));
+    if (colleague?.userId == null) return;
+    await notificationsService
+      .notify({
+        template,
+        to: { userIds: [String(colleague.userId)] },
+        data: {
+          employeeCode: doc.employeeCode,
+          employeeName: doc.employeeName,
+          startDate: dateOnlyIso(doc.startDate),
+          endDate: dateOnlyIso(doc.endDate),
+        },
+        // Somebody replaced can open the request no longer, so theirs is read in the inbox.
+        entityRef:
+          template === HrLeaveTemplates.SubstituteReleased
+            ? requestRef(String(doc._id))
+            : substituteRef(String(doc._id)),
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -459,6 +794,7 @@ class LeaveRequestService {
     status: (typeof LEAVE_PENDING_STATUSES)[number];
     pin: ApprovalChainPin | null;
     recordedBy: LeaveRecordedBy | null;
+    substitute: LeaveSubstitute | null;
   }): Promise<LeaveRequestDoc> {
     const { employee, type, start, end, portions, pin } = p;
     const doc = await leaveRequestRepository.create(
@@ -486,6 +822,7 @@ class LeaveRequestService {
         days: portions.reduce((sum, portion) => sum + portion.days, 0),
         reason: p.reason,
         recordedBy: p.recordedBy,
+        substitute: p.substitute,
       },
       { by: p.byUserId },
     );
@@ -572,30 +909,35 @@ class LeaveRequestService {
     });
   }
 
-  private async notifyPendingApprover(doc: LeaveRequestDoc, employee: EmployeeDoc): Promise<void> {
+  /** Tells whoever decides the request now that it waits on them, or something else about it. */
+  private async notifyPendingApprover(
+    doc: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    notice: LeaveNotice = { template: HrLeaveTemplates.RequestSubmitted },
+  ): Promise<void> {
     const data = {
       employeeCode: doc.employeeCode,
+      employeeName: doc.employeeName,
       typeCode: doc.typeCode,
       startDate: dateOnlyIso(doc.startDate),
       days: String(doc.days),
+      ...notice.data,
     };
     // A request on the engine is told to the rung it is actually waiting on. Falling through to
     // the company-wide branch below would mail every HR account about a request sitting on «مدير
     // حركة المهندسين» — and would leave the man it is waiting for hearing nothing at all.
     if (doc.status === 'pendingApproval') {
-      await this.notifyChainApprovers(doc, await this.unitOf(employee));
+      await this.notifyChainApprovers(doc, await this.unitOf(employee), { ...notice, data });
       return;
     }
     const to =
-      doc.status === 'pendingManager' && employee.employment.managerId !== null
-        ? { userIds: [String(employee.employment.managerId)] }
-        : ({ permission: 'leave.approve', scope: 'organization' } as const);
+      doc.status === 'pendingManager' ? await managersOrHrNow(employee) : HR_DESK;
     await notificationsService
       .notify({
-        template: HrLeaveTemplates.RequestSubmitted,
+        template: notice.template,
         to,
         data,
-        entityRef: requestRef(String(doc._id)),
+        entityRef: notice.entityRef ?? requestRef(String(doc._id)),
       })
       .catch(() => undefined);
   }
@@ -698,14 +1040,16 @@ class LeaveRequestService {
 
     if (nextStatus === 'rejected') {
       await this.releaseAll(updated, type, ctx.userId, 'request rejected');
-      await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestRejected);
+      await this.notifyEmployee(updated, employee, { template: HrLeaveTemplates.RequestRejected });
+      await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteReleased);
       return updated;
     }
     if (nextStatus === 'pendingHr') {
       await this.notifyPendingApprover(updated, employee);
       return updated;
     }
-    await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
+    await this.notifyEmployee(updated, employee, { template: HrLeaveTemplates.RequestApproved });
+    await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteConfirmed);
     // R4 — synchronous catch-up: late approvals and backdated spans transition immediately.
     await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(id)) ?? updated;
@@ -794,7 +1138,8 @@ class LeaveRequestService {
 
     if (nextStatus === 'rejected') {
       await this.releaseAll(updated, type, ctx.userId, 'request rejected');
-      await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestRejected);
+      await this.notifyEmployee(updated, employee, { template: HrLeaveTemplates.RequestRejected });
+      await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteReleased);
       return updated;
     }
     if (nextStatus === 'pendingHr') {
@@ -804,10 +1149,11 @@ class LeaveRequestService {
       return updated;
     }
     if (nextStatus === 'pendingApproval') {
-      await this.notifyChainApprovers(updated, unit);
+      await this.notifyPendingApprover(updated, employee);
       return updated;
     }
-    await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
+    await this.notifyEmployee(updated, employee, { template: HrLeaveTemplates.RequestApproved });
+    await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteConfirmed);
     // R4 — synchronous catch-up, exactly as on the other path: a late approval and a backdated
     // span transition immediately rather than waiting for the nightly drive.
     await this.catchUp(updated, ctx.userId);
@@ -862,7 +1208,11 @@ class LeaveRequestService {
   }
 
   /** Whoever is standing on the rung the request now waits for — read live, never stored. */
-  private async notifyChainApprovers(request: LeaveRequestDoc, unit: Unit): Promise<void> {
+  private async notifyChainApprovers(
+    request: LeaveRequestDoc,
+    unit: Unit,
+    notice: LeaveNotice & { data: Record<string, string> },
+  ): Promise<void> {
     const userIds = await approvalService.currentApprovers(this.subjectOf(request, unit));
     // Nobody to tell is not an error here. A decision no longer leaves a request `unstaffed` on the
     // chain: one with nobody on any rung that is left goes to HR's step instead (leave design
@@ -873,15 +1223,10 @@ class LeaveRequestService {
     if (userIds.length === 0) return;
     await notificationsService
       .notify({
-        template: HrLeaveTemplates.RequestSubmitted,
+        template: notice.template,
         to: { userIds },
-        data: {
-          employeeCode: request.employeeCode,
-          typeCode: request.typeCode,
-          startDate: dateOnlyIso(request.startDate),
-          days: String(request.days),
-        },
-        entityRef: requestRef(String(request._id)),
+        data: notice.data,
+        entityRef: notice.entityRef ?? requestRef(String(request._id)),
       })
       .catch(() => undefined);
   }
@@ -895,19 +1240,21 @@ class LeaveRequestService {
   private async notifyEmployee(
     doc: LeaveRequestDoc,
     employee: EmployeeDoc,
-    template: string,
+    notice: LeaveNotice,
   ): Promise<void> {
     if (employee.userId === null) return;
     await notificationsService
       .notify({
-        template,
+        template: notice.template,
         to: { userIds: [String(employee.userId)] },
         data: {
+          employeeName: doc.employeeName,
           typeCode: doc.typeCode,
           startDate: dateOnlyIso(doc.startDate),
           days: String(doc.days),
+          ...notice.data,
         },
-        entityRef: requestRef(String(doc._id)),
+        entityRef: notice.entityRef ?? requestRef(String(doc._id)),
       })
       .catch(() => undefined);
   }
@@ -930,6 +1277,10 @@ class LeaveRequestService {
    *   today stays `active` until tonight's job, as any leave approved for today does: the team
    *   calendar and fleet's availability count `active` and not `completed`;
    * - no approver is told it awaits their decision, because it awaits none.
+   *
+   * `recordedBy: 'manager'` is the employee's manager on the org chart, on a day no group covers
+   * (reporting lines Q-RL-2): the same call, but their approval is the manager's step alone. The
+   * request stays `pendingHr`, HR is told, and `decide` finishes it as it finishes any other.
    */
   async recordOnBehalf(
     ctx: AuthContext,
@@ -986,6 +1337,8 @@ class LeaveRequestService {
       status: 'pendingHr',
       pin: null,
       recordedBy: input.recordedBy,
+      // The day has come and the officer settles it: there is nobody to choose.
+      substitute: null,
     });
 
     // 5 — filed like any request, so every leave on the bus reads requested → decided → started
@@ -993,6 +1346,8 @@ class LeaveRequestService {
     await this.recordFiled(doc, employee, type, [
       { field: 'recordedBy', old: null, new: input.recordedBy },
     ]);
+
+    if (input.recordedBy === 'manager') return this.approvedByManager(ctx, doc, employee);
 
     // 6 — approved by the officer with a guarded update, as `decide` approves.
     const updated = await LeaveRequestModel.findOneAndUpdate(
@@ -1030,12 +1385,53 @@ class LeaveRequestService {
       step: 'officer',
       decision: 'approved',
     });
-    await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
+    await this.notifyEmployee(updated, employee, { template: HrLeaveTemplates.RequestApproved });
 
     // 7 — active (attendance recomputes the day to leave), and completed (the reserved day is
     // consumed) when the day has passed; today's completes in tonight's job.
     await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(String(doc._id))) ?? updated;
+  }
+
+  /** The manager's step on a request they recorded themselves: written, and HR told it is theirs. */
+  private async approvedByManager(
+    ctx: AuthContext,
+    doc: LeaveRequestDoc,
+    employee: EmployeeDoc,
+  ): Promise<LeaveRequestDoc> {
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      { _id: doc._id, status: 'pendingHr', isDeleted: false },
+      {
+        $push: {
+          approvals: {
+            step: 'manager',
+            deciderUserId: new Types.ObjectId(ctx.userId),
+            decision: 'approved',
+            comment: null,
+            at: new Date(),
+          },
+        },
+        $inc: { __v: 1 },
+      },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new ConflictError('the request was already decided');
+    await auditService.record({
+      entityRef: requestRef(String(doc._id)),
+      action: 'leaveDecision',
+      changes: [
+        { field: 'step', old: null, new: 'manager' },
+        { field: 'decision', old: null, new: 'approved' },
+      ],
+    });
+    await emit(HrLeaveEvents.Decided, {
+      requestId: String(doc._id),
+      employeeId: String(employee._id),
+      step: 'manager',
+      decision: 'approved',
+    });
+    await this.notifyPendingApprover(updated, employee);
+    return updated;
   }
 
   /**
@@ -1241,11 +1637,12 @@ class LeaveRequestService {
     if (request.status !== 'active') {
       throw new BusinessRuleError('only an active leave can be returned from');
     }
-    // A status officer's leave is final once recorded (status officers design E-8). One for today
-    // is `active` until tonight's job, and attendance never reads a return date, so a return would
-    // give the day back to the balance while the day still reads as leave.
-    if (request.recordedBy === 'statusOfficer') {
-      throw new BusinessRuleError('a leave recorded by a status officer cannot be returned from');
+    // A leave recorded from the absences page answers a day nobody came (status officers design
+    // E-8), whoever recorded it. One for today is `active` until tonight's job, and attendance never
+    // reads a return date, so a return would give the day back to the balance while the day still
+    // reads as leave.
+    if (request.recordedBy != null) {
+      throw new BusinessRuleError('a leave recorded for an absence cannot be returned from');
     }
     if (input.version !== request.__v) {
       throw new ConflictError('the request was modified — reload and retry');
@@ -1331,18 +1728,15 @@ class LeaveRequestService {
       requestId: id,
       employeeId: String(request.employeeId),
     });
-    const managerId = employee.employment.managerId;
     await notificationsService
       .notify({
         template: HrLeaveTemplates.RequestCancelled,
-        to:
-          managerId !== null
-            ? { userIds: [String(managerId)] }
-            : ({ permission: 'leave.approve', scope: 'organization' } as const),
+        to: await managersOrHrNow(employee),
         data: { employeeCode: request.employeeCode, typeCode: request.typeCode },
         entityRef: requestRef(id),
       })
       .catch(() => undefined);
+    await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteReleased);
     return updated;
   }
 
@@ -1525,10 +1919,43 @@ class LeaveRequestService {
     throw new NotFoundError('leave request not found');
   }
 
+  /**
+   * The request as its page opens it. The colleague named to cover it opens it too, and only what
+   * `toSubstituteLeaveRequestDto` sends them; `getById` stays the reader's rule alone, because the
+   * request's files are read by it.
+   */
+  async openFor(
+    ctx: AuthContext,
+    id: string,
+    flags: LeaveCallerFlags,
+    viewScope: ScopeSelector | null,
+  ): Promise<{ request: LeaveRequestDoc; viewer: LeaveRequestViewerDto }> {
+    const request = await leaveRequestRepository.findRawById(id);
+    if (request === null) throw new NotFoundError('leave request not found');
+    const isSubstitute = await this.isSubstitute(request, ctx);
+    const reads = await this.getById(id, ctx, flags, viewScope).then(
+      () => true,
+      (error: unknown) => {
+        if (isSubstitute && error instanceof NotFoundError) return false;
+        throw error;
+      },
+    );
+    const employee = await employeeRepository.findById(String(request.employeeId));
+    return {
+      request,
+      viewer: {
+        as: reads ? 'reader' : 'substitute',
+        mayAnswerSubstitute: isSubstitute && awaitsSubstitute(request),
+        mayAssignSubstitute:
+          employee !== null && (await this.mayAssignSubstitute(request, employee, ctx, flags)),
+      },
+    };
+  }
+
   async pendingApprovals(ctx: AuthContext, flags: LeaveCallerFlags): Promise<LeaveRequestDoc[]> {
-    const reports = await employeeRepository.findDirectReports(ctx.userId);
+    const deciders = await loadLeaveDeciders();
     const managerQueue = await leaveRequestRepository.findPendingManagerFor(
-      reports.map((e) => String(e._id)),
+      await deciders.decidedBy(ctx.userId),
     );
     const hrQueue =
       flags.hasApprove && flags.approveScope !== null
@@ -1596,11 +2023,15 @@ class LeaveRequestService {
         portions[0]?.year ?? leaveYearOf(span.start),
       );
     }
+    const { departmentCatalogId } = await this.unitOf(employee);
     return {
       days,
       available,
       balanceAfter: available === null ? null : available - days,
       violations,
+      substitute: (await this.asksForSubstitute(employee, type, departmentCatalogId))
+        ? { candidates: await substituteCandidates(employee, span, 'department') }
+        : null,
     };
   }
 
@@ -1627,6 +2058,7 @@ class LeaveRequestService {
         ).exec();
         if (updated !== null) {
           await this.releaseAll(updated, type, null, 'employee exited');
+          await this.notifySubstitute(updated, HrLeaveTemplates.SubstituteReleased);
           await emit(HrLeaveEvents.Cancelled, {
             requestId: String(request._id),
             employeeId: String(request.employeeId),
@@ -1680,16 +2112,13 @@ class LeaveRequestService {
     })
       .lean<LeaveRequestDoc[]>()
       .exec();
+    const deciders = await loadLeaveDeciders();
     for (const request of endingToday) {
       const employee = await employeeRepository.findById(String(request.employeeId));
-      const managerId = employee?.employment.managerId ?? null;
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ReturnDue,
-          to:
-            managerId !== null
-              ? { userIds: [String(managerId)] }
-              : ({ permission: 'leave.approve', scope: 'organization' } as const),
+          to: managersOrHr(deciders, employee),
           data: { employeeCode: request.employeeCode, typeCode: request.typeCode },
           entityRef: requestRef(String(request._id)),
         })
@@ -1705,13 +2134,10 @@ class LeaveRequestService {
     );
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const stale = await leaveRequestRepository.findPendingSince(cutoff);
+    const deciders = await loadLeaveDeciders();
     for (const request of stale) {
       const employee = await employeeRepository.findById(String(request.employeeId));
-      const managerId = employee?.employment.managerId ?? null;
-      const to =
-        request.status === 'pendingManager' && managerId !== null
-          ? { userIds: [String(managerId)] }
-          : ({ permission: 'leave.approve', scope: 'organization' } as const);
+      const to = request.status === 'pendingManager' ? managersOrHr(deciders, employee) : HR_DESK;
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ApprovalReminder,

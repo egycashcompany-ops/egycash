@@ -14,6 +14,7 @@ import { Types } from 'mongoose';
 import { emit, subscribe } from '../../../../platform/kernel/event-bus';
 import { applicantService } from '../applicants';
 import { EvaluationBatchModel } from './evaluation-batch.model';
+import { evaluationBatchService } from './evaluation-batch.service';
 
 let motherRegistered = false;
 
@@ -77,6 +78,35 @@ export const registerBatchPositionFollow = (): void => {
         { $set: { 'items.$[it].placementSnapshotLabel.position': position } },
         { arrayFilters: [{ 'it.applicantId': oid }] },
       ).exec();
+    },
+  );
+};
+
+let hireRegistered = false;
+
+/** What the batch says of somebody who comes off it because they were hired. */
+const HIRED_REASON = 'تم التعيين';
+
+/**
+ * Somebody hired while still on an open list comes off it. The hire cancels their waiting check, and
+ * a batch item whose check is cancelled can be neither decided nor closed around — so an issued batch
+ * could never close, and a draft would go out naming an employee. The roster upload hires people from
+ * any stage, which is what made this common.
+ */
+export const registerBatchHireFollow = (): void => {
+  if (hireRegistered) return;
+  hireRegistered = true;
+  subscribe(
+    HrRecruitmentWorkflowEvents.ApplicantHired,
+    'hr.evaluationBatch.hire-follow',
+    async (envelope: EventEnvelope) => {
+      const { applicantId } = envelope.payload as { applicantId?: string };
+      if (applicantId === undefined || !Types.ObjectId.isValid(applicantId)) return;
+      await evaluationBatchService.voidItemsForHireSystem(
+        applicantId,
+        HIRED_REASON,
+        envelope.actorId ?? null,
+      );
     },
   );
 };

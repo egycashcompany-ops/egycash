@@ -11,6 +11,88 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
+  دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
+  - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each
+    with their recruitment file.
+  - They are hired under the workbook's code and data. What it leaves blank comes from the recruitment file,
+    and pay it does not state from the accepted offer, when there is one.
+  - The match is the national ID, so when the name on the recruitment file is different the list shows it.
+  - The recruitment file closes as «تم التعيين» and the national ID card moves to the employee file. Like
+    everybody the upload adds, they get no login and no message.
+  - Whoever is hired, by an upload or not, comes off any open security-check or medical list they were
+    waiting on, which could otherwise never close.
+  - Somebody on the Resignation sheet whose recruitment file is open is refused by name.
+- **The preview says who cannot be added, and why, in Arabic.** An invalid national ID, or one that belongs to
+  another employee, serving or gone, was counted as new and refused in English only after the apply. A refused
+  person is also counted once, not twice, on a card now called «تعذّر تسجيلهم»: most were read correctly.
+- **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
+  group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
+  section was new.
+- **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
+  recommendation on 2026-12-24).
+  - When a manager left and their people were given to somebody else, the profile of whoever fills the job
+    again asks whether they come back, says how many they are and whom they answer to now.
+  - «نعم» gives them back to the org chart; «لا» leaves them where they are, and nobody is asked again.
+  - It asks however the job was filled: a hire, a promotion, a transfer, a rehire, an uploaded roster or an
+    action dated ahead. HR is told once in the app. People who moved with their manager are not asked about.
+- **«بدء العمل بالتبعية»: the reporting lines can be put in use** (part 5 of the reporting lines; owner,
+  2026-12-23: «المسميات دي تبعيتها هتكون لمواقف الغياب وفى نفس الوقت للأجازات وطلباتها»).
+  - A button over «شجرة الهيكل التنظيمي», for whoever may set the lines. It asks first, naming how many
+    jobs have no line and how many employees no manager. **It is off until somebody presses it**, and
+    «إيقاف العمل بالتبعية» takes everything back to the manager on each file and keeps the lines.
+  - Once it is on, a manager finds on «تحديد موقف الموظفين» the days of the people under them, with the
+    morning count, and the page appears for whoever comes to manage somebody and goes from whoever stops.
+  - «إجازة» recorded there by a manager goes to HR for the final approval, and the window says so.
+    What a group's officer records stays final, as it was.
+- **«مسؤولو المواقف والإجازات»: groups name job titles, and are the exception** («عايز أحدد مسميات وظيفيه مش
+  أشخاص»).
+  - The officers are job titles: whoever holds one in the employee's branch, from the day they hold it.
+    The editor shows who that is now and whether each has an active account, or that nobody holds the job.
+    The people named before stay until they are removed; no other can be added.
+  - An employee in a group is settled by its officers, not by their manager. With nobody there who can act,
+    the org chart answers.
+  - «تشمل طلبات الإجازة» gives the group's officers its employees' leave requests too. It is ticked on a new
+    group and off on every group made before, so nothing changes until HR ticks it.
+  - Nobody can choose the job they hold, or give their own group its employees' leave.
+- **Every request asks one place who the manager is** (part 4 of the reporting lines). Leave, punch
+  corrections, the reviews' default evaluator, hiring and probation notices, notification rules, and
+  «المدير المباشر» as a filter all ask the reporting lines.
+  - **Nothing changes yet.** While `hr.reporting.linesActive` is off, as it ships, each of them goes to
+    the manager on the employee's file, as before. Its button is «بدء العمل بالتبعية», above.
+  - Once it is on, a request goes to whoever holds the job above. With that job vacant, or held by
+    somebody who is suspended or has no account, it goes up to the nearest level that can answer, then
+    to HR, and the profile says who receives it («يستقبل طلباته»).
+- **What happens to a manager's people when the manager moves or leaves** (part 3 of the reporting lines;
+  owner, 2026-12-23: «تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله»).
+  - A promotion, a transfer, a change of operating branch, a failed probation and an exit now ask, when
+    somebody answers to that employee alone: they follow, they go to another holder of the job, they go
+    to an employee with another job, or they stay with the job, vacant. Nothing is chosen for the user,
+    and the action is not recorded without an answer.
+  - An action dated ahead is worked out again on its day: if the employee named has left meanwhile, the
+    people go back to the org chart and the action still applies.
+  - «تغيير المدير» names one employee as the manager, with an account or without («تبعية خاصة» on the
+    profile), or goes back to the org chart. It ends when the employee moves.
+  - The reporting-line window counts the people of a job with a manager of their own, and can return them
+    all to the chart.
+  - The employee's history says what was done with their people. Nobody can make themselves a manager by
+    any of these ways, and no file is left naming a manager who has left.
+- **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
+  مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
+  [leave design §17](docs/12-planning/leave-management-design.md)).
+  - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
+    nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
+    HR chooses. It opens with its own permission, `leave.manageSubstitutes`, which the super admin alone
+    holds at first and grants from the roles screen.
+  - Whoever is chosen picks a colleague of the same department and branch in the request form. A
+    colleague with a leave on those days is not offered, nor is an external person. With nobody free,
+    the request goes on and the manager names one.
+  - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
+    dates and the days, and neither the reason nor the files. The manager can name or change the
+    substitute until the leave is decided, from the free colleagues of the whole branch, and can approve
+    the leave without waiting for the answer or without any substitute.
+  - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
+    them off the requests that name them.
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
@@ -455,6 +537,21 @@ its entry here in the same PR.
     for does not stay open on the server.
   - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
     22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
+
+- **Sixteen libraries moved to their latest minor or patch** (owner, 2026-12-24: «رقّي التحديثات
+  الصغيرة»). Nothing changes on any screen. No package was added, `npm audit` still finds nothing,
+  and every new version carries npm's signature.
+  - **Server.** `mongoose` 9.13.4 → 9.13.6: an upsert whose filter names one field of a nested object
+    now also writes the defaults of the fields beside it. `bullmq` 6.7.13 → 6.9.1: a run that ends
+    late no longer stops the lock renewal of a newer run of the same job. Jobs and schedules stay as
+    they are in Redis, and the app and the worker can be deployed in any order.
+    `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` 3.1083.0 → 3.1197.0.
+  - **Web.** `@reduxjs/toolkit` 2.17.0, `react-redux` 9.3.2, `@tanstack/react-query` 5.108.9,
+    `react-router-dom` 7.18.8, `simple-icons` 16.41.0 and the three `@fontsource` fonts 5.3.1.
+  - **Build and tests.** `vite` 8.4.6, `pino-pretty` 13.2.0, `fake-indexeddb` 6.2.9 and
+    `@types/leaflet` 1.9.23.
+  - Left out, as on 2026-12-22: `@azure/storage-blob` 12.34 brings `apache-arrow` into production,
+    whose files are on the Railway volume, not on Azure.
 
 - **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
   `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
@@ -1044,6 +1141,58 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
+  بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  - The phone's key is kept by one browser, so another browser on the same phone, an iPhone's
+    home-screen app, or a browser whose data was cleared had none, and only HR could help. The card now
+    offers «هذا موبايلي المسجّل»: the employee confirms with the fingerprint and records attendance at
+    once.
+  - Another phone still cannot: it does not hold the fingerprint made at the registration. HR removes the
+    registered phone first, as before. The exception is the employee's own Apple devices, when iCloud
+    copies the fingerprint credential between them.
+  - A phone whose storage failed to answer once was taken for another phone; it is now asked again.
+  - Each replaced key is in the audit log.
+
+- **«تعذّر الوصول إلى الخادم» on the sign-in page, when the server was there** (owner, 2026-12-24: «ناس كتير
+  بيظهرلها كدا»). A sign-in page left open while the phone changed network sent its first request on a
+  connection that no longer existed, so the first tap failed and the second signed in. The page now
+  makes the second attempt itself, with a password or a passkey, once the server answers, and shows
+  the message only when it does not.
+
+- **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
+  read the manager's login as if it were an employee: a review's default evaluator was nobody who could
+  submit it, and a notification rule set to tell the manager told nobody.
+
+- **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
+  twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
+  about one such meeting in three hundred left two commands, and the branch server reads the whole
+  machine for each. The database now refuses the second one (`ux_open_command` on `it_fp_commands`),
+  and that press is answered with the first. The same holds for «Set clock» and for the actions on a
+  person.
+
+- **Fingerprint machines: a restore, a removal or a move no longer stays stuck when its command is
+  lost** (found 2026-12-24, reading the code).
+  - «إعادته إلى الجهاز» that the branch server never answered was refused for good afterwards («already being
+    put back»). It can now be asked again once that command has expired.
+  - Taking a machine off the dashboard cancelled its commands without telling what they were for. A
+    leaver's removal then stayed open, could be neither skipped nor asked again, and the person
+    stayed on the machine if it came back; it now waits, and is made again when the branch server
+    reports the machine (it fails, with the reason, when the server reports without it). A move
+    between branches whose part on that machine was still waiting ends at once, instead of after 24
+    hours, and can be started again.
+  - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
+    ago, so what is stuck already is released after the deployment. A removal goes through every
+    check again before anything is asked of the machine.
+  - One check was missing for a removal that waits: whose the id is by then. It went ahead when HR had
+    since registered an «unknown» id, or linked a leaver's id to somebody else, even if that person
+    works here. Such a removal is now cancelled, and the row says whose id it is.
+
+- **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
+  2026-12-23). When two reports of one branch server overlapped, the older word could be written over
+  the outcome, and the command showed as running for up to two hours. For every action but «Machine
+  settings», a new press was answered with that one, and if somebody had pressed again in between,
+  the branch server's whole report failed.
 
 - **A download given up halfway no longer leaves its file open on the server.** A signed download
   whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open

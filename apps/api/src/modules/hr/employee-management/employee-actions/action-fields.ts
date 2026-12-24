@@ -31,7 +31,14 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
   hire: ['status'],
 
   // Career.
-  promotion: ['employment.jobTitleId', 'employment.salary'],
+  // A move ends the employee's own «تبعية خاصة» (P-ORG-4 E-8) and settles the people under them.
+  promotion: [
+    'employment.jobTitleId',
+    'employment.salary',
+    'employment.personalManagerId',
+    'employment.managerId',
+    'directReports',
+  ],
   // No `code` here: the Employee Code is frozen at hire and a transfer does not rewrite it
   // (ADR-017). `user.placement` is the linked login's org placement following the employee's.
   // A transfer may name the job held in the new placement, and pay that follows the job follows
@@ -46,10 +53,17 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
     'user.placement',
     // A new appointment branch ends a secondment (operating-branch design O-3).
     'operatingBranchId',
+    'employment.personalManagerId',
+    'directReports',
   ],
-  managerChange: ['employment.managerId'],
+  managerChange: ['employment.personalManagerId', 'employment.managerId'],
   // «تغيير فرع التشغيل».
-  operatingBranchChange: ['operatingBranchId'],
+  operatingBranchChange: [
+    'operatingBranchId',
+    'employment.personalManagerId',
+    'employment.managerId',
+    'directReports',
+  ],
   salaryChange: ['employment.salary', 'employment.allowances', 'employment.benefits'],
 
   // Probation. `probationFail` runs a full exit underneath (a termination), which is why it
@@ -58,6 +72,7 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
   probationExtend: ['probation.extendedTo'],
   probationFail: [
     'probation.failed',
+    'directReports',
     'status',
     'exit.type',
     'exit.eligibleForRehire',

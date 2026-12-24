@@ -274,12 +274,39 @@ export const useEmployeeNationalIdCard = (id: string) =>
     enabled: id !== '',
   });
 
-export const useSubordinates = (id: string) =>
+const MANAGER_REPORTS = [MODULE, FEATURE, 'manager-reports'] as const;
+const RETURNING_REPORTS = [MODULE, FEATURE, 'returning-reports'] as const;
+
+/**
+ * Asked by a dialog that is about to move or lose this employee — '' asks nothing. Read afresh each
+ * time: a line set on the org chart a moment ago changes who answers to them.
+ */
+export const useManagerReports = (id: string) =>
   useQuery({
-    queryKey: [MODULE, FEATURE, 'subordinates', id],
-    queryFn: () => api.listSubordinates(id),
+    queryKey: [...MANAGER_REPORTS, id],
+    queryFn: () => api.getManagerReports(id),
     enabled: id !== '',
+    staleTime: 0,
   });
+
+/** «هل يعودون إليها؟», for whoever may answer it; '' asks nothing. */
+export const useReturningReports = (id: string) =>
+  useQuery({
+    queryKey: [...RETURNING_REPORTS, id],
+    queryFn: () => api.getReturningReports(id),
+    enabled: id !== '',
+    // The question stands beside a profile that is whole without it.
+    meta: { pageShows: () => true },
+  });
+
+/** Either answer changes who manages somebody, or that they are asked about: every profile may name another. */
+export const useAnswerReturningReports = (id: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (back: boolean) => api.answerReturningReports(id, back),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [MODULE, FEATURE] }),
+  });
+};
 
 export const useEmployeeTimeline = (id: string) =>
   useQuery({
@@ -323,19 +350,29 @@ export const useAttachActionDocument = (id: string) =>
 const useInvalidateAfterAction = (id: string) => {
   const qc = useQueryClient();
   return () => {
-    void qc.invalidateQueries({ queryKey: detailKey(MODULE, FEATURE, id) });
+    // Every profile, not this one alone: whoever they manage, or managed, answers to somebody else now.
+    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'detail'] });
+    void qc.invalidateQueries({ queryKey: MANAGER_REPORTS });
+    void qc.invalidateQueries({ queryKey: RETURNING_REPORTS });
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'actions', id] });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
-    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'subordinates', id] });
   };
+};
+
+/** A refused action may have met people who came under the employee since the dialog asked: ask again. */
+const useAskReportsAgain = () => {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries({ queryKey: MANAGER_REPORTS });
 };
 
 export const useEmploymentAction = (id: string) => {
   const invalidate = useInvalidateAfterAction(id);
+  const askAgain = useAskReportsAgain();
   return useMutation({
     mutationFn: (body: EmploymentAction) => api.createEmploymentAction(id, body),
     onSuccess: invalidate,
+    onSettled: askAgain,
   });
 };
 
@@ -349,9 +386,11 @@ export const useCompensationAction = (id: string) => {
 
 export const useExitAction = (id: string) => {
   const invalidate = useInvalidateAfterAction(id);
+  const askAgain = useAskReportsAgain();
   return useMutation({
     mutationFn: (body: ExitAction) => api.createExitAction(id, body),
     onSuccess: invalidate,
+    onSettled: askAgain,
   });
 };
 

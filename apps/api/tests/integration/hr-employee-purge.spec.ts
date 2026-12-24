@@ -270,6 +270,27 @@ describe('«مسح نهائي» — permanently deleting an employee', () => {
     expect(report.keptCollections).toContain('fleet_violations');
   });
 
+  it('empties a single sub-document that names them, and keeps the colleague’s row', async () => {
+    // «البديل» on somebody else's leave request: one sub-document, where the other nested paths are
+    // arrays.
+    const employee = await register('بديل محذوف');
+    const colleague = await register('صاحب الإجازة');
+    const id = new mongoose.Types.ObjectId(employee.id);
+    const { insertedId } = await db()
+      .collection('hr_leave_requests')
+      .insertOne({
+        employeeId: new mongoose.Types.ObjectId(colleague.id),
+        substitute: { state: 'accepted', employeeId: id, employeeName: 'بديل محذوف' },
+        isDeleted: false,
+      });
+
+    const res = await purge(adminToken, employee.id, employee.code);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await asAdmin('get', `/hr/employees/${employee.id}`)).status).toBe(404);
+    const row = await db().collection('hr_leave_requests').findOne({ _id: insertedId });
+    expect(row).toMatchObject({ substitute: null });
+  });
+
   it('leaves behind the audit row that says it happened', async () => {
     const employee = await register('أثر التدقيق');
     const res = await purge(adminToken, employee.id, employee.code);

@@ -64,6 +64,9 @@ export const HR_SETTINGS_HUB = {
     // «مسؤولو المواقف» — who settles the days nobody punched for, and for whom (the owner, 13 Dec:
     // «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين المواقف»).
     { key: 'status-officers', permission: 'attendance.manageStatusOfficers', group: 'attendance' },
+    // «الإجازات» — «البديل في الإجازات»: whose regular and casual leave names a substitute (the owner,
+    // 23 Dec: «خلينى أختار أنا الإدارات والمسميات الوظيفية»). On its own key.
+    { key: 'leave-substitutes', permission: 'leave.manageSubstitutes', group: 'leave' },
   ],
 } as const satisfies NavigationHub;
 

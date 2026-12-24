@@ -12,11 +12,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  AdministrationRfqAwardSub as AwardSub,
-  AdministrationRfqDoc,
-  AdministrationRfqFileLinkSub as FileLinkSub,
-} from './rfq.model';
+import type { AdministrationFileLinkSub as FileLinkSub } from '../../shared/file-link';
+import type { AdministrationRfqAwardSub as AwardSub, AdministrationRfqDoc } from './rfq.model';
 
 const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));

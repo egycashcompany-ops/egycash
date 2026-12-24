@@ -27,7 +27,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { type AppError, NotFoundError } from '../../../../shared/errors';
+import { NotFoundError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   administrationItemCategoryService,
@@ -41,6 +41,7 @@ import {
   explainDuplicate,
   masterSearchClause,
 } from '../../shared/master-data';
+import { refuseIf } from '../../shared/refusals';
 import { assertAdministrationOrgAuthority } from '../../shared/org-authority';
 import { auditSupplierCreated, auditSupplierEdited } from './supplier-audit';
 import { administrationSupplierPapers } from './supplier-files';
@@ -64,10 +65,6 @@ export interface SupplierDetailFacts {
   scanStates: ReadonlyMap<string, ScanStatus | null>;
   taxNumberMatches: readonly AdministrationSupplierDoc[];
 }
-
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
 
 /**
  * The supplier counter, raised to the highest code already given and never lowered — at every

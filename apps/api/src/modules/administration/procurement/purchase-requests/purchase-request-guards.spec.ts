@@ -35,6 +35,8 @@ const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'procurement/purchase-requests/';
 const SERVICE = `${FEATURE}purchase-request.service.ts`;
 const REPOSITORY = `${FEATURE}purchase-request.repository.ts`;
+/** The chain's writes, every approval document's (P4.1). */
+const HOST = 'shared/approval-host.ts';
 const FILES = `${FEATURE}purchase-request-files.ts`;
 
 /**
@@ -81,20 +83,27 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(writers).toEqual([REPOSITORY, SERVICE]);
   });
 
-  it('the repository’s three writes are the cancel’s, the chain’s and the file links’ (P2.4–P2.6)', () => {
+  it('the repository’s own writes are the cancel’s and the file links’, and the chain’s is every approval document’s (P2.4–P2.6; P4.1)', () => {
     const repository = read(REPOSITORY);
     expect(
       repository.match(/\.findOneAndUpdate\(/g),
-      'the cancel write, the chain write, the link write',
-    ).toHaveLength(3);
-    // The chain's writes, from the decision's append to the file links' section.
+      'the cancel write, the link write',
+    ).toHaveLength(2);
+    expect(repository).toContain(
+      'extends ApprovalHostRepository<AdministrationPurchaseRequestDoc>',
+    );
+    const host = read(HOST);
+    expect(host.match(/\.findOneAndUpdate\(/g), 'the chain write').toHaveLength(1);
+    expect(host.slice(host.indexOf('private async chainWrite('))).toMatch(/\.findOneAndUpdate\(/);
+    // Whatever status the chain's write sets is the service's: neither repository names one.
+    expect(host).toMatch(/\$set: \{ \.\.\.change\.set, /);
+    expect(host).not.toMatch(/status: '/);
     const chain = repository.slice(
       repository.indexOf('async appendDecision('),
       repository.indexOf('private async linkWrite('),
     );
-    expect(chain.slice(chain.indexOf('private async chainWrite('))).toMatch(/\.findOneAndUpdate\(/);
-    // Whatever status the chain's write sets is the service's: the repository names none.
-    expect(chain).toMatch(/\$set: \{ \.\.\.change\.set, /);
+    expect(chain).toContain('this.appendToRound(');
+    expect(chain).toContain('this.archiveAndSet(');
     expect(chain).not.toMatch(/status: '/);
     const callers = sources()
       .filter((file) => file.startsWith(FEATURE))
@@ -203,15 +212,15 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
   });
 
   it('the chain’s write holds the version, the pending set and the round as read in its filter (P2.4)', () => {
-    const repository = read(REPOSITORY);
     const filter =
       /private async chainWrite\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\)/.exec(
-        repository,
+        read(HOST),
       )?.[1];
     expect(filter, 'the scan read the filter').toBeDefined();
     expect(filter).toMatch(/__v: read\.version/);
     // The pending set (spec 13's rule, for a write that is not a content write).
-    expect(filter).toMatch(/status: \{ \$in: statusesWhere\(APPROVAL_PENDING\) \}/);
+    expect(filter).toMatch(/status: \{ \$in: \[\.\.\.this\.awaitingDecision\] \}/);
+    expect(read(REPOSITORY)).toMatch(/awaitingDecision = statusesWhere\(APPROVAL_PENDING\);/);
     // No entry at the index the next one takes: a decision or a return landed since makes it miss.
     expect(filter).toMatch(
       /\[`approvalSteps\.\$\{String\(read\.entries\)\}`\]: \{ \$exists: false \}/,
@@ -340,7 +349,7 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
 
 describe('spec 11: the separation-of-duties pairs on every decide and return path (OD-21 B)', () => {
   const service = read(SERVICE);
-  const rules = read(`${FEATURE}purchase-request-rules.ts`);
+  const rules = read('shared/separation-of-duties.ts');
 
   it('a decision asks pairs A1 and B1, a return pair A1 alone — each once, of the caller’s login', () => {
     const decide = service.slice(service.indexOf('  async decide('));
@@ -357,9 +366,11 @@ describe('spec 11: the separation-of-duties pairs on every decide and return pat
   it('A1 binds every act that asks, B1 only the act that decides a rung, and A1 names all three roles', () => {
     const refusal = rules.slice(rules.indexOf('export const separationOfDutiesRefusal'));
     expect(refusal).toMatch(
-      /inPairA1\(request, userId\)\s*\?\s*'A1'\s*:\s*act\.pairB1 && inPairB1\(request, userId\)/,
+      /inPairA1\(document, userId\)\s*\?\s*'A1'\s*:\s*act\.pairB1 && inPairB1\(document, userId\)/,
     );
-    expect(rules).toMatch(/\[request\.requesterUserId, request\.createdBy, request\.submittedBy\]/);
+    expect(rules).toMatch(
+      /\[document\.requesterUserId, document\.createdBy, document\.submittedBy\]/,
+    );
   });
 });
 

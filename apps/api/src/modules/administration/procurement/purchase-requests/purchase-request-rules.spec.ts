@@ -1,15 +1,13 @@
 // A purchase request's pure rules (P2 plan §4.2, §4.4, §12.1; P2.2's share): who may raise one and
 // each refusal's detail, a draft being its requester's alone, an edit's unknown and retired lines,
-// the two separation-of-duties pairs as the record reads them, and the acts the record offers each
-// reader at each status — every `enabled` and every `reason`. P2.3: pair A1's set, which the
-// submission takes off the live rung's holders. P2.4: the pairs' refusal over every round shape,
-// B1 refusing an override's second empty rung; a rejection's reason; a cut's bounds, a cut to 0
-// and never every line at 0; the return's fold, a line cut to nothing removed; and the rungs left
-// and the stuck audience they choose. P2.5: the cancel table of §7.4 — who may end a request at
-// each status, "before a decision" for the requester's withdrawal, the reason where a row needs
-// one, and the order those refusals come in — and the record's cancel and withdrawal agreeing
-// with what the route allows. P3.2: the RFQs that still hold a request, each named in the refusal of
-// its cancel.
+// and the acts the record offers each reader at each status — every `enabled` and every `reason`.
+// P2.4: a cut's bounds, a cut to 0 and never every line at 0; and the return's fold, a line cut to
+// nothing removed. P2.5: the cancel table of §7.4 — who may end a request at each status, "before a
+// decision" for the requester's withdrawal, the reason where a row needs one, and the order those
+// refusals come in — and the record's cancel and withdrawal agreeing with what the route allows.
+// P3.2: the RFQs that still hold a request, each named in the refusal of its cancel. The pairs, a
+// rejection's reason and who hears of a stuck round are every approval document's, specified beside
+// them in `shared/` (P4.1).
 import {
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ErrorCodes,
@@ -27,13 +25,7 @@ import {
   citedRefusal,
   cutsRefusal,
   foldCuts,
-  inPairA1,
-  inPairB1,
   linesAfterCuts,
-  pairA1Of,
-  rejectionReasonRefusal,
-  separationOfDutiesRefusal,
-  stuckAudienceOf,
   inactiveItemsRefusal,
   invalidTransition,
   isRequester,
@@ -43,8 +35,6 @@ import {
   type ActionFacts,
 } from './purchase-request-rules';
 
-const BRANCH = '64a0000000000000000000b1';
-const OTHER_BRANCH = '64a0000000000000000000b2';
 const REQUESTER = '64a0000000000000000000a1';
 const COLLEAGUE = '64a0000000000000000000a2';
 const APPROVER = '64a0000000000000000000a3';
@@ -114,46 +104,6 @@ describe('a draft edit’s lines and status', () => {
       status: 422,
       details: ['status:pendingApproval'],
     });
-  });
-});
-
-describe('the pairs, as the record reads them (OD-21 B)', () => {
-  const request = {
-    requesterUserId: REQUESTER,
-    createdBy: REQUESTER,
-    submittedBy: null,
-    approvalSteps: [{ deciderUserId: APPROVER }, { deciderUserId: null }],
-  };
-
-  it('A1 names the requester, the creator and the submitter', () => {
-    expect(inPairA1(request, REQUESTER)).toBe(true);
-    expect(inPairA1({ ...request, submittedBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1({ ...request, createdBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1(request, APPROVER)).toBe(false);
-  });
-
-  it('A1’s set is the three ids, each once, as strings — and none for a role nobody has yet', () => {
-    // A draft not yet submitted has no submitter; on a purchase request the three are one person.
-    expect(pairA1Of(request)).toEqual([REQUESTER]);
-    // The submission names its caller as the submitter before it asks who may decide (P2 plan §8.2).
-    expect(pairA1Of({ ...request, submittedBy: REQUESTER })).toEqual([REQUESTER]);
-    // Should the three ever differ, each is barred.
-    expect(
-      pairA1Of({ requesterUserId: REQUESTER, createdBy: COLLEAGUE, submittedBy: APPROVER }),
-    ).toEqual([REQUESTER, COLLEAGUE, APPROVER]);
-    expect(
-      pairA1Of({
-        requesterUserId: { toString: () => REQUESTER },
-        createdBy: undefined,
-        submittedBy: null,
-      }),
-    ).toEqual([REQUESTER]);
-  });
-
-  it('B1 names whoever decided a rung of the current round, and nobody for an empty one', () => {
-    expect(inPairB1(request, APPROVER)).toBe(true);
-    expect(inPairB1(request, COLLEAGUE)).toBe(false);
-    expect(inPairB1({ ...request, approvalSteps: [] }, APPROVER)).toBe(false);
   });
 });
 
@@ -522,90 +472,6 @@ describe('the cancel and the withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4; P2
   });
 });
 
-describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
-  const SECOND = '64a0000000000000000000a4';
-  const entry = (deciderUserId: string | null) => ({ deciderUserId });
-  const request = (approvalSteps: { deciderUserId: string | null }[] = []) => ({
-    requesterUserId: REQUESTER,
-    createdBy: REQUESTER,
-    submittedBy: REQUESTER,
-    approvalSteps,
-  });
-  const decide = { pairB1: true };
-  const returning = { pairB1: false };
-
-  it('A1 refuses the requester a decision and a return, on any round, holding any key: 403 actor · A1', () => {
-    for (const steps of [[], [entry(APPROVER)], [entry(null), entry(SECOND)]]) {
-      for (const act of [decide, returning]) {
-        expect(answer(separationOfDutiesRefusal(request(steps), REQUESTER, act))).toEqual({
-          code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
-          status: 403,
-          details: ['actor:A1'],
-        });
-      }
-    }
-  });
-
-  it('A1 names the creator and the submitter too, should they ever differ from the requester', () => {
-    const odd = { ...request(), createdBy: COLLEAGUE, submittedBy: SECOND };
-    expect(answer(separationOfDutiesRefusal(odd, COLLEAGUE, decide))?.details).toEqual([
-      'actor:A1',
-    ]);
-    expect(answer(separationOfDutiesRefusal(odd, SECOND, returning))?.details).toEqual([
-      'actor:A1',
-    ]);
-  });
-
-  it('B1 refuses a decision to whoever decided another rung of this round: 403 actor · B1', () => {
-    // Rung 0's decider on rung 1, as a rung holder, an override holder or a delegate alike: the
-    // pairs read the login, never the key it acts under.
-    expect(answer(separationOfDutiesRefusal(request([entry(APPROVER)]), APPROVER, decide))).toEqual(
-      { code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, status: 403, details: ['actor:B1'] },
-    );
-    // A rung passed below a decision (skipped, covered) names nobody.
-    expect(separationOfDutiesRefusal(request([entry(null)]), APPROVER, decide)).toBeNull();
-    expect(separationOfDutiesRefusal(request([entry(APPROVER)]), SECOND, decide)).toBeNull();
-  });
-
-  it('B1 binds an override’s decisions on an unstaffed chain: who settled one empty rung settles no second (PRQ-4)', () => {
-    // The override's first empty rung is its entry; the next empty rung is refused to the same
-    // login, so k empty rungs need k different override holders.
-    const settled = request([entry(APPROVER), entry(SECOND)]);
-    expect(answer(separationOfDutiesRefusal(settled, SECOND, decide))?.details).toEqual([
-      'actor:B1',
-    ]);
-    expect(separationOfDutiesRefusal(settled, COLLEAGUE, decide)).toBeNull();
-  });
-
-  it('B1 does not bind a return, which decides no rung', () => {
-    expect(separationOfDutiesRefusal(request([entry(APPROVER)]), APPROVER, returning)).toBeNull();
-  });
-
-  it('B1 reads the current round alone: after a return, a decider of the archived round decides again', () => {
-    // A return empties `approvalSteps` into `approvalRounds`, which the pairs do not read.
-    const next = { ...request([]), approvalRounds: [{ steps: [entry(APPROVER)] }] };
-    expect(separationOfDutiesRefusal(next, APPROVER, decide)).toBeNull();
-  });
-});
-
-describe('a rejection’s reason (P2 plan §7.2)', () => {
-  it('a rejection without a comment, or with a blank one: 422 REASON_REQUIRED, comment · required', () => {
-    for (const comment of [null, '', '   ']) {
-      expect(answer(rejectionReasonRefusal({ decision: 'rejected', comment }))).toEqual({
-        code: ErrorCodes.ADMINISTRATION_REASON_REQUIRED,
-        status: 422,
-        details: ['comment:required'],
-      });
-    }
-  });
-
-  it('a rejection with its reason, and an approval with or without a comment, pass', () => {
-    expect(rejectionReasonRefusal({ decision: 'rejected', comment: 'خارج الخطة' })).toBeNull();
-    expect(rejectionReasonRefusal({ decision: 'approved', comment: null })).toBeNull();
-    expect(rejectionReasonRefusal({ decision: 'approved', comment: '' })).toBeNull();
-  });
-});
-
 describe('an approver’s cuts (OD-17 (ii); P2 plan §7.3)', () => {
   const L1 = '64a000000000000000000011';
   const L2 = '64a000000000000000000012';
@@ -703,38 +569,6 @@ describe('a return folds the cuts into the quantities (PRQ-1, option 1; P2 plan 
   it('a round with no cut folds nothing, and keeps every line as it was', () => {
     const uncut = [line('ITM-00001', 5, 0)];
     expect(foldCuts(uncut)).toEqual({ lines: uncut, folded: [] });
-  });
-});
-
-describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', () => {
-  const rungs = (...levels: ('unit' | 'department' | 'branch' | 'organization')[]) =>
-    levels.map((level) => ({ level }));
-
-  it('the branch’s audience when every rung left is a unit or a branch rung', () => {
-    for (const [chain, firstUnsettled] of [
-      [rungs('unit', 'branch'), 1],
-      [rungs('unit', 'branch'), 0],
-      // A department rung already settled is no rung left.
-      [rungs('department', 'unit'), 1],
-    ] as const) {
-      expect(stuckAudienceOf({ branchId: BRANCH, chain, firstUnsettled })).toEqual({
-        scope: 'branch',
-        branchId: BRANCH,
-      });
-    }
-  });
-
-  it('the organization’s when a department or an organization rung is left — counted from the first unsettled rung', () => {
-    for (const [chain, firstUnsettled] of [
-      [rungs('unit', 'organization'), 1],
-      [rungs('unit', 'department', 'branch'), 1],
-      // The empty rungs below a live rung count too, though the live rung is the one decided next.
-      [rungs('unit', 'department', 'unit'), 1],
-    ] as const) {
-      expect(stuckAudienceOf({ branchId: OTHER_BRANCH, chain, firstUnsettled })).toEqual({
-        scope: 'organization',
-      });
-    }
   });
 });
 

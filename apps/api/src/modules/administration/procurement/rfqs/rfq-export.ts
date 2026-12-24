@@ -15,11 +15,11 @@
 // the guard lets through: it is a value to add up, and an apostrophe would make it text. What a person
 // typed is kept from becoming one: a size of `1/2` would open as a date.
 import { type Response } from 'express';
-import { asciiDigits, fromMinorUnits, type Locale } from '@ecms/contracts';
+import { fromMinorUnits, type Locale } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
-import { csvEscape, guardCsvFormula } from '../../../../shared/utils/csv';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
+import { csvLine, typedCell } from '../../shared/csv-cells';
 import type { ComparedOffer, RfqComparison } from './rfq-comparison';
 import type { AdministrationRfqDoc, AdministrationRfqLineSub } from './rfq.model';
 
@@ -32,7 +32,7 @@ interface OfferRow extends ComparedOffer {
 interface RfqExportColumn {
   ar: string;
   en: string;
-  /** Free text, which stays text: see `retyped`. */
+  /** Free text, which stays text: see `typedCell`. */
   typed?: true;
   cell: (row: OfferRow, locale: Locale) => string;
 }
@@ -129,25 +129,10 @@ export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
   { ar: 'تمت الترسية', en: 'Awarded', cell: ({ awarded }, locale) => flag(awarded, locale) },
 ];
 
-/**
- * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
- * alone, `1/2`, `10:30`, `50%`, `0105`, or `(1)`, which it takes for -1; and `1E5`. Arabic digits count
- * as the Latin ones do, since a reader whose spreadsheet is in Arabic has «١/٢» read as a date too. A
- * plain number is read as the number it is, up to the fifteen digits a spreadsheet keeps.
- */
-const retyped = (text: string): boolean => {
-  const digits = asciiDigits(text);
-  if (/^\d[\d.]*e[+-]?\d+$/i.test(digits)) return true;
-  return /^[( ]*\d[\d ,./:%()-]*$/.test(digits) && !/^(0|[1-9]\d{0,14})(\.\d+)?$/.test(digits);
-};
-
 const cellText = ({ typed, cell }: RfqExportColumn, row: OfferRow, locale: Locale): string => {
   const text = cell(row, locale);
-  return typed === true && retyped(text) ? `'${text}` : text;
+  return typed === true ? typedCell(text) : text;
 };
-
-const csvLine = (cells: readonly string[]): string =>
-  `${cells.map((cell) => csvEscape(guardCsvFormula(cell))).join(',')}\n`;
 
 /** The file's lines: its headers behind the mark Excel reads the Arabic by, then a row per offer. */
 export const rfqExportLines = (

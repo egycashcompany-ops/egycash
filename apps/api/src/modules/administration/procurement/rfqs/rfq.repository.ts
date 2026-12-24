@@ -16,11 +16,8 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
-import {
-  AdministrationRfqModel,
-  type AdministrationRfqDoc,
-  type AdministrationRfqFileLinkSub,
-} from './rfq.model';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
+import { AdministrationRfqModel, type AdministrationRfqDoc } from './rfq.model';
 import { invalidTransition } from './rfq-rules';
 
 /** What a citation is read from: the RFQ's number and status, its sources, and what it awarded. */
@@ -103,7 +100,7 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
   async linkSignedCopy(
     id: string,
     read: { version: number; from: AdministrationRfqGuardSet },
-    awardSignedCopy: AdministrationRfqFileLinkSub | null,
+    awardSignedCopy: AdministrationFileLinkSub | null,
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationRfqDoc | null> {

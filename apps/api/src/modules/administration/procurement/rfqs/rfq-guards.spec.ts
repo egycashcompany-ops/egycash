@@ -51,11 +51,17 @@ const transactions = (source: string): string[] =>
   [...source.matchAll(/^( *).*\bunitOfWork\(/gm)].map((call) =>
     source.slice(call.index, source.indexOf(`\n${call[1] ?? ''}})`, call.index)),
   );
-/** A private step of the signed copy's acts (P3.6). */
-const signedCopy = (name: string): string => {
-  const start = files.indexOf(`  private async ${name}(`);
-  expect(start, `${name} is in the files`).toBeGreaterThan(0);
-  return files.slice(start, files.indexOf('\n  }\n', start));
+/** What the RFQ gives the module's one flow of a signed paper (P3.6; shared since P4.1). */
+const awardSheet = files.slice(
+  files.indexOf('const awardSheet = new SignedPapers'),
+  files.indexOf('\n});\n', files.indexOf('const awardSheet = new SignedPapers')),
+);
+/** An act of that flow, from its name to its closing brace. */
+const signedPaper = (signature: string): string => {
+  const flow = read('shared/signed-papers.ts');
+  const start = flow.indexOf(`  ${signature}(`);
+  expect(start, `${signature} is in the flow`).toBeGreaterThan(0);
+  return flow.slice(start, flow.indexOf('\n  }\n', start));
 };
 const loadFor = service.slice(service.indexOf('  private async loadFor('));
 const moveMiss = service.slice(service.indexOf('  private async moveMiss('));
@@ -341,31 +347,38 @@ describe('spec 10: every write is version-checked', () => {
   });
 
   it('a signed copy is judged before a byte is stored, and unlinked before its file goes (P3.6)', () => {
-    inOrder(signedCopy('awaitingSignedCopy'), [
+    inOrder(awardSheet, [
       'rfqUnder(ctx, AWARD, id)',
-      'if (!RFQ_TAKES_SIGNED_COPY[target.rfq.status]) throw invalidTransition(target.rfq.status);',
-      'assertCurrentVersion(target.rfq, version)',
-    ]);
-    inOrder(signedCopy('linkSignedCopy'), [
+      'if (!RFQ_TAKES_SIGNED_COPY[rfq.status]) throw invalidTransition(rfq.status);',
+      'assertCurrentVersion(rfq, version)',
+      'repository.ensureCollection()',
       '{ version: rfq.__v, from: RFQ_TAKES_SIGNED_COPY }',
       "runAdministrationHook('rfq.signedCopy.beforeWrite')",
-      'repository.linkSignedCopy(id, read, link, ctx.userId, scope)',
-      'await this.awaitingSignedCopy(ctx, id, read);\n      throw new StaleDocumentError()',
+      'repository.linkSignedCopy(String(rfq._id), read, link, by, scope)',
+      'audit: auditRfqSignedCopy',
     ]);
-    inOrder(method('fileSignedCopy', files), [
+    inOrder(signedPaper('async file'), [
       'await judge()',
-      'repository.ensureCollection()',
-      'this.store(',
-      'this.linkSignedCopy(',
-      'auditRfqSignedCopy(',
+      'this.host.ready()',
+      'storeIn(SIGNED_PAPERS_CATEGORY,',
+      'this.link(',
+      'this.host.audit(',
     ]);
-    inOrder(method('withdrawSignedCopy', files), [
-      'await this.awaitingSignedCopy(',
-      'throw noSignedCopy()',
-      'this.linkSignedCopy(ctx, target, null)',
+    inOrder(signedPaper('async withdraw'), [
+      'await this.host.judge(',
+      'throw new NotFoundError(this.host.none)',
+      'this.link(ctx, target, null)',
       'fileService.softDelete(',
-      'auditRfqSignedCopy(',
+      'this.host.audit(',
     ]);
+    inOrder(signedPaper('private async link'), [
+      'this.host.write(target, link, ctx.userId)',
+      'await this.host.judge(',
+      'throw new StaleDocumentError()',
+    ]);
+    // The RFQ's own acts are the flow's, and nothing beside it.
+    expect(method('fileSignedCopy', files)).toContain('return awardSheet.file(');
+    expect(method('withdrawSignedCopy', files)).toContain('return awardSheet.withdraw(');
   });
 
   it('a quotation’s act is judged by its RFQ, then itself, then its version, then its rules, and tells after (P3.4)', () => {
@@ -414,7 +427,7 @@ describe('spec 10: every write is version-checked', () => {
     );
     // The upload answers every refusal of the RFQ before a byte is stored; a replacement its file's
     // too, and a second judgement answers one the RFQ overtook.
-    inOrder(method('upload', files), ['rfqTakingQuotations(', 'this.store(']);
+    inOrder(method('upload', files), ['rfqTakingQuotations(', 'storeIn(QUOTATIONS_CATEGORY,']);
     inOrder(method('replace', files), [
       'const judged = await this.replaceable(',
       'repository.ensureCollection()',

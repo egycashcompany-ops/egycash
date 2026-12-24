@@ -25,7 +25,6 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   type AdministrationPurchaseRequestOrderStatus,
   type AdministrationPurchaseRequestStatus,
-  type ApprovalOutcome,
   type ApprovalStep,
   type LocalizedString,
 } from '@ecms/contracts';
@@ -35,6 +34,12 @@ import {
   baseSchemaOptions,
   type BaseDocFields,
 } from '../../../../shared/base/base.model';
+import {
+  approvalEntrySchema,
+  approvalRoundSchema,
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 
 /**
  * One line (P2 plan §6.1): the item it names, the item's snapshot, the item's base unit — never
@@ -93,31 +98,6 @@ export interface AdministrationPurchaseRequestAttachmentSub {
   size: number;
   addedByUserId: Types.ObjectId;
   addedAt: Date;
-}
-
-/**
- * One rung's fate in a round (design §2.1, `ApprovalEntry`): the engine's entry, its decider's id
- * stored as an ObjectId, plus the two snapshots the engine does not keep — the rung's caption from
- * the pin and the decider's name — so an archived round, which the engine no longer reads, still
- * names both.
- */
-export interface AdministrationApprovalEntrySub {
-  stepIndex: number;
-  outcome: Exclude<ApprovalOutcome, 'pending'>;
-  deciderUserId: Types.ObjectId | null;
-  decidedAt: Date;
-  comment: string | null;
-  overriddenWith: string | null;
-  stepLabel: LocalizedString | null;
-  deciderName: string | null;
-}
-
-/** A round a return archived (design §5.2, Rounds); `round` is its position plus one. */
-export interface AdministrationApprovalRoundSub {
-  round: number;
-  endedBy: 'returned';
-  at: Date;
-  steps: AdministrationApprovalEntrySub[];
 }
 
 export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
@@ -202,30 +182,6 @@ const attachmentSchema = new Schema<AdministrationPurchaseRequestAttachmentSub>(
     size: { type: Number, required: true, min: 0 },
     addedByUserId: { type: Schema.Types.ObjectId, required: true },
     addedAt: { type: Date, required: true },
-  },
-  { _id: false },
-);
-
-const approvalEntrySchema = new Schema<AdministrationApprovalEntrySub>(
-  {
-    stepIndex: { type: Number, required: true },
-    outcome: { type: String, required: true },
-    deciderUserId: { type: Schema.Types.ObjectId, default: null },
-    decidedAt: { type: Date, required: true },
-    comment: { type: String, default: null },
-    overriddenWith: { type: String, default: null },
-    stepLabel: optionalLocalized(),
-    deciderName: { type: String, default: null },
-  },
-  { _id: false },
-);
-
-const approvalRoundSchema = new Schema<AdministrationApprovalRoundSub>(
-  {
-    round: { type: Number, required: true, min: 1 },
-    endedBy: { type: String, required: true, enum: ['returned'] },
-    at: { type: Date, required: true },
-    steps: { type: [approvalEntrySchema], required: true, default: [] },
   },
   { _id: false },
 );

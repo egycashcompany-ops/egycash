@@ -195,6 +195,7 @@ import {
   buildReportingLinesRouter,
   registerHrReportingSettings,
   registerReportingGuard,
+  returningReportsService,
 } from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
@@ -2517,6 +2518,19 @@ export const hrModule: ModuleManifest = {
       event,
       handlerId: `attendance.statusOfficerGrant${when}`,
       handler: async (): Promise<void> => syncOfficerGrants(),
+    })),
+    // A JOB FILLED AGAIN (P-ORG-4 §4.5): when its people were given to somebody else, HR is told that the
+    // new holder's profile asks whether they come back. Whatever filled it.
+    ...(
+      [
+        ['hr.employee.actionApplied', 'OnPersonnelAction'],
+        [HrEmployeeEvents.EmployeeCreated, 'OnHire'],
+        [HrEmployeeEvents.EmployeeRosterApplied, 'OnRoster'],
+      ] as const
+    ).map(([event, when]) => ({
+      event,
+      handlerId: `hr.reportsMayReturn${when}`,
+      handler: async (): Promise<void> => returningReportsService.announce(),
     })),
     {
       // A job moved on the chart, its line changed (P-ORG-4), or a department or a section linked to

@@ -9,8 +9,10 @@
 // The company is read whether or not the lines route requests yet: these are the managers the
 // profiles show.
 import { ErrorCodes, type ManagerReportsDto } from '@ecms/contracts';
+import { Types } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { AppError, BusinessRuleError } from '../../../shared/errors';
+import { type ManagerLeftFrom } from '../employee-management/employees/employee.model';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { isServing } from '../shared/serving';
 import { namingPeople } from './reporting-people';
@@ -42,6 +44,10 @@ export interface ReportsToSettle {
   namedOnFile: string[];
   /** Where the manager stood. */
   standing: string | null;
+  /** The job they held and the branch they worked in; null off the chart. */
+  seat: { placeId: string; branchId: string } | null;
+  /** Those of `reportIds` who answered to them because of that job, and not by name. */
+  byJob: string[];
 }
 
 /** What was done with them, for the action's change list. */
@@ -143,11 +149,18 @@ class ManagerMovesService {
       .filter((person) => person.fileManagerId === employeeId)
       .map((person) => person.id);
     if (sole.length === 0 && namedOnFile.length === 0) return null;
+    const own = tree.boxOf(employeeId);
+    const branchId = snapshot.people.find((person) => person.id === employeeId)?.branchId;
     return {
       code: employees.get(employeeId)?.code ?? '',
       reportIds: sole,
       namedOnFile,
       standing: standingOf(snapshot, tree, employeeId),
+      seat:
+        own !== null && 'box' in own && branchId !== undefined
+          ? { placeId: own.box.id, branchId }
+          : null,
+      byJob: sole.filter((id) => tree.answerFor(id)?.source === 'chart'),
     };
   }
 
@@ -158,7 +171,7 @@ class ManagerMovesService {
    */
   async settle(
     employeeId: string,
-    { code: managerCode, reportIds, namedOnFile, standing }: ReportsToSettle,
+    { code: managerCode, reportIds, namedOnFile, standing, seat, byJob }: ReportsToSettle,
     asked: ReportsChoice | null,
     by: string,
   ): Promise<ReportsSettled | null> {
@@ -209,10 +222,23 @@ class ManagerMovesService {
         line.fileManagerId !== undefined ||
         before.get(line.employeeId)?.personalManagerId !== line.personalManagerId,
     );
+    // Given to somebody else, they may come back when the job is filled again (`returning.ts`): the ones
+    // it gave their manager carry it, and the ones already away from an earlier job keep carrying that.
+    const theJobs = new Set(byJob);
+    const at = new Date();
+    const fromOf = (id: string): ManagerLeftFrom | null =>
+      stands?.kind === 'employee' && seat !== null && theJobs.has(id)
+        ? {
+            placeId: new Types.ObjectId(seat.placeId),
+            branchId: new Types.ObjectId(seat.branchId),
+            at,
+          }
+        : (company.employees.get(id)?.employment.personalManagerFrom ?? null);
     await employeeRepository.setManagerLines(
       changed.map((line) => ({
         employeeId: line.employeeId,
         personalManagerId: line.personalManagerId,
+        from: line.personalManagerId === null ? null : fromOf(line.employeeId),
         ...(line.fileManagerId === undefined ? {} : { managerId: loginOf(line.fileManagerId) }),
       })),
       by,

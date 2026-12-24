@@ -1360,6 +1360,8 @@ export const HrEmployeeTemplates = {
   ScheduledActionFailed: 'hr.employeeScheduledActionFailed',
   Exited: 'hr.employeeExited',
   Rehired: 'hr.employeeRehired',
+  /** A job was filled again, and the people under it had been given to somebody else (P-ORG-4 §4.5). */
+  ReportsMayReturn: 'hr.employeeReportsMayReturn',
 } as const;
 
 // ── Final settlement (P-HR-11) ──────────────────────────────────────────────

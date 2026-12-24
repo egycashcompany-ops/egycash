@@ -13,6 +13,7 @@ export {
 } from './request-routes';
 export { reportingLinesService } from './reporting-lines.service';
 export { managerMovesService, type ReportsToSettle } from './manager-moves.service';
+export { returningReportsService } from './returning-reports.service';
 export { type EmployeePlace, type ReportingCompany } from './reporting-snapshot';
 export { namingPeople } from './reporting-people';
 export { type ReportingPerson } from './reporting-tree';

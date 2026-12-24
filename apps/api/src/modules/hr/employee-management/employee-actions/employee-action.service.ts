@@ -734,6 +734,8 @@ class EmployeeActionService {
     changes.push(...lines.filter((line) => line.from !== line.to));
     employment.personalManagerId =
       manager.employeeId === null ? null : new Types.ObjectId(manager.employeeId);
+    // Named, or sent back to the chart, for a reason of its own.
+    employment.personalManagerFrom = null;
     employment.managerId = manager.userId === null ? null : new Types.ObjectId(manager.userId);
   }
 

@@ -1,6 +1,7 @@
 // Thin HTTP mapping only (ADR-003).
 import { type Request, type Response } from 'express';
 import {
+  type AnswerReturningReports,
   type PreviewReportingLine,
   type SetReportingLine,
   type SetReportingState,
@@ -12,6 +13,7 @@ import { hasPermission, scopeSelector } from '../../../shared/types';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { managerMovesService } from './manager-moves.service';
 import { reportingLinesService } from './reporting-lines.service';
+import { returningReportsService } from './returning-reports.service';
 
 /** One box's line — answers with the fresh chart, which the page puts straight into its cache. */
 export const setReportingLine = async (req: Request, res: Response): Promise<void> => {
@@ -50,4 +52,24 @@ export const getManagerReports = async (req: Request, res: Response): Promise<vo
   );
   if (inReach.every((employee) => employee === null)) throw new NotFoundError('employee not found');
   ok(res, await managerMovesService.reportsOf(params.id, ctx.userId));
+};
+
+/** Both ask it of an employee in the caller's reach, as the personnel actions do. */
+const inReach = async (req: Request, id: string): Promise<void> => {
+  const scope = scopeSelector(authContext(req), 'employee.manageActions');
+  if ((await employeeRepository.findById(id, scope)) === null) {
+    throw new NotFoundError('employee not found');
+  }
+};
+
+export const getReturningReports = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, { id: string }>(req);
+  await inReach(req, params.id);
+  ok(res, await returningReportsService.read(params.id));
+};
+
+export const answerReturningReports = async (req: Request, res: Response): Promise<void> => {
+  const { params, body } = validated<AnswerReturningReports, never, { id: string }>(req);
+  await inReach(req, params.id);
+  ok(res, await returningReportsService.answer(authContext(req), params.id, body.back));
 };

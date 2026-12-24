@@ -46,8 +46,9 @@ export const atmStandingRowFacts = (doc: AtmStandingCrewDoc): AtmStandingRowFact
   specialist2EmployeeId: idOf(doc.specialist2EmployeeId),
 });
 
-/** The audited snapshot (SC-18): the row's facts — no branch, no date, no pair token. */
+/** The audited snapshot (SC-18): the crew it is of (§26) and the row's facts — no branch, no date. */
 export const atmStandingSnapshot = (doc: AtmStandingCrewDoc): Record<string, unknown> => ({
+  ordinal: doc.ordinal ?? 'first',
   ...atmStandingRowFacts(doc),
 });
 

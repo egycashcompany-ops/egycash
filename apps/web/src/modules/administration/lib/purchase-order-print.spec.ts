@@ -227,16 +227,25 @@ describe('the lines', () => {
   it('share the sheet’s whole width, each column by its own name', () => {
     const html = paper();
     const drawn = [...sheet(html).matchAll(/<col class="([a-zA-Z]+)" \/>/gu)].map((m) => m[1]);
-    const widths = [...html.matchAll(/\.lines\.order col\.([a-zA-Z]+) \{ width: (\d+)%; \}/gu)];
-    expect(widths.map((m) => m[1])).toEqual(drawn);
+    const rules = [...html.matchAll(/\.lines\.order col\.([a-zA-Z]+) \{ width: (\d+)%; \}/gu)];
+    const paperRules = rules.slice(0, 7);
+    expect(paperRules.map((m) => m[1])).toEqual(drawn);
     expect(drawn).toHaveLength(7);
-    expect(widths.reduce((sum, m) => sum + Number(m[2]), 0)).toBe(100);
+    const total = (of: Map<string | undefined, number>): number =>
+      [...of.values()].reduce((sum, width) => sum + width, 0);
+    const widths = new Map(paperRules.map((m) => [m[1], Number(m[2])]));
+    expect(total(widths)).toBe(100);
+    // A phone gives the unit's head its width out of the item's, and the sheet is as wide.
+    for (const [, column, width] of rules.slice(7)) widths.set(column, Number(width));
+    expect(widths.get('unit')).toBe(13);
+    expect(total(widths)).toBe(100);
   });
 
   it('take less of a phone’s screen than of the paper', () => {
     const html = paper();
     const phone = html.slice(html.lastIndexOf('@media screen and (max-width: 860px)'));
     expect(phone).toContain('.lines.order { font-size: 8pt; }');
+    expect(phone).toContain('.lines.order .code, .lines.order .cut { font-size: 7pt; }');
     expect(phone).toContain('.bar .number { white-space: normal; }');
     expect(html.indexOf('.lines.order { font-size: 11pt; }')).toBeGreaterThan(-1);
   });
@@ -368,9 +377,47 @@ describe('who approved it, and who signs', () => {
     expect(html.indexOf('.award-close.approved { break-before: auto; }')).toBeGreaterThan(
       html.indexOf('.award-close { break-before: avoid;'),
     );
-    expect(html).toContain('.facts.money { margin-top: 3mm; break-inside: avoid; }');
     // A browser keeps blocks together and not the parts of a flex box, which the page is.
     expect(html).toMatch(/<\/p>\s*<div>\s*<h1>/u);
+  });
+
+  it('sets the supplier beside the order and the money beside the terms, so a short order takes one page', () => {
+    const html = paper();
+    const facts = [
+      ...sheet(html).matchAll(/<div class="facts([a-z ]*)">([\s\S]*?)\n {2}<\/div>/gu),
+    ];
+    const labels = facts.map((block) => [
+      block[1],
+      [...(block[2] ?? '').matchAll(/<b>([^<]*):?<\/b>/gu)].length,
+    ]);
+    // Who it is for, theirs, the order's own; the money, the terms; who approved it.
+    expect(labels).toEqual([
+      ['', 1],
+      ['', 3],
+      ['', 3],
+      [' money', 4],
+      [' terms', 3],
+      ['', 1],
+    ]);
+    const at = (markup: string): number => sheet(html).indexOf(markup);
+    const inOrder = [
+      '<div class="heads">',
+      '<table class="lines order">',
+      '<div class="sums">',
+      '<div class="facts money">',
+      '<div class="facts terms">',
+      '<div class="award-close',
+    ].map(at);
+    expect(inOrder).not.toContain(-1);
+    expect(inOrder).toEqual([...inOrder].sort((one, other) => one - other));
+    expect(html).toContain('.heads { display: flex; gap: 8mm;');
+    expect(html).toContain('.facts.money { float: left; width: 46%;');
+    // Not parted between two pages, and what the money floats in ends below it.
+    expect(html).toContain('.sums { display: flow-root; margin-top: 3mm; break-inside: avoid; }');
+    // On a phone they stand one under another again.
+    const phone = html.slice(html.lastIndexOf('@media screen and (max-width: 860px)'));
+    expect(phone).toContain('.heads { display: block; }');
+    expect(phone).toContain('.facts.money { float: none; width: auto;');
   });
 
   it('has no head over approvals there are none of, and keeps what comes before with the signatures', () => {

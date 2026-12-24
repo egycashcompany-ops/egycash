@@ -48,7 +48,7 @@ export type ReportingSource = 'personal' | 'chart' | 'file' | 'none';
 
 /**
  * Why the chart names nobody: their job is not in their place on it; it is there more than once and
- * they have no section; no line is set; the line says «أعلى الهيكل»; or the job above is vacant.
+ * they have no section; no line is set; the line says «أعلى الهيكل»; or every job above is vacant.
  */
 export type ReportingGap = 'notOnChart' | 'ambiguous' | 'noLine' | 'top' | 'vacant';
 
@@ -59,6 +59,8 @@ export interface ReportingPreviewGroupDto {
   employeeCount: number;
   gap: ReportingGap | null;
   managers: ReportingPeopleDto;
+  /** The jobs above that nobody holds for them: with several above, some may be and others not. */
+  vacantJobs: OrgChartBoxDto[];
   /** Who receives their requests, when it is not the managers; nobody (`count` 0) means HR. */
   handledBy: ReportingPeopleDto | null;
 }
@@ -88,8 +90,8 @@ export type SetReportingState = z.infer<typeof SetReportingStateSchema>;
 export interface EmployeeReportingDto {
   source: ReportingSource;
   gap: ReportingGap | null;
-  /** The box above theirs, vacant or not. */
-  superiorJob: OrgChartBoxDto | null;
+  /** The boxes above theirs, vacant or not. */
+  superiorJobs: OrgChartBoxDto[];
   managers: ReportingPeopleDto;
   /**
    * Who receives their requests, when it is not the managers; nobody (`count` 0) means HR. Null when

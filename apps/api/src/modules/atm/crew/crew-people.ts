@@ -19,11 +19,20 @@
 // CL-1). Nobody who has left. A person seated on the day
 // who is no longer of the crew is still NAMED — `inCrew: false` — so his seat shows who holds it,
 // and is never offered (DA-14).
+//
+// «ليس ضمن التشغيلة» (§26, the owner, 2026-12-24) is said of a person on «القادة والأخصائيون», and is
+// the same thing: HR's holder of an ATM title who is not of the crew. So it is read here and nowhere
+// else — `inCrew: false`, named only where seated — and every rule that asks the crew already holds:
+// the pools, the save (`NOT_CREW`), the standing crew on a day, «تشغيلتي». Only the roles page, where
+// it is set and taken back, still lists them (`atmCrewRolePeople`). A seat they hold is theirs until a
+// desk frees it: on a day that goes out they are told of it and read it as anybody on it does.
 import {
   atmCrewRoleOf,
   atmCrewStaff,
   type AtmCrewPeopleSource,
   type AtmCrewPersonDto,
+  type AtmCrewRoleChoice,
+  type AtmCrewRolePersonDto,
   type AtmCrewStaff,
 } from '@ecms/contracts';
 import {
@@ -45,10 +54,13 @@ export interface AtmCrewPeople {
   people: AtmCrewPersonFacts[];
   /** Where the crew is drawn from: 'jobTitles', or the leader list's 'configured' | 'byName' | 'none'. */
   source: AtmCrewPeopleSource;
+  /** How many of HR's ATM people of the branch are «ليس ضمن التشغيلة» — why a crew may be empty. */
+  notInCrew: number;
 }
 
+type Ordered = Pick<AtmCrewRolePersonDto, 'role' | 'fullNameAr' | 'code'>;
 /** Leaders first, then the Arabic name, then the code — the same order on every client. */
-const byRoleThenName = (a: AtmCrewPersonFacts, b: AtmCrewPersonFacts): number =>
+const byRoleThenName = (a: Ordered, b: Ordered): number =>
   Number(b.role === 'leader') - Number(a.role === 'leader') ||
   a.fullNameAr.localeCompare(b.fullNameAr, 'ar') ||
   a.code.localeCompare(b.code);
@@ -68,22 +80,29 @@ const atmCrewStaffNow = async (): Promise<AtmCrewStaff> => {
  */
 export const isOfAtmCrew = async (employee: DirectoryEmployee): Promise<boolean> => {
   if (employee.status === 'exited' || employee.branchId === null) return false;
-  if ((await atmCrewRoleRepository.findByEmployee(employee.employeeId)) === null) return false;
+  const recorded = await atmCrewRoleRepository.findByEmployee(employee.employeeId);
+  if (recorded === null || recorded.role === 'notInCrew') return false;
   const staff = await atmCrewStaffNow();
   return staff.source === 'jobTitles'
     ? employee.jobTitleId != null && staff.jobTitleIds.includes(employee.jobTitleId.toLowerCase())
     : employee.departmentId !== null && staff.departmentIds.includes(employee.departmentId);
 };
 
-/**
- * The people of the board of `branchId`: the ATM crew — the holders of the ticked job titles, or none
- * ticked, the leader list's employees — of that HR branch, not exited (`inCrew: true`), and every one
- * of `seatedIds` who is not among them (`inCrew: false`), read once together.
- */
-export const atmCrewPeople = async (
+/** HR's ATM people of a branch and the seated others, with what is recorded of each. */
+interface AtmStaffRead {
+  /** The holders of the ticked job titles, or none ticked, the leader list's employees; none exited. */
+  staff: DirectoryEmployee[];
+  /** Everybody else of the ids asked. */
+  outsiders: DirectoryEmployee[];
+  choiceOf: ReadonlyMap<string, AtmCrewRoleChoice>;
+  titleOf: (employee: DirectoryEmployee) => AtmCrewPersonDto['jobTitle'];
+  source: AtmCrewPeopleSource;
+}
+
+const readAtmStaff = async (
   branchId: string,
   seatedIds: readonly string[],
-): Promise<AtmCrewPeople> => {
+): Promise<AtmStaffRead> => {
   const staff = await atmCrewStaffNow();
   const population =
     staff.source === 'jobTitles'
@@ -112,24 +131,46 @@ export const atmCrewPeople = async (
       ),
     ]),
   ]);
-  const roleOf = new Map(roles.map((row) => [String(row.employeeId), row.role]));
-  const titleOf = new Map(
+  const names = new Map(
     titles.map((title) => [String(title._id), { ar: title.name.ar, en: title.name.en }]),
   );
+  return {
+    staff: [...crew.values()],
+    outsiders,
+    choiceOf: new Map(roles.map((row) => [String(row.employeeId), row.role])),
+    titleOf: (employee) => {
+      const id = employee.jobTitleId ?? null;
+      const name = id === null ? undefined : names.get(id);
+      return id === null || name === undefined ? null : { id, name };
+    },
+    source: staff.source,
+  };
+};
 
+/**
+ * The people of the board of `branchId`: the ATM crew — HR's ATM people of that branch but those
+ * recorded «ليس ضمن التشغيلة» (`inCrew: true`) — and every one of `seatedIds` who is not among them
+ * (`inCrew: false`), read once together.
+ */
+export const atmCrewPeople = async (
+  branchId: string,
+  seatedIds: readonly string[],
+): Promise<AtmCrewPeople> => {
+  const { staff, outsiders, choiceOf, titleOf, source } = await readAtmStaff(branchId, seatedIds);
+  const seated = new Set(seatedIds);
+  const leftOut = ({ employeeId }: DirectoryEmployee): boolean =>
+    choiceOf.get(employeeId) === 'notInCrew';
   const toFacts = (employee: DirectoryEmployee, inCrew: boolean): AtmCrewPersonFacts => {
-    const recorded = roleOf.get(employee.employeeId);
-    const titleId = employee.jobTitleId ?? null;
-    const title = titleId === null ? undefined : titleOf.get(titleId);
+    const recorded = choiceOf.get(employee.employeeId);
     return {
       employeeId: employee.employeeId,
       code: employee.code,
       fullNameAr: employee.fullNameAr,
       status: employee.status,
-      jobTitle: titleId === null || title === undefined ? null : { id: titleId, name: title },
+      jobTitle: titleOf(employee),
       phone: employee.phone,
       branchId: employee.branchId,
-      role: atmCrewRoleOf(recorded),
+      role: atmCrewRoleOf(recorded === 'notInCrew' ? null : recorded),
       roleRecorded: recorded !== undefined,
       inCrew,
     };
@@ -137,9 +178,38 @@ export const atmCrewPeople = async (
 
   return {
     people: [
-      ...[...crew.values()].map((employee) => toFacts(employee, true)),
-      ...outsiders.map((employee) => toFacts(employee, false)),
+      ...staff.filter((one) => !leftOut(one)).map((one) => toFacts(one, true)),
+      ...[...staff.filter((one) => leftOut(one) && seated.has(one.employeeId)), ...outsiders].map(
+        (one) => toFacts(one, false),
+      ),
     ].sort(byRoleThenName),
-    source: staff.source,
+    source,
+    notInCrew: staff.filter(leftOut).length,
+  };
+};
+
+/**
+ * Who «القادة والأخصائيون» lists: HR's ATM people of the branch, each with what is recorded of them —
+ * those «ليس ضمن التشغيلة» too, or nobody could be brought back.
+ */
+export const atmCrewRolePeople = async (
+  branchId: string,
+): Promise<{ people: AtmCrewRolePersonDto[]; source: AtmCrewPeopleSource }> => {
+  const { staff, choiceOf, titleOf, source } = await readAtmStaff(branchId, []);
+  return {
+    people: staff
+      .map((employee): AtmCrewRolePersonDto => {
+        const recorded = choiceOf.get(employee.employeeId);
+        return {
+          employeeId: employee.employeeId,
+          code: employee.code,
+          fullNameAr: employee.fullNameAr,
+          jobTitle: titleOf(employee),
+          role: recorded ?? atmCrewRoleOf(null),
+          roleRecorded: recorded !== undefined,
+        };
+      })
+      .sort(byRoleThenName),
+    source,
   };
 };

@@ -26,6 +26,7 @@ import {
   topicRoom,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
+  type AtmStandingOrdinal,
   type AtmStandingRowDto,
   type FleetVehicleDto,
   type FleetVehicleTypeDto,
@@ -47,6 +48,7 @@ import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { emitToRoom } from '../../src/infrastructure/realtime/socket-server';
 import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
+import { migrateAtmIndexes } from '../../src/modules/atm/atm-indexes';
 import { AtmStandingCrewModel } from '../../src/modules/atm/standing-crew/standing-crew.model';
 import { AtmStandingCrewHeadModel } from '../../src/modules/atm/standing-crew/standing-crew-head.model';
 import { atmStandingCrewRepository } from '../../src/modules/atm/standing-crew/standing-crew.repository';
@@ -265,8 +267,14 @@ const call = (
   return body === undefined ? req : req.send(body);
 };
 
-const pageOf = async (branchId: string, as = token.org): Promise<AtmStandingCrewDto> => {
-  const res = await call('get', `/atm/standing-crew?branchId=${branchId}`, as);
+const pageOf = async (
+  branchId: string,
+  as = token.org,
+  ordinal: AtmStandingOrdinal = 'first',
+): Promise<AtmStandingCrewDto> => {
+  // The first is asked without its name: what a tab opened before there were two sends (§26).
+  const which = ordinal === 'first' ? '' : `&ordinal=${ordinal}`;
+  const res = await call('get', `/atm/standing-crew?branchId=${branchId}${which}`, as);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmStandingCrewDto>(res);
 };
@@ -312,11 +320,18 @@ const savePage = async (
   branchId: string,
   rows: SaveAtmStandingRow[],
   as = token.org,
-  over: { version?: number; filedAs?: string[]; from?: AtmStandingCrewDto } = {},
+  over: {
+    version?: number;
+    filedAs?: string[];
+    from?: AtmStandingCrewDto;
+    ordinal?: AtmStandingOrdinal;
+  } = {},
 ): Promise<request.Response> => {
-  const read = over.from ?? (await pageOf(branchId));
+  const ordinal = over.ordinal ?? 'first';
+  const read = over.from ?? (await pageOf(branchId, token.org, ordinal));
   return call('post', '/atm/standing-crew', as, {
     branchId,
+    ...(ordinal === 'first' ? {} : { ordinal }),
     version: over.version ?? read.version,
     filedAs: over.filedAs ?? read.filedAs,
     vehicleIds: vansOf(read),
@@ -328,8 +343,9 @@ const savedPage = async (
   branchId: string,
   rows: SaveAtmStandingRow[],
   as = token.org,
+  ordinal: AtmStandingOrdinal = 'first',
 ): Promise<AtmStandingCrewResultDto> => {
-  const res = await savePage(branchId, rows, as);
+  const res = await savePage(branchId, rows, as, { ordinal });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmStandingCrewResultDto>(res);
 };
@@ -1163,6 +1179,118 @@ describe('vans Fleet moves (SC-4)', () => {
     expect(vanOf(saved, t07)?.evening?.id).toBe(t07Evening);
     await savedPage(A, []);
     expect(await liveOf(t07)).toEqual([]);
+  });
+});
+
+// The owner, 2026-12-24: «يبقى فى اتنين طقم ثابت مش واحد» (§26).
+describe('two standing crews', () => {
+  it('18 — each is a page of its own: rows, version, stamp, audit; one saved never touches the other', async () => {
+    const first = await savedPage(A, [
+      sRow(t01, { plannedTime: '07:00', leaderEmployeeId: leaderA }),
+      sRow(t03, { plannedTime: '07:30' }),
+    ]);
+    expect(first.ordinal).toBe('first');
+    const untouched = await pageOf(A, token.org, 'second');
+    expect(untouched).toMatchObject({ ordinal: 'second', version: 0 });
+    expect(untouched.vans.every((van) => van.main === null && van.evening === null)).toBe(true);
+    // Every van of the branch is on both pages.
+    expect(vansOf(untouched)).toEqual(vansOf(first));
+
+    // The same van and the same person in the other crew: another plan, not a clash (D6 is a day's).
+    const second = await savedPage(
+      A,
+      [
+        sRow(t01, { plannedTime: '09:00', leaderEmployeeId: leaderA }),
+        sRow(t01, { shift: 'evening', specialist1EmployeeId: specA2 }),
+      ],
+      token.org,
+      'second',
+    );
+    expect(second).toMatchObject({ ordinal: 'second', version: 1, changedCount: 2 });
+    expect(vanOf(second, t01)?.main?.plannedTime).toBe('09:00');
+    expect(vanOf(second, t03)?.main).toBeNull();
+    const audits = await auditsOf(vanOf(second, t01)?.main?.id ?? '');
+    expect(JSON.stringify(audits[0]?.changes)).toContain('"second"');
+
+    // The first, read again and saved from the read taken before the second's save: not stale.
+    expect(await pageOf(A)).toEqual({ ...first, changedCount: undefined });
+    const again = await savePage(
+      A,
+      [kept(vanOf(first, t01)!.main!, { plannedTime: '07:05' })],
+      token.org,
+      { from: first },
+    );
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    // It deleted its own T03 row and nothing of the second's.
+    expect(data<AtmStandingCrewResultDto>(again).changedCount).toBe(2);
+    expect(await pageOf(A, token.org, 'second')).toEqual({ ...second, changedCount: undefined });
+
+    // Another crew's row, named: not this page's. A word that is no crew: refused.
+    const foreign = await savePage(A, [kept(vanOf(second, t01)!.main!)]);
+    expect([foreign.status, errorOf(foreign).code]).toEqual([409, 'ATM_STANDING_CREW_STALE']);
+    expect(
+      (await call('get', `/atm/standing-crew?branchId=${A}&ordinal=third`, token.org)).status,
+    ).toBe(400);
+    // The second's own version stands: its first save taken twice is 409.
+    const twice = await savePage(A, [], token.org, { ordinal: 'second', version: 0, from: second });
+    expect([twice.status, errorOf(twice).code]).toEqual([409, 'ATM_STANDING_CREW_STALE']);
+
+    await savedPage(A, []);
+    expect(vanOf(await pageOf(A, token.org, 'second'), t01)?.main?.plannedTime).toBe('09:00');
+    await savedPage(A, [], token.org, 'second');
+  });
+
+  it('19 — what was saved before there were two is the first crew, as stored; the boot gives up the one-crew indexes', async () => {
+    const rows = AtmStandingCrewModel.collection;
+    const heads = AtmStandingCrewHeadModel.collection;
+    const saved = await savedPage(A, [sRow(t01, { plannedTime: '07:00' })]);
+    // As an older server left them: no crew named, under the one-crew indexes.
+    await rows.updateMany({}, { $unset: { ordinal: 1 } });
+    await heads.updateMany({ branchId: oid(A), ordinal: null }, { $unset: { ordinal: 1 } });
+    await heads.deleteMany({ ordinal: 'second' });
+    await rows.createIndex(
+      { vehicleId: 1, vanSlot: 1 },
+      { unique: true, name: 'ux_vehicle_slot', partialFilterExpression: { isDeleted: false } },
+    );
+    await heads.createIndex({ branchId: 1 }, { unique: true, name: 'ux_branch' });
+
+    const migrated = await migrateAtmIndexes();
+    expect(migrated.dropped).toEqual(
+      expect.arrayContaining([
+        { collection: 'atm_standing_crews', index: 'ux_vehicle_slot' },
+        { collection: 'atm_standing_crew_heads', index: 'ux_branch' },
+      ]),
+    );
+    expect(migrated.skippedDuplicates).toEqual([]);
+
+    const page = await pageOf(A);
+    expect(page.version).toBe(saved.version);
+    expect(vanOf(page, t01)?.main?.plannedTime).toBe('07:00');
+    expect(vanOf(await pageOf(A, token.org, 'second'), t01)?.main).toBeNull();
+    // A second first-crew row of the van, whether it names the crew or not, is the same key.
+    await expect(
+      AtmStandingCrewModel.create({ vehicleId: oid(t01), shift: 'morning', vanSlot: 'main' }),
+    ).rejects.toMatchObject({ code: 11000 });
+    // And both crews save beside each other.
+    await savedPage(A, [sRow(t01, { plannedTime: '09:00' })], token.org, 'second');
+    await savedPage(A, []);
+    expect(vanOf(await pageOf(A, token.org, 'second'), t01)?.main?.plannedTime).toBe('09:00');
+    await savedPage(A, [], token.org, 'second');
+  });
+
+  it('20 — a van Fleet moves takes its rows of both crews, each to the same crew there', async () => {
+    await savedPage(A, [sRow(t07, { plannedTime: '07:00' })]);
+    await savedPage(A, [sRow(t07, { plannedTime: '09:00' })], token.org, 'second');
+    await moveVan(t07, { branchId: oid(B) });
+    try {
+      expect(vanOf(await pageOf(B), t07)?.main?.plannedTime).toBe('07:00');
+      expect(vanOf(await pageOf(B, token.org, 'second'), t07)?.main?.plannedTime).toBe('09:00');
+      expect(vanOf(await pageOf(A, token.org, 'second'), t07)).toBeUndefined();
+    } finally {
+      await moveVan(t07, { branchId: oid(A) });
+    }
+    await savedPage(A, []);
+    await savedPage(A, [], token.org, 'second');
   });
 });
 

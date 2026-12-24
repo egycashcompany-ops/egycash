@@ -13,6 +13,7 @@ import {
   orderLineLeft,
   remainderBody,
   remainderCuts,
+  remainderHeld,
   remainderLeavesNothing,
   remainderTooLarge,
   remainderValue,
@@ -103,6 +104,27 @@ describe('a cancel that would leave nothing on an order', () => {
   it('is not one of an order that something of has arrived', () => {
     const arrived = [orderLine({ lineId: 'l-1', qty: 10, receivedQty: 4 })];
     expect(remainderLeavesNothing(arrived, [{ lineId: 'l-1', qty: 6 }])).toBe(false);
+  });
+});
+
+describe('whether what a press sent was cancelled', () => {
+  const sent = [
+    { lineId: PAPER.lineId, qty: 3, before: 2 },
+    { lineId: PENS.lineId, qty: 1, before: 0 },
+  ];
+  const record = (paper: number, pens: number) => [
+    { lineId: PAPER.lineId, cancelled: paper },
+    { lineId: PENS.lineId, cancelled: pens },
+    { lineId: DONE.lineId, cancelled: 4 },
+  ];
+
+  it('is that every line has lost as much since, at the least', () => {
+    expect(remainderHeld(sent, record(5, 1))).toBe(true);
+    expect(remainderHeld(sent, record(6, 1))).toBe(true);
+    expect(remainderHeld(sent, record(2, 0))).toBe(false);
+    expect(remainderHeld(sent, record(4, 1))).toBe(false);
+    expect(remainderHeld(sent, record(5, 0))).toBe(false);
+    expect(remainderHeld(sent, record(5, 1).slice(0, 1))).toBe(false);
   });
 });
 

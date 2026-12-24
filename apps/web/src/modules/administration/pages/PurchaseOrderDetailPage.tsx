@@ -775,8 +775,22 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   /** Awaits nothing before the tab opens, so it runs within the click that asked for it. */
   const printNow = (): Promise<void> =>
     printOrderAndSay(() => print.mutateAsync(order.id), order.status, locale, t);
+  const reasonOf = (act: PurchaseOrderAct): string | undefined =>
+    act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+  /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
+  const chainReasons = [
+    ...new Set(
+      [...acts.panel, ...acts.header].flatMap((act) =>
+        act.key === 'decide' || act.key === 'return' ? (reasonOf(act) ?? []) : [],
+      ),
+    ),
+  ].map((reason) => (
+    <p key={reason} data-chain-reason="" className="text-xs text-slate-500 dark:text-slate-400">
+      {reason}
+    </p>
+  ));
   const actButton = (act: PurchaseOrderAct): JSX.Element => {
-    const why = act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+    const why = reasonOf(act);
     const common = {
       size: 'sm' as const,
       disabled: !act.enabled,
@@ -845,7 +859,18 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
           { label: title },
         ]}
         aside={<PurchaseOrderStatusBadge status={order.status} />}
-        {...(acts.header.length === 0 ? {} : { actions: <>{acts.header.map(actButton)}</> })}
+        {...(acts.header.length === 0
+          ? {}
+          : {
+              actions: (
+                <>
+                  {acts.header.map(actButton)}
+                  {acts.panel.length === 0 && chainReasons.length > 0 && (
+                    <div className="basis-full sm:text-end">{chainReasons}</div>
+                  )}
+                </>
+              ),
+            })}
       />
 
       {unread && (
@@ -902,7 +927,12 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
             {...(acts.panel.length === 0
               ? {}
               : {
-                  actions: <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>,
+                  actions: (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      {chainReasons}
+                    </div>
+                  ),
                 })}
           />
           <EarlierRounds rounds={order.approvalRounds} />

@@ -102,7 +102,8 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
 };
 
 /**
- * What «حفظ» sends (`SaveAtmStandingCrewSchema`, §22.8.3): the whole page of the branch — the rows
+ * What «حفظ» sends (`SaveAtmStandingCrewSchema`, §22.8.3): the whole page of the crew it answered
+ * (`ordinal`, §26: the page's own word for itself, never the address's) on the branch — the rows
  * `atmSentRows` answers (every row that is content, in the drawn order), each without its pair token
  * — with the page's `version` and its `filedAs` sent back exactly as it answered them, the vans it
  * drew (`vehicleIds`: the server tells by them a van that joined since the read holding standing
@@ -119,7 +120,7 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
  */
 export const toAtmStandingPlan = (
   branchId: string,
-  answered: Pick<AtmStandingCrewDto, 'version' | 'filedAs' | 'vans' | 'rowsStamp'>,
+  answered: Pick<AtmStandingCrewDto, 'ordinal' | 'version' | 'filedAs' | 'vans' | 'rowsStamp'>,
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmStandingCrew; keys: string[] } => {
   const sent = atmSentRows(rows);
@@ -128,6 +129,7 @@ export const toAtmStandingPlan = (
   return {
     body: {
       branchId,
+      ordinal: answered.ordinal,
       version: answered.version,
       filedAs: [...answered.filedAs],
       vehicleIds,

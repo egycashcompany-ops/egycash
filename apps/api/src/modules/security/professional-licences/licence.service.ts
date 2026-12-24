@@ -68,6 +68,7 @@ const entityRef = (id: string) => ({
 /** What the audit trail records — the row, without the ids it would only repeat. */
 const snapshot = (doc: SecurityProfessionalLicenceDoc) => ({
   employeeCode: doc.employeeCode,
+  licenceNumber: doc.licenceNumber,
   status: doc.status,
   kind: doc.kind,
   issuedAt: doc.issuedAt === null ? null : ymdOf(doc.issuedAt),
@@ -123,6 +124,7 @@ export const toProfessionalLicenceDto = (
   employeeCode: doc.employeeCode,
   employeeNameAr,
   branchId: doc.branchId === null ? null : String(doc.branchId),
+  licenceNumber: doc.licenceNumber,
   status: doc.status,
   kind: doc.kind,
   issuedAt: doc.issuedAt === null ? null : ymdOf(doc.issuedAt),
@@ -247,6 +249,7 @@ class SecurityProfessionalLicenceService {
       throw new ForbiddenError(`${PROFESSIONAL_LICENCE_EDIT} does not reach this licence`);
     }
     const set: Partial<SecurityProfessionalLicenceDoc> = {
+      ...(input.licenceNumber === undefined ? {} : { licenceNumber: input.licenceNumber }),
       ...(input.kind === undefined ? {} : { kind: input.kind }),
       ...(input.policeStation === undefined ? {} : { policeStation: input.policeStation }),
       ...(input.notes === undefined ? {} : { notes: input.notes }),
@@ -360,7 +363,9 @@ class SecurityProfessionalLicenceService {
       clauses.push({ expiresAt: { $ne: null, $lte: ymdToUtcDate(query.expiringBefore) } });
     }
     const pattern = query.search === undefined ? null : registerSearchPattern(query.search);
-    if (pattern !== null) clauses.push({ employeeCode: pattern });
+    if (pattern !== null) {
+      clauses.push({ $or: [{ employeeCode: pattern }, { licenceNumber: pattern }] });
+    }
 
     const page = await securityProfessionalLicenceRepository.list({
       filter: clauses.length === 0 ? {} : { $and: clauses },

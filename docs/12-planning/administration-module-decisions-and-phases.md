@@ -6078,12 +6078,23 @@ Repository-wide findings outside this module are listed for the owner in
     open keeps the dialog, which then asks for a reason and says that the quantities go back.
   - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
     order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
-    as done and points to the page. The cancel of a part waits for that reading before it can be pressed again, since a
-    second press would cancel as much once more.
+    as done and points to the page. The cancel of a part can be done twice, so there the reading must also show the
+    quantities that were sent, and only after a press that no answer came to. On the order as read again a press would
+    cancel as much once more, so the dialog closes as that reading shows the cancel, and never offers its confirm over
+    it. Before the reading answers, the confirm waits: a press then carries the old version, which the API refuses.
+  - *A decision is made on the order as the page shows it.* Its dialog reads the live order, and its press carries the
+    version on the page: an order returned, changed and submitted again under the open dialog would have been approved
+    as it had become. The dialog now says that the order changed and asks for the choice again. The purchase request's
+    decision (P2) had the same gap, and has the same answer.
+  - *One press at a time,* in every dialog on the module's frame: the confirm waits from the click until the press has
+    been answered and told. A double click sent the act twice, and the API refused the second. A click after the answer
+    and before its telling carried the version just read, and could have cancelled a part twice.
+  - *Why a decision is held is written under its buttons,* in the approval panel or the page's header, on the order and
+    on the request, beside the button's title, which a phone never shows.
   - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
     rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
-    since" counts Cairo days from when the current step began to wait, as the reminder will; the order of the list is
-    that of submission, so the column need not descend.
+    since" counts Cairo days from when the current step began to wait; the order of the list is that of submission, so
+    the column need not descend.
   - *Read anew on returning to the tab:* the awaiting list and the order's record. An approver without `.view` gets no
     signal of a change (§10.1). The request's own approvers are left as P2 made them: no list of theirs is read so.
   - *A part's cancel of an order needs something left on it,* as the API asks (§4.4): the dialog holds the confirm and
@@ -6097,6 +6108,31 @@ Repository-wide findings outside this module are listed for the owner in
     already.
   - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
     read it.
+- **P4.W4 built** (2026-12-24). An order is printed and issued to its supplier from its record, the copy its supplier
+  signed is kept there, and the register is taken away as a file, as the P4 re-detail's §8, §9.4 and §13.2 say. No
+  route, key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The paper stands in two columns,* the supplier beside the order and the money beside the terms, where the RFQ's
+    papers have one fact under another. An order of up to about three lines is then signed on the page that lists
+    them; in one column, one of two lines ran to a second page that held only the approvals and the signatures. On a
+    longer order the approvals and the signatures stay together, on its last page.
+  - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
+    the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
+    it is said so too: the next one is then a copy.
+  - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
+    before a part of it was cancelled, says so over a confirm that stays open.
+  - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
+    where they only said to tell them (§8.3).
+  - *The signed copy's card is the RFQ's,* moved to `SignedCopyCard.tsx`, with each document's words and calls handed
+    in. It shows on an issued order, with a copy or without, and later while the order holds one. A filing that no
+    answer came to is told by the new file's size, since its name does not come back as it was sent. If the reader
+    presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
+    that the copy was filed.
+  - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
+    `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
+  - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
+    sheet.
+  - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
+    P4.W1's pages read the order.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

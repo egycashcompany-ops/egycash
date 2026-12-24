@@ -8,7 +8,9 @@
 // words; and a dialog whose act is gone closes, saying so (`act-dialogs.ts`).
 //
 // A DECISION CHANGES NO QUANTITY: an approver who wants another order returns this one. What the panel
-// says before the press, whose step it is and what a decision settles, is not said again here.
+// says before the press, whose step it is and what a decision settles, is not said again here. It is made
+// on the order as the page shows it: returned, changed and submitted again under an open dialog, the order
+// is said to have moved, and the choice is made anew.
 //
 // THE ISSUE WARNS OF THE PAPER, AND NEVER WAITS FOR IT: an order not printed since its approval, or last
 // printed before a part of it was cancelled, says so over a confirm that stays open (`issueWarning`).
@@ -50,15 +52,17 @@ import {
   stillOrdered,
 } from '../lib/purchase-order-view';
 import { isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { Fact } from './DocumentFacts';
 import {
   alertOf,
   awaitsReread,
   rereadFailed,
+  useChoiceOn,
   useClosedWhenActGone,
   useClosedWhenLanded,
+  useRefusedPress,
 } from './act-dialogs';
 
 const P = 'administration.purchaseOrders';
@@ -117,15 +121,20 @@ export const DecidePurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const decide = useDecidePurchaseOrder();
-  const [decision, setDecision] = useState<ApprovalDecision | null>(null);
+  const [sending, press] = usePress();
+  const {
+    choice: decision,
+    overtaken,
+    choose,
+  } = useChoiceOn<ApprovalDecision>(order.version, sending);
   const [comment, setComment] = useState('');
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const landed = failure !== null && decidedByReader(order, readerId);
   useEffect(() => {
-    if (!open) return;
-    setDecision(null);
+    if (open) return;
+    choose(null);
     // A moved version sends the reader to the page and back here: what they typed waits for them.
-    if (!isStaleRefusal(failure?.error)) setComment('');
-    setFailure(null);
+    if (landed || !(overtaken || isStaleRefusal(failure?.error))) setComment('');
   }, [open]);
   const rejecting = decision === 'rejected';
   const required = useRequiredFields(
@@ -137,7 +146,6 @@ export const DecidePurchaseOrderDialog = ({
     ],
     open,
   );
-  const landed = failure !== null && decidedByReader(order, readerId);
   useClosedWhenActGone(
     open,
     landed ? null : failure,
@@ -153,26 +161,29 @@ export const DecidePurchaseOrderDialog = ({
     t(`${P}.dialogs.decide.landed`),
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+  const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
+  const said = overtaken ? t(`${P}.refusals.stale`) : actAlert(failure, unread, order, locale, t);
 
-  const save = async (): Promise<void> => {
-    if (decision === null) return;
-    setFailure(null);
-    try {
-      const answered = await decide.mutateAsync({
-        id: order.id,
-        body: {
-          version: order.version,
-          decision,
-          comment: comment.trim() === '' ? null : comment,
-        },
-      });
-      sayPurchaseOrderOutcome(t, t(`${REQUEST}.outcomes.decided`), answered);
-      onClose();
-    } catch (error) {
-      setFailure({ error, order });
-    }
-  };
+  const save = (): Promise<void> =>
+    press(async () => {
+      if (decision === null) return;
+      setFailure(null);
+      try {
+        const answered = await decide.mutateAsync({
+          id: order.id,
+          body: {
+            version: order.version,
+            decision,
+            comment: comment.trim() === '' ? null : comment,
+          },
+        });
+        sayPurchaseOrderOutcome(t, t(`${REQUEST}.outcomes.decided`), answered);
+        choose(null);
+        onClose();
+      } catch (error) {
+        setFailure({ error, order });
+      }
+    });
   const money = (amount: number): string => formatMoney(amount, order.currency, locale);
 
   return (
@@ -182,8 +193,8 @@ export const DecidePurchaseOrderDialog = ({
       title={t(`${P}.dialogs.decide.title`)}
       required={required}
       onSave={save}
-      busy={decide.isPending || waits}
-      error={waits ? null : actAlert(failure, unread, order, locale, t)}
+      busy={sending || waits}
+      error={waits ? null : said}
       saveLabel={
         decision === null
           ? t(`${REQUEST}.dialogs.decide.confirm`)
@@ -203,7 +214,7 @@ export const DecidePurchaseOrderDialog = ({
       </dl>
       <DecideFields
         decision={decision}
-        onDecision={setDecision}
+        onDecision={choose}
         comment={comment}
         onComment={setComment}
         required={required}
@@ -232,18 +243,17 @@ export const ReturnPurchaseOrderDialog = ({
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const ret = useReturnPurchaseOrder();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
-    if (!isStaleRefusal(failure?.error)) setReason('');
-    setFailure(null);
+    if (landed || !isStaleRefusal(failure?.error)) setReason('');
   }, [open]);
   const required = useRequiredFields(
     [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
     open,
   );
-  const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useClosedWhenActGone(
     open,
     landed ? null : failure,
@@ -259,7 +269,7 @@ export const ReturnPurchaseOrderDialog = ({
     t(`${P}.dialogs.return.landed`),
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+  const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -311,11 +321,7 @@ export const IssuePurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const issue = useIssuePurchaseOrder();
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
-  // Forgotten once the dialog is closed, one answered after it too: the next opening says nothing of it.
-  useEffect(() => {
-    if (!open) setFailure(null);
-  }, [open, failure]);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
   const required = useRequiredFields([], open);
   /**
    * A press the server never confirmed, on an order that was issued: it landed, or another's did. By
@@ -433,13 +439,12 @@ export const CancelPurchaseOrderDialog = ({
   const cancel = useCancelPurchaseOrder();
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
     setTicked(false);
-    setFailure(null);
   }, [open]);
   // All by the live record: a draft submitted while this is open has taken a number and holds its
   // quantities, so from the re-read on this says so and asks a reason; issued, it asks the tick too.
@@ -470,7 +475,7 @@ export const CancelPurchaseOrderDialog = ({
     t(`${P}.dialogs.cancel.${mine ? 'landed' : 'overtaken'}`),
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+  const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);

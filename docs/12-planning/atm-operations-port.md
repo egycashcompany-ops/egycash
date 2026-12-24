@@ -1021,6 +1021,12 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   `atmCrew.plan`); two collections, `atm_standing_crews` (a row per van and van slot, with no branch:
   it follows the van's branch in Fleet) and `atm_standing_crew_heads` (the per-branch version). Cash
   transfer's «الطاقم الثابت» is unchanged.
+  **Two of them since 2026-12-24** (`atm-crew-board.md` §26) — «يبقى فى اتنين طقم ثابت مش واحد»: «الطاقم
+  الأول» and «الطاقم الثاني», a tab each. The first is the one that shows by itself; the board's button
+  loads either, and a van that holds the other one untouched gives it up.
+- **«ليس ضمن التشغيلة»** (2026-12-24, `atm-crew-board.md` §26.3) — «عاوز يبقى فيه اوبشن رابع انه ليس ضمن
+  التشغيله»: a fourth option on «القادة والأخصائيون», for somebody who holds an ATM job and is not of the
+  crew. They are offered on no board and stay on that page, to be brought back.
 - **Not carried in v1** (told to the owner): «ألوان الأنواع» (the type colours stay editable on
   «البيانات المرجعية» → «أنواع التشغيل»), the direction box's «إضافة إلى القائمة», and the «محصنات»
   counts. («الطاقم الثابت» was on this list until the owner asked for it on 2026-12-08; it is the

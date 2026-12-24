@@ -11,12 +11,11 @@ const CAIRO = 'cairo';
 const ALEX = 'alex';
 const TANTA = 'tanta';
 
-const to = (toPlaceId: string, exceptions: ReportingLine['exceptions'] = []): ReportingLine => ({
-  toPlaceId,
-  isTop: false,
-  exceptions,
-});
-const top: ReportingLine = { toPlaceId: null, isTop: true, exceptions: [] };
+const to = (
+  above: string | string[],
+  exceptions: ReportingLine['exceptions'] = [],
+): ReportingLine => ({ toPlaceIds: [above].flat(), isTop: false, exceptions });
+const top: ReportingLine = { toPlaceIds: [], isTop: true, exceptions: [] };
 
 const box = (
   id: string,
@@ -121,7 +120,7 @@ describe('the chart’s answer', () => {
     expect(answer(people, 'tech1')).toEqual({
       source: 'chart',
       gap: null,
-      superiorBoxId: 'b-head',
+      superiorBoxIds: ['b-head'],
       direct: ['cairo-head'],
       deciders: ['cairo-head'],
     });
@@ -152,8 +151,8 @@ describe('the chart’s answer', () => {
 
   it('follows the branch’s exception, at the first level and at the ones above', () => {
     const list = boxes({
-      'b-tech': to('b-head', [{ branchId: ALEX, toPlaceId: 'b-itm' }]),
-      'b-head': to('b-itm', [{ branchId: TANTA, toPlaceId: 'b-gm' }]),
+      'b-tech': to('b-head', [{ branchId: ALEX, toPlaceIds: ['b-itm'] }]),
+      'b-head': to('b-itm', [{ branchId: TANTA, toPlaceIds: ['b-gm'] }]),
     });
     const people = [gm(), itm(), head('h', { canAct: false }), tech('a', { branchId: ALEX })];
     expect(answer(people, 'a', list)?.direct).toEqual(['itm1']);
@@ -165,7 +164,7 @@ describe('the chart’s answer', () => {
     expect(answer([gm(), itm(), tech()], 'tech1')).toEqual({
       source: 'chart',
       gap: 'vacant',
-      superiorBoxId: 'b-head',
+      superiorBoxIds: ['b-head'],
       direct: [],
       deciders: ['itm1'],
     });
@@ -185,7 +184,7 @@ describe('the chart’s answer', () => {
     expect(answer([gm()], 'gm1')).toEqual({
       source: 'none',
       gap: 'top',
-      superiorBoxId: null,
+      superiorBoxIds: [],
       direct: [],
       deciders: [],
     });
@@ -204,7 +203,7 @@ describe('the chart’s answer', () => {
     expect(answer([tech()], 'tech1', boxes({ 'b-tech': to('removed') }))).toMatchObject({
       source: 'none',
       gap: 'noLine',
-      superiorBoxId: null,
+      superiorBoxIds: [],
     });
   });
 
@@ -223,6 +222,85 @@ describe('the chart’s answer', () => {
   });
 });
 
+describe('a box that answers to several', () => {
+  /** The support technicians answer to their head and to the IT manager alike. */
+  const both = boxes({ 'b-tech': to(['b-head', 'b-itm']) });
+  const answer = (people: ReportingPerson[], id: string, list = both) =>
+    resolveReporting({ boxes: list, people }).answerFor(id);
+
+  it('has the holders of all of them as managers, in code order, and any one decides', () => {
+    const people = [gm(), itm(), head('h1'), head('h2'), tech()];
+    expect(answer(people, 'tech1')).toEqual({
+      source: 'chart',
+      gap: null,
+      superiorBoxIds: ['b-head', 'b-itm'],
+      direct: ['itm1', 'h1', 'h2'],
+      deciders: ['itm1', 'h1', 'h2'],
+    });
+    const tree = resolveReporting({ boxes: both, people });
+    expect(tree.directReportsOf('itm1')).toEqual(['h1', 'h2', 'tech1']);
+    expect(tree.decidedBy('h1')).toEqual(['tech1']);
+  });
+
+  it('asks each box by itself who holds it for the branch', () => {
+    // Alexandria has a head of its own; the IT manager works in Cairo and serves everybody.
+    const people = [
+      itm(),
+      head('cairo'),
+      head('alex', { branchId: ALEX }),
+      tech('a', { branchId: ALEX }),
+      tech('t', { branchId: TANTA }),
+    ];
+    expect(answer(people, 'a')?.direct).toEqual(['itm1', 'alex']);
+    // Two other branches have a head, so for Tanta that job is vacant. The other is not.
+    expect(answer(people, 't')).toMatchObject({ gap: null, direct: ['itm1'], deciders: ['itm1'] });
+  });
+
+  it('does not go up while one of them can act', () => {
+    const people = [gm(), itm(), head('h', { canAct: false }), tech()];
+    expect(answer(people, 'tech1')).toMatchObject({ direct: ['itm1', 'h'], deciders: ['itm1'] });
+    expect(answer([gm(), head('h'), tech()], 'tech1')).toMatchObject({
+      gap: null,
+      direct: ['h'],
+      deciders: ['h'],
+    });
+  });
+
+  it('goes up from all of them when none can, each level asked once', () => {
+    // The head's own superior is the IT manager, who was asked at the first level already.
+    const people = [gm(), itm({ canAct: false }), head('h', { canAct: false }), tech()];
+    expect(answer(people, 'tech1')?.deciders).toEqual(['gm1']);
+    expect(answer([gm(), tech()], 'tech1')).toMatchObject({
+      gap: 'vacant',
+      direct: [],
+      deciders: ['gm1'],
+    });
+    expect(answer([tech()], 'tech1')?.deciders).toEqual([]);
+    // Two ways up that part: whoever is nearest on either.
+    const parted = boxes({ 'b-tech': to(['b-head', 'b-tech-net']), 'b-tech-net': to('b-gm') });
+    expect(answer([gm(), itm(), tech()], 'tech1', parted)?.deciders).toEqual(['gm1', 'itm1']);
+  });
+
+  it('answers to several in one branch only, by its exception', () => {
+    const list = boxes({
+      'b-tech': to('b-head', [{ branchId: ALEX, toPlaceIds: ['b-gm', 'b-itm'] }]),
+    });
+    const people = [gm(), itm(), head('h'), tech('c'), tech('a', { branchId: ALEX })];
+    expect(answer(people, 'c', list)?.direct).toEqual(['h']);
+    expect(answer(people, 'a', list)?.direct).toEqual(['gm1', 'itm1']);
+  });
+
+  it('leaves out a box that is gone, and ends at a loop', () => {
+    const gone = boxes({ 'b-tech': to(['removed', 'b-itm']) });
+    expect(answer([itm(), tech()], 'tech1', gone)).toMatchObject({
+      superiorBoxIds: ['b-itm'],
+      direct: ['itm1'],
+    });
+    const loop = boxes({ 'b-tech': to(['b-head', 'b-itm']), 'b-itm': to(['b-head', 'b-tech']) });
+    expect(answer([tech()], 'tech1', loop)).toMatchObject({ direct: [], deciders: [] });
+  });
+});
+
 describe('a personal line, and the manager on the file', () => {
   const answer = (people: ReportingPerson[], id: string, list = boxes()) =>
     resolveReporting({ boxes: list, people }).answerFor(id);
@@ -236,7 +314,7 @@ describe('a personal line, and the manager on the file', () => {
     expect(answer(people, 't')).toEqual({
       source: 'personal',
       gap: null,
-      superiorBoxId: 'b-head',
+      superiorBoxIds: ['b-head'],
       direct: ['k'],
       deciders: ['k'],
     });

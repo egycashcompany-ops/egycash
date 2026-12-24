@@ -15,12 +15,14 @@ import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import {
   ATM_CREW_PAIR_TOKEN,
   ATM_CREW_ROLES,
+  ATM_CREW_ROLE_CHOICES,
   ATM_CREW_SHIFTS,
   ATM_CREW_SHIFT_WINDOWS,
   ATM_CREW_SLOTS,
   ATM_CREW_VAN_SLOTS,
   AtmCrewBoardQuerySchema,
   AtmCrewRolesQuerySchema,
+  AtmCrewStandingQuerySchema,
   CrewDate,
   SaveAtmCrewPlanSchema,
   SaveAtmCrewRowSchema,
@@ -421,12 +423,26 @@ describe('the reads ask their branch (§8.5)', () => {
     expect(AtmCrewRolesQuerySchema.safeParse({ branchId: BRANCH }).success).toBe(true);
   });
 
-  it('takes a role for a branch — leader, specialist or reserve only', () => {
+  // §26 — «فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين».
+  it('takes the standing crew to load, and reads one unnamed as the first', () => {
+    const ask = { date: '2026-12-25', branchId: BRANCH };
+    expect(AtmCrewStandingQuerySchema.parse({ ...ask, ordinal: 'second' }).ordinal).toBe('second');
+    expect(AtmCrewStandingQuerySchema.parse(ask).ordinal).toBe('first');
+    expect(AtmCrewStandingQuerySchema.safeParse({ ...ask, ordinal: 'third' }).success).toBe(false);
+    expect(AtmCrewStandingQuerySchema.safeParse({ branchId: BRANCH }).success).toBe(false);
+  });
+
+  it('takes a role for a branch — leader, specialist or reserve, or «ليس ضمن التشغيلة» (§26), only', () => {
     expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'leader' }).success).toBe(true);
     // §21 (RT-6): «احتياطي» is recorded as any role is.
     expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'reserve' }).success).toBe(
       true,
     );
+    expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'notInCrew' }).success).toBe(
+      true,
+    );
+    // It is no role: nothing that asks one meets it.
+    expect(ATM_CREW_ROLE_CHOICES).toEqual([...ATM_CREW_ROLES, 'notInCrew']);
     expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'captain' }).success).toBe(
       false,
     );

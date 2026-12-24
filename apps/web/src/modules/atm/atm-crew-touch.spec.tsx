@@ -194,6 +194,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   unidentifiedVehicles: 0,
   people: PEOPLE,
   peopleSource: 'configured',
+  notInCrew: 0,
   directions: ['منطقة تجريبية'],
   projection: null,
   release: { time: null, dayBefore: true, dueAt: null, releasedAt: null },
@@ -202,6 +203,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
 });
 const standingOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   branch: { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' } },
+  ordinal: 'first',
   canPlan: true,
   version: 2,
   filedAs: [BRANCH],
@@ -211,6 +213,7 @@ const standingOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto 
   rowsStamp: 'stamp-of-the-rows-read',
   people: PEOPLE.map((one) => ({ ...one, availability: null })),
   peopleSource: 'configured',
+  notInCrew: 0,
   directions: [],
   ...LISTS,
   ...over,
@@ -268,7 +271,7 @@ const board = (
   return at(`/atm/crew-board?date=${day}`, <AtmCrewBoardPage />, permissions, locale);
 };
 const standing = (over: Partial<AtmStandingCrewDto> = {}): string => {
-  cache = [[atmStandingCrewKey(BRANCH), standingOf(over)]];
+  cache = [[atmStandingCrewKey(BRANCH, 'first'), standingOf(over)]];
   return at('/atm/standing-crew', <AtmStandingCrewPage />, PLANNER, 'ar');
 };
 /** A sheet over the page last drawn. */
@@ -393,7 +396,9 @@ describe('the board as cards', () => {
       vans: boardOf().vans.map((van) => ({ ...van, main: null })),
     });
     const words = text(html);
-    expect(words).toContain(t('atm.crew.standing.markHint'));
+    expect(words).toContain(
+      t('atm.crew.standing.markHint', { which: t('atm.standingCrew.ordinal.first') }),
+    );
     expect(words).toContain(t('atm.crew.standing.why.sector'));
     expect(words).toContain(LONG_LINE);
     // Kept as shown: «حفظ» is live with nothing changed.
@@ -407,6 +412,13 @@ describe('the board as cards', () => {
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(html.indexOf('<article'));
     expect(text(html)).toContain(t('atm.crew.standing.load.act'));
+    // A press for each of the two (§26), named whole for a screen reader.
+    for (const one of ['first', 'second']) {
+      const act = t('atm.crew.standing.load.one', { which: t(`atm.standingCrew.ordinal.${one}`) });
+      expect(html).toMatch(
+        new RegExp(`data-standing-load-ordinal="${one}"[^>]*aria-label="${act}"`, 'u'),
+      );
+    }
     expect(standing()).not.toContain('data-standing-load');
   });
 
@@ -431,7 +443,9 @@ describe('the board as cards', () => {
       PLANNER,
       '2020-01-15',
     );
-    expect(text(html)).toContain(t('atm.crew.standing.markHintPast'));
+    expect(text(html)).toContain(
+      t('atm.crew.standing.markHintPast', { which: t('atm.standingCrew.ordinal.first') }),
+    );
     expect(text(html)).toContain(t('operations.crewPlan.viewOnlyMark'));
   });
 
@@ -504,7 +518,11 @@ describe('the standing crew as cards', () => {
   it('has no day and no row without a van, and spells the workshop on the van’s card', () => {
     const html = standing();
     expect(html).toContain('data-atm-crew-touch="standing"');
-    expect(text(html)).toContain(t('atm.standingCrew.rule'));
+    expect(text(html)).toContain(t('atm.standingCrew.rule.first'));
+    // Its two crews stand pinned where the board has its day (§26).
+    const head = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    expect(head).toMatch(/aria-selected="true" data-standing-tab="first"/u);
+    expect(head).toMatch(/aria-selected="false" data-standing-tab="second"/u);
     expect(html).not.toContain('data-touch-day=');
     expect(html).not.toContain('data-add-loose-row');
     expect(text(html.split('<article')[1] ?? '')).toContain(t('atm.standingCrew.workshopToday'));

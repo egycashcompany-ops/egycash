@@ -221,6 +221,20 @@ describe('isPhoneUserAgent — the browser’s isPhone, on the server', () => {
     expect(isPhoneUserAgent(UA.windowsChrome, '?0')).toBe(false);
   });
 
+  it('believes a phone asking for the desktop site, of the names such a phone gives only', () => {
+    const android =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+    expect(isPhoneUserAgent(UA.ipadDesktopMode, null, '1')).toBe(true);
+    expect(isPhoneUserAgent(android, '?0', '1')).toBe(true);
+    expect(isPhoneUserAgent(android, '?0')).toBe(false);
+    for (const said of [undefined, null, '', '0', 'true']) {
+      expect(isPhoneUserAgent(UA.ipadDesktopMode, null, said)).toBe(false);
+    }
+    for (const other of [UA.windowsChrome, UA.ipad, UA.chromeAndroidTablet, '', null]) {
+      expect(isPhoneUserAgent(other, null, '1')).toBe(false);
+    }
+  });
+
   it('no user agent at all is not a phone', () => {
     expect(isPhoneUserAgent(undefined)).toBe(false);
     expect(isPhoneUserAgent(null, null)).toBe(false);

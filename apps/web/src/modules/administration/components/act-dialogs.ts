@@ -1,12 +1,16 @@
-// What the dialogs of a document's acts share (P2.W1; one home for both documents since P3.W1): a
-// purchase request's and an RFQ's, each on `AdministrationDialogFrame`. A refused press is said in
-// the dialog, a moved version in the document's own words; and once the record re-read behind the
-// dialog no longer lists the act enabled — a race lost to another act on it — there is nothing left
-// to press, so the dialog closes and says so. Until that re-read answers, a press refused for a moved
-// version waits for it. A press no answer came to may have landed: where the re-read shows it did, an
-// order's dialogs, and the cancel of a part of either document, close too, saying in whose name it
-// stands. Each document hands in its words and its listed acts.
-import { useEffect } from 'react';
+// What the dialogs of a document's acts share (P2.W1; one home since P3.W1): a purchase request's, an
+// RFQ's and a purchase order's, each on `AdministrationDialogFrame`. A refused press is said in the
+// dialog, a moved version in the document's own words; and once the record re-read behind the dialog no
+// longer lists the act enabled — a race lost to another act on it — there is nothing left to press, so
+// the dialog closes and says so. Until that re-read answers, a press refused for a moved version waits
+// for it. A press no answer came to may have landed: where the re-read shows it did, an order's dialogs,
+// and the cancel of a part of either document, close too, saying in whose name it stands; its signed
+// copy's name no one, since the record does not. Each document hands in its words and its listed acts.
+//
+// A CHOICE IS OF THE RECORD IT WAS MADE ON. A dialog is handed the live record, and its press carries the
+// version on the page: so a decision chosen on one version is asked for again on the next
+// (`useChoiceOn`), or an approver would approve what they never read.
+import { useEffect, useRef, useState } from 'react';
 import { type AdministrationAvailableActionDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -58,6 +62,52 @@ export const rereadFailed = (
   pressedOn: { version: number } | undefined,
   record: { version: number },
 ): boolean => unread && stillShown(pressedOn, record);
+
+/**
+ * The refused press a dialog holds while it is open. It is forgotten as the dialog closes, not as it opens
+ * again: held until then, the next opening would be drawn over it first, and a press that had landed would
+ * close the dialog at once and be told a second time. Nor is one held that is answered once the reader has
+ * closed the dialog.
+ */
+export const useRefusedPress = <T>(open: boolean): [T | null, (refused: T | null) => void] => {
+  const [refused, setRefused] = useState<T | null>(null);
+  const shown = useRef(open);
+  shown.current = open;
+  useEffect(() => {
+    if (!open) setRefused(null);
+  }, [open]);
+  return [
+    refused,
+    (press) => {
+      if (press === null || shown.current) setRefused(press);
+    },
+  ];
+};
+
+/**
+ * What the reader chose, for as long as the page shows the version they chose it on, and while it is being
+ * sent (`usePress`): the act itself moves the version, and the page may show that before the answer comes.
+ * `overtaken` says that a choice was there and the record has moved since: it is made anew.
+ */
+export const useChoiceOn = <T>(
+  version: number,
+  sending: boolean,
+): { choice: T | null; overtaken: boolean; choose: (choice: T | null) => void } => {
+  const [made, setMade] = useState<{ choice: T; version: number } | null>(null);
+  const stands = made !== null && (sending || made.version === version);
+  return {
+    choice: stands ? made.choice : null,
+    overtaken: made !== null && !stands,
+    choose: (choice) => setMade(choice === null ? null : { choice, version }),
+  };
+};
+
+/**
+ * Takes the reader to the box that keeps a press from being sent: its `row` in the open dialog says why, and
+ * may stand far above the confirm.
+ */
+export const goToBox = (row: string): void =>
+  document.querySelector<HTMLElement>(`[role="dialog"] ${row} input`)?.focus();
 
 /**
  * Whether an act's dialog, refused while open, has nothing left to send: the record as its re-read

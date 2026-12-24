@@ -28,7 +28,6 @@ const references = readFileSync(join(HERE, 'shared/references.ts'), 'utf8');
 
 /** Every file that renders a department or section option, and the variable it maps over. */
 const PICKERS: readonly (readonly [string, readonly string[]])[] = [
-  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['s']],
   ['modules/hr/employee-management/employees/components/actions/CareerDialogs.tsx', ['d', 'sec']],
   ['modules/hr/employee-management/employees/components/actions/ExitRehireDialogs.tsx', ['d', 'sec']],
   ['modules/hr/employee-management/employees/pages/DirectRegisterPage.tsx', ['d', 'sec']],

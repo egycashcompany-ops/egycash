@@ -1060,8 +1060,8 @@ describe('recording an outcome', () => {
     expect(await listed(token, { from: iso(OLD), to: iso(OLD) })).not.toContain(
       `${iso(OLD)} ${a1.code}`,
     );
-    // Waiting is not in force: the sheet still reads the day as nobody's answer.
-    expect(await sheetStatus(a1, OLD, A)).toBe('noRecord');
+    // Waiting is not in force: with no scan the sheet still reads the day as absent.
+    expect(await sheetStatus(a1, OLD, A)).toBe('absent');
   });
 
   it('lists the day again once HR revokes the outcome', async () => {

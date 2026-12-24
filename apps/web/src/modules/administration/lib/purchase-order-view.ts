@@ -83,8 +83,8 @@ export const seesSeveralBranches = (
 };
 
 /**
- * How many days an order has waited, by the calendar in Cairo, as the server's reminder counts them:
- * one submitted last night has waited since yesterday, whatever the hours between.
+ * How many days an order has waited, by the calendar in Cairo: one submitted last night has waited since
+ * yesterday, whatever the hours between.
  */
 export const waitedDays = (since: string, now: Date): number =>
   Math.max(0, daysBetweenYmd(cairoYmd(new Date(since)), cairoYmd(now)));

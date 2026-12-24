@@ -72,13 +72,24 @@ const ORDER_STYLE = `  .lines.order { font-size: 11pt; }
   .lines.order col.lineTotal { width: 17%; }
   .lines.order col.warehouse { width: 16%; }
   .lines .cut { display: block; font-size: 9.5pt; white-space: normal; }
-  .facts.money { margin-top: 3mm; break-inside: avoid; }
+  /* Side by side, so that an order of a few lines is signed on the page that lists them: the supplier
+     beside the order, and the money beside the terms, which run on under it at the page's full width. */
+  .heads { display: flex; gap: 8mm; margin: 0 3.7mm 3mm; }
+  .heads .facts { flex: 1; min-width: 0; margin: 0; }
+  .sums { display: flow-root; margin-top: 3mm; break-inside: avoid; }
+  .facts.money { float: left; width: 46%; margin-right: 6mm; }
   .terms .fact { white-space: pre-line; }
   /* The approvals and the signatures are one block, so nothing before them need come with them. */
   .award-close.approved { break-before: auto; }
-  /* The tab on a phone, never the paper: a figure keeps to its column, and a long mark takes two lines. */
+  /* The tab on a phone, never the paper: one fact under another, a figure and a head keep to their column,
+     and a long mark takes two lines. */
   @media screen and (max-width: 860px) {
+    .heads { display: block; }
+    .facts.money { float: none; width: auto; margin-right: 3.7mm; }
     .lines.order { font-size: 8pt; }
+    .lines.order col.item { width: 21%; }
+    .lines.order col.unit { width: 13%; }
+    .lines.order .code, .lines.order .cut { font-size: 7pt; }
     .bar .number { white-space: normal; }
   }
 `;
@@ -141,24 +152,32 @@ const linesTable = (paper: AdministrationPurchaseOrderPaperDto): string => {
   </table>`;
 };
 
-/** Who the order is for, as it kept them, and what it answers. */
+const facts = (rows: readonly string[], name = ''): string => `<div class="facts${name}">
+    ${rows.join('\n    ')}
+  </div>`;
+
+/** Who the order is for, as it kept them, and beside them what it answers. */
 const headFacts = ({
   supplier,
   businessDate,
   rfqNumber,
   supplierQuoteRef,
 }: AdministrationPurchaseOrderPaperDto): string =>
-  [
-    `<div class="fact to"><b>${esc(word(`${R}.to`))}</b> ${cell(supplier.name.ar)}</div>`,
+  `${facts([`<div class="fact to"><b>${esc(word(`${R}.to`))}</b> ${cell(supplier.name.ar)}</div>`])}
+  <div class="heads">
+  ${facts([
     fact(word(`${S}.commercialRegistry`), cell(supplier.commercialRegistry)),
     fact(word(`${S}.taxNumber`), cell(supplier.taxNumber)),
     fact(word(`${S}.address`), cell(supplier.address)),
+  ])}
+  ${facts([
     ...(businessDate === null
       ? []
       : [fact(word(`${P}.fields.businessDate`), esc(formatYmd(businessDate, 'ar')))]),
     fact(word(`${P}.fields.rfq`), rfqNumber === null ? '—' : ltr(rfqNumber)),
     fact(word(`${A}.columns.reference`), supplierQuoteRef === null ? '—' : ltr(supplierQuoteRef)),
-  ].join('\n    ');
+  ])}
+  </div>`;
 
 /** What the order comes to, in the order it adds up, then what was cancelled of it since. */
 const moneyFacts = (paper: AdministrationPurchaseOrderPaperDto): string => {
@@ -166,7 +185,7 @@ const moneyFacts = (paper: AdministrationPurchaseOrderPaperDto): string => {
   const money = (amount: number): string => formatMoney(amount, paper.currency, 'ar');
   const sum = (key: string, words: string): string =>
     fact(word(`${P}.totals.${key}`), `<bdi>${esc(words)}</bdi>`);
-  return [
+  const rows = [
     sum('net', money(paper.netTotal)),
     ...(adjustment === 0
       ? []
@@ -190,7 +209,8 @@ const moneyFacts = (paper: AdministrationPurchaseOrderPaperDto): string => {
           ...(stillOrdered(paper) ? [sum('remaining', money(remainingTotal(paper)))] : []),
         ]
       : []),
-  ].join('\n    ');
+  ];
+  return facts(rows, ' money');
 };
 
 const terms = ({
@@ -200,16 +220,17 @@ const terms = ({
   notes,
 }: AdministrationPurchaseOrderPaperDto): string => {
   const noted = notes?.trim() ?? '';
-  return `<div class="facts terms">
-    ${[
+  return `${facts(
+    [
       fact(
         word(`${P}.fields.delivery`),
         expectedDeliveryAt === null ? BLANK : esc(formatYmd(expectedDeliveryAt, 'ar')),
       ),
       fact(word(`${P}.fields.deliveryTerms`), cell(deliveryTerms)),
       fact(word(`${P}.fields.paymentTerms`), cell(paymentTerms)),
-    ].join('\n    ')}
-  </div>
+    ],
+    ' terms',
+  )}
   ${noted === '' ? '' : `<p class="paper-notes"><b>${esc(word(`${R}.notes`))}:</b> <bdi>${esc(noted)}</bdi></p>`}`;
 };
 
@@ -233,9 +254,7 @@ const closeHtml = (paper: AdministrationPurchaseOrderPaperDto): string => {
   );
   return `<div class="award-close approved">
   <h2>${esc(word('approvals.title'))}</h2>
-  <div class="facts">
-    ${rungs.join('\n    ')}
-  </div>
+  ${facts(rungs)}
   ${signs(paper, [supplier])}</div>`;
 };
 
@@ -259,14 +278,12 @@ const orderHtml = (
   <p class="number-line">${reference}${
     cancelledAt === null ? '' : `<br />${esc(word(`${R}.cancelledOn`))}: ${esc(dayOf(cancelledAt))}`
   }</p>
-  <div class="facts">
-    ${headFacts(paper)}
-  </div>
+  ${headFacts(paper)}
   ${linesTable(paper)}
-  <div class="facts money">
-    ${moneyFacts(paper)}
-  </div>
+  <div class="sums">
+  ${moneyFacts(paper)}
   ${terms(paper)}
+  </div>
   ${closeHtml(paper)}
   </div>`,
   });

@@ -329,6 +329,18 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     expect(actsDrawn(html)).toEqual(['cancel:on', 'decide:on', 'return:on']);
     // The panel marks the rung it waits on.
     expect(panel).toContain(ar('approvals.waitingHere'));
+    expect(html).not.toContain('data-chain-reason');
+    // Held, it says why under them, once: no phone shows a button's title (P4.W3).
+    const why = 'separationOfDuties';
+    const held = render(
+      purchaseRequestDetail({
+        availableActions: [act('decide', APPROVE, why), act('return', APPROVE, why)],
+      }),
+      [VIEW, APPROVE],
+    );
+    expect(held.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.${why}`)),
+    ]);
   });
 
   it('brings a listed decision up to the header, disabled, when the panel offers none', () => {
@@ -344,7 +356,11 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     );
     expect(actsDrawn(html)).toEqual(['decide:off', 'return:off']);
     expect(panelOf(html)).not.toContain('data-request-act');
+    // Why stands under them there too, once.
     expect(html).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+    expect(html.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.notYourStep`)),
+    ]);
   });
 
   it('offers the cancel of what is left to buy on a request partly ordered, in a dialog of its own (P4.W3)', () => {
@@ -848,7 +864,6 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('{approving && request.lines.length > 0 && (');
     // What is sent is the library's, held to the contracts there (lib/purchase-request-form.spec).
     expect(DIALOGS).toContain('const body = decisionBody(decision, comment, request, cuts);');
-    expect(DIALOGS).toContain('if (body === null) return;');
     expect(DIALOGS).toContain('await decide.mutateAsync({ id: request.id, body });');
     // A rejection asks its reason; cuts that would leave nothing hold the confirm and say why.
     expect(DIALOGS).toContain(
@@ -1069,8 +1084,11 @@ describe('the act dialogs', () => {
     expect(closingFocus(null, false, fallback)).toBe(fallback);
     expect(closingFocus(off, false, null)).toBeNull();
 
-    const control = (shown: boolean): HTMLElement =>
-      ({ offsetParent: shown ? {} : null }) as unknown as HTMLElement;
+    const control = (shown: boolean, inAlert = false): HTMLElement =>
+      ({
+        offsetParent: shown ? {} : null,
+        closest: (selector: string) => (inAlert && selector === '[role="alert"]' ? {} : null),
+      }) as unknown as HTMLElement;
     const attributes: Record<string, string> = {};
     const heading = {
       setAttribute: (name: string, value: string) => {
@@ -1092,6 +1110,8 @@ describe('the act dialogs', () => {
     // The first control the reader can see: a hidden file input is passed over.
     const reason = control(true);
     expect(openingFocus(body([control(false), reason, control(true)]))).toBe(reason);
+    // So is a link in the alert of the last opening, which is still drawn and goes at once.
+    expect(openingFocus(body([control(true, true), reason]))).toBe(reason);
     expect(asked[0]).toContain('textarea:not([disabled])');
     expect(asked[0]).toContain('button:not([disabled])');
     // A body with no control — a submission, a draft's withdrawal — focuses the heading, made

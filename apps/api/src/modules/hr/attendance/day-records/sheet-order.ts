@@ -13,6 +13,7 @@
 // one pass because the counts demand it; ordering that set costs one comparison sort over ~1,755
 // rows and makes page 2 a continuation of page 1 rather than its own little sorted island.
 import {
+  lateMinutesOf,
   type AttendanceDayStatus,
   type AttendanceSheetRowDto,
   type AttendanceSheetSort,
@@ -99,7 +100,8 @@ const valueOf = (row: AttendanceSheetRowDto, by: AttendanceSheetSort): number | 
     case 'late':
       // A measured zero IS a value here — it means on time — so an on-time day sorts at 0 rather
       // than falling to the end with the days that have no answer.
-      return row.figures.lateMinutes;
+      // A day still open has no figures yet, but it already has an arrival.
+      return lateMinutesOf(row);
     case 'shortfall':
       return row.figures.shortfallMinutes;
     case 'name':

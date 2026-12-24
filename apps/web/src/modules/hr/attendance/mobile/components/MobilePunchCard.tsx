@@ -3,8 +3,8 @@
 // It gathers what `derivePunchCard` decides from: the server's answer about today, whether this
 // browser is a phone, the device key it holds, the location permission and the position watch. It
 // runs the ceremonies (register this phone, confirm it, punch) and hands every outcome back to the
-// view as state. Browser globals are read in effects and handlers only, so the card renders
-// in a node test as it does on a phone.
+// view as state. Browser globals are read in effects and handlers only (`phoneSystem` answers
+// without one), so the card renders in a node test as it does on a phone.
 //
 // The position is watched only while a punch can be made and the page is in front of the person:
 // a hidden tab or a finished day lets the GPS rest. The challenge (a punch's, or the registered
@@ -39,7 +39,7 @@ import {
   type FixResult,
   type LocationPermission,
 } from '../lib/geolocation';
-import { isPhone } from '../lib/this-device';
+import { isPhone, phoneSystem } from '../lib/this-device';
 import {
   confirmThisPhone,
   optionsExpired,
@@ -482,6 +482,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
         onRetryLocation={retryLocation}
         onRetryLoad={() => void refetch()}
         offline={!online}
+        phone={phoneSystem()}
         onRegularize={canRegularize && filingCanWait ? () => setRegularizing(shownDay) : undefined}
       />
       {regularizing !== null && (

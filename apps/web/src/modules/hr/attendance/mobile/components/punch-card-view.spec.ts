@@ -14,9 +14,11 @@ import {
   locationOf,
   punchKindOf,
   retapHoldOf,
+  showsPreciseSteps,
   workDayText,
   type PunchCardInput,
   type PunchCardView,
+  type PunchLocation,
 } from './punch-card-view';
 
 const KEY = 'k-this-phone-0000000001';
@@ -452,6 +454,36 @@ describe('the location — the button lives only when it is good', () => {
 
   it('believes the position over a permission read before the person answered', () => {
     expect(locationOf('prompt', true, fix(12), NOW)).toEqual({ state: 'ok', meters: 12 });
+  });
+});
+
+describe('the steps to a precise location — there while they are needed', () => {
+  /** What the card shows after each state in turn. */
+  const through = (...states: PunchLocation['state'][]): boolean[] => {
+    let shown = false;
+    return states.map((state) => (shown = showsPreciseSteps(shown, state)));
+  };
+
+  it('come with a position that is too rough, and with nothing else', () => {
+    expect(through('imprecise')).toEqual([true]);
+    for (const state of ['needsPermission', 'locating', 'denied', 'unavailable', 'ok'] as const) {
+      expect(through(state)).toEqual([false]);
+    }
+  });
+
+  it('stay while the next position is looked for, and when none comes', () => {
+    expect(through('imprecise', 'locating', 'unavailable', 'locating', 'imprecise')).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it('go once the position is good, or the location is blocked, and do not come back by waiting', () => {
+    expect(through('imprecise', 'ok', 'locating')).toEqual([true, false, false]);
+    expect(through('imprecise', 'denied', 'locating')).toEqual([true, false, false]);
   });
 });
 

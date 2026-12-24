@@ -58,12 +58,6 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
-- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
-  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
-  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
-  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
-  exported list move to the module's shared code before any order is built, so that the order uses
-  the same code and not a copy of it.
 - **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
   4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
   has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
@@ -75,6 +69,12 @@ its entry here in the same PR.
 - **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
   was deleted since read as the chain for everybody else, though it no longer decides anybody's
   request.
+- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
+  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
+  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
+  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
+  exported list move to the module's shared code before any order is built, so that the order uses
+  the same code and not a copy of it.
 - **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
   purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
   audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة

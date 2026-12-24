@@ -10,6 +10,7 @@ export default defineConfig({
     teardownTimeout: 30_000,
     testTimeout: 60_000,
     pool: 'forks',
+    setupFiles: ['./tests/setup/mongo-port-race.ts'],
     env: {
       NODE_ENV: 'test',
     },

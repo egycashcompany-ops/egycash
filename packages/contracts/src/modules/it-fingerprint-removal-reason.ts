@@ -59,6 +59,10 @@ export const IT_FP_REMOVAL_REASONS = [
   'restoreNotConfirmed',
   'backupUnreadable',
   'backupDeleted',
+  // Refused at the press: nothing was queued.
+  'offlineNow',
+  'notIdentified',
+  'notQueued',
 ] as const;
 export type ItFpRemovalReason = (typeof IT_FP_REMOVAL_REASONS)[number];
 
@@ -100,7 +104,7 @@ const SENTENCES: readonly (readonly [ItFpRemovalReason, RegExp])[] = [
   ['byHandInstead', /^Asked for by hand instead/u],
   ['adminPutBack', /^An admin put this person back/u],
   ['rehired', /^Cancelled: .* was rehired/u],
-  ['notListed', /^Cancelled: this person is no longer on the leavers check/u],
+  ['notListed', /^(Cancelled: this person is no longer on the leavers check|This person is not on the check any more)/u],
   ['notDue', /^No longer due for automatic removal/u],
   ['idMoved', /^ID .* now belongs to /u],
   ['recordMissing', /^The employee record this removal was matched to/u],
@@ -120,6 +124,9 @@ const SENTENCES: readonly (readonly [ItFpRemovalReason, RegExp])[] = [
   ['reading', /^Reading the fingerprints off the machine/u],
   ['deleting', /Deleting the person from the machine/u],
   ['deleteFailed', /^The branch server could not delete this person/u],
+  ['offlineNow', /^The branch server is offline\. Turn on «wait for the branch»/u],
+  ['notIdentified', /^Nobody has said who this person is/u],
+  ['notQueued', /^This removal could not be queued/u],
 ];
 
 /** The reason a removal's sentence gives, or null when it is one nobody has named yet. */

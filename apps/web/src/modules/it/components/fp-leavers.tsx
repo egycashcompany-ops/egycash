@@ -8,7 +8,7 @@
 // says WHY beside the box rather than leaving a dead checkbox. «Select all» reaches the clear
 // leavers only — never the last-30-days section, never an unknown — because those two are where a
 // wrong exit date and a real person with no ECMS record live.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   IT_FP_LEAVER_QUIET_DAYS,
   itFpLeaverBlockerLabel,
@@ -32,7 +32,7 @@ import { AlertIcon, CheckIcon, ChevronIcon, LockIcon } from '../../../shared/ui/
 import { NumberedPager } from '../../../shared/ui/NumberedPager';
 import { machinesText } from './fp-board';
 import type { AdminStep } from '../lib/fp-leaver-admin';
-import { currentRemovals, onItsWay, originalText, reasonText, removedSince, restorable, selectable } from '../lib/fp-leaver-state';
+import { automaticCould, currentRemovals, onItsWay, originalText, putBack, reasonText, removedSince, restorable, selectable } from '../lib/fp-leaver-state';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -475,7 +475,7 @@ export const twoLines = (sentence: string): { text: string; hint: string | null 
 
 /** A removal's state in one word: one that was undone is said as it stands, not as it was. */
 const stateKey = (r: ItFpRemovalDto): string =>
-  r.status !== 'done' ? r.status : r.restoring ? 'puttingBack' : r.restoredAt !== null ? 'putBack' : 'done';
+  r.status !== 'done' ? r.status : r.restoring ? 'puttingBack' : putBack(r) ? 'putBack' : 'done';
 /** Its reason is said by the state already, or is about what came before it. */
 const SAID_BY_STATE: ReadonlySet<string> = new Set(['putBack', 'puttingBack', 'grace']);
 
@@ -512,10 +512,21 @@ const Restores = ({ removal, t, locale }: { removal: ItFpRemovalDto; t: T; local
   </>
 );
 
+/** A rule holds them now, and the last removal failed all the same: both are said. */
+const FailedBefore = ({ removal, t }: { removal: ItFpRemovalDto; t: T }): JSX.Element | null =>
+  removal.status !== 'failed' ? null : (
+    <>
+      <span className="lv-2 lv-bad">
+        {t('it.fp.lv.rm.failed')}: {reasonText(removal, t)}
+      </span>
+      <Details text={originalText(removal)} t={t} />
+    </>
+  );
+
 /** Put back by an admin: the automatic mode leaves them, and this is where that is undone. */
 const Hold = ({ row, onClear, busy, t }: { row: ItFpLeaverRowDto; onClear: ((removalId: string) => void) | null; busy: boolean; t: T }): JSX.Element | null => {
   const hold = row.autoHold;
-  if (hold === null) return null;
+  if (hold === null || !automaticCould(row)) return null;
   return (
     <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="lv-2">{t('it.fp.lv.hold')}</span>
@@ -546,12 +557,13 @@ const RowState = ({ row, checkedAt, t, locale }: { row: ItFpLeaverRowDto; checke
     return (
       <StateCell lamp="warn" {...twoLines(blocked)}>
         {r !== null && <Restores removal={r} t={t} locale={locale} />}
+        {r !== null && <FailedBefore removal={r} t={t} />}
       </StateCell>
     );
   }
   if (r?.status === 'done') {
-    return r.restoredAt !== null || r.restoring ? (
-      <StateCell lamp={r.restoring ? 'br' : 'none'} text={t(`it.fp.lv.rm.${stateKey(r)}`)}>
+    return putBack(r) || r.restoring ? (
+      <StateCell lamp={r.restoring ? 'br' : 'none'} text={t(`it.fp.lv.rm.${stateKey(r)}`)} hint={r.restoring || r.restoredAt !== null ? null : reasonText(r, t)}>
         <Restores removal={r} t={t} locale={locale} />
       </StateCell>
     ) : (
@@ -621,6 +633,11 @@ const AdminCell = ({ row, step, onRemove, t }: { row: ItFpLeaverRowDto; step: Ad
         <Button variant="secondary" size="sm" onClick={onRemove} aria-label={`${t('it.fp.lv.admin.go')}: ${row.personName ?? row.personId}`}>
           {t('it.fp.lv.admin.go')}
         </Button>
+      )}
+      {row.removal?.status === 'failed' && (
+        <span className="basis-full">
+          <FailedBefore removal={row.removal} t={t} />
+        </span>
       )}
     </span>
   );
@@ -885,6 +902,10 @@ export const ConfirmRemove = ({
   locale: Locale;
 }): JSX.Element => {
   const [typed, setTyped] = useState('');
+  // The number is typed for these people: what was typed for the last ones confirms nothing.
+  useEffect(() => {
+    if (open) setTyped('');
+  }, [open]);
   const [queueOffline, setQueueOffline] = useState(true);
   const n = (v: number) => formatNumber(v, locale);
   const byMachine = useMemo(() => {
@@ -1262,7 +1283,7 @@ export const RemovalTable = ({
   removals,
   known,
   mode,
-  searched = false,
+  search = null,
   canManage,
   t,
   locale,
@@ -1277,8 +1298,8 @@ export const RemovalTable = ({
   /** Every removal the page knows of, in both lists: what says which one is a person's last. */
   known: readonly ItFpRemovalDto[];
   mode: 'pending' | 'history';
-  /** Somebody was looked for: an empty table then says so. */
-  searched?: boolean;
+  /** Somebody is being looked for, and how far that is: an empty table then says so. */
+  search?: 'looking' | 'failed' | 'over' | null;
   canManage: boolean;
   t: T;
   locale: Locale;
@@ -1294,7 +1315,13 @@ export const RemovalTable = ({
   const current = useMemo(() => new Set([...currentRemovals(known).values()].map((r) => r.id)), [known]);
   const canPutBack = useMemo(() => restorable(known), [known]);
   if (removals.length === 0) {
-    return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(searched ? 'it.fp.lv.empty.found' : `it.fp.lv.empty.${mode}`)}</p>;
+    // The page says a search that failed, above this.
+    if (search === 'failed') return <></>;
+    return (
+      <p className="fps-faint px-4 py-10 text-center text-[13px]" role="status">
+        {t(search === null ? `it.fp.lv.empty.${mode}` : search === 'looking' ? 'it.fp.lv.finding' : 'it.fp.lv.empty.found')}
+      </p>
+    );
   }
   return (
     <>

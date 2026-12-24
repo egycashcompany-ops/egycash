@@ -91,12 +91,19 @@ export const rowsNow = (
   });
 };
 
+/** Put back, whatever became of asking for it once more. */
+export const putBack = (r: ItFpRemovalDto): boolean =>
+  r.status === 'done' && !r.restoring && (r.restoredAt !== null || r.earlierRestores.length > 0);
+
 /** Removed since the check was read, and not put back: the machine does not hold them any more. */
 export const removedSince = (row: ItFpLeaverRowDto, checkedAt: string): boolean =>
   row.removal?.status === 'done' &&
-  row.removal.restoredAt === null &&
+  !putBack(row.removal) &&
   row.removal.finishedAt !== null &&
   new Date(row.removal.finishedAt) > new Date(checkedAt);
+
+/** Whether the automatic mode could ever take this person: it never takes one nobody has identified. */
+export const automaticCould = (row: ItFpLeaverRowDto): boolean => row.group !== 'unknown' && !row.tags.includes('testEntry');
 
 /** Whether this row may be ticked: nothing holds it, and it is not on its way already. */
 export const selectable = (row: ItFpLeaverRowDto, checkedAt: string): boolean =>

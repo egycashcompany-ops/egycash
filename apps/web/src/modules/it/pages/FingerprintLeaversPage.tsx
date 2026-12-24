@@ -19,7 +19,7 @@
 // THE WORK IS THE SERVER'S. A few people at a time on each machine, the rest waiting in ECMS, and
 // every number of the progress worked out there: the page can be closed, refreshed or opened by
 // somebody else in the middle of five hundred people and it shows the same.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   IT_FP_LEAVER_QUIET_DAYS,
@@ -28,7 +28,6 @@ import {
   itFpRemovalReason,
   type ItFpLeaverGroup,
   type ItFpLeaverRowDto,
-  type ItFpMachineQueueDto,
   type ItFpRemovalDto,
   type ItFpSweepReportDto,
   type Locale,
@@ -228,7 +227,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const [report, setReport] = useState<ItFpSweepReportDto | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adminRow, setAdminRow] = useState<ItFpLeaverRowDto | null>(null);
-  const [stopping, setStopping] = useState<ItFpMachineQueueDto[] | null>(null);
+  /** The machines «Stop» was pressed for, by key: what the dialog says moves on with them. */
+  const [stopping, setStopping] = useState<readonly string[] | null>(null);
   const [retryAsk, setRetryAsk] = useState<RetryAsk | null>(null);
   const n = (v: number) => formatNumber(v, locale);
 
@@ -287,8 +287,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const searched = person.trim() !== '';
   const listed = (over: boolean): ItFpRemovalDto[] => (over ? history : pending).filter((r) => isAbout(r, person));
   /** All there are, past the ones the page holds. */
-  const past = pastRemovals.data?.totals;
-  const historyCount = Math.max(history.length, past === undefined ? 0 : past.done + past.failed + past.cancelled);
+  const all = openRemovals.data?.totals;
+  const historyCount = Math.max(history.length, all === undefined ? 0 : all.done + all.failed + all.cancelled);
 
   /** The machines at work, and the ones with failed removals left from before. */
   const cards = useMemo(() => {
@@ -302,6 +302,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     return queueCards(live.data?.machines ?? [], failed, locale);
   }, [rows, live.data?.machines, locale]);
   const failedShown = failedOf(inTab(tab));
+  const toStop = stopping === null ? null : (live.data?.machines ?? []).filter((m) => stopping.includes(m.machineKey));
 
   // Only the rows on screen may stay ticked: a filter that hides a row un-ticks it, so the
   // confirmation's count is always the list the person can actually see.
@@ -320,6 +321,11 @@ export const FingerprintLeaversPage = (): JSX.Element => {
    * past removal blocks nothing, so somebody put back on the machine is among them.
    */
   const checkedAt = check.data?.checkedAt ?? '';
+  // On its way, or gone: its tick goes with it, and never comes back by itself.
+  useEffect(() => {
+    const free = new Set(rows.filter((r) => selectable(r, checkedAt)).map((r) => r.rowKey));
+    setPicked((s) => ([...s].every((k) => free.has(k)) ? s : new Set([...s].filter((k) => free.has(k)))));
+  }, [rows, checkedAt]);
   const allLeavers = shown.filter((r) => r.group === 'leaver' && selectable(r, checkedAt));
   const selectAll = (on: boolean) => setPicked(on ? new Set(allLeavers.map((r) => r.rowKey)) : new Set());
 
@@ -377,16 +383,19 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     try {
       const { ids: queued } = await retryFailed.mutateAsync({ ids, preview: false });
       setRetryAsk(null);
-      toast.success(t('it.fp.lv.toast.queued', { n: n(queued.length) }), t('it.fp.lv.toast.queuedHint'));
+      if (queued.length === 0) toast.warning(t('it.fp.lv.retryAll.none'));
+      else toast.success(t('it.fp.lv.toast.queued', { n: n(queued.length) }), t('it.fp.lv.toast.queuedHint'));
     } catch (e) {
       toast.error(t('it.fp.toast.failed'), errorText(e));
     }
   };
-  const stopNow = async (machines: ItFpMachineQueueDto[]): Promise<void> => {
+  const stopNow = async (machineKeys: string[]): Promise<void> => {
     try {
-      const { stopped, finishing } = await stop.mutateAsync({ machineKeys: machines.map((m) => m.machineKey) });
+      const { stopped, finishing } = await stop.mutateAsync({ machineKeys });
       setStopping(null);
-      toast.success(t('it.fp.lv.toast.stopped', { n: n(stopped) }), finishing > 0 ? t('it.fp.lv.stop.inProgress', { n: n(finishing) }) : undefined);
+      const rest = finishing > 0 ? t('it.fp.lv.stop.inProgress', { n: n(finishing) }) : undefined;
+      if (stopped === 0) toast.warning(t('it.fp.lv.toast.stoppedNone'), rest);
+      else toast.success(t('it.fp.lv.toast.stopped', { n: n(stopped) }), rest);
     } catch (e) {
       toast.error(t('it.fp.toast.failed'), errorText(e));
     }
@@ -430,12 +439,18 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     const data = check.data;
     if (data === undefined) return;
     saveBlob(
-      leaversBook(data, shown, rtab === 'history' ? history : pending, t, locale),
+      leaversBook(data, shown, listed(rtab === 'history'), t, locale),
       xlsxFilename('leavers-on-fingerprint-machines', data.checkedAt.slice(0, 10)),
     );
   };
 
-  if (check.isError) {
+  /** A check that fails leaves the one on screen, with the queue and its «Stop» beside it. */
+  const checkNow = async (): Promise<void> => {
+    const again = await check.refetch();
+    if (again.isError && again.data !== undefined) toast.error(t('it.fp.toast.failed'), errorText(again.error));
+  };
+
+  if (check.isError && check.data === undefined) {
     return (
       <PageContainer>
         <ErrorState error={check.error} onRetry={() => void check.refetch()} />
@@ -492,7 +507,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
             <MainAction
               icon={<SyncIcon />}
               label={check.isFetching ? t('it.fp.lv.checking') : t('it.fp.lv.checkNow')}
-              onClick={() => void check.refetch()}
+              onClick={() => void checkNow()}
               disabled={check.isFetching}
             />
           </div>
@@ -714,7 +729,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                   <QueueBoard
                     cards={cards}
                     canManage={canManage}
-                    onStop={setStopping}
+                    onStop={(machines) => setStopping(machines.map((m) => m.machineKey))}
                     onRetry={(c) => void askRetry(c.failed, c.name)}
                     t={t}
                     locale={locale}
@@ -738,11 +753,19 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       className="mb-2 w-full sm:w-64"
                     />
                   </div>
+                  {searched && found.isError && (
+                    <p className="fp-box mx-4 my-3 flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-[13px]" data-t="bad" role="alert">
+                      {t('it.fp.lv.findFailed')}
+                      <Button variant="secondary" size="sm" loading={found.isFetching} onClick={() => void found.refetch()}>
+                        {t('common.retry')}
+                      </Button>
+                    </p>
+                  )}
                   <div role="tabpanel" id={panelId('fp-lv-r', rtab)} aria-labelledby={tabId('fp-lv-r', rtab)}>
                     <RemovalTable
                       key={`${rtab}|${person}`}
                       removals={listed(rtab === 'history')}
-                      searched={searched}
+                      search={!searched ? null : found.isError ? 'failed' : found.isFetching ? 'looking' : 'over'}
                       known={known}
                       mode={rtab}
                       canManage={canManage}
@@ -773,10 +796,10 @@ export const FingerprintLeaversPage = (): JSX.Element => {
         locale={locale}
       />
       <StopDialog
-        machines={stopping}
+        machines={toStop}
         onClose={() => setStopping(null)}
         onConfirm={() => {
-          if (stopping !== null) void stopNow(stopping);
+          if (stopping !== null) void stopNow([...stopping]);
         }}
         busy={stop.isPending}
         t={t}

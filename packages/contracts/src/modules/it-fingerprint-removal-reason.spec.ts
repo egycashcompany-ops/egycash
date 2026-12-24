@@ -51,6 +51,15 @@ describe('the reason a removal’s sentence gives', () => {
     ],
     ['Put back on the machine from the saved fingerprints.', 'putBack'],
     [
+      'This person is not on the check any more — the list has changed since it was read, or they are not on that machine.',
+      'notListed',
+    ],
+    [
+      'The branch server is offline. Turn on «wait for the branch» to queue this instead.',
+      'offlineNow',
+    ],
+    ['This removal could not be queued. Try again.', 'notQueued'],
+    [
       'Removed from the machine. The fingerprints are kept, so this person can be put back.',
       'removed',
     ],

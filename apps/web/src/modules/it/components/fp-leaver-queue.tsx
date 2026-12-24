@@ -56,9 +56,10 @@ const Progress = ({ q, t, locale }: { q: ItFpMachineQueueDto; t: T; locale: Loca
   const over = q.removed + q.failed;
   const total = over + q.waiting + q.inProgress;
   const active = q.waiting + q.inProgress > 0;
-  const pct = total === 0 ? 100 : (over / total) * 100;
   return (
     <>
+      {/* Stopped before anybody was reached: there is nothing for a bar to measure. */}
+      {total > 0 && (
       <span
         className="fpo-track block"
         role="progressbar"
@@ -68,8 +69,9 @@ const Progress = ({ q, t, locale }: { q: ItFpMachineQueueDto; t: T; locale: Loca
         aria-valuenow={over}
         aria-valuetext={t('it.fp.lv.ofPeople', { n: n(over), total: n(total) })}
       >
-        <span className="fpo-fill block" {...(q.paused !== null && active ? { 'data-t': 'warn' } : {})} style={{ width: `${String(pct)}%` }} />
+        <span className="fpo-fill block" {...(q.paused !== null && active ? { 'data-t': 'warn' } : {})} style={{ width: `${String((over / total) * 100)}%` }} />
       </span>
+      )}
       <div className="lv-run-foot">
         <span className="lv-nums">
           {(
@@ -156,7 +158,12 @@ export const QueueBoard = ({
                 </span>
               </span>
               {canManage && c.failed.length > 0 && (
-                <Button variant="secondary" size="sm" onClick={() => onRetry(c)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`${t('it.fp.lv.retryAll', { n: n(c.failed.length) })}: ${c.name}`}
+                  onClick={() => onRetry(c)}
+                >
                   {t('it.fp.lv.retryAll', { n: n(c.failed.length) })}
                 </Button>
               )}
@@ -171,7 +178,10 @@ export const QueueBoard = ({
                 </Button>
               )}
             </div>
-            {c.queue === null ? <p className="lv-2">{t('it.fp.lv.q.oldFailed', { n: n(c.failed.length) })}</p> : <Progress q={c.queue} t={t} locale={locale} />}
+            {c.queue !== null && <Progress q={c.queue} t={t} locale={locale} />}
+            {c.failed.length > (c.queue?.failed ?? 0) && (
+              <p className="lv-2">{t('it.fp.lv.q.oldFailed', { n: n(c.failed.length - (c.queue?.failed ?? 0)) })}</p>
+            )}
           </li>
         ))}
       </ul>
@@ -266,7 +276,7 @@ export const RetryDialog = ({
             {t('common.cancel')}
           </Button>
           <Button loading={busy || (ask !== null && answer === null && ask.error === null)} disabled={go === 0} onClick={() => onConfirm(answer?.ids ?? [])}>
-            {t('it.fp.lv.retryAll.go', { n: n(go) })}
+            {answer === null ? t('it.fp.lv.retry') : t('it.fp.lv.retryAll.go', { n: n(go) })}
           </Button>
         </>
       }

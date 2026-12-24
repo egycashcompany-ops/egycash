@@ -137,8 +137,11 @@ export const useRemovalsLive = (checkedAt: string | undefined) => {
       return mergeLive(had, await getRemovalsLive(had?.at ?? checkedAt ?? new Date().toISOString()));
     },
     enabled: checkedAt !== undefined,
+    // A new check starts a new list: what is on screen stays until its first answer.
+    placeholderData: keepPreviousData,
+    // Quick while something moves. A paused machine moves when its branch is back, which can wait.
     refetchInterval: (q) =>
-      (q.state.data?.machines ?? []).some((m) => m.waiting + m.inProgress > 0) ? 2_500 : 15_000,
+      (q.state.data?.machines ?? []).some((m) => m.waiting + m.inProgress > 0 && m.paused === null) ? 2_500 : 15_000,
   });
 };
 

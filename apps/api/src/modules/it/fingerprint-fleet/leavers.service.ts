@@ -245,6 +245,8 @@ const factsOf = (e: EmployeeFactsRow): ItFpEmployeeFacts => ({
  */
 interface ScanRow {
   row: ItFpLeaverRowDto;
+  /** An admin let the automatic mode have them again after putting them back, and nobody has asked since. */
+  autoCleared: boolean;
   verdict: ItFpLeaverVerdict;
   person: ItFpPersonSub;
   machine: ItFpMachineDoc;
@@ -520,7 +522,7 @@ class ItFpLeaversService {
         removal: removalsByRow.get(key)?.removal ?? null,
         autoHold: removalsByRow.get(key)?.autoHold ?? null,
       };
-      return { row, verdict: d.verdict, person: d.person, machine: d.u.m, machineFacts, scans };
+      return { row, autoCleared: removalsByRow.get(key)?.autoCleared ?? false, verdict: d.verdict, person: d.person, machine: d.u.m, machineFacts, scans };
     });
 
     // The page shows the sections in this order, and each section in the order a person reads it:
@@ -725,8 +727,8 @@ class ItFpLeaversService {
   private async removalsByRow(
     rows: { machineKey: string; userId: string }[],
     names: Map<string, { ar: string; en: string }>,
-  ): Promise<Map<string, Pick<ItFpLeaverRowDto, 'removal' | 'autoHold'>>> {
-    const out = new Map<string, Pick<ItFpLeaverRowDto, 'removal' | 'autoHold'>>();
+  ): Promise<Map<string, Pick<ItFpLeaverRowDto, 'removal' | 'autoHold'> & Pick<ScanRow, 'autoCleared'>>> {
+    const out = new Map<string, Pick<ItFpLeaverRowDto, 'removal' | 'autoHold'> & Pick<ScanRow, 'autoCleared'>>();
     if (rows.length === 0) return out;
     // Two `$in`s rather than an `$or` of up to five thousand pairs: the wide `$or` is what a
     // planner gives up on, and the cross-product it admits (a person listed on another machine) is
@@ -745,7 +747,7 @@ class ItFpLeaversService {
       const key = rowKeyOf(d.machineKey, d.userId);
       if (!wanted.has(key)) continue;
       const dto = this.removalDto(d, names);
-      const have = out.get(key) ?? { removal: null, autoHold: null };
+      const have = out.get(key) ?? { removal: null, autoHold: null, autoCleared: false };
       // Newest first, and an OPEN one always wins: a finished attempt from last month must not
       // hide the removal that is on its way right now.
       if (have.removal === null || (FINAL.includes(have.removal.status) && OPEN.includes(d.status))) have.removal = dto;
@@ -754,6 +756,8 @@ class ItFpLeaversService {
       if (d.status === 'done' && !wentThrough.has(key)) {
         wentThrough.add(key);
         have.autoHold = this.holdOf(dto);
+        const cleared = d.autoSkipClearedAt ?? null;
+        have.autoCleared = cleared !== null && FINAL.includes(have.removal.status) && (dto.id === have.removal.id || cleared > new Date(have.removal.createdAt));
       }
       out.set(key, have);
     }
@@ -1895,8 +1899,17 @@ class ItFpLeaversService {
       if (since === null) continue;
       const [over, last] = await Promise.all([
         ItFpRemovalModel.aggregate<{ _id: string; n: number }>([
-          // `queuedAt`: one that was only planned, and cancelled, was never part of the run.
-          { $match: { machineKey: m.key, finishedAt: { $gte: since }, status: { $in: [...FINAL] }, queuedAt: { $ne: null } } },
+          // `queuedAt`: one that was only planned, and cancelled, was never part of the run. One
+          // skipped out of the queue is, and has no end.
+          {
+            $match: {
+              machineKey: m.key,
+              $or: [
+                { status: { $in: [...FINAL] }, finishedAt: { $gte: since }, queuedAt: { $ne: null } },
+                { status: 'skipped', queuedAt: { $gte: since } },
+              ],
+            },
+          },
           { $group: { _id: '$status', n: { $sum: 1 } } },
         ]).exec(),
         // The pace is the machine's: one stopped here, or found gone already, took none of its time.
@@ -1937,7 +1950,7 @@ class ItFpLeaversService {
         inProgress: q?.inProgress ?? 0,
         removed: n('done'),
         failed: n('failed'),
-        stopped: n('cancelled'),
+        stopped: n('cancelled') + n('skipped'),
         startedAt: since.toISOString(),
         finishedAt: total === 0 ? (lastAt?.toISOString() ?? null) : null,
         paused: pause === null ? null : { reason: pause.reason, since: pause.since?.toISOString() ?? null, detail: pause.detail },
@@ -2534,8 +2547,7 @@ class ItFpLeaversService {
     // Put back by an admin on purpose: this mode leaves them there until somebody removes them by
     // hand or clears it. Cleared, they are looked at again like a person never asked for before.
     const held = (s: ScanRow): boolean => s.row.autoHold !== null;
-    const neverAsked = (s: ScanRow): boolean =>
-      s.row.removal === null || (s.row.removal.status === 'done' && s.row.removal.autoSkipClearedAt !== null);
+    const neverAsked = (s: ScanRow): boolean => s.row.removal === null || s.autoCleared;
 
     const ready = scanned.rows.filter((s) => due(s) && !held(s) && mayGo(s, 0));
     const fresh = scanned.rows.filter((s) => neverAsked(s) && !held(s) && mayGo(s, policy.graceDays));

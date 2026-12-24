@@ -1017,6 +1017,29 @@ describe('put back, and removed again', () => {
     expect((await removalsOf(id)).map((x) => x.source)).toEqual(['manual', 'auto']);
   });
 
+  it('clearing the skip counts after a later removal by hand that came to nothing', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    await putBack(branch, String(r?._id));
+    await switchOn();
+    pass(MINUTE);
+    await press([id]);
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    expect(await rowOf(id)).toMatchObject({
+      removal: { status: 'cancelled' },
+      autoHold: { removalId: String(r?._id) },
+    });
+    expect(await leavers.sweep(new Date())).toMatchObject({ considered: 0 });
+
+    pass(MINUTE);
+    await leavers.skip(owner, String(r?._id), false, everywhere);
+    expect(await rowOf(id)).toMatchObject({ autoHold: null });
+    expect(await leavers.sweep(new Date())).toMatchObject({ considered: 1, queued: 1 });
+  });
+
   it('a removal the automatic mode had planned ends when an admin has put the person back', async () => {
     const branch = await branchWith(1);
     const [id] = [...branch.people.keys()] as [string];

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItFpLeaverRowDto, ItFpRemovalDto } from '@ecms/contracts';
 import { mergeLive } from '../api/fingerprint-leavers-api';
-import { currentRemovals, failedOf, isAbout, originalText, removalsById, restorable, rowsNow } from './fp-leaver-state';
+import { currentRemovals, failedOf, isAbout, originalText, removalsById, removedSince, restorable, rowsNow } from './fp-leaver-state';
 
 const CHECKED = '2026-12-24T09:00:00.000Z';
 const at = (time: string): string => `2026-12-24T${time}:00.000Z`;
@@ -66,6 +66,17 @@ describe('a row, as things move after the check', () => {
     expect(now(held, removal({ id: 'r3', createdAt: at('09:10') }))?.autoHold).toBeNull();
     // An older one says nothing about it.
     expect(now(held, removal({ id: 'r0', createdAt: at('07:00') }))?.autoHold).not.toBeNull();
+  });
+});
+
+describe('off the machine since the check', () => {
+  it('is said of a removal that finished after it, and never of somebody put back since', () => {
+    const gone = removal({ finishedAt: at('09:06') });
+    expect(removedSince(row({ removal: gone }), CHECKED)).toBe(true);
+    expect(removedSince(row({ removal: removal({}) }), CHECKED)).toBe(false);
+    const earlierRestores = [{ at: at('09:20'), by: { id: 'u', name: 'Sample Admin' } }];
+    // Put back, then asked for once more: that one failing does not take them off again.
+    expect(removedSince(row({ removal: { ...gone, earlierRestores } }), CHECKED)).toBe(false);
   });
 });
 

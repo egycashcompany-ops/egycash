@@ -419,6 +419,35 @@ describe('somebody put back on the machine', () => {
       expect(text(markup)).toContain(t('it.fp.lv.block.recentScan').split(' — ')[0]);
     });
 
+    it(`says that the last removal failed, and why, under the rule that holds them now — ${locale}`, () => {
+      const failed = removal({ status: 'failed', reason: 'machineUnreachable', message: 'Could not reach the sample machine.' });
+      for (const blocker of ['recentScan', 'admin'] as const) {
+        const body = text(table(locale, [row({ personId: '1009064', admin: blocker === 'admin', blockers: [blocker], removal: failed })]));
+        expect(body).toContain(t(`it.fp.lv.block.${blocker}`).split(' — ')[0]);
+        expect(body).toContain(t('it.fp.lv.rm.failed'));
+        expect(body).toContain(t('it.fp.lv.why.machineUnreachable'));
+      }
+    });
+
+    it(`stays put back when putting them back once more failed — ${locale}`, () => {
+      const tried = removal({
+        finishedAt: SINCE,
+        earlierRestores: [{ at: back.restoredAt, by: back.restoredBy }],
+        reason: 'restoreFailed',
+        message: 'Putting this person back on the machine failed: the sample machine refused.',
+      });
+      const markup = table(locale, [row({ personId: '1009065', removal: tried, autoHold: hold })]);
+      expect(boxes(markup)).toHaveLength(1);
+      expect(text(markup)).toContain(t('it.fp.lv.rm.putBack'));
+      expect(text(markup)).toContain(t('it.fp.lv.why.restoreFailed'));
+    });
+
+    it(`speaks of the automatic mode only where it could take the person — ${locale}`, () => {
+      const unknown = table(locale, [row({ group: 'unknown', matchedBy: null, employee: null, removal: removal(back), autoHold: hold })]);
+      expect(text(unknown)).toContain(t('it.fp.lv.rm.putBack'));
+      expect(text(unknown)).not.toContain(t('it.fp.lv.hold'));
+    });
+
     it(`only a removal on its way locks a row — ${locale}`, () => {
       const statuses = ['waiting', 'backingUp', 'commanded', 'failed', 'cancelled', 'skipped', 'scheduled'] as const;
       const locked = statuses.filter((status) => boxes(table(locale, [row({ removal: removal({ status }) })])).length === 0);
@@ -565,6 +594,14 @@ describe('progress per machine, Stop and Retry all failed', () => {
       expect(labels).not.toContain(t('it.fp.lv.q.stopAll'));
     });
 
+    it(`tells the failures of this run from the ones before it, and draws no bar of nobody — ${locale}`, () => {
+      const markup = board(locale, [queue({ failed: 0, waiting: 0, inProgress: 0, removed: 0, stopped: 4, secondsLeft: null })], [[KEY, ['f1']]]);
+      expect(text(markup)).toContain(t('it.fp.lv.q.oldFailed', { n: n(1) }));
+      expect(markup).not.toContain('role="progressbar"');
+      expect(markup).toContain(`aria-label="${t('it.fp.lv.retryAll', { n: n(1) })}: K40 - `);
+      expect(text(board(locale, [queue({ failed: 2 })], [[KEY, ['f1', 'f2']]]))).not.toContain(t('it.fp.lv.q.oldFailed', { n: n(0) }));
+    });
+
     it(`says why a machine stands still, and no time left while it does — ${locale}`, () => {
       for (const reason of IT_FP_QUEUE_PAUSES) {
         const body = text(board(locale, [queue({ paused: { reason, since: null, detail: null }, secondsLeft: null })]));
@@ -616,7 +653,9 @@ describe('progress per machine, Stop and Retry all failed', () => {
       const go = (markup: string, count: number) => buttons(markup).find((b) => b.label === t('it.fp.lv.retryAll.go', { n: n(count) }));
       const asking = dialog(null);
       expect(text(asking)).toContain(t('it.fp.lv.retryAll.checking'));
-      expect(go(asking, 0)?.off).toBe(true);
+      // No number while it is being worked out.
+      expect(go(asking, 0)).toBeUndefined();
+      expect(buttons(asking).find((b) => b.label === t('it.fp.lv.retry'))?.off).toBe(true);
 
       const ready = dialog({ ids: Array.from({ length: 340 }, (_, i) => `f${i}`), skipped: [{ reason: 'notListed', count: 11 }, { reason: 'admin', count: 1 }] });
       expect(text(ready)).toContain(t('it.fp.lv.retryAll.body', { n: n(340), total: n(352) }));

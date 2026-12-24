@@ -17,8 +17,9 @@
 // — so it names the model and the browser and nothing else. Chrome's reduced user agent hides the
 // model («Android 10; K»), so it is asked of the client hints first; the string is the fallback.
 //
-// `describeUserAgent` is pure (specced); the two others read `navigator` and are called from
-// effects and handlers only.
+// `describeUserAgent` is pure (specced); `isPhone` and `describeThisDevice` read `navigator` and are
+// called from effects and handlers only. `phoneSystem` reads it too, and may be called in a render:
+// with no browser it answers «android».
 
 export type DevicePlatform = 'android' | 'ios' | 'other';
 
@@ -227,6 +228,16 @@ const platformOf = (ua: string): DevicePlatform => {
   if (/iPhone|iPad|iPod/.test(ua)) return 'ios';
   if (/Android/.test(ua)) return 'android';
   return 'other';
+};
+
+/** Whose settings the person is told to open: an iPhone's, or an Android phone's. */
+export type PhoneSystem = Exclude<DevicePlatform, 'other'>;
+
+/** An iPhone asking for the desktop site says «Macintosh», and is an iPhone all the same. */
+export const phoneSystem = (given?: PhoneProbe): PhoneSystem => {
+  const probe = given ?? currentProbe();
+  const system = desktopSitePhone(probe) ?? platformOf(probe?.userAgent ?? '');
+  return system === 'ios' ? 'ios' : 'android';
 };
 
 /**

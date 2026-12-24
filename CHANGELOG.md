@@ -100,6 +100,14 @@ its entry here in the same PR.
 - **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
   group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
   section was new.
+- **«كيف أفعّل الموقع الدقيق؟» on the attendance card** (owner, 2026-12-24: «ضيف الخطوات للكارت»). The card said «موقعك غير
+  دقيق بما يكفي (±2,000 م). فعّل الموقع الدقيق.» and not how. A press now opens the steps in place.
+  - They are the phone's own: Android's or the iPhone's.
+  - An Android phone has two switches: the phone's permission for the browser, and the browser's choice of
+    «دقيق» or «تقريبي» for this site. The steps cover both.
+  - On Android they start from the browser's icon even where the system has one of its own, since the
+    permission is the browser's.
+  - The limit on how rough a location may be stays 100 m.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job

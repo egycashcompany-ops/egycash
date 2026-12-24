@@ -3,7 +3,7 @@
 // Real user-agent strings, as the phones in the field send them. Chrome's reduced string hides the
 // model («Android 10; K»), which is why the client hints' model is a parameter.
 import { describe, expect, it } from 'vitest';
-import { describeUserAgent, desktopSitePhone, isPhone } from './this-device';
+import { describeUserAgent, desktopSitePhone, isPhone, phoneSystem } from './this-device';
 
 const UA = {
   chromeAndroidReduced:
@@ -41,6 +41,20 @@ const UA = {
   windowsEdge:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
 };
+
+describe('phoneSystem: whose settings the person is told to open', () => {
+  it.each([
+    ['Safari on an iPhone', UA.iphoneSafari, 'ios'],
+    ['Chrome on an iPhone', UA.iphoneChrome, 'ios'],
+    ['an iPhone home-screen app', UA.iphoneHomeScreen, 'ios'],
+    ['Chrome on an Android phone', UA.chromeAndroidReduced, 'android'],
+    ['Samsung Internet', UA.samsungInternet, 'android'],
+    ['Firefox on Android', UA.firefoxAndroid, 'android'],
+    ['a phone that does not say what it is', '', 'android'],
+  ])('%s', (_name, userAgent, system) => {
+    expect(phoneSystem({ userAgent })).toBe(system);
+  });
+});
 
 describe('isPhone: only a phone may punch', () => {
   it.each([
@@ -90,6 +104,8 @@ describe('a phone whose browser asks for the desktop site is still a phone', () 
     expect(isPhone(probe)).toBe(true);
     const { width, height } = device.screen;
     expect(isPhone({ ...probe, screen: { width: height, height: width } })).toBe(true);
+    // The steps to a precise location are its own system's, not those of the computer it names.
+    expect(phoneSystem(probe)).toBe(kind);
   });
 
   it.each([

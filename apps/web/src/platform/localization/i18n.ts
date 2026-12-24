@@ -20819,6 +20819,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.attachments.removeBody':
     'The file leaves this request’s attachments. It stays in the system’s records.',
   'administration.purchaseRequests.attachments.removed': 'Attachment removed',
+  'administration.purchaseRequests.attachments.unconfirmed':
+    'The server did not confirm this — check the attachments on this page.',
   'administration.purchaseRequests.attachments.stillScanning':
     'This file is still being scanned for viruses — it opens once the scan is done.',
   'administration.purchaseRequests.attachments.loadFailed': 'The file could not be opened.',
@@ -42571,6 +42573,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.attachments.removeBody':
     'يُزال الملف من مرفقات هذا الطلب، ويبقى محفوظًا في سجلات النظام.',
   'administration.purchaseRequests.attachments.removed': 'تمت إزالة المرفق',
+  'administration.purchaseRequests.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع مرفقات الطلب في هذه الصفحة.',
   'administration.purchaseRequests.attachments.stillScanning':
     'ما زال هذا الملف قيد فحص الفيروسات — يمكن فتحه بعد انتهاء الفحص.',
   'administration.purchaseRequests.attachments.loadFailed': 'تعذّر فتح الملف.',

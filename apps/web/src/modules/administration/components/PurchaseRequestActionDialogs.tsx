@@ -78,6 +78,7 @@ import {
   awaitsReread,
   goToBox,
   rereadFailed,
+  sayGoneOrDone,
   useChoiceOn,
   useClosedWhenActGone,
   useRefusedPress,
@@ -204,7 +205,15 @@ export const SubmitPurchaseRequestDialog = ({
     ({ error }) => requestRefusalAlert(error, locale, t),
   );
   const required = useRequiredFields([], open);
-  useClosedWhenActGone(open, failure, request, 'submit', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'submit',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
 
   const save = async (): Promise<void> => {
@@ -268,6 +277,7 @@ export const DecidePurchaseRequestDialog = ({
     open,
     { act: title, of: request.number },
     ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setComment(comment),
   );
   useEffect(() => {
     if (open) return;
@@ -289,7 +299,15 @@ export const DecidePurchaseRequestDialog = ({
     ],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'decide', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'decide',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   const nothingLeft = approving && cutsLeaveNothing(request.lines, cuts);
   const words = requestRefusalWords(failure?.error);
@@ -455,6 +473,7 @@ export const ReturnPurchaseRequestDialog = ({
     open,
     { act: title, of: request.number },
     ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setReason(reason),
   );
   useEffect(() => {
     if (open) return;
@@ -465,7 +484,15 @@ export const ReturnPurchaseRequestDialog = ({
     [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'return', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'return',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
 
   const save = async (): Promise<void> => {
@@ -531,6 +558,7 @@ export const CancelPurchaseRequestDialog = ({
     open,
     { act: title, of: request.number },
     ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setReason(reason),
   );
   useEffect(() => {
     if (open) return;
@@ -557,7 +585,7 @@ export const CancelPurchaseRequestDialog = ({
     return orderedSentence(numbers, locale, t).text;
   };
   const gone = goneFor();
-  useClosedWhenActGone(open, failure, request, act, gone, onClose);
+  useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   // The sentences, so the alert can draw the RFQs they name.
   const refusal = waits

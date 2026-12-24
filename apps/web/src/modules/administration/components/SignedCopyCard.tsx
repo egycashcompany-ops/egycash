@@ -51,7 +51,7 @@ import { fetchRfqSignedCopy } from '../api/rfqs-api';
 import { useFileRfqSignedCopy, useRemoveRfqSignedCopy } from '../api/rfqs-queries';
 import { showsSignedCopy } from '../lib/purchase-order-view';
 import { actOf } from '../lib/purchase-request-view';
-import { fileMissingKey, isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
+import { fileMissingKey, isStaleRefusal, orderRefusalAlert } from '../lib/refusals';
 import { paperSize, paperState } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus, usePress } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, fileRefusalWords } from './ModuleFileViewer';
@@ -61,7 +61,9 @@ import { rfqAlert, sayRfqOutcome } from './RfqActionDialogs';
 import { WRAPS_HEADER } from './RfqComparison';
 import {
   alertOf,
+  asksAgain,
   awaitsReread,
+  mayHaveLanded,
   rereadFailed,
   useClosedWhenActGone,
   useClosedWhenLanded,
@@ -177,10 +179,11 @@ const FileSignedCopyDialog = ({
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   const title = t(copy === null ? `${P}.add` : `${P}.replace`);
-  const [failure, setFailure] = useRefusedPress<RefusedFiling>(
+  const [failure, setFailure, stillThere] = useRefusedPress<RefusedFiling>(
     open,
     { act: title, of: record.number },
     ({ error }) => alert(error, false),
+    () => setFile(file),
   );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
@@ -189,13 +192,13 @@ const FileSignedCopyDialog = ({
     if (open) return;
     setWrongType(false);
     // A moved version sends the reader to the page and back here: the file they chose waits.
-    if (!isStaleRefusal(failure?.error)) setFile(null);
+    if (!asksAgain(failure)) setFile(null);
   }, [open]);
   // Each filing links a file of its own, so another one of the size that was sent is the one that was
   // sent. Its name does not tell: the server decodes it on the way.
   const landed =
     failure !== null &&
-    maybeStored(failure.error) &&
+    mayHaveLanded(failure) &&
     copy !== null &&
     copy.fileId !== failure.was &&
     copy.size === failure.file.size;
@@ -229,7 +232,8 @@ const FileSignedCopyDialog = ({
       const answered = await send.mutateAsync({ id: record.id, file, version: record.version });
       say(t(`${P}.saved`), answered);
       onDone();
-      onClose();
+      // Opened again meanwhile, the dialog is for another file.
+      if (stillThere()) onClose();
     } catch (error) {
       setFailure({ error, record, file, was: copy?.fileId ?? null });
     }
@@ -307,7 +311,7 @@ const RemoveSignedCopyDialog = ({
     ({ error }) => alert(error, false),
   );
   const focus = useOpenerFocus(open);
-  const landed = failure !== null && maybeStored(failure.error) && copy === null;
+  const landed = failure !== null && mayHaveLanded(failure) && copy === null;
   useClosedWhenActGone(
     open,
     landed ? null : failure,

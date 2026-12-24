@@ -4,7 +4,7 @@
 // too, and a category is also named on every supplier row and record, so its writes reach
 // `suppliers` — and a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads them as well,
 // so the screen behind the dialog shows the row as it now is.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
@@ -18,6 +18,7 @@ import {
 } from '@ecms/contracts';
 import {
   useRecordWrite as useAdministrationWrite,
+  writeCallbacks,
   type WriteCallbacks,
 } from '../../../shared/lib/record-write';
 import { maybeStored } from '../lib/refusals';
@@ -42,6 +43,19 @@ export const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCall
     else onError(error);
   },
 });
+
+/**
+ * An act on a document, whose reader is told when no answer came: it may have landed, so the page they are
+ * sent to look at is read again as after one that did.
+ */
+export const useAdministrationAct = <TInput, TResult>(
+  mutationFn: (input: TInput) => Promise<TResult>,
+  subtrees: readonly (readonly unknown[])[],
+  rereadOn: readonly string[],
+) => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn, ...orMaybeStored(writeCallbacks(qc, subtrees, rereadOn)) });
+};
 
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
 export {

@@ -1,6 +1,12 @@
 // The rules a reporting line must keep (P-ORG-4 §4.1), judged without a database.
 import { describe, expect, it } from 'vitest';
-import { ErrorCodes, superiorPlaceOf, type ReportingLine } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  REPORTING_TARGETS_MAX,
+  SetReportingLineSchema,
+  superiorPlacesOf,
+  type ReportingLine,
+} from '@ecms/contracts';
 import {
   boxesOf,
   indexOrgChart,
@@ -8,29 +14,48 @@ import {
   type ChartInput,
   type ChartPlace,
 } from './org-chart.groups';
+import { storedTargets, targetsStored } from '../job-places/job-place.model';
 import { judgeReportingLine, loopThrough, normalizeLine, refuseLine } from './org-chart.reporting';
 
 const to = (
-  toPlaceId: string | null,
+  above: string | string[],
   exceptions: ReportingLine['exceptions'] = [],
-): ReportingLine => ({
-  toPlaceId,
-  isTop: false,
-  exceptions,
-});
-const top: ReportingLine = { toPlaceId: null, isTop: true, exceptions: [] };
+): ReportingLine => ({ toPlaceIds: [above].flat(), isTop: false, exceptions });
+const top: ReportingLine = { toPlaceIds: [], isTop: true, exceptions: [] };
 const lines = (record: Record<string, ReportingLine | null>) => new Map(Object.entries(record));
 
-describe('superiorPlaceOf', () => {
+describe('superiorPlacesOf', () => {
   it('is the branch’s exception, else the line’s own; nobody at the top', () => {
-    const line = to('head', [{ branchId: 'alex', toPlaceId: 'manager' }]);
-    expect(superiorPlaceOf(line, 'alex')).toBe('manager');
-    expect(superiorPlaceOf(line, 'cairo')).toBe('head');
-    expect(superiorPlaceOf(line, null)).toBe('head');
-    expect(superiorPlaceOf(top, 'alex')).toBeNull();
-    expect(superiorPlaceOf(null, 'alex')).toBeNull();
+    const line = to(['head', 'deputy'], [{ branchId: 'alex', toPlaceIds: ['manager'] }]);
+    // Instead of the line's own, never beside them.
+    expect(superiorPlacesOf(line, 'alex')).toEqual(['manager']);
+    expect(superiorPlacesOf(line, 'cairo')).toEqual(['head', 'deputy']);
+    expect(superiorPlacesOf(line, null)).toEqual(['head', 'deputy']);
+    expect(superiorPlacesOf(top, 'alex')).toEqual([]);
+    expect(superiorPlacesOf(null, 'alex')).toEqual([]);
     // Only an exception: everywhere else nothing is chosen.
-    expect(superiorPlaceOf(to(null, line.exceptions), 'cairo')).toBeNull();
+    expect(superiorPlacesOf(to([], line.exceptions), 'cairo')).toEqual([]);
+  });
+});
+
+describe('SetReportingLineSchema', () => {
+  const id = (n: number): string => n.toString(16).padStart(24, 'a');
+  const takes = (toPlaceIds: string[], inAlex: string[] = [id(1)]): boolean =>
+    SetReportingLineSchema.safeParse({
+      toPlaceIds,
+      isTop: false,
+      exceptions: [{ branchId: id(0), toPlaceIds: inAlex }],
+      basedOn: 0,
+    }).success;
+
+  it('takes several jobs, each once, and an exception that names at least one', () => {
+    const many = Array.from({ length: REPORTING_TARGETS_MAX }, (_, n) => id(n));
+    expect(takes([])).toBe(true);
+    expect(takes(many, many)).toBe(true);
+    expect(takes([...many, id(99)])).toBe(false);
+    expect(takes([id(10), id(10).toUpperCase()])).toBe(false);
+    expect(takes([], [id(1), id(1)])).toBe(false);
+    expect(takes([], [])).toBe(false);
   });
 });
 
@@ -48,16 +73,29 @@ describe('loopThrough', () => {
   it('finds one that only a branch’s exception closes, on whichever box it is', () => {
     const chart = lines({
       tech: to('head'),
-      head: to('gm', [{ branchId: 'alex', toPlaceId: 'tech' }]),
+      head: to('gm', [{ branchId: 'alex', toPlaceIds: ['tech'] }]),
       gm: top,
     });
     expect(loopThrough('tech', chart)).toEqual(['tech', 'head']);
     // Another branch's exception does not combine with it.
     const apart = lines({
-      tech: to(null, [{ branchId: 'cairo', toPlaceId: 'head' }]),
-      head: to(null, [{ branchId: 'alex', toPlaceId: 'tech' }]),
+      tech: to([], [{ branchId: 'cairo', toPlaceIds: ['head'] }]),
+      head: to([], [{ branchId: 'alex', toPlaceIds: ['tech'] }]),
     });
     expect(loopThrough('tech', apart)).toBeNull();
+  });
+
+  it('follows every box a line names, and gives the shortest way round', () => {
+    const chart = lines({
+      tech: to(['gm', 'head']),
+      head: to(['gm', 'manager']),
+      manager: to(['gm', 'tech']),
+      gm: top,
+    });
+    expect(loopThrough('tech', chart)).toEqual(['tech', 'head', 'manager']);
+    expect(loopThrough('tech', lines({ tech: to(['head', 'gm']), head: to('gm') }))).toBeNull();
+    const twoWays = lines({ tech: to(['head', 'gm']), head: to('gm'), gm: to('tech') });
+    expect(loopThrough('tech', twoWays)).toEqual(['tech', 'gm']);
   });
 
   it('is not stopped by a loop elsewhere that the box only leads into', () => {
@@ -188,32 +226,37 @@ const judge = (key: keyof typeof ID, line: ReportingLine, input = chart()) => {
 
 describe('refuseLine', () => {
   it('takes a line to a box the chart shows, with an exception', () => {
-    expect(judge('tech', to(ID.head, [{ branchId: 'alex', toPlaceId: ID.gm }]))).toBeNull();
+    expect(judge('tech', to(ID.head, [{ branchId: 'alex', toPlaceIds: [ID.gm] }]))).toBeNull();
+    expect(judge('tech', to([ID.head, ID.gm]))).toBeNull();
     expect(judge('gm', top)).toBeNull();
-    expect(judge('tech', to(null))).toBeNull();
+    expect(judge('tech', to([]))).toBeNull();
   });
 
   it('refuses what a line cannot name', () => {
     const invalid = { code: ErrorCodes.REPORTING_TARGET_INVALID };
     expect(judge('tech', to(ID.tech))).toMatchObject(invalid);
     expect(judge('tech', to('gone'))).toMatchObject(invalid);
+    expect(judge('tech', to([ID.head, 'gone']))).toMatchObject(invalid);
     expect(judge('tech', to(ID.stopped))).toMatchObject(invalid);
-    expect(judge('tech', { ...top, toPlaceId: ID.head })).toMatchObject(invalid);
+    expect(judge('tech', { ...top, toPlaceIds: [ID.head] })).toMatchObject(invalid);
     expect(
-      judge('tech', { ...top, exceptions: [{ branchId: 'alex', toPlaceId: ID.gm }] }),
+      judge('tech', { ...top, exceptions: [{ branchId: 'alex', toPlaceIds: [ID.gm] }] }),
     ).toMatchObject(invalid);
-    expect(judge('tech', to(null, [{ branchId: 'luxor', toPlaceId: ID.gm }]))).toMatchObject(
+    expect(judge('tech', to([], [{ branchId: 'luxor', toPlaceIds: [ID.gm] }]))).toMatchObject(
       invalid,
     );
     const twice = [
-      { branchId: 'alex', toPlaceId: ID.gm },
-      { branchId: 'alex', toPlaceId: ID.head },
+      { branchId: 'alex', toPlaceIds: [ID.gm] },
+      { branchId: 'alex', toPlaceIds: [ID.head] },
     ];
-    expect(judge('tech', to(null, twice))).toMatchObject(invalid);
+    expect(judge('tech', to([], twice))).toMatchObject(invalid);
   });
 
   it('keeps a target, and a branch, that were stored and have stopped since', () => {
-    const reporting = { ...to(ID.stopped, [{ branchId: 'closed', toPlaceId: ID.gm }]), version: 1 };
+    const reporting = {
+      ...to(ID.stopped, [{ branchId: 'closed', toPlaceIds: [ID.gm] }]),
+      version: 1,
+    };
     const input = chart({ tech: reporting });
     expect(judge('tech', to(ID.stopped, reporting.exceptions), input)).toBeNull();
   });
@@ -240,9 +283,12 @@ describe('judgeReportingLine', () => {
   const input = chart({ tech: { ...to(ID.head), version: 3 } });
   const judge = (placeId: string, line: ReportingLine, basedOn: number) =>
     judgeReportingLine(input, boxesOf(input, indexOrgChart(input)), placeId, {
-      toPlaceId: line.toPlaceId,
+      toPlaceIds: [...line.toPlaceIds],
       isTop: line.isTop,
-      exceptions: [...line.exceptions],
+      exceptions: line.exceptions.map((exception) => ({
+        ...exception,
+        toPlaceIds: [...exception.toPlaceIds],
+      })),
       basedOn,
     });
 
@@ -263,8 +309,8 @@ describe('judgeReportingLine', () => {
   });
 
   it('reads ids as the server holds them', () => {
-    expect(normalizeLine(to('ABC', [{ branchId: 'DEF', toPlaceId: 'FED' }]))).toEqual(
-      to('abc', [{ branchId: 'def', toPlaceId: 'fed' }]),
+    expect(normalizeLine(to('ABC', [{ branchId: 'DEF', toPlaceIds: ['FED'] }]))).toEqual(
+      to('abc', [{ branchId: 'def', toPlaceIds: ['fed'] }]),
     );
   });
 });
@@ -289,5 +335,22 @@ describe('placementEntries — a person’s own rows on the chart', () => {
   it('is nowhere for a department the company list does not have', () => {
     expect(entries('row-free', null)).toBeNull();
     expect(entries('gone', null)).toBeNull();
+  });
+});
+
+describe('the boxes a line names, as they are stored', () => {
+  const [head, manager, gm] = ['a'.repeat(24), 'b'.repeat(24), 'c'.repeat(24)];
+
+  it('come back as they were given', () => {
+    for (const ids of [[], [head], [head, manager, gm]]) {
+      expect(targetsStored(storedTargets(ids))).toEqual(ids);
+    }
+  });
+
+  it('are read from a row saved when a line held one, and leave the first where it was', () => {
+    const { toPlaceId } = storedTargets([head, manager]);
+    expect(String(toPlaceId)).toBe(head);
+    expect(targetsStored({ toPlaceId })).toEqual([head]);
+    expect(targetsStored({ toPlaceId: null })).toEqual([]);
   });
 });

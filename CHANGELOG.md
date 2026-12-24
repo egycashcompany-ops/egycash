@@ -11,6 +11,14 @@ its entry here in the same PR.
 
 ### Added
 
+- **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
+  المسمي الوظيفي يتبع أكثر من مسمي أخر»).
+  - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's
+    exception. An exception's jobs replace the company's in that branch.
+  - Whoever holds any of them is a direct manager, and any one of them decides. A request goes up a level only
+    when nobody in any of these jobs can decide.
+  - The chart reads «يتبع: … ، …», and the preview names which of the jobs is vacant in each branch.
+  - Lines already set stay as they are.
 - **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
   دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
   - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each

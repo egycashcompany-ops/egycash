@@ -100,7 +100,9 @@ export const jobPlaceRepository = {
       isDeleted: false,
       $or: [
         { 'reporting.toPlaceId': { $in: targets } },
+        { 'reporting.alsoToPlaceIds': { $in: targets } },
         { 'reporting.exceptions.toPlaceId': { $in: targets } },
+        { 'reporting.exceptions.alsoToPlaceIds': { $in: targets } },
       ],
     })
       .session(session ?? null)

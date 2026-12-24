@@ -12,7 +12,8 @@
 // guard lives where the damage is done (`workforce-boot-guard.ts`), and the CLI, which starts its
 // own process, is where it has something to protect.
 import { type Request, type Response } from 'express';
-import { type RosterImportReportDto } from '@ecms/contracts';
+import { HrEmployeeEvents, type RosterImportReportDto } from '@ecms/contracts';
+import { emit } from '../../../../platform/kernel/event-bus';
 import { ok } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { AppError } from '../../../../shared/errors';
@@ -123,6 +124,9 @@ export const importEmployeeRoster = async (req: Request, res: Response): Promise
     // has to come back as something the screen can show next to the upload button.
     const message = error instanceof Error ? error.message : String(error);
     throw new AppError(ErrorCodes.VALIDATION_FAILED, 422, message);
+  }
+  if (report.applied.length > 0) {
+    await emit(HrEmployeeEvents.EmployeeRosterApplied, { actorId: ctx.userId });
   }
   ok(res, toDto(report, await loadOrgNames(ctx.userId)));
 };

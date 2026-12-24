@@ -73,10 +73,7 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
-import {
-  migrateStatusOfficersToEmployees,
-  reconcileOfficerGrants,
-} from './attendance/status-officers';
+import { migrateStatusOfficersToEmployees, syncOfficerGrants } from './attendance/status-officers';
 import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
@@ -724,11 +721,7 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // are reconciled only once every group names employees: the reconcile cannot see a group still
   // naming logins, and would take the key from everyone only it names. The next boot reconciles.
   if (await migrateStatusOfficersToEmployees()) {
-    try {
-      await reconcileOfficerGrants();
-    } catch (error) {
-      logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
-    }
+    await syncOfficerGrants();
   } else {
     logger.warn('attendance: the status officers’ grants were left as they are this boot');
   }

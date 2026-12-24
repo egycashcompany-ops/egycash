@@ -142,6 +142,18 @@ export const useReportingState = (enabled: boolean) =>
     enabled,
   });
 
+/** The switch: who manages whom changes for the whole company at once. */
+export const useSetReportingState = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (active: boolean) => api.setReportingState(active),
+    onSuccess: (state) => {
+      qc.setQueryData([...ORG_CHART_KEY, 'reporting-state'], state);
+      void qc.invalidateQueries({ queryKey: featureKey('hr', 'employees') });
+    },
+  });
+};
+
 /**
  * Did the server judge the line and refuse it? Not when it could not answer: too many requests, a time
  * limit or a failure of its own say nothing about the line, and must not stop the save.

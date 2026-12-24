@@ -9,7 +9,8 @@
 // NOTHING IS CHOSEN FOR THE OFFICER. No outcome is ticked when the dialog opens: the officer is the
 // person the owner made responsible for the day, and a default would be a guess with their name on
 // it. The reason is mandatory, as on every decision. «إجازة» is offered only inside the direct
-// window; on an older day the note says, before anything is sent, that the outcome waits for HR.
+// window; on an older day the note says, before anything is sent, that the outcome waits for HR, and so
+// does the one under a «إجازة» recorded by the employee's manager.
 //
 // A REFUSAL IS SAID HERE, in the officer's words (`refusalText`), and once: the save hook keeps the
 // global toast away. So the dialog stays open while a save runs — closed, it would take the answer
@@ -31,6 +32,7 @@ import {
   EMPTY_STATUS_DECISION_FORM,
   fieldsFor,
   formProblems,
+  hrNoteOf,
   outcomeBody,
   outcomesFor,
   refusalText,
@@ -55,6 +57,7 @@ export const StatusDecisionDialog = ({
   const leaveTypes = useStatusOfficerLeaveTypes(row.employeeId, row.date, form.outcome === 'leave');
   const types = leaveTypes.data ?? [];
   const problems = formProblems(form, row);
+  const hrNote = hrNoteOf(form.outcome, row);
   const sameDay = problems.includes('substituteSameDay');
   const tooLate = problems.includes('outTooLate');
 
@@ -71,7 +74,11 @@ export const StatusDecisionDialog = ({
       onSuccess: (result) => {
         toast.success(
           result.outcome === 'leave'
-            ? t('attendance.statusDecisions.savedLeave')
+            ? t(
+                result.awaitsHr
+                  ? 'attendance.statusDecisions.savedLeaveForHr'
+                  : 'attendance.statusDecisions.savedLeave',
+              )
             : result.decision.status === 'pendingHr'
               ? t('attendance.statusDecisions.savedForHr')
               : t('attendance.statusDecisions.saved'),
@@ -218,10 +225,8 @@ export const StatusDecisionDialog = ({
             aria-label={t('attendance.decision.reason')}
           />
         </Field>
-        {row.landsPendingHr && (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t('attendance.statusDecisions.oldDay')}
-          </p>
+        {hrNote !== null && (
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t(hrNote)}</p>
         )}
 
         {record.isError && (

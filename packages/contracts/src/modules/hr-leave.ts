@@ -465,10 +465,11 @@ export const LEAVE_APPROVAL_STEP_NAMES = ['manager', 'hr', 'officer'] as const;
 export type LeaveApprovalStepName = (typeof LEAVE_APPROVAL_STEP_NAMES)[number];
 
 /**
- * Who recorded a request on the employee's behalf by a path of its own. Null on every request
- * filed through the leave form, the employee's own and HR's on-behalf filing alike.
+ * Who recorded a request on the employee's behalf by a path of its own, the absences page: a status
+ * officer, whose record is final, or the manager, whose waits for HR. Null on every request filed
+ * through the leave form, the employee's own and HR's on-behalf filing alike.
  */
-export const LEAVE_RECORDED_BY = ['statusOfficer'] as const;
+export const LEAVE_RECORDED_BY = ['statusOfficer', 'manager'] as const;
 export type LeaveRecordedBy = (typeof LEAVE_RECORDED_BY)[number];
 
 /** One decided approval step — the ADR-011 workflow-instance history shape. */

@@ -210,8 +210,8 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
             {!asSubstitute && (pending || request.status === 'approved') && (
               <Button size="sm" variant="secondary" onClick={() => setAct('cancel')}>{t('leave.actions.cancel')}</Button>
             )}
-            {/* A status officer's leave is final once recorded, and the server refuses its return. */}
-            {!asSubstitute && request.status === 'active' && request.recordedBy !== 'statusOfficer' && (
+            {/* A leave recorded for an absence is final, and the server refuses its return. */}
+            {!asSubstitute && request.status === 'active' && request.recordedBy === null && (
               <Button size="sm" variant="secondary" onClick={() => setAct('return')}>{t('leave.actions.return')}</Button>
             )}
           </div>

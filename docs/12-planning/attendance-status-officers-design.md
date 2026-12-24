@@ -22,6 +22,14 @@
   account, or one is created for them, it shows for them as normal"). So a group names employees
   (`officerEmployeeIds`, §4.1), and an officer acts through the login linked to them (§0, §4.2).
 
+- **Changed by him on 2026-12-23** ([reporting lines §4.7](reporting-lines-design.md), P-ORG-4 PR 5):
+  - officers are job titles, not people: «عايز أحدد مسميات وظيفيه مش أشخاص» ("I want to name job titles,
+    not people"). The people already named stay until removed, and no save adds one;
+  - a group is an **exception**. Once the reporting lines are in use, an employee no group covers is
+    settled by their manager on the org chart;
+  - a group may cover its members' leave requests too (`coversLeave`), and the tab is called «مسؤولو
+    المواقف والإجازات».
+
 His words are quoted from his messages in the Claude Code session of 2026-12-13. In this document «»
 marks his words or Arabic interface text, and nothing else.
 
@@ -30,7 +38,7 @@ marks his words or Arabic interface text, and nothing else.
 | Term | Meaning |
 |---|---|
 | **group** | «مجموعة». A named set of employees with one or more officers. Its members are chosen by a **filter**, plus an **include** list, minus an **exclude** list (§4.1). A group is **live** until it is deleted (soft delete), and **active** while its `isActive` switch is on. Only a live, active group selects anybody or gives anybody authority. |
-| **officer** | «مسؤول المواقف» (the interface label; the managed role's name is «مسؤول مواقف الحضور», §4.2). An **employee** named on at least one live, active group, who acts through the login linked to them (`user.employeeId`, ADR-017). They act only while that is an active employee login: the account is active and is linked to an employee whose status is `probation`, `active` or `onLeave`. A group may name a serving employee who has no login yet, or whose login is switched off; they act from the moment it is active, with nobody saving the group again (§4.2). This is narrower than `EMPLOYED_STATUSES` (`packages/contracts/src/modules/hr-employee.ts`), which counts a `suspended` employee as employed; a suspension can keep the login (`disableLogin: false`), and such a person settles nobody's days. |
+| **officer** | «مسؤول المواقف» (the interface label; the managed role's name is «مسؤول مواقف الحضور», §4.2). An **employee** who holds a job title a live, active group names, or is named on one themselves, and who acts through the login linked to them (`user.employeeId`, ADR-017). A title means its holders **for the member in question**: those who work in the member's branch; with none there, all of them when they work in one branch; else nobody. They act only while that is an active employee login: the account is active and is linked to an employee whose status is `probation`, `active` or `onLeave`. A title's holder may have no login yet, or one that is switched off; they act from the moment it is active, with nobody saving the group again (§4.2). This is narrower than `EMPLOYED_STATUSES` (`packages/contracts/src/modules/hr-employee.ts`), which counts a `suspended` employee as employed; a suspension can keep the login (`disableLogin: false`), and such a person settles nobody's days. |
 | **member** | An employee in one of `EMPLOYED_STATUSES` whom a live, active group selects **today**. Membership is computed when it is read and never stored. A new hire who matches is a member from the next request. An employee who moves to another branch is settled from then on by the new group's officers, including the days before the move. An employee who exits leaves every officer's list. |
 | **day status** | The value of `AttendanceDayStatus` for one employee-day (`present`, `noRecord`, `onLeave`, …). §2 explains the stored status and the shown status. |
 | **decision** | A row in `hr_attendance_day_decisions`: a person's judgement about one employee-day (§2). |
@@ -246,7 +254,9 @@ audit stamps and soft delete) and optimistic concurrency on the version:
 |---|---|---|
 | `name` | string | 2–120 characters. Unique among live groups, compared after `foldOrgUnitName` (spacing and Arabic letter variants folded). |
 | `nameKey` | string | The folded name, for the unique index. |
-| `officerEmployeeIds` | ObjectId[] | 1–20 employee ids, distinct, each a serving employee (§0) at save time (E-4), with or without a login. A save may not add the caller's own employee (§4.2). Until 2026-12-14 this was `officerUserIds`, user ids; `officer-migration.ts` moves an old group at boot to the employees its logins belong to, drops a login that is nobody's employee (with a log line), and drops the old index. |
+| `officerJobTitleIds` | ObjectId[] | Up to 20 job titles of the catalogue. A save may not add the one the caller holds (§4.2). Absent on a group from before titles, which reads as none; absent on an edit, it stays as it is. |
+| `coversLeave` | boolean | «تشمل طلبات الإجازة»: the group's officers decide its members' leave instead of their manager. Absent reads as false, so nothing changed by itself; a new group starts ticked in the editor. Absent on an edit, it stays as it is. |
+| `officerEmployeeIds` | ObjectId[] | The people named before there were titles, up to 20 employee ids, distinct, each a serving employee (§0) at save time (E-4), with or without a login. A save keeps or removes them and adds none (`STATUS_OFFICER_PERSON_NOT_ALLOWED`). A group has at least one title or one of them. Until 2026-12-14 this was `officerUserIds`, user ids; `officer-migration.ts` moves an old group at boot to the employees its logins belong to, drops a login that is nobody's employee (with a log line), and drops the old index. |
 | `filter.branchIds` | ObjectId[] | Branches. |
 | `filter.departmentIds` | ObjectId[] | Department rows. Widened when read to the same company department in every branch. |
 | `filter.sectionIds` | ObjectId[] | Section rows. Widened the same way. |
@@ -256,8 +266,9 @@ audit stamps and soft delete) and optimistic concurrency on the version:
 | `excludeEmployeeIds` | ObjectId[] | Named employees, removed whatever the filter or the include list says. At most 500. |
 | `isActive` | boolean | An inactive group selects nobody and gives nobody authority. |
 
-Each criterion holds at most 200 ids. Indexes: `{ officerEmployeeIds: 1, isActive: 1, isDeleted: 1 }`
-(`ix_officer_employee_active`) for "my groups", and a unique partial index on `nameKey` among live rows.
+Each criterion holds at most 200 ids. One index of its own: a unique partial one on `nameKey` among live
+rows. There is none for "my groups": who holds a title is not on the group, so every reader takes all the
+active groups, a handful.
 
 **Membership.** Members are `(F ∪ I) − X`, where F is the employees the filter selects, I is the include
 list and X is the exclude list. Only employees in `EMPLOYED_STATUSES` are members, whichever list names
@@ -278,8 +289,13 @@ group's rule, not the reader's grant:
 3. `memberQuery` ORs it with the include list, removes the exclude list, and requires an employed
    status.
 
-`membersOf(group)` runs that query. `groupsCovering(employeeId, groups)` runs the **same** query
-narrowed by `_id`, one read per group, so the officer's list and the write check cannot disagree.
+`membersOf(group)` runs that query, and `memberIdsOf(group)` reads its ids alone.
+
+**Who settles an employee's days** is one pure rule, `settlers.ts`: the able officers of the active
+groups that cover them, other than themselves; with none, whoever decides their requests on the org
+chart while the reporting lines are in use; else nobody. `settlers.load.ts` reads the groups, their
+members, the people and the lines once. The officer's list, the write check, the grants (§4.2), the
+morning count (§4.7) and the leave cover all ask it, so they cannot disagree.
 
 **Endpoints**, under `/hr/attendance/status-officers`, all behind `attendance.manageStatusOfficers` at
 organization scope (§6):
@@ -292,7 +308,7 @@ organization scope (§6):
 | `PATCH /groups/:id` | Replaces a group's fields, with `version`; a stale version answers 409. |
 | `DELETE /groups/:id` | Soft-deletes a group. |
 | `POST /groups/preview` | Takes a draft's filter and lists; returns the member count and the first 20 members, so the editor shows who it selects before saving. |
-| `GET /officers?search=` | Searches serving employees (§0) company-wide by name or code, with a login or without one: employee id, code, name, job title (`jobTitle`, the organization catalogue's name; null when none is on file), whether the login linked to them is active (`hasActiveAccount`) and whether they are serving. The officers picker uses it; a group's `officers` carry the same facts. |
+| `GET /officer-titles` | Every active job title of the catalogue with who holds it now: how many, how many of them can act, and the first five by name, each with the branch they work in, whether their account is active (`hasActiveAccount`) and whether they are serving. The officers picker uses it; a group's `officerJobTitles` carry the same facts, a title stopped since included, and its `officers` the same of each person named before. |
 | `GET /people?search=` | Searches active employee logins of serving employees (§0) by name or username: user id, name, username, job title (`jobTitle`, the title on the employee file the login is linked to; null when there is none) and whether the login is active. The managers picker uses it; a group's `managers` carry the same facts. |
 | `GET /employees?search=` | Searches employed staff company-wide by name or code: id, code, name and job title (`jobTitle`; null when none is on file). The include and exclude pickers use it; a group's `includeEmployees` and `excludeEmployees`, and the preview's sample, carry the same facts. The employee register's own search would need `employee.view` at the holder's own scope, which a holder of the settings key need not have. |
 | `GET /job-holdings` | Lists, once each, every branch, department, section and job title that employed people hold together, company-wide (`StatusOfficerJobHoldingDto`), read off the fields the membership query selects on. The settings page reads it with its other option lists, so a branch's job list in the editor includes the jobs held there (§4.9). |
@@ -305,7 +321,7 @@ Two new keys, declared in `hr.module.ts`:
 
 | Key | Page | Route | Opens | Arrives in |
 |---|---|---|---|---|
-| `attendance.manageStatusOfficers` («إدارة مسؤولي المواقف» / "Manage status officers") | `hr.status-officers` | `/hr-settings/status-officers` | The settings tab. | PR 1 |
+| `attendance.manageStatusOfficers` («إدارة مسؤولي المواقف والإجازات» / "Manage status and leave officers") | `hr.status-officers` | `/hr-settings/status-officers` | The settings tab. | PR 1 |
 | `attendance.decideAsStatusOfficer` («تحديد موقف الموظفين» / "Set employees' status") | `hr.attendance-status-decisions` | `/attendance/status-decisions` | The officer API, and from PR 5 the page and its sidebar row. | PR 3 (the key, with no page); PR 5 (the page) |
 
 The officer key arrives before its page. PR 3 declares it in a block of its own with no page, and PR 5
@@ -318,47 +334,36 @@ unrouted until their screen ships.
 takes back, as Compliance does for its reader. An administrator can still edit the role on the roles
 screen; the boot restores its single key. `officer-role.ts` provides:
 
-- `syncOfficerGrantsOfEmployees(employeeIds)`, run after every group write for the officers named before
-  and after the write; it resolves each employee's login and runs `syncOfficerGrants(userIds)`. A user
-  whose employee is an officer (§0: named on a live, active group, through an active employee login) gets
-  the role at `own` scope. Any other user loses the module's `own` grant of it. A removal is re-checked
-  after it lands, against a racing write. The sync never fails the group write; the boot repairs what
-  it missed.
-- `reconcileOfficerGrants()`, run at boot from the HR seed. It covers everyone on a group plus everyone
-  holding the module's grant. It runs only once `officer-migration.ts` has left no group naming logins:
-  the reconcile reads the employee lists, so it would take the key from everyone only an unmoved group
-  names. Skipped, it is a warning in the log and runs at the next boot that finishes the move; a group
-  not moved yet reads as naming nobody.
-- Two event subscriptions in `hr.module.ts` re-sync one officer when their eligibility changes outside a
-  group save, so a grant taken away during a suspension comes back on reinstatement without a reboot:
-  - `hr.employee.actionApplied` for the `suspend`, `reinstate` and `rehire` actions, resolving the
-    employee's login. Not `hr.employee.statusChanged`: it is emitted before the employee is saved and
-    before the login is reactivated, and in-process handlers start on the next microtask, so they would
-    read the old status. A rehire needs it for the same reason: an exit suspends the login, which takes
-    the grant, and leaves the groups naming the officer; a rehire with `reactivateLogin` reactivates
-    the login before it saves the employee, so the account-status event below still reads an exited
-    employee;
-  - `platform.user.statusChanged`, for an account deactivated or reactivated, and for an invited
-    login's first activation. A login HR creates for an officer named before they had an account is
-    `invited` and is not served yet (§0); the officer holds the key from the moment they activate it;
-  - `hr.employee.loginLinked`, for a login created for an employee or an existing account linked to
-    one. An adopted account that is already active holds the key at once; a created one waits for
-    its activation (above);
-  - `hr.employee.loginUnlinked`, for a login unlinked from its employee. The login acts for nobody,
-    so the key it held as an officer's goes at once.
-- The serving check (§0) has a single-user and a batch form in `people.ts`
-  (`isServingEmployeeLogin`, `servingUserIds`, and `servingLogins`, which gives each serving login with
-  its employee; `servingEmployeeOf(userId)` gives the employee a login acts for), used by the sync, the
-  per-request check and the reminder.
+- `syncOfficerGrants()`: works out everybody the rule of §4.1 names for somebody's days, plus every able
+  person a group names one by one, and compares their logins with who holds the module's grant. Whoever
+  is missing gets the role at `own` scope; whoever should not have it loses the module's `own` grant, and
+  only that one. A removal is checked again against a fresh reading, against a racing write. It never
+  throws: the write it follows has happened, and the boot repairs what it missed.
+- **The whole set, every time.** One line on the chart, one transfer or one hire changes who settles days
+  for people it does not name, so there is no list of the logins a change touched. Runs are coalesced:
+  one at a time, and at most one waiting, each caller answered by a run that began after they asked.
+- It runs after every group write, and on the events that can change the answer (`hr.module.ts`): an
+  applied personnel action, a hire, an uploaded roster (`hr.employee.rosterApplied`, once for the file),
+  an account switched off, on or activated for the first time, a login linked or unlinked, a job or a
+  unit changed on the org chart, and the lines' switch. `hr.employee.actionApplied` and not
+  `hr.employee.statusChanged`: that one is emitted before the employee is saved and before the login is
+  reactivated, and in-process handlers start on the next microtask, so they would read the old status.
+- It runs at boot from the HR seed, only once `officer-migration.ts` has left no group naming logins: it
+  reads the employee lists, so it would take the key from everyone only an unmoved group names. Skipped,
+  it is a warning in the log and runs at the next boot that finishes the move; a group not moved yet reads
+  as naming nobody.
+- The serving check (§0) is `servingEmployeeOf(userId)` in `people.ts`, the employee a login acts for now,
+  asked on every officer request.
 
-**The key opens the page; the groups decide what is on it.** Every officer request checks again that
-the caller is an active employee login (§0, reading the employee's status, not only the login's), and
-asks the groups which employees they cover. It never relies on the key's scope. A grant left behind (an
+**The key opens the page; the rule of §4.1 decides what is on it.** Every officer request checks again
+that the caller is an active employee login (§0, reading the employee's status, not only the login's), and
+asks the rule whose days are theirs. It never relies on the key's scope. A grant left behind (an
 employee suspended since the last sync, with the login kept) therefore shows an empty page and refuses
 every write.
 
-**Nobody appoints themselves.** A group save that adds the caller as an officer is refused
-(`STATUS_OFFICER_SELF_APPOINTMENT`). Another holder of the settings key must do it. Without this rule,
+**Nobody appoints themselves.** A group save that adds the job title the caller holds is refused
+(`STATUS_OFFICER_SELF_APPOINTMENT`), and so is one that ticks `coversLeave` on a group whose officer the
+caller already is. Another holder of the settings key must do it. Without this rule,
 the settings key alone would let its holder decide attendance and approve leave, which the separation of
 `attendance.decide` and `attendance.decideApprove` exists to prevent.
 
@@ -396,7 +401,8 @@ For a member M and a date D in the listing range, the day is **unsettled** when 
    `pendingHr`, `pendingApproval`);
 4. D is not frozen.
 
-On top of that, a reader never sees their own days: an officer who is also a member of their own group
+M is anybody employed, for whoever the rule of §4.1 names: a group's officers, or the manager on the
+org chart. On top of that, a reader never sees their own days: an officer who is also a member of their own group
 does not get their own rows (nobody settles their own day). The counts in §4.7 and §4.8 follow the same
 rule for each officer; the per-group count shown to HR includes every member.
 
@@ -678,6 +684,12 @@ decision in its decisions list, which makes the day unsettled again. An officer'
 
 ### 4.6 «إجازة» as a real leave
 
+A group's officer records it and approves it in one call, as below. A **manager on the org chart**
+records it the same way and does not finish it (reporting lines, Q-RL-2): the request keeps the manager's
+own step as approved and waits at HR's (`recordedBy: 'manager'`, `pendingHr`), and HR is told. The page
+says so before anything is sent (`StatusOfficerDayDto.leaveNeedsHr`) and after (`awaitsHr` on the answer).
+The day leaves the page while the leave waits (§4.3 rule 3) and comes back if HR refuses it.
+
 One new method in the leave module. The officer service calls it; the leave module does not import the
 officer module.
 
@@ -774,19 +786,14 @@ under the idempotency key). The cron is UTC: 08:20 Cairo in winter, 09:20 in sum
 nightly compute and the absence notices (`10 6 * * *` UTC). Its logic is
 `statusOfficerReminderService.remindAll()` in `status-officers/officer-reminder.ts`:
 
-1. The live, active groups (`statusOfficerGroupRepository.listActive()`); none, nothing to do.
-2. Their members, once, through `membersOfAll(groups, units)`, with which groups each member is in.
-3. `unsettledDays` once over all those members, from the start of the listing range to **yesterday**.
-   Today's shifts may not have ended.
-4. The officers: every employee those groups name as an officer (`officerEmployeeIds`) who serves
-   and has an active login linked to them (§0), each with that login. Two batch reads, the grant sync's
-   own: `loginsOfEmployees(employeeIds)` for the logins linked to them, then `servingLogins(userIds)`
-   for the serving check over those logins. Without this, an officer suspended with the login kept would
-   be told of days their page shows empty; an officer with no login, or whose login is not active yet,
-   has no page to open.
-5. For each officer **employee**, the unsettled days of the members their groups cover, each (member,
-   date) once, without their own days (the member whose employee id is the officer's). This is the
-   rule of `isOwnFile` in `officer.service.ts`, so the count is the page's. The pure count is
+1. The rule of §4.1 over the whole company (`loadSettlers()`): who settles whose days. It names only
+   people who serve and have an active account (§0), so nobody is told of days their page shows empty.
+2. Everybody somebody answers for; none, nothing to do.
+3. `unsettledDays` once over all of them, from the start of the listing range to **yesterday**. Today's
+   shifts may not have ended.
+4. For each unsettled day, whoever settles that employee's days: a group's officers or the manager on the
+   org chart, never the employee themselves.
+5. Each of those people's count, each (member, date) once, so the count is the page's. The pure count is
    `countsPerOfficer`, exported for the unit spec.
 6. When the count is above zero, one in-app notification to that officer's login:
    `notificationsService.notify({ template: HrAttendanceTemplates.StatusOfficerDaysWaiting, to: { userIds:
@@ -837,25 +844,30 @@ number after a colon agrees with nothing, in either language.
 
 ### 4.9 Screens
 
-**Settings tab «مسؤولو المواقف»** (`/hr-settings/status-officers`), in the attendance group of
+**Settings tab «مسؤولو المواقف والإجازات»** (`/hr-settings/status-officers`), in the attendance group of
 `HR_SETTINGS_HUB`, after «ساعات العمل».
 
 - It follows the HR settings screens (`NotificationRulesPage` for the card list): a breadcrumb back to
   «الإعدادات», «مجموعة جديدة» in the header, then one card per group.
-- A card shows the name, an active or stopped badge, the officers' names and the member count; from
-  PR 3 also the unsettled and no-working-hours counts. It has Edit and Delete; Delete asks first.
-  Each officer's name is followed by their job title in brackets — «الاسم (المسمى)», the name alone
-  when none is on file — as HR's announcements preview lists one fact after each name.
+- A card shows the name, an active or stopped badge, «تشمل طلبات الإجازة» when it does, the officers and
+  the member count; from PR 3 also the unsettled and no-working-hours counts. It has Edit and Delete;
+  Delete asks first. The officers are the job titles, then the people named before them, each with their
+  job title in brackets — «الاسم (المسمى)», the name alone when none is on file — as HR's announcements
+  preview lists one fact after each name. An active group none of whose officers can act says so in amber.
 - The editor is a dialog with:
   - the name;
-  - the officers (a search box over `GET /officers`: every serving employee, each with a green «لديه
-    حساب مفعل» or a red «ليس لديه حساب مفعل» badge after the name and the code at the far end; a chosen
-    officer who has stopped serving since is marked «ليس على رأس العمل» until removed). Each person's
-    job title is written too, in all three pickers (officers, managers, employees) — «عايز أزود المسمي
-    الوظيفى لكل أسم بيظهر»: on a result as a second line under the name, on a chip after the name. A
-    manager's is the one on the employee file their login is linked to;
+  - the officers: a searchable list of the job titles (`GET /officer-titles`, `OfficerTitles.tsx`), and
+    under it each one chosen with who holds it now — name, branch, and a green «لديه حساب مفعل», a red
+    «ليس لديه حساب مفعل» or «ليس على رأس العمل» — or «لا يشغل أحد هذا المسمى الآن» in amber. A title
+    stopped since stays, marked, until removed;
+  - the people named one by one before, when there are any: chips marked the same, each with a ✕, and no
+    way to add another;
+  - «تشمل طلبات الإجازة», ticked on a new group;
   - the filter: branches, company departments and sections (one choice per company unit, as the
-    employees list shows them), job titles, and direct managers (the people picker). Once branches
+    employees list shows them), job titles, and direct managers (the people picker, where a manager's
+    job title is the one on the employee file their login is linked to). Every person in the pickers
+    carries their job title — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: a second line under the name on a
+    result, after the name on a chip. Once branches
     are chosen, the department, section and job lists offer only what those branches have — «كل حاجه
     تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس» (owner,
     2026-12-21): a department or section a chosen branch has a copy of; a job the org chart places
@@ -875,8 +887,7 @@ number after a colon agrees with nothing, in either language.
 
 **Officer page «تحديد موقف الموظفين»** (`/attendance/status-decisions`), a sidebar row in «الحضور
 والإجازات» on `attendance.decideAsStatusOfficer`, from PR 5. The super-admin role holds every key (§4.2),
-so a super-admin sees the row too; the page lists nothing for one who is not an officer (`myDays` finds
-no groups).
+so a super-admin sees the row too; the page lists nothing for one who settles nobody's days.
 
 - A table of unsettled days: date, code, name, department / section, job title, branch, the status
   badge and the expected hours. A row outside the direct window says its outcome will wait for HR.
@@ -901,7 +912,8 @@ no groups).
   options, employee photos or the leave types endpoint would answer 403.
 
 **The dialog** («تحديد الموقف») has the outcomes as a native radio group with none chosen at first
-(«إجازة» only on a row inside the direct window); the fields the chosen outcome needs (arrival and
+(«إجازة» only on a row inside the direct window, with a note that it goes to HR when a manager records
+it, §4.6); the fields the chosen outcome needs (arrival and
 departure times, the replaced date, the leave type); the mandatory reason; Save and Cancel. It stays
 open while a save runs (Cancel, the ×, Escape and an outside click do nothing then): the refusal is said
 in the dialog alone, and a closed dialog would drop the answer. Its fields are held then too (one
@@ -925,7 +937,7 @@ status column.
 
 | Where | Arabic | English |
 |---|---|---|
-| Settings tab | مسؤولو المواقف | Status officers |
+| Settings tab | مسؤولو المواقف والإجازات | Status and leave officers |
 | Officer page and sidebar row | تحديد موقف الموظفين | Set employees' status |
 | Row action and dialog title | تحديد الموقف | Set status |
 | The dialog's outcome group (apart from the page's status column, «الحالة» / "Status") | الموقف | Outcome |
@@ -935,14 +947,16 @@ status column.
 | Outcomes | حاضر · غياب بدون إذن · راحة · بدل · إجازة · مأمورية | Present · Unexcused absence · Rest day · Substitute day · Leave · Mission |
 | Day already settled (409, `STATUS_OFFICER_DAY_SETTLED`) | هذا اليوم له موقف بالفعل | This day already has a status |
 | `STATUS_OFFICER_NOT_ELIGIBLE` | حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف | Your login is not linked to a serving employee, so you cannot set statuses |
-| `STATUS_OFFICER_NOT_COVERED` | هذا الموظف ليس ضمن مجموعاتك | This employee is not in your groups |
+| `STATUS_OFFICER_NOT_COVERED` | هذا الموظف ليس من الموظفين الذين تحدد مواقفهم | You do not set the status of this employee |
 | `STATUS_OFFICER_GROUP_NOT_YOURS` | هذه المجموعة ليست من مجموعاتك | This group is not one of yours |
 | `STATUS_OFFICER_OWN_DAY` | لا يمكنك تحديد موقف يومك | You cannot set the status of your own day |
 | `STATUS_OFFICER_DAY_OUT_OF_RANGE` | هذا اليوم خارج الفترة المتاحة | This day is outside the period you can settle |
 | `STATUS_OFFICER_DAY_FROZEN` | جُمّد هذا اليوم للرواتب | This day was frozen for payroll |
 | `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` (in the words of the setting that sets the window, «عدد الأيام التي يبتّ فيها المسؤول منفردًا») | لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي تبتّ فيها منفردًا | Leave cannot be recorded for this day: it is further back than you may decide alone |
 | `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` | لا يمكن تسجيل هذا النوع من الإجازات من هنا | This leave type cannot be recorded here |
-| Self-appointment refused | لا يمكنك تعيين نفسك مسؤول مواقف | You cannot make yourself a status officer |
+| Self-appointment refused, by the job held | لا يمكنك اختيار المسمى الذي تشغله؛ يختاره غيرك ممن يملك هذه الشاشة | You cannot choose the job you hold: another holder of this screen does |
+| Self-appointment refused, on the leave tick | أنت من مسؤولي هذه المجموعة، فلا يمكنك إضافة طلبات الإجازة إليها | You are one of this group's officers, so you cannot add leave requests to it |
+| A «إجازة» recorded by a manager, before and after it is sent | ستُرسَل الإجازة إلى الموارد البشرية للاعتماد · سُجِّلت الإجازة، وأُرسلت إلى الموارد البشرية للاعتماد | The leave will be sent to HR for approval · The leave was recorded and sent to HR for approval |
 | Older day note | سيُرسَل إلى الموارد البشرية للاعتماد | Will be sent to HR for approval |
 | Morning notification (subject) | أيام بانتظار تحديد الموقف | Days waiting for a status |
 | Morning notification (body; no counted noun after the number, §4.7) | أيام موظفيك بدون موقف: {{count}} — حدّد موقفهم. | Days of your employees with no status: {{count}} — set their status. |
@@ -952,11 +966,12 @@ status column.
 
 | Case | What happens | Handled by |
 |---|---|---|
-| An officer is removed from every group | `syncOfficerGrants` takes the role back; the sidebar row disappears on their next request. Their outcomes stay, with their name. | §4.2 |
-| An officer is suspended or exits | An exit always suspends the login (`employee-action.service.ts`), so the officer cannot sign in. A suspension that keeps the login leaves the role until the next sync, but every officer request reads the employee's status (§0) and refuses, and the group save refuses to name them again. | §4.2, §4.5 step 1 |
+| An officer is removed from every group, or leaves the job title | `syncOfficerGrants` takes the role back, unless they manage somebody on the org chart; the sidebar row disappears on their next request. Their outcomes stay, with their name. | §4.2 |
+| An officer is suspended or exits | An exit always suspends the login (`employee-action.service.ts`), so the officer cannot sign in. A suspension that keeps the login leaves the role until the next sync, but every officer request reads the employee's status (§0) and refuses. | §4.2, §4.5 step 1 |
 | An officer is reinstated or rehired, or their account reactivated | The `hr.employee.actionApplied` or `platform.user.statusChanged` subscription re-syncs their grant at once. A rehire is followed through `actionApplied`: the login it reactivates is switched on before the employee is saved. | §4.2 |
 | A member is suspended | Their no-punch days are listed and counted, as the daily sheet lists them: neither attendance nor payroll knows suspension periods today, only the current status. The officer settles them like any other day, or leaves them to HR. | accepted |
-| A group is deactivated or deleted | Its officers lose the role unless another group names them. Its members are no longer covered by it. | §4.2 |
+| A group is deactivated or deleted | Its officers lose the role unless they still settle somebody's days. Its members go back to their manager on the org chart, once the lines are in use. | §4.2 |
+| A group's titles are all vacant, or its only officer is the member | It is no answer for that member: the org chart answers, and then HR. | §4.1 |
 | A punch, leave or decision arrives after the page loaded | The write re-checks §4.3 and answers 409. | §4.5 step 6 |
 | Two officers, or two outcomes, on one day | The second is refused by the re-check. Two saves in the same instant both land; the newer decision is in force, a leave beats a decision, and of two leaves `submit` keeps one. | §4.5 step 6, §3.1 |
 | A manager or HR decides a day an officer already settled | The newer decision wins, as today (E-2). | §4.5 |
@@ -977,18 +992,18 @@ status column.
 ## 6. Security
 
 - Every officer route is behind `authenticate` plus the officer key. The authority is the caller check
-  and the group check inside the service, on every read and write. An employee outside the caller's
-  groups is a 403 on write and absent from reads.
+  and the rule of §4.1 inside the service, on every read and write. An employee whose days are not the
+  caller's is a 403 on write and absent from reads.
 - Every settings route, reads included, needs the settings key **at organization scope**, as
   notification rules require for their writes, their check and their audience options. A group resolves
-  members company-wide, the preview names them, the people search lists every employee login, the
-  officers search every serving employee and the employee search every employed person, so a branch-scoped holder could otherwise read or write beyond
-  their branch.
+  members company-wide, the preview names them, the people search lists every employee login, the job
+  titles name their holders and the employee search every employed person, so a branch-scoped holder could
+  otherwise read or write beyond their branch.
 - The settings key is a power over who decides attendance and who approves one-day leave. Its holder
   cannot name themselves (§4.2), and every group change is audited with the officers before and after.
 - The managed role carries only `attendance.decideAsStatusOfficer`, at `own` scope. It grants no
   `attendance.view`, no `attendance.decide` and no leave key.
-- An officer sees, for members of their groups only: name and employee code; branch, department,
+- An officer sees, for the people whose days they settle only: name and employee code; branch, department,
   section and job title; the date, the day status and the expected hours. They do not see punch times,
   locations or photos, pay, balance figures, or the employee file (gender, national id, contact details
   and the like). A leave refusal names the leave rules the leave breaks (§4.5, §4.6), as the leave form

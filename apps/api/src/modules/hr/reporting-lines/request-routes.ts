@@ -10,9 +10,9 @@
 import { Types, type QueryFilter } from 'mongoose';
 import { logger } from '../../../infrastructure/logging/logger';
 import { type EmployeeDoc } from '../employee-management/employees/employee.model';
-import { loadReportingCompany } from './reporting-snapshot';
+import { loadReportingCompany, type ReportingCompany } from './reporting-snapshot';
 import { linesActive } from './reporting.settings';
-import { resolveReporting } from './reporting-tree';
+import { resolveReporting, type ReportingTree } from './reporting-tree';
 
 /** What an answer is worked out from: the employee, and the manager on their file. */
 export type Routed = Pick<EmployeeDoc, '_id'> & {
@@ -49,10 +49,9 @@ const byFile: ReportingRoutes = {
   reportsOf: ({ userId }) => (userId == null ? null : onFile([String(userId)])),
 };
 
-export const loadReportingRoutes = async (): Promise<ReportingRoutes> => {
-  if (!(await linesActive())) return byFile;
-  const { snapshot, employeeOfLogin, loginOf } = await loadReportingCompany();
-  const tree = resolveReporting(snapshot);
+/** By the lines, out of a company already read. */
+const byLines = (company: ReportingCompany, tree: ReportingTree): ReportingRoutes => {
+  const { employeeOfLogin, loginOf } = company;
   const logins = (employeeIds: readonly string[] | undefined): string[] =>
     (employeeIds ?? []).flatMap((id) => loginOf(id) ?? []);
   const among = (employeeIds: readonly string[]): QueryFilter<EmployeeDoc> => ({
@@ -75,6 +74,31 @@ export const loadReportingRoutes = async (): Promise<ReportingRoutes> => {
         ),
       ]),
     reportsOf: ({ _id }) => among(tree.directReportsOf(String(_id))),
+  };
+};
+
+export const loadReportingRoutes = async (): Promise<ReportingRoutes> => {
+  if (!(await linesActive())) return byFile;
+  const company = await loadReportingCompany();
+  return byLines(company, resolveReporting(company.snapshot));
+};
+
+/** The company read once for a reader that needs its people too, whether or not the lines are in use. */
+export interface ReportingReading {
+  company: ReportingCompany;
+  routes: ReportingRoutes;
+  /** Who decides an employee's requests by the lines, as EMPLOYEES; nobody while they are not in use. */
+  decidersByLine: (employeeId: string) => readonly string[];
+}
+
+export const loadReporting = async (): Promise<ReportingReading> => {
+  const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
+  if (!active) return { company, routes: byFile, decidersByLine: () => [] };
+  const tree = resolveReporting(company.snapshot);
+  return {
+    company,
+    routes: byLines(company, tree),
+    decidersByLine: (employeeId) => tree.answerFor(employeeId)?.deciders ?? [],
   };
 };
 

@@ -1,10 +1,11 @@
 // «تحديد موقف الموظفين» — the status officer's worklist (attendance-status-officers-design.md §4.9).
 //
 // The owner: «وطبعاً لما يتضاف شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف موظفين». It lists
-// the days the members of the reader's groups did not punch and nothing answers — no leave, no
-// decision — from the 1st of last month to today, and «تحديد الموقف» settles one. A settled day
-// leaves the list for every officer of the group; one older than the direct window says, before
-// anything is sent, that its outcome will wait for HR.
+// the days the reader's people did not punch and nothing answers — no leave, no decision — from the 1st
+// of last month to today, and «تحديد الموقف» settles one. Their people are the members of the groups
+// they are an officer of and, once the reporting lines are in use, whoever answers to them on the org
+// chart and is in no such group. A settled day leaves the list for everybody who could settle it; one
+// older than the direct window says, before anything is sent, that its outcome will wait for HR.
 //
 // FOUR ENDPOINTS ONLY. An officer holds `attendance.decideAsStatusOfficer` and nothing else, so the
 // sheet, the branch options, employee photos and the leave catalog would all answer 403: the

@@ -4,12 +4,16 @@ export { registerReportingGuard } from './self-appointment';
 export { registerHrReportingSettings } from './reporting.settings';
 export {
   loadManagerFinder,
+  loadReporting,
   loadReportingRoutes,
   managersToTell,
   type ManagerFinder,
+  type ReportingReading,
   type ReportingRoutes,
 } from './request-routes';
 export { reportingLinesService } from './reporting-lines.service';
 export { managerMovesService, type ReportsToSettle } from './manager-moves.service';
-export { type EmployeePlace } from './reporting-snapshot';
+export { type EmployeePlace, type ReportingCompany } from './reporting-snapshot';
+export { namingPeople } from './reporting-people';
+export { type ReportingPerson } from './reporting-tree';
 export { type ReportsChoice } from './reports-decision';

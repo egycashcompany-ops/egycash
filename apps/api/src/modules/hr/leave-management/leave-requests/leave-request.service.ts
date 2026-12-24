@@ -64,7 +64,6 @@ import {
   leaveYearStart,
   toDateOnly,
 } from '../../shared/business-date';
-import { loadReportingRoutes, type ReportingRoutes } from '../../reporting-lines';
 import { workCalendarService } from '../../work-calendar';
 import { leaveTypeService, type LeaveTypeDoc } from '../leave-types';
 import { leaveSubstituteDepartmentService } from '../leave-substitutes';
@@ -73,6 +72,7 @@ import {
   serviceMonthsOf,
   type YearPortion,
 } from '../leave-balances';
+import { loadLeaveDeciders, type LeaveDeciders } from './leave-deciders';
 import { resolveLeaveAttachmentsCategoryId } from './leave-request.files';
 import {
   LeaveRequestModel,
@@ -135,11 +135,11 @@ const HR_DESK = { permission: 'leave.approve', scope: 'organization' } as const;
 
 /** Whom a notice for the employee's manager goes to: everybody who decides for them now, else HR. */
 const managersOrHr = (
-  routes: ReportingRoutes,
+  deciders: LeaveDeciders,
   employee: EmployeeDoc | null,
 ): { userIds: string[] } | typeof HR_DESK => {
-  const deciders = employee === null ? [] : routes.deciders(employee);
-  return deciders.length > 0 ? { userIds: deciders } : HR_DESK;
+  const userIds = employee === null ? [] : deciders.of(employee);
+  return userIds.length > 0 ? { userIds } : HR_DESK;
 };
 
 /** The same, for a notice about something already done: it never fails what it reports. */
@@ -147,7 +147,7 @@ const managersOrHrNow = async (
   employee: EmployeeDoc,
 ): Promise<{ userIds: string[] } | typeof HR_DESK> => {
   try {
-    return managersOrHr(await loadReportingRoutes(), employee);
+    return managersOrHr(await loadLeaveDeciders(), employee);
   } catch (err) {
     logger.warn({ err, employeeId: String(employee._id) }, 'the managers to tell were not read');
     return HR_DESK;
@@ -260,7 +260,7 @@ class LeaveRequestService {
 
   /** Whether this login decides the employee's requests NOW: the manager may have changed since. */
   private async isSubjectManager(employee: EmployeeDoc, userId: string): Promise<boolean> {
-    return (await loadReportingRoutes()).deciders(employee).includes(userId);
+    return (await loadLeaveDeciders()).of(employee).includes(userId);
   }
 
   /** The leave days in each slice of a span; its half days fall on its own first and last day. */
@@ -480,8 +480,8 @@ class LeaveRequestService {
       onBehalf: opts.onBehalf,
     });
     const chain = await approvalService.chainFor(LEAVE_REQUEST_TYPE, unit);
-    const routes = await loadReportingRoutes();
-    const initialStatus = initialStatusFor(chain.status, routes.deciders(employee).length > 0);
+    const deciders = await loadLeaveDeciders();
+    const initialStatus = initialStatusFor(chain.status, deciders.of(employee).length > 0);
     const pin = initialStatus === 'pendingApproval' ? pinOf(chain) : null;
     const doc = await this.insertReserved({
       byUserId: ctx.userId,
@@ -1277,6 +1277,10 @@ class LeaveRequestService {
    *   today stays `active` until tonight's job, as any leave approved for today does: the team
    *   calendar and fleet's availability count `active` and not `completed`;
    * - no approver is told it awaits their decision, because it awaits none.
+   *
+   * `recordedBy: 'manager'` is the employee's manager on the org chart, on a day no group covers
+   * (reporting lines Q-RL-2): the same call, but their approval is the manager's step alone. The
+   * request stays `pendingHr`, HR is told, and `decide` finishes it as it finishes any other.
    */
   async recordOnBehalf(
     ctx: AuthContext,
@@ -1343,6 +1347,8 @@ class LeaveRequestService {
       { field: 'recordedBy', old: null, new: input.recordedBy },
     ]);
 
+    if (input.recordedBy === 'manager') return this.approvedByManager(ctx, doc, employee);
+
     // 6 — approved by the officer with a guarded update, as `decide` approves.
     const updated = await LeaveRequestModel.findOneAndUpdate(
       { _id: doc._id, status: 'pendingHr', isDeleted: false },
@@ -1385,6 +1391,47 @@ class LeaveRequestService {
     // consumed) when the day has passed; today's completes in tonight's job.
     await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(String(doc._id))) ?? updated;
+  }
+
+  /** The manager's step on a request they recorded themselves: written, and HR told it is theirs. */
+  private async approvedByManager(
+    ctx: AuthContext,
+    doc: LeaveRequestDoc,
+    employee: EmployeeDoc,
+  ): Promise<LeaveRequestDoc> {
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      { _id: doc._id, status: 'pendingHr', isDeleted: false },
+      {
+        $push: {
+          approvals: {
+            step: 'manager',
+            deciderUserId: new Types.ObjectId(ctx.userId),
+            decision: 'approved',
+            comment: null,
+            at: new Date(),
+          },
+        },
+        $inc: { __v: 1 },
+      },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new ConflictError('the request was already decided');
+    await auditService.record({
+      entityRef: requestRef(String(doc._id)),
+      action: 'leaveDecision',
+      changes: [
+        { field: 'step', old: null, new: 'manager' },
+        { field: 'decision', old: null, new: 'approved' },
+      ],
+    });
+    await emit(HrLeaveEvents.Decided, {
+      requestId: String(doc._id),
+      employeeId: String(employee._id),
+      step: 'manager',
+      decision: 'approved',
+    });
+    await this.notifyPendingApprover(updated, employee);
+    return updated;
   }
 
   /**
@@ -1590,11 +1637,12 @@ class LeaveRequestService {
     if (request.status !== 'active') {
       throw new BusinessRuleError('only an active leave can be returned from');
     }
-    // A status officer's leave is final once recorded (status officers design E-8). One for today
-    // is `active` until tonight's job, and attendance never reads a return date, so a return would
-    // give the day back to the balance while the day still reads as leave.
-    if (request.recordedBy === 'statusOfficer') {
-      throw new BusinessRuleError('a leave recorded by a status officer cannot be returned from');
+    // A leave recorded from the absences page answers a day nobody came (status officers design
+    // E-8), whoever recorded it. One for today is `active` until tonight's job, and attendance never
+    // reads a return date, so a return would give the day back to the balance while the day still
+    // reads as leave.
+    if (request.recordedBy != null) {
+      throw new BusinessRuleError('a leave recorded for an absence cannot be returned from');
     }
     if (input.version !== request.__v) {
       throw new ConflictError('the request was modified — reload and retry');
@@ -1905,9 +1953,9 @@ class LeaveRequestService {
   }
 
   async pendingApprovals(ctx: AuthContext, flags: LeaveCallerFlags): Promise<LeaveRequestDoc[]> {
-    const routes = await loadReportingRoutes();
+    const deciders = await loadLeaveDeciders();
     const managerQueue = await leaveRequestRepository.findPendingManagerFor(
-      await employeeRepository.employedIdsWhere(routes.decidedBy(ctx.userId)),
+      await deciders.decidedBy(ctx.userId),
     );
     const hrQueue =
       flags.hasApprove && flags.approveScope !== null
@@ -2064,13 +2112,13 @@ class LeaveRequestService {
     })
       .lean<LeaveRequestDoc[]>()
       .exec();
-    const routes = await loadReportingRoutes();
+    const deciders = await loadLeaveDeciders();
     for (const request of endingToday) {
       const employee = await employeeRepository.findById(String(request.employeeId));
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ReturnDue,
-          to: managersOrHr(routes, employee),
+          to: managersOrHr(deciders, employee),
           data: { employeeCode: request.employeeCode, typeCode: request.typeCode },
           entityRef: requestRef(String(request._id)),
         })
@@ -2086,11 +2134,10 @@ class LeaveRequestService {
     );
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const stale = await leaveRequestRepository.findPendingSince(cutoff);
-    const routes = await loadReportingRoutes();
+    const deciders = await loadLeaveDeciders();
     for (const request of stale) {
       const employee = await employeeRepository.findById(String(request.employeeId));
-      const to =
-        request.status === 'pendingManager' ? managersOrHr(routes, employee) : HR_DESK;
+      const to = request.status === 'pendingManager' ? managersOrHr(deciders, employee) : HR_DESK;
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ApprovalReminder,

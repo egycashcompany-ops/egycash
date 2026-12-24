@@ -588,10 +588,11 @@ class ApplicantService {
 
   /**
    * Unscoped: live (`new`) applicants holding this national id — the Employee module's
-   * direct-registration duplicate guard (frozen design I6) checks applicants AND employees.
+   * direct-registration duplicate guard (frozen design I6) checks applicants AND employees. A plain
+   * document, because the roster import copies the person from it (`personalFromApplicant`).
    */
   async findLiveByNationalIdSystem(nationalId: string): Promise<ApplicantDoc | null> {
-    return ApplicantModel.findOne({ nationalId, status: 'new', isDeleted: false });
+    return applicantRepository.findLiveByNationalId(nationalId);
   }
 
   /**

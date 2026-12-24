@@ -7,10 +7,9 @@ import { type EmployeeDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../../platform/localization/useT';
 import { useCan } from '../../../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../../../store';
-import { Field, Input } from '../../../../../../shared/ui/form';
+import { Checkbox, Field, Input } from '../../../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../../../shared/ui/SearchableSelect';
 import { MoneyInput } from '../../../../../../shared/ui/MoneyInput';
-import { SearchInput } from '../../../../../../shared/ui/SearchInput';
 import { toast } from '../../../../../../shared/ui/toast/toast-store';
 import { localized, orgUnitLabel } from '../../../../../../shared/lib/format';
 import {
@@ -18,12 +17,13 @@ import {
   useDepartmentOptions,
   useJobTitleReferenceOptions,
   useSectionOptions,
-  useUserSearch,
-  useUser,
 } from '../../../../../organization/shared/references';
 import { useCompensationAction, useEmploymentAction } from '../../api/employee-queries';
 import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
+import { DirectManager } from '../DirectManager';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
+import { EmployeeSearch, type PickedEmployee } from './EmployeeSearch';
+import { useReportsQuestion } from './ReportsQuestion';
 
 interface DialogProps {
   employee: EmployeeDto;
@@ -42,10 +42,15 @@ export const PromotionDialog = ({ employee, open, onClose }: DialogProps): JSX.E
   const [salary, setSalary] = useState('');
   const [reason, setReason] = useState('');
   const canComp = can('employee.manageCompensation');
+  const reports = useReportsQuestion(employee.id, { asks: open && jobTitleId !== '' });
 
   const submit = async (): Promise<void> => {
     if (jobTitleId === '') {
       toast.error(t('employees.actions.promotion.titleRequired'));
+      return;
+    }
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {
@@ -55,6 +60,7 @@ export const PromotionDialog = ({ employee, open, onClose }: DialogProps): JSX.E
         ...(canComp && salary.trim() !== ''
           ? { salary: { amount: Number(salary), currency: 'EGP' } }
           : {}),
+        ...(reports.decision === undefined ? {} : { reports: reports.decision }),
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
         version: employee.version,
         ...common,
@@ -85,6 +91,7 @@ export const PromotionDialog = ({ employee, open, onClose }: DialogProps): JSX.E
           ariaLabel={t('employees.actions.promotion.newTitle')}
         />
       </Field>
+      {reports.panel}
       {canComp && (
         <Field label={t('employees.actions.promotion.newSalary')} hint={t('offers.form.optional')}>
           <MoneyInput value={salary} onChange={(next) => setSalary(next)} />
@@ -129,13 +136,20 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
     employee.placement.operatingBranch !== null &&
     employee.placement.operatingBranch.id !== employee.employment.branchId;
 
+  const changedBranch = branchId !== employee.employment.branchId;
+  const changedDept = departmentId !== employee.employment.departmentId;
+  const changedSection = sectionId !== (employee.employment.sectionId ?? '');
+  const changedJob = jobTitleId !== employee.employment.jobTitleId;
+  const changed = changedBranch || changedDept || changedSection || changedJob;
+  const reports = useReportsQuestion(employee.id, { asks: open && changed });
+
   const submit = async (): Promise<void> => {
-    const changedBranch = branchId !== employee.employment.branchId;
-    const changedDept = departmentId !== employee.employment.departmentId;
-    const changedSection = sectionId !== (employee.employment.sectionId ?? '');
-    const changedJob = jobTitleId !== employee.employment.jobTitleId;
-    if (!changedBranch && !changedDept && !changedSection && !changedJob) {
+    if (!changed) {
       toast.error(t('employees.actions.transfer.nothingChanged'));
+      return;
+    }
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {
@@ -147,6 +161,7 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
           ? { sectionId: sectionId === '' ? null : sectionId }
           : {}),
         ...(changedJob ? { jobTitleId } : {}),
+        ...(reports.decision === undefined ? {} : { reports: reports.decision }),
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
         version: employee.version,
         ...common,
@@ -231,6 +246,7 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
           ariaLabel={t('offers.form.jobTitle')}
         />
       </Field>
+      {reports.panel}
       <Field label={t('employees.actions.reason')} hint={t('offers.form.optional')}>
         <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       </Field>
@@ -293,22 +309,27 @@ export const SalaryChangeDialog = ({ employee, open, onClose }: DialogProps): JS
   );
 };
 
+/**
+ * «تغيير المدير»: one employee named as this person's manager, whatever the org chart says
+ * («تبعية خاصة»), or back to the chart. Any employee may be named, with an account or without.
+ */
 export const ManagerChangeDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
   const action = useEmploymentAction(employee.id);
   const { fields, common } = useActionCommonFields(employee.id);
-  const [term, setTerm] = useState('');
-  const [managerId, setManagerId] = useState<string | null>(employee.employment.managerId);
-  const results = useUserSearch(term, open);
-  const current = useUser(employee.employment.managerId);
-  const picked = useUser(managerId);
+  const personal = employee.reporting?.source === 'personal';
+  const [named, setNamed] = useState<PickedEmployee | null>(null);
+  const [toChart, setToChart] = useState(false);
 
   const submit = async (): Promise<void> => {
+    if (named === null && !toChart) {
+      toast.error(t('employees.actions.manager.required'));
+      return;
+    }
     try {
       await action.mutateAsync({
         type: 'managerChange',
-        managerId,
+        managerEmployeeId: toChart ? null : (named?.id ?? null),
         version: employee.version,
         ...common,
       });
@@ -319,58 +340,38 @@ export const ManagerChangeDialog = ({ employee, open, onClose }: DialogProps): J
     }
   };
 
-  const nameOf = (u: { firstName: { ar: string; en: string }; lastName: { ar: string; en: string } }): string =>
-    `${localized(u.firstName, locale)} ${localized(u.lastName, locale)}`;
-
   return (
     <ActionDialog
       open={open}
       onClose={onClose}
       title={t('employees.actions.manager.title')}
       overlap={{ employeeId: employee.id, type: 'managerChange' }}
+      description={t('employees.actions.manager.hint')}
       submitting={action.isPending}
       onSubmit={() => void submit()}
     >
       <Field label={t('employees.actions.manager.current')}>
-        <p className="text-sm text-slate-500">
-          {current.data === undefined ? '—' : nameOf(current.data)}
-        </p>
+        <div className="text-sm text-slate-500 dark:text-slate-400">
+          {employee.reporting === null ? '—' : <DirectManager reporting={employee.reporting} />}
+        </div>
       </Field>
-      <Field label={t('employees.actions.manager.new')}>
-        <SearchInput value={term} onChange={setTerm} placeholder={t('employees.actions.manager.search')} />
-      </Field>
-      {term.trim().length >= 2 && (
-        <ul className="max-h-40 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-          {(results.data ?? []).map((u) => (
-            <li key={u.id}>
-              <button
-                type="button"
-                className="w-full px-3 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                onClick={() => {
-                  setManagerId(u.id);
-                  setTerm('');
-                }}
-              >
-                {nameOf(u)}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {!toChart && (
+        <Field label={t('employees.actions.manager.new')} required>
+          <EmployeeSearch
+            value={named}
+            onChange={setNamed}
+            exclude={employee.id}
+            label={t('employees.reports.search')}
+          />
+        </Field>
       )}
-      <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">
-        <span>
-          {managerId === null
-            ? t('employees.actions.manager.none')
-            : picked.data === undefined
-              ? '…'
-              : nameOf(picked.data)}
-        </span>
-        {managerId !== null && (
-          <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => setManagerId(null)}>
-            {t('common.remove')}
-          </button>
-        )}
-      </div>
+      {(personal || employee.employment.managerId !== null) && (
+        <Checkbox
+          checked={toChart}
+          onChange={(e) => setToChart(e.target.checked)}
+          label={t('employees.actions.manager.toChart')}
+        />
+      )}
       {fields}
     </ActionDialog>
   );
@@ -400,17 +401,26 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
   // list by the name their record carries, as a retired job title does in the transfer.
   const currentClosed = current !== appointment && !branches.some((b) => b.id === current);
 
+  const target = choice === SAME_AS_APPOINTMENT ? null : choice;
+  const reports = useReportsQuestion(employee.id, {
+    asks: open && (target ?? appointment) !== current,
+  });
+
   const submit = async (): Promise<void> => {
-    const target = choice === SAME_AS_APPOINTMENT ? null : choice;
     // Only today's branch is known here: a dated change is checked against its own day when it applies.
     if (effectiveDate === '' && (target ?? appointment) === current) {
       toast.error(t('employees.actions.operatingBranch.nothingChanged'));
+      return;
+    }
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {
       await action.mutateAsync({
         type: 'operatingBranchChange',
         operatingBranchId: target,
+        ...(reports.decision === undefined ? {} : { reports: reports.decision }),
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
         version: employee.version,
         ...common,
@@ -458,6 +468,7 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
           ariaLabel={t('employees.actions.operatingBranch.new')}
         />
       </Field>
+      {reports.panel}
       <Field label={t('employees.actions.reason')} hint={t('offers.form.optional')}>
         <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       </Field>

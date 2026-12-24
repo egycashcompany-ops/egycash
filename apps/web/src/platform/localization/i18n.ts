@@ -2393,6 +2393,10 @@ const en: Record<string, string> = {
   'leave.actions.cancel': 'Cancel request',
   'leave.actions.return': 'Record return',
   'leave.actions.attach': 'Attach document',
+  'leave.actions.acceptSubstitute': 'Agree to cover',
+  'leave.actions.declineSubstitute': 'Decline to cover',
+  'leave.actions.assignSubstitute': 'Name a substitute',
+  'leave.actions.changeSubstitute': 'Change substitute',
   'leave.status.pendingManager': 'Pending manager',
   'leave.status.pendingHr': 'Pending HR',
   'leave.status.pendingApproval': 'Awaiting approval',
@@ -2480,6 +2484,14 @@ const en: Record<string, string> = {
   'leave.request.attachFailedTitle': 'The request was filed without its document',
   'leave.request.attachFailed': 'Attach it from the request page.',
   'leave.request.wrongType': 'Choose a PDF or a JPG, PNG or WebP image.',
+  // «البديل» (docs/12-planning/leave-management-design.md §17).
+  'leave.request.substitute': 'Substitute',
+  'leave.request.selectSubstitute': 'Choose a colleague…',
+  'leave.request.substituteHint':
+    'They are notified and agree or decline. Your manager can name somebody else.',
+  'leave.request.substituteOnBehalfHint': 'If left empty, the manager names one.',
+  'leave.request.noSubstitute':
+    'No colleague of the same department and branch is available on these days. The manager will name the substitute.',
   'leave.rule.employed': 'The employee has exited',
   'leave.rule.notSuspended': 'The employee is suspended',
   'leave.rule.probation': 'Not allowed during probation',
@@ -2495,9 +2507,13 @@ const en: Record<string, string> = {
   'leave.rule.balance': 'Insufficient balance',
   'leave.rule.yearNotOpen':
     'The balance for days from 25 December on is granted on that day. Request them then.',
+  'leave.rule.substituteRequired': 'Choose a substitute',
+  'leave.rule.substituteUnavailable': 'The chosen substitute is not available on these days',
+  'leave.rule.substituteClosed': 'The request is no longer waiting for a substitute',
   'leave.approvals.title': 'Approvals',
   'leave.approvals.subtitle': 'Requests awaiting your decision',
   'leave.approvals.empty': 'Nothing awaiting your decision',
+  'leave.approvals.substituteTitle': 'Awaiting your answer as the substitute',
   'leave.calendar.title': 'Team calendar',
   'leave.calendar.subtitle': 'Who is out, when',
   'leave.all.title': 'All requests',
@@ -2532,6 +2548,34 @@ const en: Record<string, string> = {
   'leave.confirm.reject': 'Reject this request?',
   'leave.confirm.cancel': 'Cancel this request?',
   'leave.confirm.return': 'Record an early return',
+  'leave.confirm.acceptSubstitute': 'Agree to be the substitute on this leave?',
+  'leave.confirm.declineSubstitute': 'Decline to be the substitute on this leave?',
+  'leave.confirm.assignSubstitute': 'Name the substitute',
+  'leave.substitute.state.pending': 'awaiting their answer',
+  'leave.substitute.state.accepted': 'agreed',
+  'leave.substitute.state.declined': 'declined',
+  'leave.substitute.state.assigned': 'named by the manager',
+  'leave.substitute.state.missing': 'Not named yet',
+  'leave.substitute.unanswered': 'did not answer',
+  'leave.substitute.none': 'Nobody was named',
+  'leave.substitute.managerNames': 'The manager names the substitute.',
+  'leave.substitute.nobodyFree':
+    'No colleague in the branch is available on these days. The leave can be approved without a substitute.',
+  'leave.substitutes.subtitle': 'Who chooses a substitute on regular and casual leave',
+  'leave.substitutes.hint':
+    'The employee chooses a colleague of their department in their branch, and the colleague agrees or the manager names another. Anyone not chosen here is not asked for a substitute.',
+  'leave.substitutes.department': 'Department',
+  'leave.substitutes.who': 'Who chooses a substitute',
+  'leave.substitutes.choosers.nobody': 'Nobody',
+  'leave.substitutes.choosers.everybody': 'The whole department',
+  'leave.substitutes.choosers.jobs': 'Particular job titles',
+  'leave.substitutes.jobTitles': 'Job titles',
+  'leave.substitutes.noJobTitles': 'This department has no job titles yet.',
+  'leave.substitutes.searchPlaceholder': 'Search by department or job title',
+  'leave.substitutes.empty': 'No active department in the system yet.',
+  'leave.substitutes.noMatch': 'No department matches the search.',
+  'leave.substitutes.editTitle': 'Edit who chooses a substitute',
+  'leave.substitutes.saved': 'Saved who chooses a substitute.',
   'leave.types.title': 'Leave types',
   'leave.types.subtitle': 'The leave policy catalog — law as editable configuration',
   'leave.types.code': 'Code',
@@ -3147,6 +3191,9 @@ const en: Record<string, string> = {
   'attendance.statusDecisions.savedForHr':
     'The status was saved and will be sent to HR for approval.',
   'attendance.statusDecisions.savedLeave': 'The leave was recorded.',
+  'attendance.statusDecisions.savedLeaveForHr':
+    'The leave was recorded and sent to HR for approval.',
+  'attendance.statusDecisions.leaveForHr': 'The leave will be sent to HR for approval.',
   'attendance.dayStatus.present': 'Present',
   'attendance.dayStatus.checkedIn': 'Checked in',
   'attendance.dayStatus.checkedOut': 'Checked out only',
@@ -3273,8 +3320,15 @@ const en: Record<string, string> = {
   'attendance.mobile.register.action': 'Register this phone',
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
-  'attendance.mobile.otherPhone.title': 'This phone is not registered to you',
-  'attendance.mobile.otherPhone.body': 'To change the registered phone, contact Human Resources.',
+  'attendance.mobile.otherPhone.title': 'This browser is not linked to your registered phone',
+  'attendance.mobile.otherPhone.body':
+    'If this is your registered phone, confirm it with your fingerprint and go on recording your attendance from it.',
+  'attendance.mobile.otherPhone.changed': 'If you changed your phone, contact Human Resources.',
+  'attendance.mobile.otherPhone.action': 'This is my registered phone',
+  'attendance.mobile.otherPhone.notConfirmed':
+    'The phone was not confirmed. Try again, or contact Human Resources.',
+  'attendance.mobile.otherPhone.noStorage':
+    'This browser cannot keep your phone’s registration. Open the system in your phone’s main browser, not in a private window.',
   'attendance.mobile.punch.in': 'Check in',
   'attendance.mobile.punch.out': 'Check out',
   // The gap is the organization's `hr.attendance.minPunchGapMinutes`, so the count varies: one key
@@ -3311,6 +3365,7 @@ const en: Record<string, string> = {
     'This punch was already recorded from your phone for this day, so it was not recorded again.',
   'attendance.mobile.busy.registering': 'Registering…',
   'attendance.mobile.busy.registeringHint': 'Confirm your fingerprint when the phone asks for it.',
+  'attendance.mobile.busy.confirming': 'Confirming…',
   'attendance.mobile.busy.preparing': 'Preparing…',
   'attendance.mobile.busy.verifying': 'Verifying…',
   'attendance.mobile.busy.verifyingHint': 'Confirm your fingerprint on the phone to finish.',
@@ -3343,6 +3398,8 @@ const en: Record<string, string> = {
   'attendance.mobile.done': 'Your check-in and check-out are recorded for this day',
   'attendance.mobile.toast.in': 'Checked in at {{time}}',
   'attendance.mobile.toast.out': 'Checked out at {{time}}',
+  'attendance.mobile.toast.confirmed':
+    'Your phone is confirmed. You can now record your attendance from it.',
   'attendance.mobile.toast.registered':
     'This phone is registered. You can now record your attendance from it.',
   'attendance.areas.title': 'Attendance areas',
@@ -4214,12 +4271,17 @@ const en: Record<string, string> = {
   'employees.roster.appliedNotice': 'Done — the file has been applied.',
   'employees.roster.apply': 'Apply the changes',
   'employees.roster.nothingToDo': 'The file matches the registry. There is nothing to apply.',
+  'employees.roster.nothingToDoRefused': 'There is nothing to apply. See below who could not be recorded, and why.',
   'employees.roster.sampled': 'Showing the first {{n}}. The counts above cover every row.',
   'employees.roster.changesTitle': 'What would change',
   'employees.roster.additionsTitle': 'New employees',
   'employees.roster.addedServing': 'on the job',
   'employees.roster.addedExited': 'added as a leaver',
   'employees.roster.addedExitedHint': 'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
+  'employees.roster.recruitmentTitle': 'Still in recruitment',
+  'employees.roster.recruitmentHint':
+    'Their applicant files are still open. They are hired with the data in the uploaded file; whatever it leaves blank is taken from the applicant’s file, and pay from the accepted job offer when there is one. The applicant’s file is then closed as hired.',
+  'employees.roster.recruitmentOtherName': 'Applicant’s file is under: {{name}}',
   'employees.roster.refusedTitle': 'Asked for, but not done',
   'employees.changeCode.title': 'Change employee code',
   'employees.purge.title': 'Permanently delete',
@@ -4248,7 +4310,7 @@ const en: Record<string, string> = {
     'Contracts and documents already issued keep the code they were made with. The next employee file uploaded must carry the new code.',
   'employees.changeCode.done': 'The code was changed.',
   'employees.changeCode.doneWithLogin': 'The code was changed. The employee now signs in with {{code}}.',
-  'employees.roster.rejectedTitle': 'Rows that could not be read',
+  'employees.roster.rejectedTitle': 'Rows that could not be recorded',
   'employees.roster.copiesTitle': 'Repeated rows that did not match — one was used',
   'employees.roster.copiesHint':
     'The employee was not held back. If the row used is the wrong one, correct the file and upload it again.',
@@ -4289,14 +4351,17 @@ const en: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'Added as leavers',
   'employees.roster.leaversLine':
     'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} already recorded as having left.',
+  'employees.roster.leaversRefused': 'Another {{n}} could not be recorded; the reason is below.',
   'employees.roster.exitsTitle': 'Leavers whose exit would be recorded',
   'employees.roster.pickHint':
     'Press a number to include or exclude that group. Everything is on by default except “To be updated”.',
   'employees.roster.counts.added': 'New, on the job',
+  'employees.roster.counts.fromRecruitment': 'In recruitment, to be hired',
+  'employees.roster.counts.fromRecruitmentDone': 'Hired from recruitment',
   'employees.roster.counts.updated': 'To be updated',
   'employees.roster.counts.updatedDone': 'Updated',
   'employees.roster.counts.unchanged': 'Unchanged',
-  'employees.roster.counts.failed': 'Not read',
+  'employees.roster.counts.failed': 'Could not be recorded',
   'employees.roster.field.educationLevel': 'Education level',
   'employees.roster.field.educationInstitution': 'Institution',
   'employees.roster.field.educationSpecialization': 'Specialization',
@@ -4483,6 +4548,61 @@ const en: Record<string, string> = {
   'employees.actions.operatingBranch.nothingChanged': 'The employee already works at this branch.',
   'employees.placement.sameAsAppointment': 'Same as the appointment branch',
   'employees.reporting.vacant': 'Vacant',
+  'employees.reporting.personal': 'Named for them alone',
+  'employees.reporting.handledBy': 'Requests go to: {{names}}',
+  'employees.reporting.handledByHr': 'Requests go to HR',
+  'employees.reporting.or': 'or',
+  'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
+  'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
+  'employees.reports.question.few':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.question.many':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.question.other':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.show': 'Show the employees',
+  'employees.reports.shared.one':
+    'One more shares this manager with another, and stays with the other manager.',
+  'employees.reports.shared.two':
+    'Two more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.few':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.many':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.other':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.follow': 'They move with this employee',
+  'employees.reports.followBody':
+    'This employee stays their direct manager in the new job. Nobody else’s manager changes.',
+  'employees.reports.sameJob': 'They stay with the job, under another holder',
+  'employees.reports.sameJobBody': 'Choose another employee with the same job title.',
+  'employees.reports.sameJobNone': 'Nobody else holds this job title now.',
+  'employees.reports.other': 'They go to an employee with another job title',
+  'employees.reports.otherBody': 'Choose the employee by name or code.',
+  'employees.reports.vacant': 'They stay with the job, vacant',
+  'employees.reports.vacantBody':
+    'Their requests go to the job above it until somebody new is appointed.',
+  'employees.reports.search': 'Search by name or code',
+  'employees.reports.required': 'Choose what happens to this employee’s direct reports.',
+  'employees.reports.loading': 'Checking who reports to this employee. Try again in a moment.',
+  'employees.reports.failed': 'Could not check who reports to this employee',
+  'employees.returning.label': 'Employees who may come back to this job',
+  'employees.returning.question.one':
+    'One employee used to report to this job. Do they come back to it?',
+  'employees.returning.question.two':
+    'Two employees used to report to this job. Do they come back to it?',
+  'employees.returning.question.few':
+    '{{n}} employees used to report to this job. Do they come back to it?',
+  'employees.returning.question.many':
+    '{{n}} employees used to report to this job. Do they come back to it?',
+  'employees.returning.question.other':
+    '{{n}} employees used to report to this job. Do they come back to it?',
+  'employees.returning.now': 'Direct manager now: {{managers}}',
+  'employees.returning.yes': 'Yes, bring them back',
+  'employees.returning.no': 'No, leave them as they are',
+  'employees.returning.returned': 'They report to this job again',
+  'employees.returning.kept': 'They stay with their manager',
+  'employees.returning.answered': 'This was answered already',
   'employees.reporting.more.one': 'and one more',
   'employees.reporting.more.two': 'and two more',
   'employees.reporting.more.few': 'and {{n}} more',
@@ -4497,8 +4617,10 @@ const en: Record<string, string> = {
   'employees.actions.manager.title': 'Change manager',
   'employees.actions.manager.current': 'Current manager',
   'employees.actions.manager.new': 'New manager',
-  'employees.actions.manager.search': 'Search users…',
-  'employees.actions.manager.none': 'No manager',
+  'employees.actions.manager.hint':
+    'This employee will report to the one you name, whatever the org chart says. It ends when they move to another job or branch.',
+  'employees.actions.manager.toChart': 'Go back to the org chart',
+  'employees.actions.manager.required': 'Choose the new manager.',
   'employees.actions.salary.title': 'Change salary',
   'employees.actions.salary.current': 'Current salary',
   'employees.actions.salary.new': 'New salary (EGP)',
@@ -4523,14 +4645,6 @@ const en: Record<string, string> = {
     'The linked login account is suspended automatically on exit.',
   'employees.actions.exit.type': 'Exit type',
   'employees.actions.exit.eligibleForRehire': 'Eligible for rehire',
-  'employees.actions.exit.reports':
-    'This employee manages {{count}} direct report(s) — decide their reassignment.',
-  'employees.actions.exit.reassign': 'Reassign to…',
-  'employees.actions.exit.unassign': 'Leave unassigned',
-  'employees.actions.exit.reassignSearch': 'Search employees…',
-  'employees.actions.exit.reassignTo': 'Reassign to:',
-  'employees.actions.exit.reassignRequired':
-    'Pick the new manager or choose to leave the reports unassigned.',
   'employees.actions.rehire.title': 'Rehire',
   'employees.actions.rehire.body':
     'Reopens employment on the SAME employee number ({{number}}) and file.',
@@ -4570,6 +4684,11 @@ const en: Record<string, string> = {
   'employees.actionStatus.pendingApproval': 'Pending approval',
   'employees.history.type': 'Action',
   'employees.history.change': '{{label}}: {{from}} → {{to}}',
+  'employees.history.reports.follow': 'Direct reports ({{n}}): moved with the employee',
+  'employees.history.reports.employee': 'Direct reports ({{n}}): moved to employee {{code}}',
+  'employees.history.reports.vacant': 'Direct reports ({{n}}): stayed with the job',
+  'employees.history.reports.failed':
+    'Direct reports ({{n}}): their new manager was not saved. Check their profiles.',
   'employees.history.status': 'Status',
   'employees.personal.identity': 'Identity',
   'employees.personal.contact': 'Contact & addresses',
@@ -5016,9 +5135,23 @@ const en: Record<string, string> = {
   'organization.chart.reporting.unmanaged.few': '{{n}} employees without a direct manager',
   'organization.chart.reporting.unmanaged.many': '{{n}} employees without a direct manager',
   'organization.chart.reporting.unmanaged.other': '{{n}} employees without a direct manager',
+  'organization.chart.reporting.active':
+    'Employees’ requests are sent by the lines set here. A change takes effect at once.',
   'organization.chart.reporting.notActive':
     'The reporting lines set here show on employees’ profiles. They do not affect any request yet.',
   'organization.chart.reporting.remaining': 'Company-wide: {{jobs}}, {{employees}}.',
+  'organization.chart.reporting.start': 'Start using the reporting lines',
+  'organization.chart.reporting.startTitle': 'Start using the reporting lines?',
+  'organization.chart.reporting.startBody':
+    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, requests still waiting for a decision included. Groups of status and leave officers stay as they are.',
+  'organization.chart.reporting.startGaps':
+    'The requests of an employee without a direct manager go to HR.',
+  'organization.chart.reporting.started': 'The reporting lines are in use',
+  'organization.chart.reporting.stop': 'Stop using the reporting lines',
+  'organization.chart.reporting.stopTitle': 'Stop using the reporting lines?',
+  'organization.chart.reporting.stopBody':
+    'Requests go back to the manager on each employee’s file, and managers no longer settle absences by the chart. The lines set here stay as they are.',
+  'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
   'organization.chart.reporting.jobHint':
@@ -5056,6 +5189,18 @@ const en: Record<string, string> = {
   'organization.chart.reporting.previewFailed':
     'The direct managers could not be shown now. You can still save.',
   'organization.chart.reporting.saved': 'Reporting line saved',
+  'organization.chart.reporting.personal.one':
+    'One employee has a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.two':
+    'Two employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.few':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.many':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.other':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.clearPersonal': 'Return them to the chart',
+  'organization.chart.reporting.personalCleared': 'They report by the chart again',
   'organization.jobTitles.places.title': 'Place in the structure',
   'organization.jobTitles.places.hint': 'Where this job is found. It describes the structure and blocks nothing.',
   'organization.jobTitles.places.add': 'Add',
@@ -13130,6 +13275,8 @@ const en: Record<string, string> = {
     'Minutes within which two scans count as one',
   'systemAdmin.settings.keys.hr.attendance.countAbsence':
     'Record a working day with no scan as an absence',
+  'systemAdmin.settings.keys.hr.reporting.linesActive':
+    'Send requests by the org chart’s reporting lines',
   'systemAdmin.settings.keys.hr.attendance.departmentHours':
     'Working hours per department',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
@@ -13289,6 +13436,8 @@ const en: Record<string, string> = {
     'A finger that reads poorly is often presented again a few seconds later. The device records two scans, and without this the second one is read as a departure — which produced days marked present with no working hours at all. Ten minutes is the default: longer than any repeated attempt, and shorter than any real working day. Zero switches it off.',
   'systemAdmin.settings.descriptions.hr.attendance.countAbsence':
     'When off, which is the default, a working day with no scan reads «no record» — a statement about the evidence rather than about the person — and it is not counted as an absence for payroll. When on, the same day is recorded as an absence. A supervisor\u2019s own decision to mark somebody absent is unaffected either way.',
+  'systemAdmin.settings.descriptions.hr.reporting.linesActive':
+    'On, an employee’s requests go to whoever holds the job above theirs on the org chart. Off, they go to the manager on the employee’s file.',
   'systemAdmin.settings.descriptions.hr.attendance.departmentHours':
     'How many hours a day each department works, and the hour it starts. An employee with no shift assignment is measured against their own department; a department that is not listed follows the company working pattern. Edited on the «Working hours» tab of the HR settings screen, not here.',
   'systemAdmin.settings.descriptions.hr.attendance.decisionWeeklyReviewThreshold':
@@ -19149,12 +19298,21 @@ const en: Record<string, string> = {
   'hr.settings.tab.working-hours': 'Working hours',
   // «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.9): the groups of
   // employees whose days without a punch each officer settles.
-  'hr.settings.tab.status-officers': 'Status officers',
-  'hr.statusOfficers.title': 'Status officers',
+  'hr.settings.tab.status-officers': 'Status and leave officers',
+  'hr.settings.group.leave': 'Leave',
+  'hr.settings.tab.leave-substitutes': 'Leave substitutes',
+  'hr.statusOfficers.title': 'Status and leave officers',
   'hr.statusOfficers.new': 'New group',
   'hr.statusOfficers.edit': 'Edit group',
   'hr.statusOfficers.saved': 'Group saved',
-  'hr.statusOfficers.error.self': 'You cannot make yourself a status officer',
+  'hr.statusOfficers.error.self':
+    'You cannot choose the job you hold: another holder of this screen does',
+  'hr.statusOfficers.error.selfLeave':
+    'You are one of this group’s officers, so you cannot add leave requests to it',
+  'hr.statusOfficers.error.required': 'Choose at least one job title',
+  'hr.statusOfficers.error.personNotAllowed': 'Officers are chosen by job title, not by name',
+  'hr.statusOfficers.error.titleNotFound':
+    'One of the chosen job titles is no longer in the company list. Remove it, then save',
   'hr.statusOfficers.error.notActive': 'Every officer must be an employee in service',
   'hr.statusOfficers.error.nameTaken': 'Another group already has this name',
   'hr.statusOfficers.deleted': 'Group deleted',
@@ -19162,8 +19320,10 @@ const en: Record<string, string> = {
   'hr.statusOfficers.off': 'Off',
   'hr.statusOfficers.empty.title': 'No groups yet',
   'hr.statusOfficers.empty.body':
-    'A group names the employees whose days without a punch its officers settle. Add the first one.',
+    'A group names the employees whose days without a punch its officers settle, instead of their direct manager. Add the first one.',
   'hr.statusOfficers.card.officers': 'Officers:',
+  'hr.statusOfficers.card.noneAble': 'None of the officers has an active account now',
+  'hr.statusOfficers.card.coversLeave': 'Includes leave requests',
   'hr.statusOfficers.card.members.none': 'Covers no employees now',
   'hr.statusOfficers.card.members.one': 'Covers one employee now',
   'hr.statusOfficers.card.members.two': 'Covers two employees now',
@@ -19193,12 +19353,23 @@ const en: Record<string, string> = {
   'hr.statusOfficers.delete.confirm': 'Delete group',
   'hr.statusOfficers.delete.body':
     'Delete "{{name}}"? Its officers will no longer see the days of its employees. Statuses already set stay.',
+  'hr.statusOfficers.delete.leave':
+    'Its employees’ leave requests go back to their direct manager.',
   'hr.statusOfficers.field.name': 'Group name',
   'hr.statusOfficers.field.namePlaceholder': 'For example: Maadi branch operations',
   'hr.statusOfficers.field.officers': 'Officers',
   'hr.statusOfficers.field.officersHint':
-    'Employees in service. One with no active account may be named: they act once it is active. You cannot name yourself: another holder of this screen does.',
-  'hr.statusOfficers.field.officersNone': 'No officer chosen yet',
+    'The officer is whoever holds the job title in the employee’s branch. With nobody there, it is the holder in the only branch that has it. You cannot choose the job you hold.',
+  'hr.statusOfficers.field.titles': 'Job titles',
+  'hr.statusOfficers.field.officersNone': 'No job title chosen yet',
+  'hr.statusOfficers.titles.vacant': 'Nobody holds this job title now',
+  'hr.statusOfficers.titles.stopped': 'Stopped',
+  'hr.statusOfficers.titles.more': '+{{count}} more',
+  'hr.statusOfficers.field.named': 'Chosen by name before',
+  'hr.statusOfficers.field.namedHint': 'They stay officers until you remove them.',
+  'hr.statusOfficers.field.coversLeave': 'Includes leave requests',
+  'hr.statusOfficers.field.coversLeaveHint':
+    'The group’s officers decide its employees’ leave requests instead of their direct manager.',
   'hr.statusOfficers.field.include': 'Add employees by name',
   'hr.statusOfficers.field.includeHint': 'Covered whatever the filter says.',
   'hr.statusOfficers.field.exclude': 'Exclude employees by name',
@@ -19213,8 +19384,7 @@ const en: Record<string, string> = {
   'hr.statusOfficers.filter.sections': 'Sections',
   'hr.statusOfficers.filter.jobTitles': 'Job titles',
   'hr.statusOfficers.filter.managers': 'Direct manager',
-  'hr.statusOfficers.filter.managersHint':
-    'Employees whose file names one of these as their direct manager.',
+  'hr.statusOfficers.filter.managersHint': 'Employees whose direct manager is one of these.',
   'hr.statusOfficers.filter.managersNone': 'No manager chosen',
   'hr.statusOfficers.preview.nobody':
     'Choose a filter or add employees by name to see who the group covers.',
@@ -23345,6 +23515,10 @@ const ar: Record<string, string> = {
   'leave.actions.cancel': 'إلغاء الطلب',
   'leave.actions.return': 'تسجيل العودة',
   'leave.actions.attach': 'إرفاق مستند',
+  'leave.actions.acceptSubstitute': 'موافقة كبديل',
+  'leave.actions.declineSubstitute': 'اعتذار',
+  'leave.actions.assignSubstitute': 'تعيين بديل',
+  'leave.actions.changeSubstitute': 'تغيير البديل',
   'leave.status.pendingManager': 'بانتظار المدير',
   'leave.status.pendingHr': 'بانتظار الموارد البشرية',
   'leave.status.pendingApproval': 'في انتظار الاعتماد',
@@ -23441,6 +23615,13 @@ const ar: Record<string, string> = {
   'leave.request.attachFailedTitle': 'سُجِّل الطلب دون المستند',
   'leave.request.attachFailed': 'أرفقه من صفحة الطلب.',
   'leave.request.wrongType': 'اختر ملف PDF أو صورة بصيغة JPG أو PNG أو WebP.',
+  // «البديل» (docs/12-planning/leave-management-design.md §17).
+  'leave.request.substitute': 'البديل',
+  'leave.request.selectSubstitute': 'اختر زميلًا…',
+  'leave.request.substituteHint': 'يصله إشعار فيوافق أو يعتذر، وللمدير أن يعيّن غيره.',
+  'leave.request.substituteOnBehalfHint': 'إذا تُرك فارغًا، يعيّنه المدير.',
+  'leave.request.noSubstitute':
+    'لا يوجد زميل متاح من الإدارة نفسها في الفرع خلال هذه الأيام، وسيعيّن المدير البديل.',
   'leave.rule.employed': 'انتهت خدمة الموظف',
   'leave.rule.notSuspended': 'الموظف موقوف',
   'leave.rule.probation': 'غير متاحة خلال فترة الاختبار',
@@ -23455,9 +23636,13 @@ const ar: Record<string, string> = {
   'leave.rule.countableDays': 'لا توجد أيام محتسبة في المدة',
   'leave.rule.balance': 'الرصيد غير كافٍ',
   'leave.rule.yearNotOpen': 'رصيد الأيام من 25 ديسمبر يُمنح في ذلك اليوم، وتُطلب بدءًا منه.',
+  'leave.rule.substituteRequired': 'اختر بديلًا',
+  'leave.rule.substituteUnavailable': 'البديل المختار غير متاح في هذه الأيام',
+  'leave.rule.substituteClosed': 'لم يعد الطلب بانتظار بديل',
   'leave.approvals.title': 'الاعتمادات',
   'leave.approvals.subtitle': 'طلبات بانتظار قرارك',
   'leave.approvals.empty': 'لا توجد طلبات بانتظار قرارك',
+  'leave.approvals.substituteTitle': 'بانتظار ردك كبديل',
   'leave.calendar.title': 'تقويم الفريق',
   'leave.calendar.subtitle': 'من في إجازة ومتى',
   'leave.all.title': 'كل الطلبات',
@@ -23492,6 +23677,34 @@ const ar: Record<string, string> = {
   'leave.confirm.reject': 'رفض هذا الطلب؟',
   'leave.confirm.cancel': 'إلغاء هذا الطلب؟',
   'leave.confirm.return': 'تسجيل عودة مبكرة',
+  'leave.confirm.acceptSubstitute': 'الموافقة على أن تكون البديل في هذه الإجازة؟',
+  'leave.confirm.declineSubstitute': 'الاعتذار عن أن تكون البديل في هذه الإجازة؟',
+  'leave.confirm.assignSubstitute': 'تعيين البديل',
+  'leave.substitute.state.pending': 'بانتظار الرد',
+  'leave.substitute.state.accepted': 'تمت الموافقة',
+  'leave.substitute.state.declined': 'تم الاعتذار',
+  'leave.substitute.state.assigned': 'بتعيين المدير',
+  'leave.substitute.state.missing': 'لم يُحدَّد بعد',
+  'leave.substitute.unanswered': 'دون رد',
+  'leave.substitute.none': 'لم يُحدَّد',
+  'leave.substitute.managerNames': 'يعيّن المدير البديل.',
+  'leave.substitute.nobodyFree':
+    'لا يوجد زميل متاح في الفرع خلال هذه الأيام، ويمكن اعتماد الإجازة دون بديل.',
+  'leave.substitutes.subtitle': 'من يختار بديلًا في الإجازات الاعتيادية والعارضة',
+  'leave.substitutes.hint':
+    'يختار الموظف زميلًا من إدارته في فرعه، ويوافق الزميل أو يعيّن المدير غيره. ومن لم يُحدَّد هنا لا يُطلب منه بديل.',
+  'leave.substitutes.department': 'الإدارة',
+  'leave.substitutes.who': 'من يختار بديلًا',
+  'leave.substitutes.choosers.nobody': 'لا أحد',
+  'leave.substitutes.choosers.everybody': 'الإدارة كلها',
+  'leave.substitutes.choosers.jobs': 'مسميات وظيفية محددة',
+  'leave.substitutes.jobTitles': 'المسميات الوظيفية',
+  'leave.substitutes.noJobTitles': 'لا توجد مسميات وظيفية في هذه الإدارة بعد.',
+  'leave.substitutes.searchPlaceholder': 'ابحث عن إدارة أو مسمى وظيفي',
+  'leave.substitutes.empty': 'لا توجد إدارات نشطة في النظام بعد.',
+  'leave.substitutes.noMatch': 'لا توجد إدارة تطابق البحث.',
+  'leave.substitutes.editTitle': 'تعديل من يختار بديلًا',
+  'leave.substitutes.saved': 'حُفظ من يختار بديلًا.',
   'leave.types.title': 'أنواع الإجازات',
   'leave.types.subtitle': 'كتالوج سياسات الإجازات — القانون كإعدادات قابلة للتعديل',
   'leave.types.code': 'الرمز',
@@ -24087,6 +24300,9 @@ const ar: Record<string, string> = {
   'attendance.statusDecisions.saved': 'حُفظ الموقف.',
   'attendance.statusDecisions.savedForHr': 'حُفظ الموقف، وسيُرسَل إلى الموارد البشرية للاعتماد.',
   'attendance.statusDecisions.savedLeave': 'سُجِّلت الإجازة.',
+  'attendance.statusDecisions.savedLeaveForHr':
+    'سُجِّلت الإجازة، وأُرسلت إلى الموارد البشرية للاعتماد.',
+  'attendance.statusDecisions.leaveForHr': 'ستُرسَل الإجازة إلى الموارد البشرية للاعتماد.',
   'attendance.dayStatus.present': 'حاضر',
   'attendance.dayStatus.checkedIn': 'حضر',
   'attendance.dayStatus.checkedOut': 'انصراف فقط',
@@ -24211,8 +24427,15 @@ const ar: Record<string, string> = {
   'attendance.mobile.register.action': 'تسجيل هذا الموبايل',
   'attendance.mobile.register.phoneTaken':
     'هذا الموبايل مسجّل باسم موظف آخر. لتسجيله باسمك تواصل مع الموارد البشرية.',
-  'attendance.mobile.otherPhone.title': 'هذا الموبايل غير مسجّل باسمك',
-  'attendance.mobile.otherPhone.body': 'لتغيير الموبايل المسجّل تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.title': 'هذا المتصفح غير مرتبط بموبايلك المسجّل',
+  'attendance.mobile.otherPhone.body':
+    'إن كان هذا موبايلك المسجّل، فأكّده ببصمتك وتابع تسجيل حضورك منه.',
+  'attendance.mobile.otherPhone.changed': 'إن غيّرت موبايلك، فتواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.action': 'هذا موبايلي المسجّل',
+  'attendance.mobile.otherPhone.notConfirmed':
+    'لم يتم تأكيد الموبايل. حاول مرة أخرى، أو تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.noStorage':
+    'هذا المتصفح لا يحتفظ بتسجيل الموبايل. افتح النظام من المتصفح الأساسي لموبايلك، وليس من نافذة خاصة.',
   'attendance.mobile.punch.in': 'تسجيل الحضور',
   'attendance.mobile.punch.out': 'تسجيل الانصراف',
   // «خلال» takes the counted noun in its five forms: دقيقة · دقيقتين · 3–10 دقائق · 11–99 دقيقة · 100 دقيقة.
@@ -24244,6 +24467,7 @@ const ar: Record<string, string> = {
     'سبق تسجيل هذه البصمة من موبايلك لهذا اليوم، فلم تُسجَّل مرة أخرى.',
   'attendance.mobile.busy.registering': 'جارٍ التسجيل…',
   'attendance.mobile.busy.registeringHint': 'أكّد بصمتك عندما يطلبها الموبايل.',
+  'attendance.mobile.busy.confirming': 'جارٍ التأكيد…',
   'attendance.mobile.busy.preparing': 'جارٍ التجهيز…',
   'attendance.mobile.busy.verifying': 'جارٍ التحقق…',
   'attendance.mobile.busy.verifyingHint': 'أكّد بصمتك على الموبايل لإتمام التسجيل.',
@@ -24272,6 +24496,7 @@ const ar: Record<string, string> = {
   'attendance.mobile.done': 'تم تسجيل حضورك وانصرافك لهذا اليوم',
   'attendance.mobile.toast.in': 'تم تسجيل حضورك الساعة {{time}}',
   'attendance.mobile.toast.out': 'تم تسجيل انصرافك الساعة {{time}}',
+  'attendance.mobile.toast.confirmed': 'تم تأكيد موبايلك، ويمكنك الآن تسجيل حضورك منه.',
   'attendance.mobile.toast.registered': 'تم تسجيل هذا الموبايل، ويمكنك الآن تسجيل حضورك منه.',
   'attendance.areas.title': 'مناطق الحضور',
   'attendance.areas.new': 'منطقة جديدة',
@@ -25131,6 +25356,7 @@ const ar: Record<string, string> = {
   'employees.roster.apply': 'طبّق التعديلات',
   'employees.roster.nothingToDo':
     'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
+  'employees.roster.nothingToDoRefused': 'لا يوجد ما يُطبَّق. بالأسفل من تعذّر تسجيلهم وسبب كل منهم.',
   'employees.roster.sampled': 'معروض أول {{n}}. الأرقام فوق شاملة كل الصفوف.',
   'employees.roster.changesTitle':
     'ما سيتغيّر',
@@ -25140,6 +25366,10 @@ const ar: Record<string, string> = {
   'employees.roster.addedExited': 'يُضاف منتهي الخدمة',
   'employees.roster.addedExitedHint':
     'هؤلاء واردون من ورقة Resignation، فيُضافون بحالة «منتهي الخدمة». وتُخفي شاشة الموظفين منتهي الخدمة ما لم يُضبط فلتر العرض على «الكل».',
+  'employees.roster.recruitmentTitle': 'ما زالوا في دورة التوظيف',
+  'employees.roster.recruitmentHint':
+    'ملفات المتقدّمين الخاصة بهم ما زالت مفتوحة. سيُعيَّنون ببيانات الملف المرفوع، وما تركه فارغًا يُستكمل من ملف المتقدّم، ويُؤخذ الراتب من عرض العمل المقبول إن وُجد، ثم يُغلق ملف المتقدّم بحالة «تم التعيين».',
+  'employees.roster.recruitmentOtherName': 'الاسم في ملف المتقدّم: {{name}}',
   'employees.roster.refusedTitle':
     'مطلوب في الملف ولن يُنفَّذ',
   'employees.changeCode.title': 'تغيير كود الموظف',
@@ -25170,7 +25400,7 @@ const ar: Record<string, string> = {
   'employees.changeCode.done': 'تم تغيير الكود.',
   'employees.changeCode.doneWithLogin': 'تم تغيير الكود. سيسجّل الموظف الدخول من الآن بالكود {{code}}.',
   'employees.roster.rejectedTitle':
-    'صفوف تعذّرت قراءتها',
+    'صفوف تعذّر تسجيلها',
   'employees.roster.copiesTitle': 'صفوف مكرّرة غير متطابقة — اعتُمد صف واحد منها',
   'employees.roster.copiesHint':
     'لم يُستبعد الموظف. إذا كان الصف المعتمد غير صحيح، فصحّح الملف ثم أعد رفعه.',
@@ -25211,17 +25441,20 @@ const ar: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
   'employees.roster.leaversLine':
     'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
+  'employees.roster.leaversRefused': 'و{{n}} تعذّر تسجيلهم، والسبب بالأسفل.',
   'employees.roster.exitsTitle':
     'من سيُسجَّل انتهاء خدمتهم',
   'employees.roster.pickHint':
     'اضغط على أي رقم لتحديده أو إلغاء تحديده. كل الأرقام محدَّدة تلقائيًا عدا «ستُعدَّل بياناتهم».',
   'employees.roster.counts.added': 'جُدد على رأس العمل',
+  'employees.roster.counts.fromRecruitment': 'في دورة التوظيف وسيُعيَّنون',
+  'employees.roster.counts.fromRecruitmentDone': 'عُيِّنوا من دورة التوظيف',
   'employees.roster.counts.updated': 'ستُعدَّل بياناتهم',
   'employees.roster.counts.updatedDone': 'عُدِّلت بياناتهم',
   'employees.roster.counts.unchanged':
     'دون تغيير',
   'employees.roster.counts.failed':
-    'تعذّرت قراءتهم',
+    'تعذّر تسجيلهم',
   'employees.roster.field.educationLevel': 'الدرجة العلمية',
   'employees.roster.field.educationInstitution': 'جهة الحصول',
   'employees.roster.field.educationSpecialization': 'التخصص',
@@ -25406,6 +25639,47 @@ const ar: Record<string, string> = {
   'employees.actions.operatingBranch.nothingChanged': 'الموظف يعمل بالفعل في هذا الفرع.',
   'employees.placement.sameAsAppointment': 'نفس فرع التعيين',
   'employees.reporting.vacant': 'شاغر',
+  'employees.reporting.personal': 'تبعية خاصة',
+  'employees.reporting.handledBy': 'يستقبل طلباته: {{names}}',
+  'employees.reporting.handledByHr': 'تستقبل الموارد البشرية طلباته',
+  'employees.reporting.or': 'أو',
+  'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
+  'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
+  'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.many': 'يتبع هذا الموظف {{n}} موظفًا. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.other': 'يتبع هذا الموظف {{n}} موظف. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.show': 'عرض الموظفين',
+  'employees.reports.shared.one': 'ويشاركه مدير آخر في موظف واحد، ويبقى مع المدير الآخر.',
+  'employees.reports.shared.two': 'ويشاركه مدير آخر في موظفَين، ويبقيان مع المدير الآخر.',
+  'employees.reports.shared.few': 'ويشاركه مدير آخر في {{n}} موظفين، ويبقون مع المدير الآخر.',
+  'employees.reports.shared.many': 'ويشاركه مدير آخر في {{n}} موظفًا، ويبقون مع المدير الآخر.',
+  'employees.reports.shared.other': 'ويشاركه مدير آخر في {{n}} موظف، ويبقون مع المدير الآخر.',
+  'employees.reports.follow': 'تنتقل معه',
+  'employees.reports.followBody':
+    'يبقى مديرهم المباشر على مسماه الجديد، ولا تتغير تبعية بقية شاغلي المسميات.',
+  'employees.reports.sameJob': 'تبقى للمسمى، لشاغل آخر له',
+  'employees.reports.sameJobBody': 'اختر موظفًا آخر على المسمى نفسه.',
+  'employees.reports.sameJobNone': 'لا يوجد شاغل آخر لهذا المسمى الآن.',
+  'employees.reports.other': 'تنتقل إلى موظف بمسمى آخر',
+  'employees.reports.otherBody': 'اختر الموظف بالاسم أو الكود.',
+  'employees.reports.vacant': 'تبقى للمسمى شاغرًا',
+  'employees.reports.vacantBody': 'تصل طلباتهم إلى المسمى الأعلى منه حتى يُعيَّن شاغل جديد.',
+  'employees.reports.search': 'ابحث بالاسم أو الكود',
+  'employees.reports.required': 'اختر ما الذي يحدث لتبعية الموظفين التابعين لهذا الموظف.',
+  'employees.reports.loading': 'يجري التحقق من الموظفين التابعين لهذا الموظف. أعد المحاولة بعد لحظات.',
+  'employees.reports.failed': 'تعذّر التحقق من الموظفين التابعين لهذا الموظف',
+  'employees.returning.label': 'موظفون قد يعودون إلى هذه الوظيفة',
+  'employees.returning.question.one': 'كان موظف واحد يتبع هذه الوظيفة. هل يعود إليها؟',
+  'employees.returning.question.two': 'كان موظفان يتبعان هذه الوظيفة. هل يعودان إليها؟',
+  'employees.returning.question.few': 'كان {{n}} موظفين يتبعون هذه الوظيفة. هل يعودون إليها؟',
+  'employees.returning.question.many': 'كان {{n}} موظفًا يتبعون هذه الوظيفة. هل يعودون إليها؟',
+  'employees.returning.question.other': 'كان {{n}} موظف يتبعون هذه الوظيفة. هل يعودون إليها؟',
+  'employees.returning.now': 'المدير المباشر الآن: {{managers}}',
+  'employees.returning.yes': 'نعم، يعودون إليها',
+  'employees.returning.no': 'لا، يبقون كما هم',
+  'employees.returning.returned': 'تمت إعادتهم إلى تبعية الوظيفة',
+  'employees.returning.kept': 'يبقون مع مديرهم الحالي',
+  'employees.returning.answered': 'أُجيب عن هذا السؤال من قبل',
   'employees.reporting.more.one': 'وآخر',
   'employees.reporting.more.two': 'وآخران',
   'employees.reporting.more.few': 'و{{n}} آخرون',
@@ -25419,8 +25693,10 @@ const ar: Record<string, string> = {
   'employees.actions.manager.title': 'تغيير المدير',
   'employees.actions.manager.current': 'المدير الحالي',
   'employees.actions.manager.new': 'المدير الجديد',
-  'employees.actions.manager.search': 'ابحث في المستخدمين…',
-  'employees.actions.manager.none': 'بدون مدير',
+  'employees.actions.manager.hint':
+    'يتبع هذا الموظف من تختاره، أيًا كانت تبعية وظيفته على الشجرة. وينتهي ذلك عند انتقاله إلى وظيفة أو فرع آخر.',
+  'employees.actions.manager.toChart': 'الرجوع إلى تبعية الشجرة',
+  'employees.actions.manager.required': 'اختر المدير الجديد.',
   'employees.actions.salary.title': 'تغيير الراتب',
   'employees.actions.salary.current': 'الراتب الحالي',
   'employees.actions.salary.new': 'الراتب الجديد (جنيه)',
@@ -25443,13 +25719,6 @@ const ar: Record<string, string> = {
   'employees.actions.exit.loginNote': 'يتم تعليق حساب الدخول المرتبط تلقائيًا عند انتهاء الخدمة.',
   'employees.actions.exit.type': 'نوع انتهاء الخدمة',
   'employees.actions.exit.eligibleForRehire': 'مؤهل لإعادة التعيين',
-  'employees.actions.exit.reports':
-    'هذا الموظف يدير {{count}} مرؤوسًا مباشرًا — حدد إعادة إسنادهم.',
-  'employees.actions.exit.reassign': 'إسناد إلى…',
-  'employees.actions.exit.unassign': 'ترك بدون مدير',
-  'employees.actions.exit.reassignSearch': 'ابحث في الموظفين…',
-  'employees.actions.exit.reassignTo': 'إسناد إلى:',
-  'employees.actions.exit.reassignRequired': 'اختر المدير الجديد أو اختر ترك المرؤوسين بدون مدير.',
   'employees.actions.rehire.title': 'إعادة تعيين',
   'employees.actions.rehire.body': 'يعيد فتح التوظيف بنفس الرقم الوظيفي ({{number}}) ونفس الملف.',
   'employees.actions.rehire.overrideWarning':
@@ -25488,6 +25757,11 @@ const ar: Record<string, string> = {
   'employees.actionStatus.pendingApproval': 'بانتظار الاعتماد',
   'employees.history.type': 'الإجراء',
   'employees.history.change': '{{label}}: {{from}} ← {{to}}',
+  'employees.history.reports.follow': 'الموظفون التابعون ({{n}}): انتقلت تبعيتهم معه',
+  'employees.history.reports.employee': 'الموظفون التابعون ({{n}}): انتقلت تبعيتهم إلى الموظف {{code}}',
+  'employees.history.reports.vacant': 'الموظفون التابعون ({{n}}): بقيت تبعيتهم للمسمى',
+  'employees.history.reports.failed':
+    'الموظفون التابعون ({{n}}): لم تُحفظ تبعيتهم الجديدة. راجع ملفاتهم.',
   'employees.history.status': 'الحالة',
   'employees.personal.identity': 'الهوية',
   'employees.personal.contact': 'التواصل والعناوين',
@@ -25926,9 +26200,23 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.unmanaged.few': '{{n}} موظفين بدون مدير مباشر',
   'organization.chart.reporting.unmanaged.many': '{{n}} موظفًا بدون مدير مباشر',
   'organization.chart.reporting.unmanaged.other': '{{n}} موظف بدون مدير مباشر',
+  'organization.chart.reporting.active':
+    'تُرسل طلبات الموظفين حسب التبعية المحددة هنا، وأي تغيير فيها يسري فورًا.',
   'organization.chart.reporting.notActive':
     'التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي طلب بعد.',
   'organization.chart.reporting.remaining': 'على مستوى الشركة: {{jobs}}، و{{employees}}.',
+  'organization.chart.reporting.start': 'بدء العمل بالتبعية',
+  'organization.chart.reporting.startTitle': 'بدء العمل بالتبعية؟',
+  'organization.chart.reporting.startBody':
+    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا، ويشمل الطلبات التي لم يُبتّ فيها. تبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
+  'organization.chart.reporting.startGaps':
+    'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.',
+  'organization.chart.reporting.started': 'بدأ العمل بالتبعية',
+  'organization.chart.reporting.stop': 'إيقاف العمل بالتبعية',
+  'organization.chart.reporting.stopTitle': 'إيقاف العمل بالتبعية؟',
+  'organization.chart.reporting.stopBody':
+    'تعود الطلبات إلى المدير المسجل في ملف كل موظف، ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
+  'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',
   'organization.chart.reporting.jobHint':
@@ -25965,6 +26253,16 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.nobody': 'لا يوجد موظفون في هذه الوظيفة هنا الآن.',
   'organization.chart.reporting.previewFailed': 'تعذّر عرض المدير المباشر الآن، ويمكنك الحفظ.',
   'organization.chart.reporting.saved': 'تم حفظ التبعية',
+  'organization.chart.reporting.personal.one': 'لموظف واحد تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.two': 'لموظفَين تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.few':
+    'لعدد {{n}} موظفين تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.many':
+    'لعدد {{n}} موظفًا تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.other':
+    'لعدد {{n}} موظف تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.clearPersonal': 'إعادتهم إلى الشجرة',
+  'organization.chart.reporting.personalCleared': 'عادت تبعيتهم إلى الشجرة',
   'organization.jobTitles.places.title': 'مكانها في الهيكل التنظيمي',
   'organization.jobTitles.places.hint': 'أين توجد هذه الوظيفة. وصف للهيكل لا يمنع شيئًا.',
   'organization.jobTitles.places.add': 'إضافة',
@@ -33824,6 +34122,7 @@ const ar: Record<string, string> = {
     'الدقائق التي تُحتسب خلالها بصمتان كبصمة واحدة',
   'systemAdmin.settings.keys.hr.attendance.countAbsence':
     'تسجيل يوم العمل بدون بصمة كغياب',
+  'systemAdmin.settings.keys.hr.reporting.linesActive': 'إرسال الطلبات حسب تبعية الهيكل التنظيمي',
   'systemAdmin.settings.keys.hr.attendance.departmentHours':
     'ساعات العمل لكل إدارة',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
@@ -33983,6 +34282,8 @@ const ar: Record<string, string> = {
     'البصمة التي لا تُقرأ جيدًا تُعاد بعد ثوانٍ قليلة في كثير من الأحيان، فيسجل الجهاز بصمتين، وبدون هذا الإعداد تُقرأ الثانية كانصراف — وهو ما جعل أيامًا تظهر بحالة حاضر وبدون أي ساعات عمل. القيمة الافتراضية عشر دقائق: أطول من أي محاولة مُعادة، وأقصر من أي يوم عمل حقيقي. والصفر يوقف الإعداد.',
   'systemAdmin.settings.descriptions.hr.attendance.countAbsence':
     'عند الإيقاف، وهو الوضع الافتراضي، يُقرأ يوم العمل بدون بصمة «لا يوجد تسجيل» — وهو وصف للدليل المتاح لا للموظف — ولا يُحتسب غيابًا في المرتبات. وعند التشغيل يُسجل اليوم نفسه غيابًا. أما قرار المسؤول بتسجيل الغياب بنفسه فلا يتأثر في الحالتين.',
+  'systemAdmin.settings.descriptions.hr.reporting.linesActive':
+    'عند التفعيل، تصل طلبات الموظف إلى شاغل المسمى الأعلى منه في شجرة الهيكل التنظيمي. وعند الإيقاف، تصل إلى المدير المسجل في ملف الموظف.',
   'systemAdmin.settings.descriptions.hr.attendance.departmentHours':
     'عدد ساعات العمل اليومية لكل إدارة والساعة التي تبدأ فيها. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة غير المدرجة تتبع نمط عمل الشركة. ويجري تعديلها من تبويب «ساعات العمل» في إعدادات الموارد البشرية، لا من هنا.',
   'systemAdmin.settings.descriptions.hr.attendance.decisionWeeklyReviewThreshold':
@@ -39634,12 +39935,21 @@ const ar: Record<string, string> = {
   'hr.settings.group.attendance': 'الحضور',
   'hr.settings.tab.working-hours': 'ساعات العمل',
   // «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.9).
-  'hr.settings.tab.status-officers': 'مسؤولو المواقف',
-  'hr.statusOfficers.title': 'مسؤولو المواقف',
+  'hr.settings.tab.status-officers': 'مسؤولو المواقف والإجازات',
+  'hr.settings.group.leave': 'الإجازات',
+  'hr.settings.tab.leave-substitutes': 'البديل في الإجازات',
+  'hr.statusOfficers.title': 'مسؤولو المواقف والإجازات',
   'hr.statusOfficers.new': 'مجموعة جديدة',
   'hr.statusOfficers.edit': 'تعديل المجموعة',
   'hr.statusOfficers.saved': 'تم حفظ المجموعة',
-  'hr.statusOfficers.error.self': 'لا يمكنك تعيين نفسك مسؤول مواقف',
+  'hr.statusOfficers.error.self':
+    'لا يمكنك اختيار المسمى الذي تشغله؛ يختاره غيرك ممن يملك هذه الشاشة',
+  'hr.statusOfficers.error.selfLeave':
+    'أنت من مسؤولي هذه المجموعة، فلا يمكنك إضافة طلبات الإجازة إليها',
+  'hr.statusOfficers.error.required': 'اختر مسمى وظيفيًا واحدًا على الأقل',
+  'hr.statusOfficers.error.personNotAllowed': 'يُختار المسؤولون بالمسمى الوظيفي، لا بالاسم',
+  'hr.statusOfficers.error.titleNotFound':
+    'أحد المسميات المختارة لم يعد في قائمة الشركة. أزله ثم احفظ',
   'hr.statusOfficers.error.notActive': 'يجب أن يكون كل مسؤول موظفًا على رأس العمل',
   'hr.statusOfficers.error.nameTaken': 'توجد مجموعة أخرى بهذا الاسم',
   'hr.statusOfficers.deleted': 'تم حذف المجموعة',
@@ -39647,8 +39957,10 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.off': 'متوقفة',
   'hr.statusOfficers.empty.title': 'لا توجد مجموعات بعد',
   'hr.statusOfficers.empty.body':
-    'تحدد المجموعة الموظفين الذين يحدد مسؤولوها موقف أيامهم التي بلا بصمة. أضف أول مجموعة.',
+    'تحدد المجموعة الموظفين الذين يحدد مسؤولوها موقف أيامهم التي بلا بصمة، بدلًا من مديرهم المباشر. أضف أول مجموعة.',
   'hr.statusOfficers.card.officers': 'المسؤولون:',
+  'hr.statusOfficers.card.noneAble': 'لا يوجد مسؤول لديه حساب مفعل الآن',
+  'hr.statusOfficers.card.coversLeave': 'تشمل طلبات الإجازة',
   'hr.statusOfficers.card.members.none': 'لا تشمل أي موظف الآن',
   'hr.statusOfficers.card.members.one': 'تشمل موظفًا واحدًا الآن',
   'hr.statusOfficers.card.members.two': 'تشمل موظفَين الآن',
@@ -39669,12 +39981,22 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.delete.confirm': 'حذف المجموعة',
   'hr.statusOfficers.delete.body':
     'حذف «{{name}}»؟ لن يرى مسؤولوها أيام موظفيها بعد ذلك. المواقف التي حُددت من قبل تبقى كما هي.',
+  'hr.statusOfficers.delete.leave': 'وتعود طلبات إجازة موظفيها إلى مديرهم المباشر.',
   'hr.statusOfficers.field.name': 'اسم المجموعة',
   'hr.statusOfficers.field.namePlaceholder': 'مثال: عمليات فرع المعادي',
   'hr.statusOfficers.field.officers': 'المسؤولون',
   'hr.statusOfficers.field.officersHint':
-    'موظفون على رأس العمل. يجوز تعيين من ليس لديه حساب مفعل، ويبدأ عمله متى فُعِّل حسابه. لا يمكنك تعيين نفسك؛ يعيّنك من يملك هذه الشاشة غيرك.',
-  'hr.statusOfficers.field.officersNone': 'لم يُختر مسؤول بعد',
+    'المسؤول هو من يشغل المسمى في فرع الموظف، فإن لم يشغله أحد في الفرع فمن يشغله في الفرع الوحيد الموجود به. لا يمكنك اختيار المسمى الذي تشغله.',
+  'hr.statusOfficers.field.titles': 'المسميات الوظيفية',
+  'hr.statusOfficers.field.officersNone': 'لم يُختر مسمى وظيفي بعد',
+  'hr.statusOfficers.titles.vacant': 'لا يشغل أحد هذا المسمى الآن',
+  'hr.statusOfficers.titles.stopped': 'موقوف',
+  'hr.statusOfficers.titles.more': 'وغيرهم {{count}}',
+  'hr.statusOfficers.field.named': 'اختيروا بالاسم من قبل',
+  'hr.statusOfficers.field.namedHint': 'يبقون مسؤولين حتى تزيلهم.',
+  'hr.statusOfficers.field.coversLeave': 'تشمل طلبات الإجازة',
+  'hr.statusOfficers.field.coversLeaveHint':
+    'يبتّ مسؤولو المجموعة في طلبات إجازة موظفيها بدلًا من مديرهم المباشر.',
   'hr.statusOfficers.field.include': 'إضافة موظفين بالاسم',
   'hr.statusOfficers.field.includeHint': 'تشملهم المجموعة أيًّا كان الفلتر.',
   'hr.statusOfficers.field.exclude': 'استبعاد موظفين بالاسم',
@@ -39689,7 +40011,7 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.filter.sections': 'الأقسام',
   'hr.statusOfficers.filter.jobTitles': 'الوظائف',
   'hr.statusOfficers.filter.managers': 'المدير المباشر',
-  'hr.statusOfficers.filter.managersHint': 'الموظفون الذين يذكر ملفهم أحد هؤلاء مديرًا مباشرًا.',
+  'hr.statusOfficers.filter.managersHint': 'الموظفون الذين مديرهم المباشر أحد هؤلاء.',
   'hr.statusOfficers.filter.managersNone': 'لم يُختر مدير',
   'hr.statusOfficers.preview.nobody': 'اختر فلترًا أو أضف موظفين بالاسم لترى من تشملهم المجموعة.',
   'hr.statusOfficers.preview.failed': 'تعذَّر عدّ الموظفين الذين تشملهم المجموعة.',

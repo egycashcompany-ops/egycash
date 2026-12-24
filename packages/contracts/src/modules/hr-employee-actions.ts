@@ -113,6 +113,31 @@ const base = {
   version: zod3Number().check(integer()).min(0),
 };
 
+// What happens to a manager's people (P-ORG-4 §4.5, reporting-lines-design.md) — «يجب أن تظهر رساله».
+// Asked of whoever changes the job, place or working branch of somebody others answer to, or records
+// their leaving. Only the people with no other direct manager are counted and moved.
+
+const reportsToEmployee = z.object({ toEmployeeId: objectId() }).strict();
+const reportsStayVacant = z.object({ leaveVacant: z.literal(true) }).strict();
+
+/** On an exit: another employee takes them, or they stay with the job, vacant. */
+export const LeaverReportsDecisionSchema = z
+  .union([reportsToEmployee, reportsStayVacant])
+  .check(firstCheckedOption());
+export type LeaverReportsDecision = z.infer<typeof LeaverReportsDecisionSchema>;
+
+/** On a move they may also follow: «تنتقل معه». */
+export const ReportsDecisionSchema = z
+  .union([z.object({ follow: z.literal(true) }).strict(), reportsToEmployee, reportsStayVacant])
+  .check(firstCheckedOption());
+export type ReportsDecision = z.infer<typeof ReportsDecisionSchema>;
+
+/**
+ * Required server-side when the person has such reports and the action moves them or ends their
+ * service (`REPORTS_DECISION_REQUIRED`); ignored when there is nothing to decide.
+ */
+const reports = ReportsDecisionSchema.optional();
+
 // Employment group — employee.manageActions
 // (a promotion carrying a salary additionally requires employee.manageCompensation server-side).
 
@@ -122,6 +147,7 @@ const PromotionSchema = z
     jobTitleId: objectId(),
     /** Optional salary revision folded into the promotion. */
     salary: MoneySchema.nullish(),
+    reports,
     reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
@@ -144,6 +170,7 @@ const TransferSchema = z
      * job follows the new one, exactly as on a promotion (P-HR-22), and pay set by hand stays.
      */
     jobTitleId: objectId().optional(),
+    reports,
     reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
@@ -160,6 +187,7 @@ const OperatingBranchChangeSchema = z
   .object({
     type: z.literal('operatingBranchChange'),
     operatingBranchId: objectId().nullable(),
+    reports,
     reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
@@ -168,8 +196,13 @@ const OperatingBranchChangeSchema = z
 const ManagerChangeSchema = z
   .object({
     type: z.literal('managerChange'),
-    /** null clears the manager. */
-    managerId: objectId().nullable(),
+    /**
+     * «تبعية خاصة»: the one employee this person answers to, whatever the org chart says; null for
+     * «الرجوع إلى تبعية الشجرة». Exactly one of this and `managerId` (enforced in the service).
+     */
+    managerEmployeeId: objectId().nullable().optional(),
+    /** The same, naming the manager's login: actions scheduled before the chart had lines. */
+    managerId: objectId().nullable().optional(),
     reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
@@ -192,6 +225,7 @@ const ProbationFailSchema = z
     type: z.literal('probationFail'),
     reason: z.string().trim().min(1).check(utf16Max(500)),
     eligibleForRehire: z.boolean().default(false),
+    reports: LeaverReportsDecisionSchema.optional(),
     ...base,
   })
   .strict();
@@ -276,7 +310,7 @@ export type CompensationAction = z.infer<typeof CompensationActionSchema>;
 
 // Exit group — employee.exit
 
-/** What happens to the exiting employee's direct reports (required when they have any). */
+/** The exit's older answer: still read, so an exit scheduled with it applies. New ones send `reports`. */
 export const DirectReportsDecisionSchema = z
   .union([
     z.object({ reassignToEmployeeId: objectId() }).strict(),
@@ -291,11 +325,15 @@ export const ExitActionSchema = z
     reason: z.string().check(utf16Max(500)).optional(),
     /** The explicit rehire-eligibility decision recorded at exit (D2). */
     eligibleForRehire: z.boolean(),
-    /** Required server-side when the employee has direct reports. */
+    reports: LeaverReportsDecisionSchema.optional(),
     directReports: DirectReportsDecisionSchema.optional(),
     ...base,
   })
   .strict()
+  .refine((v) => v.reports === undefined || v.directReports === undefined, {
+    path: ['reports'],
+    message: 'answer once what happens to the direct reports',
+  })
   .refine(
     (v) => v.type !== 'termination' || (v.reason !== undefined && v.reason.trim().length > 0),
     {

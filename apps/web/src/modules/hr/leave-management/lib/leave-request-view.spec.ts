@@ -82,6 +82,8 @@ const leave = (over: Partial<LeaveRequestDto>): LeaveRequestDto => {
     statusDriveOutcome: null,
     cancelReason: null,
     recordedBy: null,
+    substitute: null,
+    viewer: null,
     createdBy: '64b000000000000000000013',
     version: 1,
     createdAt: '2026-11-19T08:00:00.000Z',
@@ -177,5 +179,22 @@ describe('(g) a leave a status officer recorded (status officers design §4.6)',
     }
     expect(translate('ar', 'leave.step.officer')).toBe('مسؤول المواقف');
     expect(translate('en', 'leave.step.officer')).toBe('Status officer');
+  });
+});
+
+describe('(h) the colleague named as the substitute (leave design §17)', () => {
+  it('is offered no decision and shown no approvals, though the request waits', () => {
+    const asked = leave({
+      status: 'pendingManager',
+      viewer: { as: 'substitute', mayAnswerSubstitute: true, mayAssignSubstitute: false },
+    });
+    expect(mayDecideOn(asked)).toBe(false);
+    expect(showsDeskCard(asked)).toBe(false);
+    const reader = leave({
+      status: 'pendingManager',
+      viewer: { as: 'reader', mayAnswerSubstitute: false, mayAssignSubstitute: true },
+    });
+    expect(mayDecideOn(reader)).toBe(true);
+    expect(showsDeskCard(reader)).toBe(true);
   });
 });

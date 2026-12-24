@@ -22,6 +22,7 @@ import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
+import type * as PrintDialogModule from '../components/PrintOrderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
 import type * as SignedCopyModule from '../components/SignedCopyCard';
 import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
@@ -45,6 +46,7 @@ import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-k
 import * as ordersApi from '../api/purchase-orders-api';
 import { usePrintPurchaseOrder } from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
+import { usePrintsSoFar } from '../components/PrintOrderDialog';
 import {
   CancelPurchaseOrderDialog,
   DecidePurchaseOrderDialog,
@@ -129,6 +131,10 @@ vi.mock('../components/PurchaseOrderActionDialogs', async (importOriginal) => {
     IssuePurchaseOrderDialog: vi.fn(actual.IssuePurchaseOrderDialog),
     CancelPurchaseOrderDialog: vi.fn(actual.CancelPurchaseOrderDialog),
   };
+});
+vi.mock('../components/PrintOrderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof PrintDialogModule>();
+  return { ...actual, usePrintsSoFar: vi.fn(actual.usePrintsSoFar) };
 });
 vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
   const actual = await importOriginal<typeof RemainderDialogModule>();
@@ -533,10 +539,7 @@ describe('its paper (P4.W4)', () => {
   });
 
   /** The page's print as it stands: `usePrintPurchaseOrder`'s own answer, but for these. */
-  const printing = (state: {
-    isPending?: boolean;
-    data?: AdministrationPurchaseOrderPaperDto;
-  }): void =>
+  const printing = (state: { isPending?: boolean }): void =>
     void vi.mocked(usePrintPurchaseOrder).mockReturnValueOnce({
       isPending: false,
       mutateAsync: asked,
@@ -557,21 +560,41 @@ describe('its paper (P4.W4)', () => {
     expect(render(order)).not.toContain('aria-disabled="true"');
   });
 
-  it('asks before the second though the record has not been read again since the first', () => {
+  it('asks before the second though the record does not say the first yet, or never may', () => {
     const order = orderDetail({ status: 'approved', availableActions: mayPrint });
-    printing({ data: orderPaper({ printNumber: 1 }) });
+    const counting = vi.fn();
+    for (const known of [
+      { count: 1, unsure: false },
+      { count: 0, unsure: true },
+    ]) {
+      state.open = null;
+      vi.mocked(usePrintsSoFar).mockReturnValueOnce({ ...known, lastAt: null, counting });
+      render(order);
+      press('data-order-act', 'print');
+      expect(open).not.toHaveBeenCalled();
+      expect(state.open).toBe('print');
+      vi.mocked(usePrintsSoFar).mockReturnValueOnce({ ...known, lastAt: null, counting });
+      const html = render(order);
+      expect(factsOf(html, 'data-order-prints=""')).toEqual([[f('printCount'), `${known.count}`]]);
+      expect(html.includes('data-order-print-unsure')).toBe(known.unsure);
+    }
+  });
+
+  it('sends each print through what counts them, for the order as it was last read', async () => {
+    const counting = vi.fn((send: () => Promise<AdministrationPurchaseOrderPaperDto>) => send());
+    vi.mocked(usePrintsSoFar).mockReturnValueOnce({
+      count: 0,
+      lastAt: null,
+      unsure: false,
+      counting,
+    });
+    const order = orderDetail({ status: 'approved', availableActions: mayPrint });
     render(order);
+    expect(vi.mocked(usePrintsSoFar).mock.lastCall).toEqual([order, expect.any(Number)]);
+    expect(vi.mocked(usePrintsSoFar).mock.lastCall?.[1]).toBeGreaterThan(0);
     press('data-order-act', 'print');
-    expect(open).not.toHaveBeenCalled();
-    expect(state.open).toBe('print');
-    printing({ data: orderPaper({ printNumber: 1 }) });
-    expect(factsOf(render(order), 'data-order-prints=""')[0]).toEqual([f('printCount'), '1']);
-    // Neither is a preview's: it has no number.
-    state.open = null;
-    printing({ data: orderPaper({ status: 'pendingApproval', printNumber: null }) });
-    render(orderDetail({ status: 'pendingApproval', availableActions: mayPrint }));
-    press('data-order-act', 'print');
-    expect(open).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith('po-1'));
+    expect(counting).toHaveBeenCalledOnce();
   });
 
   it('is asked about once one was printed, and nothing is opened or sent before the confirm', async () => {

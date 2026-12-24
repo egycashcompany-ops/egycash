@@ -29,7 +29,13 @@ import { fileMissingKey, isStaleRefusal, quotationRefusalAlert } from '../lib/re
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { sayRfqOutcome } from './RfqActionDialogs';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const P = 'administration.rfqs.quotations';
 
@@ -92,15 +98,18 @@ export const ReplaceQuotationFileDialog = ({
   const replace = useReplaceQuotationFile();
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
-  const [failure, setFailure] = useState<(RefusedQuotationPress & { file: File }) | null>(null);
+  const title = t(`${P}.acts.replaceFile`);
+  const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
+  const [failure, setFailure] = useRefusedPress<RefusedQuotationPress & { file: File }>(
+    open,
+    { act: title, of: supplier },
+    ({ error }) => quotationRefusalAlert(error, locale, t, { shown: () => false }),
+  );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
   const [picker, setPicker] = useState(0);
   useEffect(() => {
-    if (open) {
-      setFailure(null);
-      return;
-    }
+    if (open) return;
     setWrongType(false);
     // A moved version sends the reader to the page and back here: the file they chose waits.
     if (!isStaleRefusal(failure?.error)) setFile(null);
@@ -146,8 +155,8 @@ export const ReplaceQuotationFileDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.acts.replaceFile`)}
-      description={isolatedLabel(localized(quotation.supplier.name, locale))}
+      title={title}
+      description={supplier}
       required={required}
       onSave={save}
       busy={replace.isPending || waits}

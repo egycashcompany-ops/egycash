@@ -79,8 +79,10 @@ export const SubmitPurchaseOrderDialog = ({
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const submit = useSubmitPurchaseOrder();
   const title = t(`${P}.dialogs.submit.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
-    submissionAlert(refused, false, locale, t),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    (refused) => submissionAlert(refused, false, locale, t),
   );
   const required = useRequiredFields([], open);
   /** A press the server never confirmed, on an order that stands submitted: it landed, or another's did. */

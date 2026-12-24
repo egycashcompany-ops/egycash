@@ -79,7 +79,11 @@ vi.mock('react', async (importOriginal) => {
     useState: (initial: unknown) => {
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
-      return actual.useState(state.open);
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
     },
   };
 });
@@ -749,6 +753,35 @@ describe('what the record says of where the request stands', () => {
   });
 });
 
+describe('an answer that comes after its dialog was closed', () => {
+  afterEach(() => {
+    state.open = null;
+  });
+
+  it('closes its own dialog, and leaves alone the one opened since', () => {
+    for (const [key, watched] of [
+      ['submit', SubmitPurchaseRequestDialog],
+      ['decide', DecidePurchaseRequestDialog],
+      ['return', ReturnPurchaseRequestDialog],
+      ['cancel', CancelPurchaseRequestDialog],
+      ['withdraw', CancelPurchaseRequestDialog],
+      ['cancelRemainder', CancelPurchaseRequestRemainderDialog],
+    ] as const) {
+      state.open = key;
+      render(purchaseRequestDetail(), [VIEW, APPROVE, CANCEL]);
+      const props = vi.mocked<(props: never) => JSX.Element>(watched).mock.lastCall?.[0] as
+        { open: boolean; onClose: () => void } | undefined;
+      expect(props?.open, key).toBe(true);
+      state.open = 'edit';
+      props?.onClose();
+      expect(state.open, key).toBe('edit');
+      state.open = key;
+      props?.onClose();
+      expect(state.open, key).toBeNull();
+    }
+  });
+});
+
 describe('a re-read of the record that fails', () => {
   const PENDING = purchaseRequestDetail({
     availableActions: [act('decide', APPROVE), act('return', APPROVE), act('cancel', CANCEL)],
@@ -970,8 +1003,8 @@ describe('the act dialogs', () => {
   it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
     // What is said of a moved version, and when, is the dialogs' own spec's
     // (components/purchase-request-action-dialogs.spec).
-    // The typing is cleared on opening only, never by a re-read underneath.
-    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
+    // The typing is cleared on closing only, never by a re-read underneath; the submission has none.
+    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(open\) return;/gu)?.length).toBe(3);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
     const reveal = FRAME.slice(FRAME.indexOf('const alertRef'), FRAME.indexOf('}, [error]);'));
     expect(reveal).toContain(
@@ -1197,7 +1230,7 @@ describe('the request’s files', () => {
       /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+request=\{request\}/u,
     );
     expect(FILES).toMatch(
-      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(\) => setRemoving\(null\)\}/u,
+      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(asked\) =>/u,
     );
     // A refused press re-read the record (422 INVALID_TRANSITION, 409 STALE_DOCUMENT); once that
     // record lists no edit and no submit enabled — or, for a removal, no longer lists the file —
@@ -1239,7 +1272,7 @@ describe('the request’s files', () => {
       'useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);',
     );
     expect(FILES).toMatch(
-      /useClosedWhenWriteGone\(\s*fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*onClose,\s*\);/u,
+      /useClosedWhenWriteGone\(\s*fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*close,\s*\);/u,
     );
     expect(FILES).toContain('toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));');
     // Only what opens them is the record's to offer.
@@ -1252,9 +1285,9 @@ describe('the request’s files', () => {
     // to the button that opened them as they close; a removed file's row takes its button with
     // it, so the removal then hands the focus to «إرفاق ملف». The add dialog is drawn by the
     // module's frame, which moves it in and back itself (P2.W1).
-    expect(
-      FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
-    ).toHaveLength(1);
+    expect(FILES.match(/<Button variant="secondary" autoFocus onClick=\{close\}>/gu)).toHaveLength(
+      1,
+    );
     expect(VIEWER).toContain(
       '<Button variant="secondary" autoFocus={movesFocus} onClick={onClose}>',
     );
@@ -1265,7 +1298,7 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
-      /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
+      /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*close\(\);/u,
     );
     expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
     expect(FILES).toContain('<div ref={cardRef}>');
@@ -1321,7 +1354,8 @@ describe('the request’s files', () => {
     for (const unread of [false, true]) {
       expect(fileRefusal(full, unread, 'ar', t)).toBe(errorMessage(full, 'ar'));
     }
-    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(1);
+    // And so, of the page or not, is one that comes after its dialog was closed.
+    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(3);
   });
 
   it('titles the viewer by its act, the label wrapping beneath it and the file’s name above the file', () => {

@@ -177,8 +177,10 @@ const FileSignedCopyDialog = ({
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   const title = t(copy === null ? `${P}.add` : `${P}.replace`);
-  const [failure, setFailure] = useRefusedPress<RefusedFiling>(open, title, ({ error }) =>
-    alert(error, false),
+  const [failure, setFailure] = useRefusedPress<RefusedFiling>(
+    open,
+    { act: title, of: record.number },
+    ({ error }) => alert(error, false),
   );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
@@ -299,8 +301,10 @@ const RemoveSignedCopyDialog = ({
 }: SignedCopyDialogProps & Pick<SignedCopyCardProps, 'remove' | 'withdrawable'>): JSX.Element => {
   const t = useT();
   const title = t(`${P}.remove`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, ({ error }) =>
-    alert(error, false),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: record.number },
+    ({ error }) => alert(error, false),
   );
   const focus = useOpenerFocus(open);
   const landed = failure !== null && maybeStored(failure.error) && copy === null;

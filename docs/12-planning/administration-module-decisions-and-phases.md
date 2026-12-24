@@ -6174,8 +6174,9 @@ Repository-wide findings outside this module are listed for the owner in
     part's figures alone would read as all that was cancelled.
   - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
     the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
-    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came, and
-    the count the server answered with is the one the next press goes by, before the page has been read again.
+    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came. The
+    next press goes by the highest number the server answered with, before the page has been read again; and after a
+    print that may have been counted it asks, and says that the number shown may be too low, until then.
   - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
     before a part of it was cancelled, says so over a confirm that stays open.
   - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
@@ -6186,17 +6187,24 @@ Repository-wide findings outside this module are listed for the owner in
     presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
     that the copy was filed. The award sheet's copy is read again after a lost answer too, and its removal is sent once
     by a double click, as every other act's is since P4.W3.
-  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and says why, for every
-    act on an order, the decision and the remainder's cancel of a request, and both signed copies. A dialog can be
-    closed while its press is out, and until now only the answer that took the act was told. One no answer came to is
-    called not confirmed, since it may have been done. Whichever way it went, it closes no other dialog opened since.
-    A request's other acts and an RFQ's keep what they did.
+  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and the document and
+    says why, for every act on an order or a request, and both signed copies. A dialog can be closed while its press is
+    out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
+    it may have been done; one refused for a moved version says only that the document changed, since the reader may be
+    on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
+    its quotations, the award, and a request's files kept what they did until the change below.
   - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
     `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
   - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
     sheet.
   - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
     P4.W1's pages read the order.
+- **The same of P3's dialogs and a request's files** (2026-12-24), after P4.W4. An RFQ's issue, close and cancel, its
+  award, a quotation's withdrawal and its new file, and a request's file added or removed told nothing of a refusal
+  that came after the dialog was closed, and a late answer on the RFQ's page or a quotation's row closed whichever
+  dialog was open. Each now does as P4.W4's do. A quotation is named by its supplier, and a file to remove by its label;
+  the refusal of one file is not shown over the question about the next. What a dialog held is let go as it closes,
+  not as it opens again; after a moved version it still waits, as before.
 - **P4 built, its acceptance owed** (@DATE@). Purchase orders are merged, in the fourteen slices of the re-detail's §3
   ([administration-module-phase-4.md](administration-module-phase-4.md)), from an award to an order that is approved,
   printed, issued to its supplier and filed with the copy they signed. Its criteria (§16 there) 1 to 16 are met as they

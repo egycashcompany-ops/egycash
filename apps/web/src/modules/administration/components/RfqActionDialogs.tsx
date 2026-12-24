@@ -42,7 +42,13 @@ import { minimumsDiffer, rfqNeedsReason, smallestMinimum } from '../lib/rfq-view
 import { isStaleRefusal, rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const P = 'administration.rfqs';
 
@@ -169,10 +175,12 @@ export const IssueRfqDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const issue = useIssueRfq();
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
-  useEffect(() => {
-    if (open) setFailure(null);
-  }, [open]);
+  const title = t(`${P}.dialogs.issue.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: rfq.number },
+    (refused) => rfqAlert(refused, false, locale, t),
+  );
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'issue', t(`${P}.refusals.moved`), onClose);
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
@@ -192,7 +200,7 @@ export const IssueRfqDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.issue.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={issue.isPending || waits}
@@ -221,10 +229,12 @@ export const CloseRfqBiddingDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const closeBidding = useCloseRfqBidding();
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
-  useEffect(() => {
-    if (open) setFailure(null);
-  }, [open]);
+  const title = t(`${P}.dialogs.closeBidding.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: rfq.number },
+    (refused) => rfqAlert(refused, false, locale, t),
+  );
   const required = useRequiredFields([], open);
   useClosedWhenActGone(open, failure, rfq, 'closeBidding', t(`${P}.refusals.moved`), onClose);
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
@@ -248,7 +258,7 @@ export const CloseRfqBiddingDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.closeBidding.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={closeBidding.isPending || waits}
@@ -276,12 +286,16 @@ export const CancelRfqDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelRfq();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const title = t(`${P}.dialogs.cancel.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: rfq.number },
+    (refused) => rfqAlert(refused, false, locale, t),
+  );
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
-    setFailure(null);
   }, [open]);
   // By the live record's status: a draft issued by somebody else while this is open asks a reason
   // from the re-read on.
@@ -314,7 +328,7 @@ export const CancelRfqDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.cancel.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}

@@ -58,7 +58,7 @@ import {
   type RefusedQuotationPress,
 } from './ReplaceQuotationFileDialog';
 import { sayRfqOutcome } from './RfqActionDialogs';
-import { awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import { awaitsReread, rereadFailed, useClosedWhenActGone, useRefusedPress } from './act-dialogs';
 
 const R = 'administration.rfqs';
 const P = 'administration.rfqs.quotations';
@@ -130,12 +130,17 @@ export const WithdrawQuotationDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const withdraw = useWithdrawQuotation();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<RefusedQuotationPress | null>(null);
+  const title = t(`${P}.acts.withdraw`);
+  const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
+  const [failure, setFailure] = useRefusedPress<RefusedQuotationPress>(
+    open,
+    { act: title, of: supplier },
+    (refused) => quotationAlert(refused, false, locale, t),
+  );
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
-    setFailure(null);
   }, [open]);
   const required = useRequiredFields(
     [{ key: 'reason', label: t(`${P}.fields.withdrawReason`), ok: reason.trim() !== '' }],
@@ -164,8 +169,8 @@ export const WithdrawQuotationDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.acts.withdraw`)}
-      description={isolatedLabel(localized(quotation.supplier.name, locale))}
+      title={title}
+      description={supplier}
       required={required}
       onSave={save}
       busy={withdraw.isPending || waits}
@@ -228,6 +233,9 @@ const QuotationRow = ({
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [acting, setActing] = useState<Exclude<AdministrationQuotationAction, 'edit'> | null>(null);
+  /** Closes the dialog of the act answered, and never the other opened while its answer was out. */
+  const close = (answered: typeof acting) => (): void =>
+    setActing((now) => (now === answered ? null : now));
   const [viewing, setViewing] = useState(false);
   const receivedBy = nameOf(useDirectoryProfile(quotation.receivedByUserId).data);
   const withdrawnBy = nameOf(useDirectoryProfile(quotation.withdrawnByUserId).data);
@@ -398,7 +406,7 @@ const QuotationRow = ({
 
       <ReplaceQuotationFileDialog
         open={acting === 'replaceFile'}
-        onClose={() => setActing(null)}
+        onClose={close('replaceFile')}
         quotation={quotation}
         unread={unread}
         rereading={rereading}
@@ -406,7 +414,7 @@ const QuotationRow = ({
       />
       <WithdrawQuotationDialog
         open={acting === 'withdraw'}
-        onClose={() => setActing(null)}
+        onClose={close('withdraw')}
         quotation={quotation}
         issued={issued}
         unread={unread}

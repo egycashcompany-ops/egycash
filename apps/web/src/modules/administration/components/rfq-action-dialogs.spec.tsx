@@ -427,19 +427,20 @@ describe('a refused press', () => {
     }
   });
 
-  it('is gone from a dialog opened again, and so is the reason, but after a moved version', () => {
-    const opened = (Which: Dialog, rfq: AdministrationRfqDetailDto, error: ApiError): void => {
+  it('is gone from a dialog that closed, and so is the reason, but after a moved version', () => {
+    const closed = (Which: Dialog, rfq: AdministrationRfqDetailDto, error: ApiError): void => {
       state.failure = { error, rfq };
       state.reason = 'أُلغي الاحتياج';
-      drawn(Which, rfq);
-      state.effects[0]?.();
+      drawn(Which, rfq, { open: false });
+      // The refusal's own effect, then the reason's.
+      for (const effect of state.effects.slice(0, Which === CancelRfqDialog ? 2 : 1)) effect();
       expect(state.failure).toBeNull();
     };
     const moved = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
-    for (const [Which, rfq] of DIALOGS) opened(Which, rfq, moved);
+    for (const [Which, rfq] of DIALOGS) closed(Which, rfq, moved);
     // Its words send the reader to the page and back: the reason they typed is still there.
     expect(state.reason).toBe('أُلغي الاحتياج');
-    opened(CancelRfqDialog, rfqDetail(), new ApiError(ErrorCodes.FORBIDDEN, 'x', 403));
+    closed(CancelRfqDialog, rfqDetail(), new ApiError(ErrorCodes.FORBIDDEN, 'x', 403));
     expect(state.reason).toBe('');
   });
 
@@ -615,8 +616,8 @@ describe('a refused press', () => {
         `useClosedWhenActGone(open, failure, rfq, '${act}', t(\`\${P}.refusals.moved\`), onClose);`,
       );
     }
-    // Cleared on opening only, never by a re-read underneath.
-    expect(SOURCE.match(/\}, \[open\]\);/gu)).toHaveLength(3);
+    // The reason is cleared on closing only, never by a re-read underneath.
+    expect(SOURCE.match(/if \(open\) return;[\s\S]{0,200}?\}, \[open\]\);/gu)).toHaveLength(1);
   });
 });
 

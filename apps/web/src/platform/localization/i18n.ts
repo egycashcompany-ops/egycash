@@ -20317,6 +20317,8 @@ const en: Record<string, string> = {
     'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
   'administration.purchaseRequests.refusals.notDoneTitle': 'Not done: {{act}}',
+  'administration.purchaseRequests.refusals.movedBefore':
+    'The document changed before this could be done. Check where it stands now, then try again.',
   'administration.purchaseRequests.refusals.unconfirmedTitle': 'Not confirmed: {{act}}',
   'administration.purchaseRequests.refusals.unconfirmed':
     'No answer came from the server, so this may or may not have been done. Check where the document stands before you try again.',
@@ -21007,6 +21009,8 @@ const en: Record<string, string> = {
     'This return is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.print.body':
     'This purchase order was printed before. Each new print carries its copy number.',
+  'administration.purchaseOrders.dialogs.print.unsure':
+    'The last print may have been counted although it did not reach you, so the number below may be too low.',
   'administration.purchaseOrders.dialogs.issue.title': 'Issue the purchase order',
   'administration.purchaseOrders.dialogs.issue.body':
     'The order is recorded as issued to the supplier. Hand over the printed paper; the copy they sign is then uploaded on this page.',
@@ -41632,6 +41636,8 @@ const ar: Record<string, string> = {
     'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
   'administration.purchaseRequests.refusals.notDoneTitle': 'لم يتم: {{act}}',
+  'administration.purchaseRequests.refusals.movedBefore':
+    'تغيّر المستند قبل تنفيذ هذا الإجراء. راجع وضعه الحالي ثم أعد المحاولة.',
   'administration.purchaseRequests.refusals.unconfirmedTitle': 'لم يؤكد الخادم: {{act}}',
   'administration.purchaseRequests.refusals.unconfirmed':
     'لم يصل رد من الخادم، فربما تم الإجراء وربما لم يتم. راجع حالة المستند قبل أن تعيد المحاولة.',
@@ -42296,6 +42302,8 @@ const ar: Record<string, string> = {
     'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.print.body':
     'طُبع أمر الشراء هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
+  'administration.purchaseOrders.dialogs.print.unsure':
+    'ربما احتُسبت آخر طباعة مع أنها لم تصلك، فقد يكون العدد أدناه أقل من العدد الفعلي.',
   'administration.purchaseOrders.dialogs.issue.title': 'إصدار أمر الشراء',
   'administration.purchaseOrders.dialogs.issue.body':
     'يُسجَّل أمر الشراء صادرًا للمورد. تُسلَّم إليه النسخة المطبوعة، ثم تُرفع في هذه الصفحة النسخة التي يوقّعها.',

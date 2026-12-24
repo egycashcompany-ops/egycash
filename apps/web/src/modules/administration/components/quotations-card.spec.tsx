@@ -71,7 +71,12 @@ vi.mock('react', async (importOriginal) => {
     /\n\s+at (\w+)/u.exec(
       (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
     )?.[1] ?? '';
-  const KEPT = ['QuotationRow', 'WithdrawQuotationDialog', 'ReplaceQuotationFileDialog'];
+  const KEPT = [
+    'QuotationRow',
+    'WithdrawQuotationDialog',
+    'ReplaceQuotationFileDialog',
+    'useRefusedPress',
+  ];
   /** The place this drawing's next ask of `key` has among what it holds. */
   const slot = (key: string, initial: unknown): [unknown[], number] => {
     const held = (page.held[key] ??= []);
@@ -83,8 +88,9 @@ vi.mock('react', async (importOriginal) => {
   return {
     ...actual,
     useRef: (initial: unknown) => {
-      if (callerOf('useRef') !== 'QuotationRow') return actual.useRef(initial);
-      const [held, at] = slot('QuotationRow:refs', { current: initial });
+      const caller = callerOf('useRef');
+      if (!['QuotationRow', 'useRefusedPress'].includes(caller)) return actual.useRef(initial);
+      const [held, at] = slot(`${caller}:refs`, { current: initial });
       return held[at];
     },
     useState: (initial: unknown) => {
@@ -202,7 +208,7 @@ const drawn = (
   page.buttons = [];
   page.picker = null;
   page.box = null;
-  return renderScreen({
+  const html = renderScreen({
     element: (
       <QuotationsCard
         rfq={rfqDetail(rfq)}
@@ -215,6 +221,9 @@ const drawn = (
     keys: [EDIT],
     seed: [personOf('u-buyer', 'مسؤولة المشتريات'), personOf('u-lead', 'مدير المشتريات')],
   });
+  // What a dialog holds of a refused press goes as it closes, whatever the case is about.
+  page.effects.useRefusedPress?.forEach((run) => run());
+  return html;
 };
 
 /** Presses the button whose `by` is `value`. */
@@ -223,6 +232,8 @@ const press = (by: string, value: unknown): void => {
   if (button === undefined) throw new Error(`no button ${by}=${String(value)}`);
   (button.onClick as () => void)();
 };
+/** What was entered in a row's dialog goes as it closes, by its own effect. */
+const settles = (which: string): void => void page.effects[which]?.[0]?.();
 /** The frame of the dialog now open. */
 const frame = (): Parameters<typeof AdministrationDialogFrame>[0] => {
   const open = vi
@@ -611,7 +622,7 @@ describe('the withdrawal', () => {
       await frame().onSave();
       drawn();
       // Closing changes nothing: what the refusal was is still known at the next opening.
-      const reads = (): void => void page.effects.WithdrawQuotationDialog?.[0]?.();
+      const reads = (): void => settles('WithdrawQuotationDialog');
       frame().onClose();
       drawn();
       reads();
@@ -621,8 +632,8 @@ describe('the withdrawal', () => {
       expect(alertOf(drawn())).toBeNull();
       expect(page.box?.value).toBe(kept);
     }
-    // And only an opening starts it anew, not each drawing.
-    expect(SOURCE).toMatch(/setFailure\(null\);\s+\}, \[open\]\);/u);
+    // And only a close lets it go, not each drawing.
+    expect(SOURCE).toMatch(/setReason\(''\);\s+\}, \[open\]\);/u);
   });
 });
 
@@ -667,7 +678,7 @@ describe('the file’s replacement', () => {
     drawn();
     frame().onClose();
     drawn();
-    page.effects.ReplaceQuotationFileDialog?.[0]?.();
+    settles('ReplaceQuotationFileDialog');
     press('data-quotation-act', 'replaceFile');
     expect(drawn()).not.toContain(ar('administration.suppliers.papers.wrongType'));
   });
@@ -742,7 +753,7 @@ describe('the file’s replacement', () => {
       drawn();
       await frame().onSave();
       drawn();
-      const reads = (): void => void page.effects.ReplaceQuotationFileDialog?.[0]?.();
+      const reads = (): void => settles('ReplaceQuotationFileDialog');
       frame().onClose();
       drawn();
       reads();
@@ -756,6 +767,51 @@ describe('the file’s replacement', () => {
     // dialog has just given it, so a file of a wrong type is all that does.
     expect(REPLACE).toMatch(/setFile\(null\);\s+\}, \[open\]\);/u);
     expect(REPLACE.match(/setPicker\(.*/gu)).toEqual(['setPicker((n) => n + 1);']);
+  });
+});
+
+describe('an answer that comes after its dialog was closed', () => {
+  const LATE = 'administration.purchaseRequests.refusals';
+  const supplier = isolatedLabel('المورد الأول');
+  /** The withdrawal pressed and closed, the replacement opened since, and then the answer. */
+  const answered = async (error: Error | null): Promise<string> => {
+    vi.clearAllMocks();
+    let settle: () => void = () => undefined;
+    withdraw.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        settle = () => (error === null ? resolve(undefined) : reject(error));
+      }),
+    );
+    opened('withdraw');
+    typeReason('سبب');
+    drawn();
+    const { onSave, onClose } = frame();
+    const pressing = onSave();
+    onClose();
+    drawn();
+    settles('WithdrawQuotationDialog');
+    press('data-quotation-act', 'replaceFile');
+    drawn();
+    settles('ReplaceQuotationFileDialog');
+    settle();
+    await pressing;
+    const html = drawn();
+    expect(frame().title).toBe(ar(`${Q}.acts.replaceFile`));
+    expect(isOpen(html)).toBe(true);
+    frame().onClose();
+    expect(isOpen(drawn())).toBe(false);
+    settles('ReplaceQuotationFileDialog');
+    return html;
+  };
+
+  it('leaves the other act’s dialog open, whichever way it went, and is told by the supplier', async () => {
+    await answered(null);
+    expect(success).toHaveBeenCalledOnce();
+    expect(alertOf(await answered(stale))).toBeNull();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(
+      ar(`${LATE}.notDoneTitle`, { act: ar(`${Q}.acts.withdraw`) }),
+      `${supplier}: ${ar(`${LATE}.movedBefore`)}`,
+    );
   });
 });
 

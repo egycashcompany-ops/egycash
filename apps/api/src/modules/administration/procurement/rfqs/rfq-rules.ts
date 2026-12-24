@@ -22,7 +22,7 @@ import {
   type AwardAdministrationRfq,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
-import type { PlacementProblem } from '../../people/index';
+import { placementRefusal, type PlacementProblem } from '../../people/index';
 import { availableActions, findTransition } from '../../shared/lifecycle';
 import type { SourceableLine } from '../purchase-requests/index';
 import { INVALIDITIES, type RfqComparison } from './rfq-comparison';
@@ -46,13 +46,8 @@ export const invalidTransition = (status: AdministrationRfqStatus): AppError => 
  * so what their placement lacks refuses it, under the codes a purchase request's create answers
  * with.
  */
-export const creatorRefusal = (problem: PlacementProblem): AppError => {
-  const message = 'an RFQ is drafted by a current employee placed in an open department';
-  const details = [{ field: 'requester', code: problem, message }];
-  return problem === 'exited'
-    ? new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, { details })
-    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
-};
+export const creatorRefusal = (problem: PlacementProblem): AppError =>
+  placementRefusal(problem, 'an RFQ is drafted by a current employee placed in an open department');
 
 /** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
 interface Problem<C extends string> {

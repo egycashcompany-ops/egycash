@@ -13,9 +13,10 @@
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { rbacService } from '../../../../platform/rbac';
+import { type StuckAudience } from '../../shared/approval-trail';
 import { aboutDocument, centralHolders, numbered } from '../../shared/notices';
+import { inPairA1 } from '../../shared/separation-of-duties';
 import { purchaseRequestEntityRef } from './purchase-request-audit';
-import { inPairA1, type StuckAudience } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 
 const VIEW = 'administrationPurchaseRequest.view';

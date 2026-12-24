@@ -82,6 +82,7 @@ import {
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { administrationPeopleService, creatorPlacement } from '../../people/index';
+import { deciderNameOf, storedEntriesOf, stuckAudienceOf } from '../../shared/approval-trail';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
   approvalNotPending,
@@ -96,13 +97,14 @@ import {
   settledTrail,
   trailOnChain,
   type ApprovalUnit,
-  type ChainDecision,
 } from '../../shared/approvals';
 import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
-import { ensureCounter, nextNumber } from '../../shared/counter.model';
-import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
+import { nextNumber } from '../../shared/counter.model';
+import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
+import { refuseIf, rejectionReasonRefusal } from '../../shared/refusals';
+import { pairA1Of, separationOfDutiesRefusal } from '../../shared/separation-of-duties';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import {
   auditPurchaseRequestCancelled,
@@ -145,17 +147,12 @@ import {
   inactiveItemsRefusal,
   invalidTransition,
   isRequester,
-  pairA1Of,
   purchaseRequestActions,
-  rejectionReasonRefusal,
   requesterRefusal,
-  separationOfDutiesRefusal,
-  stuckAudienceOf,
   unknownLinesRefusal,
 } from './purchase-request-rules';
 import { branchSnap } from './purchase-request-snapshots';
 import {
-  type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestDoc,
   type AdministrationPurchaseRequestLineSub,
 } from './purchase-request.model';
@@ -174,24 +171,14 @@ const CANCEL = 'administrationPurchaseRequest.cancel';
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
 
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
-
 /** A line as the create or an edit sends it. */
 type SentLine = Pick<AdministrationPurchaseRequestLineEdit, 'lineId' | 'itemId' | 'qty' | 'notes'>;
 
 /** A person as the directory answers them, through the module's one door to people. */
 type DirectoryPerson = Parameters<typeof administrationPeopleService.resolvePerson>[0];
 
-/**
- * A yearly series' counter, raised to the highest number of its year already taken and never
- * lowered — OUTSIDE the transaction that takes the next one (P2 plan §6.3). A counter lost while
- * requests exist comes back above their numbers.
- */
-const ensureSeriesCounter = async (series: DocumentNumberSeries): Promise<void> => {
-  await ensureCounter(series.key, await repository.highestNumber(series));
-};
+/** The request's yearly counters, each raised outside the transaction that takes a number. */
+const ensureSeriesCounter = seriesCounterOf(repository);
 
 /** This Cairo year's series, at every boot — and each first submission raises its own again. */
 export const ensurePurchaseRequestNumberCounter = async (at = new Date()): Promise<void> => {
@@ -201,40 +188,6 @@ export const ensurePurchaseRequestNumberCounter = async (at = new Date()): Promi
 /** The type a request is decided under: the one its submission stamped. */
 const requestTypeOf = (doc: AdministrationPurchaseRequestDoc): string =>
   doc.approvalRequestType ?? PURCHASE_REQUEST_APPROVAL_TYPE;
-
-/**
- * The decider's name as the record keeps it beside their entry (design §2.1, `ApprovalEntry`): the
- * caller's display name at the decision, Arabic first (D-22), as the engine names a decider.
- */
-const deciderNameOf = (ctx: AuthContext): string | null => {
-  const name = ctx.identity?.displayName;
-  if (name === undefined) return null;
-  return name.ar.trim() || name.en.trim() || null;
-};
-
-/**
- * The engine's entries as the request stores them (P2 plan §8.3 step 6): the decider's id back as
- * an ObjectId, and the two snapshots the engine does not keep — the rung's caption from the pin,
- * and the decider's name, null on a rung nobody stood on.
- */
-const storedEntriesOf = (
-  doc: AdministrationPurchaseRequestDoc,
-  decision: ChainDecision,
-  deciderName: string | null,
-): AdministrationApprovalEntrySub[] =>
-  decision.entries.map((entry) => {
-    const label = doc.approvalChainShape[entry.stepIndex]?.label;
-    return {
-      stepIndex: entry.stepIndex,
-      outcome: entry.outcome,
-      deciderUserId: entry.deciderUserId === null ? null : new Types.ObjectId(entry.deciderUserId),
-      decidedAt: entry.decidedAt,
-      comment: entry.comment,
-      overriddenWith: entry.overriddenWith,
-      stepLabel: label === null || label === undefined ? null : { ar: label.ar, en: label.en },
-      deciderName: entry.deciderUserId === null ? null : deciderName,
-    };
-  });
 
 /**
  * The register's filters as one query (P2 plan §4.1), read by the register and its summary alike,

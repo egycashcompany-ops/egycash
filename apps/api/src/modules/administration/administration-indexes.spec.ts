@@ -480,11 +480,9 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
     const source = read(service);
-    // `this.linkSignedCopy` is the signed copy's own write (P3.6), one step below the method that
-    // stores its file, so that the wait comes before a byte is stored.
     const writes = [
       ...source.matchAll(
-        /(?:repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)|this\.linkSignedCopy)\(/g,
+        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);
@@ -495,6 +493,27 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         before.slice(methodStart).includes('await repository.ensureCollection();'),
         `${service}: ${write[0]}`,
       ).toBe(true);
+    }
+  });
+
+  it('a signed copy waits for its document’s collection before a byte is stored (P3.6; P4.1)', () => {
+    const flow = read(join('shared', 'signed-papers.ts'));
+    for (const [act, write] of [
+      ['async file(', 'storedOrJudgedAgain('],
+      ['async withdraw(', 'this.link('],
+    ] as const) {
+      const body = flow.slice(flow.indexOf(`\n  ${act}`));
+      const wait = body.indexOf('await this.host.ready();');
+      expect(wait, `the wait is in \`${act}\``).toBeGreaterThan(0);
+      expect(body.indexOf(write), `${act} writes after it`).toBeGreaterThan(wait);
+    }
+    // Each document's own collection.
+    const hosts = files('.ts').filter(
+      (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
+    );
+    expect(hosts).toEqual(['procurement/rfqs/rfq-files.ts']);
+    for (const host of hosts) {
+      expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
   });
 

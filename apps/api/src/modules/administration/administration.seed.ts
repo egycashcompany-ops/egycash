@@ -32,15 +32,12 @@ import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
 } from './procurement/purchase-requests/index';
-import {
-  ensureQuotationsCategory,
-  ensureRfqNumberCounter,
-  ensureSignedPapersCategory,
-} from './procurement/rfqs/index';
+import { ensureQuotationsCategory, ensureRfqNumberCounter } from './procurement/rfqs/index';
 import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
 } from './procurement/suppliers';
+import { ensureSignedPapersCategory } from './shared/signed-papers';
 
 /**
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one

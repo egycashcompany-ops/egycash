@@ -5,7 +5,6 @@ import {
   cairoYmd,
   fromMinorUnits,
   sumMinorUnits,
-  type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
@@ -44,7 +43,6 @@ import { type AdministrationProcurementPolicyDoc } from './procurement/procureme
 import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
 import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
-  type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
@@ -64,6 +62,7 @@ import {
   type SupplierDetailFacts,
   type SupplierLabels,
 } from './procurement/suppliers/supplier.service';
+import { toApprovalEntryDto } from './shared/approval-trail';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
 
@@ -327,19 +326,6 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
         awarded,
       })),
     })),
-});
-
-const toApprovalEntryDto = (
-  entry: AdministrationApprovalEntrySub,
-): AdministrationApprovalEntryDto => ({
-  stepIndex: entry.stepIndex,
-  outcome: entry.outcome,
-  deciderUserId: idOrNull(entry.deciderUserId),
-  deciderName: entry.deciderName,
-  decidedAt: iso(entry.decidedAt),
-  comment: entry.comment,
-  overriddenWith: entry.overriddenWith,
-  stepLabel: entry.stepLabel ?? null,
 });
 
 /**

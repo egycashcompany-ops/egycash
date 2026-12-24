@@ -74,8 +74,9 @@ import {
 import { toAdministrationRfqComparisonDto } from '../../administration.mappers';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
-import { ensureCounter, nextNumber } from '../../shared/counter.model';
-import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
+import { nextNumber } from '../../shared/counter.model';
+import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
+import { refuseIf } from '../../shared/refusals';
 import { statusesWhere } from '../../shared/lifecycle';
 import {
   assertCurrentVersion,
@@ -145,10 +146,6 @@ const EXPORT = 'administrationRfq.export';
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
 
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
-
 /** A source by what it cites — the request and its line — however the ids were typed. */
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
   `${canonicalId(String(source.purchaseRequestId))}:${canonicalId(String(source.prLineId))}`;
@@ -177,10 +174,8 @@ interface Named<T> {
   retired: number[];
 }
 
-/** The counter of a year's series, made to exist and stand at its highest number. */
-const ensureSeriesCounter = async (series: DocumentNumberSeries): Promise<void> => {
-  await ensureCounter(series.key, await repository.highestNumber(series));
-};
+/** The RFQ's yearly counters, each raised outside the transaction that takes a number. */
+const ensureSeriesCounter = seriesCounterOf(repository);
 
 /** This Cairo year's RFQ counter, at every boot; each issue makes sure of its own year's too. */
 export const ensureRfqNumberCounter = async (at = new Date()): Promise<void> => {

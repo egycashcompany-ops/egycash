@@ -93,6 +93,7 @@ describe('the Administrative Affairs routes', () => {
         'rfqs/:id/quotations/:quotationId/edit',
         'procurement-policy',
         'purchase-orders',
+        'purchase-orders/awaiting-decision',
         'purchase-orders/new',
         'purchase-orders/:id',
         'purchase-orders/:id/edit',
@@ -189,6 +190,10 @@ describe('the Administrative Affairs routes', () => {
       expect(guardOf(editor), editor).toEqual(['administrationRfq.view', 'administrationRfq.edit']);
     }
     expect(guardOf('purchase-orders')).toEqual(['administrationPurchaseOrder.view']);
+    // What awaits a decision opens under the key its list takes (P4.W3).
+    expect(guardOf('purchase-orders/awaiting-decision')).toEqual([
+      'administrationPurchaseOrder.approve',
+    ]);
     // An order's record opens for whoever approves orders too, as a request's does (P4.W1).
     expect(guardOf('purchase-orders/:id')).toEqual([
       'administrationPurchaseOrder.view',
@@ -326,14 +331,15 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors and the two work lists, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors and the three work lists, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
       .filter((route) => !tiled.has(route));
     // The purchase-request register has its tile from P2.W2. What awaits a decision has none
-    // (OD-62 A ships one row): the register's action and the home's count open it. What is still
-    // to be bought has none either: the requests' register and the RFQs' open it (P3.W1).
+    // (OD-62 A ships one row): the register's action and the home's count open it, and so the
+    // orders' (P4.W3). What is still to be bought has none either: the requests' register and the
+    // RFQs' open it (P3.W1).
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
@@ -346,6 +352,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/rfqs/:id/edit',
       '/administration/rfqs/:id/quotations/new',
       '/administration/rfqs/:id/quotations/:quotationId/edit',
+      '/administration/purchase-orders/awaiting-decision',
       '/administration/purchase-orders/new',
       '/administration/purchase-orders/:id',
       '/administration/purchase-orders/:id/edit',

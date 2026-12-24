@@ -238,6 +238,22 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
+  it come with the next screens.
+  - Whoever stands on an approval step has a page of the orders awaiting a decision, with the
+    supplier, the final total, the buyer and since when each has waited. The register of orders has a
+    button to it, and the module's home shows how many there are.
+  - The order's page offers the decision, with a reason when it is a rejection, and the return to the
+    buyer for amendment. An approver who may not decide an order is told why, beside the button.
+  - If an order changes while an approver has its decision open, the page says so and asks for the
+    choice again. A purchase request's decision does the same now.
+  - An order can be cancelled after it was submitted, and once it is approved a part of it can be
+    cancelled instead. A part is chosen line by line, and the page says that the quantities go back
+    to their purchase requests. For an order already issued to the supplier, one ticks first that
+    nothing of what is cancelled has arrived.
+  - A purchase request with something already ordered offers «إلغاء المتبقي للشراء»: what no order
+    holds is cancelled, all of it or as much as one chooses.
 - **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
   printing it come with the next screens.

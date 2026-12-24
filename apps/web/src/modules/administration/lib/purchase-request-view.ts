@@ -3,8 +3,7 @@
 //
 //   • THE ACTS COME FROM THE RECORD (P2 plan §4.4; design §13.4 rule 1): one button per act the
 //     server lists in `availableActions`, enabled or disabled with its reason, never derived here
-//     from the status or the reader's keys. Two choices are made here. Which acts have a button: all
-//     but the cancel of what is left (`REQUEST_RECORD_ACTS`). And where each one stands: a decision
+//     from the status or the reader's keys. What is chosen here is where each one stands: a decision
 //     and a return sit in the approval panel while it offers them (a trail flag holds), else in the
 //     header; a withdrawal is not drawn while the same reader's cancel is enabled, since the one
 //     route then cancels as the key's holder (design §22, P2.5 built).
@@ -25,6 +24,7 @@ import {
   type AdministrationPurchaseRequestStatus,
   type AdministrationPurchaseRequestSummaryDto,
   type ApprovalOutcome,
+  type ApprovalTrailDto,
   type DirectoryProfileDto,
   type Locale,
   type LocalizedString,
@@ -112,16 +112,14 @@ export const roundStepCaption = (
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/**
- * The acts the record draws, in the contracts' order. The cancel of what is left (P4.3) is not one
- * until its dialog is built, with P4's other cancels (P4.W3).
- */
+/** The acts the record draws, in the contracts' order. */
 export const REQUEST_RECORD_ACTS = [
   'edit',
   'submit',
   'decide',
   'return',
   'cancel',
+  'cancelRemainder',
   'withdraw',
 ] as const satisfies readonly AdministrationPurchaseRequestAction[];
 
@@ -141,17 +139,20 @@ export interface RequestActs {
 const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct =>
   (REQUEST_RECORD_ACTS as readonly string[]).includes(act.key);
 
+/** Whether the approval panel draws its `actions`: only to a reader whose decision the chain takes. */
+export const panelOffers = (trail: ApprovalTrailDto | null): boolean =>
+  trail !== null && (trail.viewerMayDecide || trail.viewerMayOverride);
+
 /**
- * The record's buttons, from what the server listed and nothing else. The panel draws its
- * `actions` only while `viewerMayDecide || viewerMayOverride`; otherwise a listed decision or
+ * The record's buttons, from what the server listed and nothing else. While the panel offers no act
+ * (`panelOffers`), a listed decision or
  * return comes up to the header, so every listed act that has a button is drawn exactly once. A key that is not in
  * `REQUEST_RECORD_ACTS` is no act this screen has a dialog for, so it draws no button.
  */
 export const requestActs = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
 ): RequestActs => {
-  const trail = request.approvalTrail;
-  const panelOffers = trail !== null && (trail.viewerMayDecide || trail.viewerMayOverride);
+  const offers = panelOffers(request.approvalTrail);
   const cancelEnabled = request.availableActions.some((act) => act.key === 'cancel' && act.enabled);
   const header: RequestAct[] = [];
   const panel: RequestAct[] = [];
@@ -162,7 +163,7 @@ export const requestActs = (
     .sort((a, b) => order(a.key) - order(b.key));
   for (const act of listed) {
     if (act.key === 'withdraw' && cancelEnabled) continue;
-    if ((act.key === 'decide' || act.key === 'return') && panelOffers) panel.push(act);
+    if ((act.key === 'decide' || act.key === 'return') && offers) panel.push(act);
     else header.push(act);
   }
   return { header, panel };
@@ -182,6 +183,23 @@ export const cancelGoneFor = (
   request.lines.some((line) => line.orderedQty > 0)
     ? 'ordered'
     : 'moved';
+
+/**
+ * Why the record no longer lists a cancel of what is left that its dialog was refused for: nothing on
+ * the request is ordered now, so the act is the cancel; nothing of it is left to buy; or it moved in
+ * some other way.
+ */
+export const remainderGoneFor = ({
+  status,
+  lines,
+}: Pick<AdministrationPurchaseRequestDetailDto, 'status' | 'lines'>):
+  'nothingOrdered' | 'nothingOpen' | 'moved' => {
+  if (status !== 'approved') return 'moved';
+  if (lines.every(({ orderedQty }) => orderedQty === 0)) return 'nothingOrdered';
+  return lines.every(({ qty, cancelledQty, orderedQty }) => qty - cancelledQty - orderedQty <= 0)
+    ? 'nothingOpen'
+    : 'moved';
+};
 
 /** The listed act of `key`, if the server listed it. */
 export const actOf = (

@@ -3,6 +3,7 @@
 // repository is public.
 import {
   type AdministrationApprovalRoundDto,
+  type AdministrationPurchaseOrderAwaitingDecisionDto,
   type AdministrationPurchaseOrderAwardDto,
   type AdministrationPurchaseOrderAwardFactsDto,
   type AdministrationPurchaseOrderAwardLineDto,
@@ -123,6 +124,16 @@ export const orderSibling = (
   tax: 28,
   finalTotal: 228,
   rejectionReason: null,
+  ...over,
+});
+
+/** A row of what awaits a decision: sent for approval, and since when it waits on its present step. */
+export const orderAwaiting = (
+  over: Partial<AdministrationPurchaseOrderAwaitingDecisionDto> = {},
+): AdministrationPurchaseOrderAwaitingDecisionDto => ({
+  ...orderRow({ status: 'pendingApproval', issuedAt: null }),
+  lineCount: 2,
+  waitingSince: '2026-12-18T10:00:00.000Z',
   ...over,
 });
 

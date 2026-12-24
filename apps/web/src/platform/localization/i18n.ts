@@ -19967,6 +19967,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'Decide',
   'administration.purchaseRequests.acts.return': 'Return for amendment',
   'administration.purchaseRequests.acts.cancel': 'Cancel request',
+  'administration.purchaseRequests.acts.cancelRemainder': 'Cancel what is left to buy',
   'administration.purchaseRequests.acts.withdraw': 'Withdraw request',
   'administration.purchaseRequests.reasons.notRequester':
     'Only the request’s requester can do this.',
@@ -20018,11 +20019,16 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'A cancelled request stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'Withdraw the request',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'This cancellation is recorded in your name — check the request on this page.',
   'administration.purchaseRequests.outcomes.submitted': 'Request sent for approval',
   'administration.purchaseRequests.outcomes.decided': 'Your decision is recorded.',
   'administration.purchaseRequests.outcomes.returned': 'Request returned for amendment.',
   'administration.purchaseRequests.outcomes.cancelled': 'Request cancelled',
   'administration.purchaseRequests.outcomes.withdrawn': 'Request withdrawn',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'Chosen quantities cancelled',
   'administration.purchaseRequests.outcomes.gone': 'You can no longer open this request.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'Your login is linked to no employee, so it cannot raise a request — ask HR.',
@@ -20053,6 +20059,13 @@ const en: Record<string, string> = {
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'What you chose is wholly or partly on request for quotation {{number}} — clear those quantities, or wait for its award or cancellation.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'What you chose is wholly or partly on a draft request for quotation — clear those quantities, or take them off the draft first.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'Nothing on this request is on a purchase order now — cancel the request itself.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'Nothing on this request is left to buy.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -20127,7 +20140,8 @@ const en: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'Purchase requests the departments raise, their approval and their outcome.',
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
-  'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
+  'administration.home.awaitingDecision': 'Requests within your reach to decide',
+  'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -20595,8 +20609,9 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'Total (EGP)',
   'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
   'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
-  // The purchase orders (P4.W1, P4.W2): the register, the record with what it was written from, the
-  // editor, a draft's submission and cancel, and the orders a request or an RFQ names
+  // The purchase orders (P4.W1 to P4.W3): the register, the record with what it was written from, the
+  // editor, the submission, the decision and the return, those awaiting a decision, the cancel of an
+  // order and of a part of one, and the orders a request or an RFQ names
   // (administration-module-phase-4.md §9.4). The words of the amounts, the supplier, the buyer and the
   // delivery are those of the register's file (P4.7).
   'administration.nav.purchaseOrders': 'Purchase orders',
@@ -20617,6 +20632,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'Order total',
   'administration.purchaseOrders.columns.delivery': 'Delivery date',
   'administration.purchaseOrders.columns.buyer': 'Buyer',
+  'administration.purchaseOrders.columns.waiting': 'Waiting since',
   'administration.purchaseOrders.columns.created': 'Created',
   'administration.purchaseOrders.status.draft': 'Draft',
   'administration.purchaseOrders.status.pendingApproval': 'Awaiting approval',
@@ -20714,12 +20730,23 @@ const en: Record<string, string> = {
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.purchaseOrders.awaiting.empty':
+    'No purchase order within your reach awaits a decision.',
   'administration.purchaseOrders.acts.write': 'Write a purchase order',
   'administration.purchaseOrders.acts.edit': 'Edit purchase order',
   'administration.purchaseOrders.acts.submit': 'Submit purchase order',
+  'administration.purchaseOrders.acts.decide': 'Decide on purchase order',
+  'administration.purchaseOrders.acts.return': 'Return for amendment',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
+  'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'You wrote or submitted this purchase order, chose the offer it was written from, or already decided another of its steps in this round.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'You stand on no approval step this purchase order waits on.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'One unit is left on this order — cancel the order itself.',
   'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
   'administration.purchaseOrders.dialogs.submit.body':
     'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
@@ -20728,12 +20755,36 @@ const en: Record<string, string> = {
     'This submission is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.submit.overtaken':
     'The server did not confirm your submission. Another user submitted this order.',
+  'administration.purchaseOrders.dialogs.decide.title': 'Decide on the purchase order',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'A rejected purchase order cannot be reopened; its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'A decision is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.return.title': 'Return for amendment',
+  'administration.purchaseOrders.dialogs.return.body':
+    'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'This return is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack':
+    'Its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'This order was issued to the supplier — tell them what is cancelled.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived':
+    'Nothing of what is cancelled has arrived from the supplier.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel it all, cancel the order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
   'administration.purchaseOrders.updated': 'Purchase order saved',
   'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
@@ -20750,6 +20801,11 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.refusals.notOfAward': 'This is not part of the award.',
   'administration.purchaseOrders.refusals.unknownLine':
     'This line is no longer on the purchase order.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'Only {{qty}} is left on this line.',
+  'administration.purchaseOrders.refusals.leftOnLineNone':
+    'Nothing is left on this line to cancel.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'This leaves nothing on the order — cancel the order itself.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'This line is on the purchase order twice — keep it once.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -20773,7 +20829,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.refusals.expiredNote':
     'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
   'administration.purchaseOrders.refusals.copyMoved':
-    'This order’s department no longer lies in its branch, so it cannot be submitted — ask an administrator.',
+    'This order’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
   'administration.purchaseOrders.refusals.chain.noChain':
     'No active approval chain covers this order’s department for the value band of the order — ask an administrator to set one on the “Approval chains” page, for the kind of request “Purchase orders, chain {{n}}”.',
   'administration.purchaseOrders.refusals.chain.unstaffed':
@@ -40966,6 +41022,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'البت في الطلب',
   'administration.purchaseRequests.acts.return': 'إعادة للتعديل',
   'administration.purchaseRequests.acts.cancel': 'إلغاء الطلب',
+  'administration.purchaseRequests.acts.cancelRemainder': 'إلغاء المتبقي للشراء',
   'administration.purchaseRequests.acts.withdraw': 'سحب الطلب',
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
   'administration.purchaseRequests.reasons.notYourStep': 'لست على مستوى اعتماد ينتظره هذا الطلب.',
@@ -41015,11 +41072,16 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'يبقى الطلب الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'سحب الطلب',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع الطلب في هذه الصفحة.',
   'administration.purchaseRequests.outcomes.submitted': 'أُرسل الطلب للاعتماد',
   'administration.purchaseRequests.outcomes.decided': 'سُجّل قرارك.',
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'أُلغيت الكميات المختارة',
   'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
@@ -41050,6 +41112,13 @@ const ar: Record<string, string> = {
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'ما اخترته مدرج كله أو بعضه في طلب عروض الأسعار {{number}} — امسح كميات بنوده، أو انتظر ترسيته أو إلغاءه.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'ما اخترته مدرج كله أو بعضه في مسودة طلب عروض أسعار — امسح كميات بنوده، أو احذفها من المسودة أولًا.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'لم يعد شيء من هذا الطلب مدرجًا في أمر شراء — ألغِ الطلب نفسه.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'لم يتبقَّ في هذا الطلب ما يُشترى.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',
@@ -41122,6 +41191,7 @@ const ar: Record<string, string> = {
     'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
+  'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -41570,8 +41640,9 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'الإجمالي (بالجنيه)',
   'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
-  // أوامر الشراء (P4.W1 وP4.W2): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته وتعديله،
-  // وتقديم المسودة وإلغاؤها، والأوامر التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
+  // أوامر الشراء (من P4.W1 إلى P4.W3): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته
+  // وتعديله، والتقديم، والبت والإعادة للتعديل، وما ينتظر القرار، وإلغاء الأمر أو جزء منه، والأوامر
+  // التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
   // والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
   'administration.nav.purchaseOrders': 'أوامر الشراء',
   'administration.home.cards.purchaseOrders': 'ما يُشترى من كل مورد، وقيمته، وموعد تسليمه.',
@@ -41590,6 +41661,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'إجمالي الأمر',
   'administration.purchaseOrders.columns.delivery': 'موعد التسليم',
   'administration.purchaseOrders.columns.buyer': 'المشتري',
+  'administration.purchaseOrders.columns.waiting': 'بدء الانتظار',
   'administration.purchaseOrders.columns.created': 'تاريخ الإنشاء',
   'administration.purchaseOrders.status.draft': 'مسودة',
   'administration.purchaseOrders.status.pendingApproval': 'بانتظار الاعتماد',
@@ -41685,12 +41757,22 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
   'administration.purchaseOrders.acts.write': 'كتابة أمر شراء',
   'administration.purchaseOrders.acts.edit': 'تعديل أمر الشراء',
   'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
+  'administration.purchaseOrders.acts.decide': 'البت في أمر الشراء',
+  'administration.purchaseOrders.acts.return': 'إعادة للتعديل',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
+  'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'أنت من كتب أمر الشراء هذا أو قدّمه، أو من اختار عرض السعر الذي كُتب على أساسه، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
   'administration.purchaseOrders.dialogs.submit.body':
     'يُقدَّم أمر الشراء للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
@@ -41699,12 +41781,34 @@ const ar: Record<string, string> = {
     'هذا التقديم مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.submit.overtaken':
     'لم يؤكد الخادم تقديمك أمر الشراء هذا، وقد قدّمه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.decide.title': 'البت في أمر الشراء',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح أمر الشراء المرفوض، وتعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.return.title': 'إعادة أمر الشراء للتعديل',
+  'administration.purchaseOrders.dialogs.return.body':
+    'يعود أمر الشراء إلى المشتري مسودةً ويحتفظ برقمه، وتعود كمياته إلى طلبات الشراء، ثم تبدأ الموافقة عليه من جديد عند إعادة تقديمه.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack': 'تعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'صدر أمر الشراء هذا للمورد — أبلِغه بما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived': 'لم يصل من المورد شيء مما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
   'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
   'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
@@ -41720,6 +41824,10 @@ const ar: Record<string, string> = {
     'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء أمر شراء.',
   'administration.purchaseOrders.refusals.notOfAward': 'لا يدخل هذا ضمن الترسية.',
   'administration.purchaseOrders.refusals.unknownLine': 'لم يعد هذا البند في أمر الشراء.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'لم يتبقَّ في هذا البند إلا {{qty}}.',
+  'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -41741,13 +41849,13 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.expiredNote':
     'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
   'administration.purchaseOrders.refusals.copyMoved':
-    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه — راجع مسؤول النظام.',
+    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
   'administration.purchaseOrders.refusals.chain.noChain':
     'لا يوجد مسار موافقة مفعَّل يشمل إدارة هذا الأمر في شريحة القيمة التي يقع فيها — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
   'administration.purchaseOrders.refusals.chain.unstaffed':
     'لا يشغل أحد أي خطوة في مسار الموافقة «أوامر الشراء، مسار {{n}}» — اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لمن يتولى البت فيها.',
   'administration.purchaseOrders.refusals.chain.noEligibleApprover':
-    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرضه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
+    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرض السعر الذي كُتب على أساسه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
   'administration.purchaseOrders.toOrder.title': 'موردون بقي من بنودهم ما يُشترى',
   'administration.purchaseOrders.toOrder.unread':
     'تعذّرت قراءة الموردين الذين بقي من بنودهم ما يُشترى.',

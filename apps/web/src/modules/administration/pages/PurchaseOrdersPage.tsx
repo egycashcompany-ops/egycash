@@ -12,7 +12,8 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`): to anyone else it
 // would say their own on every row.
 //
-// NO «NEW» HERE: an order starts from an award, on the request for quotation's record.
+// NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's one
+// button opens the orders awaiting a decision, for whoever may decide them.
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -24,10 +25,11 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useCan } from '../../../platform/rbac/Can';
+import { Can, useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Badge } from '../../../shared/ui/Badge';
+import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -35,7 +37,7 @@ import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { CloseIcon } from '../../../shared/ui/icons';
+import { CloseIcon, InboxIcon } from '../../../shared/ui/icons';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatMoney, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -63,7 +65,7 @@ const isStatus = (value: string): value is AdministrationPurchaseOrderStatus =>
   (ADMINISTRATION_PURCHASE_ORDER_STATUSES as readonly string[]).includes(value);
 
 /** The buyer, by name: the row keeps the id alone, and the directory reads a page's names at once. */
-const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
+export const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
   const name = nameOf(useDirectoryProfile(userId).data);
   return name === null ? <>—</> : <span dir="auto">{name}</span>;
 };
@@ -282,6 +284,18 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             { label: t('administration.module.title'), to: '/administration' },
             { label: t('administration.nav.purchaseOrders') },
           ]}
+          actions={
+            <Can permission="administrationPurchaseOrder.approve">
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<InboxIcon className="h-4 w-4" />}
+                onClick={() => navigate('/administration/purchase-orders/awaiting-decision')}
+              >
+                {t('administration.purchaseRequests.awaiting.title')}
+              </Button>
+            </Can>
+          }
         />
 
         <FilterBar

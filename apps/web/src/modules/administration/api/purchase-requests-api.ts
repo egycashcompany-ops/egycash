@@ -1,20 +1,21 @@
 // The purchase requests' calls (ADR-013; P2 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/purchase-requests/purchase-request.routes.ts`
 // serves for the register, the record and its acts, from P2.W2 the awaiting-decision list, the
-// register's grouped counts and the request's files, and from P3.W1 the awaiting-sourcing list. No
-// request is deleted: it ends in a terminal status; the one DELETE removes a file's link (P2 plan
-// §4.1).
+// register's grouped counts and the request's files, from P3.W1 the awaiting-sourcing list, and from
+// P4.W3 the cancel of what is left to buy. No request is deleted: it ends in a terminal status; the one
+// DELETE removes a file's link (P2 plan §4.1).
 //
 // Every single-request answer is the record, with this reader's acts, so a screen that wrote it
-// holds the request's new version and what it may do next. The one exception is a decision or a
-// return by a caller who may act but not read the request: the API answers 204 with no body
-// (design §22, P2.4 built), which these calls hand back as `undefined`.
+// holds the request's new version and what it may do next. The one exception is a decision, a return
+// or a cancel of what is left by a caller who may act but not read the request: the API answers 204
+// with no body (design §22, P2.4 built), which these calls hand back as `undefined`.
 import {
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestSummaryDto,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type Paginated,
@@ -126,6 +127,16 @@ export const cancelPurchaseRequest = (
 ): Promise<AdministrationPurchaseRequestDetailDto> =>
   post<AdministrationPurchaseRequestDetailDto>(
     `/administration/purchase-requests/${id}/cancel`,
+    body,
+  );
+
+/** The cancel of what no order holds, once something is ordered: the request stays approved. */
+export const cancelPurchaseRequestRemainder = (
+  id: string,
+  body: CancelAdministrationPurchaseRequestRemainder,
+): Promise<AdministrationPurchaseRequestDetailDto | undefined> =>
+  post<AdministrationPurchaseRequestDetailDto | undefined>(
+    `/administration/purchase-requests/${id}/cancel-remainder`,
     body,
   );
 

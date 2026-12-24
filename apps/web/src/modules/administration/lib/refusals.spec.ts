@@ -7,7 +7,9 @@ import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS,
   ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS,
   ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_QUOTATION_PROBLEMS,
@@ -28,6 +30,7 @@ import {
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
+  REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
   awardRefusalAlert,
   awardRefusalWords,
@@ -46,6 +49,10 @@ import {
   quotationRefusalAt,
   quotationRefusalWords,
   refusalFieldKeys,
+  remainderLeftWord,
+  remainderRefusalSentence,
+  remainderRefusalSentences,
+  remainderRefusalWords,
   requestRefusalAlert,
   requestRefusalAt,
   requestRefusalSentences,
@@ -1185,6 +1192,127 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
       expect(orderRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
     expect(orderRefusalWords(new TypeError('offline'))).toEqual([]);
+  });
+});
+
+describe('a refused cancel of a part, and where its words belong (P4.W3)', () => {
+  const ORDER = 'administration.purchaseOrders.refusals';
+  const REQUEST = 'administration.purchaseRequests.refusals';
+  const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
+  const RFQ_ID = '6500000000000000000000d1';
+  const t = (key: string, params?: Record<string, number | string>): string =>
+    translate('ar', key, params);
+  const at = (line: number, part: 'lineId' | 'qty') => ({ line, part });
+
+  it('says of each line what is wrong with it, in the words of its document', () => {
+    const lines = refused(BLOCKED, [
+      { field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.1.qty', code: 'qtyTooLarge', message: '0' },
+      { field: 'lines.2.lineId', code: 'unknownLine' },
+    ]);
+    expect(remainderRefusalWords(lines, 'order')).toEqual([
+      { key: `${ORDER}.leftOnLine`, place: at(0, 'qty'), left: 4 },
+      { key: `${ORDER}.leftOnLineNone`, place: at(1, 'qty') },
+      { key: `${ORDER}.unknownLine`, place: at(2, 'lineId') },
+    ]);
+    // Of a request, what is left is what no order took: another order may have.
+    expect(remainderRefusalWords(lines, 'request')).toEqual([
+      { key: `administration.purchaseOrders.lines.takenSource`, place: at(0, 'qty'), left: 4 },
+      { key: `administration.purchaseOrders.lines.takenSourceNone`, place: at(1, 'qty') },
+      { key: `${REQUEST}.unknownLine`, place: at(2, 'lineId') },
+    ]);
+    const [word] = remainderRefusalWords(lines, 'order');
+    expect(word && remainderRefusalSentence(word, 'ar', t)).toBe(
+      t(`${ORDER}.leftOnLine`, { qty: formatNumber(4, 'ar') }),
+    );
+    // What a box says by itself is what the server would say of it.
+    expect(remainderLeftWord('order', 4)).toEqual({
+      key: `${ORDER}.leftOnLine`,
+      place: null,
+      left: 4,
+    });
+    expect(remainderLeftWord('request', 0).key).toBe(
+      `administration.purchaseOrders.lines.takenSourceNone`,
+    );
+  });
+
+  it('words every problem the contracts name for either document', () => {
+    const sent = (code: string) => {
+      if (code === 'qtyTooLarge') return { field: 'lines.0.qty', code, message: '1' };
+      if (code.endsWith('Line')) return { field: 'lines.0.lineId', code };
+      if (code === 'cited') return { field: `rfqs.${RFQ_ID}`, code, message: 'RFQ-2026-000003' };
+      return { field: 'lines', code };
+    };
+    for (const code of ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS) {
+      expect(remainderRefusalWords(refused(BLOCKED, [sent(code)]), 'order'), code).toHaveLength(1);
+    }
+    for (const code of ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS) {
+      const words = remainderRefusalWords(refused(BLOCKED, [sent(code)]), 'request');
+      // The dialog names each line once, so nothing it sends meets this one.
+      expect(words, code).toHaveLength(code === 'duplicateLine' ? 0 : 1);
+      for (const { key } of words) expect(REMAINDER_REFUSAL_KEYS).toContain(key);
+    }
+  });
+
+  it('names the RFQ that holds a chosen line by its number, for a link to it, and a draft as one', () => {
+    const cited = refused(BLOCKED, [
+      { field: `rfqs.${RFQ_ID}`, code: 'cited', message: 'RFQ-2026-000003' },
+      { field: 'rfqs.6500000000000000000000d2', code: 'cited', message: 'draft' },
+      { field: 'rfqs.6500000000000000000000d3', code: 'cited', message: 'draft' },
+    ]);
+    const nowhere = { shown: () => true, itemName: () => undefined };
+    expect(remainderRefusalSentences(cited, 'request', 'ar', t, nowhere)).toEqual([
+      {
+        text: t(`${REQUEST}.remainderCited`, { number: 'RFQ-2026-000003' }),
+        rfq: { id: RFQ_ID, number: 'RFQ-2026-000003' },
+      },
+      // Two drafts read alike, and are said once.
+      { text: t(`${REQUEST}.remainderCitedDraft`) },
+    ]);
+  });
+
+  it('leaves to the box what a box shows, and names by its item a line that has none', () => {
+    const lines = refused(BLOCKED, [
+      { field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.1.qty', code: 'qtyTooLarge', message: '0' },
+      { field: 'lines.2.lineId', code: 'unknownLine' },
+    ]);
+    const items = ['ورق تصوير', 'أقلام جاف', 'دباسة'];
+    const itemName = (line: number): string | undefined => items[line];
+    const on = (item: string, words: string): string =>
+      t('administration.rfqs.refusals.onItem', { item, words });
+    expect(
+      remainderRefusalSentences(lines, 'order', 'ar', t, { shown: (line) => line !== 1, itemName }),
+    ).toEqual([
+      { text: on('أقلام جاف', t(`${ORDER}.leftOnLineNone`)) },
+      // Beside no box ever: what is wrong is the line, not its quantity.
+      { text: on('دباسة', t(`${ORDER}.unknownLine`)) },
+    ]);
+    // All of it beside its box: the alert says that it was refused, in the code's own words.
+    const placed = refused(BLOCKED, [{ field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' }]);
+    expect(
+      remainderRefusalSentences(placed, 'order', 'ar', t, { shown: () => true, itemName }),
+    ).toEqual([{ text: errorMessage(placed, 'ar') }]);
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    const nowhere = { shown: () => true, itemName: () => undefined };
+    for (const [of, error] of [
+      ['order', refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'lines', code: 'nothingLeft' }], 409)],
+      ['order', refused(BLOCKED, [{ field: 'lines', code: 'nothingOpen' }])],
+      ['request', refused(BLOCKED, [{ field: 'lines', code: 'nothingLeft' }])],
+      ['order', refused(BLOCKED, [{ field: `rfqs.${RFQ_ID}`, code: 'cited', message: 'RFQ-1' }])],
+      ['request', refused(BLOCKED, [{ field: `rfqs.${RFQ_ID}`, code: 'other', message: 'x' }])],
+      ['order', refused(BLOCKED, [{ field: 'lines.0.qty', code: 'qtyTooLarge' }])],
+      ['order', refused(BLOCKED, [{ field: 'lines.0.qty', code: 'somethingNew', message: '1' }])],
+      ['order', refused(BLOCKED, [{ field: 'status', code: 'issued' }])],
+    ] as const) {
+      expect(remainderRefusalWords(error, of)).toEqual([]);
+      expect(remainderRefusalSentences(error, of, 'ar', t, nowhere)).toEqual([
+        { text: errorMessage(error, 'ar') },
+      ]);
+    }
+    expect(remainderRefusalWords(new TypeError('offline'), 'order')).toEqual([]);
   });
 });
 

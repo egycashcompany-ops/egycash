@@ -16,6 +16,7 @@
 // backoff while one is pending, and stops once none is (P2.W2).
 import {
   isCancelledError,
+  useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -24,6 +25,7 @@ import {
   ErrorCodes,
   type AdministrationPurchaseRequestDetailDto,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ReturnAdministrationPurchaseRequest,
@@ -39,7 +41,12 @@ import {
   purchaseRequestSummaryKey,
 } from './administration-keys';
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
-import { useAdministrationWrite } from './catalog-queries';
+import {
+  orMaybeStored,
+  useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import * as api from './purchase-requests-api';
 
@@ -189,6 +196,33 @@ export const useCancelPurchaseRequest = () =>
     PURCHASE_REQUEST_SUBTREES,
     PURCHASE_REQUEST_ACT_REREADS,
   );
+
+/**
+ * The refusals of a cancel of what is left that mean the request moved on: an act's, and its own, for
+ * an order may have taken since what no order held (422 `ADMINISTRATION_TRANSITION_BLOCKED`).
+ */
+export const PURCHASE_REQUEST_REMAINDER_REREADS = [
+  ...PURCHASE_REQUEST_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+] as const;
+
+/** What that cancel does once it is answered; one no answer came to may have landed, and re-reads. */
+export const cancelPurchaseRequestRemainderCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_REMAINDER_REREADS));
+
+export const useCancelPurchaseRequestRemainder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: string;
+      body: CancelAdministrationPurchaseRequestRemainder;
+    }) => api.cancelPurchaseRequestRemainder(id, body),
+    ...cancelPurchaseRequestRemainderCallbacks(qc),
+  });
+};
 
 /**
  * A file linked to the draft, or its link removed (P2.6). A refusal because the draft was sent

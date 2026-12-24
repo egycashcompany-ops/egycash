@@ -134,6 +134,7 @@ const AtmStandingCrew = (): JSX.Element => {
       serverRows={serverRows}
       frozen={false}
       projected={false}
+      unsaved={false}
       canPlan={canPlan}
       loading={standing.isPending}
       error={standing.error}

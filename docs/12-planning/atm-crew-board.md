@@ -285,7 +285,7 @@ and is told. The plan has its first reader downstream (G-14 carries a dated note
 **2026-12-24, §26 (S18).** «يبقى فى اتنين طقم ثابت مش واحد و برضو فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد
 او اتنين / عاوز يبقى فيه اوبشن رابع انه ليس ضمن التشغيله». A branch has two standing crews, the board loads
 either, and «القادة والأخصائيون» can say that somebody is not in the crew. The sections it touches carry
-a dated note (§8.2, §9.1, §10.13, §11.4, §22.5, §22.8, §22.10.5, §22.11, §24.2, SC-1, SC-2, SC-6, SC-8, RT-6,
+a dated note (§8.2, §9.1, §10.8, §10.10, §10.13, §11.4, §22.5, §22.8, §22.10.5, §22.11, §24.2, SC-1, SC-2, SC-6, SC-8, RT-6,
 RT-13).
 
 
@@ -2615,7 +2615,9 @@ its pieces:
      `CrewRosterNotice.tsx:38-50`);
    - `peopleSource === 'configured'` and no `inCrew` person in the branch → `atm.crew.roster.emptyBranch`,
      with the same link: the branch's ATM department copy is not ticked on that card, and the notice
-     says so instead of an empty board (R-5, DA-19, K-10);
+     says so instead of an empty board (R-5, DA-19, K-10). *Since §26, when everybody of the branch is
+     «ليس ضمن التشغيلة» (`notInCrew` above 0), `atm.crew.roster.allLeftOut` instead, with the link to
+     «القادة والأخصائيون» (§26.3)*;
    - none in reach → `atm.crew.branchNone` (since §19 a branch offered is always shown, OB-3; the line
      `atm.crew.branchChoose` for "no branch chosen" is gone).
 5. **Grid** `CREW_PLAN_GRID`: the two pools (P1 `flagFilters={false}`), then the table (`DataTable`,
@@ -2670,6 +2672,8 @@ No «ملاحظات» anywhere: table, Excel, swap fields, undo words (A2).
   when taken, else `place`; row → DA-6. A wrong-slot refusal is said with CIT's title
   (`operations.crewPlan.drop.notSpecialist`) and ATM's own sentence `atm.crew.refusal.person.WRONG_SLOT`
   — never CIT's `notSpecialistWhy`, which names CIT's «قائد وأخصائي معًا» (code review 2026-12-02).
+  **Since §26** (TW-8): somebody seated and no longer of the crew is refused (`notCrew`), before the away
+  test, on every slot but the one they hold.
 - **Marks** — a leader already in a specialist slot (seated before their role changed) keeps the seat
   with CIT's «ليس أخصائيًا» ring (`wrongSlotOf`'s `notSpecialist`); a specialist in the leader's slot is
   not marked (B2); a person `inCrew: false` keeps the seat with `atm.crew.people.notCrew` (DA-14).
@@ -6763,20 +6767,20 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:633`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:638`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:896`),
-    and «حفظ» sends nothing while it is null (`:1885`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:905`),
+    and «حفظ» sends nothing while it is null (`:1899`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
-    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:423`).
+    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:425`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:906`).
-  - **The body's own `saving` state replaces `saveCrew.isPending` (`:741`).** It is set before `save`
+    (`AtmCrewPlanBody.tsx:915`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:747`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:567`, `:833`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:567`, `:842`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
     (`AtmCrewBoardPage.tsx:250`). This never happens: the body's guard above stops «حفظ» first. The
@@ -6786,8 +6790,8 @@ branch at `9cf720bb`.
     §23: they were for widths the table is no longer drawn at.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `AtmCrewPlanBody.tsx:2190`), the floating van list, the release «إزالة السيارة» (`:1939`), and
-    the `unidentified` notice (SC-28, `:2471`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `AtmCrewPlanBody.tsx:2204`), the floating van list, the release «إزالة السيارة» (`:1953`), and
+    the `unidentified` notice (SC-28, `:2485`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7174,13 +7178,13 @@ sentence marked «as built»):
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:504-544` (`judgeFreeDirection`, `:229-255`; `projectionOf`, `:274-338`); the branch's own day head alone, since 2026-12-22 |
 | Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:573, 615-616`; `atm-indexes.ts:166-167`; `apps/api/src/workforce-reset/targets.ts:201`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1424-1432` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:586-700`; the bin, `:1624-1666`; `canSave`, `:826-829`; «حفظ», `:1885-1923`; `keepHint`, `:2872`; «في الصيانة اليوم», `:2133-2152` (revision 6: the wrench alone; the strip's key, `:2765-2782`); the unidentified notice, `:2470-2476` |
-| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:119-150`; the mark's words, `:199-226`; `dayMarks`, `:363-398`; the body's props, `:400-444` |
-| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:47-191` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:586-705`; the bin, `:1638-1680`; `canSave`, `:835-838`; «حفظ», `:1899-1937`; `keepHint`, `:2886`; «في الصيانة اليوم», `:2147-2166` (revision 6: the wrench alone; the strip's key, `:2779-2796`); the unidentified notice, `:2484-2490` |
+| The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:119-150`; the mark's words, `:199-226`; `dayMarks`, `:364-399`; the body's props, `:401-446` |
+| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:47-192` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:208`; `atmChangeCount`, `:918-940`; `atmSentRows`, `:1126-1156`; `atmPlanRefusal`, `:1244`, its stale words `:1257-1258`, a refused van's name `:1291-1302`, a taken van's `:1310-1312`); `atm-standing-plan.ts:71-102, 121-146` (the bin, `:159-176`); `atm-standing-words.ts:65-79`; `atm-crew-export.ts:34-40` |
 | The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:105-115`; `crew-queries.ts:60, 73, 210, 226-262`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:31, 244, 249, 253-256, 339` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:115` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:18157-18185` (en), `:37558-37586` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:19098-19129`, `:19176-19195` (en), `:39767-39797`, `:39842-39861` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 
@@ -7469,12 +7473,12 @@ branch and not the tab: it opens on the first. Excel's file and sheet say which 
 open. The mark names the crew on the screen: «الطاقم الثابت الأول» on a day never saved, «الثاني» once it is
 loaded over it. On a saved day it names the crew loaded or, when a load changed nothing, the crew its lines
 are about; a line of the other crew says so. What the day left off the first goes with the first, but for a
-van that still holds it: a van a hand kept, and one both crews man alike, stay short of the same person, and
-the mark goes on saying it.
+van a hand kept from it. A van both crews man alike is short of the same person whichever is loaded: that is
+said once, of the crew on the screen.
 
 **Two desks.** The second is loaded on a day never saved, and somebody saves the first crew's page before
-«حفظ»: the board reads again, and nothing of the first comes into the draft. A day another desk saved
-meanwhile comes in as before (§10.7).
+«حفظ»: the board reads again, and nothing of the first comes into the draft, whether the branch had a first
+crew before or that desk set it up just now. A day another desk saved meanwhile comes in as before (§10.7).
 
 ### 26.2 The server
 
@@ -8063,6 +8067,18 @@ its case in the specs:
 
 The load was then run over twenty thousand invented days, saved and not: no van a hand touched was changed, no
 saved id was used twice, and loading the second and then the first left nothing to save.
+
+Two lenses then read those fixes, each finding run again: 10 findings, 9 true, none of them a plan lost or
+changed unseen. Fixed, with their cases:
+
+- A press for a crew nobody set up said that it was loaded and changed nothing, once a hand had touched a van;
+  it says that the crew is not set up. A first crew set up while a draft of the second was open came into it.
+- Lines: one of the first crew came back after two presses; one about a van both crews man alike was said of
+  the crew no longer on the screen.
+- Vans off the roster: one a hand had added blank went with the crew; one the day itself shows blank did not
+  come back with its crew.
+- Words: the rule on «القادة والأخصائيون» holds for saved days; the mark's hint on a saved day names the crew;
+  §10.8 and §10.10 lacked their notes.
 
 ### Review of §25 — 2026-12-23
 

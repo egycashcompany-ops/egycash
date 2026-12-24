@@ -86,9 +86,10 @@ export interface StandingLine {
 }
 
 /**
- * The list after a load. What was said of a van the load left as it is stands; when it changed nothing,
- * so does all that was said of the other crew. Then what is still true of the vans it left (`still`),
- * and what it left off itself. Each once.
+ * The list after a load. What was said of a van a hand keeps stands (`kept`), and of a van that holds the
+ * crew loaded (the rest of `settled`), what was said of that crew; when the load changed nothing, so does
+ * all that was said of the other. Then what is still true of the vans it left (`still`), and what it left
+ * off itself. Each once.
  */
 export const linesAfterLoad = (
   before: readonly StandingLine[],
@@ -96,6 +97,7 @@ export const linesAfterLoad = (
     ordinal: AtmStandingOrdinal;
     changed: boolean;
     settled: ReadonlySet<string>;
+    kept: ReadonlySet<string>;
     still: readonly StandingLine[];
     left: readonly StandingLine[];
   },
@@ -103,7 +105,9 @@ export const linesAfterLoad = (
   ...new Map(
     [
       ...before.filter(
-        (one) => load.settled.has(one.vehicleId) || (!load.changed && one.ordinal !== load.ordinal),
+        (one) =>
+          load.kept.has(one.vehicleId) ||
+          (one.ordinal === load.ordinal ? load.settled.has(one.vehicleId) : !load.changed),
       ),
       ...load.still,
       ...load.left,

@@ -306,7 +306,8 @@ const AtmCrewBoard = (): JSX.Element => {
     const otherName = nameOf(mark.crew === 'first' ? 'second' : 'first');
     return {
       title: nameOf(mark.crew),
-      hint: standingHint(loaded) ?? t('atm.crew.standing.load.markHint'),
+      hint:
+        standingHint(loaded) ?? t('atm.crew.standing.load.markHint', { which: whichOf(mark.crew) }),
       leftOff: [...mark.own, ...mark.other.map((line) => `${otherName}: ${line}`)],
     };
   };
@@ -404,6 +405,7 @@ const AtmCrewBoard = (): JSX.Element => {
       frozen={isRecord}
       onLost={setLostOnRecord}
       projected={board.data?.projection != null}
+      unsaved={board.data?.version === 0 && serverRows.every((row) => row.crewId === null)}
       canPlan={canPlan}
       loading={board.isPending}
       error={board.error}

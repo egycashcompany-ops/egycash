@@ -601,6 +601,26 @@ describe('the second standing crew over the first', () => {
     const load = loadStandingIntoAtm(server, server, ask('second', crewA(on2), full), 0);
     expect(of(load.rows, V3)).toEqual([]);
     expect(load.cleared).toBe(1);
+    // Back to the first: the day shows the van again, blank, as before any press.
+    const back = loadStandingIntoAtm(
+      load.rows,
+      server,
+      ask('first', full, crewA(on2)),
+      9,
+      load.laid,
+    );
+    expect(back.rows.map(({ key }) => key).sort()).toEqual(server.map(({ key }) => key).sort());
+    expect(of(back.rows, V3)).toEqual(of(server, V3));
+    // The same where the second put its own people on that van meanwhile.
+    const on3 = crewA(on2, standingRow(V3, { leaderEmployeeId: L3 }));
+    const over = loadStandingIntoAtm(server, server, ask('second', on3, full), 0);
+    expect(words(of(over.rows, V3))).toEqual([['morning', L3, null]]);
+    const again = loadStandingIntoAtm(over.rows, server, ask('first', full, on3), 9, over.laid);
+    expect(of(again.rows, V3)).toEqual(of(server, V3));
+    // And one a hand added there is that hand's: it does not go with the crew.
+    const brought = server.map((row) => (row.vehicleId === V3 ? { ...row, key: 'new:4' } : row));
+    const kept = loadStandingIntoAtm(brought, server, ask('second', crewA(on2), full), 9);
+    expect(of(kept.rows, V3)).toHaveLength(1);
   });
 
   it('what the day refused on a van both crews man alike is told apart: true of it, and no news', () => {

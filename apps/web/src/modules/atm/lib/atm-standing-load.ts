@@ -169,14 +169,20 @@ export const loadStandingIntoAtm = (
   );
   /**
    * A van off the roster that the other crew alone brought to the day, where the day left it nobody and
-   * nothing: a blank row, which would be saved as one.
+   * nothing: a blank row, which would be saved as one. Only as the day itself shows it (the server's row,
+   * with no saved id): one a desk saved or brought blank is that desk's.
    */
   const husks = new Set(
     vansOf(answer.other).filter((van) => {
       const mine = draft.filter((row) => row.vehicleId === van);
       return (
         mine.length > 0 &&
-        mine.every((row) => !row.onRoster && atmIsBlank(row)) &&
+        mine.every(
+          (row) =>
+            !row.onRoster &&
+            atmIsBlank(row) &&
+            server.some((was) => was.key === row.key && was.crewId === null),
+        ) &&
         planned(others, van).length === 0 &&
         !asked.some((row) => row.vehicleId === van)
       );
@@ -289,9 +295,20 @@ export const loadStandingIntoAtm = (
   const leaves = (row: AtmPlanRow): boolean =>
     row.vehicleId !== null &&
     (husks.has(row.vehicleId) || (!row.onRoster && bare.some((other) => other.key === row.key)));
-  const nothing = filled + same === 0 || filled + bare.length + husks.size === 0;
+  const staying = rows.filter((row) => !leaves(row));
+  // And such a van back, blank, with the crew that brought it: the day shows it so, for a desk to fill.
+  const returns = server.filter(
+    (was) =>
+      !was.onRoster &&
+      was.crewId === null &&
+      atmIsBlank(was) &&
+      asked.some((row) => row.vehicleId === was.vehicleId) &&
+      !staying.some((row) => row.vehicleId === was.vehicleId),
+  );
+  const nothing = filled + same === 0 || filled + bare.length + husks.size + returns.length === 0;
+  const lastVan = staying.map((row) => row.vehicleId !== null).lastIndexOf(true) + 1;
   return {
-    rows: nothing ? draft : rows.filter((row) => !leaves(row)),
+    rows: nothing ? draft : [...staying.slice(0, lastVan), ...returns, ...staying.slice(lastVan)],
     keys,
     filled,
     cleared: nothing ? 0 : bare.length,

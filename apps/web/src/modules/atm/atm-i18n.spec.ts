@@ -811,7 +811,7 @@ describe('atm i18n catalog', () => {
           'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
         'atm.crewRoles.role.notInCrew': 'ليس ضمن التشغيلة',
         'atm.crewRoles.rule':
-          'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في الخانة التي يشغلها حتى يُخرَج منها',
+          'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في خانته في الأيام المحفوظة حتى يُخرَج منها',
         'atm.crew.drop.reserveSlot': 'لا يُعيَّن احتياطي في خانة أخصائي',
         'atm.crew.wrongSlot.held.reserve':
           'احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد.',
@@ -828,7 +828,7 @@ describe('atm i18n catalog', () => {
           'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
         'atm.crewRoles.role.notInCrew': 'Not in the crew',
         'atm.crewRoles.rule':
-          "A leader or a reserve takes the leader's slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they already hold until taken off it",
+          "A leader or a reserve takes the leader's slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they hold on a saved day until taken off it",
         'atm.crew.drop.reserveSlot': "A reserve does not go in a specialist's slot",
         'atm.crew.wrongSlot.held.reserve':
           "A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader's slot.",
@@ -929,7 +929,7 @@ describe('atm i18n catalog', () => {
       expect(said(key), key).not.toContain('atm.crew.');
     }
     // §26: which of the two it is about.
-    for (const key of ['one', 'done', 'nothing', 'same', 'none']) {
+    for (const key of ['one', 'done', 'nothing', 'same', 'none', 'markHint']) {
       expect(said(key, { which: 'W' }), key).toContain('W');
     }
     for (const key of ['filled', 'cleared', 'kept', 'left']) {

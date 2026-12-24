@@ -195,6 +195,7 @@ describe('the list and the mark with two crews', () => {
     ordinal: 'second' as const,
     changed: true,
     settled: new Set<string>(),
+    kept: new Set<string>(),
     still: [],
     left: [],
     ...over,
@@ -213,8 +214,23 @@ describe('the list and the mark with two crews', () => {
     const gone = said(V2, 'first', 'V2 — S2');
     const alike = said(V2, 'second', 'V2 — S9');
     expect(
-      linesAfterLoad([S1_AWAY, gone], load({ settled: new Set([V1]), still: [S1_AWAY, alike] })),
+      linesAfterLoad(
+        [S1_AWAY, gone],
+        load({ settled: new Set([V1]), kept: new Set([V1]), still: [S1_AWAY, alike] }),
+      ),
     ).toEqual([S1_AWAY, alike]);
+  });
+
+  it('a van both crews man alike: once the other is loaded, what was said of it as the first is over', () => {
+    const second = said(V1, 'second', 'V1 — S9');
+    const alike = load({ settled: new Set([V1]) });
+    expect(linesAfterLoad([S1_AWAY], alike)).toEqual([]);
+    // Of the crew loaded it still holds, and a load that changed nothing takes neither away.
+    expect(linesAfterLoad([S1_AWAY, second], alike)).toEqual([second]);
+    expect(linesAfterLoad([S1_AWAY, second], { ...alike, changed: false })).toEqual([
+      S1_AWAY,
+      second,
+    ]);
   });
 
   it('names the crew on the screen; on a saved day no load changed, the crew the lines are of', () => {

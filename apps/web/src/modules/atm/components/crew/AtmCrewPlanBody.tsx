@@ -604,6 +604,11 @@ export interface AtmCrewPlanBodyProps {
    * a count and with its own hint; the untouched draft is not dirty (no leave dialog).
    */
   projected: boolean;
+  /**
+   * §26 — nobody saved this day yet, whether a standing crew shows on it or none does: what the server
+   * answers there is the first standing crew's, not a desk's.
+   */
+  unsaved: boolean;
   /** The page's rule: the plan key, the branch, not frozen. */
   canPlan: boolean;
   /** The table's read. `onRetry` also re-reads after a refused van and is the colour picker's retry. */
@@ -705,6 +710,7 @@ export const AtmCrewPlanBody = ({
   frozen,
   onLost,
   projected,
+  unsaved,
   canPlan,
   loading,
   error,
@@ -754,27 +760,28 @@ export const AtmCrewPlanBody = ({
   const [seen, setSeen] = useState<{
     rows: readonly AtmPlanRow[];
     identity: string | null;
-    projected: boolean;
+    unsaved: boolean;
   } | null>(null);
   /** The last save's refusal, on the row and the box it names — until that box is changed. */
   const [refusal, setRefusal] = useState<(AtmPlanRefusal & { text: string }) | null>(null);
   // Not while a save is on its way: refused, it would leave no draft to put right; the answer that came
   // meanwhile is taken once it settles.
   if (seen === null || (seen.rows !== serverRows && !(saving && seen.identity === identity))) {
-    setSeen({ rows: serverRows, identity, projected });
+    setSeen({ rows: serverRows, identity, unsaved });
     const sameBoard = seen?.identity === identity;
     if (seen !== null && seen.identity !== null && sameBoard) {
       const base = seen.rows;
       // §26 — the draft holds the second standing crew and the day is still not saved: what the server
-      // shows there is the first's, and a change of it (its page saved meanwhile) is not this draft's.
-      const stillFirst = seen.projected && projected;
+      // shows there is the first's, or none yet, and a change of it (its page saved meanwhile) is not
+      // this draft's.
+      const stillUnsaved = seen.unsaved && unsaved;
       setHistory((current) =>
         rebaseHistory(
           current,
           (state) => ({
             ...state,
             rows:
-              stillFirst && state.loaded === 'second'
+              stillUnsaved && state.loaded === 'second'
                 ? rebaseAtmDraft(state.rows, withoutStanding(base), withoutStanding(serverRows))
                 : rebaseAtmDraft(state.rows, base, serverRows),
           }),
@@ -791,8 +798,10 @@ export const AtmCrewPlanBody = ({
     identity,
     rows: serverRows,
     projected,
+    unsaved,
     draft: rows,
     laid: history.now.laid,
+    loaded: history.now.loaded,
     canPlan,
   };
   const onScreen = useRef(shownNow);
@@ -1504,25 +1513,30 @@ export const AtmCrewPlanBody = ({
         })),
       ];
       const changed = load.rows !== now.draft;
-      // On a day that showed the first crew by itself, the page says what the day took off it until
-      // another is loaded: the vans this load left as they were are still short of those people.
-      const still: StandingLine[] =
-        changed && now.projected
-          ? [
-              ...linesOf(load.leftOffSame),
-              ...(standingLeftOff ?? NONE).flatMap(({ vehicleId, line }) =>
-                load.keptVans.has(vehicleId)
-                  ? [{ vehicleId, ordinal: 'first' as const, line }]
-                  : [],
-              ),
-            ]
-          : [];
+      // What is still true of the vans this load left as they were. Of those that hold this crew, what
+      // the day took off it: they came by it here, not from a save. And while the day still showed the
+      // first by itself, what it took off the first: the page stops saying it once another is loaded,
+      // and a van a hand kept is still short of those people.
+      const still: StandingLine[] = !changed
+        ? []
+        : [
+            ...linesOf(load.leftOffSame).filter(
+              ({ vehicleId }) => now.projected || now.laid.has(vehicleId),
+            ),
+            ...(now.projected && now.loaded !== 'second'
+              ? (standingLeftOff ?? NONE)
+              : NONE
+            ).flatMap(({ vehicleId, line }) =>
+              load.keptVans.has(vehicleId) ? [{ vehicleId, ordinal: 'first' as const, line }] : [],
+            ),
+          ];
       const withLeft = (state: AtmCrewDraft): AtmCrewDraft => ({
         ...state,
         notLoaded: linesAfterLoad(state.notLoaded, {
           ordinal,
           changed,
           settled: load.settled,
+          kept: load.keptVans,
           still,
           left,
         }),
@@ -1539,14 +1553,14 @@ export const AtmCrewPlanBody = ({
       if (!changed) {
         // No step of «تراجع» — the list is every step's.
         setHistory((current) => rebaseHistory(current, withLeft, sameAtmDraft));
-        if (said !== '') toast.warning(t('atm.crew.standing.load.nothing', { which }), said);
-        else if (load.same > 0) toast.info(t('atm.crew.standing.load.same', { which }));
-        else {
+        if (answer.projection === null) {
           toast.info(
             t('atm.crew.standing.load.none', { which }),
             t('atm.crew.standing.load.noneHint'),
           );
-        }
+        } else if (said !== '') {
+          toast.warning(t('atm.crew.standing.load.nothing', { which }), said);
+        } else toast.info(t('atm.crew.standing.load.same', { which }));
         return;
       }
       setHistory((current) => {
@@ -1913,7 +1927,7 @@ export const AtmCrewPlanBody = ({
         // Saved: the answered rows are the draft, and nothing is left to take back. The page's own rows
         // count as taken as they are: the ones from before the save would be drawn over its answer.
         setHistory(startHistory(draftOf(answer.rows)));
-        setSeen({ rows: onScreen.current.rows, identity, projected: onScreen.current.projected });
+        setSeen({ rows: onScreen.current.rows, identity, unsaved: onScreen.current.unsaved });
       }
       // The rows the save wrote — on a projected day's first save, every row (SC-15).
       toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));

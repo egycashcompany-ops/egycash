@@ -1101,7 +1101,19 @@ describe('§22 — the standing crew on an unsaved day', () => {
     // Which crew it was goes back with «تراجع», as what it did not carry does (§26).
     expect(BODY).toMatch(/rows: loadedRows, laid, loaded: ordinal/u);
     // The review of §26: a draft of the second is rebased apart from the first the server shows.
-    expect(BODY).toContain("stillFirst && state.loaded === 'second'");
+    expect(BODY).toContain("stillUnsaved && state.loaded === 'second'");
+    // Not saved, whether the day shows a first crew or none was set up yet when it was read.
+    expect(BODY).toContain('const stillUnsaved = seen.unsaved && unsaved;');
+    expect(PAGE).toContain(
+      'unsaved={board.data?.version === 0 && serverRows.every((row) => row.crewId === null)}',
+    );
+    // The mark's words say which crew the load did not carry whole.
+    expect(PAGE).toContain("'atm.crew.standing.load.markHint', { which: whichOf(mark.crew) }");
+    // A crew nobody set up is said so first, whatever vans a hand has kept.
+    expect(BODY.indexOf('answer.projection === null')).toBeGreaterThan(-1);
+    expect(BODY.indexOf('answer.projection === null')).toBeLessThan(
+      BODY.indexOf("t('atm.crew.standing.load.nothing', { which })"),
+    );
     expect(BODY).toContain('if (now.identity !== identity || !now.canPlan) return;');
     expect(BODY).toMatch(/record\([^;]*\{ kind: 'standingLoad' \}/u);
     // Asked for one board: another opened meanwhile neither waits for it nor is held by it.

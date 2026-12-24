@@ -19120,7 +19120,7 @@ const en: Record<string, string> = {
   'atm.crew.standing.load.same': 'Standing crew {{which}} is already on this day',
   'atm.crew.standing.load.none': 'This branch has no standing crew {{which}} yet',
   'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
-  'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  'atm.crew.standing.load.markHint': 'Not all of standing crew {{which}} was carried to this day.',
   // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'When the plan goes out',
   'atm.crew.release.hint': 'when it reaches the leaders and specialists',
@@ -19291,7 +19291,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.counts':
     'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
   'atm.crewRoles.rule':
-    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they already hold until taken off it',
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they hold on a saved day until taken off it',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
@@ -40104,7 +40104,7 @@ const ar: Record<string, string> = {
   'atm.crew.standing.load.same': 'الطاقم الثابت {{which}} معروض بالفعل في هذا اليوم',
   'atm.crew.standing.load.none': 'لم يُسجَّل الطاقم الثابت {{which}} لهذا الفرع بعد',
   'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
-  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت {{which}} كاملًا إلى هذا اليوم.',
   // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'وقت نزول التشغيلة',
   'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
@@ -40267,7 +40267,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.counts':
     'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
   'atm.crewRoles.rule':
-    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في الخانة التي يشغلها حتى يُخرَج منها',
+    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في خانته في الأيام المحفوظة حتى يُخرَج منها',
   'atm.crewRoles.source.jobTitles':
     'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
   'atm.crewRoles.source.departments':

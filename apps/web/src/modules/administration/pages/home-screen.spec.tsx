@@ -100,6 +100,7 @@ const render = (
 const PR_VIEW = 'administrationPurchaseRequest.view';
 const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_VIEW = 'administrationRfq.view';
+const PO_VIEW = 'administrationPurchaseOrder.view';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -110,6 +111,7 @@ const ALL = [
   PR_VIEW,
   PR_APPROVE,
   RFQ_VIEW,
+  PO_VIEW,
   POLICY_MANAGE,
 ];
 
@@ -209,6 +211,20 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain(ar('administration.home.noAccessTitle'));
     // What is still to be bought is opened from the two registers, never from here.
     expect(render(ALL)).not.toContain('awaiting-sourcing');
+  });
+
+  it('gives the purchase orders their tile, after the requests for quotation, and no count (P4.W1)', () => {
+    const html = render([PO_VIEW]);
+    expect(html).toContain('href="/administration/purchase-orders"');
+    expect(html).toContain(ar('administration.home.cards.purchaseOrders'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/purchase-orders')).toBe(
+      tiles.indexOf('/administration/rfqs') + 1,
+    );
+    // Whoever approves orders and does not read them has no register to open.
+    expect(render(['administrationPurchaseOrder.approve'])).not.toContain('purchase-orders');
   });
 
   it('gives the procurement policy its tile, the last, and no count: it is one record (P3.W3)', () => {

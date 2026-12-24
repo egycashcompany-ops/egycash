@@ -11,7 +11,7 @@ import { SectionModel } from '../sections/section.model';
 import { DepartmentCatalogModel } from '../department-catalog/department-catalog.model';
 import { SectionCatalogModel } from '../section-catalog/section-catalog.model';
 import { JobTitleModel } from '../job-titles/job-title.model';
-import { JobPlaceModel } from '../job-places/job-place.model';
+import { JobPlaceModel, targetsStored } from '../job-places/job-place.model';
 import { type ChartInput } from './org-chart.groups';
 
 interface LeanBase {
@@ -176,11 +176,11 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
         place.reporting == null
           ? null
           : {
-              toPlaceId: str(place.reporting.toPlaceId),
+              toPlaceIds: targetsStored(place.reporting),
               isTop: place.reporting.isTop,
               exceptions: place.reporting.exceptions.map((exception) => ({
                 branchId: String(exception.branchId),
-                toPlaceId: String(exception.toPlaceId),
+                toPlaceIds: targetsStored(exception),
               })),
               version: place.reporting.version,
             },

@@ -524,6 +524,75 @@ describe('what the record says of where the request stands', () => {
     expect(panelOf(html)).not.toContain(ar('approvals.waitingHere'));
   });
 
+  it('says how far an approved request is bought, and who cancelled its rest and why (P4.W1)', () => {
+    const approved = purchaseRequestDetail({
+      status: 'approved',
+      approvedAt: '2026-11-28T10:00:00.000Z',
+      approvedByUserId: 'u-head',
+      orderStatus: 'partiallyOrdered',
+    });
+    const state = ar(`${P}.fields.orderStatus`);
+    expect(text(fact(render(approved), state))).toBe(ar(`${P}.orderStatus.partiallyOrdered`));
+    // Nothing of a request that was never approved, or was cancelled whole, is bought.
+    for (const none of [
+      purchaseRequestDetail(),
+      { ...approved, status: 'cancelled' as const, cancelledAt: '2026-12-01T10:00:00.000Z' },
+    ]) {
+      expect(render(none), none.status).not.toContain(`>${state}</dt>`);
+    }
+    expect(render(approved)).not.toContain(`>${ar(`${P}.fields.remainderCancelledAt`)}</dt>`);
+    const cut = render(
+      {
+        ...approved,
+        status: 'closed',
+        remainderCancelledAt: '2026-12-20T10:00:00.000Z',
+        remainderCancelledByUserId: 'u-buyer',
+        remainderCancelReason: 'لم تعد الإدارة تحتاجه',
+      },
+      [VIEW],
+      false,
+      [profileOf('u-buyer', { ar: 'هبة سالم', en: 'Heba Salem' })],
+    );
+    expect(text(fact(cut, ar(`${P}.fields.remainderCancelledAt`)))).toBe(
+      formatDate('2026-12-20T10:00:00.000Z', 'ar'),
+    );
+    expect(fact(cut, ar(`${P}.fields.remainderCancelledBy`))).toContain(
+      '<span dir="auto">هبة سالم</span>',
+    );
+    expect(text(fact(cut, ar(`${P}.fields.remainderCancelReason`)))).toBe('لم تعد الإدارة تحتاجه');
+    expect(factBox(cut, ar(`${P}.fields.remainderCancelReason`))).toContain('sm:col-span-2');
+  });
+
+  it('lists the orders that buy for it once it is approved, for whoever may open one (P4.W1)', () => {
+    const ORDERS = 'administrationPurchaseOrder.view';
+    const orders = [
+      { id: 'po-2', number: 'PO-2026-000009', status: 'issued' as const },
+      { id: 'po-1', number: null, status: 'draft' as const },
+    ];
+    const title = `>${ar('administration.purchaseOrders.citations.title')}</h3>`;
+    const approved = purchaseRequestDetail({
+      status: 'approved',
+      approvedAt: '2026-11-28T10:00:00.000Z',
+      orders,
+    });
+    const html = render(approved, [VIEW, ORDERS]);
+    expect(html).toContain(title);
+    expect(html).toContain('href="/administration/purchase-orders/po-2"');
+    // Under the lines, whose «ordered» column says how much of each they hold.
+    expect(html.indexOf(title)).toBeGreaterThan(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
+    expect(render(approved, [VIEW])).not.toContain(title);
+    // A request nobody approved yet has no order to speak of, nor has one cancelled whole with none.
+    expect(render(purchaseRequestDetail(), [VIEW, ORDERS])).not.toContain(title);
+    const ended = {
+      ...approved,
+      status: 'cancelled' as const,
+      cancelledAt: '2026-11-29T10:00:00.000Z',
+    };
+    expect(render(ended, [VIEW, ORDERS])).toContain(title);
+    expect(render({ ...ended, orders: [] }, [VIEW, ORDERS])).not.toContain(title);
+    expect(render({ ...approved, orders: [] }, [VIEW, ORDERS])).toContain(title);
+  });
+
   it('draws the lines’ table inside its card with no frame of its own, as IT’s cards do', () => {
     const html = render();
     const lines = html.slice(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
@@ -535,21 +604,23 @@ describe('what the record says of where the request stands', () => {
     const html = render(
       purchaseRequestDetail({
         lines: [
-          requestLine({ qty: 10, cancelledQty: 4 }),
+          requestLine({ qty: 10, cancelledQty: 4, orderedQty: 1 }),
           requestLine({ lineId: 'l-2', itemCode: 'ITM-00002', qty: 5 }),
         ],
       }),
     );
     expect(headings(html)).toEqual(
-      ['itemCode', 'item', 'unit', 'qty', 'cut', 'remaining', 'notes'].map((column) =>
+      ['itemCode', 'item', 'unit', 'qty', 'cut', 'remaining', 'ordered', 'notes'].map((column) =>
         ar(`${P}.lines.${column}`),
       ),
     );
     const cut = rowOf(html, 'ITM-00001');
     expect(cut[0]).toContain('dir="ltr"');
-    expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['10', '4', '6']);
+    // What is on purchase orders is part of what remains, never taken off it (P4.W1).
+    expect(cut.slice(3, 7).map(text)).toEqual(['10', '4', '6', '1']);
     const whole = rowOf(html, 'ITM-00002');
     expect(text(whole[4] ?? '')).toBe('—');
+    expect(text(whole[6] ?? '')).toBe('—');
   });
 
   it('marks a non-stock item’s line as the editor does, and a stock or unknown kind not at all (G1; the owner’s answer of 2026-11-29)', () => {
@@ -605,7 +676,7 @@ describe('what the record says of where the request stands', () => {
     );
     const day = (at: string): string => formatDate(at, 'ar');
     const rounds = html.slice(html.indexOf(`>${ar(`${P}.sections.rounds`)}</h3>`));
-    expect(rounds).toContain('data-request-round="1"');
+    expect(rounds).toContain('data-approval-round="1"');
     expect(rounds).toContain(translate('ar', 'approvals.step', { n: '1' }));
     expect(rounds).toContain('مدير الفرع');
     expect(rounds).toContain(ar('approvals.outcome.approved'));
@@ -902,6 +973,32 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('errorContent={');
     expect(FRAME).toContain('{errorContent ?? error}');
     expect(FRAME).toContain('}, [error]);');
+  });
+
+  it('names the orders that hold a cancel by their numbers, whole, and links none (P4.W1)', () => {
+    const ordered = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'blocked', 422, [
+      { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004, PO-2026-000009' },
+      { field: 'lines.1.orderedQty', code: 'ordered', message: 'PO-2026-000009' },
+    ]);
+    const t = (key: string, params?: Record<string, string | number>): string =>
+      translate('ar', key, params);
+    const html = renderScreen({
+      element: <RefusalSentences sentences={requestRefusalSentences(ordered, 'ar', t)} />,
+      route: '/',
+      path: '/',
+      keys: [VIEW, 'administrationPurchaseOrder.view', 'administrationRfq.view'],
+    });
+    for (const n of ['PO-2026-000004', 'PO-2026-000009']) {
+      expect(
+        html.split(`<span dir="ltr" class="whitespace-nowrap font-mono">${n}</span>`),
+      ).toHaveLength(2);
+    }
+    // The refusal names orders this reader may not open, so none is a link.
+    expect(html).not.toContain('<a ');
+    expect(text(html)).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: 'PO-2026-000004، PO-2026-000009' }),
+    );
+    expect(text(html)).toBe(requestRefusalAlert(ordered, 'ar', t));
   });
 
   it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {

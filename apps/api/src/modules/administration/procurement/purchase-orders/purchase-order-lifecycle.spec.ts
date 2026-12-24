@@ -13,6 +13,10 @@ import {
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
+  PO_ISSUABLE,
+  PO_PRINTS_RECORD,
+  PO_SIGNED_COPY_WITHDRAWABLE,
+  PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -104,14 +108,17 @@ describe('the table (design §5.6)', () => {
     expect(seen.filter((move, i) => seen.indexOf(move) < i)).toEqual(['issued→closed']);
   });
 
-  it('spec 5: every row names one key, and only the issue’s waits for its slice', () => {
+  it('spec 5: every row names one key, and the manifest declares it', () => {
     const declared = declaredKeys();
     expect(declared, 'the scan read the manifest').toEqual([
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.create',
       'administrationPurchaseOrder.edit',
       'administrationPurchaseOrder.approve',
+      'administrationPurchaseOrder.print',
+      'administrationPurchaseOrder.issue',
       'administrationPurchaseOrder.close',
+      'administrationPurchaseOrder.export',
     ]);
     expect(
       TABLE.map(
@@ -132,11 +139,9 @@ describe('the table (design §5.6)', () => {
       'issued → cancelled: close',
       'closed → issued: system',
     ]);
-    const undeclared = TABLE.filter(
-      ({ permission }) => permission !== null && !declared.includes(permission),
-    );
-    // P4.6 declares it with the route that asks it.
-    expect(undeclared.map((row) => row.action)).toEqual(['issue']);
+    for (const { action, permission } of TABLE) {
+      if (permission !== null) expect(declared, action).toContain(permission);
+    }
     for (const row of TABLE) expect(row.system ?? false, row.action).toBe(row.permission === null);
   });
 
@@ -192,31 +197,50 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       submit: statusesWhere(PO_CONTENT_EDITABLE),
       decide: statusesWhere(PO_APPROVAL_PENDING),
       return: statusesWhere(PO_APPROVAL_PENDING),
+      print: ['draft', 'pendingApproval', ...statusesWhere(PO_PRINTS_RECORD)],
+      issue: statusesWhere(PO_ISSUABLE),
+      signedCopy: statusesWhere(PO_TAKES_SIGNED_COPY),
       cancel: statusesWhere(PO_CANCELLABLE),
+      cancelRemainder: ['approved', 'issued'],
     });
-    // An edit moves no status; each other act starts where its rows of the table do.
-    for (const action of ['submit', 'decide', 'return', 'cancel'] as const) {
+    // An edit, a print, a signed copy and the cancel of a remainder move no status; each other act
+    // starts where its rows do.
+    for (const action of ['submit', 'decide', 'return', 'issue', 'cancel'] as const) {
       const rows = TABLE.filter((row) => row.action === action).map((row) => row.from);
       expect([...new Set(rows)], action).toEqual(from[action]);
     }
   });
 
-  it('run under the keys the plan gives them: the buyer edits and submits, and only who closes cancels (OD-28 A)', () => {
+  it('a copy is withdrawn from fewer statuses than it is filed in: never once the order closed (OD-59 (iii))', () => {
+    expect(statusesWhere(PO_TAKES_SIGNED_COPY)).toEqual(['issued', 'closed']);
+    expect(statusesWhere(PO_SIGNED_COPY_WITHDRAWABLE)).toEqual(['issued']);
+  });
+
+  it('run under the keys the plan gives them: the buyer edits, submits, prints and issues, and only who closes cancels (OD-28 A)', () => {
     expect(PURCHASE_ORDER_ACT_KEYS).toEqual({
       edit: 'administrationPurchaseOrder.edit',
       submit: 'administrationPurchaseOrder.create',
       decide: 'administrationPurchaseOrder.approve',
       return: 'administrationPurchaseOrder.approve',
+      print: 'administrationPurchaseOrder.print',
+      issue: 'administrationPurchaseOrder.issue',
+      signedCopy: 'administrationPurchaseOrder.issue',
       cancel: 'administrationPurchaseOrder.close',
+      cancelRemainder: 'administrationPurchaseOrder.close',
     });
     const declared = declaredKeys();
     for (const key of Object.values(PURCHASE_ORDER_ACT_KEYS)) expect(declared).toContain(key);
     const all = () => ({ permission: 'x', enabled: true, reason: null });
     const listed = (status: AdministrationPurchaseOrderStatus) =>
       availableActions(PURCHASE_ORDER_ACTS, status, all).map(({ key }) => key);
-    expect(listed('draft')).toEqual(['edit', 'submit', 'cancel']);
-    expect(listed('pendingApproval')).toEqual(['decide', 'return', 'cancel']);
-    expect([listed('approved'), listed('issued')]).toEqual([['cancel'], ['cancel']]);
-    for (const status of ['closed', ...TERMINAL] as const) expect(listed(status)).toEqual([]);
+    expect(Object.fromEntries(STATUSES.map((status) => [status, listed(status)]))).toEqual({
+      draft: ['edit', 'submit', 'print', 'cancel'],
+      pendingApproval: ['decide', 'return', 'print', 'cancel'],
+      approved: ['print', 'issue', 'cancel', 'cancelRemainder'],
+      issued: ['print', 'signedCopy', 'cancel', 'cancelRemainder'],
+      closed: ['print', 'signedCopy'],
+      rejected: [],
+      cancelled: ['print'],
+    });
   });
 });

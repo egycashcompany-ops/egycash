@@ -32,6 +32,7 @@ import { ADMINISTRATION_POLICY_MAX_BANDS } from '@ecms/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
+import { purchaseOrderFileAuthorizer } from './procurement/purchase-orders/index';
 import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
@@ -75,6 +76,9 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationPurchaseOrder.close',
       'administrationPurchaseOrder.create',
       'administrationPurchaseOrder.edit',
+      'administrationPurchaseOrder.export',
+      'administrationPurchaseOrder.issue',
+      'administrationPurchaseOrder.print',
       'administrationPurchaseOrder.view',
       'administrationPurchaseRequest.approve',
       'administrationPurchaseRequest.cancel',
@@ -141,18 +145,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims three file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’ (§11.3; P3.4)', () => {
+  it('claims four file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy (§11.3; P3.4, P4.6)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
       rfqFileAuthorizer,
+      purchaseOrderFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
     expect(purchaseRequestFileAuthorizer.entityType).toBe('purchaseRequest');
     // A quotation's file is filed under its RFQ; `quotation` registers none of its own (P3 plan §4.3).
     expect(rfqFileAuthorizer.entityType).toBe('rfq');
-    // None opts into the separate delete intent: a removal is asked as a write (§11.3).
+    expect(purchaseOrderFileAuthorizer.entityType).toBe('purchaseOrder');
+    // The order alone opts into the separate delete intent, for a copy it keeps once it closes
+    // (OD-59 (iii)); of the others a removal is asked as a write (§11.3).
+    expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
     expect(rfqFileAuthorizer.understandsDelete).toBeUndefined();
@@ -315,9 +323,21 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Approve purchase orders',
         ar: 'اعتماد أوامر الشراء',
       },
+      'administrationPurchaseOrder.print': {
+        en: 'Print purchase orders',
+        ar: 'طباعة أوامر الشراء',
+      },
+      'administrationPurchaseOrder.issue': {
+        en: 'Issue purchase orders to suppliers',
+        ar: 'إصدار أوامر الشراء للموردين',
+      },
       'administrationPurchaseOrder.close': {
         en: 'Close, short-close and cancel purchase orders',
         ar: 'إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها',
+      },
+      'administrationPurchaseOrder.export': {
+        en: 'Export purchase orders',
+        ar: 'تصدير أوامر الشراء',
       },
     });
   });
@@ -421,6 +441,8 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.create',
       'administrationPurchaseOrder.edit',
+      'administrationPurchaseOrder.print',
+      'administrationPurchaseOrder.issue',
     ]);
     expect(bundle('administration-master-data')?.permissionKeys).toEqual([
       'administrationWarehouse.view',
@@ -457,6 +479,8 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.create',
       'administrationPurchaseOrder.edit',
+      'administrationPurchaseOrder.print',
+      'administrationPurchaseOrder.issue',
       'administrationPurchaseRequest.cancel',
       'administrationRfq.award',
       'administrationPurchaseOrder.close',
@@ -590,9 +614,12 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     }
   });
 
-  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7)', () => {
+  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7, P4.7)', () => {
     const auditor = bundle('administration-auditor')?.permissionKeys ?? [];
-    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual(['administrationRfq.export']);
+    expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual([
+      'administrationRfq.export',
+      'administrationPurchaseOrder.export',
+    ]);
     const exporters = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
       b.permissionKeys.some((k) => k.endsWith('.export')),
     );
@@ -994,7 +1021,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P4.4’s six and P4.5’s four, each under its keys and its schema, and deletes no order', () => {
+  it('serves P4.4’s six, P4.5’s four, P4.6’s five and P4.7’s two, each under its keys and its schema, and deletes no order', () => {
     expect(
       routes.map((r) =>
         [
@@ -1006,7 +1033,8 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationPurchaseOrder.view ListAdministrationPurchaseOrdersQuerySchema',
-      // These two before `/:id`, which would read each as an id.
+      // These three before `/:id`, which would read each as an id.
+      'GET /export administrationPurchaseOrder.export ExportAdministrationPurchaseOrdersQuerySchema',
       'GET /awaiting-decision administrationPurchaseOrder.approve ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema',
       'GET /award administrationPurchaseOrder.create,administrationPurchaseOrder.edit AdministrationPurchaseOrderAwardQuerySchema',
       // One record for whoever views orders and whoever decides them.
@@ -1017,8 +1045,19 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       // The platform's override stands in for `.approve` (ADR-041 decision 6).
       'POST /:id/decide administrationPurchaseOrder.approve,approval.override DecideAdministrationPurchaseOrderSchema',
       'POST /:id/return administrationPurchaseOrder.approve,approval.override ReturnAdministrationPurchaseOrderSchema',
+      'POST /:id/print administrationPurchaseOrder.print PrintAdministrationPurchaseOrderSchema',
+      'POST /:id/issue administrationPurchaseOrder.issue IssueAdministrationPurchaseOrderSchema',
+      'GET /:id/signed-copy administrationPurchaseOrder.view,administrationPurchaseOrder.approve ',
+      'POST /:id/signed-copy administrationPurchaseOrder.issue AdministrationPurchaseOrderSignedCopyVersionSchema',
+      // It withdraws the copy: no order is ever deleted.
+      'DELETE /:id/signed-copy administrationPurchaseOrder.issue AdministrationPurchaseOrderSignedCopyVersionSchema',
       'POST /:id/cancel administrationPurchaseOrder.close CancelAdministrationPurchaseOrderSchema',
+      'POST /:id/cancel-remainder administrationPurchaseOrder.close CancelAdministrationPurchaseOrderRemainderSchema',
     ]);
+    // The key is asked before a byte of the file is read.
+    expect(routes.find((r) => r.path === '/:id/signed-copy' && r.method === 'post')?.body).toMatch(
+      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_SIGNED_PAPER_MAX_MB\),\s*validate\(/,
+    );
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       expect(route.body, route.path).toContain('params: IdParamSchema');

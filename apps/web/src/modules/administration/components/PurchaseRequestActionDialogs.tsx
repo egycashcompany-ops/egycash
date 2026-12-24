@@ -31,6 +31,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  PO_COUNTS_AS_ORDERED,
   type AdministrationPurchaseRequestDetailDto,
   type ApprovalDecision,
   type Locale,
@@ -61,6 +62,8 @@ import {
 import { cancelGoneFor, cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
+  orderedNumbers,
+  orderedSentence,
   requestRefusalAlert,
   requestRefusalAt,
   requestRefusalSentences,
@@ -68,6 +71,7 @@ import {
   type RefusalSentence,
 } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { isolatedLabel } from './PurchaseRequestAttachments';
 import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.purchaseRequests';
@@ -113,8 +117,9 @@ const requestAlert = (
 /**
  * The cancel's refusal as the alert draws it (P3 plan §9.4): each sentence in its own words, and an
  * RFQ it names by the number it carries, whole and left to right — a link to the RFQ for a reader
- * who may open one, in the alert's own red. The sentence is cut at that number; one that does not
- * hold it stays as it is written.
+ * who may open one, in the alert's own red. The orders it names (P4.W1) are drawn the same way and
+ * link nowhere: the refusal says their numbers alone, and names some the reader may not open. The
+ * sentence is cut at each number; one that does not hold it stays as it is written.
  */
 export const RefusalSentences = ({
   sentences,
@@ -125,33 +130,36 @@ export const RefusalSentences = ({
   const mayOpen = can('administrationRfq.view');
   return (
     <>
-      {sentences.map(({ text, rfq }, index) => {
-        const at = rfq === undefined ? -1 : text.indexOf(rfq.number);
-        if (rfq === undefined || at === -1) {
-          return (
-            <Fragment key={text}>
-              {index > 0 && ' '}
-              {text}
-            </Fragment>
+      {sentences.map(({ text, rfq, orders = [] }, index) => {
+        let rest = text;
+        const parts: JSX.Element[] = [];
+        for (const named of rfq === undefined ? orders : [rfq.number]) {
+          const at = rest.indexOf(named);
+          if (at === -1) continue;
+          const number = (
+            <span dir="ltr" className="whitespace-nowrap font-mono">
+              {named}
+            </span>
           );
+          parts.push(
+            <Fragment key={named}>
+              {rest.slice(0, at)}
+              {rfq !== undefined && mayOpen ? (
+                <Link to={`/administration/rfqs/${rfq.id}`} className="font-medium underline">
+                  {number}
+                </Link>
+              ) : (
+                number
+              )}
+            </Fragment>,
+          );
+          rest = rest.slice(at + named.length);
         }
-        const number = (
-          <span dir="ltr" className="whitespace-nowrap font-mono">
-            {rfq.number}
-          </span>
-        );
         return (
           <Fragment key={text}>
             {index > 0 && ' '}
-            {text.slice(0, at)}
-            {mayOpen ? (
-              <Link to={`/administration/rfqs/${rfq.id}`} className="font-medium underline">
-                {number}
-              </Link>
-            ) : (
-              number
-            )}
-            {text.slice(at + rfq.number.length)}
+            {parts}
+            {rest}
           </Fragment>
         );
       })}
@@ -540,7 +548,18 @@ export const CancelPurchaseRequestDialog = ({
       : [],
     open,
   );
-  const gone = t(`${P}.refusals.${cancelGoneFor(request, act)}`);
+  // Which orders hold it: those the refusal named, or else those of the re-read record that count.
+  const goneFor = (): string => {
+    if (cancelGoneFor(request, act) === 'moved') return t(`${P}.refusals.moved`);
+    const refused = orderedNumbers(failure?.error);
+    const listed = request.orders.flatMap(({ number, status }) =>
+      number !== null && PO_COUNTS_AS_ORDERED[status] ? [number] : [],
+    );
+    // A toast's words are plain text, so each number is isolated in them.
+    const numbers = (refused.length > 0 ? refused : listed).map(isolatedLabel);
+    return orderedSentence(numbers, locale, t).text;
+  };
+  const gone = goneFor();
   useClosedWhenActGone(open, failure, request, act, gone, onClose);
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   // The sentences, so the alert can draw the RFQs they name.

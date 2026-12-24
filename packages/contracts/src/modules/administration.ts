@@ -335,7 +335,7 @@ export interface AdministrationSignatoryDto {
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
-// and cancel together (P4.5a), then its submission (P4.5b).
+// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -348,6 +348,7 @@ export const AdministrationEvents = {
   PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
   PurchaseOrderApproved: 'administration.purchaseOrder.approved',
   PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderIssued: 'administration.purchaseOrder.issued',
   PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
 } as const;
 export type AdministrationEventName =
@@ -492,6 +493,19 @@ export const AdministrationPurchaseOrderRejectedPayloadV1 = z.object({
 });
 export type AdministrationPurchaseOrderRejectedPayload = z.infer<
   typeof AdministrationPurchaseOrderRejectedPayloadV1
+>;
+
+/**
+ * An approved order was sent to its supplier (design §5.6 row 6; phase-4 §10.3): the warehouses it is
+ * to be delivered to, and their branches, each named once.
+ */
+export const AdministrationPurchaseOrderIssuedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryWarehouseIds: z.array(objectId()),
+  deliveryBranchIds: z.array(objectId()),
+});
+export type AdministrationPurchaseOrderIssuedPayload = z.infer<
+  typeof AdministrationPurchaseOrderIssuedPayloadV1
 >;
 
 /**

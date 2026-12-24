@@ -48,6 +48,9 @@ export interface SignedPaperTarget<D> {
   scope: ScopeSelector;
 }
 
+/** The two acts a slot takes, which a document may allow from different statuses. */
+export type SignedPaperAct = 'file' | 'withdraw';
+
 /** What one document gives its signed copy. */
 export interface SignedPaperHost<D> {
   /** The key that reads the document: what Files asks before it lists a file's versions. */
@@ -55,11 +58,12 @@ export interface SignedPaperHost<D> {
   /** The words of the 404 where there is no copy. */
   none: string;
   linked: (doc: D) => AdministrationFileLinkSub | null;
-  /** The document an act lands on, in the plan's order: 404, 403, 422, 409. */
+  /** The document `act` lands on, in the plan's order: 404, 403, 422, 409. */
   judge: (
     ctx: AuthContext,
     id: string,
     input: { version: number },
+    act: SignedPaperAct,
   ) => Promise<SignedPaperTarget<D>>;
   /** The collection's indexes, awaited before the write. */
   ready: () => Promise<void>;
@@ -70,7 +74,10 @@ export interface SignedPaperHost<D> {
     categoryId: string,
     binary: UploadedBinary,
   ) => Promise<FileDoc>;
-  /** The one conditional write of the link, at the version it was judged at; null when it missed. */
+  /**
+   * The one conditional write of the link, at the version it was judged at; null when it missed. A
+   * null `link` is a withdrawal's.
+   */
   write: (
     target: SignedPaperTarget<D>,
     link: AdministrationFileLinkSub | null,
@@ -103,7 +110,7 @@ export class SignedPapers<D extends { _id: Types.ObjectId; __v: number }> {
     input: { version: number },
     binary: UploadedBinary,
   ): Promise<D> {
-    const judge = () => this.host.judge(ctx, id, input);
+    const judge = () => this.host.judge(ctx, id, input, 'file');
     const target = await judge();
     const linked = this.host.linked(target.doc);
     const latestFileId = linked === null ? null : await this.takesVersion(ctx, linked);
@@ -132,7 +139,7 @@ export class SignedPapers<D extends { _id: Types.ObjectId; __v: number }> {
 
   /** Withdraw it: unlinked first, so the document never names a file that is gone, then deleted. */
   async withdraw(ctx: AuthContext, id: string, input: { version: number }): Promise<D> {
-    const target = await this.host.judge(ctx, id, input);
+    const target = await this.host.judge(ctx, id, input, 'withdraw');
     const linked = this.host.linked(target.doc);
     if (linked === null) throw new NotFoundError(this.host.none);
     await this.host.ready();
@@ -179,7 +186,8 @@ export class SignedPapers<D extends { _id: Types.ObjectId; __v: number }> {
   ): Promise<D> {
     const after = await this.host.write(target, link, ctx.userId);
     if (after === null) {
-      await this.host.judge(ctx, String(target.doc._id), { version: target.doc.__v });
+      const act = link === null ? 'withdraw' : 'file';
+      await this.host.judge(ctx, String(target.doc._id), { version: target.doc.__v }, act);
       throw new StaleDocumentError();
     }
     return after;

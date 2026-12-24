@@ -28,7 +28,9 @@
 // The purchase order (P4.4; phase-4 §5, §12.1): its schemas strict, so no price, supplier, branch or
 // quantity of a line comes from the body; `null` for the quotation's own words; at most 100 lines, and
 // 100 sources over them all; the register's query and the award's; its four guard sets, one answer per
-// status; and `orderTotals`, whose net total leaves out the tax and the adjustment.
+// status; and `orderTotals`, whose net total leaves out the tax and the adjustment. From P4.7 the cancel
+// of what is left, a reason and at least one line of it; and the file's query, the register's without
+// its page.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -114,12 +116,19 @@ import {
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES,
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   AdministrationPurchaseOrderAwardQuerySchema,
+  CancelAdministrationPurchaseOrderRemainderSchema,
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
   DecideAdministrationPurchaseOrderSchema,
+  ExportAdministrationPurchaseOrdersQuerySchema,
+  ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
+  AdministrationPurchaseOrderSignedCopyVersionSchema,
+  IssueAdministrationPurchaseOrderSchema,
+  PrintAdministrationPurchaseOrderSchema,
   ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
   PO_APPROVAL_PENDING,
@@ -127,7 +136,12 @@ import {
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
+  PO_ISSUABLE,
   PO_LOCKS_ITEM_UNIT,
+  PO_PRINTS_RECORD,
+  PO_REMAINDER_CANCELLABLE,
+  PO_SIGNED_COPY_WITHDRAWABLE,
+  PO_TAKES_SIGNED_COPY,
   ReturnAdministrationPurchaseOrderSchema,
   SubmitAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
@@ -154,6 +168,7 @@ import {
   ListAdministrationSuppliersQuerySchema,
   UpdateAdministrationSupplierSchema,
 } from './administration-procurement.js';
+import { ADMINISTRATION_MAX_DOCUMENT_LINES } from './administration.js';
 import { MONEY_MAX_AMOUNT } from './hr-payroll-money.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
@@ -1823,13 +1838,18 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'submit',
       'decide',
       'return',
+      'print',
+      'issue',
+      'signedCopy',
       'cancel',
+      'cancelRemainder',
     ]);
-    // A purchase request's own three.
+    // A purchase request's own three, and why no part of an order may be cancelled.
     expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual([
       'outOfReach',
       'separationOfDuties',
       'notYourStep',
+      'nothingLeft',
     ]);
     expect([...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS]).toEqual([
       'notAwarded',
@@ -1851,15 +1871,34 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'past',
       'required',
     ]);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS]).toEqual([
+      'unknownLine',
+      'duplicateLine',
+      'qtyTooLarge',
+      'nothingLeft',
+    ]);
   });
 
   it.each<[string, AdministrationPurchaseOrderGuardSet, AdministrationPurchaseOrderStatus[]]>([
     ['whose content changes', PO_CONTENT_EDITABLE, ['draft']],
     ['what a decision or a return is asked of', PO_APPROVAL_PENDING, ['pendingApproval']],
+    ['what may be sent to its supplier', PO_ISSUABLE, ['approved']],
+    [
+      'whose print is counted: every order approved, whatever it became',
+      PO_PRINTS_RECORD,
+      ['approved', 'issued', 'closed', 'cancelled'],
+    ],
+    ['what takes the copy its supplier signed', PO_TAKES_SIGNED_COPY, ['issued', 'closed']],
+    ['whose copy may be withdrawn (OD-59 (iii))', PO_SIGNED_COPY_WITHDRAWABLE, ['issued']],
     [
       'what a cancel may end: every order not ended',
       PO_CANCELLABLE,
       ['draft', 'pendingApproval', 'approved', 'issued'],
+    ],
+    [
+      'of which a part may be cancelled: every order whose quantities were approved, until it ends (OD-26 A)',
+      PO_REMAINDER_CANCELLABLE,
+      ['approved', 'issued'],
     ],
     [
       'whose quantities are ordered: a draft holds none, and an order that ended without buying gave its own back',
@@ -2028,6 +2067,59 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
     }
   });
 
+  it('a cancel of what is left names its lines and says why, always (P4.7)', () => {
+    const schema = CancelAdministrationPurchaseOrderRemainderSchema;
+    const cut = { lineId: oid(1), qty: 2 };
+    const body = { version: 2, reason: 'اعتذر عن الباقي', lines: [cut] };
+    expect(schema.parse({ ...body, reason: ' اعتذر عن الباقي ' })).toEqual(body);
+    // A line sent twice is the server's to refuse, by its place.
+    expect(schema.safeParse({ ...body, lines: [cut, cut] }).success).toBe(true);
+    const many = (count: number) => ({ ...body, lines: Array.from({ length: count }, () => cut) });
+    expect(schema.safeParse(many(ADMINISTRATION_MAX_DOCUMENT_LINES)).success).toBe(true);
+    for (const bad of [
+      { ...body, version: undefined },
+      { ...body, version: -1 },
+      { ...body, reason: undefined },
+      { ...body, reason: ' ' },
+      { ...body, reason: 'x'.repeat(1001) },
+      // All of what is left is the cancel, so there is no short way to say it here.
+      { ...body, lines: undefined },
+      { ...body, lines: [] },
+      many(ADMINISTRATION_MAX_DOCUMENT_LINES + 1),
+      { ...body, lines: [{ ...cut, qty: 0 }] },
+      { ...body, lines: [{ ...cut, qty: 1.5 }] },
+      { ...body, lines: [{ ...cut, lineId: 'x' }] },
+      { ...body, lines: [{ ...cut, reason: 'x' }] },
+      { ...body, status: 'closed' },
+    ]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('an issue takes the version alone, and a print nothing: it raises none (P4.6)', () => {
+    expect(IssueAdministrationPurchaseOrderSchema.parse({ version: 3 })).toEqual({ version: 3 });
+    for (const body of [{}, { version: -1 }, { version: 3, issuedAt: '2026-12-20' }]) {
+      expect(
+        IssueAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+    expect(PrintAdministrationPurchaseOrderSchema.parse({})).toEqual({});
+    for (const body of [{ version: 3 }, { paper: 'purchaseOrder' }, { copies: 2 }]) {
+      expect(
+        PrintAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+    expect([...ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS]).toEqual(['notAvailable']);
+  });
+
+  it('its signed copy goes up and is withdrawn as the RFQ’s does', () => {
+    expect(AdministrationPurchaseOrderSignedCopyVersionSchema).toBe(
+      AdministrationRfqSignedCopyVersionSchema,
+    );
+  });
+
   it('a decision is the platform’s with the version read, and changes no quantity', () => {
     const decision = { version: 2, decision: 'rejected', comment: 'السعر أعلى من السوق' };
     expect(DecideAdministrationPurchaseOrderSchema.parse(decision)).toEqual(decision);
@@ -2115,6 +2207,30 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
         ListAdministrationPurchaseOrdersQuerySchema.safeParse(bad).success,
         JSON.stringify(bad),
       ).toBe(false);
+    }
+  });
+
+  it('the register’s file takes the register’s filters, and no page: it holds every order they find (P4.7)', () => {
+    const schema = ExportAdministrationPurchaseOrdersQuerySchema;
+    const filters = {
+      supplierId: oid(3),
+      rfqId: oid(1),
+      purchaseRequestId: oid(100),
+      from: '2026-12-01',
+      to: '2026-12-31',
+      search: 'النور',
+    };
+    expect(schema.parse({})).toEqual({});
+    expect(schema.parse({ ...filters, status: 'draft,issued' })).toEqual({
+      ...filters,
+      status: ['draft', 'issued'],
+    });
+    const listed = ListAdministrationPurchaseOrdersQuerySchema.shape;
+    expect([...Object.keys(schema.shape), 'page', 'pageSize'].sort()).toEqual(
+      Object.keys(listed).sort(),
+    );
+    for (const bad of [{ page: '1' }, { pageSize: '25' }, { status: 'x' }, { branchId: oid(1) }]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });
 

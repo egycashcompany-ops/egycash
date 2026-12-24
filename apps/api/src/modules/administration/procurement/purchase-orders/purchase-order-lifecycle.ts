@@ -15,6 +15,10 @@ import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
+  PO_ISSUABLE,
+  PO_PRINTS_RECORD,
+  PO_REMAINDER_CANCELLABLE,
+  PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
@@ -36,6 +40,7 @@ export type PurchaseOrderTransitionAction =
 const CREATE = 'administrationPurchaseOrder.create';
 const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
+const PRINT = 'administrationPurchaseOrder.print';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const CLOSE = 'administrationPurchaseOrder.close';
 
@@ -129,7 +134,21 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   { key: 'submit', from: statusesWhere(PO_CONTENT_EDITABLE) },
   { key: 'decide', from: statusesWhere(PO_APPROVAL_PENDING) },
   { key: 'return', from: statusesWhere(PO_APPROVAL_PENDING) },
+  // A preview until the chain settles, then the paper; `printsAs` says which cancelled order has one.
+  {
+    key: 'print',
+    from: [
+      ...statusesWhere(PO_CONTENT_EDITABLE),
+      ...statusesWhere(PO_APPROVAL_PENDING),
+      ...statusesWhere(PO_PRINTS_RECORD),
+    ],
+  },
+  { key: 'issue', from: statusesWhere(PO_ISSUABLE) },
+  // Its withdrawal, from fewer statuses, is the copy's own act on the screen.
+  { key: 'signedCopy', from: statusesWhere(PO_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
+  // A part of it, the order staying where it is; `hasRemainder` says whether there is a part.
+  { key: 'cancelRemainder', from: statusesWhere(PO_REMAINDER_CANCELLABLE) },
 ];
 
 /** The key each act of the record runs under. */
@@ -139,5 +158,9 @@ export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrde
     submit: CREATE,
     decide: APPROVE,
     return: APPROVE,
+    print: PRINT,
+    issue: ISSUE,
+    signedCopy: ISSUE,
     cancel: CLOSE,
+    cancelRemainder: CLOSE,
   };

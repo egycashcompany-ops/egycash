@@ -1,17 +1,22 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2): whether its creator has a place to draft
 // it from, which award it may be written from, what its lines may take of that award and of the
 // requests behind it, which warehouse, item and supplier it may name, what its money may be and when
-// it stands above the quotation's, what it must hold to be submitted and who signs it, when its cancel
-// needs a reason, and what its record offers each reader. No database and no clock: the service reads
-// the facts, and these decide.
+// it stands above the quotation's, what it must hold to be submitted and who signs it, what prints of
+// it, when its cancel needs a reason, what of it may be cancelled in part, and what its record offers
+// each reader. No database and no clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
+  PO_APPROVAL_PENDING,
+  PO_CONTENT_EDITABLE,
+  PO_PRINTS_RECORD,
   orderTotals,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationAvailableActionDto,
   type AdministrationPurchaseOrderActionReason,
   type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderPrintProblem,
+  type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationSignatoryRole,
@@ -50,7 +55,11 @@ export const creatorRefusal = (problem: PlacementProblem): AppError =>
 /** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
 export interface OrderProblem {
   field: string;
-  code: AdministrationPurchaseOrderDraftProblem | AdministrationPurchaseOrderSubmitProblem;
+  code:
+    | AdministrationPurchaseOrderDraftProblem
+    | AdministrationPurchaseOrderSubmitProblem
+    | AdministrationPurchaseOrderPrintProblem
+    | AdministrationPurchaseOrderRemainderProblem;
   /** What is left to the whole order, on a limit it passes; the act's own message elsewhere. */
   left?: number;
 }
@@ -378,6 +387,27 @@ export const aboveQuotation = (
   };
 };
 
+/** What says whether an order prints, and as what. */
+interface PrintFacts {
+  status: AdministrationPurchaseOrderStatus;
+  approvedAt: Date | null;
+}
+
+/**
+ * What prints of an order now (P4 plan §8.3): a preview, which nothing counts, until its chain settles;
+ * the paper of record from its approval on, whatever became of it since, a cancelled one's as the
+ * notice to its supplier; and nothing of one rejected, or cancelled before it was approved, which no
+ * supplier ever held.
+ */
+export const printsAs = ({ status, approvedAt }: PrintFacts): 'preview' | 'record' | null => {
+  if (PO_CONTENT_EDITABLE[status] || PO_APPROVAL_PENDING[status]) return 'preview';
+  return PO_PRINTS_RECORD[status] && approvedAt !== null ? 'record' : null;
+};
+
+/** The order has no paper. */
+export const printRefusal = (): AppError =>
+  blocked('this purchase order has no paper', [{ field: 'status', code: 'notAvailable' }]);
+
 /**
  * 422 `ADMINISTRATION_REASON_REQUIRED`, or null: an order that took a number is ended with its reason,
  * a draft among them once it was returned; one that never did tells nobody.
@@ -394,13 +424,70 @@ export const cancelReasonRefusal = (
   });
 };
 
+/** What a cancel of a remainder is judged on, of each line. */
+interface RemainderLine {
+  _id: unknown;
+  qty: number;
+  receivedQty: number;
+  cancelledQty: number;
+}
+
+/** What is still to come of a line: ordered, and neither received nor cancelled. */
+const toCome = ({ qty, receivedQty, cancelledQty }: Omit<RemainderLine, '_id'>): number =>
+  qty - receivedQty - cancelledQty;
+
+/** What an order would still have ordered with `cut` more of it cancelled. */
+const leftOrdered = (lines: readonly Omit<RemainderLine, '_id'>[], cut: number): number =>
+  lines.reduce((sum, { qty, cancelledQty }) => sum + qty - cancelledQty, 0) - cut;
+
+/** Whether part of an order may be cancelled: something is still to come, and something would stay. */
+export const hasRemainder = (lines: readonly Omit<RemainderLine, '_id'>[]): boolean =>
+  lines.some((line) => toCome(line) > 0) && leftOrdered(lines, 1) > 0;
+
+/** The quantities a cancel of a remainder names, by the order's line. */
+export const remainderCuts = (
+  sent: readonly { lineId: string; qty: number }[],
+): Map<string, number> => new Map(sent.map(({ lineId, qty }) => [lineId.toLowerCase(), qty]));
+
+/**
+ * Why what is left of an order may not be cancelled as sent (OD-26 A; P4 plan §4.4), or null: every
+ * line that is not the order's, is sent twice, or is cut by more than is still to come of it, in one
+ * answer; then, of cuts that all fit, that they would leave nothing on order, for that is the cancel.
+ */
+export const remainderRefusal = (
+  lines: readonly RemainderLine[],
+  sent: readonly { lineId: string; qty: number }[],
+): AppError | null => {
+  const byId = new Map(lines.map((line) => [String(line._id), line]));
+  const seen = new Set<string>();
+  const problems: OrderProblem[] = sent.flatMap(({ lineId, qty }, i): OrderProblem[] => {
+    const id = lineId.toLowerCase();
+    const line = byId.get(id);
+    const at = `lines.${String(i)}`;
+    if (line === undefined) return [{ field: `${at}.lineId`, code: 'unknownLine' }];
+    if (seen.has(id)) return [{ field: `${at}.lineId`, code: 'duplicateLine' }];
+    seen.add(id);
+    return qty > toCome(line)
+      ? [{ field: `${at}.qty`, code: 'qtyTooLarge', left: toCome(line) }]
+      : [];
+  });
+  if (problems.length === 0 && leftOrdered(lines, quantityOf(sent)) <= 0) {
+    problems.push({ field: 'lines', code: 'nothingLeft' });
+  }
+  return problems.length === 0
+    ? null
+    : blocked('what is left of this purchase order cannot be cancelled as sent', problems);
+};
+
 /**
  * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
  * they hold, disabled with `outOfReach` when that key does not write to the order's branch. A decision
- * and a return ask instead that the key read the order, since a rung may be held below the branch.
+ * and a return ask instead that the key read the order, since a rung may be held below the branch. A
+ * print is offered only of an order that has a paper; and the cancel of a remainder is disabled with
+ * `nothingLeft` once one unit is all that is left, which the cancel takes.
  */
 export const purchaseOrderActions = (
-  document: PairFacts & { status: AdministrationPurchaseOrderStatus },
+  document: PairFacts & PrintFacts & { lines: readonly Omit<RemainderLine, '_id'>[] },
   facts: {
     userId: string;
     holds: (key: string) => boolean;
@@ -415,9 +502,12 @@ export const purchaseOrderActions = (
     if (act === 'decide' || act === 'return') {
       return judgeChainAct(act, { document, approve: key, ...facts });
     }
-    if (!facts.holds(key)) return null;
-    const reason: AdministrationPurchaseOrderActionReason | null = facts.reaches(key)
-      ? null
-      : 'outOfReach';
+    if (!facts.holds(key) || (act === 'print' && printsAs(document) === null)) return null;
+    const whole = act === 'cancelRemainder' && !hasRemainder(document.lines);
+    const reason: AdministrationPurchaseOrderActionReason | null = !facts.reaches(key)
+      ? 'outOfReach'
+      : whole
+        ? 'nothingLeft'
+        : null;
     return { permission: key, enabled: reason === null, reason };
   });

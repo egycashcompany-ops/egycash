@@ -4,10 +4,12 @@ import {
   PO_CONTENT_EDITABLE,
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
+  PO_PRINTS_RECORD,
   type AdministrationPurchaseOrderGuardSet,
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
+import { type ClosableCursor } from '../../../../shared/utils/stream-rows';
 import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
 import {
   type AdministrationApprovalEntrySub,
@@ -19,7 +21,9 @@ import {
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { invalidTransition } from './purchase-order-rules';
 import {
   AdministrationPurchaseOrderModel,
@@ -89,7 +93,7 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
     set: Partial<AdministrationPurchaseOrderDoc>,
     by: string,
     scope: ScopeSelector,
-    session: ClientSession,
+    session?: ClientSession,
   ): Promise<AdministrationPurchaseOrderDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -99,7 +103,83 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
           status: { $in: statusesWhere(read.from) },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after', session },
+        { returnDocument: 'after', session: session ?? null },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * The signed copy's link, set or cleared (P4 plan §4.2, C): the same one conditional write, which
+   * moves no status and raises the version, so whoever has the order open reads it again.
+   */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationPurchaseOrderGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
+  }
+
+  /**
+   * One more print of record (P4 plan §8.3): one `$inc`, on an order that was approved, which answers
+   * with the number it is, so two prints at once are never both the original. The version stays, since a
+   * print changes nothing another act is judged on. Null when it matched nothing.
+   */
+  async recordPrint(
+    id: string,
+    at: Date,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(PO_PRINTS_RECORD) },
+          approvedAt: { $ne: null },
+        }),
+        { $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * A cancel of what is left (OD-26 A; P4 plan §4.2): the chosen lines' `cancelledQty` raised, each
+   * within what neither arrived nor was cancelled, on the version it was judged at. The status and the
+   * totals stay, as the order was approved. Null when it matched nothing.
+   */
+  async cancelRemainderWrite(
+    id: string,
+    read: { version: number; from: AdministrationPurchaseOrderGuardSet },
+    change: {
+      set: Pick<
+        AdministrationPurchaseOrderDoc,
+        'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
+      >;
+      cuts: readonly LineMove[];
+    },
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    const { inc, arrayFilters } = counterMoves('cancelledQty', change.cuts);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: read.version,
+          status: { $in: statusesWhere(read.from) },
+          ...everyLineHasRoom(change.cuts, 'cancelledQty', 'receivedQty'),
+        }),
+        {
+          $set: { ...change.set, updatedBy: new Types.ObjectId(by) },
+          $inc: { ...inc, __v: 1 },
+        },
+        { returnDocument: 'after', arrayFilters, session },
       )
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
@@ -144,6 +224,29 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
       .exec();
     return numberFloorFrom(series, rows);
+  }
+
+  /** Every order `filter` finds within `scope`, for the register's file, in the register's order. */
+  toExport(
+    filter: Record<string, unknown>,
+    scope: ScopeSelector,
+  ): {
+    cursor: () => ClosableCursor<AdministrationPurchaseOrderDoc>;
+    buyers: () => Promise<string[]>;
+  } {
+    const found = this.baseFilter(scope, filter);
+    return {
+      cursor: () =>
+        this.model
+          .find(found)
+          .sort({ createdAt: -1, _id: -1 })
+          .lean<AdministrationPurchaseOrderDoc[]>()
+          .cursor() as ClosableCursor<AdministrationPurchaseOrderDoc>,
+      buyers: async () =>
+        (await this.model.distinct('createdBy', found).exec()).flatMap((id) =>
+          id === null ? [] : [String(id)],
+        ),
+    };
   }
 
   /**

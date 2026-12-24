@@ -22,16 +22,13 @@ import {
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
-import { type UploadedBinary } from '../../../../platform/files';
-import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationQuotationDto,
   toAdministrationRfqDetailDto,
   toAdministrationRfqDto,
 } from '../../administration.mappers';
-import { uploadedFileName } from '../../shared/file-upload';
-import { type LinkedFileContent } from '../../shared/file-store';
+import { sendFile, uploadedFile } from '../../shared/file-http';
 import { type AdministrationQuotationDoc } from '../quotations/index';
 import { sendRfqExport } from './rfq-export';
 import { administrationRfqFiles as files } from './rfq-files';
@@ -146,22 +143,6 @@ const answerQuotation = async (
   else answer(res, dto);
 };
 
-/** The one file of a multipart body, or 400: `file` is the part's name. */
-const uploadedFile = (req: Request): UploadedBinary => {
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
-  return {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  };
-};
-
 export const listAdministrationQuotations = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   const ctx = authContext(req);
@@ -200,17 +181,6 @@ export const replaceAdministrationQuotationFile = async (
   const ctx = authContext(req);
   const doc = await files.replace(ctx, params.id, params.quotationId, body, uploadedFile(req));
   await answerQuotation(res, ctx, doc);
-};
-
-/** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
-const sendFile = (res: Response, file: LinkedFileContent): void => {
-  res.setHeader('Content-Type', file.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(file.buffer);
 };
 
 export const getAdministrationQuotationFile = async (

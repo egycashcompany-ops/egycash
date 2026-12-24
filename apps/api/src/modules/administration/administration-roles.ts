@@ -15,7 +15,8 @@
 // procurement manager's (P3.6), and its comparison's export the auditor's (P3.7); the purchase
 // order's approve the Affairs manager's (P4.2), as every approve key, its view theirs and the
 // auditor's too, its drafting the officer's and the manager's, and its close the manager's alone
-// (P4.4). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
+// (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
+// (P4.7). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
 // given). `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
 // renamed by hand.
 //
@@ -32,8 +33,8 @@ export interface AdministrationRoleBundle {
 
 /**
  * The procurement officer's keys: what they read, the RFQs they draft, edit and cancel (P3.2), and the
- * purchase orders they draft and edit (P4.4), but do not cancel: every act that ends an order is the
- * manager's (OD-28 A).
+ * purchase orders they draft and edit (P4.4), print and send to their suppliers (P4.6), but do not
+ * cancel: every act that ends an order is the manager's (OD-28 A).
  * The procurement manager holds them all, and more. Both are given at organization scope (P3Q-2), not
  * at branch scope over every branch: whoever holds the RFQ's create key there hears of each approved
  * purchase request (PRQ-2 (a); P3.8), and no holder at branch scope does.
@@ -51,6 +52,8 @@ const PROCUREMENT_OFFICER_KEYS = [
   'administrationPurchaseOrder.view',
   'administrationPurchaseOrder.create',
   'administrationPurchaseOrder.edit',
+  'administrationPurchaseOrder.print',
+  'administrationPurchaseOrder.issue',
 ] as const;
 
 export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = [
@@ -143,6 +146,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.view',
       'administrationRfq.export',
       'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.export',
     ],
   },
 ];

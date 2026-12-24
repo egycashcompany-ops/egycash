@@ -13,6 +13,7 @@ import {
   ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
+  parseAdministrationNumber,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
@@ -157,6 +158,15 @@ export const maybeStored = (error: unknown): boolean =>
 /** Whether the server refused a record's read, as against a read that failed. */
 export const readRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+/**
+ * Whether the award of a draft order was refused because the DRAFT moved: out of the reader's reach
+ * (403, 404), or a draft no more (422 `ADMINISTRATION_INVALID_TRANSITION`). The order's own read says
+ * where it stands now, so this one is neither a read that failed nor news for a toast.
+ */
+export const draftMoved = (error: unknown): boolean =>
+  readRefused(error) ||
+  (error instanceof ApiError && error.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION);
 
 /**
  * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
@@ -333,11 +343,42 @@ export const requestRefusalAt = (
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-/** One sentence of the alert box and, where it names one, the RFQ it names (P3.W1). */
+/**
+ * One sentence of the alert box and, where it names one, the RFQ it names (P3.W1), or the numbers of
+ * the purchase orders it names (P4.W1), in the order it says them.
+ */
 export interface RefusalSentence {
   text: string;
   rfq?: { id: string; number: string };
+  orders?: readonly string[];
 }
+
+/**
+ * The purchase orders a refused cancel says hold the request, each once: a line's detail carries in
+ * its `message` the numbers of the orders that hold the line, or a sentence for the log when the API
+ * knew of none, which is not one of them.
+ */
+export const orderedNumbers = (error: unknown): string[] => [
+  ...new Set(
+    (error instanceof ApiError ? (error.details ?? []) : [])
+      .filter(({ field, code }) => ORDERED_DETAIL.test(field ?? '') && code === ORDERED)
+      .flatMap(({ message }) => message.split(', '))
+      .filter((one) => parseAdministrationNumber(one)?.kind === 'purchaseOrder'),
+  ),
+];
+
+/** That a request is ordered, so it is not cancelled whole: on which orders, where that is known. */
+export const orderedSentence = (
+  orders: readonly string[],
+  locale: Locale,
+  t: Translate,
+): RefusalSentence =>
+  orders.length === 0
+    ? { text: t(`${REQUEST}.ordered`) }
+    : {
+        text: t(`${REQUEST}.orderedBy`, { numbers: orders.join(locale === 'ar' ? '، ' : ', ') }),
+        orders,
+      };
 
 /** Each sentence once, in the order first said. */
 const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
@@ -348,8 +389,8 @@ const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
 /**
  * The alert box's sentences: the details this form shows beside no box, in the reader's words — a
  * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
- * drafts that hold a request in one that counts them, else the code's own sentence. `shown` says
- * which places the form draws beside a box.
+ * drafts that hold a request in one that counts them and the orders in one that names them, else the
+ * code's own sentence. `shown` says which places the form draws beside a box.
  */
 export const requestRefusalSentences = (
   error: unknown,
@@ -366,6 +407,9 @@ export const requestRefusalSentences = (
     alone.map((word): RefusalSentence => {
       if (word.key === CITED_DRAFT) {
         return { text: t(pluralKey(CITED_DRAFTS, locale, drafts), { count: drafts }) };
+      }
+      if (word.key === `${REQUEST}.ordered`) {
+        return orderedSentence(orderedNumbers(error), locale, t);
       }
       if (word.place !== null && 'line' in word.place) {
         return {
@@ -406,6 +450,7 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.nothingLeft`,
   'administration.purchaseRequests.reasons.decided',
   `${REQUEST}.ordered`,
+  `${REQUEST}.orderedBy`,
   `${REQUEST}.cited`,
   ...PLURAL_FORMS.map((form) => `${CITED_DRAFTS}.${form}`),
   ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),

@@ -124,12 +124,12 @@ const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities):
         },
       ];
 
-/** One row of an act that moves quantities, then its signal and each written request's. */
+/** One row of an act, what it moved included, then its signal and each written request's. */
 const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
-  action: 'approvalDecision' | 'statusChange' | 'cancel',
+  action: 'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel',
   changes: AuditChange[],
-  moved: MovedQuantities,
+  moved: MovedQuantities = { held: [], requests: [] },
   as: 'claimed' | 'givenBack' = 'givenBack',
 ): Promise<void> => {
   const id = String(after._id);
@@ -213,6 +213,79 @@ export const auditPurchaseOrderReturned = async (
       ...diffChanges({ status: before.status }, { status: after.status }),
       { field: 'reason', old: null, new: reason },
       { field: 'round', old: null, new: round },
+    ],
+    given,
+  );
+};
+
+/** An order sent to its supplier: one `statusChange` row — the status's move, and when. */
+export const auditPurchaseOrderIssued = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    diffChanges(
+      { status: before.status, issuedAt: null },
+      { status: after.status, issuedAt: after.issuedAt?.toISOString() ?? null },
+    ),
+  );
+};
+
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which
+ * print of it. A preview writes none.
+ */
+export const auditPurchaseOrderPrinted = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'purchaseOrder' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditPurchaseOrderSignedCopy = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationPurchaseOrderDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
+};
+
+/**
+ * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
+ * status does not move — each line as its item's code, where it was to be delivered and the quantity
+ * cut, since an item may be split by warehouse; the reason; and what went back to which request.
+ */
+export const auditPurchaseOrderRemainderCancelled = async (
+  after: AdministrationPurchaseOrderDoc,
+  cancelled: {
+    reason: string;
+    cuts: readonly { itemCode: string; deliveryWarehouse: string | null; qty: number }[];
+  },
+  given: MovedQuantities,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    [
+      { field: 'scope', old: null, new: 'remainder' },
+      {
+        field: 'lines',
+        old: null,
+        new: cancelled.cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({
+          itemCode,
+          deliveryWarehouse,
+          qty,
+        })),
+      },
+      { field: 'reason', old: null, new: cancelled.reason },
     ],
     given,
   );

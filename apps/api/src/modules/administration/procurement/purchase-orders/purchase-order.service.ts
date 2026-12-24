@@ -1,8 +1,8 @@
 // The purchase order's service (P4 plan §4.2, §7.8): a draft written from an RFQ's award and changed;
-// the register, the record, and what may be ordered of an award now; its submission; and the ways out
-// of a submitted order, its decisions, its return and its cancel. A draft holds no quantity and
-// promises nothing: it is judged on what is read at that moment, and its submission judges it again,
-// for good, and claims.
+// the register, as a file too, the record, and what may be ordered of an award now; its submission; its
+// decisions and its return; its paper and its issue to the supplier; and its cancel, or the cancel of
+// what is left of it. A draft holds no quantity and promises nothing: it is judged on what is read at
+// that moment, and its submission judges it again, for good, and claims.
 //
 // WHAT AN AWARD FIXES, AN ORDER READS. The supplier, the prices, the items and the requests behind
 // each line are the award's; the buyer chooses the quotation, the quantities, the warehouses, the
@@ -11,13 +11,15 @@
 // answered of the award is their own quotation alone.
 //
 // WHAT AN ORDER HOLDS (§7.5) is claimed as it is submitted, and goes back as it is rejected, returned
-// or cancelled: each act writes the order and then, in the same transaction, the requests it holds of,
-// both or neither.
+// or cancelled, whole or in part: each act writes the order and then, in the same transaction, the
+// requests it holds of, both or neither.
 import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
+  PO_ISSUABLE,
+  PO_REMAINDER_CANCELLABLE,
   cairoYmd,
   formatAdministrationNumber,
   toMinorUnits,
@@ -26,11 +28,15 @@ import {
   type AdministrationPurchaseOrderAwardQuery,
   type AdministrationPurchaseOrderGuardSet,
   type AdministrationPurchaseOrderLineEdit,
+  type AdministrationPurchaseOrderPaperDto,
   type AdministrationPurchaseOrderStatus,
   type ApprovalTrailDto,
   type CancelAdministrationPurchaseOrder,
+  type CancelAdministrationPurchaseOrderRemainder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
+  type ExportAdministrationPurchaseOrdersQuery,
+  type IssueAdministrationPurchaseOrder,
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
   type Paginated,
@@ -105,6 +111,9 @@ import {
   auditPurchaseOrderCreated,
   auditPurchaseOrderDecided,
   auditPurchaseOrderEdited,
+  auditPurchaseOrderIssued,
+  auditPurchaseOrderPrinted,
+  auditPurchaseOrderRemainderCancelled,
   auditPurchaseOrderReturned,
   auditPurchaseOrderSubmitted,
   type MovedQuantities,
@@ -113,14 +122,17 @@ import { orderableOffers, type OrderableOffer } from './purchase-order-award';
 import {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderIssued,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } from './purchase-order-events';
+import { purchaseOrderPaper } from './purchase-order-paper';
 import {
   heldSourcesOf,
   holdingsOf,
   holdsMoreThanOffered,
   oldestFirst,
+  releasedSourcesOf,
   type HeldSource,
 } from './purchase-order-progress';
 import { PURCHASE_ORDER_READ_KEYS, findsOrdersOf, opensOrdersOf } from './purchase-order-readers';
@@ -135,7 +147,11 @@ import {
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
+  printRefusal,
+  printsAs,
   purchaseOrderActions,
+  remainderCuts,
+  remainderRefusal,
   submissionProblems,
   type OrderCharges,
   type OrderMoney,
@@ -154,7 +170,10 @@ const VIEW = 'administrationPurchaseOrder.view';
 const CREATE = 'administrationPurchaseOrder.create';
 const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
+const PRINT = 'administrationPurchaseOrder.print';
+const ISSUE = 'administrationPurchaseOrder.issue';
 const CLOSE = 'administrationPurchaseOrder.close';
+const EXPORT = 'administrationPurchaseOrder.export';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -203,6 +222,30 @@ class AdministrationPurchaseOrderService {
     query: ListAdministrationPurchaseOrdersQuery,
     ctx: AuthContext,
   ): Promise<Paginated<AdministrationPurchaseOrderDoc>> {
+    return repository.list({
+      filter: this.registerFilter(query),
+      page: query.page,
+      pageSize: query.pageSize,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+      sortableFields: ['createdAt'],
+      scope: scopeSelector(ctx, VIEW),
+    });
+  }
+
+  /**
+   * What the register's file holds (P4 plan §8.5): every order the filters find within `.export`'s own
+   * reach, whatever the caller's `.view` reaches.
+   */
+  toExport(
+    query: ExportAdministrationPurchaseOrdersQuery,
+    ctx: AuthContext,
+  ): ReturnType<typeof repository.toExport> {
+    return repository.toExport(this.registerFilter(query), scopeSelector(ctx, EXPORT));
+  }
+
+  /** The register's filters, which its file takes too. */
+  private registerFilter(query: ExportAdministrationPurchaseOrdersQuery): Record<string, unknown> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
     if (query.supplierId !== undefined) filter.supplierId = new Types.ObjectId(query.supplierId);
@@ -226,15 +269,7 @@ class AdministrationPurchaseOrderService {
         { 'supplier.name.en': anywhere },
       ];
     }
-    return repository.list({
-      filter,
-      page: query.page,
-      pageSize: query.pageSize,
-      sortBy: 'createdAt',
-      sortDir: 'desc',
-      sortableFields: ['createdAt'],
-      scope: scopeSelector(ctx, VIEW),
-    });
+    return filter;
   }
 
   async get(id: string, ctx: AuthContext): Promise<AdministrationPurchaseOrderDoc> {
@@ -687,6 +722,57 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
+   * The order's paper (P4 plan §8.3). Until its chain settles it is a preview, which writes nothing: a
+   * draft's under the signatories in force, since its submission stores them anew. From its approval
+   * on, each print is counted, and THE WHOLE PAPER IS READ FROM THE ORDER THAT WRITE ANSWERED WITH: its
+   * number is that print's own, and an order cancelled a moment earlier prints as cancelled.
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationPurchaseOrderPaperDto> {
+    const { before, scope } = await this.reached(PRINT, id, ctx);
+    const kind = printsAs(before);
+    if (kind === null) throw printRefusal();
+    if (kind === 'preview') {
+      const signatories = PO_CONTENT_EDITABLE[before.status]
+        ? await signatoriesInForce(PURCHASE_ORDER_SIGNATORIES)
+        : before.signatories;
+      return purchaseOrderPaper(before, signatories, null);
+    }
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseOrder.print.beforeWrite');
+    const printed = await repository.recordPrint(id, new Date(), scope);
+    // Nothing an approved order becomes takes its paper away, so a miss is an order no longer there.
+    if (printed === null) throw new NotFoundError('purchase order not found');
+    await auditPurchaseOrderPrinted(printed);
+    return purchaseOrderPaper(printed, printed.signatories, printed.printCount);
+  }
+
+  /**
+   * The issue to its supplier (PO6). Nothing is judged again but the status: a supplier or an item
+   * retired since, or an offer whose last day has passed, stops no order that was approved (design
+   * §5.6).
+   */
+  async issue(
+    id: string,
+    input: IssueAdministrationPurchaseOrder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderDoc> {
+    const { before, scope } = await this.loadFor(ISSUE, PO_ISSUABLE, id, input, ctx);
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseOrder.issue.beforeWrite');
+    const after = await repository.moveStatus(
+      id,
+      { version: input.version, from: PO_ISSUABLE },
+      { status: 'issued', issuedAt: new Date(), issuedByUserId: new Types.ObjectId(ctx.userId) },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.moveMiss(id, PO_ISSUABLE, scope);
+    await auditPurchaseOrderIssued(before, after);
+    await announcePurchaseOrderIssued(after);
+    return after;
+  }
+
+  /**
    * A cancel (PO9 to PO12): of a draft, which held nothing, or of an order submitted, approved or
    * sent, which gives back all that it still held. One that took a number says why. A draft's is no
    * event.
@@ -727,8 +813,54 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
-   * An act's write of the order, and what the order held given back to its requests, together or not
-   * at all (P4 plan §7.5). A write that matched nothing throws `miss`'s answer: a null handed back
+   * A cancel of what is left of an order, or of a part of it (OD-26 A; P4 plan §4.2, §7.5): the order
+   * stays where it is, its totals as approved, and what is cut goes back to its requests, the newest
+   * first (OD-25), in the same transaction. Before P5's receipts nothing here knows whether goods
+   * came: whoever cancels says so (§9.4).
+   */
+  async cancelRemainder(
+    id: string,
+    input: CancelAdministrationPurchaseOrderRemainder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderDoc> {
+    const { before, scope } = await this.loadFor(CLOSE, PO_REMAINDER_CANCELLABLE, id, input, ctx);
+    refuseIf(remainderRefusal(before.lines, input.lines));
+
+    const cut = remainderCuts(input.lines);
+    const cuts = before.lines.flatMap(({ _id, itemCode, deliveryWarehouse }) => {
+      const qty = cut.get(String(_id));
+      return qty === undefined
+        ? []
+        : [{ lineId: _id, itemCode, deliveryWarehouse: deliveryWarehouse?.code ?? null, qty }];
+    });
+    const set = {
+      remainderCancelledAt: new Date(),
+      remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
+      remainderCancelReason: input.reason,
+    };
+    await repository.ensureCollection();
+    await administrationPurchaseRequestService.ready();
+    await runAdministrationHook('purchaseOrder.cancelRemainder.beforeWrite');
+    const { after, given } = await this.writeAndGiveBack(
+      releasedSourcesOf(before.lines, cut),
+      (session) =>
+        repository.cancelRemainderWrite(
+          id,
+          { version: input.version, from: PO_REMAINDER_CANCELLABLE },
+          { set, cuts },
+          ctx.userId,
+          scope,
+          session,
+        ),
+      () => this.remainderMiss(id, input, scope),
+    );
+    await auditPurchaseOrderRemainderCancelled(after, { reason: input.reason, cuts }, given);
+    return after;
+  }
+
+  /**
+   * An act's write of the order, and what it releases given back to its requests, together or not at
+   * all (P4 plan §7.5). A write that matched nothing throws `miss`'s answer: a null handed back
    * would let the transaction commit without it.
    */
   private async writeAndGiveBack(
@@ -768,15 +900,10 @@ class AdministrationPurchaseOrderService {
     throw new NotFoundError('purchase order not found');
   }
 
-  /**
-   * The order an act of `key` writes, from one of the statuses in `from`, held to the order of P4
-   * plan §4.2: 404, 403, 422, 409.
-   */
-  private async loadFor(
+  /** The order `key` writes to, and the scope that found it: 404, then 403 (P4 plan §4.2, step 2). */
+  private async reached(
     key: string,
-    from: AdministrationPurchaseOrderGuardSet,
     id: string,
-    { version }: { version: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationPurchaseOrderDoc; scope: ScopeSelector }> {
     const scope = scopeSelector(ctx, key);
@@ -785,6 +912,21 @@ class AdministrationPurchaseOrderService {
     if (!keyReachesBranch(ctx, key, String(before.branchId))) {
       throw new ForbiddenError(`${key} does not reach this purchase order's branch`);
     }
+    return { before, scope };
+  }
+
+  /**
+   * The order an act of `key` writes, from one of the statuses in `from`, held to the order of P4
+   * plan §4.2: 404, 403, 422, 409. The signed copy is judged by it too (`purchase-order-files.ts`).
+   */
+  async loadFor(
+    key: string,
+    from: AdministrationPurchaseOrderGuardSet,
+    id: string,
+    { version }: { version: number },
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationPurchaseOrderDoc; scope: ScopeSelector }> {
+    const { before, scope } = await this.reached(key, id, ctx);
     if (!from[before.status]) throw invalidTransition(before.status);
     assertCurrentVersion(before, version);
     return { before, scope };
@@ -803,6 +945,21 @@ class AdministrationPurchaseOrderService {
     const current = await repository.findById(id, scope);
     if (current === null) return new NotFoundError('purchase order not found');
     return from[current.status] ? new StaleDocumentError() : ended(current.status);
+  }
+
+  /**
+   * Why a remainder's cancel matched nothing: as any act, and, where the order still allows it, what
+   * its lines have left once another cancel of a remainder landed first.
+   */
+  private async remainderMiss(
+    id: string,
+    { lines }: CancelAdministrationPurchaseOrderRemainder,
+    scope: ScopeSelector,
+  ): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('purchase order not found');
+    if (!PO_REMAINDER_CANCELLABLE[current.status]) return invalidTransition(current.status);
+    return remainderRefusal(current.lines, lines) ?? new StaleDocumentError();
   }
 
   /** The award and the offer an order was written from, read as they stand and without a scope. */

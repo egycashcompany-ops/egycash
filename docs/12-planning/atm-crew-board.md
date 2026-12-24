@@ -7184,7 +7184,7 @@ sentence marked «as built»):
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:208`; `atmChangeCount`, `:918-940`; `atmSentRows`, `:1126-1156`; `atmPlanRefusal`, `:1244`, its stale words `:1257-1258`, a refused van's name `:1291-1302`, a taken van's `:1310-1312`); `atm-standing-plan.ts:71-102, 121-146` (the bin, `:159-176`); `atm-standing-words.ts:65-79`; `atm-crew-export.ts:34-40` |
 | The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:105-115`; `crew-queries.ts:60, 73, 210, 226-262`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:31, 244, 249, 253-256, 339` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:117` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:19098-19129`, `:19176-19195` (en), `:39914-39944`, `:39989-40008` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:19092-19123`, `:19170-19189` (en), `:40077-40107`, `:40152-40171` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 

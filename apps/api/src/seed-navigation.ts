@@ -338,6 +338,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'fingerprint',
         permission: 'attendanceFingerprint.register',
       },
+      // «الحسابات والبصمة»: who activated their login, and who punched. Reads only.
+      {
+        en: 'Accounts and Punches',
+        ar: 'الحسابات والبصمة',
+        route: '/attendance/accounts',
+        icon: 'monitor',
+        permission: 'attendanceAccount.view',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {

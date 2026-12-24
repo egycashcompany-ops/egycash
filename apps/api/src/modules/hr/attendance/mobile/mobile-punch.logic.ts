@@ -59,14 +59,20 @@ import { isRoundTheClock, phoneCheckInOpen, scanDayWindow } from '../day-records
  * string: an iPhone, or an Android build that says «Mobile» (an Android tablet does not). An iPad,
  * a tablet and a computer are not phones. A declaration, not a proof: the fingerprint and the
  * phone's own key are the proof; this keeps the check-in where the owner put it.
+ *
+ * A phone whose browser asks for the desktop site names a computer instead, and its page says so
+ * (`PHONE_DESKTOP_SITE_HEADER`). That is believed of the two names such a phone gives, an iPhone's
+ * «Macintosh» and an Android's «X11; Linux», and of no other.
  */
 export const isPhoneUserAgent = (
   userAgent: string | null | undefined,
   clientHintMobile?: string | null,
+  phoneDesktopSite?: string | null,
 ): boolean => {
   if (typeof clientHintMobile === 'string' && clientHintMobile.trim() === '?1') return true;
   const ua = typeof userAgent === 'string' ? userAgent : '';
-  return /iPhone|iPod/.test(ua) || /Android.*Mobile/.test(ua);
+  if (/iPhone|iPod/.test(ua) || /Android.*Mobile/.test(ua)) return true;
+  return phoneDesktopSite?.trim() === '1' && /\(Macintosh;|\(X11; Linux/.test(ua);
 };
 
 // ── What the phone's key signs ──────────────────────────────────────────────

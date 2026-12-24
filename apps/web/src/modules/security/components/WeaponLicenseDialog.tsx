@@ -31,6 +31,7 @@ import { useCreateWeaponLicence, useUpdateWeaponLicence } from '../api/security-
 
 export interface FormState {
   employeeId: string;
+  licenseNumber: string;
   ownership: WeaponLicenseOwnership;
   weaponRef: string;
   notes: string;
@@ -46,6 +47,7 @@ export interface FormState {
 
 const EMPTY: FormState = {
   employeeId: '',
+  licenseNumber: '',
   ownership: 'company',
   weaponRef: '',
   notes: '',
@@ -62,6 +64,7 @@ const fromLicence = (licence: SecurityWeaponLicenseDto | null, employeeId: strin
     ? { ...EMPTY, employeeId }
     : {
         employeeId: licence.employeeId,
+        licenseNumber: licence.licenseNumber ?? '',
         ownership: licence.ownership,
         weaponRef: licence.weaponRef ?? '',
         notes: licence.notes ?? '',
@@ -149,6 +152,7 @@ export const WeaponLicenseDialog = ({
       : { militaryExemption: form.militaryExemption, renewed: form.renewed };
     const shared = {
       ownership: form.ownership,
+      ...(form.licenseNumber.trim() === '' ? {} : { licenseNumber: form.licenseNumber.trim() }),
       ...(form.weaponRef.trim() === '' ? {} : { weaponRef: form.weaponRef.trim() }),
       ...(form.notes.trim() === '' ? {} : { notes: form.notes.trim() }),
       ...(expiry === null ? {} : { expiresAt: form.expiresAt }),
@@ -278,6 +282,20 @@ export const WeaponLicenseDialog = ({
           </div>
         )}
 
+        <div className="sm:col-span-2">
+          {/* The licence's own number — what the authority wrote on it, not the weapon's serial. */}
+          <Field
+            label={t('security.weaponLicenses.columns.licenseNumber')}
+            hint={t('security.weaponLicenses.licenseNumberHint')}
+          >
+            <Input
+              value={form.licenseNumber}
+              data-licence-number
+              dir="ltr"
+              onChange={(e) => set('licenseNumber')(e.target.value)}
+            />
+          </Field>
+        </div>
         <div className="sm:col-span-2">
           <Field label={t('security.weaponLicenses.columns.weaponRef')}>
             <Input

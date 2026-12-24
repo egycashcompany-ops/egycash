@@ -30,6 +30,7 @@ export interface SecurityWeaponLicenseDoc extends BaseDocFields {
   employeeCode: string;
   /** Denormalized for the scope filter — null when HR places the person in no branch. */
   branchId: Types.ObjectId | null;
+  licenseNumber: string | null;
   ownership: WeaponLicenseOwnership;
   weaponRef: string | null;
   notes: string | null;
@@ -46,6 +47,8 @@ const weaponLicenseSchema = new Schema<SecurityWeaponLicenseDoc>(
     employeeId: { type: Schema.Types.ObjectId, required: true },
     employeeCode: { type: String, required: true },
     branchId: { type: Schema.Types.ObjectId, default: null },
+    // «رقم الرخصة» — a string: `493/2` is not a number, and a leading zero would be lost.
+    licenseNumber: { type: String, default: null },
     ownership: { type: String, enum: WEAPON_LICENSE_OWNERSHIPS, required: true },
     weaponRef: { type: String, default: null },
     notes: { type: String, default: null },

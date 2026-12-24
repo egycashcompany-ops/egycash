@@ -242,8 +242,9 @@ describe('the table (§10.13)', () => {
     expect(rowIds(html)).toEqual([L1, S1, U1]);
   });
 
-  // §21 (RT-13): «وانا احدد قائد ولا اخصائى ولا احتياطى» — three options.
-  it('the role is a three-option toggle, «قائد» / «أخصائي» / «احتياطي», the person’s own checked', () => {
+  // §21 (RT-13): «وانا احدد قائد ولا اخصائى ولا احتياطى»; §26: «عاوز يبقى فيه اوبشن رابع انه ليس ضمن
+  // التشغيله» — four options.
+  it('the role is a four-option toggle, «قائد» / «أخصائي» / «احتياطي» / «ليس ضمن التشغيلة», the person’s own checked', () => {
     const html = render();
     expect(tagOf(html, `data-atm-crew-role="${L1}"`)).toContain('role="radiogroup"');
     const leader = html.slice(html.indexOf(`data-atm-crew-role="${L1}"`));
@@ -254,8 +255,33 @@ describe('the table (§10.13)', () => {
     expect(leader).toContain(`>${t('atm.crewRoles.role.leader')}<`);
     expect(leader).toContain(`>${t('atm.crewRoles.role.specialist')}<`);
     expect(leader).toContain(`>${t('atm.crewRoles.role.reserve')}<`);
+    const options = leader.slice(0, leader.indexOf('</tr>')).match(/data-role-option="\w+"/gu);
+    expect(options).toEqual(
+      ['leader', 'specialist', 'reserve', 'notInCrew'].map((one) => `data-role-option="${one}"`),
+    );
+    expect(leader).toContain('>ليس ضمن التشغيلة<');
     const specialist = html.slice(html.indexOf(`data-atm-crew-role="${S1}"`));
     expect(tagOf(specialist, 'data-role-option="specialist"')).toContain('aria-checked="true"');
+  });
+
+  // §26 — listed still, or nobody could bring them back; no role checked, and counted apart.
+  it('somebody not in the crew: listed, the fourth checked and nothing else, not «لم يُحدَّد بعد»', () => {
+    const people = [...PEOPLE, rolePerson(R1, { role: 'notInCrew' })];
+    const html = render({ roles: { people } });
+    expect(rowIds(html)).toContain(R1);
+    const row = html.slice(html.indexOf(`data-atm-crew-role="${R1}"`));
+    const own = row.slice(0, row.indexOf('</tr>'));
+    expect(own.match(/aria-checked="true"/gu)).toHaveLength(1);
+    expect(tagOf(own, 'data-role-option="notInCrew"')).toContain('aria-checked="true"');
+    expect(own).not.toContain('data-atm-crew-role-unset');
+    expect(crewRoleCounts(people)).toEqual({
+      leaders: 1,
+      specialists: 1,
+      reserves: 0,
+      out: 1,
+      unset: 1,
+    });
+    expect(PAGE).toContain("notInCrew: 'atm.crewRoles.saved.notInCrew',");
   });
 
   it('a person with no role recorded reads «أخصائي», with the badge «لم يُحدَّد بعد»', () => {
@@ -279,34 +305,56 @@ describe('the table (§10.13)', () => {
     expect(allSet).not.toContain('data-atm-crew-roles-unset');
   });
 
-  it('counts the branch’s leaders, specialists, reserves and those not set yet, and says the rule (B2)', () => {
-    expect(crewRoleCounts(PEOPLE)).toEqual({ leaders: 1, specialists: 1, reserves: 0, unset: 1 });
+  it('counts the branch’s leaders, specialists, reserves, those not in the crew and those not set yet, and says the rule (B2)', () => {
+    expect(crewRoleCounts(PEOPLE)).toEqual({
+      leaders: 1,
+      specialists: 1,
+      reserves: 0,
+      out: 0,
+      unset: 1,
+    });
     const html = render();
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '0', unset: '1' }),
+      t('atm.crewRoles.counts', {
+        leaders: '1',
+        specialists: '1',
+        reserves: '0',
+        out: '0',
+        unset: '1',
+      }),
     );
     expect(html).toContain(t('atm.crewRoles.rule'));
   });
 
-  // §21 (RT-13): the reserve, checked in his own tone; the four counts disjoint, adding up.
-  it('a reserve: «احتياطي» checked in its tone; the four counts add up to the list', () => {
+  // §21 (RT-13): the reserve, checked in his own tone; the counts disjoint, adding up.
+  it('a reserve: «احتياطي» checked in its tone; the counts add up to the list', () => {
     const people = [...PEOPLE, rolePerson(R1, { role: 'reserve', fullNameAr: 'موظف تجريبي رابع' })];
     const counts = crewRoleCounts(people);
-    expect(counts).toEqual({ leaders: 1, specialists: 1, reserves: 1, unset: 1 });
-    expect(counts.leaders + counts.specialists + counts.reserves + counts.unset).toBe(
-      people.length,
-    );
+    expect(counts).toEqual({ leaders: 1, specialists: 1, reserves: 1, out: 0, unset: 1 });
+    expect(Object.values(counts).reduce((sum, one) => sum + one, 0)).toBe(people.length);
     const html = render({ roles: { people } });
     const reserve = html.slice(html.indexOf(`data-atm-crew-role="${R1}"`));
     const option = tagOf(reserve, 'data-role-option="reserve"');
     expect(option).toContain('aria-checked="true"');
     expect(option).toContain('bg-purple-600');
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '1', unset: '1' }),
+      t('atm.crewRoles.counts', {
+        leaders: '1',
+        specialists: '1',
+        reserves: '1',
+        out: '0',
+        unset: '1',
+      }),
     );
-    // A reader who chose Arabic-Indic digits counts the four in them («الأرقام»).
+    // A reader who chose Arabic-Indic digits counts them in those («الأرقام»).
     expect(withReaderDigits('arab', () => render({ roles: { people } }))).toContain(
-      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '١', unset: '١' }),
+      t('atm.crewRoles.counts', {
+        leaders: '١',
+        specialists: '١',
+        reserves: '١',
+        out: '٠',
+        unset: '١',
+      }),
     );
     expect(PAGE).toContain("reserve: 'atm.crewRoles.saved.reserve',");
   });
@@ -339,7 +387,13 @@ describe('the search («بحث بالاسم أو الكود», folded, remembere
     expect(rowIds(html)).toEqual([U1]);
     expect(tagOf(html, 'data-atm-crew-roles-search="true"')).toContain('value="ثالث"');
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '0', unset: '1' }),
+      t('atm.crewRoles.counts', {
+        leaders: '1',
+        specialists: '1',
+        reserves: '0',
+        out: '0',
+        unset: '1',
+      }),
     );
     expect(render({ query: '?q=zz' })).toContain(t('atm.crewRoles.noMatch', { term: 'zz' }));
   });
@@ -427,7 +481,7 @@ describe('§21 — which source lists the people', () => {
   });
 });
 
-// §21 (RT-13) — the arrows of a radio group of three: the next and the previous option in the drawn
+// §21 (RT-13), §26 — the arrows of a radio group of four: the next and the previous option in the drawn
 // order, by the reading direction, round at either end; each arrow a press, saved at once.
 describe('§21 — the arrows (`roleStep`)', () => {
   it('RTL: ArrowLeft and ArrowDown the next; ArrowRight and ArrowUp the previous', () => {
@@ -445,15 +499,16 @@ describe('§21 — the arrows (`roleStep`)', () => {
     expect(roleStep('specialist', 'ArrowUp', 'ltr')).toBe('leader');
   });
 
-  it('round at both ends: the next from «احتياطي» is «قائد», the previous from «قائد» «احتياطي»', () => {
+  it('round at both ends: the next from «ليس ضمن التشغيلة» is «قائد», the previous from «قائد» «ليس ضمن التشغيلة»', () => {
     for (const dir of ['rtl', 'ltr'] as const) {
-      expect(roleStep('reserve', 'ArrowDown', dir), dir).toBe('leader');
-      expect(roleStep('leader', 'ArrowUp', dir), dir).toBe('reserve');
+      expect(roleStep('reserve', 'ArrowDown', dir), dir).toBe('notInCrew');
+      expect(roleStep('notInCrew', 'ArrowDown', dir), dir).toBe('leader');
+      expect(roleStep('leader', 'ArrowUp', dir), dir).toBe('notInCrew');
     }
-    expect(roleStep('reserve', 'ArrowLeft', 'rtl')).toBe('leader');
-    expect(roleStep('leader', 'ArrowRight', 'rtl')).toBe('reserve');
-    expect(roleStep('reserve', 'ArrowRight', 'ltr')).toBe('leader');
-    expect(roleStep('leader', 'ArrowLeft', 'ltr')).toBe('reserve');
+    expect(roleStep('notInCrew', 'ArrowLeft', 'rtl')).toBe('leader');
+    expect(roleStep('leader', 'ArrowRight', 'rtl')).toBe('notInCrew');
+    expect(roleStep('notInCrew', 'ArrowRight', 'ltr')).toBe('leader');
+    expect(roleStep('leader', 'ArrowLeft', 'ltr')).toBe('notInCrew');
   });
 
   it('any other key: null', () => {

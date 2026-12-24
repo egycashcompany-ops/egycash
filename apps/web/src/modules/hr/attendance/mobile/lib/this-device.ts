@@ -6,12 +6,20 @@
 // hints' `mobile`), else the user-agent string's — an iPhone, or an Android build that says
 // «Mobile» (an Android tablet does not).
 //
+// A PHONE ASKING FOR THE DESKTOP SITE is still a phone. Safari's «Request Desktop Website», which an
+// iPhone can have on for every site, and Chrome's «Desktop site» make the browser name a computer:
+// «Macintosh» on an iPhone, «X11; Linux» on an Android. No page can turn that off, but the touch
+// screen and its size are still told as they are, so they decide (`desktopSitePhone`): a real Mac
+// has no touch screen, and an iPad's is larger. The server sees the user agent only, so the page
+// tells it (`PHONE_DESKTOP_SITE_HEADER`, sent by `mobile-attendance-api.ts`).
+//
 // The label is what HR reads while the phone is in front of them — «Samsung SM-A546E · Chrome 131»
 // — so it names the model and the browser and nothing else. Chrome's reduced user agent hides the
 // model («Android 10; K»), so it is asked of the client hints first; the string is the fallback.
 //
-// `describeUserAgent` is pure (specced); the two others read `navigator` and are called from
-// effects and handlers only.
+// `describeUserAgent` is pure (specced); `isPhone` and `describeThisDevice` read `navigator` and are
+// called from effects and handlers only. `phoneSystem` reads it too, and may be called in a render:
+// with no browser it answers «android».
 
 export type DevicePlatform = 'android' | 'ios' | 'other';
 
@@ -26,17 +34,49 @@ interface UserAgentData {
   getHighEntropyValues?: (hints: string[]) => Promise<{ model?: string }>;
 }
 
-type PhoneProbe = Pick<Navigator, 'userAgent'> & { userAgentData?: { mobile?: boolean } };
+export type PhoneProbe = Pick<Navigator, 'userAgent'> & {
+  userAgentData?: { mobile?: boolean } | undefined;
+  maxTouchPoints?: number;
+  screen?: { width: number; height: number };
+};
+
+/** The shorter side of a screen, in CSS px, from which it is a tablet's: an iPad's is 744 or more. */
+const TABLET_SHORT_SIDE = 600;
 
 const currentNavigator = (): (Navigator & { userAgentData?: UserAgentData }) | undefined =>
   typeof navigator === 'undefined' ? undefined : navigator;
 
-export const isPhone = (nav?: PhoneProbe): boolean => {
-  const probe: PhoneProbe | undefined = nav ?? currentNavigator();
+const currentProbe = (): PhoneProbe | undefined => {
+  const nav = currentNavigator();
+  if (nav === undefined) return undefined;
+  return {
+    userAgent: nav.userAgent,
+    userAgentData: nav.userAgentData,
+    maxTouchPoints: nav.maxTouchPoints,
+    ...(typeof screen === 'undefined'
+      ? {}
+      : { screen: { width: screen.width, height: screen.height } }),
+  };
+};
+
+/** Which kind of phone this is when its browser asks for the desktop site; null when it does not. */
+export const desktopSitePhone = (given?: PhoneProbe): 'ios' | 'android' | null => {
+  const probe = given ?? currentProbe();
+  if (probe?.screen === undefined || (probe.maxTouchPoints ?? 0) < 2) return null;
+  const shortSide = Math.min(probe.screen.width, probe.screen.height);
+  if (!(shortSide > 0 && shortSide < TABLET_SHORT_SIDE)) return null;
+  if (/\(Macintosh;/.test(probe.userAgent)) return 'ios';
+  if (/\(X11; Linux/.test(probe.userAgent)) return 'android';
+  return null;
+};
+
+export const isPhone = (given?: PhoneProbe): boolean => {
+  const probe = given ?? currentProbe();
   if (probe === undefined) return false;
   if (probe.userAgentData?.mobile === true) return true;
   const ua = typeof probe.userAgent === 'string' ? probe.userAgent : '';
-  return /iPhone|iPod/.test(ua) || /Android.*Mobile/.test(ua);
+  if (/iPhone|iPod/.test(ua) || /Android.*Mobile/.test(ua)) return true;
+  return desktopSitePhone(probe) !== null;
 };
 
 // ── The label ───────────────────────────────────────────────────────────────
@@ -165,11 +205,15 @@ const browserOf = (ua: string): string | undefined => {
   return undefined;
 };
 
-const deviceOf = (ua: string, model: string | undefined): string => {
-  if (/iPhone/.test(ua)) return 'iPhone';
+const deviceOf = (
+  ua: string,
+  model: string | undefined,
+  desktopSite: 'ios' | 'android' | null,
+): string => {
+  if (/iPhone/.test(ua) || desktopSite === 'ios') return 'iPhone';
   if (/iPod/.test(ua)) return 'iPod';
   if (/iPad/.test(ua)) return 'iPad';
-  if (/Android/.test(ua)) {
+  if (/Android/.test(ua) || desktopSite === 'android') {
     const named = cleanModel(model) ?? cleanModel(modelFromUserAgent(ua));
     return named === undefined ? 'Android' : withMaker(named);
   }
@@ -186,12 +230,29 @@ const platformOf = (ua: string): DevicePlatform => {
   return 'other';
 };
 
-/** The label and platform a user-agent string (and the client hints' model, when known) give. */
-export const describeUserAgent = (ua: string, model?: string): DeviceDescription => {
+/** Whose settings the person is told to open: an iPhone's, or an Android phone's. */
+export type PhoneSystem = Exclude<DevicePlatform, 'other'>;
+
+/** An iPhone asking for the desktop site says «Macintosh», and is an iPhone all the same. */
+export const phoneSystem = (given?: PhoneProbe): PhoneSystem => {
+  const probe = given ?? currentProbe();
+  const system = desktopSitePhone(probe) ?? platformOf(probe?.userAgent ?? '');
+  return system === 'ios' ? 'ios' : 'android';
+};
+
+/**
+ * The label and platform a user-agent string (and the client hints' model, when known) give.
+ * `desktopSite` is the phone behind a user agent that names a computer (`desktopSitePhone`).
+ */
+export const describeUserAgent = (
+  ua: string,
+  model?: string,
+  desktopSite: 'ios' | 'android' | null = null,
+): DeviceDescription => {
   const browser = browserOf(ua);
-  const device = deviceOf(ua, model);
+  const device = deviceOf(ua, model, desktopSite);
   const label = browser === undefined ? device : `${device} · ${browser}`;
-  return { label: label.slice(0, LABEL_MAX), platform: platformOf(ua) };
+  return { label: label.slice(0, LABEL_MAX), platform: desktopSite ?? platformOf(ua) };
 };
 
 /** This device, described. Never throws: without client hints, the user-agent string is enough. */
@@ -208,5 +269,5 @@ export const describeThisDevice = async (): Promise<DeviceDescription> => {
   } catch {
     // The hints were refused (a permissions policy): the user-agent string answers alone.
   }
-  return describeUserAgent(ua, model);
+  return describeUserAgent(ua, model, desktopSitePhone());
 };

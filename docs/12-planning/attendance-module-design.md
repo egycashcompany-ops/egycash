@@ -81,8 +81,9 @@ changes.
 
 Integration points — **exhaustive list**:
 
-1. **Reads** employee facts: `employment.branchId`, `departmentId`, `managerId`, `status`, hiring
-   date, employment periods. No writes to any employee field, ever.
+1. **Reads** employee facts: `employment.branchId`, `departmentId`, `status`, hiring
+   date, employment periods. No writes to any employee field, ever. Who manages them, for a punch
+   correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
    is not an absence. Used as-is; no new methods required.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,
@@ -765,7 +766,7 @@ employee's own phone, beside the fingerprint device. The contracts are
 |---|---|---|
 | **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. | `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
 | **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. |
-| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee; a person who clears the site's data or switches browser gets a new key, which the server sees as another phone. |
+| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone, in the browser it was registered in, cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee. **The key is one browser's, the credential is the phone's**: the registered phone in a browser without its key — another browser, a private tab, an iPhone's home-screen app beside Safari, or the same one after its storage was cleared — confirms itself with the registration's fingerprint credential («هذا موبايلي المسجّل»), and that browser's key takes the old one's place. HR is needed for another phone only (v1.8). |
 | **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers `alreadyRecorded` with the day as it already is. The slot is held whether the punch counts or not, so **a punch the engine could never count is not written at all** (`punchHeldBack`, answered `held`): one less than the re-tap gap after the last scan the engine keeps, while the day still lacks what the punch is for. The gap is the organization setting the engine collapses re-taps by, `hr.attendance.minPunchGapMinutes` (10 minutes by default; 0 holds nothing back), carried on the card as `minPunchGapMinutes`. Inside it the engine folds the punch into that scan whatever its direction or source — the counted check-in, a reader's check-out pressed by mistake on arrival, a reader scan with no direction at the exit — so it could never count, and, written, it would take the day's one phone punch of that kind from the real one. The test is strictly less than the gap: exactly the gap apart is two visits, as the collapse measures it. The card holds the button until `retapOpensAt` (that scan + the gap) and says from when. A punch the day does not lack — a check-in after the reader's, a check-out after one — is written: recorded, not counted («بس هنسجلها عادى»). The card is told which of the date's phone punches are spent (`phoneRecorded`) and offers no punch of a spent kind: a phone check-out that a reader scan synced afterwards swallowed still holds its slot, and a press could only answer «already recorded»; nor does yesterday keep the card for a punch whose phone slot is spent. **The answer says what became of the punch** (`outcome`: `recorded` · `held` · `stale` · `alreadyRecorded`), and the card says «recorded» for `recorded` alone. |
 | **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى», and «لو بصم على الموبايل وبصم على البصمة احسب الاولى». | **A phone punch is one more scan, read by the engine's own counting** — `countedPunches` in `derive-day.ts`, the owner's rule of 19 November: the arrival is the first check-in, the departure the first check-out after it, and re-taps are collapsed first by `hr.attendance.minPunchGapMinutes`. The phone has no counting window of its own (the fifteen-minute `DUPLICATE_PUNCH_WINDOW_MINUTES` of v1.4 is gone, see the review trail), and `deriveDay` and the welcome card — through `countedPair`, the same collapse and the same pair, handed back as the card's own rows — read the same two scans, so the two cannot disagree. **Two additions are the phone's, both turning on `source: 'mobile'`.** (1) **A phone punch names its day**: it counts on the work date it was written for and on no other (`attributePunches`), whatever the overlapping windows of a night or a 24-hour shift say — which is why the card chooses that date inside the engine's own window (`punchWindowFor`): a date whose window does not hold the punch would count it on no day and spend its one phone punch of that kind, so the card never names one, and when no date's window holds the punch yet it writes nothing and says from when (`dayOpensAt`). (2) **A phone check-in never outranks an earlier scan at a reader**: when the arrival would be a phone check-in, an earlier scan that is not a check-out is the arrival instead — a presence-only reader's scan at 08:40 and the phone's check-in at 09:10 make an arrival at 08:40, not a late one at 09:10. The later check-in is «بس هنسجلها عادى»: recorded, flagged `repeatedPunches`, and never the departure either — the engine's «last scan» fallback skips a phone check-in, or 08:40 then 09:00 would read as a day that ended at nine. Whichever came second: after a phone check-in, a reader check-in within two hours (`PHONE_CHECK_IN_REPEAT_MS`) is the repeat, so the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a twenty-minute day; a reader check-in later than that is read by `main`'s rule, so a reader left on «حضور» at the exit at 17:00 still ends the day (two reader check-ins keep `main`'s rule). The check-out takes no addition: the first check-out after the arrival is the departure, whichever recorded it (a phone check-out at 17:00 beats the reader's at 17:30, and the other way round). A reader scan with no direction is not a check-out — a lunch break reaches ECMS as one — so it does not close the day ahead of a phone check-out after it. The engine still reports such a last scan as the departure until somebody checks out, so the card carries each punch's `direction` and treats the day as checked out only on an `out`: over a last scan it keeps offering the check-out, and on a screen that shows both times it marks that scan «آخر بصمة حتى الآن». A check-in alone reads `checkedIn`. |
 
@@ -774,7 +775,7 @@ employee's own phone, beside the fingerprint device. The contracts are
 phone, re-taps collapsed by the setting and by nothing else.
 
 **The employee's own endpoints** (`/hr/attendance/mobile/me`, `…/device/options`, `…/device`,
-`…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
+`…/device/confirm/options`, `…/device/confirm`, `…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
 signed-in account's, never an id from the request. A punch is checked in one order — this
 session's challenge for this kind (409 when spent, nothing kept); a phone, a registered phone, that
 phone's key and credential; the fingerprint; the phone key's signature over the challenge, the kind
@@ -792,6 +793,27 @@ session and kind, so from the tap to the punch's answer the card asks for no oth
 challenge's expiry are read on the server's clock, the card moving the fix's time by the two
 clocks' difference (from the server's last answer) before it signs it — a phone set by hand a
 minute fast had every punch refused as «location unavailable».
+
+**The registered phone confirms itself** (`confirmDevice`) where the browser does not hold its key.
+The challenge has a purpose of its own (a punch's cannot answer it, nor it a punch), names the
+registration's one credential, and is answered with user verification. The registration then holds
+this browser's `keyId`, `publicKey` and `label`; its id and its date stand. What it refuses:
+
+- a phone without that credential, and a person with no registered phone;
+- an answer the browser itself reports as another device's (`authenticatorAttachment:
+  cross-platform`, the QR code), as `deviceMismatch`;
+- a key that is another employee's active registration (`MOBILE_DEVICE_TAKEN`).
+
+One key a registration, so opening the page in two browsers in turn costs one fingerprint each time.
+A punch from the browser whose key was replaced, on a card it has not re-read yet, is refused and kept
+as `deviceMismatch` with no phone named: that row may be the person's own phone. A browser that cannot
+keep a key at all is told to open the system in the phone's main browser.
+Every replaced key is an `update` in the audit log. A punch still needs both the credential and the
+key. **What this gives up:** an iPhone's credential is a passkey, and iCloud Keychain syncs passkeys
+to the person's other Apple devices, so one of those can take the registration over. It is the
+person's own device, and only one holds the registration at a time. On the phone, a read of the key
+storage that fails is tried three times before it counts as «no key»: until v1.8 one failed read was
+enough to tell the person this was not their phone.
 
 **The card's punches are the day row's**, read with the engine's own pieces as `computeDay` reads
 them: the same expectation (the shift assignment, else `defaultPatternFor` — the department's
@@ -1070,3 +1092,9 @@ park at 17:20 after the reader's 17:00 — is the first check-out and becomes th
 
 v1.7 (2026-12-23) — **D14: working times are off (§19).** The owner's ruling, one switch over the
 shifts, the departments' hours and the default pattern, off by default. Nothing stored is removed.
+
+v1.8 (2026-12-24) — **The registered phone confirms itself (§18, D13.3).** The owner: «معظم الناس
+بيجيلها ان موبايلها غير مسجل مع انه متسجل وداخل من نفس البراوزر». D13.3 read a browser without the
+key as another phone, so only HR could help. On the morning of 24 December that was about 38 of the
+275 phones that opened the card, 14% (29% of the iPhones, 10% of the Androids). The ruling stands:
+one phone a person, and HR for another phone.

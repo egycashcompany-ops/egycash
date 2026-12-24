@@ -157,14 +157,14 @@ describe('a key written before the move', () => {
     expect(await verifies(old.publicKey, signature, PAYLOAD)).toBe(true);
   });
 
-  it('is kept by a registration, which makes no new key and asks nothing of the browser', async () => {
+  it('is kept by a registration, which makes no new key and asks the browser to keep it', async () => {
     const old = await makeOldRecord(KEY_ID);
     await oldWrite(old);
     const generate = vi.spyOn(crypto.subtle, 'generateKey');
 
     expect(await ensureDeviceKey()).toEqual({ keyId: KEY_ID, publicKey: old.publicKey });
     expect(generate).not.toHaveBeenCalled();
-    expect(persist).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledTimes(1);
   });
 
   it('is left where it was: no upgrade, the same store, the same record', async () => {
@@ -234,13 +234,14 @@ describe('a key made now', () => {
     expect(await loadDeviceKey()).toEqual(first);
   });
 
-  it('asks for persistent storage when it is made, without waiting for the answer', async () => {
+  it('asks for persistent storage each time, without waiting for the answer', async () => {
     persist.mockImplementation(() => new Promise<boolean>(() => undefined));
     await ensureDeviceKey();
     expect(persist).toHaveBeenCalledTimes(1);
 
+    // A browser that refused the first time may agree once the site is in use.
     await ensureDeviceKey();
-    expect(persist).toHaveBeenCalledTimes(1);
+    expect(persist).toHaveBeenCalledTimes(2);
   });
 
   it('is kept whatever the browser answers about persistence, a failure included', async () => {
@@ -259,6 +260,51 @@ describe('a key made now', () => {
     expect(await loadDeviceKey()).toEqual(one);
     const signature = await signWithDeviceKey(PAYLOAD);
     expect(await verifies(one.publicKey, signature, PAYLOAD)).toBe(true);
+  });
+});
+
+describe('a storage read that fails', () => {
+  /** The browser refuses the next `times` opens, then opens as it should. */
+  const refuseOpens = (times: number): { count: () => number } => {
+    const factory = indexedDB;
+    let left = times;
+    let opens = 0;
+    vi.stubGlobal('indexedDB', {
+      open: (name: string, version?: number) => {
+        opens += 1;
+        if (left > 0) {
+          left -= 1;
+          throw new DOMException('Internal error opening backing store', 'UnknownError');
+        }
+        return factory.open(name, version);
+      },
+    });
+    return { count: () => opens };
+  };
+
+  it('is asked again before it is believed: the phone keeps its key', async () => {
+    const made = await ensureDeviceKey();
+    refuseOpens(2);
+    expect(await loadDeviceKey()).toEqual(made);
+  });
+
+  it('is asked again before a confirmation too, which then keeps the same key', async () => {
+    const made = await ensureDeviceKey();
+    refuseOpens(1);
+    expect(await ensureDeviceKey()).toEqual(made);
+  });
+
+  it('reads as no key only when it keeps failing', async () => {
+    await ensureDeviceKey();
+    const storage = refuseOpens(Number.POSITIVE_INFINITY);
+    expect(await loadDeviceKey()).toBeNull();
+    expect(storage.count()).toBe(3);
+  });
+
+  it('an empty slot is an answer, not a failure: asked once', async () => {
+    const storage = refuseOpens(0);
+    expect(await loadDeviceKey()).toBeNull();
+    expect(storage.count()).toBe(1);
   });
 });
 

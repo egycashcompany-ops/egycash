@@ -45,6 +45,9 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A status officer's morning count of the days waiting for them: the id names the officer, and
   // their worklist is the one page that answers it.
   'hr/attendanceStatusDecisions': () => '/attendance/status-decisions',
+  // «البديل» on a leave request: the colleague named, the approver and the employee each open the
+  // request, where the substitute is answered or changed.
+  'hr/leaveSubstitute': (id) => `/leave/requests/${id}`,
   // A purchase request's record (P2.W1): its approvers, its requester and procurement are told of
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.

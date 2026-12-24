@@ -1,6 +1,6 @@
 // The logos beside each row of «البرمجيات والإصدارات» — «بلوجو كل حاجة جنبها».
 //
-// From Simple Icons (simple-icons 16.39.0, CC0 data). The marks are their owners' trademarks, used
+// From Simple Icons (simple-icons 16.41.0, CC0 data). The marks are their owners' trademarks, used
 // here only to say which software a row is. Each is one SVG path on a 24×24 box and the brand's
 // own colour.
 //

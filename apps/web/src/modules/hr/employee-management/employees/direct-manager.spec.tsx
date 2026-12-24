@@ -35,6 +35,7 @@ const named: EmployeeReportingDto = {
       },
     ],
   },
+  handledBy: null,
 };
 
 const text = (reporting: EmployeeReportingDto): string => {
@@ -63,11 +64,25 @@ describe('the direct manager', () => {
 
   it('gives the reason when there is nobody to name', () => {
     const none = (gap: EmployeeReportingDto['gap']): string =>
-      text({ source: 'none', gap, superiorJob: null, managers: NOBODY });
+      text({ source: 'none', gap, superiorJob: null, managers: NOBODY, handledBy: null });
     expect(none('noLine')).toBe('— لم تُحدَّد تبعية هذه الوظيفة بعد');
     expect(none('notOnChart')).toContain('غير موضوعة في هذا المكان');
     expect(none('ambiguous')).toContain('أكثر من قسم');
     expect(none('top')).toBe('— أعلى الهيكل التنظيمي');
+  });
+});
+
+describe('who receives the requests', () => {
+  it('is said when it is not the manager, and says HR when nobody can', () => {
+    const above = { ...named.managers, named: [{ ...named.managers.named[0]!, name: 'هدى' }] };
+    expect(text({ ...named, handledBy: above })).toBe(
+      'سالم رئيس قسم الدعم الفني · القاهرة يستقبل طلباته: هدى',
+    );
+    const two = { count: 3, named: [above.named[0]!, { ...above.named[0]!, name: 'منى' }] };
+    expect(text({ ...named, handledBy: two })).toContain('يستقبل طلباته: هدى أو منى وآخر');
+    expect(text({ ...named, gap: 'vacant', managers: NOBODY, handledBy: NOBODY })).toBe(
+      'شاغر رئيس قسم الدعم الفني تستقبل الموارد البشرية طلباته',
+    );
   });
 });
 

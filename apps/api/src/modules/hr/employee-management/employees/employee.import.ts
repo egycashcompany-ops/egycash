@@ -12,10 +12,12 @@
 // for exactly that; nothing else is invented.
 import { Types, type mongo } from 'mongoose';
 import { HrEmployeeEvents, type EmployeeExitType } from '@ecms/contracts';
+import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { cairoToday, dateOnlyIso } from '../../shared/business-date';
 import { moveOperatingBranch, type OperatingBranchTarget } from '../../shared/operating-branch';
 import { EmployeeModel } from './employee.model';
+import { employeeRepository } from './employee.repository';
 
 /** One closed period of service, oldest first. */
 export interface ImportedPeriod {
@@ -94,6 +96,10 @@ export const applyImportedHistory = async (
  * each one. So the change is written as state, like the history above it, and the audit entry the
  * caller records is what says a person set it and when.
  *
+ * A MOVE ENDS «تبعية خاصة», as an action's does (P-ORG-4 E-8): a manager named for this employee alone
+ * was an answer about the old place, so the chart answers again. Nobody is asked, because a roster has
+ * nobody to ask: the people under the one who moved stay with the chart too.
+ *
  * A `$set` OF EXACTLY THE CHANGED PATHS, never the whole document: a field the file has nothing to
  * say about is not in `set`, so it cannot be touched — which is the property the whole feature rests
  * on. `updatedBy` moves with it so the record does not claim it changed by itself.
@@ -121,6 +127,9 @@ export const applyImportedUpdate = async (
     ...(moved === null ? {} : { $push: { operatingBranchMoves: moved.move } }),
   } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
   await EmployeeModel.collection.updateOne({ _id }, update);
+  if (PLACEMENT_PATHS.some((path) => set[path] !== undefined)) {
+    await clearPersonalLines({ _id }, by);
+  }
   if (moved !== null) {
     await emit(
       HrEmployeeEvents.EmployeeOperatingBranchChanged,
@@ -133,6 +142,67 @@ export const applyImportedUpdate = async (
       { reliable: true, actorId: by },
     );
   }
+};
+
+/** What says where somebody sits on the org chart. */
+const PLACEMENT_PATHS = ['employment.jobTitleId', 'departmentId', 'sectionId', 'branchId'] as const;
+
+/**
+ * End the personal lines of the employees matched, and the manager on the file where it is the same
+ * person. Each of them gets a line in their own trail: the file being uploaded is about somebody else
+ * when a leaver's people go back to the chart.
+ */
+const clearPersonalLines = async (
+  whose: mongo.Filter<mongo.BSON.Document>,
+  by: string,
+): Promise<void> => {
+  const lines = await EmployeeModel.collection
+    .find<{
+      _id: Types.ObjectId;
+      employment: { personalManagerId: Types.ObjectId; managerId?: Types.ObjectId | null };
+    }>(
+      { ...whose, 'employment.personalManagerId': { $type: 'objectId' } },
+      { projection: { 'employment.personalManagerId': 1, 'employment.managerId': 1 } },
+    )
+    .toArray();
+  if (lines.length === 0) return;
+  const managers = await EmployeeModel.collection
+    .find<{ _id: Types.ObjectId; code: string; userId?: Types.ObjectId | null }>(
+      { _id: { $in: lines.map((line) => line.employment.personalManagerId) } },
+      { projection: { code: 1, userId: 1 } },
+    )
+    .toArray();
+  const managerById = new Map(managers.map((manager) => [String(manager._id), manager]));
+  const ending = lines.map(({ _id, employment }) => {
+    const manager = managerById.get(String(employment.personalManagerId));
+    return {
+      employeeId: String(_id),
+      code: manager?.code ?? null,
+      onFile:
+        employment.managerId != null &&
+        (manager === undefined || String(manager.userId) === String(employment.managerId)),
+    };
+  });
+  await employeeRepository.setManagerLines(
+    ending.map(({ employeeId, onFile }) => ({
+      employeeId,
+      personalManagerId: null,
+      ...(onFile ? { managerId: null } : {}),
+    })),
+    by,
+  );
+  await auditService.recordMany(
+    ending.map(({ employeeId, code, onFile }) => ({
+      entityRef: { moduleId: 'hr', entityType: 'employee', entityId: employeeId },
+      action: 'update' as const,
+      actor: { userId: by, ip: null, userAgent: null },
+      changes: [
+        { field: 'source', old: null, new: 'workforce-import' },
+        { field: 'employment.personalManagerId', old: code, new: null },
+        ...(onFile ? [{ field: 'employment.managerId', old: code, new: null }] : []),
+      ],
+    })),
+  );
 };
 
 /** The operating-branch move a roster's new appointment branch makes today — or null, when none. */
@@ -202,5 +272,7 @@ export const applyImportedExit = async (
       },
     },
   );
+  // Nobody is asked about their people: the ones they were named for go back to the chart.
+  await clearPersonalLines({ 'employment.personalManagerId': id }, by);
   return true;
 };

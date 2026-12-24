@@ -3,11 +3,14 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AdjustLeaveBalance,
+  type AnswerLeaveSubstitute,
+  type AssignLeaveSubstitute,
   type CancelLeaveRequest,
   type CreateHoliday,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type ReturnLeaveRequest,
+  type UpdateLeaveSubstituteDepartment,
   type UpdateLeaveType,
 } from '@ecms/contracts';
 import { detailKey, listKey } from '../../../../shared/lib/query-keys';
@@ -61,6 +64,26 @@ export const useLeaveAttachments = (id: string, enabled: boolean) =>
 export const usePendingApprovals = () =>
   useQuery({ queryKey: [...ROOT, 'pendingApprovals'], queryFn: api.pendingLeaveApprovals });
 
+/** The requests that wait for the reader's own answer as the substitute. */
+export const useLeaveSubstituteAsks = () =>
+  useQuery({ queryKey: [...ROOT, 'substituteAsks'], queryFn: api.leaveSubstituteAsks });
+
+/** Who the manager may name; under the request's own key, so naming one refreshes it. */
+export const useLeaveSubstituteCandidates = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...detailKey(MODULE, FEATURE, id), 'substituteCandidates'],
+    queryFn: () => api.leaveSubstituteCandidates(id),
+    enabled,
+    // Its dialog says why, a request decided meanwhile included: no toast says it again.
+    meta: { pageShows: () => true },
+  });
+
+/** «البديل في الإجازات»: every department beside who names a substitute in it. */
+const SUBSTITUTE_DEPARTMENTS = [...ROOT, 'substituteDepartments'] as const;
+
+export const useLeaveSubstituteDepartments = () =>
+  useQuery({ queryKey: SUBSTITUTE_DEPARTMENTS, queryFn: api.leaveSubstituteDepartments });
+
 export const useLeaveCalendar = (from: string, to: string) =>
   useQuery({
     queryKey: [...ROOT, 'calendar', from, to],
@@ -104,7 +127,8 @@ export const useLeaveEligibility = (employeeId: string, params: LeaveListParams,
     retry: false,
   });
 
-const useLeaveInvalidation = () => {
+/** Every HR read again. A dialog that shows a refusal calls it as it closes, not over the refusal. */
+export const useLeaveInvalidation = () => {
   const qc = useQueryClient();
   return () => {
     void qc.invalidateQueries({ queryKey: [MODULE] });
@@ -116,6 +140,8 @@ export const useSubmitLeaveRequest = () => {
   return useMutation({
     mutationFn: (body: CreateLeaveRequest) => api.submitLeaveRequest(body),
     onSuccess: invalidate,
+    // The form says the refusal itself, once, in place of the toast; what it checked is asked again.
+    onError: invalidate,
   });
 };
 
@@ -126,7 +152,40 @@ export const useDecideLeaveRequest = () => {
       vars.verdict === 'approve'
         ? api.approveLeaveRequest(vars.id, vars.body)
         : api.rejectLeaveRequest(vars.id, vars.body),
+    // Refused too: somebody moved the request since the page was opened, so it is read again.
+    onSettled: invalidate,
+  });
+};
+
+export const useAnswerLeaveSubstitute = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: AnswerLeaveSubstitute }) =>
+      api.answerLeaveSubstitute(vars.id, vars.body),
     onSuccess: invalidate,
+    // Said in the dialog, in place of the toast. The page is read again when the dialog closes: a
+    // colleague replaced meanwhile can open it no longer, and would lose the answer with it.
+    onError: () => undefined,
+  });
+};
+
+export const useAssignLeaveSubstitute = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: AssignLeaveSubstitute }) =>
+      api.assignLeaveSubstitute(vars.id, vars.body),
+    onSuccess: invalidate,
+    // Said in the dialog, in place of the toast; the page is read again when the dialog closes.
+    onError: () => undefined,
+  });
+};
+
+export const useSaveLeaveSubstituteDepartment = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { departmentCatalogId: string; body: UpdateLeaveSubstituteDepartment }) =>
+      api.saveLeaveSubstituteDepartment(vars.departmentCatalogId, vars.body),
+    onSuccess: (saved) => qc.setQueryData(SUBSTITUTE_DEPARTMENTS, saved),
   });
 };
 
@@ -135,7 +194,7 @@ export const useCancelLeaveRequest = () => {
   return useMutation({
     mutationFn: (vars: { id: string; body: CancelLeaveRequest }) =>
       api.cancelLeaveRequest(vars.id, vars.body),
-    onSuccess: invalidate,
+    onSettled: invalidate,
   });
 };
 

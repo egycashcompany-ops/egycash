@@ -57,6 +57,7 @@ import { DepartmentTiles } from '../components/DepartmentTiles';
 import { ChartBoard, type ChartActions } from '../components/ChartBoard';
 import { PrintChartDialog } from '../components/PrintChartDialog';
 import { ReportingLineDialog } from '../components/ReportingLineDialog';
+import { ReportingNotice } from '../components/ReportingNotice';
 import { chartPaperHtml } from '../lib/chart-print';
 import {
   AddJobDialog,
@@ -301,34 +302,8 @@ export const OrgChartPage = (): JSX.Element => {
             </p>
           )}
 
-          {canReport && (
-            <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
-              {t('organization.chart.reporting.notActive')}
-              {reporting.data !== undefined &&
-                (reporting.data.boxesWithoutLine > 0 ||
-                  reporting.data.employeesWithoutManager > 0) && (
-                  <span className="block text-xs text-slate-500 dark:text-slate-400">
-                    {t('organization.chart.reporting.remaining', {
-                      jobs: t(
-                        pluralKey(
-                          'organization.chart.reporting.missing',
-                          locale,
-                          reporting.data.boxesWithoutLine,
-                        ),
-                        { n: reporting.data.boxesWithoutLine },
-                      ),
-                      employees: t(
-                        pluralKey(
-                          'organization.chart.reporting.unmanaged',
-                          locale,
-                          reporting.data.employeesWithoutManager,
-                        ),
-                        { n: reporting.data.employeesWithoutManager },
-                      ),
-                    })}
-                  </span>
-                )}
-            </p>
+          {canReport && reporting.data !== undefined && (
+            <ReportingNotice state={reporting.data} locale={locale} />
           )}
 
           <Card>

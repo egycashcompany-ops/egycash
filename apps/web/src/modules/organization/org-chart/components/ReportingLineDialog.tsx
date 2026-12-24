@@ -32,8 +32,9 @@ import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Select } from '../../../../shared/ui/form';
 import { SearchableSelect, type SearchableOption } from '../../../../shared/ui/SearchableSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
+import { toast } from '../../../../shared/ui/toast/toast-store';
 import { boxChoices, boxLabel } from '../lib/chart-model';
-import { isRefusal, useReportingPreview } from '../org-chart-queries';
+import { isRefusal, useClearPersonalLines, useReportingPreview } from '../org-chart-queries';
 
 /** The choice «أعلى الهيكل», beside the boxes' ids. */
 const TOP = 'top';
@@ -123,9 +124,14 @@ const PreviewGroup = ({
 export const ReportingPreview = ({
   preview,
   locale,
+  clearing = false,
+  onClearPersonal,
 }: {
   preview: ReportingPreviewDto;
   locale: Locale;
+  clearing?: boolean;
+  /** «إعادتهم إلى الشجرة», for the people whose manager was named for them alone. */
+  onClearPersonal?: () => void;
 }): JSX.Element => {
   const t = useT();
   if (preview.employeeCount === 0) return <p>{t('organization.chart.reporting.nobody')}</p>;
@@ -141,6 +147,20 @@ export const ReportingPreview = ({
           <PreviewGroup key={index} group={group} locale={locale} />
         ))}
       </ul>
+      {preview.personalCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 dark:border-slate-700">
+          <span>
+            {t(pluralKey('organization.chart.reporting.personal', locale, preview.personalCount), {
+              n: preview.personalCount,
+            })}
+          </span>
+          {onClearPersonal !== undefined && (
+            <Button size="sm" variant="secondary" loading={clearing} onClick={onClearPersonal}>
+              {t('organization.chart.reporting.clearPersonal')}
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 };
@@ -170,6 +190,7 @@ export const ReportingLineDialog = ({
 }): JSX.Element => {
   const t = useT();
   const stored = place.reporting;
+  const clearPersonal = useClearPersonalLines();
   const [to, setTo] = useState(stored?.isTop === true ? TOP : (stored?.to?.placeId ?? ''));
   const [exceptions, setExceptions] = useState<ExceptionRow[]>(
     () =>
@@ -391,7 +412,16 @@ export const ReportingLineDialog = ({
           ) : preview.data === undefined ? (
             <Spinner />
           ) : (
-            <ReportingPreview preview={preview.data} locale={locale} />
+            <ReportingPreview
+              preview={preview.data}
+              locale={locale}
+              clearing={clearPersonal.isPending}
+              onClearPersonal={() =>
+                clearPersonal.mutate(place.id, {
+                  onSuccess: () => toast.success(t('organization.chart.reporting.personalCleared')),
+                })
+              }
+            />
           )}
         </section>
       </div>

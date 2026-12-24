@@ -3,6 +3,7 @@
 // the job form alike (design §5.2). A column's ORDER is the chart's own arrangement and is (§5.7).
 import {
   type AddChartSection,
+  type ClearPersonalLinesDto,
   type OrderChartColumn,
   type OrgChartDto,
   type PreviewReportingLine,
@@ -49,3 +50,11 @@ export const previewReportingLine = (body: PreviewReportingLine): Promise<Report
 
 export const getReportingState = (): Promise<ReportingStateDto> =>
   get<ReportingStateDto>(`${REPORTING}/state`);
+
+/** «بدء العمل بالتبعية», or stopping it. */
+export const setReportingState = (active: boolean): Promise<ReportingStateDto> =>
+  put<ReportingStateDto>(`${REPORTING}/state`, { active });
+
+/** «إعادتهم إلى الشجرة»: the box's people whose manager was named for them alone. */
+export const clearPersonalLines = (placeId: string): Promise<ClearPersonalLinesDto> =>
+  post<ClearPersonalLinesDto>(`${REPORTING}/${placeId}/clear-personal`, {});

@@ -79,7 +79,11 @@ vi.mock('react', async (importOriginal) => {
     useState: (initial: unknown) => {
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
-      return actual.useState(state.open);
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
     },
   };
 });
@@ -749,6 +753,35 @@ describe('what the record says of where the request stands', () => {
   });
 });
 
+describe('an answer that comes after its dialog was closed', () => {
+  afterEach(() => {
+    state.open = null;
+  });
+
+  it('closes its own dialog, and leaves alone the one opened since', () => {
+    for (const [key, watched] of [
+      ['submit', SubmitPurchaseRequestDialog],
+      ['decide', DecidePurchaseRequestDialog],
+      ['return', ReturnPurchaseRequestDialog],
+      ['cancel', CancelPurchaseRequestDialog],
+      ['withdraw', CancelPurchaseRequestDialog],
+      ['cancelRemainder', CancelPurchaseRequestRemainderDialog],
+    ] as const) {
+      state.open = key;
+      render(purchaseRequestDetail(), [VIEW, APPROVE, CANCEL]);
+      const props = vi.mocked<(props: never) => JSX.Element>(watched).mock.lastCall?.[0] as
+        { open: boolean; onClose: () => void } | undefined;
+      expect(props?.open, key).toBe(true);
+      state.open = 'edit';
+      props?.onClose();
+      expect(state.open, key).toBe('edit');
+      state.open = key;
+      props?.onClose();
+      expect(state.open, key).toBeNull();
+    }
+  });
+});
+
 describe('a re-read of the record that fails', () => {
   const PENDING = purchaseRequestDetail({
     availableActions: [act('decide', APPROVE), act('return', APPROVE), act('cancel', CANCEL)],
@@ -948,7 +981,7 @@ describe('the act dialogs', () => {
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
     expect(hook).toMatch(
-      /toast\.error\(t\('administration\.purchaseRequests\.refusals\.movedTitle'\), moved\);\n\s+onClose\(\);/u,
+      /toast\.error\(t\(`\$\{REFUSALS\}\.movedTitle`\), moved\);\n\s+onClose\(\);/u,
     );
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
@@ -970,8 +1003,8 @@ describe('the act dialogs', () => {
   it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
     // What is said of a moved version, and when, is the dialogs' own spec's
     // (components/purchase-request-action-dialogs.spec).
-    // The typing is cleared on opening only, never by a re-read underneath.
-    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
+    // The typing is cleared on closing only, never by a re-read underneath; the submission has none.
+    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(open\) return;/gu)?.length).toBe(3);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
     const reveal = FRAME.slice(FRAME.indexOf('const alertRef'), FRAME.indexOf('}, [error]);'));
     expect(reveal).toContain(

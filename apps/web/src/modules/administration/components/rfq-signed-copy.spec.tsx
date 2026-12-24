@@ -29,7 +29,7 @@ import { act } from '../purchase-request-fixtures';
 import { awardedRfq, rfqDetail, signedCopy } from '../rfq-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
-import { RfqSignedCopy, signedCopyFocus } from './RfqSignedCopy';
+import { RfqSignedCopy, signedCopyFocus } from './SignedCopyCard';
 
 const doc = vi.hoisted(() => ({ body: { is: 'body' }, activeElement: null as unknown }));
 (globalThis as Record<string, unknown>).document = doc;
@@ -53,9 +53,10 @@ vi.mock('react', async (importOriginal) => {
       (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
     )?.[1] ?? '';
   const KEPT = [
-    'RfqSignedCopy',
+    'SignedCopyCard',
     'FileSignedCopyDialog',
     'RemoveSignedCopyDialog',
+    'useRefusedPress',
     'useRequiredFields',
   ];
   const slot = (key: string, initial: unknown): [unknown[], number] => {
@@ -83,7 +84,7 @@ vi.mock('react', async (importOriginal) => {
     },
     useRef: (initial: unknown) => {
       const caller = callerOf('useRef');
-      if (caller !== 'RfqSignedCopy') return actual.useRef(initial);
+      if (!['SignedCopyCard', 'useRefusedPress'].includes(caller)) return actual.useRef(initial);
       const [held, at] = slot(`${caller}:refs`, { current: initial });
       return held[at];
     },
@@ -131,7 +132,7 @@ vi.mock('../api/rfqs-api', async (importOriginal) => ({
 }));
 
 const SOURCE = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'RfqSignedCopy.tsx'),
+  join(dirname(fileURLToPath(import.meta.url)), 'SignedCopyCard.tsx'),
   'utf8',
 );
 const R = 'administration.rfqs';
@@ -432,6 +433,16 @@ describe('the filing', () => {
     expect(isOpen(await pressing)).toBe(false);
   });
 
+  it('says of a file it could not save that it was not saved, where no shared word does', async () => {
+    drawn();
+    press(`${P}.add`);
+    pick(PAPER);
+    for (const code of [ErrorCodes.FILE_CATEGORY_INACTIVE, ErrorCodes.BUSINESS_RULE_VIOLATION]) {
+      file.mockRejectedValue(new ApiError(code, 'server english', 422));
+      expect(alertOf(await save()), code).toBe(ar(`${P}.notSaved`));
+    }
+  });
+
   it('waits for a record that moved, says that it did, and keeps the file for the next press', async () => {
     drawn();
     press(`${P}.add`);
@@ -483,7 +494,7 @@ describe('a press that is out', () => {
   it('holds the button it was made with, and the file it sends', () => {
     expect(SOURCE).toContain('busy={send.isPending || waits}');
     expect(SOURCE).toContain('disabled={send.isPending}');
-    expect(SOURCE).toContain('loading={remove.isPending || waits}');
+    expect(SOURCE).toContain('loading={pressed || remove.isPending || waits}');
   });
 });
 
@@ -508,6 +519,15 @@ describe('the removal', () => {
     expect(isOpen(await confirmRemoval())).toBe(false);
     expect(remove.mock.lastCall?.[0]).toEqual({ id: 'rfq-1', version: 9 });
     expect(success).toHaveBeenCalledWith(ar(`${P}.removed`));
+  });
+
+  it('is sent once by a double click', async () => {
+    asked();
+    const confirm = button('common.remove')?.onClick as () => void;
+    confirm();
+    confirm();
+    await vi.waitFor(() => expect(success).toHaveBeenCalled());
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 
   it('says on a 204 that the RFQ is out of reach', async () => {
@@ -558,7 +578,7 @@ describe('the focus after a write', () => {
   const focused = vi.fn();
   const seat = (): void => {
     const card = { querySelector: vi.fn(() => ({ focus: focused })) };
-    ((page.held['RfqSignedCopy:refs'] ?? [])[0] as { current: unknown }).current = card;
+    ((page.held['SignedCopyCard:refs'] ?? [])[0] as { current: unknown }).current = card;
   };
 
   it('left nowhere goes to the button that files, as the dialog closes and once the record is read', async () => {

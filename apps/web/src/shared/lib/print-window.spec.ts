@@ -153,6 +153,8 @@ describe('no printed page carries a script of its own', () => {
       'modules/atm/lib/papers/settlement-print.ts',
       // Administrative Affairs' request for quotation (P3.W1) and award sheet (P3.W2), on its letterhead.
       'modules/administration/lib/rfq-print.ts',
+      // …and its purchase order (P4.W4).
+      'modules/administration/lib/purchase-order-print.ts',
     ]) {
       const code = all.find(([name]) => name === file)?.[1] ?? '';
       // One folder deeper for the ATM papers: the door is the same file, however far down.

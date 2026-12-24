@@ -29,6 +29,8 @@ import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
   PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_PRINT_REREADS,
+  PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
 
@@ -194,7 +196,8 @@ describe('the RFQ’s realtime row', () => {
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );
-    // The recording's and the award's have callbacks of their own too, run in the same spec. An upload
+    // The recording's, the award's and the signed copy's have callbacks of their own too, run in the
+    // same spec. An upload
     // writes nothing a screen shows: only its refusal by an RFQ that moved on re-reads anything.
     const wholeOf = (hook: string): string => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
@@ -203,14 +206,23 @@ describe('the RFQ’s realtime row', () => {
     for (const [hook, callbacks] of [
       ['useRecordQuotation', 'recordQuotationCallbacks'],
       ['useAwardRfq', 'awardRfqCallbacks'],
+      ['useFileRfqSignedCopy', 'rfqSignedCopyCallbacks'],
+      ['useRemoveRfqSignedCopy', 'rfqSignedCopyCallbacks'],
     ] as const) {
-      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc),`);
+      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc)`);
     }
     expect(wholeOf('useUploadQuotationFile')).not.toContain('onSuccess');
     expect(wholeOf('useUploadQuotationFile')).toMatch(
       /onError: writeCallbacks\(qc, RFQ_SUBTREES, \[ErrorCodes\.ADMINISTRATION_INVALID_TRANSITION\]\)\s*\.onError/u,
     );
-    const own = ['useCreateRfq', 'useUploadQuotationFile', 'useRecordQuotation', 'useAwardRfq'];
+    const own = [
+      'useCreateRfq',
+      'useUploadQuotationFile',
+      'useRecordQuotation',
+      'useAwardRfq',
+      'useFileRfqSignedCopy',
+      'useRemoveRfqSignedCopy',
+    ];
     for (const hook of hooks.filter((one) => !own.includes(one))) {
       expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
     }
@@ -227,7 +239,6 @@ describe('the RFQ’s realtime row', () => {
         ],
       ],
       ['RFQ_JUDGED_REREADS', ['useReplaceQuotationFile']],
-      ['RFQ_SIGNED_COPY_REREADS', ['useFileRfqSignedCopy', 'useRemoveRfqSignedCopy']],
     ] as const) {
       for (const hook of acting) expect(bodyOf(hook), hook).toContain(rereads);
     }
@@ -277,9 +288,31 @@ describe('the purchase order’s realtime row', () => {
     ).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
     expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
-    // The decision, the return and the cancel, then the cancel of a part (P4.W3).
-    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    // The decision, the return and the cancel (P4.W3) and the issue (P4.W4), then the cancel of a part.
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(4);
     expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
+  });
+
+  it('refetches the same after a signed copy filed or taken off, and after a print (P4.W4)', () => {
+    // Another reader may have taken the copy off already.
+    expect(PURCHASE_ORDER_SIGNED_COPY_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.purchaseOrderSignedCopyCallbacks\(qc\),/gu)).toHaveLength(2);
+    // A print goes by no version: what refuses it says that the record is behind. A paper is counted,
+    // and the count reaches no holder of `.approve` alone but by the print's own re-read.
+    expect(PURCHASE_ORDER_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.printPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(1);
+    for (const rereads of ['SIGNED_COPY', 'PRINT']) {
+      expect(ORDER_QUERIES, rereads).toContain(
+        `orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_${rereads}_REREADS))`,
+      );
+    }
   });
 
   it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {

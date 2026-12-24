@@ -62,9 +62,10 @@ const WRAPPED: readonly { file: string; what: string }[] = [
     file: 'modules/atm/lib/papers/settlement-print.ts',
     what: 'settlement papers (note, receipt, handover)',
   },
-  // Administrative Affairs — the request each invited supplier is handed, and the sheet its award is
-  // signed on.
+  // Administrative Affairs — the request each invited supplier is handed, the sheet its award is
+  // signed on, and the order the supplier signs.
   { file: 'modules/administration/lib/rfq-print.ts', what: 'RFQ papers (request, award sheet)' },
+  { file: 'modules/administration/lib/purchase-order-print.ts', what: 'purchase order paper' },
   // Gold — the papers and the screens that fill them.
   { file: 'modules/gold/lib/gold-print.ts', what: 'gold papers (stamp)' },
   { file: 'modules/gold/lib/key-slip.ts', what: 'key handover slip' },
@@ -102,6 +103,10 @@ const RUNTIME: readonly { file: string; spec: string }[] = [
   {
     file: 'modules/administration/lib/rfq-print.ts',
     spec: 'modules/administration/lib/rfq-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/purchase-order-print.ts',
+    spec: 'modules/administration/lib/purchase-order-print.spec.ts',
   },
   {
     file: 'modules/it/lib/custody-receipt-print.ts',

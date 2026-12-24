@@ -250,6 +250,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is printed, issued to its supplier and kept with the copy
+  they signed.** P4.W4 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8, §9.4).
+  - «طباعة أمر الشراء», on the order's page, opens the paper «أمر شراء» on the letterhead: the
+    supplier, the lines with their prices and stores, the totals, the terms, who approved it, and
+    three places to sign, the supplier's last. Before the approval it is a preview, marked so and not
+    counted. After it, the first print is «أصل» and each one since is «نسخة رقم n»; from the second on,
+    the page asks first, and says how many there were. A short order usually takes one page, and the
+    foot of every page names the order.
+  - After part of an order is cancelled the paper says so under each line, and a cancelled order prints
+    as its notice to the supplier.
+  - «إصدار للمورد» records that the order was sent. It says when the paper was not printed yet, or was
+    printed before part of the order was cancelled.
+  - The copy the supplier signed is filed on the issued order's page, replaced or taken off, as the
+    signed award sheet is on a request for quotation.
+  - The register of orders is exported to CSV with the filters it shows.
+  - An act on a purchase order or a purchase request that is refused after its dialog was closed is now
+    told in a message that names the act and the document. Nothing was said of it before.
 - **Administrative Affairs: people are told of a purchase order that waits for them, and the general
   manager decides one from their own page.** P4.8 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §11).

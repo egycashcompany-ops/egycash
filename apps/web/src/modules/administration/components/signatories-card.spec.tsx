@@ -306,6 +306,27 @@ describe('who signs', () => {
     expect(note).toContain('وطلب العروض الذي صدر');
     expect(translate('en', `${P}.hint`)).toContain('already issued');
   });
+
+  it('names the purchase order among the papers of the two who sign it, and what it keeps (P4.W4)', () => {
+    for (const [locale, paper, kept] of [
+      ['ar', 'أوامر الشراء', 'ويبقى أمر الشراء'],
+      ['en', 'purchase orders', 'A purchase order keeps'],
+    ] as const) {
+      const signs = ADMINISTRATION_SIGNATORY_ROLES.filter((role) =>
+        translate(locale, `${P}.signs.${role}`).includes(paper),
+      );
+      // The affairs manager signs award sheets alone (P4 plan §8.4).
+      expect(signs, locale).toEqual(['procurementOfficer', 'procurementManager']);
+      expect(translate(locale, `${P}.hint`), locale).toContain(kept);
+      // The settings screen says the same of each of them.
+      for (const role of ADMINISTRATION_SIGNATORY_ROLES) {
+        for (const part of ['Name', 'Title']) {
+          const key = `systemAdmin.settings.descriptions.administration.signatory.${role}${part}`;
+          expect(translate(locale, key).includes(paper), key).toBe(role !== 'affairsManager');
+        }
+      }
+    }
+  });
 });
 
 describe('a save', () => {

@@ -30,9 +30,7 @@ import {
   type AdministrationRfqPaperDto,
   type AdministrationRfqRequestPaperDto,
   type AdministrationRfqRequestPaperLineDto,
-  type AdministrationSignatoryDto,
 } from '@ecms/contracts';
-import { translate } from '../../../platform/localization/i18n';
 import {
   formatBusinessDateTime,
   formatMoney,
@@ -42,29 +40,24 @@ import {
 } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import {
-  PAPER_SHADE,
+  BLANK,
+  PAPER_PARTS_STYLE,
+  SHEET_PARTS_STYLE,
   administrationPaperDocument,
+  cell,
+  cols,
   esc,
+  fact,
+  figure,
   ltr,
+  signs,
+  word,
   type PaperWindowLabels,
 } from './administration-letterhead';
 import { formatYmd } from './purchase-request-view';
 import { invalidReasons, offerMarks } from './rfq-view';
 
 const P = 'administration.rfqs.paper';
-
-/** The paper's words: Arabic, whatever the reader's language. */
-const word = (key: string, vars?: Record<string, string>): string => translate('ar', key, vars);
-
-/** What a draft has not been given yet, left for the pen. */
-const BLANK = '<span class="blank"></span>';
-
-/** Stored text as the page writes it, or a dash: an empty box never reads as left out. */
-const cell = (value: string | null): string =>
-  value === null || value.trim() === '' ? '—' : `<bdi>${esc(value.trim())}</bdi>`;
-
-const fact = (label: string, value: string): string =>
-  `<div class="fact"><b>${esc(label)}:</b> ${value}</div>`;
 
 const lineRow = (line: AdministrationRfqRequestPaperLineDto, index: number): string =>
   `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${cell(line.itemName.ar)}<span class="code">${ltr(line.itemCode)}</span></td><td class="unit">${cell(line.unitName?.ar ?? null)}</td><td class="qty">${formatNumber(line.qty, 'ar')}</td><td>${cell(line.notes)}</td></tr>`;
@@ -77,46 +70,6 @@ const linesTable = (lines: readonly AdministrationRfqRequestPaperLineDto[]): str
       .join('')}</tr></thead>
     <tbody>${lines.map(lineRow).join('')}</tbody>
   </table>`;
-
-const signBlock = (signatory: AdministrationSignatoryDto): string =>
-  `<div class="sign" data-sign="${esc(signatory.role)}">
-      <div class="by">${esc(signatory.title)}</div>
-      <div>${esc(word(`${P}.signature.name`))}: ${signatory.name === null ? '' : `<bdi>${esc(signatory.name)}</bdi>`}</div>
-      <div>${esc(word(`${P}.signature.sign`))}:</div>
-    </div>`;
-
-const RFQ_STYLE = `  .number-line { text-align: center; font-weight: 700; margin: 1mm 0 4mm; }
-  .facts { margin: 0 3.7mm 3mm; }
-  .fact { margin: 0 0 1mm; overflow-wrap: anywhere; }
-  .to { font-size: 14pt; }
-  .blank { display: inline-block; min-width: 60mm; border-bottom: 1pt dotted #000; }
-  /* A hair narrower than the page and centred: print clips a collapsed border drawn on its edge. */
-  .lines { width: calc(100% - 7.4mm); margin: 0 3.7mm; border-collapse: collapse; table-layout: fixed; font-size: 12pt; line-height: 1.3; }
-  .lines col.n { width: 7%; }
-  .lines col.item { width: 41%; }
-  .lines col.unit { width: 14%; }
-  .lines col.qty { width: 14%; }
-  .lines col.notes { width: 24%; }
-  .lines thead { display: table-header-group; }
-  .lines tr { break-inside: avoid; }
-  .lines th, .lines td { border: 0.5pt solid #000; padding: 1mm 1.8mm; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
-  .lines th { background: ${PAPER_SHADE}; font-weight: 700; text-align: center; }
-  .lines td.n, .lines td.unit, .lines td.qty { text-align: center; }
-  .lines td.n, .lines td.qty { white-space: nowrap; }
-  .lines .code { display: block; font-size: 9.5pt; color: #444; }
-  .paper-notes { margin: 3mm 3.7mm 0; white-space: pre-line; overflow-wrap: anywhere; }
-  /* The tab on a phone, never the paper: the short columns keep their headings whole. */
-  @media screen and (max-width: 860px) {
-    .lines { font-size: 9pt; }
-    .lines th, .lines td { padding: 1mm; }
-    .lines col.item { width: 35%; }
-    .lines col.unit, .lines col.qty { width: 18%; }
-    .lines col.notes { width: 22%; }
-  }
-  .signs { display: flex; gap: 12mm; margin: 9mm 3.7mm 0; line-height: 1.7; break-inside: avoid; }
-  .signs .sign { flex: 1; min-width: 0; }
-  .signs .by { font-weight: 700; margin-bottom: 4mm; }
-`;
 
 /** «ملغى» and the Cairo day, after the number of an RFQ cancelled since its issue; its reason is not said. */
 const cancelledOn = ({ cancelledAt }: Pick<AdministrationRfqPaperDto, 'cancelledAt'>): string =>
@@ -138,11 +91,6 @@ const commonFacts = (paper: AdministrationRfqPaperDto): string =>
     ),
   ].join('\n    ');
 
-const signs = ({ signatories }: Pick<AdministrationRfqPaperDto, 'signatories'>): string =>
-  `<div class="signs">
-    ${signatories.map(signBlock).join('\n    ')}
-  </div>`;
-
 const requestHtml = (
   paper: AdministrationRfqRequestPaperDto,
   labels: Pick<PaperWindowLabels, 'print' | 'close'>,
@@ -157,7 +105,7 @@ const requestHtml = (
     reference,
     office: word('administration.paper.department.procurement'),
     footer: number,
-    style: RFQ_STYLE,
+    style: PAPER_PARTS_STYLE,
     labels,
     body: `<h1>${esc(title)}</h1>
   <p class="number-line">${reference}${cancelledOn(paper)}</p>
@@ -182,8 +130,7 @@ export const buildRfqRequestHtml = (
 const A = 'administration.rfqs.paper.award';
 const C = 'administration.rfqs.comparison';
 
-const AWARD_STYLE = `${RFQ_STYLE}  h2 { font-size: 13pt; margin: 5mm 3.7mm 1.5mm; break-after: avoid; }
-  /* Seven figures under a head of two lines, on a sheet that stands upright. */
+const AWARD_STYLE = `${PAPER_PARTS_STYLE}${SHEET_PARTS_STYLE}  /* Seven figures under a head of two lines, on a sheet that stands upright. */
   .lines.offers, .lines.quotations { font-size: 11pt; }
   .lines.offers { margin-bottom: 3mm; }
   .lines.offers col.supplier { width: 27%; }
@@ -203,21 +150,12 @@ const AWARD_STYLE = `${RFQ_STYLE}  h2 { font-size: 13pt; margin: 5mm 3.7mm 1.5mm
   .lines.awards col.justification { width: 40%; }
   .lines th.line { background: none; font-weight: 400; text-align: start; }
   .lines th.line .line-notes { display: block; }
-  .lines td.f, .lines td.d { white-space: nowrap; text-align: center; }
   /* A quotation and what it said stay on one page. */
   .lines.quotations tbody { break-inside: avoid; }
   .lines td.said > div { white-space: pre-line; }
   .award-figures { margin: 3mm 3.7mm 0; break-inside: avoid; }
-  /* Nobody signs a page that shows nothing of the award: what comes before the signatures stays with them,
-     and they keep the foot's room, which would otherwise be a page of its own. A browser avoids a break
-     between blocks and not between a flex box's parts, so the sheet's parts and its signatures have blocks. */
-  .award-close { break-before: avoid; break-inside: avoid; padding-bottom: 14mm; margin-bottom: -14mm; }
   .award-figures .note { margin: 0 0 1mm; font-size: 10.5pt; color: #444; }
 `;
-
-/** The money of a column whose head says that it is pounds: the figure alone. */
-const figure = (amount: number, currency: string): string =>
-  esc(formatMoneyParts(amount, currency, 'ar').figure);
 
 /** A quotation's adjustment under its column's head: in words, since a bare minus could be misread. */
 const adjustment = ({
@@ -234,8 +172,6 @@ const adjustment = ({
 
 const heads = (keys: readonly string[]): string =>
   `<tr>${keys.map((key) => `<th>${esc(word(`${A}.columns.${key}`))}</th>`).join('')}</tr>`;
-const cols = (keys: readonly string[]): string =>
-  `<colgroup>${keys.map((key) => `<col class="${key}" />`).join('')}</colgroup>`;
 
 /**
  * What stands against a quotation, or null. Once awarded, «غير صالح» with its reasons, of one the award did

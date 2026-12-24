@@ -395,19 +395,25 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
-  it('the purchase orders: list, what awaits a decision, one, what a draft may take, the create, the edit and each act its screens draw (P4.W1 to P4.W3)', () => {
+  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw (P4.W1 to P4.W4)', () => {
     const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /awaiting-decision',
       'get /award',
+      'get /export',
       'get /:id',
       'post /',
       'patch /:id',
       'post /:id/submit',
       'post /:id/decide',
       'post /:id/return',
+      'post /:id/print',
+      'post /:id/issue',
+      'get /:id/signed-copy',
+      'post /:id/signed-copy',
+      'delete /:id/signed-copy',
       'post /:id/cancel',
       'post /:id/cancel-remainder',
     ]) {
@@ -416,7 +422,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A literal registered after '/:id' would be read as an order's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    for (const literal of ['/awaiting-decision', '/award']) {
+    for (const literal of ['/awaiting-decision', '/award', '/export']) {
       expect(registered(literal), literal).toBeGreaterThan(-1);
       expect(registered(literal), literal).toBeLessThan(registered('/:id'));
     }
@@ -425,10 +431,12 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get<AdministrationPurchaseOrderDetailDto>(`/administration/purchase-orders/${id}`)',
       '`/administration/purchase-orders/awaiting-decision${buildQuery(params)}`',
       '`/administration/purchase-orders/award${buildQuery(query)}`',
+      '`/administration/purchase-orders/export${buildQuery(filters)}`',
       "post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body)",
-      ...['submit', 'decide', 'return', 'cancel', 'cancel-remainder'].map(
+      ...['submit', 'decide', 'return', 'print', 'issue', 'cancel', 'cancel-remainder'].map(
         (act) => `\`/administration/purchase-orders/\${id}/${act}\``,
       ),
+      'fetchBlob(`/administration/purchase-orders/${id}/signed-copy`)',
     ]) {
       expect(ORDER_CLIENT, call).toContain(call);
     }
@@ -438,18 +446,40 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A write answers 204 to who may write and not read.
     expect(
       ORDER_CLIENT.match(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/gu),
-    ).toHaveLength(6);
+    ).toHaveLength(7);
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(ORDER_CLIENT).toContain(
+      'post<AdministrationPurchaseOrderPaperDto>(`/administration/purchase-orders/${id}/print`, {})',
+    );
+    // The export is saved under the name the server gives it, which a download does not read.
+    const name = 'purchase-orders-${cairoYmd(new Date())}.csv';
+    expect(ORDER_CLIENT).toContain(name);
+    expect(read('procurement/purchase-orders/purchase-order-export.ts')).toContain(name);
+  });
+
+  it('an order’s signed copy: filed beside its version, and taken off by the one DELETE (P4.W4)', () => {
+    const filing = ORDER_CLIENT.slice(
+      ORDER_CLIENT.indexOf('export const filePurchaseOrderSignedCopy'),
+      ORDER_CLIENT.indexOf('export const removePurchaseOrderSignedCopy'),
+    );
+    // The route's fields are strict: the file and its version, and nothing else.
+    expect([...filing.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'version',
+    ]);
+    expect(filing).toMatch(
+      /upload<AdministrationPurchaseOrderDetailDto \| undefined>\(\s*`\/administration\/purchase-orders\/\$\{id\}\/signed-copy`/u,
+    );
+    expect(ORDER_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(ORDER_CLIENT).toMatch(
+      /del<AdministrationPurchaseOrderDetailDto \| undefined>\(\s*`\/administration\/purchase-orders\/\$\{id\}\/signed-copy\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's and the RFQ's one DELETE each remove a file's link (pinned above).
-    for (const source of [
-      CATALOG_CLIENT,
-      WAREHOUSE_CLIENT,
-      PEOPLE_CLIENT,
-      POLICY_CLIENT,
-      ORDER_CLIENT,
-    ]) {
+    // The supplier's, the request's, the RFQ's and the order's one DELETE each remove a file's link
+    // (pinned above).
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

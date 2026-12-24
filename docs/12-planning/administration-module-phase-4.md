@@ -892,11 +892,12 @@ door. It is the module's first paper of record.
 | Terms | the delivery date, the delivery terms, the payment terms, the notes |
 | Approvals | a printed line per decided rung: its name, who decided it, the date (OD-59 (i)) |
 | Signatures | §8.4's two, and the supplier's block: name, signature, stamp, date |
-| Foot | the copy's words, and the page number out of the number of pages |
+| Foot | the order's number, the copy's words, and the page number out of the number of pages |
 
 - **After a remainder cancel** the paper prints what was approved, and under each cut line what was cancelled and what
   stays ordered. The totals stay as approved, with the value of what is cancelled beside them, so the supplier reads
-  what is still wanted of them. The reader is asked to send that copy.
+  what is still wanted of them. The reader is asked to send that copy. An order cancelled whole after that prints
+  nothing of the part.
 - **The copy's number is the counter's answer:** `printCount` goes up by one `$inc` whose filter holds
   `PO_PRINTS_RECORD` (for a cancelled order, `approvedAt` set as well), and the number printed is the one that write
   returned, so two prints at once are never both «أصل». The version does not move, since a print changes nothing that
@@ -1393,9 +1394,9 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P4.W1; P4.4 | the subtree; the topics' rows |
 | `pages/PurchaseOrdersPage.tsx`, `PurchaseOrderDetailPage.tsx`; `components/PurchaseOrderStatusBadge.tsx`, `DocumentFacts.tsx`, `EarlierRounds.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts` | new | P4.W1 | §9.4. `DocumentFacts` and `EarlierRounds` are lifted from the pages that hold them today |
 | `pages/PurchaseOrderEditorPage.tsx`; `components/PurchaseOrderLineFields.tsx`, `WarehousePicker.tsx`, `SubmitPurchaseOrderDialog.tsx`; `lib/purchase-order-form.ts` | new | P4.W2 | the editor |
-| `components/PurchaseOrderActionDialogs.tsx` | new, then changed | P4.W1, then P4.W3 | a draft's cancel; the decisions and the other cancels |
+| `components/PurchaseOrderActionDialogs.tsx` | new, then changed | P4.W1, then P4.W3 and P4.W4 | a draft's cancel; the decisions and the other cancels; the issue |
 | `components/CancelRemainderDialog.tsx`, `DecideFields.tsx`; `pages/AwaitingDecisionPage.tsx`; `components/PurchaseRequestActionDialogs.tsx` | new; changed | P4.W3 | the dialogs; what the two documents share |
-| `lib/purchase-order-print.ts`; `components/SignedCopyCard.tsx`, `PrintOrderDialog.tsx`; `lib/rfq-print.ts`, `lib/administration-letterhead.ts`, `components/RfqSignedCopy.tsx`; `components/SignatoriesCard.tsx` | new; changed | P4.W4 | the paper; the signed copy's card, by document |
+| `lib/purchase-order-print.ts`; `components/SignedCopyCard.tsx`, which was `RfqSignedCopy.tsx`, `PrintOrderDialog.tsx`; `lib/rfq-print.ts`, `lib/administration-letterhead.ts`; `components/SignatoriesCard.tsx` | new; changed | P4.W4 | the paper; the signed copy's card, by document |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx`, `PurchaseRequestsPage.tsx`, `AwaitingSourcingPage.tsx`, `AdministrationHomePage.tsx`; `components/AwardDialog.tsx`; `lib/purchase-request-view.ts` | changed | P4.W1 to P4.W3 | §9.4, "on other pages" |
 | `routes.tsx`; `apps/web/src/shared/ui/icons.tsx`, `apps/web/src/platform/navigation/app-icon.tsx` | changed | P4.W1 to P4.W3; P4.W1 | routes; `cart` |
 | `lib/refusals.ts`, `apps/web/src/shared/lib/errors.ts`, `apps/web/src/platform/localization/i18n.ts` | changed | each | words, `en` and `ar`. An API slice words the refusals an existing screen can meet |

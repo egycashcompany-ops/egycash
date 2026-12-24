@@ -20510,7 +20510,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.editor.adjustmentHint': 'On the whole quotation — {{words}}',
   'administration.purchaseOrders.editor.tax': 'Order tax (EGP)',
   'administration.purchaseOrders.editor.taxHint':
-    'Tax on the whole quotation: {{amount}}. Enter this order’s own, or 0.',
+    'On the whole quotation: {{amount}} — enter this order’s own tax, or 0.',
   'administration.purchaseOrders.editor.draftKept':
     'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
@@ -41181,7 +41181,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.editor.adjustmentHint': 'في العرض كله — {{words}}',
   'administration.purchaseOrders.editor.tax': 'ضريبة الأمر (بالجنيه)',
   'administration.purchaseOrders.editor.taxHint':
-    'ضريبة العرض كله: {{amount}}. أدخل ضريبة هذا الأمر وحده، أو 0.',
+    'على العرض كله: {{amount}} — أدخل ضريبة هذا الأمر وحده، أو 0.',
   'administration.purchaseOrders.editor.draftKept':
     'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.

@@ -655,6 +655,9 @@ One document per removal, kept as history; the rules are in
 - `ix_machine_finished` `{machineKey, finishedAt: -1}`: a machine's progress and its time left.
 - `ix_updated` `{updatedAt}`: what changed since the page last asked.
 
+The IT module builds the missing ones at every start (`removal-indexes.ts`), whatever
+`INDEX_SYNC_MODE` says.
+
 ## 4. Employee management — key schemas
 
 ### hr_employees — the list indexes

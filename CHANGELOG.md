@@ -1268,6 +1268,8 @@ its entry here in the same PR.
   - The page shows each machine's progress and a rough time left, and keeps them after a refresh. It has
     «إيقاف» (those not started stay, those in progress finish) and «إعادة محاولة كل ما فشل», which first
     says how many will go.
+  - The removals' database indexes are built at every start, the one that refuses a second open removal
+    of the same person included.
   - Reasons are in the page's language, with the original text under «التفاصيل». «version 0.4 or later»
     is gone: the connector was running.
 - **Somebody put back on a fingerprint machine can be removed again** (owner, 2026-12-24). Their last

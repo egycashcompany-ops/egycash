@@ -18,16 +18,16 @@ import {
 } from '@ecms/contracts';
 import { AppError, ForbiddenError } from '../../../../shared/errors';
 import type { PlacementProblem } from '../../people/index';
+import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import {
   availableActions,
   findTransition,
   type ActJudgement,
   type TransitionDef,
 } from '../../shared/lifecycle';
-import { inPairA1, inPairB1, type PairFacts } from '../../shared/separation-of-duties';
+import { type ChainAct, type PairFacts } from '../../shared/separation-of-duties';
 import type { RfqCitation } from './purchase-request-citations';
 import {
-  APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_ACTS,
   PURCHASE_REQUEST_ACT_KEYS,
   PURCHASE_REQUEST_TRANSITIONS,
@@ -391,6 +391,7 @@ export const remainderRefusal = (
 
 /** Everything the record's acts are judged on, for one reader. */
 export interface ActionFacts extends PairFacts {
+  requesterUserId: unknown;
   status: AdministrationPurchaseRequestStatus;
   /** The lines' counters: which of the two cancels an approved request offers, if either. */
   lines: readonly LineCounters[];
@@ -417,7 +418,7 @@ export interface ActionFacts extends PairFacts {
    * The reader's place on the current chain, from the engine's trail — null when the request holds
    * no pin (every draft), so nobody may decide it; off `pendingApproval` both flags are false.
    */
-  trail: { viewerMayDecide: boolean; viewerMayOverride: boolean } | null;
+  trail: ViewerPlace | null;
 }
 
 const enabled = (permission: string): ActJudgement => ({ permission, enabled: true, reason: null });
@@ -448,38 +449,23 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
   // whose `.view` does not find it, meets a 403 or a 404 there, whatever else they hold.
   const viewLoads = facts.viewReads;
   const ordered = facts.lines.some((line) => line.orderedQty > 0);
-  const onChain = (withPairB1: boolean): ActJudgement => {
-    const holdsApprove = facts.holds(PURCHASE_REQUEST_ACT_KEYS.decide);
-    if (!holdsApprove && !facts.holds(APPROVAL_OVERRIDE)) return null;
-    const mayDecide = facts.trail?.viewerMayDecide === true;
-    const mayOverride = facts.trail?.viewerMayOverride === true;
-    const permission =
-      mayDecide || !facts.holds(APPROVAL_OVERRIDE)
-        ? PURCHASE_REQUEST_ACT_KEYS.decide
-        : APPROVAL_OVERRIDE;
-    // The route loads the request under `.approve`'s scope, then the override's, before anything
-    // else is said of it (P2 plan §8.3 step 1). The top bar narrows both (ADR-028) and the engine's
-    // flags never look at it, so a request neither key's scope still reads is out of reach — the
-    // route's 404 — whatever the trail says.
-    const reachable = [PURCHASE_REQUEST_ACT_KEYS.decide, APPROVAL_OVERRIDE].some(
-      (key) => facts.holds(key) && facts.loads(key),
-    );
-    if (!reachable) return disabled(permission, 'outOfReach');
-    const barred = inPairA1(facts, facts.userId) || (withPairB1 && inPairB1(facts, facts.userId));
-    if (barred) return disabled(permission, 'separationOfDuties');
-    if (!mayDecide && !mayOverride) return disabled(permission, 'notYourStep');
-    return enabled(permission);
-  };
+  const onChain = (act: ChainAct): ActJudgement =>
+    judgeChainAct(act, {
+      document: facts,
+      userId: facts.userId,
+      approve: PURCHASE_REQUEST_ACT_KEYS.decide,
+      holds: facts.holds,
+      loads: facts.loads,
+      place: facts.trail,
+    });
   return availableActions(PURCHASE_REQUEST_ACTS, facts.status, (key) => {
     switch (key) {
       case 'edit':
       case 'submit':
         return ownDraft(PURCHASE_REQUEST_ACT_KEYS[key]);
       case 'decide':
-        return onChain(true);
       case 'return':
-        // A return decides no rung, so pair B1 does not bind it (design §6.6).
-        return onChain(false);
+        return onChain(key);
       case 'cancel': {
         // The key's cover is its authority; its own scope is never what loads the request. Once
         // something is ordered the act is the remainder's, below (OD-28 A).

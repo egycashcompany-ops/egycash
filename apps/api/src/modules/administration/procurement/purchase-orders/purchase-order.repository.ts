@@ -1,0 +1,205 @@
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
+import {
+  PO_APPROVAL_PENDING,
+  PO_CONTENT_EDITABLE,
+  PO_HOLDS_WAREHOUSE,
+  PO_LOCKS_ITEM_UNIT,
+  type AdministrationPurchaseOrderGuardSet,
+} from '@ecms/contracts';
+import { branchScopeMatch } from '../../../../shared/base/branch-scope';
+import { type ScopeSelector } from '../../../../shared/types';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
+import { collectionReady } from '../../shared/collection-ready';
+import {
+  highestNumberPipeline,
+  numberFloorFrom,
+  type DocumentNumberSeries,
+} from '../../shared/document-number';
+import { statusesWhere } from '../../shared/lifecycle';
+import { invalidTransition } from './purchase-order-rules';
+import {
+  AdministrationPurchaseOrderModel,
+  type AdministrationPurchaseOrderDoc,
+} from './purchase-order.model';
+
+/** What a citation is read from: the order's number, status and branch, its award, and its sources. */
+export type PurchaseOrderCitationRow = Pick<
+  AdministrationPurchaseOrderDoc,
+  '_id' | 'number' | 'status' | 'branchId' | 'rfqId' | 'lines'
+>;
+
+/**
+ * The orders of one RFQ, as `ix_rfq` answers them: the index is partial on the id's type, and an
+ * equality alone does not tell the planner that the id is one, so it would read every order.
+ */
+export const ofRfqFilter = (rfqId: string): Record<string, unknown> => ({
+  $eq: new Types.ObjectId(rfqId),
+  $type: 'objectId',
+});
+
+class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<AdministrationPurchaseOrderDoc> {
+  protected readonly awaitingDecision = statusesWhere(PO_APPROVAL_PENDING);
+
+  /** Awaited before every write: `ux_number` is what two submissions taking one number would meet. */
+  readonly ensureCollection = collectionReady(AdministrationPurchaseOrderModel);
+
+  constructor() {
+    super(AdministrationPurchaseOrderModel, { branchField: 'branchId' }); // the buyer's branch's document (§7.2)
+  }
+
+  /**
+   * Every scoped read and write through the shared fail-closed rule (design §7.2), as the RFQ's: the
+   * base repository would WIDEN a department- or section-scoped grant to the whole company, for the
+   * order's `departmentId` is no scope field. This narrows the first to its branch and reads `own` as
+   * nothing. A read without a selector is the system's own and is not narrowed.
+   */
+  protected override scopeFilter(
+    selector: ScopeSelector | undefined,
+  ): QueryFilter<AdministrationPurchaseOrderDoc> {
+    if (selector === undefined) return {};
+    // The shared rule answers a plain filter over `branchId`; this collection's field is that name.
+    return branchScopeMatch(selector) as QueryFilter<AdministrationPurchaseOrderDoc>;
+  }
+
+  /**
+   * Content moves only while the order is a draft (design §5.1.4): riding inside the same atomic
+   * write as every edit, so a submission that lands a moment earlier is never overtaken.
+   */
+  protected override writeConditions(): QueryFilter<AdministrationPurchaseOrderDoc> {
+    return { status: { $in: statusesWhere(PO_CONTENT_EDITABLE) } };
+  }
+
+  /** A write the draft condition excluded: the real reason, before a stale version is reported. */
+  protected override assertWritable(current: AdministrationPurchaseOrderDoc): void {
+    if (!PO_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
+  }
+
+  /**
+   * An act that moves the status (design §5.1.3, C): ONE write whose filter holds the version the act
+   * was judged at and the guard set it starts from, so an act that lands first makes it miss. The
+   * status it sets is the service's. Null when it matched nothing; the caller re-reads to say why.
+   */
+  async moveStatus(
+    id: string,
+    read: { version: number; from: AdministrationPurchaseOrderGuardSet },
+    set: Partial<AdministrationPurchaseOrderDoc>,
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: read.version,
+          status: { $in: statusesWhere(read.from) },
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { returnDocument: 'after', session },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /** A decision's entries, and what the rung that settles sets (P4 plan §4.2). */
+  async appendDecision(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationPurchaseOrderDoc>;
+      entries: readonly AdministrationApprovalEntrySub[];
+    },
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.appendToRound(id, read, change, by, scope, session);
+  }
+
+  /** A return's write: the round archived, and the draft it leaves. */
+  async archiveRound(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationPurchaseOrderDoc>;
+      round: AdministrationApprovalRoundSub;
+    },
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.archiveAndSet(id, read, change, by, scope, session);
+  }
+
+  /**
+   * The sequence of the series' highest number already taken, deleted rows included — a number is
+   * never reused — and 0 before the first: the yearly counter's floor (P4 plan §6.6).
+   */
+  async highestNumber(series: DocumentNumberSeries): Promise<number> {
+    const rows = await this.model
+      .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
+      .exec();
+    return numberFloorFrom(series, rows);
+  }
+
+  /**
+   * Every order written from this RFQ's award, in any status, newest first and unscoped: what the
+   * live ones hold together binds whoever may open them (P4 plan §6.2, §7.5). Served by `ix_rfq`.
+   */
+  async ofRfq(rfqId: string): Promise<AdministrationPurchaseOrderDoc[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { rfqId: ofRfqFilter(rfqId) }))
+      .sort({ _id: -1 })
+      .lean<AdministrationPurchaseOrderDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Every order citing one of these purchase requests, in any status, newest first and unscoped: the
+   * queue and the request's cancel ask for the company, not for a reader. Served by `ix_pr`.
+   */
+  async citing(purchaseRequestIds: readonly string[]): Promise<PurchaseOrderCitationRow[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          'lines.sources.purchaseRequestId': {
+            $in: purchaseRequestIds.map((id) => new Types.ObjectId(id)),
+          },
+        }),
+      )
+      .select({ number: 1, status: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .sort({ _id: -1 })
+      .lean<PurchaseOrderCitationRow[]>()
+      .exec();
+  }
+
+  /**
+   * Whether a line of an order that keeps its quantities names the item: every order but a cancelled
+   * one. Scans `lines.itemId` with no index: its only caller is an item edit that changes the unit.
+   */
+  async namesItem(itemId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(itemId)) return false;
+    return this.exists({
+      'lines.itemId': new Types.ObjectId(itemId),
+      status: { $in: statusesWhere(PO_LOCKS_ITEM_UNIT) },
+    });
+  }
+
+  /**
+   * Whether an order that has not ended is delivered, in part, to the warehouse. Scans with no index:
+   * its only caller is a warehouse's retirement.
+   */
+  async namesWarehouse(warehouseId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(warehouseId)) return false;
+    return this.exists({
+      'lines.deliveryWarehouseId': new Types.ObjectId(warehouseId),
+      status: { $in: statusesWhere(PO_HOLDS_WAREHOUSE) },
+    });
+  }
+}
+
+export const administrationPurchaseOrderRepository = new AdministrationPurchaseOrderRepository();

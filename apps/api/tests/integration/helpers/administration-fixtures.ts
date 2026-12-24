@@ -7,23 +7,33 @@
 // on the spot. Written once, so each suite states its cases and not its plumbing; the warehouse
 // suite's people (P1a.3) are in `bootWarehouseWorld`: one person per row of §7.2's table, a
 // department and its copies, and employees planted as HR stores them, one at work and one who left.
-// `approvedRequest` (P3.2) is a purchase request past its chain, for whoever cites one.
+// `approvedRequest` (P3.2) is a purchase request past its chain, for whoever cites one; `awardedRfq`
+// (P4.4) an RFQ with its award made, for whoever orders from it; and `orderedClaims` what the orders
+// and the purchase requests each say was ordered, which a suite that moves either holds equal.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
 import {
+  PO_COUNTS_AS_ORDERED,
   SettingKeys,
   platformPermissions,
   type AdministrationPurchaseRequestDetailDto,
+  type AdministrationQuotationDto,
+  type AdministrationQuotationUploadDto,
+  type AdministrationRfqDetailDto,
   type DataScope,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../../src/app';
 import { moduleManifests } from '../../../src/modules';
 import { administrationPermissions } from '../../../src/modules/administration/administration.module';
+import { heldBySource } from '../../../src/modules/administration/procurement/purchase-orders/purchase-order-progress';
+import { AdministrationPurchaseOrderModel } from '../../../src/modules/administration/procurement/purchase-orders/purchase-order.model';
+import { orderStatusOf } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request-lifecycle';
 import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
+import { AdministrationRfqModel } from '../../../src/modules/administration/procurement/rfqs/rfq.model';
 import { rbacService } from '../../../src/platform/rbac';
 import { userService } from '../../../src/platform/users';
 import { settingsService } from '../../../src/platform/settings';
@@ -322,6 +332,166 @@ export const approvedRequest = async (
     { $set: { status: 'approved', approvedAt: new Date(), ...set } },
   );
   return { ...drafted, status: 'approved', number: set.number };
+};
+
+// ── An award to order from (P4.4) ───────────────────────────────────────────
+
+/** What one supplier answers an RFQ with. */
+export interface OfferedQuotation {
+  supplierId: string;
+  /** By the RFQ's lines, in their order: how many, and at what price; null for one left out. */
+  offers: readonly (readonly [qty: number, unitPrice: number] | null)[];
+  adjustment?: number;
+  tax?: number;
+  /** The rest of what the paper says: its terms, its notes, its last day. */
+  said?: Record<string, unknown>;
+}
+
+/**
+ * An RFQ with its award made, over the module's own routes: drafted, sent and closed by `buyer` with
+ * one quotation per entry of `quotations`, then awarded by `awarder`. `winners` gives, by the RFQ's
+ * lines, the quotation each goes to, with a reason where the award needs one; null for no offer.
+ */
+export const awardedRfq = async (
+  app: Express,
+  { buyer, awarder }: { buyer: string; awarder: string },
+  {
+    lines,
+    quotations,
+    winners,
+  }: {
+    lines: { sources: { purchaseRequestId: string; prLineId: string; qty: number }[] }[];
+    quotations: readonly OfferedQuotation[];
+    winners: readonly (readonly [quotation: number, justification?: string] | null)[];
+  },
+): Promise<{ rfq: AdministrationRfqDetailDto; quotations: AdministrationQuotationDto[] }> => {
+  const buys = administrationApi(app, buyer);
+  const made = <T>(res: request.Response, status = 200): T => {
+    expect(res.status, JSON.stringify(res.body)).toBe(status);
+    return data<T>(res);
+  };
+  const now = async (id: string) => made<AdministrationRfqDetailDto>(await buys.get(`/rfqs/${id}`));
+  const { id, version } = made<AdministrationRfqDetailDto>(
+    await buys.post('/rfqs', { subject: 'توريدات', lines }),
+    201,
+  );
+  made(
+    await buys.patch(`/rfqs/${id}`, {
+      version,
+      responseDueAt: '2099-06-30T12:00:00.000Z',
+      supplierIds: quotations.map(({ supplierId }) => supplierId),
+    }),
+  );
+  const { version: drafted } = await now(id);
+  const sent = made<AdministrationRfqDetailDto>(
+    await buys.post(`/rfqs/${id}/issue`, { version: drafted }),
+  );
+  const recorded: AdministrationQuotationDto[] = [];
+  for (const [i, { supplierId, offers, adjustment = 0, tax = 0, said }] of quotations.entries()) {
+    const { fileId } = made<AdministrationQuotationUploadDto>(
+      await buys.upload(
+        `/rfqs/${id}/quotations/file`,
+        {},
+        {
+          buffer: Buffer.from(`%PDF-1.4 quotation ${id} ${String(i)}`),
+          filename: `quotation-${String(i)}.pdf`,
+          contentType: 'application/pdf',
+        },
+      ),
+      201,
+    );
+    const offered = offers.flatMap((one, at) =>
+      one === null
+        ? []
+        : [{ rfqLineId: sent.lines[at]?.lineId, offeredQty: one[0], unitPrice: one[1] }],
+    );
+    const linesTotal = offered.reduce((sum, one) => sum + one.offeredQty * one.unitPrice, 0);
+    recorded.push(
+      made(
+        await buys.post(`/rfqs/${id}/quotations`, {
+          supplierId,
+          validUntil: '2099-06-30',
+          currency: 'EGP',
+          adjustment,
+          tax,
+          total: linesTotal + adjustment + tax,
+          fileId,
+          lines: offered,
+          ...said,
+        }),
+        201,
+      ),
+    );
+  }
+  // Its response time come, so that its bidding may close.
+  await AdministrationRfqModel.collection.updateOne(
+    { _id: new Types.ObjectId(id) },
+    { $set: { responseDueAt: new Date(Date.now() - 1_000) } },
+  );
+  const { version: quoted } = await now(id);
+  made(await buys.post(`/rfqs/${id}/close-bidding`, { version: quoted }));
+  const { version: closed } = await now(id);
+  const rfq = made<AdministrationRfqDetailDto>(
+    await administrationApi(app, awarder).post(`/rfqs/${id}/award`, {
+      version: closed,
+      shortfallReason: 'لا يوجد موردون آخرون',
+      selections: winners.flatMap((winner, at) =>
+        winner === null
+          ? []
+          : [
+              {
+                lineId: sent.lines[at]?.lineId,
+                quotationId: recorded[winner[0]]?.id,
+                ...(winner[1] === undefined ? {} : { justification: winner[1] }),
+              },
+            ],
+      ),
+    }),
+  );
+  return { rfq, quotations: recorded };
+};
+
+/**
+ * By purchase-request line, what the live orders hold of it and what its request says was ordered;
+ * and by request, how far its lines say it went and how far it says so itself (P4 plan §12.2). Each
+ * pair is equal after every act, whatever the case was about.
+ */
+export const orderedClaims = async (): Promise<{
+  held: Record<string, number>;
+  said: Record<string, number>;
+  reached: Record<string, string>;
+  told: Record<string, string>;
+}> => {
+  const [orders, requests] = await Promise.all([
+    AdministrationPurchaseOrderModel.find().lean().exec(),
+    AdministrationPurchaseRequestModel.find().lean().exec(),
+  ]);
+  const held: Record<string, number> = {};
+  for (const line of orders
+    .filter(({ status }) => PO_COUNTS_AS_ORDERED[status])
+    .flatMap(({ lines }) => lines)) {
+    const quantities = heldBySource(line);
+    line.sources.forEach(({ prLineId }, i) => {
+      const qty = quantities[i] ?? 0;
+      if (qty > 0) held[String(prLineId)] = (held[String(prLineId)] ?? 0) + qty;
+    });
+  }
+  const said = Object.fromEntries(
+    requests
+      .flatMap(({ lines }) => lines)
+      .filter(({ orderedQty }) => orderedQty !== 0)
+      .map(({ _id, orderedQty }) => [String(_id), orderedQty]),
+  );
+  // Of the approved alone: a request's lines start their progress once it is.
+  const approved = requests.filter(({ approvedAt }) => approvedAt !== null);
+  const by = (statusOf: (request: (typeof approved)[number]) => string) =>
+    Object.fromEntries(approved.map((one) => [String(one._id), statusOf(one)]));
+  return {
+    held,
+    said,
+    reached: by(({ lines }) => orderStatusOf(lines)),
+    told: by(({ orderStatus }) => orderStatus),
+  };
 };
 
 // ── Warehouses (P1a.3) ──────────────────────────────────────────────────────

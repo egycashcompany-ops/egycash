@@ -26,6 +26,7 @@ import {
   printRefusal,
   rfqActions,
   sourcesRefusal,
+  stillToBuy,
   type SourceFacts,
 } from './rfq-rules';
 
@@ -83,6 +84,9 @@ describe('the sources of a line (P3 plan §4.4)', () => {
         unitId: '64a0000000000000000000d1',
         sourceableQty: over.left ?? 5,
         sourceable: over.buyable ?? true,
+        approvedAt: new Date('2026-12-01T08:00:00.000Z'),
+        requesterName: 'مقدم طلب تجريبي',
+        branchName: { ar: 'فرع القاهرة', en: 'Cairo branch' },
       },
     };
   };
@@ -144,6 +148,14 @@ describe('the sources of a line (P3 plan §4.4)', () => {
       'lines.1.sources.1:duplicateSource',
     ]);
   });
+
+  it('come to what is still to buy of them all, a request no longer approved counting nothing (P4.4)', () => {
+    expect(stillToBuy([])).toBe(0);
+    expect(
+      stillToBuy([source({ left: 4 }), source({ left: 3 }), source({ left: 5, buyable: false })]),
+    ).toBe(7);
+    expect(stillToBuy([{ key: 'gone', qty: 5, found: null }])).toBe(0);
+  });
 });
 
 describe('what an issue is refused for (P3 plan §4.4)', () => {
@@ -158,6 +170,9 @@ describe('what an issue is refused for (P3 plan §4.4)', () => {
       unitId: '64a0000000000000000000d1',
       sourceableQty: 5,
       sourceable: true,
+      approvedAt: new Date('2026-12-01T08:00:00.000Z'),
+      requesterName: 'مقدم طلب تجريبي',
+      branchName: { ar: 'فرع القاهرة', en: 'Cairo branch' },
     },
     ...over,
   });
@@ -288,6 +303,9 @@ describe('what an award is refused for, and what it stores (P3 plan §7.5)', () 
       unitId: '64a0000000000000000000d1',
       sourceableQty: 5,
       sourceable,
+      approvedAt: new Date('2026-12-01T08:00:00.000Z'),
+      requesterName: 'مقدم طلب تجريبي',
+      branchName: { ar: 'فرع القاهرة', en: 'Cairo branch' },
     },
   });
 

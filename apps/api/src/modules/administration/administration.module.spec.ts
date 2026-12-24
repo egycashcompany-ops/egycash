@@ -21,7 +21,10 @@
 // P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
 // the master-data administrator's bundle; P3.8: the second scheduled task, the RFQs' daily sweep
 // `administration.rfqBiddingDue`; P4.2: the purchase orders' page and the key their chains name, in
-// the Affairs manager's bundle, and the approval type of each value band.
+// the Affairs manager's bundle, and the approval type of each value band; P4.4: the orders' four
+// other keys, their router and collection, their topic, the keys four bundles gain (P4 plan §9), and
+// what an order registers with the items, the warehouses, the purchase requests and the RFQs as its
+// index loads.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +72,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationItem.view',
       'administrationProcurementPolicy.manage',
       'administrationPurchaseOrder.approve',
+      'administrationPurchaseOrder.close',
+      'administrationPurchaseOrder.create',
+      'administrationPurchaseOrder.edit',
+      'administrationPurchaseOrder.view',
       'administrationPurchaseRequest.approve',
       'administrationPurchaseRequest.cancel',
       'administrationPurchaseRequest.create',
@@ -106,6 +113,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/items',
       '/administration/people',
       '/administration/procurement-policy',
+      '/administration/purchase-orders',
       '/administration/purchase-requests',
       '/administration/rfqs',
       '/administration/suppliers',
@@ -117,6 +125,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_item_categories',
       'administration_items',
       'administration_procurement_policies',
+      'administration_purchase_orders',
       'administration_purchase_requests',
       'administration_quotations',
       'administration_rfqs',
@@ -281,7 +290,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
-  it('names the purchase order’s key and page as P4 plan §9.1 does, between the RFQs and the policy', () => {
+  it('names the purchase order’s keys and page as P4 plan §9.1 does, between the RFQs and the policy', () => {
     expect(administrationPages.find((p) => p.id === 'administration.purchase-orders')).toEqual({
       id: 'administration.purchase-orders',
       moduleId: 'administration',
@@ -293,9 +302,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
       (p) => p.resource === 'administrationPurchaseOrder',
     );
     expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationPurchaseOrder.view': { en: 'View purchase orders', ar: 'عرض أوامر الشراء' },
+      'administrationPurchaseOrder.create': {
+        en: 'Create and submit purchase orders',
+        ar: 'إنشاء أوامر الشراء وتقديمها',
+      },
+      'administrationPurchaseOrder.edit': {
+        en: 'Edit draft purchase orders',
+        ar: 'تعديل مسودات أوامر الشراء',
+      },
       'administrationPurchaseOrder.approve': {
         en: 'Approve purchase orders',
         ar: 'اعتماد أوامر الشراء',
+      },
+      'administrationPurchaseOrder.close': {
+        en: 'Close, short-close and cancel purchase orders',
+        ar: 'إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها',
       },
     });
   });
@@ -396,6 +418,9 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationRfq.view',
       'administrationRfq.create',
       'administrationRfq.edit',
+      'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.create',
+      'administrationPurchaseOrder.edit',
     ]);
     expect(bundle('administration-master-data')?.permissionKeys).toEqual([
       'administrationWarehouse.view',
@@ -420,7 +445,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     ]);
   });
 
-  it('gives the procurement manager the officer’s keys, the request’s cancel and the RFQ’s award, and no other bundle either (P2.5, P3.6, §9.3)', () => {
+  it('gives the procurement manager the officer’s keys, the request’s cancel, the RFQ’s award and the order’s close, and no other bundle any of the three (P2.5, P3.6, P4.4; OD-28 A)', () => {
     expect(bundle('administration-procurement-manager')?.permissionKeys).toEqual([
       'administrationItem.view',
       'administrationWarehouse.view',
@@ -429,10 +454,18 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationRfq.view',
       'administrationRfq.create',
       'administrationRfq.edit',
+      'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.create',
+      'administrationPurchaseOrder.edit',
       'administrationPurchaseRequest.cancel',
       'administrationRfq.award',
+      'administrationPurchaseOrder.close',
     ]);
-    for (const key of ['administrationPurchaseRequest.cancel', 'administrationRfq.award']) {
+    for (const key of [
+      'administrationPurchaseRequest.cancel',
+      'administrationRfq.award',
+      'administrationPurchaseOrder.close',
+    ]) {
       const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key));
       expect(
         holders.map((b) => b.key),
@@ -493,6 +526,26 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     // bundle that drafts an RFQ holds it.
     for (const key of procurement) {
       expect(bundle(key)?.permissionKeys, key).toContain('administrationPurchaseRequest.view');
+    }
+  });
+
+  it('writes an order in the two procurement bundles alone, and reads one in the Affairs manager’s and the auditor’s too (P4 plan §9.3)', () => {
+    const holders = (key: string) =>
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
+    const procurement = [
+      'administration-procurement-officer',
+      'administration-procurement-manager',
+    ];
+    expect(holders('administrationPurchaseOrder.create')).toEqual(procurement);
+    expect(holders('administrationPurchaseOrder.edit')).toEqual(procurement);
+    expect(holders('administrationPurchaseOrder.view')).toEqual([
+      ...procurement,
+      'administration-affairs-manager',
+      'administration-auditor',
+    ]);
+    // An order is drafted from an RFQ its drafter may open.
+    for (const key of procurement) {
+      expect(bundle(key)?.permissionKeys, key).toContain('administrationRfq.view');
     }
   });
 
@@ -623,6 +676,12 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies purchase orders on their view key — a branch record, signalled with its branch (P4.4)', () => {
+    expect(REALTIME_TOPICS['administration.purchaseOrder']).toEqual({
+      permission: 'administrationPurchaseOrder.view',
+    });
+  });
+
   it('classifies the procurement policy on its one key (P3.5; P3 plan §10)', () => {
     expect(REALTIME_TOPICS['administration.procurementPolicy']).toEqual({
       permission: 'administrationProcurementPolicy.manage',
@@ -639,6 +698,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.item',
       'administration.itemCategory',
       'administration.procurementPolicy',
+      'administration.purchaseOrder',
       'administration.purchaseRequest',
       'administration.quotation',
       'administration.rfq',
@@ -925,6 +985,59 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
       /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'rfqLine' : null,/,
     );
     expect(read('procurement/rfqs/rfq-citations.ts')).toContain('registerRfqCitationReader(async');
+  });
+});
+
+describe('the purchase-order routes (P4 plan §4.1)', () => {
+  const source = read('procurement/purchase-orders/purchase-order.routes.ts');
+  const routes = [
+    ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
+  ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
+
+  it('serves P4.4’s six and P4.5a’s three, each under its keys and its schema, and deletes no order', () => {
+    expect(
+      routes.map((r) =>
+        [
+          r.method.toUpperCase(),
+          r.path,
+          (/authorize(?:Any)?\(([^)]+)\)/.exec(r.body)?.[1] ?? '').replace(/['\s]/g, ''),
+          /(?:body|query): (\w+)/.exec(r.body)?.[1] ?? '',
+        ].join(' '),
+      ),
+    ).toEqual([
+      'GET / administrationPurchaseOrder.view ListAdministrationPurchaseOrdersQuerySchema',
+      // These two before `/:id`, which would read each as an id.
+      'GET /awaiting-decision administrationPurchaseOrder.approve ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema',
+      'GET /award administrationPurchaseOrder.create,administrationPurchaseOrder.edit AdministrationPurchaseOrderAwardQuerySchema',
+      // One record for whoever views orders and whoever decides them.
+      'GET /:id administrationPurchaseOrder.view,administrationPurchaseOrder.approve ',
+      'POST / administrationPurchaseOrder.create CreateAdministrationPurchaseOrderSchema',
+      'PATCH /:id administrationPurchaseOrder.edit UpdateAdministrationPurchaseOrderSchema',
+      // The platform's override stands in for `.approve` (ADR-041 decision 6).
+      'POST /:id/decide administrationPurchaseOrder.approve,approval.override DecideAdministrationPurchaseOrderSchema',
+      'POST /:id/return administrationPurchaseOrder.approve,approval.override ReturnAdministrationPurchaseOrderSchema',
+      'POST /:id/cancel administrationPurchaseOrder.close CancelAdministrationPurchaseOrderSchema',
+    ]);
+    for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
+    for (const route of routes.filter((r) => r.path.includes(':'))) {
+      expect(route.body, route.path).toContain('params: IdParamSchema');
+    }
+  });
+
+  it('registers what it answers the items, the warehouses, the purchase requests and the RFQs as its index loads (design §3.6)', () => {
+    const index = read('procurement/purchase-orders/index.ts');
+    for (const file of ['citations', 'item-lock', 'warehouse-hold']) {
+      expect(index).toContain(`import './purchase-order-${file}';`);
+    }
+    expect(read('procurement/purchase-orders/purchase-order-item-lock.ts')).toMatch(
+      /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'purchaseOrderLine' : null,/,
+    );
+    expect(read('procurement/purchase-orders/purchase-order-warehouse-hold.ts')).toMatch(
+      /registerWarehouseHoldChecker\(async \(warehouseId\) =>\s*\(await repository\.namesWarehouse\(warehouseId\)\) \? 'openDocument' : null,/,
+    );
+    const citations = read('procurement/purchase-orders/purchase-order-citations.ts');
+    expect(citations).toContain('registerPurchaseOrderCitationReader(async');
+    expect(citations).toContain('registerRfqOrderReader(async');
   });
 });
 

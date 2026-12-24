@@ -24,6 +24,11 @@
 // The procurement policy (P3.5; phase-3 §6.3, §8.3): 1 to 10 bands whose limits rise, the last alone
 // open, each asking for 1 to 20 quotations; the default; and the signatories' save, a role once and
 // with something of it.
+//
+// The purchase order (P4.4; phase-4 §5, §12.1): its schemas strict, so no price, supplier, branch or
+// quantity of a line comes from the body; `null` for the quotation's own words; at most 100 lines, and
+// 100 sources over them all; the register's query and the award's; its four guard sets, one answer per
+// status; and `orderTotals`, whose net total leaves out the tax and the adjustment.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -104,6 +109,29 @@ import {
   UploadAdministrationQuotationFileSchema,
   WithdrawAdministrationQuotationSchema,
   quotationTotals,
+  ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
+  ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  AdministrationPurchaseOrderAwardQuerySchema,
+  CancelAdministrationPurchaseOrderSchema,
+  CreateAdministrationPurchaseOrderSchema,
+  DecideAdministrationPurchaseOrderSchema,
+  ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
+  ListAdministrationPurchaseOrdersQuerySchema,
+  PO_APPROVAL_PENDING,
+  PO_CANCELLABLE,
+  PO_CONTENT_EDITABLE,
+  PO_COUNTS_AS_ORDERED,
+  PO_HOLDS_WAREHOUSE,
+  PO_LOCKS_ITEM_UNIT,
+  ReturnAdministrationPurchaseOrderSchema,
+  UpdateAdministrationPurchaseOrderSchema,
+  orderTotals,
+  type AdministrationPurchaseOrderGuardSet,
+  type AdministrationPurchaseOrderStatus,
   type AdministrationQuotationGuardSet,
   type AdministrationQuotationStatus,
   type AdministrationPurchaseRequestGuardSet,
@@ -1760,6 +1788,384 @@ describe('quotationTotals: the one sum the server judges by and the form shows (
     expect(totals([[100_000_000, MAX]], -MAX, MAX)).toEqual({
       lineTotalsMinor: [null],
       sumMinor: null,
+    });
+  });
+});
+
+describe('the purchase order (P4.4; phase-4 §5)', () => {
+  const source = (n = 1, qty = 5) => ({ purchaseRequestId: oid(100), prLineId: oid(n), qty });
+  const line = { quotationLineId: oid(50), sources: [source()] };
+  const create = { rfqId: oid(1), quotationId: oid(2), tax: 0, lines: [line] };
+  const takes = (body: object): boolean =>
+    CreateAdministrationPurchaseOrderSchema.safeParse({ ...create, ...body }).success;
+  const edits = (body: object): boolean =>
+    UpdateAdministrationPurchaseOrderSchema.safeParse({ version: 3, ...body }).success;
+
+  it('names its statuses, its acts and their reasons, and each refusal of a draft', () => {
+    expect([...ADMINISTRATION_PURCHASE_ORDER_STATUSES]).toEqual([
+      'draft',
+      'pendingApproval',
+      'approved',
+      'issued',
+      'closed',
+      'rejected',
+      'cancelled',
+    ]);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES]).toEqual([
+      'notReceived',
+      'partiallyReceived',
+      'fullyReceived',
+    ]);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTIONS]).toEqual([
+      'edit',
+      'decide',
+      'return',
+      'cancel',
+    ]);
+    // A purchase request's own three.
+    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual([
+      'outOfReach',
+      'separationOfDuties',
+      'notYourStep',
+    ]);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS]).toEqual([
+      'notAwarded',
+      'notSelected',
+      'unknownLine',
+      'duplicateLine',
+      'notSource',
+      'duplicateSource',
+      'notSourceable',
+      'qtyTooLarge',
+      'overOffered',
+      'required',
+      'negative',
+      'tooLarge',
+    ]);
+  });
+
+  it.each<[string, AdministrationPurchaseOrderGuardSet, AdministrationPurchaseOrderStatus[]]>([
+    ['whose content changes', PO_CONTENT_EDITABLE, ['draft']],
+    ['what a decision or a return is asked of', PO_APPROVAL_PENDING, ['pendingApproval']],
+    [
+      'what a cancel may end: every order not ended',
+      PO_CANCELLABLE,
+      ['draft', 'pendingApproval', 'approved', 'issued'],
+    ],
+    [
+      'whose quantities are ordered: a draft holds none, and an order that ended without buying gave its own back',
+      PO_COUNTS_AS_ORDERED,
+      ['pendingApproval', 'approved', 'issued', 'closed'],
+    ],
+    [
+      'what keeps a warehouse from retiring: every order not ended (OD-70 B)',
+      PO_HOLDS_WAREHOUSE,
+      ['draft', 'pendingApproval', 'approved', 'issued'],
+    ],
+    [
+      'what locks an item’s unit: every order that still says its quantities',
+      PO_LOCKS_ITEM_UNIT,
+      ['draft', 'pendingApproval', 'approved', 'issued', 'closed', 'rejected'],
+    ],
+  ])('classifies every status, %s', (_name, set, members) => {
+    expect(Object.keys(set)).toEqual([...ADMINISTRATION_PURCHASE_ORDER_STATUSES]);
+    expect(ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => set[status])).toEqual(members);
+  });
+
+  it('a create names the award’s offer and what it takes of it, and nothing the server gives', () => {
+    const body = {
+      ...create,
+      expectedDeliveryAt: '2027-01-15',
+      deliveryTerms: null,
+      paymentTerms: '  خلال 30 يومًا  ',
+      adjustment: -12.5,
+      adjustmentNote: 'خصم الكمية',
+      tax: 140.25,
+      lines: [{ ...line, deliveryWarehouseId: oid(7), notes: 'الدور الأرضي' }],
+    };
+    expect(CreateAdministrationPurchaseOrderSchema.parse(body)).toEqual({
+      ...body,
+      paymentTerms: 'خلال 30 يومًا',
+    });
+    // A draft may hold no line yet; its words left out are the quotation's own.
+    expect(takes({ lines: [] })).toBe(true);
+    for (const extra of [
+      { supplierId: oid(3) },
+      { branchId: oid(3) },
+      { number: 'PO-2026-000001' },
+      { status: 'approved' },
+      { currency: 'EGP' },
+      { finalTotal: 10 },
+      { quotationId: undefined },
+      { rfqId: undefined },
+      { tax: undefined },
+      { lines: undefined },
+      { expectedDeliveryAt: '2027-02-30' },
+      { expectedDeliveryAt: null },
+      { lines: [{ ...line, itemId: oid(1) }] },
+      { lines: [{ ...line, unitPrice: 10 }] },
+      { lines: [{ ...line, qty: 5 }] },
+      { lines: [{ ...line, lineId: oid(9) }] },
+      { lines: [{ ...line, sources: [] }] },
+      { lines: [{ ...line, sources: [{ ...source(), openQty: 5 }] }] },
+      ...[0, 1.5, 1_000_001].map((qty) => ({ lines: [{ ...line, sources: [source(1, qty)] }] })),
+    ]) {
+      expect(takes(extra), JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it('money has at most two decimals, and only the adjustment may be below zero', () => {
+    expect(takes({ adjustment: -0.01, tax: 0.01 })).toBe(true);
+    for (const extra of [
+      { tax: -0.01 },
+      { tax: 0.001 },
+      { adjustment: 1.005 },
+      { adjustment: MONEY_MAX_AMOUNT + 1 },
+      { tax: MONEY_MAX_AMOUNT + 1 },
+    ]) {
+      expect(takes(extra), JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it('bounds its texts, its lines, and its sources over all of them', () => {
+    for (const [field, max] of [
+      ['deliveryTerms', 500],
+      ['paymentTerms', 500],
+      ['notes', 2000],
+      ['adjustmentNote', 1000],
+      ['expiredOfferNote', 1000],
+    ] as const) {
+      expect(takes({ [field]: 'x'.repeat(max) }), field).toBe(true);
+      expect(takes({ [field]: 'x'.repeat(max + 1) }), field).toBe(false);
+    }
+    expect(takes({ lines: [{ ...line, notes: 'x'.repeat(501) }] })).toBe(false);
+
+    expect(ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES).toBe(100);
+    const lines = (count: number, each: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        quotationLineId: oid(1000 + i),
+        sources: Array.from({ length: each }, (_unused, j) => source(1 + i * each + j)),
+      }));
+    expect(takes({ lines: lines(100, 1) })).toBe(true);
+    expect(takes({ lines: lines(2, 50) })).toBe(true);
+    const refused = CreateAdministrationPurchaseOrderSchema.safeParse({
+      ...create,
+      lines: lines(3, 34),
+    });
+    expect(refused.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['lines']);
+    expect(edits({ lines: lines(3, 34) })).toBe(false);
+    const over = CreateAdministrationPurchaseOrderSchema.safeParse({
+      ...create,
+      lines: lines(101, 1),
+    });
+    expect(over.error?.issues.map((issue) => issue.code)).toContain('too_big');
+  });
+
+  it('an edit carries its version, clears with null what may be empty, and keeps what it leaves out', () => {
+    expect(UpdateAdministrationPurchaseOrderSchema.parse({ version: 3 })).toEqual({ version: 3 });
+    const cleared = {
+      version: 3,
+      expectedDeliveryAt: null,
+      deliveryTerms: null,
+      paymentTerms: null,
+      notes: null,
+      adjustment: null,
+      adjustmentNote: null,
+      expiredOfferNote: null,
+    };
+    expect(UpdateAdministrationPurchaseOrderSchema.parse(cleared)).toEqual(cleared);
+    expect(edits({ lines: [{ ...line, lineId: oid(9) }, line] })).toBe(true);
+    for (const body of [
+      { version: undefined },
+      { version: -1 },
+      { tax: null },
+      { lines: null },
+      // For another supplier the buyer writes another order.
+      { rfqId: oid(1) },
+      { quotationId: oid(2) },
+      { status: 'approved' },
+      { branchId: oid(3) },
+      { lines: [{ ...line, unitPrice: 10 }] },
+    ]) {
+      expect(edits(body), JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('a cancel takes the version, and a reason the server asks for once there is a number', () => {
+    expect(CancelAdministrationPurchaseOrderSchema.parse({ version: 2 })).toEqual({ version: 2 });
+    expect(
+      CancelAdministrationPurchaseOrderSchema.parse({ version: 2, reason: ' اعتذر المورد ' }),
+    ).toEqual({ version: 2, reason: 'اعتذر المورد' });
+    for (const body of [
+      {},
+      { version: 2, reason: ' ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+      { version: 2, status: 'cancelled' },
+    ]) {
+      expect(
+        CancelAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('a decision is the platform’s with the version read, and changes no quantity', () => {
+    const decision = { version: 2, decision: 'rejected', comment: 'السعر أعلى من السوق' };
+    expect(DecideAdministrationPurchaseOrderSchema.parse(decision)).toEqual(decision);
+    expect(
+      DecideAdministrationPurchaseOrderSchema.parse({ version: 0, decision: 'approved' }),
+    ).toEqual({ version: 0, decision: 'approved', comment: null });
+    for (const body of [
+      { decision: 'approved' },
+      { version: 2 },
+      { version: 2, decision: 'returned' },
+      { ...decision, comment: 'x'.repeat(1001) },
+      // An approver who wants another order returns this one.
+      { ...decision, cuts: [] },
+      { ...decision, lines: [] },
+    ]) {
+      expect(
+        DecideAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('a return always says why', () => {
+    expect(
+      ReturnAdministrationPurchaseOrderSchema.parse({ version: 2, reason: ' راجع الكميات ' }),
+    ).toEqual({ version: 2, reason: 'راجع الكميات' });
+    for (const body of [
+      { version: 2 },
+      { reason: 'راجع الكميات' },
+      { version: 2, reason: ' ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+      { version: 2, reason: 'راجع الكميات', status: 'draft' },
+    ]) {
+      expect(
+        ReturnAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('what awaits a decision is paged, and takes no filter and no sort', () => {
+    const schema = ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema;
+    expect(schema.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(schema.parse({ page: '2', pageSize: '5' })).toEqual({ page: 2, pageSize: 5 });
+    for (const bad of [{ status: 'draft' }, { sortBy: 'submittedAt' }, { branchId: oid(1) }]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('the register filters by status, supplier, award, request, days and search, and takes no sort', () => {
+    expect(ListAdministrationPurchaseOrdersQuerySchema.parse({})).toEqual({
+      page: 1,
+      pageSize: 25,
+    });
+    const query = {
+      supplierId: oid(3),
+      rfqId: oid(1),
+      purchaseRequestId: oid(100),
+      from: '2026-12-01',
+      to: '2026-12-31',
+    };
+    expect(
+      ListAdministrationPurchaseOrdersQuerySchema.parse({
+        ...query,
+        status: 'draft,issued',
+        search: ' النور ',
+      }),
+    ).toEqual({
+      ...query,
+      page: 1,
+      pageSize: 25,
+      status: ['draft', 'issued'],
+      search: 'النور',
+    });
+    for (const bad of [
+      { status: 'evaluating' },
+      { supplierId: 'x' },
+      { from: '2026-02-30' },
+      { sortBy: 'number' },
+      { branchId: oid(1) },
+      { pageSize: '101' },
+      { search: 'x'.repeat(201) },
+    ]) {
+      expect(
+        ListAdministrationPurchaseOrdersQuerySchema.safeParse(bad).success,
+        JSON.stringify(bad),
+      ).toBe(false);
+    }
+  });
+
+  it('an award is read by its RFQ, and for the draft being edited', () => {
+    const query = { rfqId: oid(1), purchaseOrderId: oid(2) };
+    expect(AdministrationPurchaseOrderAwardQuerySchema.parse(query)).toEqual(query);
+    expect(AdministrationPurchaseOrderAwardQuerySchema.parse({ rfqId: oid(1) })).toEqual({
+      rfqId: oid(1),
+    });
+    for (const bad of [{}, { purchaseOrderId: oid(2) }, { ...query, quotationId: oid(3) }]) {
+      expect(
+        AdministrationPurchaseOrderAwardQuerySchema.safeParse(bad).success,
+        JSON.stringify(bad),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('orderTotals: the one sum an order is judged by and its form shows (phase-4 §6.2)', () => {
+  const MAX = MONEY_MAX_AMOUNT * 100;
+  const totals = (
+    lines: [qty: number, unitPriceMinor: number][],
+    adjustmentMinor = 0,
+    taxMinor = 0,
+  ) =>
+    orderTotals({
+      lines: lines.map(([qty, unitPriceMinor]) => ({ qty, unitPriceMinor })),
+      adjustmentMinor,
+      taxMinor,
+    });
+
+  it('sums the lines alone into the net total, and all of it into what the supplier is paid', () => {
+    expect(
+      totals(
+        [
+          [3, 3333],
+          [2, 5000],
+        ],
+        -500,
+        2800,
+      ),
+    ).toEqual({ lineTotalsMinor: [9999, 10000], netTotalMinor: 19999, finalTotalMinor: 22299 });
+    expect(totals([])).toEqual({ lineTotalsMinor: [], netTotalMinor: 0, finalTotalMinor: 0 });
+    expect(totals([[1, 100]], -300).finalTotalMinor, 'the server refuses it').toBe(-200);
+  });
+
+  it('answers null for each figure out of range, and never throws', () => {
+    expect(
+      totals([
+        [2, 100],
+        [2, MAX],
+      ]),
+    ).toEqual({ lineTotalsMinor: [200, null], netTotalMinor: null, finalTotalMinor: null });
+    expect(totals([[1, MAX]], 0, 1)).toEqual({
+      lineTotalsMinor: [MAX],
+      netTotalMinor: MAX,
+      finalTotalMinor: null,
+    });
+    // A discount brings the sum back in range, and the net total stays out of it.
+    const above = totals(
+      [
+        [1, MAX],
+        [1, 100],
+      ],
+      -100,
+    );
+    expect(above).toEqual({
+      lineTotalsMinor: [MAX, 100],
+      netTotalMinor: null,
+      finalTotalMinor: null,
     });
   });
 });

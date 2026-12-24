@@ -386,8 +386,9 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'cancelAuthorityRefusal(',
       'assertCurrentVersion(before, input.version)',
       'cancelRuleRefusal(',
-      'cancelProblem(before.lines)',
-      // P3.2: an approved request an RFQ still holds, asked last — it reads another collection.
+      // P4.4: the orders that hold a line, named to a caller who may open them; and P3.2: an approved
+      // request an RFQ still holds. Both asked last, for each reads another collection.
+      'this.orderedRefusal(',
       'citedRefusal(',
       'repository.ensureCollection()',
       'this.cancelDraft(',
@@ -403,7 +404,7 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       service.indexOf('  private async cancelMiss('),
     );
     expect(callsOf(draft, 'repository.updateById')).toHaveLength(1);
-    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
+    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope, ctx\)/);
   });
 
   it('a remainder’s cancel answers its load, the key’s cover, the status, the version, its rules with what an RFQ holds, then its write (P4 plan §4.2)', () => {
@@ -460,23 +461,20 @@ describe('spec 11: the separation-of-duties pairs on every decide and return pat
   const service = read(SERVICE);
   const rules = read('shared/separation-of-duties.ts');
 
-  it('a decision asks pairs A1 and B1, a return pair A1 alone — each once, of the caller’s login', () => {
+  it('a decision and a return each name their act, once, of the caller’s login', () => {
     const decide = service.slice(service.indexOf('  async decide('));
     const returned = service.slice(service.indexOf('  async returnForAmendment('));
     expect(callsOf(decide, 'separationOfDutiesRefusal')[0]).toBe(
-      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: true })',
+      "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
     );
     expect(callsOf(returned, 'separationOfDutiesRefusal')[0]).toBe(
-      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: false })',
+      "separationOfDutiesRefusal(before, ctx.userId, 'return')",
     );
     expect(callsOf(service, 'separationOfDutiesRefusal')).toHaveLength(2);
   });
 
-  it('A1 binds every act that asks, B1 only the act that decides a rung, and A1 names all three roles', () => {
-    const refusal = rules.slice(rules.indexOf('export const separationOfDutiesRefusal'));
-    expect(refusal).toMatch(
-      /inPairA1\(document, userId\)\s*\?\s*'A1'\s*:\s*act\.pairB1 && inPairB1\(document, userId\)/,
-    );
+  it('A1 binds every act that asks, B1 and B3 only the act that decides a rung, and A1 names all three roles', () => {
+    expect(rules).toMatch(/decide: \['A1', 'B1', 'B3'\],\s*return: \['A1'\],/);
     expect(rules).toMatch(
       /\[document\.requesterUserId, document\.createdBy, document\.submittedBy\]/,
     );

@@ -44,7 +44,7 @@ import {
 /**
  * One line (P2 plan §6.1): the item it names, the item's snapshot, the item's base unit — never
  * the client's (OD-07) — and the counters. Its `_id` is the `lineId` an edit keeps it by and,
- * from P4, what an order's claim cites.
+ * since P4.4, what an order's line and its claim cite.
  */
 export interface AdministrationPurchaseRequestLineSub {
   _id: Types.ObjectId;

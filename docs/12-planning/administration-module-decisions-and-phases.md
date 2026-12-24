@@ -5859,6 +5859,72 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity.
     The cancel of what is left refuses every request while nothing is ordered, so it has written nothing to keep or
     clean.
+- **P4.4 built** (2026-12-23). A purchase order's draft, written from an award, changed and cancelled; the register and
+  the record; what may be ordered of an award now; and what the orders answer to the item, the warehouse, the request
+  and the RFQ they name, as the P4 re-detail's §4, §6 and §7.8 say. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *Reverse questions go through registries.* A request, an RFQ, an item and a warehouse never import the orders: each
+    asks what the orders registered with it (`purchase-request-orders.ts`, `rfq-orders.ts`, the item locks and the
+    warehouse holds).
+  - *An edit that leaves the lines out refuses nothing in them.* It keeps them as they are and reads their names again,
+    so a request cut or a warehouse retired since does not stop the buyer from saving a word. A line sent again is
+    judged as it stands now, and the submission judges them all.
+  - *The quotation's words are the draft's* unless the body says others: a term or a note left out copies the
+    quotation's, and `null` writes none.
+  - *What may be ordered has two doors.* For a new draft it asks `.create` and an RFQ the caller may open; for the draft
+    being edited, `.edit` on the order, and reads its RFQ without a scope, since the order cites it already. That second
+    answer holds the draft's own quotation alone: whoever edits an order need not be able to open its RFQ, and an order
+    never changes its quotation.
+  - *What is wrong with the lines, the note and the total comes in one answer*, as §4.2 step 6 asks. The final total is
+    judged once every line names an offer, since until then it has no price to add up.
+  - *A draft's cancel is the only one here.* It holds no quantity, so it is one conditional write. An order past its
+    draft answers 422 until P4.5a, whose cancel gives back what it holds.
+  - *The mark of §6.2 has a reader's end:* an order that was rejected or cancelled carries nothing, so its own record
+    shows no mark, and a draft is counted on its own record alone.
+  - *Snapshots of a warehouse* are read by a small file of the warehouses' feature, `warehouse-snapshots.ts`. The shape
+    in which a document keeps its paper's signatories moved to `shared/signatory-snapshot.ts`, which the RFQ's model
+    now shares.
+  - *The test of an offer's last day* moved from the quotations' lifecycle to `shared/cairo-day.ts`: the order asks it
+    too, and no feature but the RFQ's imports the quotations'.
+  - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
+    award's dialog says it from P4.W1.
+  - *Files §13 does not list:* beside the four named above, `purchase-order-award.ts`, what an award still offers an
+    order; `purchase-order-readers.ts`, who may open an order named on another record; `grantsOver` in
+    `shared/branch-scope.ts`, what a reader's keys do on a document of a branch; `people/placement.ts`, which also
+    answers the department's name; `rfq-rules.ts`, what is still to buy; `quotation-lifecycle.ts` and `rfq.model.ts`,
+    whose pieces moved; the warehouses' `index.ts` and `warehouse-rules.ts`; and the `purchaseOrders` subtree of the
+    web's `administration-keys.ts`, brought forward from P4.W1 because the topic's row in the invalidation registry
+    names it.
+  - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
+    its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
+    a request and stays unread in its collection. The next start takes the keys off the ready-made roles.
+- **P4.5a built** (2026-12-24). The ways out of a submitted order: its decisions rung by rung on its band's chain, its
+  return for amendment, and its cancel, each giving back what it held in the act's own transaction; the current round
+  and the archived ones on the record; the list of what awaits a decision; pair B3; and three events, as the P4
+  re-detail's §4, §7.5, §7.6 and §10.3 say. No order can be submitted yet, so nothing in use reaches them: the tests
+  submit theirs through the claim and the chain themselves. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *An act names itself to the pairs.* The request's two calls said whether B1 binds; each now names the act, and one
+    table says which pairs bind it: a decision A1, B1 and B3, a return A1 alone. Whoever two pairs bar is told the first
+    of them in that order.
+  - *One judgement of a decision's button and a return's* (`shared/chain-acts.ts`), moved from the request's rules, so
+    the two documents show one reason for one situation: out of reach, then the pairs, then the rung.
+  - *An override stands in for `.approve` on a decision and a return,* the load inside them included, and opens no
+    record: whoever holds it and may not open orders decides, and is answered 204.
+  - *A cancel gives back what each source still holds,* not what the order bought: the remainder's cancel (P4.7) will
+    have given back part already, from the newest need first, and `heldSourcesOf` counts it.
+  - *The trail names what was given back:* the request, its line, the item and the quantity, once for each source, on
+    the rejection's row, the return's and the cancel's alike. A request's own trail says nothing of it; its record shows
+    the quantity open again, and the order still listed under its new status.
+  - *What moved is said to both screens.* Each act that gives back signals the orders and, for each request written,
+    that request's branch.
+  - *An order whose department left its branch* opens with no trail, and its decision and return answer 422 `copyMoved`,
+    which is typed now for both documents. Its cancel is not asked about the department, so it always has a way out.
+  - *Files §13 does not give this slice:* `shared/chain-acts.ts`, above; the request's rules, lifecycle and service,
+    which ask it now and name the act to the pairs; and `purchase-order-readers.ts`, whether one key finds an order.
+  - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration, and no order can have used it.
+    Once P4.5b is in use, a revert of this one takes P4.5b with it, and what live orders hold stays held; P4.5b alone
+    may be reverted (§15 of the re-detail).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -4932,6 +4932,10 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
           unitId: unitA.id,
           sourceableQty: 5,
           sourceable: true,
+          // Who asked, where and since when: what an order says of a need, and shares it by (P4.4).
+          requesterName: 'موظف sourcing-a2',
+          branchName: { ar: 'فرع أ', en: 'Branch A' },
+          approvedAt: (await stored(part.id))?.approvedAt,
         });
         // Ordered in full: its request may still be cited, and nothing of it is left to.
         expect(spent).toMatchObject({ itemId: pens.id, sourceableQty: 0, sourceable: true });

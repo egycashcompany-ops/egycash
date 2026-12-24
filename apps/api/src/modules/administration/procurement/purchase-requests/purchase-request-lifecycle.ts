@@ -23,6 +23,7 @@ import {
   type AdministrationPurchaseRequestSubmitProblem,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { type ActDef, type TransitionDef, type TransitionTable } from '../../shared/lifecycle';
 
 /** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
@@ -35,8 +36,6 @@ const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const CANCEL = 'administrationPurchaseRequest.cancel';
-/** The platform's override key (ADR-041 decision 6), the approve key's substitute. */
-export const APPROVAL_OVERRIDE = 'approval.override';
 
 /** Design §5.4's nine rows, in its order. */
 export const PURCHASE_REQUEST_TRANSITIONS: TransitionTable<
@@ -223,18 +222,25 @@ export interface LineCounters {
 /**
  * Why an approved request may not be cancelled (design §5.4 row 8; OD-28 A): something on it is
  * ordered, so only its remainder may go. The binding guard is the cancel's own filter, every
- * `orderedQty` 0; this names the lines for the answer.
+ * `orderedQty` 0; this names the lines for the answer and, as `holdersOf` reads them, the orders
+ * that hold each.
  */
-export const cancelProblem = (lines: readonly LineCounters[]): AppError | null => {
+export const cancelProblem = <L extends LineCounters>(
+  lines: readonly L[],
+  holdersOf: (line: L) => readonly string[] = () => [],
+): AppError | null => {
   // Typed by the contract's vocabulary, as the submission's are.
   const code: AdministrationPurchaseRequestCancelProblem = 'ordered';
-  const ordered = lines.flatMap((line, i) =>
-    line.orderedQty > 0 ? [{ field: `lines.${String(i)}.orderedQty`, code }] : [],
-  );
-  if (ordered.length === 0) return null;
   const message = 'a purchase request with something ordered is closed by its remainder only';
+  const ordered = lines.flatMap((line, i) => {
+    if (line.orderedQty === 0) return [];
+    const holders = holdersOf(line).join(', ');
+    const field = `lines.${String(i)}.orderedQty`;
+    return [{ field, code, message: holders === '' ? message : holders }];
+  });
+  if (ordered.length === 0) return null;
   return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
-    details: ordered.map((detail) => ({ ...detail, message })),
+    details: ordered,
   });
 };
 

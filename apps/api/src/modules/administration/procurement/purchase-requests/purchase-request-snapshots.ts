@@ -1,5 +1,5 @@
 // The filing branch's snapshot (design §2.1, `BranchSnap`; §3.5): the one builder of the copy a
-// request — and, from P3.2, an RFQ — prints of its branch, read from the organization's own row. The
+// request, an RFQ and an order print of their branch, read from the organization's own row. The
 // person's snapshot is the people feature's (`resolvePerson`) and an item's the catalog's
 // (`itemSnapsOf`): each copy has one builder, owned by the row it copies.
 import { branchRepository } from '../../../../platform/organization';

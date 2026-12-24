@@ -70,6 +70,13 @@ export interface SourceFacts {
   found: SourceableLine | null;
 }
 
+/** What is still to buy of a line's sources together: none of a request no longer approved. */
+export const stillToBuy = (sources: readonly SourceFacts[]): number =>
+  sources.reduce(
+    (sum, { found }) => sum + (found?.sourceable === true ? found.sourceableQty : 0),
+    0,
+  );
+
 /**
  * What is wrong with an RFQ's lines (P3 plan §4.4), one problem per failed rule. A source is judged
  * first by itself — a line the caller reaches and may buy, then no more of it than is still to buy —

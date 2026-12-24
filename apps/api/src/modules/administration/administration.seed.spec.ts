@@ -203,7 +203,7 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
     expect(stuck).toMatch(/holders\(OVERRIDE\),\s*holders\(VIEW\),\s*holders\(APPROVE\)/);
     // The owner's answer of 2026-11-29: the requester is left out, a decider of the round is not.
     expect(stuck).toContain('overrides.filter((id) => readers.has(id) && !inPairA1(doc, id))');
-    expect(stuck).not.toContain('inPairB1');
+    expect(stuck).not.toContain('pairBarring');
     expect(stuck).toContain("listUserIdsWithPermission(key, 'branch', audience.branchId)");
     expect(stuck).toContain("listUserIdsWithPermission(key, 'organization')");
     // The sweep's key (P2 plan §11.2): the template, the request, the first unsettled rung, the day.

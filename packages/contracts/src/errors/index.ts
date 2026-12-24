@@ -961,7 +961,8 @@ export const ErrorCodes = {
    * `message` the retired category's id; a request's is 'lines.<i>.itemId', `<i>` the line's index
    * in the body. On an RFQ's create or draft edit: 'lines.<i>.itemId' (the item its sources name) or
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
-   * issue the same two, `<i>` the place in the RFQ itself.
+   * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, or an edit
+   * that sends its lines: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or 'supplierId'.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -974,17 +975,17 @@ export const ErrorCodes = {
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
    * `exited` only; an id the directory cannot read passes), or a purchase request is raised, or an
-   * RFQ drafted, by an employee HR answers as having left; nothing was written. A warehouse whose
-   * keeper left later keeps them until the keeper is changed. One detail, `code` 'exited': `field`
-   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request or an RFQ.
+   * RFQ or a purchase order drafted, by an employee HR answers as having left; nothing was written. A
+   * warehouse whose keeper left later keeps them until the keeper is changed. One detail, `code`
+   * 'exited': `field` 'responsibleEmployeeId' on a warehouse, 'requester' on the three documents.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
    * 422 — a warehouse is retired while something still holds it (OD-70 B): stock on hand or in
    * transit, or a document not yet ended that names it; nothing was written. One detail per hold,
    * `field` 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' or
-   * 'openDocument'. Nothing can hold a warehouse before stock and documents exist (P5), so the
-   * code is first met then.
+   * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
+   * (P4.4); stock and its documents come with P5.
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
@@ -1007,7 +1008,8 @@ export const ErrorCodes = {
   ADMINISTRATION_INVALID_TRANSITION: 'ADMINISTRATION_INVALID_TRANSITION',
   /**
    * 422 — the act is defined from this status, but a rule refuses it; nothing was written. One
-   * detail per failed rule, `field` and `code` naming it. On a purchase request's or an RFQ's create:
+   * detail per failed rule, `field` and `code` naming it. On a purchase request's, an RFQ's or a
+   * purchase order's create:
    * 'requester' with 'noEmployee' (the login names no employee), 'unplaced' (no branch or no
    * department, or only a closed one) or 'placementMismatch' (the employee's branch is not their
    * department copy's). On a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission,
@@ -1033,7 +1035,11 @@ export const ErrorCodes = {
    * paper it does not have now) or 'supplierId' with 'notInvited'. On a quotation's recording, its
    * edit and its file's replacement, one of `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its
    * field as listed there; on an RFQ's award, one of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same
-   * way. Later acts add theirs as they ship.
+   * way. On a purchase order's create or draft edit, one of
+   * `ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS`, the same way; the award it may order from also
+   * answers 'rfqId' with 'notAwarded'. Its decision and its return answer
+   * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. Later
+   * acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1064,8 +1070,8 @@ export const ErrorCodes = {
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
-   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7); or a
-   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
+   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7) or of a
+   * purchase order that carries one (§5.6 rows 9–12); or a quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
    * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
@@ -1073,15 +1079,16 @@ export const ErrorCodes = {
    * 403 — a separation-of-duties pair keeps the caller off this act (design §6.6, OD-21 B), whatever
    * key, override or delegation they hold; nothing was written. One detail, `field` 'actor', `code`
    * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
-   * submitted the document, so decides and returns none of it) or 'B1' (the caller already decided
-   * another rung of the current round). Another person within reach decides it.
+   * submitted the document, so decides and returns none of it), 'B1' (the caller already decided
+   * another rung of the current round) or 'B3' (the caller chose the offer a purchase order buys, so
+   * decides none of its rungs). Another person within reach decides it.
    */
   ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**
    * 422 — an item's edit changes its base unit while a document line names the item in it (design
    * §2.3.4); nothing was written. A hint read before the write; from P5 a posting is the binding
    * guard. One detail per lock, `field` 'unitId', `code` one of `ADMINISTRATION_ITEM_UNIT_LOCKS`:
-   * 'purchaseRequestLine', or 'rfqLine' (P3.2).
+   * 'purchaseRequestLine', 'rfqLine' (P3.2) or 'purchaseOrderLine' (P4.4).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
 

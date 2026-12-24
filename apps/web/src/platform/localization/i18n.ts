@@ -4266,12 +4266,17 @@ const en: Record<string, string> = {
   'employees.roster.appliedNotice': 'Done — the file has been applied.',
   'employees.roster.apply': 'Apply the changes',
   'employees.roster.nothingToDo': 'The file matches the registry. There is nothing to apply.',
+  'employees.roster.nothingToDoRefused': 'There is nothing to apply. See below who could not be recorded, and why.',
   'employees.roster.sampled': 'Showing the first {{n}}. The counts above cover every row.',
   'employees.roster.changesTitle': 'What would change',
   'employees.roster.additionsTitle': 'New employees',
   'employees.roster.addedServing': 'on the job',
   'employees.roster.addedExited': 'added as a leaver',
   'employees.roster.addedExitedHint': 'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
+  'employees.roster.recruitmentTitle': 'Still in recruitment',
+  'employees.roster.recruitmentHint':
+    'Their applicant files are still open. They are hired with the data in the uploaded file; whatever it leaves blank is taken from the applicant’s file, and pay from the accepted job offer when there is one. The applicant’s file is then closed as hired.',
+  'employees.roster.recruitmentOtherName': 'Applicant’s file is under: {{name}}',
   'employees.roster.refusedTitle': 'Asked for, but not done',
   'employees.changeCode.title': 'Change employee code',
   'employees.purge.title': 'Permanently delete',
@@ -4300,7 +4305,7 @@ const en: Record<string, string> = {
     'Contracts and documents already issued keep the code they were made with. The next employee file uploaded must carry the new code.',
   'employees.changeCode.done': 'The code was changed.',
   'employees.changeCode.doneWithLogin': 'The code was changed. The employee now signs in with {{code}}.',
-  'employees.roster.rejectedTitle': 'Rows that could not be read',
+  'employees.roster.rejectedTitle': 'Rows that could not be recorded',
   'employees.roster.copiesTitle': 'Repeated rows that did not match — one was used',
   'employees.roster.copiesHint':
     'The employee was not held back. If the row used is the wrong one, correct the file and upload it again.',
@@ -4341,14 +4346,17 @@ const en: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'Added as leavers',
   'employees.roster.leaversLine':
     'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} already recorded as having left.',
+  'employees.roster.leaversRefused': 'Another {{n}} could not be recorded; the reason is below.',
   'employees.roster.exitsTitle': 'Leavers whose exit would be recorded',
   'employees.roster.pickHint':
     'Press a number to include or exclude that group. Everything is on by default except “To be updated”.',
   'employees.roster.counts.added': 'New, on the job',
+  'employees.roster.counts.fromRecruitment': 'In recruitment, to be hired',
+  'employees.roster.counts.fromRecruitmentDone': 'Hired from recruitment',
   'employees.roster.counts.updated': 'To be updated',
   'employees.roster.counts.updatedDone': 'Updated',
   'employees.roster.counts.unchanged': 'Unchanged',
-  'employees.roster.counts.failed': 'Not read',
+  'employees.roster.counts.failed': 'Could not be recorded',
   'employees.roster.field.educationLevel': 'Education level',
   'employees.roster.field.educationInstitution': 'Institution',
   'employees.roster.field.educationSpecialization': 'Specialization',
@@ -25407,6 +25415,7 @@ const ar: Record<string, string> = {
   'employees.roster.apply': 'طبّق التعديلات',
   'employees.roster.nothingToDo':
     'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
+  'employees.roster.nothingToDoRefused': 'لا يوجد ما يُطبَّق. بالأسفل من تعذّر تسجيلهم وسبب كل منهم.',
   'employees.roster.sampled': 'معروض أول {{n}}. الأرقام فوق شاملة كل الصفوف.',
   'employees.roster.changesTitle':
     'ما سيتغيّر',
@@ -25416,6 +25425,10 @@ const ar: Record<string, string> = {
   'employees.roster.addedExited': 'يُضاف منتهي الخدمة',
   'employees.roster.addedExitedHint':
     'هؤلاء واردون من ورقة Resignation، فيُضافون بحالة «منتهي الخدمة». وتُخفي شاشة الموظفين منتهي الخدمة ما لم يُضبط فلتر العرض على «الكل».',
+  'employees.roster.recruitmentTitle': 'ما زالوا في دورة التوظيف',
+  'employees.roster.recruitmentHint':
+    'ملفات المتقدّمين الخاصة بهم ما زالت مفتوحة. سيُعيَّنون ببيانات الملف المرفوع، وما تركه فارغًا يُستكمل من ملف المتقدّم، ويُؤخذ الراتب من عرض العمل المقبول إن وُجد، ثم يُغلق ملف المتقدّم بحالة «تم التعيين».',
+  'employees.roster.recruitmentOtherName': 'الاسم في ملف المتقدّم: {{name}}',
   'employees.roster.refusedTitle':
     'مطلوب في الملف ولن يُنفَّذ',
   'employees.changeCode.title': 'تغيير كود الموظف',
@@ -25446,7 +25459,7 @@ const ar: Record<string, string> = {
   'employees.changeCode.done': 'تم تغيير الكود.',
   'employees.changeCode.doneWithLogin': 'تم تغيير الكود. سيسجّل الموظف الدخول من الآن بالكود {{code}}.',
   'employees.roster.rejectedTitle':
-    'صفوف تعذّرت قراءتها',
+    'صفوف تعذّر تسجيلها',
   'employees.roster.copiesTitle': 'صفوف مكرّرة غير متطابقة — اعتُمد صف واحد منها',
   'employees.roster.copiesHint':
     'لم يُستبعد الموظف. إذا كان الصف المعتمد غير صحيح، فصحّح الملف ثم أعد رفعه.',
@@ -25487,17 +25500,20 @@ const ar: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
   'employees.roster.leaversLine':
     'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
+  'employees.roster.leaversRefused': 'و{{n}} تعذّر تسجيلهم، والسبب بالأسفل.',
   'employees.roster.exitsTitle':
     'من سيُسجَّل انتهاء خدمتهم',
   'employees.roster.pickHint':
     'اضغط على أي رقم لتحديده أو إلغاء تحديده. كل الأرقام محدَّدة تلقائيًا عدا «ستُعدَّل بياناتهم».',
   'employees.roster.counts.added': 'جُدد على رأس العمل',
+  'employees.roster.counts.fromRecruitment': 'في دورة التوظيف وسيُعيَّنون',
+  'employees.roster.counts.fromRecruitmentDone': 'عُيِّنوا من دورة التوظيف',
   'employees.roster.counts.updated': 'ستُعدَّل بياناتهم',
   'employees.roster.counts.updatedDone': 'عُدِّلت بياناتهم',
   'employees.roster.counts.unchanged':
     'دون تغيير',
   'employees.roster.counts.failed':
-    'تعذّرت قراءتهم',
+    'تعذّر تسجيلهم',
   'employees.roster.field.educationLevel': 'الدرجة العلمية',
   'employees.roster.field.educationInstitution': 'جهة الحصول',
   'employees.roster.field.educationSpecialization': 'التخصص',

@@ -184,6 +184,15 @@ describe('a filled cell that differs is a change', () => {
     expect(changes.find((c) => c.path === 'personal.searchName')?.value).toBe('جمال احمد محمد علي');
   });
 
+  /** The recruitment file knew the English name; the workbook's blank is not a reason to forget it. */
+  it('keeps the English name in the search name when the workbook leaves it blank', () => {
+    const base = stored();
+    const known = stored({
+      personal: { ...base.personal, fullNameEn: 'Gamal Ahmed', searchName: 'جمال احمد محمد gamal ahmed' },
+    });
+    expect(diffPerson(known, blankRow(), placement).changes).toEqual([]);
+  });
+
   /**
    * A block that does not exist yet is written WHOLE, and that is not a stylistic choice: a dotted
    * `$set` into `null` is a MongoDB error — `insurance.grossWage` cannot be created "in element

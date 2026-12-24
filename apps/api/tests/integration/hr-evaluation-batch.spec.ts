@@ -4,7 +4,7 @@
 // through the underlying evaluation record, void, close and cancel.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   maskNationalId,
@@ -30,6 +30,7 @@ import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { buildEvaluationBatchPackage } from '../../src/modules/hr/recruitment/evaluation-batches';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
+import { applicantService } from '../../src/modules/hr/recruitment/applicants';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -730,6 +731,40 @@ describe('returning results and deciding items (RW8c)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ result: 'approved', version: after.version });
     expect(late.status).toBe(422);
+  });
+
+  /** The roster upload hires from any stage; a cancelled check can be neither decided nor closed around. */
+  it('takes somebody off an open batch when they are hired, and the batch can then close', async () => {
+    const [hired, stays] = [await readyApplicant(), await readyApplicant()];
+    const issued = await issue(await createBatch([hired.id, stays.id]));
+
+    await applicantService.raiseLifecycleEvent(
+      { userId: adminId } as unknown as AuthContext,
+      hired.id,
+      'hire',
+      'hired as 9990001',
+    );
+
+    await vi.waitFor(
+      async () =>
+        expect((await getBatch(issued.id)).counts).toMatchObject({ total: 2, voided: 1, pending: 1 }),
+      { timeout: 5_000 },
+    );
+    const batch = await getBatch(issued.id);
+    const itemOf = (id: string) => batch.items.find((item) => item.applicantId === id);
+    expect(itemOf(hired.id)).toMatchObject({ result: 'voided', reason: 'تم التعيين' });
+    expect(itemOf(stays.id)?.result).toBe('pending');
+
+    const decided = await request(app)
+      .patch(`/api/v1/hr/evaluation-batches/${issued.id}/items/${stays.id}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ result: 'approved', version: batch.version });
+    expect(decided.status).toBe(200);
+    const closed = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${issued.id}/close`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ version: envelope<EvaluationBatchDto>(decided).data.version });
+    expect(closed.status).toBe(200);
   });
 
   it('bulk approves a selection and reports partial success per item', async () => {

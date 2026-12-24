@@ -52,6 +52,7 @@ import {
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { applicantService, type ApplicantDoc } from '../applicants';
 import { evaluationService, evaluationPhaseService, type EvaluationDoc } from '../evaluations';
@@ -1123,6 +1124,58 @@ class EvaluationBatchService {
         { batchId: batch.id, code: batch.code },
         { reliable: true, actorId: actorUserId },
       );
+    }
+  }
+
+  /**
+   * SYSTEM: void what somebody just hired was still waiting on, in every open batch. As when HR voids
+   * an item by hand, the list that went out stays as it is: twenty hires from one upload would
+   * otherwise print it twenty times.
+   *
+   * A batch edited meanwhile is read again, because nothing re-delivers the event that calls this.
+   */
+  async voidItemsForHireSystem(
+    applicantId: string,
+    reason: string,
+    actorUserId: string | null,
+  ): Promise<void> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const batches = await evaluationBatchRepository.openHoldingApplicantSystem(applicantId);
+      if (batches.length === 0) return;
+      for (const batch of batches) {
+        const items = batch.items.map((i) =>
+          String(i.applicantId) === applicantId && i.result === 'pending'
+            ? {
+                ...i,
+                result: 'voided' as const,
+                reason,
+                decidedBy: actorUserId === null ? null : new Types.ObjectId(actorUserId),
+                decidedAt: new Date(),
+              }
+            : i,
+        );
+        const id = String(batch._id);
+        const written = await unitOfWork((session) =>
+          evaluationBatchRepository.replaceItemsSystem(
+            id,
+            batch.__v,
+            items,
+            countsOf(items),
+            session,
+            false,
+          ),
+        );
+        if (!written) continue;
+        await auditService.record({
+          entityRef: entityRef(id),
+          action: 'update',
+          actor: { userId: actorUserId, ip: null, userAgent: null },
+          changes: [
+            { field: 'itemResult', old: applicantId, new: 'voided' },
+            { field: 'reason', old: null, new: reason },
+          ],
+        });
+      }
     }
   }
 

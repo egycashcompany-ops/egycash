@@ -335,6 +335,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'marketing.area': { permission: 'marketingCatalog.view' },
   'marketing.paperKind': { permission: 'marketingCatalog.view' },
   'marketing.branchAreas': { permission: 'marketingCatalog.view' },
+  // A price table has no topic: its save is written on its contract, or its annex.
+  'marketing.contract': { permission: 'marketingContract.view' },
+  'marketing.annex': { permission: 'marketingContract.view' },
 
   // ── Senior management ──────────────────────────────────────────────────────
   // The two registers and the notes (docs/12-planning/executive-module-design.md §6). The figures

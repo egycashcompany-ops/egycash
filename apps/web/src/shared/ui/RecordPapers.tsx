@@ -7,7 +7,8 @@
 // What a paper offers comes from its scan state, read on the record and never stored (§11.5): a clean
 // or unscanned file opens; one still being scanned waits, the record reading itself again with
 // backoff; a blocked file never opens; a file gone or archived says so. A writer removes one in any
-// state. Every word is the caller's, under `words`; so are the calls, which carry the record's version.
+// state, but one the record keeps (`kept`). Every word is the caller's, under `words`; so are the
+// calls, which carry the record's version.
 //
 // The shared picker checks a file's size and nothing else on a drop, so the add refuses a file of
 // another type itself, before it is sent: the server's own refusal names its category's key.
@@ -41,6 +42,8 @@ export interface RecordPaper {
   scanStatus: ScanStatus | null;
   /** What kind of paper it is, for a record whose papers have kinds, in the reader's language. */
   kindName?: string | null;
+  /** The record keeps it, so nobody is offered to remove it: a contract's signed copy. */
+  kept?: boolean;
 }
 
 /** A paper to file; `kindId` is '' on a record whose papers have no kinds. */
@@ -398,7 +401,7 @@ export const RecordPapers = ({
                         <EyeIcon className="h-4 w-4" />
                       </Button>
                     )}
-                    {mayEdit && (
+                    {mayEdit && paper.kept !== true && (
                       <Button
                         size="icon"
                         variant="ghost"

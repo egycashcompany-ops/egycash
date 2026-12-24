@@ -18,6 +18,15 @@ export class MarketingListRepository<D extends MarketingListRowDoc> extends Base
     return this.exists({ nameKey, ...others } as unknown as QueryFilter<D>);
   }
 
+  /** Every live row, the retired ones too, in the list's own order. */
+  async allLive(): Promise<D[]> {
+    return this.model
+      .find(this.baseFilter(undefined, {}))
+      .sort({ sortOrder: 1, 'name.ar': 1 })
+      .lean<D[]>()
+      .exec();
+  }
+
   /** Every active row: a list is short, and its caller compares them all. */
   async allActive(): Promise<D[]> {
     return this.model

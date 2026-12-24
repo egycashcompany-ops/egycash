@@ -68,7 +68,8 @@ let app: Express;
 // 181 → 182: Administrative Affairs' «أوامر الشراء» (P4.W1).
 // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
 // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
-const SEEDED_APPLICATIONS = 186;
+// 186 → 187: its register of contracts, «العقود» (§12.2).
+const SEEDED_APPLICATIONS = 187;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;

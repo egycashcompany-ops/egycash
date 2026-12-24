@@ -2,120 +2,30 @@
 // rung's entry with its two snapshots, the rounds a return archived, the entries a decision
 // appends, the DTO a record sends, who hears of a document nobody can decide, and when its current
 // wait began. Moved from the purchase request's files before a second document needed them (P4 plan
-// §1.4 item 7). The engine itself is reached through `shared/approvals.ts` alone, and the writes are
-// `shared/approval-host.ts`'s.
+// §1.4 item 7), and what is any module's from here to `platform/approval-hosts` before Marketing's
+// contracts needed it. The engine itself is reached through `shared/approvals.ts` alone, and the
+// writes are `shared/approval-host.ts`'s.
+import { type ApprovalLevel } from '@ecms/contracts';
 import {
-  type AdministrationApprovalEntryDto,
-  type ApprovalLevel,
-  type ApprovalOutcome,
-  type LocalizedString,
-} from '@ecms/contracts';
-import { Schema, Types } from 'mongoose';
-import { type AuthContext } from '../../../shared/types';
-import type { ChainDecision } from './approvals';
+  approvalRoundSchemaOf,
+  type ApprovalEntrySub,
+  type ApprovalRoundSub,
+} from '../../../platform/approval-hosts';
 import { cairoYmd } from './cairo-day';
 
 // ── As the document stores it ───────────────────────────────────────────────
 
-/**
- * One rung's fate in a round (design §2.1, `ApprovalEntry`): the engine's entry, its decider's id
- * stored as an ObjectId, plus the two snapshots the engine does not keep — the rung's caption from
- * the pin and the decider's name — so an archived round, which the engine no longer reads, still
- * names both.
- */
-export interface AdministrationApprovalEntrySub {
-  stepIndex: number;
-  outcome: Exclude<ApprovalOutcome, 'pending'>;
-  deciderUserId: Types.ObjectId | null;
-  decidedAt: Date;
-  comment: string | null;
-  overriddenWith: string | null;
-  stepLabel: LocalizedString | null;
-  deciderName: string | null;
-}
+export {
+  approvalEntrySchema,
+  deciderNameOf,
+  storedEntriesOf,
+  toApprovalEntryDto,
+  type ApprovalEntrySub as AdministrationApprovalEntrySub,
+} from '../../../platform/approval-hosts';
 
-/** A round a return archived (design §5.2, Rounds); `round` is its position plus one. */
-export interface AdministrationApprovalRoundSub {
-  round: number;
-  endedBy: 'returned';
-  at: Date;
-  steps: AdministrationApprovalEntrySub[];
-}
-
-export const approvalEntrySchema = new Schema<AdministrationApprovalEntrySub>(
-  {
-    stepIndex: { type: Number, required: true },
-    outcome: { type: String, required: true },
-    deciderUserId: { type: Schema.Types.ObjectId, default: null },
-    decidedAt: { type: Date, required: true },
-    comment: { type: String, default: null },
-    overriddenWith: { type: String, default: null },
-    stepLabel: { ar: { type: String }, en: { type: String } },
-    deciderName: { type: String, default: null },
-  },
-  { _id: false },
-);
-
-export const approvalRoundSchema = new Schema<AdministrationApprovalRoundSub>(
-  {
-    round: { type: Number, required: true, min: 1 },
-    endedBy: { type: String, required: true, enum: ['returned'] },
-    at: { type: Date, required: true },
-    steps: { type: [approvalEntrySchema], required: true, default: [] },
-  },
-  { _id: false },
-);
-
-// ── A decision, as it is appended ───────────────────────────────────────────
-
-/**
- * The decider's name as the record keeps it beside their entry (design §2.1, `ApprovalEntry`): the
- * caller's display name at the decision, Arabic first (D-22), as the engine names a decider.
- */
-export const deciderNameOf = (ctx: AuthContext): string | null => {
-  const name = ctx.identity?.displayName;
-  if (name === undefined) return null;
-  return name.ar.trim() || name.en.trim() || null;
-};
-
-/**
- * The engine's entries as the document stores them (P2 plan §8.3 step 6): the decider's id back as
- * an ObjectId, and the two snapshots the engine does not keep — the rung's caption from the pin,
- * and the decider's name, null on a rung nobody stood on.
- */
-export const storedEntriesOf = (
-  doc: { approvalChainShape: readonly { label?: LocalizedString | null | undefined }[] },
-  decision: Pick<ChainDecision, 'entries'>,
-  deciderName: string | null,
-): AdministrationApprovalEntrySub[] =>
-  decision.entries.map((entry) => {
-    const label = doc.approvalChainShape[entry.stepIndex]?.label;
-    return {
-      stepIndex: entry.stepIndex,
-      outcome: entry.outcome,
-      deciderUserId: entry.deciderUserId === null ? null : new Types.ObjectId(entry.deciderUserId),
-      decidedAt: entry.decidedAt,
-      comment: entry.comment,
-      overriddenWith: entry.overriddenWith,
-      stepLabel: label === null || label === undefined ? null : { ar: label.ar, en: label.en },
-      deciderName: entry.deciderUserId === null ? null : deciderName,
-    };
-  });
-
-// ── As a record sends it ────────────────────────────────────────────────────
-
-export const toApprovalEntryDto = (
-  entry: AdministrationApprovalEntrySub,
-): AdministrationApprovalEntryDto => ({
-  stepIndex: entry.stepIndex,
-  outcome: entry.outcome,
-  deciderUserId: entry.deciderUserId === null ? null : String(entry.deciderUserId),
-  deciderName: entry.deciderName,
-  decidedAt: entry.decidedAt.toISOString(),
-  comment: entry.comment,
-  overriddenWith: entry.overriddenWith,
-  stepLabel: entry.stepLabel ?? null,
-});
+/** A round a return archived (design §5.2, Rounds), the one way a round of this module ends. */
+export type AdministrationApprovalRoundSub = ApprovalRoundSub<'returned'>;
+export const approvalRoundSchema = approvalRoundSchemaOf(['returned']);
 
 // ── Nobody to decide it (PRQ-2 (b); P2 plan §8.6, §11.1) ────────────────────
 
@@ -148,7 +58,7 @@ export const stuckAudienceOf = (document: {
 /** What a sweep reads of a document to tell when its current wait began. */
 export interface WaitFacts {
   submittedAt: Date | null;
-  approvalSteps: readonly Pick<AdministrationApprovalEntrySub, 'decidedAt'>[];
+  approvalSteps: readonly Pick<ApprovalEntrySub, 'decidedAt'>[];
 }
 
 /**

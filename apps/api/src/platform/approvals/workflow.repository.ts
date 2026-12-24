@@ -1,9 +1,13 @@
 // Data access only (ADR-003) — the sole place Mongoose is queried for approval chains.
 import { Types } from 'mongoose';
 import { BaseRepository } from '../../shared/base/base.repository';
+import { collectionReady } from '../../shared/base/collection-ready';
 import { ApprovalWorkflowModel, type ApprovalWorkflowDoc } from './workflow.model';
 
 class ApprovalWorkflowRepository extends BaseRepository<ApprovalWorkflowDoc> {
+  /** Awaited before a seed's write: the unique index is what two processes starting together meet. */
+  readonly ensureCollection = collectionReady(ApprovalWorkflowModel);
+
   constructor() {
     super(ApprovalWorkflowModel, { branchField: 'branchId' });
   }
@@ -36,6 +40,11 @@ class ApprovalWorkflowRepository extends BaseRepository<ApprovalWorkflowDoc> {
       .exec();
   }
 
+  /** Was a chain of this type ever written, for any place, a deleted one included? */
+  async everWritten(requestType: string): Promise<boolean> {
+    return (await this.model.exists({ requestType })) !== null;
+  }
+
   /** The one chain written for a place, live or not — what a save replaces. */
   async findForPlace(
     requestType: string,
@@ -45,7 +54,8 @@ class ApprovalWorkflowRepository extends BaseRepository<ApprovalWorkflowDoc> {
     return this.model
       .findOne({
         requestType,
-        departmentCatalogId: departmentCatalogId === null ? null : new Types.ObjectId(departmentCatalogId),
+        departmentCatalogId:
+          departmentCatalogId === null ? null : new Types.ObjectId(departmentCatalogId),
         branchId: branchId === null ? null : new Types.ObjectId(branchId),
         isDeleted: false,
       })

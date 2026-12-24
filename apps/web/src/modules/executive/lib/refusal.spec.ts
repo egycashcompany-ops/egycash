@@ -1,5 +1,5 @@
 // What a refused decision says on senior management's page: the page's own words, since a purchase
-// request's and an order's send the reader to load again a record that is not on it.
+// request's, an order's and a contract's send the reader to load again a record that is not on it.
 import { describe, expect, it } from 'vitest';
 import { ErrorCodes } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
@@ -13,12 +13,13 @@ const refused = (code: string): ApiError => new ApiError(code, 'server english',
 const deciding = (error: unknown): string => refusalText(t, 'ar', error, 'executive.decide.moved');
 
 describe('a refused decision', () => {
-  it.each([ErrorCodes.BUSINESS_RULE_VIOLATION, ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING])(
-    'on a request no longer waiting says the list has been refreshed: %s',
-    (code) => {
-      expect(deciding(refused(code))).toBe(t('executive.decide.moved'));
-    },
-  );
+  it.each([
+    ErrorCodes.BUSINESS_RULE_VIOLATION,
+    ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+    ErrorCodes.MARKETING_INVALID_TRANSITION,
+  ])('on a request no longer waiting says the list has been refreshed: %s', (code) => {
+    expect(deciding(refused(code))).toBe(t('executive.decide.moved'));
+  });
 
   it('on a request sent again meanwhile sends the reader to its new row', () => {
     expect(deciding(refused(ErrorCodes.STALE_DOCUMENT))).toBe(t('executive.decide.changed'));

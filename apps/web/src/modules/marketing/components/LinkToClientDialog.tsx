@@ -1,6 +1,6 @@
 // Link a waiting row to a client already in the register (marketing-module-design §5.2): the client is
-// found by its code or its name, on the server, so the browser never holds a growing list to filter.
-import { useEffect, useMemo, useState } from 'react';
+// found by its code or its name (`ClientPicker`).
+import { useEffect, useState } from 'react';
 import {
   type Locale,
   type MarketingClientDto,
@@ -10,16 +10,12 @@ import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { errorMessage } from '../../../shared/lib/errors';
 import { localized } from '../../../shared/lib/format';
-import { useSettled } from '../../../shared/lib/useSettled';
-import { Combobox } from '../../../shared/ui/Combobox';
 import { FormDialog } from '../../../shared/ui/FormDialog';
 import { Field } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { useAddClientLink, useClientSearch, useMarketingClient } from '../api/clients-queries';
-
-/** A search is asked once the typing rests. */
-const SEARCH_WAIT_MS = 300;
+import { useAddClientLink, useMarketingClient } from '../api/clients-queries';
+import { ClientPicker } from './ClientPicker';
 
 export const LinkToClientDialog = ({
   row,
@@ -33,36 +29,18 @@ export const LinkToClientDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const open = row !== null;
   const [picked, setPicked] = useState<MarketingClientDto | null>(null);
-  const [typed, setTyped] = useState('');
   const [failure, setFailure] = useState<unknown>(null);
   useEffect(() => {
     if (!open) return;
     setPicked(null);
-    setTyped('');
     setFailure(null);
   }, [open, row]);
 
-  const search = useSettled(typed, SEARCH_WAIT_MS);
-  const results = useClientSearch(search, open);
-  const found = results.data?.items ?? [];
-  // The pick, by its newest answer: it is read by its id beside the search, which may no longer hold
-  // it. A refusal for a moved version reads both again, so the next Save carries the version it has.
-  const read = useMarketingClient(picked?.id ?? '');
-  const client = [read.data, ...found].reduce<MarketingClientDto | null>(
-    (newest, item) =>
-      item !== undefined && item.id === newest?.id && item.version > newest.version ? item : newest,
-    picked,
-  );
-  const labels = useMemo(
-    () =>
-      new Map(
-        [...found, ...(picked === null ? [] : [picked])].map((item) => [
-          item.id,
-          `${localized(item.name, locale)} — ${item.code}`,
-        ]),
-      ),
-    [found, picked, locale],
-  );
+  // The pick, by its newest answer: it is read by its id beside the search. A refusal for a moved
+  // version reads it again, so the next Save carries the version it has.
+  const read = useMarketingClient(picked?.id ?? '').data;
+  const client: MarketingClientDto | null =
+    picked !== null && read?.id === picked.id && read.version > picked.version ? read : picked;
 
   const add = useAddClientLink();
   const required = useRequiredFields(
@@ -108,25 +86,7 @@ export const LinkToClientDialog = ({
         required
         missing={required.isMissing('client')}
       >
-        <Combobox
-          value={picked?.id ?? ''}
-          options={found.map((item) => item.id)}
-          optionLabel={(id) => labels.get(id) ?? ''}
-          onSearch={setTyped}
-          onChange={(id) => setPicked(found.find((item) => item.id === id) ?? null)}
-          placeholder={t('marketing.clients.searchPlaceholder')}
-          emptyText={t(
-            results.isFetching
-              ? 'common.loading'
-              : results.isError
-                ? 'common.error.title'
-                : 'marketing.linking.noClient',
-          )}
-          error={results.isError}
-          clearLabel={t('common.clear')}
-          ariaLabel={t('marketing.linking.client')}
-          testId="marketing-client"
-        />
+        <ClientPicker picked={picked} onPick={setPicked} />
       </Field>
     </FormDialog>
   );

@@ -24,6 +24,7 @@ import { buildOperationsCrewRouter } from './crew/crew.routes';
 import { buildOperationsStandingCrewRouter } from './standing-crew/standing-crew.routes';
 import { registerOperationsClientSource } from './client-source';
 import { registerOperationsCompanyFigures } from './company-figures';
+import { registerOperationsCurrencySource } from './currency-source';
 import { registerOperationsSettings } from './operations.settings';
 import { buildOperationsSecuredRouter } from './secured/secured.routes';
 import { buildOperationsAssignmentsRouter } from './assignments/assignment.routes';
@@ -93,7 +94,10 @@ const dayPermissions = declarePermissions(
   [],
   [
     // Create/open/close are one management decision surface (design §16.2 opsDay.manage).
-    { action: 'manage', name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' } },
+    {
+      action: 'manage',
+      name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' },
+    },
   ],
   'operations.crew-board',
 );
@@ -107,7 +111,10 @@ const vaultPermissions = declarePermissions(
     // The treasury's own two acts. Separate from the Operations grants by design: the legacy
     // screens had different owners, and the Treasury port exists to keep them different.
     { action: 'receive', name: { en: 'Receive into the vault', ar: 'استلام في الخزينة' } },
-    { action: 'dispatch', name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' } },
+    {
+      action: 'dispatch',
+      name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' },
+    },
     // Round 10 — after the vault's ✓ nobody edits a محصنة, «بس صلاحية خاصة تقدر تلغى استلام الخزينة».
     // A grant of its OWN, apart from `receive`: undoing the treasury's signature is a rarer and
     // heavier decision than giving it, so no role holds it unless an administrator grants it (the
@@ -141,6 +148,8 @@ registerOperationsSettings();
 registerOperationsCompanyFigures();
 // The module's banks, for Marketing's client registry to link to (ADR-048).
 registerOperationsClientSource();
+// Its currencies, which Marketing's prices are written in (marketing-module-design.md §5.2).
+registerOperationsCurrencySource();
 
 export const operationsPermissions: PermissionDef[] = [
   ...shipmentPermissions,

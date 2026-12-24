@@ -12,6 +12,7 @@ import {
   type LocalizedString,
 } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
+import { paperFields, type MarketingPaperSub } from '../shared/papers';
 
 export interface MarketingClientContactSub {
   name: string;
@@ -26,19 +27,6 @@ export interface MarketingClientLinkSub {
   sourceId: Types.ObjectId;
 }
 
-/** One paper. Files owns the bytes; this is the link, with what the card shows without them. */
-export interface MarketingClientPaperSub {
-  paperId: Types.ObjectId;
-  kindId: Types.ObjectId;
-  fileId: Types.ObjectId;
-  label: string;
-  fileName: string;
-  mime: string;
-  size: number;
-  addedByUserId: Types.ObjectId;
-  addedAt: Date;
-}
-
 export interface MarketingClientDoc extends BaseDocFields {
   /** «CL-00001», generated; never changes. */
   code: string;
@@ -51,7 +39,7 @@ export interface MarketingClientDoc extends BaseDocFields {
   commercialRegistry: string | null;
   contacts: MarketingClientContactSub[];
   links: MarketingClientLinkSub[];
-  papers: MarketingClientPaperSub[];
+  papers: MarketingPaperSub[];
   notes: string | null;
   isActive: boolean;
 }
@@ -74,20 +62,7 @@ const linkSchema = new Schema<MarketingClientLinkSub>(
   { _id: false },
 );
 
-const paperSchema = new Schema<MarketingClientPaperSub>(
-  {
-    paperId: { type: Schema.Types.ObjectId, required: true },
-    kindId: { type: Schema.Types.ObjectId, required: true },
-    fileId: { type: Schema.Types.ObjectId, required: true },
-    label: { type: String, required: true },
-    fileName: { type: String, required: true },
-    mime: { type: String, required: true },
-    size: { type: Number, required: true, min: 0 },
-    addedByUserId: { type: Schema.Types.ObjectId, required: true },
-    addedAt: { type: Date, required: true },
-  },
-  { _id: false },
-);
+const paperSchema = new Schema<MarketingPaperSub>(paperFields, { _id: false });
 
 const clientSchema = new Schema<MarketingClientDoc>(
   {

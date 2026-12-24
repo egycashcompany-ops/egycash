@@ -127,8 +127,10 @@ The comparison with yesterday is written as a figure and never as an arrow, for 
 
 The list does not decide anything itself. A module that owns a request type registers a desk
 (`platform/approvals/decision-desk.ts`) that says what waits, who it waits on, and how it is
-decided; purchase requests, purchase orders and leave have one. Approving here runs the owning
-module's own `decide`, with its rules, its audit and its notices, for whoever that module lets decide.
+decided; purchase requests, purchase orders, leave, and Marketing's contracts and annexes have one. A
+waiting contract or annex shows its code, its client, its title and who submitted it, and never a price.
+Approving here runs the owning module's own `decide`, with its rules, its audit and its notices, for
+whoever that module lets decide.
 
 - **What is listed**: requests whose current step is the organization's, and any the reader may
   decide. A leave still with its line manager is not management's yet.

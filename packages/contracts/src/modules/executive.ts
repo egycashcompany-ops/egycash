@@ -175,6 +175,11 @@ export type ExecutiveDecisionDetail =
       startDate: string;
       endDate: string;
       days: number;
+    }
+  | {
+      kind: 'marketingContract' | 'marketingAnnex';
+      title: string;
+      clientName: LocalizedString;
     };
 
 export interface ExecutiveDecisionNoteDto {

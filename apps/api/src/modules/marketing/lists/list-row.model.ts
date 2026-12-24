@@ -3,7 +3,7 @@
 //
 // Nothing is deleted: `isActive: false` retires a row, which keeps its name and stays on whatever
 // already names it.
-import { Schema, model, type SchemaDefinition } from 'mongoose';
+import { Schema, model, type SchemaDefinition, type Types } from 'mongoose';
 import {
   MARKETING_SERVICE_LINES,
   type LocalizedString,
@@ -22,6 +22,14 @@ export interface MarketingListRowDoc extends BaseDocFields {
 export interface MarketingServiceDoc extends MarketingListRowDoc {
   /** Chosen when the service is added; no edit changes it. */
   line: MarketingServiceLine;
+}
+
+export interface MarketingAreaDoc extends MarketingListRowDoc {
+  /**
+   * The larger area it sits inside, chosen when it is added; no edit changes it, so no loop can be
+   * made and no table is repriced. Absent on an area entered before M2, which reads as none.
+   */
+  insideAreaId?: Types.ObjectId | null;
 }
 
 const listSchema = <D extends MarketingListRowDoc>(more: SchemaDefinition = {}): Schema<D> => {
@@ -52,9 +60,9 @@ export const MarketingServiceModel = model<MarketingServiceDoc>(
   'marketing_services',
 );
 
-export const MarketingAreaModel = model<MarketingListRowDoc>(
+export const MarketingAreaModel = model<MarketingAreaDoc>(
   'MarketingArea',
-  listSchema<MarketingListRowDoc>(),
+  listSchema<MarketingAreaDoc>({ insideAreaId: { type: Schema.Types.ObjectId, default: null } }),
   'marketing_areas',
 );
 

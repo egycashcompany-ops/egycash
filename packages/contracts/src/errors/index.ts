@@ -1136,15 +1136,15 @@ export const ErrorCodes = {
    */
   MARKETING_LIMIT_REACHED: 'MARKETING_LIMIT_REACHED',
   /**
-   * 422 — a retired area or paper kind was chosen anew; nothing was written. What named it before
-   * it retired keeps it. One detail per row, `field` 'areaId' or 'kindId', `code` 'inactive',
-   * `message` its id.
+   * 422 — a retired client, service, area, paper kind or currency was chosen anew; nothing was
+   * written. What named it before it retired keeps it. One detail per row, `field` which of them,
+   * `code` 'inactive', `message` its id.
    */
   MARKETING_RETIRED_REFERENCE: 'MARKETING_RETIRED_REFERENCE',
   /**
-   * 422 — the list a client is linked to, or a bank's branches, answered and has no such row;
-   * nothing was written. One detail per row, `field` 'sourceId' or 'branchId', `code` 'unknown',
-   * `message` its id.
+   * 422 — the list a client is linked to, a bank's branches or the currencies answered and has no
+   * such row; nothing was written. One detail per row, `field` 'sourceId', 'branchId' or
+   * 'currencyId', `code` 'unknown', `message` its id.
    */
   MARKETING_SOURCE_ROW_UNKNOWN: 'MARKETING_SOURCE_ROW_UNKNOWN',
   /**
@@ -1152,6 +1152,48 @@ export const ErrorCodes = {
    * shown nor checked; nothing was written. One detail, `field` 'source', `code` the source's key.
    */
   MARKETING_SOURCE_UNAVAILABLE: 'MARKETING_SOURCE_UNAVAILABLE',
+  // … contracts, annexes and price tables (§12.2)
+  /**
+   * 422 — the act does not start from the document's state, or the annex's contract is neither
+   * active nor ended; nothing was written. One detail, `field` 'status', `code` the state.
+   */
+  MARKETING_INVALID_TRANSITION: 'MARKETING_INVALID_TRANSITION',
+  /**
+   * 422 — a day breaks a rule of a contract's or an annex's dates; nothing was written. One detail,
+   * `field` the day's, `code` one of `MARKETING_DATE_PROBLEMS`.
+   */
+  MARKETING_DATES_INVALID: 'MARKETING_DATES_INVALID',
+  /**
+   * 422 — the document cannot be put forward with this price table. One detail per problem, `code`
+   * the problem's kind, `field` the rows and units it names by their keys, joined by commas.
+   */
+  MARKETING_PRICE_TABLE_INVALID: 'MARKETING_PRICE_TABLE_INVALID',
+  /**
+   * 409 — the price table was copied from one that is no longer the contract's latest on its date;
+   * nothing was written. It is opened again from the one that is.
+   */
+  MARKETING_PRICE_TABLE_OUTDATED: 'MARKETING_PRICE_TABLE_OUTDATED',
+  /**
+   * 409 — another contract of the client covers one of the services on a day this one covers;
+   * nothing was written. One detail, `field` 'contract', `code` 'taken', `message` its code.
+   */
+  MARKETING_PERIOD_TAKEN: 'MARKETING_PERIOD_TAKEN',
+  /**
+   * 422 — nobody to put the document to; nothing was written. One detail, `field` the step's number
+   * from 0, or 'chain', `code` one of `MARKETING_CHAIN_PROBLEMS`.
+   */
+  MARKETING_APPROVAL_CHAIN_MISSING: 'MARKETING_APPROVAL_CHAIN_MISSING',
+  /**
+   * 422 — this reader may not decide the document now; nothing was written. One detail, `field`
+   * 'decision', `code` one of `MARKETING_DECISION_REFUSALS`.
+   */
+  MARKETING_APPROVAL_REFUSED: 'MARKETING_APPROVAL_REFUSED',
+  /**
+   * 422 — a document signed on this day may not be registered without approval; nothing was
+   * written. One detail, `field` 'signedOn', `code` 'closed' (no last day is set), 'afterLastDay'
+   * or 'contractNotRegistered'.
+   */
+  MARKETING_REGISTRATION_CLOSED: 'MARKETING_REGISTRATION_CLOSED',
 
   // ── Crew roster (B3) ──────────────────────────────────────────────────────────────────────────
   /** The employee holds no operations requirements row, so is not on the crew roster. */

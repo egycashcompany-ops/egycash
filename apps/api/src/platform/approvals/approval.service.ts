@@ -386,24 +386,30 @@ class ApprovalService {
       saved = await this.replaceChain(id, basis.version, input, actor);
     }
 
-    await auditService.record({
-      entityRef: {
-        moduleId: 'platform',
-        entityType: 'approvalWorkflow',
-        entityId: String(saved._id),
-      },
-      action: existing === null ? 'create' : 'update',
-      changes: [
-        { field: 'requestType', old: null, new: input.requestType },
-        {
-          field: 'steps',
-          old: null,
-          new: input.steps.map((s) => `${s.permissionKey}@${s.level}`).join(' → '),
-        },
-        { field: 'isActive', old: null, new: String(input.isActive) },
-      ],
-    });
+    await this.auditWorkflow(existing === null ? 'create' : 'update', saved);
     return this.toDto(saved);
+  }
+
+  /**
+   * The chain a module's own request type starts with, written once and for the whole company, by the
+   * module's seed: only while no chain of that type was ever written, a deleted one included. What an
+   * administrator then edits or deletes stays so at every later boot. Two processes that start
+   * together both find none, and the unique index refuses the second, which is the same end.
+   */
+  async ensureChain(requestType: string, steps: SetApprovalWorkflow['steps']): Promise<void> {
+    if (await approvalWorkflowRepository.everWritten(requestType)) return;
+    await approvalWorkflowRepository.ensureCollection();
+    let written: ApprovalWorkflowDoc;
+    try {
+      written = await approvalWorkflowRepository.create(
+        { requestType, departmentCatalogId: null, branchId: null, steps, isActive: true },
+        { by: null },
+      );
+    } catch (error) {
+      if (error instanceof ConflictError && error.code === ErrorCodes.DUPLICATE) return;
+      throw error;
+    }
+    await this.auditWorkflow('create', written);
   }
 
   async deleteWorkflow(id: string, actor: AuthContext): Promise<void> {
@@ -415,6 +421,30 @@ class ApprovalService {
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────
+
+  /** The trail of a chain written: which type's, its rungs in order, and whether it is live. */
+  private async auditWorkflow(
+    action: 'create' | 'update',
+    chain: ApprovalWorkflowDoc,
+  ): Promise<void> {
+    await auditService.record({
+      entityRef: {
+        moduleId: 'platform',
+        entityType: 'approvalWorkflow',
+        entityId: String(chain._id),
+      },
+      action,
+      changes: [
+        { field: 'requestType', old: null, new: chain.requestType },
+        {
+          field: 'steps',
+          old: null,
+          new: chain.steps.map((s) => `${s.permissionKey}@${s.level}`).join(' → '),
+        },
+        { field: 'isActive', old: null, new: String(chain.isActive) },
+      ],
+    });
+  }
 
   /**
    * The chain one request is read and decided on: the one its host pinned, with no chain row read,

@@ -49,6 +49,18 @@ describe('the reference lists', () => {
     expect(headings(render('paperKinds', [VIEW]))).not.toContain(line);
   });
 
+  it('show the larger area an area is inside, and for nothing else', () => {
+    const inside = ar('marketing.setup.fields.insideArea');
+    const rows = [
+      listRow({ insideAreaId: 'a-2', insideAreaName: { ar: 'الوجه البحري', en: 'Lower Egypt' } }),
+    ];
+    const html = render('areas', [VIEW], rows);
+    expect(headings(html)).toContain(inside);
+    expect(rowOf(html, 'القاهرة الكبرى').map(text)).toContain('الوجه البحري');
+    expect(headings(render('services', [VIEW]))).not.toContain(inside);
+    expect(headings(render('paperKinds', [VIEW]))).not.toContain(inside);
+  });
+
   it('offer adding and editing to who may manage them, and to nobody else', () => {
     const manager = render('areas', [VIEW, MANAGE]);
     expect(manager).toContain(ar('marketing.setup.areas.add'));
@@ -84,5 +96,17 @@ describe('a row’s form', () => {
     expect(edit).toContain(ar('marketing.setup.fields.lineFixed'));
     expect(edit).not.toContain(ar('marketing.setup.fields.lineHint'));
     expect(form('areas', null)).not.toContain(ar('marketing.setup.fields.line'));
+  });
+
+  it('chooses an area’s larger one once: an edit shows it and does not change it', () => {
+    expect(form('areas', null)).toContain(ar('marketing.setup.fields.insideAreaHint'));
+    const edit = form(
+      'areas',
+      listRow({ insideAreaId: 'a-2', insideAreaName: { ar: 'الوجه البحري', en: 'Lower Egypt' } }),
+    );
+    expect(edit).toContain(ar('marketing.setup.fields.insideAreaFixed'));
+    expect(edit).toContain('الوجه البحري');
+    expect(edit).not.toContain(ar('marketing.setup.fields.insideAreaHint'));
+    expect(form('paperKinds', null)).not.toContain(ar('marketing.setup.fields.insideArea'));
   });
 });

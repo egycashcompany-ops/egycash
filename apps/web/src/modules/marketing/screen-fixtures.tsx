@@ -9,9 +9,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   type Locale,
+  type MarketingAnnexDetailDto,
   type MarketingBranchAreaDto,
   type MarketingClientDetailDto,
   type MarketingClientDto,
+  type MarketingContractDetailDto,
+  type MarketingContractDto,
+  type MarketingPriceTableDto,
+  type MarketingPrices,
   type MarketingUnlinkedRowDto,
   type MeDto,
   type Paginated,
@@ -21,6 +26,7 @@ import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../../platform/localization/i18n';
 import { type MarketingRow } from './api/lists-api';
+import { type PriceWords } from './lib/price-table';
 
 export const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -191,3 +197,205 @@ export const branchArea = (over: Partial<MarketingBranchAreaDto> = {}): Marketin
   suggestion: null,
   ...over,
 });
+
+// ── Contracts, annexes and prices ───────────────────────────────────────────
+
+/** Ids as the contracts take them, each told by its last digits. */
+export const oid = (n: number): string => n.toString(16).padStart(24, '0');
+
+const CASH_TRANSPORT = {
+  id: oid(1),
+  name: { ar: 'نقل أموال', en: 'Cash transport' },
+  line: 'cashTransport' as const,
+};
+const POUND = oid(11);
+const DOLLAR = oid(12);
+export const AREA = { cairo: oid(21), giza: oid(22), pyramids: oid(23), delta: oid(24) } as const;
+export const SERVICE_ID = CASH_TRANSPORT.id;
+export const CURRENCY = { pound: POUND, dollar: DOLLAR } as const;
+
+export const contractRow = (over: Partial<MarketingContractDto> = {}): MarketingContractDto => ({
+  id: oid(31),
+  code: 'CT-2027-00001',
+  title: 'عقد تجريبي لنقل الأموال',
+  clientReference: null,
+  client: {
+    id: oid(41),
+    code: 'CL-00001',
+    name: { ar: 'بنك النيل التجريبي', en: 'Sample Nile Bank' },
+  },
+  services: [CASH_TRANSPORT],
+  status: 'draft',
+  startsOn: '2027-01-01',
+  endsOn: '2027-12-31',
+  annexEndsOn: null,
+  termEndsOn: '2027-12-31',
+  terminatedOn: null,
+  termMonths: 12,
+  renewalMode: 'automatic',
+  standing: null,
+  registered: false,
+  version: 3,
+  createdAt: STAMP,
+  updatedAt: STAMP,
+  ...over,
+});
+
+const AGREEMENT = {
+  signedOn: null,
+  submittedAt: null,
+  submittedByName: null,
+  pricesShown: true,
+  papers: [],
+  trail: null,
+  rounds: [],
+  acts: [],
+};
+
+export const contractDetail = (
+  over: Partial<MarketingContractDetailDto> = {},
+): MarketingContractDetailDto => ({
+  ...contractRow(),
+  ...AGREEMENT,
+  terminationReason: null,
+  renewal: { mode: 'automatic', noticeDays: 60, increaseBasisPoints: 750, note: null },
+  vatBasisPoints: 1400,
+  paymentTerms: 'السداد شهري',
+  penalties: null,
+  notes: null,
+  ourSignatory: { name: 'سامي فؤاد', role: null },
+  clientSignatories: [{ name: 'منى سالم', role: 'مدير الفرع' }],
+  annexes: [],
+  tables: [
+    {
+      id: oid(51),
+      annexId: null,
+      annexNo: null,
+      status: 'draft',
+      effectiveFrom: '2027-01-01',
+      activationNo: null,
+      inForceToday: false,
+    },
+  ],
+  ...over,
+});
+
+export const annexDetail = (
+  over: Partial<MarketingAnnexDetailDto> = {},
+): MarketingAnnexDetailDto => ({
+  id: oid(61),
+  contractId: oid(31),
+  no: 1,
+  kind: 'renewal',
+  subject: 'تجديد سنة',
+  status: 'draft',
+  effectiveFrom: '2028-01-01',
+  newEndsOn: '2028-12-31',
+  priceTableId: oid(52),
+  registered: false,
+  version: 2,
+  createdAt: STAMP,
+  updatedAt: STAMP,
+  ...AGREEMENT,
+  notes: null,
+  contract: contractRow({ status: 'active' }),
+  ...over,
+});
+
+/** A unit of a thousand pounds, one of a hundred dollars, and a row inside the capital. */
+export const PRICES: MarketingPrices = {
+  units: [
+    {
+      key: 'egp',
+      name: 'ألف جنيه',
+      measure: 'amount',
+      size: 1000,
+      currencyId: POUND,
+      covers: 'named',
+      coveredCurrencyIds: [POUND],
+      roundUp: true,
+    },
+    {
+      key: 'usd',
+      name: 'مئة دولار',
+      measure: 'amount',
+      size: 100,
+      currencyId: DOLLAR,
+      covers: 'others',
+      coveredCurrencyIds: [],
+      roundUp: true,
+    },
+  ],
+  rows: [
+    {
+      key: 'capital',
+      name: '',
+      serviceId: CASH_TRANSPORT.id,
+      route: {
+        fromAreaIds: [AREA.cairo, AREA.giza],
+        toAreaIds: [AREA.giza, AREA.cairo],
+        bothWays: true,
+      },
+      fixed: null,
+      lines: [
+        {
+          unitKey: 'egp',
+          charge: 'each',
+          price: 2,
+          currencyId: POUND,
+          minimumUnits: 10,
+          first: null,
+        },
+        {
+          unitKey: 'usd',
+          charge: 'each',
+          price: 0.5,
+          currencyId: DOLLAR,
+          minimumUnits: 0,
+          first: null,
+        },
+      ],
+    },
+  ],
+};
+
+export const priceTable = (over: Partial<MarketingPriceTableDto> = {}): MarketingPriceTableDto => {
+  const { id, code, title, client: of } = contractRow();
+  return {
+    ...PRICES,
+    id: oid(51),
+    contract: { id, code, title, client: of },
+    annex: null,
+    status: 'draft',
+    effectiveFrom: '2027-01-01',
+    base: null,
+    outdated: false,
+    laterTable: null,
+    services: [CASH_TRANSPORT],
+    areas: [
+      { id: AREA.cairo, name: { ar: 'القاهرة', en: 'Cairo' }, insideAreaId: null, isActive: true },
+      { id: AREA.giza, name: { ar: 'الجيزة', en: 'Giza' }, insideAreaId: null, isActive: true },
+      {
+        id: AREA.pyramids,
+        name: { ar: 'الهرم', en: 'Pyramids' },
+        insideAreaId: AREA.giza,
+        isActive: true,
+      },
+      { id: AREA.delta, name: { ar: 'الدلتا', en: 'Delta' }, insideAreaId: null, isActive: true },
+    ],
+    currencies: [
+      { id: POUND, code: 'EGP', name: 'جنيه مصري', isActive: true, isPound: true },
+      { id: DOLLAR, code: 'USD', name: 'دولار', isActive: true, isPound: false },
+    ],
+    mayEdit: true,
+    version: 5,
+    updatedAt: STAMP,
+    ...over,
+  };
+};
+
+/** What a cell's words are made from, over the table above. */
+export const priceWords = (over: Partial<PriceWords> = {}): PriceWords => {
+  const { areas, currencies } = priceTable();
+  return { t: ar, locale: 'ar', areas, currencies, ...over };
+};

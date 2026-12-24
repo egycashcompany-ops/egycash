@@ -1,6 +1,7 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** M1 (§12.1) is built, v0.7 (2026-12-24); the later phases are proposed. The owner agreed to
+**Status:** v0.9 (2026-12-24). M1 (§12.1) and M2 (§12.2, on the owner's «ابدأ المرحلة الثانية العقود والأسعار») are
+built; the later phases are proposed. The owner agreed to
 D2–D7 (§13) and to the drawing of the price table, and asked for the review and the build to start. The review of
 [`design-review`](../../.claude/skills/design-review/SKILL.md) and what it changed are in §16.
 **Module id:** `marketing` (§3), at `apps/api/src/modules/marketing/` and `apps/web/src/modules/marketing/`.
@@ -260,8 +261,10 @@ Operations or ATM must serve is still added by their own staff in their list, th
 العملاء» until somebody links it. BD-003 is met only when the lists are merged (ADR-048 point 5).
 
 **Currencies** reach Marketing the same way, from M2: Operations registers its currency list (id, code,
-name, active) with the platform, read only. A price stores the code; a shipment's line stores the id,
-which the seam turns into the code. M2's plan places it.
+name, active, and whether it is the pound) with the platform, read only. A price stores the currency's id, as a
+shipment's line does, because the code can be edited on Operations' screen. The pound is told by the code, the
+name and the old spellings together, as Operations' boards tell it, since the live codes are the old program's
+numbers. While the list does not answer, a price table can neither be saved nor opened for editing: 503.
 
 ### 5.3 Lists
 
@@ -319,26 +322,48 @@ closed statement keeps the areas it was closed with (§5.10).
 |---|---|
 | `code` | «MC-00001» |
 | `clientId`, `serviceIds[]`, `title`, `clientReference` | one or more services on a contract |
-| `signedOn`, `startsOn`, `termMonths`, `endsOn` | the end is worked out from the term and may be typed over; an active renewal moves it |
+| `signedOn`, `startsOn`, `termMonths`, `endsOn` | the end is worked out from the term and may be typed over |
+| `annexEndsOn` | the end an active annex gives, or null; where the page says "the contract's end" it is this one, or else `endsOn` |
 | `terminatedOn`, `terminationReason` | the last day covered, when ended early |
 | `renewal` | `mode` (`automatic` \| `byAgreement` \| `none`), `noticeDays`, `increaseBasisPoints` or null, `note` |
 | `vatBasisPoints` | or null: not stated |
-| `paymentTerms`, `penalties`, `notes` | text; may state amounts, so withheld with the prices (§8) |
+| `paymentTerms`, `penalties`, `notes`, and `renewal.note` | text; may state amounts, so withheld with the prices (§8) |
 | `clauses[]` | the contract's own copy, from M3 (§5.8) |
 | `ourSignatory`, `clientSignatories[] {name, role}` | who signs |
-| `papers[] {kindId, fileId, …}` | the signed scan and related agreements |
-| `status`, `approvalPin`, `trail` | §7: the chain as it stood at submission, and each decision on it |
+| `papers[] {kindId, fileId, …}` | the signed copy, marked as such, and related agreements; at most 40 |
+| `status`, the pinned chain, `approvalSteps[]`, `approvalRounds[]` | §7: the chain as it stood at submission, the decisions of this round, and the rounds that ended in a return to draft |
+| `submittedByUserId`, `submittedAt` | who may not decide it (§7.1) |
+| `activationNo` | the order documents became active in, from one counter; it settles two of one date (§5.7) |
 | `registered` | true for a contract signed before the system (§7.2) |
 
-Everything but the papers is fixed once the contract is submitted.
+Everything but the papers is fixed once the contract is submitted. A contract is saved only with its client, a
+title, one service or more, its start, its end or its term, and its renewal mode, which when `automatic` needs a
+term; so a submission lacks nothing but, perhaps, prices.
+
+**The arithmetic of a term.** A term of `n` months ends the day before the same day of the month `n` months
+later: from 1 January, 12 months end on 31 December. From a day that month does not have, it ends on that
+month's last day. Later automatic terms are counted from the day after the contract's end, typed or not.
 
 ### 5.6 Annexes — `marketing_annexes`
 
-`contractId`, `no` (1, 2, 3 … per contract), `kind` (`amendment` | `renewal` | `correction`),
-`subject`, `signedOn`, `effectiveFrom`, `newEndsOn` or null, `papers[]`, and the same status fields.
+`contractId`, `no` (1, 2, 3 … per contract), `kind` (`amendment` | `renewal` | `correction`), `subject`,
+`notes`, `signedOn`, `effectiveFrom`, `newEndsOn` or null, `papers[]`, and the same status fields. Whether it
+changes the prices is chosen when it is made, and shows by its having a table. `subject` is a title every reader
+of the contract sees, so the form says to write no price in it; `notes` is withheld with the prices.
 
 An annex changes two things the system reads: the price table, and the end of the contract. Any other
-term it changes is written in its `subject` and its paper. **A price changes only through a contract or
+term it changes is written in its `notes` and its paper.
+
+An annex is made for an active or a terminated contract only; the second still needs corrections. Its first day
+is not before the contract's start and not after `terminatedOn`. It may be after the contract's end, as a
+renewal's is, if it states a new end or the contract renews by itself. A renewal always states one, and a new
+end is not before the annex's own first day.
+
+The end an annex gives counts by the rule of §5.7 for tables: of the active annexes that state one, the
+latest-dated decides, and of two of one date the one activated last. So an old renewal registered late does
+not move the end back, and a correction can.
+
+**A price changes only through a contract or
 an annex**, so every price has a document behind it. `correction` is for a table entered wrongly.
 
 ### 5.7 Price tables — `marketing_price_tables`
@@ -349,8 +374,8 @@ one opens as a copy of the one in force **on its own date**, and the screen mark
 - `contractId`, `annexId` or null, `basedOnTableId` or null. The table has no state or date of its own:
   it is edited while its document is a draft, and its date is the contract's `startsOn` or the annex's
   `effectiveFrom`.
-- `units[]`: `name`, `measure`, `size`, `roundUp`; for an amount, `currency` and `covers` (named
-  currencies, or every other currency, converted to the unit's own).
+- `units[]`: `name`, `measure`, `size`, `roundUp`; for an amount, `currency` and `covers`: named
+  currencies, or every currency that no unit of the table names, converted to the unit's own.
 - `rows[]`: what the screen shows as one row. `name`, `serviceId`, `route` (null for everywhere, or
   `fromAreaIds[]`, `toAreaIds[]`, `bothWays`), `fixedAmount` per shipment or null, and `lines[]`, at
   most one per unit: `unitId`, `charge` (`each` | `firstThenEach`), `price`, `minimumUnits`, and for
@@ -358,22 +383,32 @@ one opens as a copy of the one in force **on its own date**, and the screen mark
 
 **The table in force on a day** — the one definition the rest of this page uses. The contract covers
 the day: it is active or terminated, the day is on or after `startsOn`, not after `terminatedOn`, and
-not after `endsOn` unless it renews automatically. Of its tables whose document is active and whose date
-is on or before the day, it is the one with the latest date; between two with one date, the one activated
-last, which is how a correction wins.
+not after `endsOn` unless it renews automatically. The table is then the contract's **latest table on that
+day**: of its tables whose document is active or terminated and whose date is on or before the day, the one
+with the latest date; between two with one date, the one activated last, which is how a correction wins.
+
+**Two routes meet** when some shipment could be read as travelling both: they share an area at one end and an
+area at the other, in one of the directions each prices. Areas are compared as they are written, never by what
+sits inside them: a row for Cairo and a row for a district inside it do not meet, because §6 reads each end of
+a shipment as one area for the whole service.
 
 Refused when the document is submitted, each naming the line:
 
 - two lines of one service whose routes meet, and whose units cover one currency or count one measure.
   A row for everywhere meets every route;
 - two fixed amounts of one service whose routes meet;
-- a line whose unit, service or area is gone, or whose service is not the contract's;
-- a unit no line prices.
+- a line whose unit is not in the table, or whose service is not the contract's;
+- a unit no line prices, and a row with neither a line nor a fixed amount;
+- a cash-transport service of the contract that no row prices. In M2 only services of that line take rows; a
+  contract for others alone keeps an empty table until M5.
 
-A copy can miss what happened since it was taken. Submitting and activating are refused unless
-`basedOnTableId` is still the table in force on this one's date, a table of that same date included; the
-draft is then opened again from the one that is. If a **later-dated** table is already active, the screen
-names it and says that this change is not in it and ends on its date, until a correction writes it there.
+A copy can miss what happened since it was taken. Submitting and activating are refused unless `basedOnTableId`
+is still the contract's latest table on this one's date, a table of that same date included; the draft is then
+opened again from the one that is. The latest, and not the one in force: a renewal starts the day after a
+contract ends, when nothing is in force. Opening it again replaces the draft's table with a copy, raised by the
+increase the person states there, which the screen fills in for a renewal. If a **later-dated** table is already
+active, the screen names it and says that this change is not in it and ends on its date, until a correction
+writes it there.
 
 ### 5.8 Clauses and templates (phase M3)
 
@@ -419,9 +454,9 @@ The client registry's alternatives are in ADR-048.
 
 ## 6. The price rule
 
-One pure function in `packages/contracts`, used by the server and by the «جرّب السعر» box (try a price)
-on the price table, so the trial and the charge apply the same rule. Until M4 the box asks for the
-rate, since none is stored.
+One pure function in `packages/contracts`, used from M4 by the server and from M2 by the «جرّب السعر» box (try
+a price) on the price table, so the trial and the charge apply the same rule. The box runs it in the browser
+on the table as it stands on the screen, saved or not. Until M4 it asks for the rate, since none is stored.
 
 **Which shipment, on which day.** A shipment is priced once its delivery is confirmed
 (`deliveryConfirmation`, §2). The **day of receipt** is its `collectionDate`, on a daily and on a secured
@@ -441,8 +476,8 @@ also one whose branch has no area.
 Then, over the lines of the rows that cover the route:
 
 1. Every currency of the shipment must be covered by the unit of one of these lines. One that is not
-   leaves the **whole shipment unpriced**. A row with a fixed amount and no lines prices the shipment
-   whole, whatever it carries.
+   leaves the **whole shipment unpriced**. A route whose rows hold fixed amounts and no lines prices the
+   shipment whole, whatever it carries.
 2. `quantity` = what the shipment has of the unit's measure, its currencies converted to the unit's own.
    Zero: the line is skipped. A count the shipment does not hold is not zero: the rest is priced, and
    the shipment is marked «عدد الكراتين غير مسجَّل» (carton count not recorded) until somebody settles it.
@@ -488,16 +523,22 @@ stateDiagram-v2
     approved --> draft: reopened, the approval is void
     approved --> active: signing recorded
     active --> terminated: ended early, with its last day
+    terminated --> terminated: its last day corrected
 ```
 
 An annex has the same states up to `active`. A draft is the only state that can be deleted, and a
 contract the client will not sign is reopened and deleted, or kept as a draft.
 
 - Approval runs on the platform engine under two request types, `marketing.contract` and
-  `marketing.annex`. With no chain set, or nobody on it, submission is refused with a message that says
-  so. Whoever submitted a document does not decide it, and the engine does not stop one person from
-  deciding both steps, so no seeded role holds both steps' keys (§8). A rejection's comment stays on
-  the document.
+  `marketing.annex`. Submission is refused, with a message that says so, when no chain is set, when a step has
+  nobody on it, or when the first has only the submitter: the engine would step over an empty one, and a
+  contract would pass with one approval in place of two. Whoever submitted a document does not decide it, and
+  whoever decided one step of a round does not decide another. A rejection's comment stays on the document.
+- Whoever stands on a later step may decide before the earlier one, which is then written as covered: the
+  engine's rule for every chain, from the owner's own words
+  (`apps/api/src/platform/approvals/approval-chain.ts:141`). The general manager can do that from the contract's
+  page, which says what it cancels; their own list of waiting decisions shows a contract only once the first
+  step is settled.
 - A chain can hold **two steps**, «اعتماد» and «اعتماد نهائي», each with its own key (§8): these records
   belong to the whole company, and the engine takes one key once at one level
   (`apps/api/src/platform/approvals/approval.service.ts:360`).
@@ -515,14 +556,16 @@ contract the client will not sign is reopened and deleted, or kept as a draft.
 
 ### 7.2 Contracts signed before the system
 
-«تسجيل عقد ساري» (register a contract in force) enters a signed contract, its annexes and their price
-tables with their own dates, straight to `active`, without the chain. It is marked «مسجَّل» and audited.
+«تسجيل كعقد ساري» (register as a contract in force) takes a draft, filled in on the same screens as any other,
+straight to `active` without the chain, with its signed copy and the day it was signed. An annex of a
+registered contract, and of no other, is registered the same way. Each is marked «مسجَّل» and audited, and is refused for
+whatever a submission would be refused for, but the chain.
 
-It must not become a way around approval. The signed scan is required. `signedOn` may not be later than
-the last signing day in the module's settings, so once the old contracts are in, a new one cannot come
-this way; the same day holds for a registered contract's annexes, and a later annex goes through the
-chain. Its key is in no seeded role: an administrator gives it to whoever enters the old contracts, and
-takes it back.
+It must not become a way around approval. The signed scan is required. `signedOn` may not be later than the last
+signing day in the module's settings, which starts empty and allows none, so once the old contracts are in, a
+new one cannot come this way; the same day holds for a registered contract's annexes, and a later annex goes
+through the chain. Its key is in no seeded role: an administrator gives it to whoever enters the old contracts,
+and takes it back.
 
 ## 8. Access
 
@@ -540,17 +583,21 @@ counts at organization scope only: each route refuses a narrower holder (§12.1,
 | `marketingContract.register` | §7.2 |
 | `marketingPrice.view` / `.edit` | price tables, and all that shows a price |
 
-**Prices have their own key.** Without `marketingPrice.view` the server sends a contract with no
-amounts, none of the texts that may state one (§5.5), and no paper of the contract or its annexes;
-hiding them on the screen would not be enough. One exception, since nobody can approve what they cannot
-see: from its submission on, a document's prices and papers open to whoever holds the key of a step of the
-chain pinned to it, before and after they decide, and to whoever may decide in an approver's place
-(`approval.override`). Giving a person that key is how the owner names them (§13, D2). Later phases add
-their own keys with the operations they guard.
+**Prices have their own key.** Without `marketingPrice.view` the server sends a contract with no amounts, none
+of the texts that may state one (§5.5), no comment of a decision, and no paper of the contract or its annexes;
+hiding them on the screen would not be enough. One exception, since nobody can approve what they cannot see:
+from its first submission on, a document's prices and papers open to whoever holds `.approve` or
+`.approveFinal`, whatever became of the document, and to whoever may decide in an approver's place
+(`approval.override`). The table it was copied from comes with it, since a changed price means nothing beside no
+old one. Reading the contract itself still takes `marketingContract.view`. A text that is withheld cannot be
+written either: a save that sends one is refused to whoever cannot read it. Giving a person that key is how the
+owner names them (§13, D2). Later phases add their own keys with the operations they guard.
 
 Seeded roles: «مدير التسويق والتعاقدات» (marketing and contracts manager: every key but `register` and
 `approveFinal`) and «أخصائي التسويق والتعاقدات» (specialist: no `approve`, `approveFinal`, `sign` or
-`register`). M2 gives `approveFinal` to the general manager's role alone (§13, D1). Both are managed
+`register`). M2 adds a third, «الاعتماد النهائي للعقود» (final approval of contracts: `marketingContract.view` and
+`approveFinal`), to be given to the general manager beside their own role (§13, D1): Senior Management's roles
+carry no other module's approval key (`apps/api/src/modules/executive/executive-roles.ts:8`). All are managed
 roles: the code owns their keys, and each deploy brings them up to date.
 
 ## 9. API of M1 and M2
@@ -578,21 +625,30 @@ All under `/api/v1/marketing`, lists paginated, Zod at every edge, writes held t
 | `/branch-areas/banks/:bankId` | GET: its branches, their areas and a suggestion | `marketingCatalog.view` |
 | | PATCH `{changes: [{branchId, seenAreaId, areaId}]}` | `marketingCatalog.manage` |
 
-**M2.** Its plan puts §8's keys on each.
+**M2.** Every key counts at organization scope only. An annex has a contract's own paths under
+`/annexes/:id`, with the same keys, but termination.
 
-| Path | Methods |
-|---|---|
-| `/contracts` | GET, POST; with `/contracts/export` GET |
-| `/contracts/registration` | POST |
-| `/contracts/:id` | GET, PATCH and DELETE (a draft) |
-| `/contracts/:id/papers`, `/contracts/:id/papers/:paperId` | POST; GET the bytes, DELETE |
-| `/contracts/:id/submission` | POST; DELETE withdraws |
-| `/contracts/:id/approval-decisions`, `/reopening`, `/signing`, `/termination` | POST |
-| `/contracts/:id/annexes` | GET, POST |
-| `/annexes/:id` | the same as a contract's own paths, but termination |
-| `/contracts/:id/price-tables` | GET: all of them, and the one in force |
-| `/price-tables/:id` | GET; PUT while its document is a draft |
-| `/price-tables/:id/trial` | POST: the rule of §6 on typed figures; stores nothing |
+| Path | Methods | Key |
+|---|---|---|
+| `/contracts` | GET | `marketingContract.view` |
+| | POST: a draft, with an empty price table | `marketingContract.create` |
+| `/contracts/export` | GET: the register as a CSV file, with no price in it | `marketingContract.export` |
+| `/contracts/:id` | GET: with its annexes, its tables' dates, its trail and what the reader may do | `marketingContract.view` |
+| | PATCH, a draft | `marketingContract.edit` |
+| | DELETE, a draft | `marketingContract.delete` |
+| `/contracts/:id/annexes` | POST: a draft, with a copy of the prices when it changes them, raised by an increase it may state | `marketingContract.create`, and `marketingPrice.edit` when it changes them |
+| `/contracts/:id/papers`, `/contracts/:id/papers/:paperId` | POST; DELETE, not the signed copy | `marketingContract.edit` |
+| | GET the bytes | `marketingContract.view`, and the prices' rule (§8) |
+| `/contracts/:id/submission` | POST; DELETE withdraws, by whoever submitted | `marketingContract.edit` |
+| `/contracts/:id/approval-decisions` | POST | `.approve`, `.approveFinal` or `approval.override`, then the engine's answer |
+| `/contracts/:id/reopening` | POST | `marketingContract.edit` |
+| `/contracts/:id/signing` | POST: the day and the signed copy, in one write | `marketingContract.sign` |
+| `/contracts/:id/registration` | POST: the same, for §7.2 | `marketingContract.register` |
+| `/contracts/:id/termination` | POST | `marketingContract.sign` |
+| `/price-tables/:id` | GET, with the table it was copied from | `marketingContract.view`, and the prices' rule (§8) |
+| | PUT the whole table, while its document is a draft | `marketingPrice.edit` |
+| `/price-tables/:id/base` | POST: copy it again from the latest table on its date, raised by an increase it may state | `marketingPrice.edit` |
+| `/currencies` | GET: Operations' currencies, through the seam | `marketingPrice.view` |
 
 ## 10. Pages
 
@@ -602,7 +658,8 @@ All under `/api/v1/marketing`, lists paginated, Zod at every edge, writes held t
 | «تعيين المناطق» (branches' areas) | `/marketing/branch-areas` | the old accounts page (§2.1) |
 | «البيانات المرجعية» (reference lists: services, areas, paper kinds) | `/marketing/setup` | Administrative Affairs' catalogs |
 | M2: «العقود» (contracts), and a contract: data, prices, annexes, papers, history | `/marketing/contracts`, `/marketing/contracts/:id` | Administrative Affairs' purchase requests |
-| M2: the price table's editor, with «جرّب السعر» | `/marketing/contracts/:id/prices/:tableId` | Administrative Affairs' request editor |
+| M2: an annex: its data, prices, papers, trail | `/marketing/contracts/annexes/:id`, since an annex is read, and a notice of one opens, by its own id | the contract's own page |
+| M2: the price table's editor, with «تجربة السعر» (a trial) | `/marketing/contracts/:id/prices/:tableId` | Administrative Affairs' request editor |
 | M3: the clause library and templates | `/marketing/clauses` | HR's contract templates |
 | M4: «أسعار العملات» (exchange rates) | `/marketing/rates` | the old accounts page |
 | M4: «تكلفة الشحنات» (shipment costs), with the unpriced list and the statements as tabs | `/marketing/costs` | the old accounts page's columns: day of receipt, receipt number, the two branches and codes, areas, currency, value, total in dollars, units, unit price, rate, cost; with a period filter, a total, and an Excel file that holds the costs |
@@ -614,20 +671,21 @@ built.
 
 ## 11. Audit, realtime, files
 
-Every write is audited: a client's papers and links on the client (`client`), a bank's branch areas as one
-entry per save on that bank's assignments (`branchAreas`, its id the Operations bank's), and everything else
-on its own record (`service`, `area`, `paperKind`; later phases add theirs). M1 emits no event. **The audit holds no amounts.** The
-platform's audit list, export and timeline hide only fixed field names and know no permission
-(`apps/api/src/platform/audit/audit.masking.ts:18`), so a price change is written as which line changed
-and by which document, and the figures stay in the two tables, which the contract's page shows side by
-side to a holder of `marketingPrice.view`.
+Every write is audited: a client's papers and links on the client (`client`), a bank's branch areas as one entry
+per save on that bank's assignments (`branchAreas`, its id the Operations bank's), and everything else on its
+own record (`service`, `area`, `paperKind`; later phases add theirs). M1 emits no event. **The audit holds no
+amounts.** The platform's audit list, export and timeline hide only fixed field names and know no permission
+(`apps/api/src/platform/audit/audit.masking.ts:18`), so a price change is written as which line changed and by
+which document, and the figures stay in the two tables, which the contract's page shows side by side to a holder
+of `marketingPrice.view`.
 
 Topics are registered for realtime with ids only. Papers are filed under `marketing/client`,
 `marketing/contract` and `marketing/annex` behind file authorizers
 ([ADR-023](../03-decisions/ADR-023-entity-derived-file-authorization.md)), so the platform's own file links open
 nothing the module would refuse: the authorizer asks for the key at organization scope on reading as on
-writing. Every paper of a contract or an annex asks for `marketingPrice.view`,
-since the signed scan shows the prices.
+writing. Reading a paper of a contract or an annex takes what reading its prices takes (§8), since the signed
+scan shows them. Writing one takes `.edit`, `.sign` or `.register`: Files tells an authorizer nothing of the
+route, which asks for its own one of the three first (§9).
 
 ## 12. Phases
 
@@ -702,13 +760,13 @@ The new refusals; a contact past the 20th is refused by the schema, as a supplie
 A branch whose area changed since the person looked is the platform's `STALE_DOCUMENT` (409), as a stale
 `version` is.
 
-**M1.2 Clients, papers and links.** `platform/clients/index.ts` (the seam of §5.2). `client-source.ts` in `modules/operations/`,
-`modules/atm/` and `modules/gold/`, each registered from its module file (*edit*), as `company-figures.ts`
-is, and each on a read its module has: `operationsBankBranchRepository.liveOfBank`, `atmBankService.list`.
-`modules/marketing/clients/`: model, repository, service, papers, links, audit, routes, after
-`modules/administration/procurement/suppliers/`. The code «CL-00001» is taken inside the create's transaction
-from `marketing_counters`, built with `shared/base/counter.ts`; the counter is ensured at boot and before
-each create, outside the transaction, at the highest code already used. A link is saved only after its
+**M1.2 Clients, papers and links.** `platform/clients/index.ts` (the seam of §5.2). `client-source.ts` in
+`modules/operations/`, `modules/atm/` and `modules/gold/`, each registered from its module file (*edit*), as
+`company-figures.ts` is, and each on a read its module has: `operationsBankBranchRepository.liveOfBank`,
+`atmBankService.list`. `modules/marketing/clients/`: model, repository, service, papers, links, audit, routes,
+after `modules/administration/procurement/suppliers/`. The code «CL-00001» is taken inside the create's
+transaction from `marketing_counters`, built with `shared/base/counter.ts`; the counter is ensured at boot and
+before each create, outside the transaction, at the highest code already used. A link is saved only after its
 source has named the row. The client's topic and its web mapping come here.
 
 **M1.3 Branches' areas.** `modules/marketing/branch-areas/`: model, repository, service, routes, and its
@@ -735,6 +793,122 @@ is refused on every read and write (`companyWide`).
 Nothing is migrated: the collections start empty, and the three lists do not depend on the module. Taking it
 out again is reverting the merge; the collections it leaves are read by nothing.
 
+### 12.2 Delivery plan of M2
+
+Seven slices, in this order, each with its tests (§15) and documents and each leaving every check green. They
+reach `main` in one merge. Paths read as in §12.1.
+
+**M2.0 Shared pieces.** As in M1.0: the old file stays and re-exports what left it, so Administration's own specs
+run unchanged.
+
+| Moves | From | To |
+|---|---|---|
+| what a document keeps of its chain: the entry's and the round's schemas, the entries stored and read back, the decider's name, the engine's subject, the settled trail, the eligible approvers among a step's holders, the conditional writes of a decision and of a round's end | `approvals.ts`, `approval-trail.ts` and `approval-host.ts` in `modules/administration/shared/` | two folders beside the engine, since some of Administration's specs replace all of `platform/approvals`, and what moved must still reach what they put there: `platform/approval-hosts/`, what is stored and written, which loads nothing of the engine; and `platform/approval-subjects/`, what the engine reads |
+| the loop of a daily sweep, which now takes the module's name for its log lines | `modules/administration/shared/daily-sweep.ts` | `shared/base/daily-sweep.ts` |
+| a CSV file's cells, lines and columns | `modules/administration/shared/csv-cells.ts` | `shared/utils/csv-cells.ts` |
+| which currency is the pound and which the dollar, with the folding it needs | `apps/web/src/modules/operations/lib/day-board.ts`, `apps/web/src/shared/lib/fold.ts` | `packages/contracts/src/common/currency-kind.ts`, `common/fold-text.ts` |
+
+Administration's Unit, its refusals and its two-person pairs stay where they are. How a round ended is each
+module's own list. In Marketing itself, the papers of `clients/client-papers.ts` become `shared/papers.ts`, one class
+told whose papers it keeps and how a paper kind is checked, for clients, contracts and annexes.
+
+`approvalService.ensureChain(requestType, steps)` is new (*edit* `platform/approvals/approval.service.ts`,
+`workflow.repository.ts`): it writes a type's first company-wide chain when no row of that type was ever there,
+deleted ones included, and takes the unique index's refusal, when two processes start together, for done.
+Marketing's seed calls it for both types with the owner's two steps (§13, D1), each at level `organization` and
+captioned «اعتماد مدير التسويق والتعاقدات» and «اعتماد المدير العام». What an administrator changes or deletes on the
+chains screen afterwards stays so.
+
+**M2.1 The shapes and the rule**, in `packages/contracts/src/modules/`, pure and with no server or screen:
+
+- `marketing-prices.ts`: the table's schema; what is wrong with a table (§5.7), each problem naming its row and unit
+  by their keys; the latest table on a day; a raise;
+- `marketing-price-rule.ts`: §6, on whole numbers of any size (`bigint`), a quantity kept as a fraction until its
+  units are counted;
+- `marketing-contracts.ts`: the schemas and DTOs of contracts and annexes; which act each state takes; a term's
+  arithmetic; the days a contract covers and whether two share one; the end of its current term, whether it ends
+  soon and whether it is past its end.
+
+A row and a unit carry a `key` the screen makes, so a line names its unit, and a refusal its row, before anything
+is saved. Days are `YYYY-MM-DD` text on the wire and in the database, compared as text.
+
+**M2.2 Areas inside areas, and the currencies.** `insideAreaId` on `marketing_areas`, taken by the create alone:
+an active area, or none. Its DTO names the area around it. `platform/currencies/index.ts` is the seam of §5.2, and
+Operations registers its list (*add* `modules/operations/currency-source.ts`, *edit* `operations.module.ts`).
+
+**M2.3 Contracts, annexes and tables as drafts.** `modules/marketing/contracts/`, `annexes/` and `price-tables/`,
+each with its model, repository, service, controller and routes; `shared/agreement.ts` holds the fields and the
+schema a contract and an annex share, and `shared/price-access.ts` the one answer to "may this reader see these
+prices", which the mappers, the papers and the authorizers all ask. The code «MC-00001» comes from the module's
+counter with its floor, as a client's does. Creating a contract writes its table in the same transaction.
+Deleting a draft takes the table and the draft in one transaction, then withdraws its files, so a refused
+deletion leaves them; its authorizer lets a file go whose document is gone. A save that names a retired client, service, area, kind or currency is refused unless
+the draft already named it. The file category is `marketing-contract-papers` (PDF, JPEG, PNG or WebP, 20 MB, kept for
+ever). The export, the audit without amounts, and the realtime topics `contract` and `annex` come here.
+
+**M2.4 The life of a document.** `shared/agreement-acts.ts` runs §7's acts once for both kinds. The two request types
+register with the audit left to the module, and a document's Unit has no branch and no department, so a chain an
+administrator writes for one never applies to it. Each act is one conditional write on the version the person saw
+and on the state the act leaves. A rejection, a withdrawal and a reopening file the round under `approvalRounds`,
+with which of the three ended it, and clear the pin.
+
+**Activation**, by signing or registration, is one transaction. It takes `activationNo` first, from the counter
+`marketing.activation`, whose floor is the highest number in both collections; writing that one row is what makes
+two of them wait for each other. Then it checks the base of the table (§5.7) and the shared days: no other
+contract of the client that is active or terminated covers one of the services on a day this one covers. It works
+out the contract's `annexEndsOn` again for an annex (§5.6), and links the signed copy uploaded just before, which
+is withdrawn if the write fails. A **termination** can also move a last day later, so it takes a number from the same
+counter, unused, and asks the same question about shared days. Open annexes of a contract that ends stay as they
+are; one that starts after the last day is refused when it is submitted or signed.
+
+Also here: the settings (*add* `marketing.settings.ts`): days of warning before the notice period, 30; the last
+signing day a registered document may have, empty. The notices, in the app and by email, to the approvers whose
+turn it is, to whoever submitted when it is approved or rejected, and to the holders of `marketingContract.sign`
+when it is approved. Management's desk (*add* `shared/agreement-desk.ts`, one desk a type), where the general manager
+decides from the page they already use: a waiting contract or annex shows its code, its client, its title and who
+submitted it, and no price.
+
+**M2.5 Renewal and the end of a contract.** «تجديد» opens a renewal annex. The screen fills in the day after the
+end of the term now running, one more term when the contract has one, and the contract's increase; each can be changed. The daily
+task `marketing.contractsEnding` tells the holders of `marketingContract.sign` once for each end of a term, by a key
+of the contract and that day.
+
+**M2.6 Screens and the menu.** The pages of §10 for M2, the larger area on «البيانات المرجعية», and the chain's panel
+the platform has (`apps/web/src/platform/approvals/ApprovalChainPanel.tsx`). One menu row, «العقود», after «العملاء»,
+and the counts of the menu's specs with it.
+
+As built: every button of a contract, an annex and a table is an act the server listed for this reader, so the
+page never works out who may do what. The price table is held on the page until «حفظ المسودة»; sending it for
+approval saves it first. When somebody else saved it meanwhile, what they changed is merged under what is being
+typed and the page says so. «تجربة السعر» prices what is on the screen, saved or not, with the rule of M2.1 itself;
+the buying rate is typed there until phase M4 keeps the rates.
+
+**Edited along the way**, beside the files named above:
+
+| Files | For |
+|---|---|
+| `marketing.module.ts`, `marketing-roles.ts`, `marketing.seed.ts`, `marketing-indexes.ts` and `marketing.module.spec.ts` in `apps/api/src/modules/marketing/` | keys, page, collections, authorizers, task, settings, the third role, indexes, counters, templates, chains |
+| `index.ts`, `errors/index.ts`, `modules/marketing.ts` and `modules/executive.ts` in `packages/contracts/src/` | exports, codes, the area's new field, a third kind of waiting request |
+| `platform/realtime/` in the API and in the web | the two topics |
+| `errors.ts`, `App.tsx`, the menu and `i18n.ts` in `apps/web/src/`, and the settings page's list (`modules/system-admin/settings/lib/settings-catalog.ts`) | the refusals' words, routes, menu, strings, the two settings under Marketing |
+| `modules/executive/lib/decision-view.ts` in the web | it reads every request that is not a purchase as a leave |
+
+The new refusals:
+
+| Refusal | Status | When |
+|---|---|---|
+| `MARKETING_INVALID_TRANSITION` | 422, naming the state | the act does not start from this state, or the annex's contract is neither active nor terminated |
+| `MARKETING_DATES_INVALID` | 422, naming the field | a rule of §5.5 or §5.6 on days is broken; a signing day in the future |
+| `MARKETING_PRICE_TABLE_INVALID` | 422, one detail a problem | §5.7's refusals, at submission and at registration |
+| `MARKETING_PRICE_TABLE_OUTDATED` | 409 | the table was copied from one that is no longer the latest on its date |
+| `MARKETING_PERIOD_TAKEN` | 409, naming the contract | another contract of the client covers one of the services on a shared day |
+| `MARKETING_APPROVAL_CHAIN_MISSING` | 422, naming the step | no chain, a step nobody stands on, or a first step only the submitter stands on |
+| `MARKETING_APPROVAL_REFUSED` | 422, with the reason | the reader submitted it, decided another step of this round, or stands on no step it waits for |
+| `MARKETING_REGISTRATION_CLOSED` | 422 | the signing day is past the last one allowed, or none is set; or an annex's contract was not registered |
+
+Nothing is migrated: three collections start empty, and `insideAreaId` reads as null where it is absent. The
+module's older pages do not depend on M2, so taking it out is reverting the merge.
+
 ## 13. Decisions
 
 Settled by the owner's words: every value is entered (§4), and the module is one central office (§8).
@@ -745,7 +919,7 @@ then the general manager, they answered: «ايوه نزّل المرحلة ال
 
 | # | Question | Answer |
 |---|---|---|
-| D1 | Who approves a contract and an annex, in one step or two? | two steps: the marketing and contracts manager, then the general manager; set on the approval chains screen in M2 |
+| D1 | Who approves a contract and an annex, in one step or two? | two steps: the marketing and contracts manager, then the general manager; put in place by M2's first deploy, and changed on the approval chains screen |
 | D2 | Who outside the department sees prices? | nobody until the owner names them; naming an approver lets that person see the documents put to them (§8) |
 | D3 | Is the minimum per shipment, and per local and foreign money apart? | yes to both |
 | D4 | Coins on a daily shipment: may the Operations desk type the number of cartons? | yes, an optional box, in M4 |
@@ -765,6 +939,8 @@ then the general manager, they answered: «ايوه نزّل المرحلة ال
 | Registration is used to skip approval | the last signing day, the required scan, and a key in no seeded role (§7.2) |
 | An annex made from an old copy undoes another | refused on submitting and activating; a later-dated table is named on the screen, and needs a person's correction (§5.7) |
 | A client linked to the wrong row | a link is one press by a person, audited and undone the same way |
+| Two contracts of one client price one service on one day | asked of every document that covers the day, a terminated one included, by every act that can cause it, one act at a time (M2.4) |
+| The final step has nobody yet | the first submission is refused and names the step, so the role is given before it is missed (§7.1) |
 | M1.0 touches four live modules | their files keep their names and signatures, and their own specs run unchanged, but for four of the web's that read a moved file's text or name and now point at its new place |
 
 ## 15. Tests
@@ -784,17 +960,35 @@ M1:
 - Access: every route refuses a signed-out caller, one without the key, and one whose key is a branch's.
 - Web: every string in Arabic and English, RTL, the refusals, and a source that is unavailable.
 
-Later phases:
+M2, by slice:
 
-- The price rule, with invented figures: the edge of a unit, the minimum, both directions, below, at and
-  above the first block, fixed amounts, two currencies, a currency no unit covers, a price in dollars, no
-  rate, no line, an area inside another, everywhere, two services on one route, rounding with `roundUp`
-  off, a carton count not recorded.
-- The states and their refusals; no chain; the submitter cannot decide; a table frozen once submitted; the
-  table in force by day, with corrections, a future table, an ended and a terminated contract; an old
-  copy refused, against a table of the same date too; registration past the last signing day refused.
-- A contract read without `marketingPrice.view` carries no amount in the body, the export, the audit or
-  the papers; a holder of a step's key sees the documents submitted to that chain and no other's.
+- **M2.0** Administration's own specs unchanged. `ensureChain` writes once: not over a chain that was edited, nor
+  after one was deleted, nor twice from two processes starting together.
+- **M2.1** The rule, with invented figures: the edge of a unit, the minimum, both directions, below, at and above
+  the first block, fixed amounts, two currencies, a currency no unit covers, a price in dollars, no rate, no
+  line, an area inside another, everywhere, two services on one route, rounding with `roundUp` off, a carton
+  count not recorded. A table's problems, each with a table that has it and one that does not. Terms from the
+  end of a month; days covered; two contracts on a shared day, each mode of renewal and an early end included.
+- **M2.2** An area inside a retired one refused; the currency list failing: 503, and the pound found by an old
+  spelling.
+- **M2.3** Each path refuses a caller without its key, and one whose key is a branch's. A contract read without
+  the prices' key carries no amount in the body, the export, the audit, the papers or Files' own links; an
+  approver sees a document that was submitted, one that was rejected, and not a draft that never was. A withheld
+  text sent by someone who cannot read it. Two saves of one table at once. A deleted draft leaves no table and
+  no file.
+- **M2.4** Every act from every state. No chain, an empty step, only the submitter on the first. The submitter,
+  and the decider of one step, refused on another, with an override too. A decision against a withdrawal. A
+  copy that is out of date, against a table of the same date too. Two contracts of one client activated at
+  once; a last day moved later while another is activated; a contract that starts after another's last day. An
+  end given by annexes activated out of order. A signed copy withdrawn after a write that failed. Registration
+  with no last day set, past it, and for an annex of a contract that was not registered.
+- **M2.5** A raise with its rounding; a renewal made again from a newer table; one notice for a term's end on two
+  days, and another for the next term.
+- **M2.6** Every string in Arabic and English, RTL, the refusals beside what they are about, a reader without
+  prices, the trial against the rule's own figures; the general manager's list with a contract in it and no
+  price.
+
+M4: one client's past month against the statement that was sent (§6).
 
 ## 16. Review
 
@@ -827,10 +1021,10 @@ Not changed:
 - *Accepted:* §12.1 names files, because the stage that follows checks a plan an engineer can build from.
 
 **2026-12-24, stages D and E**, on v0.5. All four reviewers ran: scope again, readiness to build
-(`egm-implementation-readiness`), accuracy against the code (`egm-codebase-details`) and wording. They
-returned 53 findings before merging, one of them a Blocker: M1.0 moved a file from under the specs that
-mock it, so they could not have run unchanged. The author checked each against the code. Fixed, the ones that change what will
-be built:
+(`egm-implementation-readiness`), accuracy against the code (`egm-codebase-details`) and wording. They returned
+53 findings before merging, one of them a Blocker: M1.0 moved a file from under the specs that mock it, so they
+could not have run unchanged. The author checked each against the code. Fixed, the ones that change what will be
+built:
 
 - the category store stays where it is, the duplicate check takes the module's refusal, the client code's
   floor moves too, and the search and the organization check that shared code already has are used;
@@ -849,11 +1043,30 @@ be built:
 The coins' value (§14) is the one finding left open, for M4's plan. None was dropped, contested or declined.
 The stage was not run again: its fixes made M1 smaller or wrote down what was left to guess.
 
+**2026-12-24, preset Plan check**, on §12.2 at v0.8. Two reviewers ran, readiness (`egm-implementation-readiness`)
+and accuracy (`egm-codebase-details`); the wording reviewer was not run. They returned 28 findings, 6 of them
+seen by both, and the author checked each against the code. All are fixed but the two below. The ones that
+change what is built:
+
+- a currency's code can be edited, so a price keeps its id, and the pound is recognised as Operations' boards do;
+- an annex may start after the contract's end, or no contract could be renewed; which annex decides the end is
+  now a rule, and so is a term's arithmetic;
+- the question of shared days is asked of every contract that covers the day, and a termination waits its turn
+  with the activations;
+- a step nobody stands on refuses the submission; one person does not decide two steps; an approver keeps sight
+  of a document they rejected;
+- the approval pieces move to a folder of their own, so Administration's specs that replace the engine still
+  reach what they replace; every file that is edited is listed; the tests go by slice.
+
+*Accepted:* the general manager may decide before the marketing manager, as on every chain (§7.1). *Declined:* a
+notice when a step loses its last holder; the submitter sees where the document stands and can withdraw it.
+
 ## 17. Documents that change with the code
 
 With M1: [Module Hierarchy](../01-business/module-hierarchy.md) (its sub-modules),
 [Bounded Contexts](../01-domain/bounded-contexts.md) line 91 (the context's module id),
 [Ubiquitous Language](../01-domain/ubiquitous-language.md) (area; client is there), the database design, the
 permission matrix and the CHANGELOG. With M2: Ubiquitous Language (annex, accounting unit), Bounded Contexts
-line 106 with the ADR of §3.1, the request types in the approvals guide, and the same three registers. Each
+line 106 with [ADR-049](../03-decisions/ADR-049-marketing-prices-the-work.md) (§3.1), Executive's design (what its
+desk shows), and the same three registers. Each
 later phase's plan lists its own.

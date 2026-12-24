@@ -23,31 +23,7 @@ import { useMarketingClient } from '../api/clients-queries';
 import { ClientFormDialog } from '../components/ClientFormDialog';
 import { ClientLinks } from '../components/ClientLinks';
 import { ClientPapers } from '../components/ClientPapers';
-
-/** One label/value row; an empty value is a dash, a code or an English name reads left to right. */
-const Fact = ({
-  label,
-  value,
-  mono = false,
-  ltr = false,
-}: {
-  label: string;
-  value: string | null;
-  mono?: boolean;
-  ltr?: boolean;
-}): JSX.Element => {
-  const empty = value === null || value === '';
-  return (
-    <div className="py-2">
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd
-        className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'font-mono' : ''}`}
-      >
-        {empty ? '—' : mono || ltr ? <span dir="ltr">{value}</span> : value}
-      </dd>
-    </div>
-  );
-};
+import { Fact } from '../components/Fact';
 
 /** One client's record, mounted for one id: its dialogs never outlive it. */
 const ClientRecord = ({ id }: { id: string }): JSX.Element => {
@@ -130,9 +106,7 @@ const ClientRecord = ({ id }: { id: string }): JSX.Element => {
                 value={client.commercialRegistry}
                 mono
               />
-              <div className="sm:col-span-2">
-                <Fact label={t('marketing.clients.fields.notes')} value={client.notes} />
-              </div>
+              <Fact label={t('marketing.clients.fields.notes')} value={client.notes} wide />
             </dl>
           </CardBody>
         </Card>

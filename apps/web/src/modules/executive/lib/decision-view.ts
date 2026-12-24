@@ -32,10 +32,14 @@ export const decisionTitle = (
             : localized(detail.leaveType, locale),
         name: requesterName,
       });
+    case 'marketingContract':
+      return t('executive.decision.marketingContract', { title: detail.title });
+    case 'marketingAnnex':
+      return t('executive.decision.marketingAnnex', { title: detail.title });
   }
 };
 
-/** What matters most of it: the days, or from whom an order buys and for how much. */
+/** What matters most of it: the days, from whom an order buys and for how much, or whose contract it is. */
 const decisionFacts = (
   t: Translate,
   locale: Locale,
@@ -65,6 +69,9 @@ const decisionFacts = (
           ? t('leave.request.pastPeriod')
           : null,
       ];
+    case 'marketingContract':
+    case 'marketingAnnex':
+      return [localized(detail.clientName, locale)];
   }
 };
 

@@ -116,7 +116,8 @@ describe('the seeded navigation catalog', () => {
     // 181 → 182: Administrative Affairs' register of purchase orders, «أوامر الشراء» (P4.W1).
     // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
     // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
-    expect(rows).toHaveLength(186);
+    // 186 → 187: its register of contracts, «العقود», after «العملاء» (§12.2).
+    expect(rows).toHaveLength(187);
   });
 
   /**

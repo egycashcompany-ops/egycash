@@ -48,6 +48,7 @@ A module may not import another or read its collections (CONTRIBUTING §5).
 ## Consequences
 
 - BD-003's rule that others "never create their own customer records" is not met yet: the three lists remain until the
-  merge. What this gives now is one client above them.
+  merge. What this gives now is one client above them. The owner was told on 2026-12-24 that the lists stay as they are
+  and each client is linked to them, and answered «موافق» to the message that said so (design §13, D7).
 - A row nobody linked has no contract and no price. It is listed for linking, not guessed by name.
 - Operations, ATM and Gold each gain one small registration file and no new rule.

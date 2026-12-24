@@ -4,9 +4,10 @@
 // earlier rounds where the purchase request's record puts them: in the grid's third column.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and only those a screen can run are drawn: a
-// draft's edit, on a page of its own, and its submission and cancel, each a dialog here
-// (`purchaseOrderActs`). The decisions, the issue, the prints and the signed copy come with their own
-// slices, and until then a listed one draws nothing.
+// draft's edit, on a page of its own, and the submission, the decision, the return and the two cancels,
+// each a dialog here (`purchaseOrderActs`). The decision and the return stand in the approval panel
+// while it offers them, else in the header. The issue, the prints and the signed copy come with their
+// own slices, and until then a listed one draws nothing.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides orders opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -49,9 +50,14 @@ import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseOrder, usePurchaseOrderAward } from '../api/purchase-orders-queries';
+import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
-import { CancelPurchaseOrderDialog } from '../components/PurchaseOrderActionDialogs';
+import {
+  CancelPurchaseOrderDialog,
+  DecidePurchaseOrderDialog,
+  ReturnPurchaseOrderDialog,
+} from '../components/PurchaseOrderActionDialogs';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { adjustmentWords } from '../components/RfqComparison';
@@ -721,7 +727,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
       <Button
         key={act.key}
         {...common}
-        variant={dialogKey === 'submit' ? 'primary' : 'secondary'}
+        variant={dialogKey === 'submit' || dialogKey === 'decide' ? 'primary' : 'secondary'}
         onClick={() => setOpen(dialogKey)}
       >
         {t(`${P}.acts.${act.key}`)}
@@ -747,7 +753,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
           { label: title },
         ]}
         aside={<PurchaseOrderStatusBadge status={order.status} />}
-        {...(acts.length === 0 ? {} : { actions: <>{acts.map(actButton)}</> })}
+        {...(acts.header.length === 0 ? {} : { actions: <>{acts.header.map(actButton)}</> })}
       />
 
       {unread && (
@@ -798,7 +804,16 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
 
         {side && (
           <div className="space-y-4 lg:row-span-2">
-            <ApprovalChainPanel trail={order.approvalTrail} />
+            <ApprovalChainPanel
+              trail={order.approvalTrail}
+              {...(acts.panel.length === 0
+                ? {}
+                : {
+                    actions: (
+                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                    ),
+                  })}
+            />
             <EarlierRounds rounds={order.approvalRounds} />
           </div>
         )}
@@ -815,8 +830,29 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
         unread={unread}
         rereading={isFetching}
       />
+      <DecidePurchaseOrderDialog
+        open={open === 'decide'}
+        onClose={() => setOpen(null)}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
+      <ReturnPurchaseOrderDialog
+        open={open === 'return'}
+        onClose={() => setOpen(null)}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
       <CancelPurchaseOrderDialog
         open={open === 'cancel'}
+        onClose={() => setOpen(null)}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
+      <CancelPurchaseOrderRemainderDialog
+        open={open === 'cancelRemainder'}
         onClose={() => setOpen(null)}
         order={order}
         unread={unread}

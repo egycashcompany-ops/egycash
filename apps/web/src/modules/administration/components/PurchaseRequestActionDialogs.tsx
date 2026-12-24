@@ -27,7 +27,8 @@
 //
 // WHAT EVERY ACT'S DIALOG SHARES — a refusal said in the dialog, the wait for the re-read, and the
 // dialog closed once its act is gone — is `components/act-dialogs.ts`, for the RFQ's dialogs too
-// (P3.W1).
+// (P3.W1). What a decision asks is `DecideFields.tsx`, an order's too, and the cancel of what is left
+// to buy is `CancelRemainderDialog.tsx`, beside an order's (P4.W3).
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -40,7 +41,7 @@ import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { formatNumber, localized } from '../../../shared/lib/format';
-import { Field, Input, Textarea } from '../../../shared/ui/form';
+import { Field, Input } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import {
@@ -50,7 +51,6 @@ import {
   useSubmitPurchaseRequest,
 } from '../api/purchase-requests-queries';
 import {
-  REASON_MAX,
   cancelBody,
   cutProblem,
   cutsLeaveNothing,
@@ -71,6 +71,7 @@ import {
   type RefusalSentence,
 } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { DecideFields, ReasonField } from './DecideFields';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
 
@@ -78,7 +79,7 @@ const P = 'administration.purchaseRequests';
 
 type Translate = ReturnType<typeof useT>;
 
-interface ActDialogProps {
+export interface PurchaseRequestActDialogProps {
   open: boolean;
   onClose: () => void;
   /** The record as it is now — re-read after a stale press, so the next one carries its version. */
@@ -184,7 +185,7 @@ export const SubmitPurchaseRequestDialog = ({
   request,
   unread,
   rereading,
-}: ActDialogProps): JSX.Element => {
+}: PurchaseRequestActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const submit = useSubmitPurchaseRequest();
@@ -237,7 +238,7 @@ export const DecidePurchaseRequestDialog = ({
   request,
   unread,
   rereading,
-}: ActDialogProps): JSX.Element => {
+}: PurchaseRequestActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const decide = useDecidePurchaseRequest();
@@ -323,125 +324,88 @@ export const DecidePurchaseRequestDialog = ({
       saveVariant={rejecting ? 'danger' : 'primary'}
       saveDisabled={nothingLeft}
     >
-      <Field
-        label={t(`${P}.dialogs.decide.decision`)}
-        required
-        missing={required.isMissing('decision')}
+      <DecideFields
+        decision={decision}
+        onDecision={setDecision}
+        comment={comment}
+        onComment={setComment}
+        required={required}
       >
-        {/* A choice of one of two, as IT's segmented choice writes it. */}
-        <div
-          role="radiogroup"
-          aria-label={t(`${P}.dialogs.decide.decision`)}
-          className="inline-flex overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"
-        >
-          {(['approved', 'rejected'] as const).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              role="radio"
-              aria-checked={decision === choice}
-              data-decision={choice}
-              onClick={() => setDecision(choice)}
-              className={`px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
-                decision === choice
-                  ? 'bg-brand-600 text-white dark:bg-brand-500'
-                  : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
-              }`}
-            >
-              {t(choice === 'approved' ? 'common.approve' : 'common.reject')}
-            </button>
-          ))}
-        </div>
-      </Field>
-
-      {approving && request.lines.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            {t(`${P}.dialogs.decide.cutsTitle`)}
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t(`${P}.dialogs.decide.cutsHint`)}
-          </p>
-          <ol className="space-y-3">
-            {request.lines.map((line) => {
-              const typed = cuts[line.lineId] ?? '';
-              const problem = cutProblem(line, typed);
-              const unit = line.unitName === null ? '' : localized(line.unitName, locale);
-              return (
-                <li
-                  key={line.lineId}
-                  data-cut-line={line.lineId}
-                  className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800 sm:flex-row sm:items-start"
-                >
-                  <div className="min-w-0 flex-1 text-sm">
-                    <p className="text-slate-800 dark:text-slate-100">
-                      {localized(line.itemName, locale)}{' '}
-                      <span
-                        className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                        dir="ltr"
-                      >
-                        {line.itemCode}
-                      </span>
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {t(`${P}.dialogs.decide.remaining`, {
-                        qty: formatNumber(remainingQty(line), locale),
-                        unit,
-                      })}
-                    </p>
-                  </div>
-                  <Field
-                    label={t(`${P}.dialogs.decide.reduceBy`)}
-                    className="sm:w-32"
-                    hint={t(`${P}.dialogs.decide.leaves`, {
-                      qty: formatNumber(leftAfterCut(line, typed), locale),
-                    })}
-                    error={
-                      problem === 'tooLarge'
-                        ? t(`${P}.refusals.cutTooLarge`)
-                        : serverCutWord(line.lineId)
-                    }
-                  >
-                    <Input
-                      rule="integer"
-                      dir="ltr"
-                      // Every line's box shares the label «Reduce by»: the item names which one.
-                      aria-label={`${t(`${P}.dialogs.decide.reduceBy`)} — ${localized(line.itemName, locale)}`}
-                      value={typed}
-                      placeholder="0"
-                      onChange={(e) =>
-                        setCuts((prev) => ({ ...prev, [line.lineId]: e.target.value }))
-                      }
-                    />
-                  </Field>
-                </li>
-              );
-            })}
-          </ol>
-          {nothingLeft && (
-            <p
-              role="status"
-              className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-            >
-              {t(`${P}.refusals.nothingLeft`)}
+        {approving && request.lines.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              {t(`${P}.dialogs.decide.cutsTitle`)}
             </p>
-          )}
-        </div>
-      )}
-
-      <Field
-        label={t(rejecting ? `${P}.fields.rejectionReason` : `${P}.dialogs.decide.comment`)}
-        required={rejecting}
-        missing={required.isMissing('comment')}
-      >
-        <Textarea
-          dir="auto"
-          rows={3}
-          maxLength={REASON_MAX}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-        />
-      </Field>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {t(`${P}.dialogs.decide.cutsHint`)}
+            </p>
+            <ol className="space-y-3">
+              {request.lines.map((line) => {
+                const typed = cuts[line.lineId] ?? '';
+                const problem = cutProblem(line, typed);
+                const unit = line.unitName === null ? '' : localized(line.unitName, locale);
+                return (
+                  <li
+                    key={line.lineId}
+                    data-cut-line={line.lineId}
+                    className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800 sm:flex-row sm:items-start"
+                  >
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="text-slate-800 dark:text-slate-100">
+                        {localized(line.itemName, locale)}{' '}
+                        <span
+                          className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+                          dir="ltr"
+                        >
+                          {line.itemCode}
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t(`${P}.dialogs.decide.remaining`, {
+                          qty: formatNumber(remainingQty(line), locale),
+                          unit,
+                        })}
+                      </p>
+                    </div>
+                    <Field
+                      label={t(`${P}.dialogs.decide.reduceBy`)}
+                      className="sm:w-32"
+                      hint={t(`${P}.dialogs.decide.leaves`, {
+                        qty: formatNumber(leftAfterCut(line, typed), locale),
+                      })}
+                      error={
+                        problem === 'tooLarge'
+                          ? t(`${P}.refusals.cutTooLarge`)
+                          : serverCutWord(line.lineId)
+                      }
+                    >
+                      <Input
+                        rule="integer"
+                        dir="ltr"
+                        // Every line's box shares the label «Reduce by»: the item names which one.
+                        aria-label={`${t(`${P}.dialogs.decide.reduceBy`)} — ${localized(line.itemName, locale)}`}
+                        value={typed}
+                        placeholder="0"
+                        onChange={(e) =>
+                          setCuts((prev) => ({ ...prev, [line.lineId]: e.target.value }))
+                        }
+                      />
+                    </Field>
+                  </li>
+                );
+              })}
+            </ol>
+            {nothingLeft && (
+              <p
+                role="status"
+                className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                {t(`${P}.refusals.nothingLeft`)}
+              </p>
+            )}
+          </div>
+        )}
+      </DecideFields>
     </AdministrationDialogFrame>
   );
 };
@@ -454,7 +418,7 @@ export const ReturnPurchaseRequestDialog = ({
   request,
   unread,
   rereading,
-}: ActDialogProps): JSX.Element => {
+}: PurchaseRequestActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const ret = useReturnPurchaseRequest();
@@ -503,15 +467,13 @@ export const ReturnPurchaseRequestDialog = ({
       saveLabel={t(`${P}.dialogs.return.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
-      <Field label={t(`${P}.fields.returnReason`)} required missing={required.isMissing('reason')}>
-        <Textarea
-          dir="auto"
-          rows={3}
-          maxLength={REASON_MAX}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </Field>
+      <ReasonField
+        label={t(`${P}.fields.returnReason`)}
+        value={reason}
+        onChange={setReason}
+        required
+        missing={required.isMissing('reason')}
+      />
     </AdministrationDialogFrame>
   );
 };
@@ -525,7 +487,7 @@ export const CancelPurchaseRequestDialog = ({
   unread,
   rereading,
   act,
-}: ActDialogProps & {
+}: PurchaseRequestActDialogProps & {
   /** The act the record's button named: a `.cancel` holder's cancel, or the requester's own. */
   act: 'cancel' | 'withdraw';
 }): JSX.Element => {
@@ -598,19 +560,13 @@ export const CancelPurchaseRequestDialog = ({
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.cancel.body`)}</p>
       {needsReason && (
-        <Field
+        <ReasonField
           label={t(`${P}.fields.cancelReason`)}
+          value={reason}
+          onChange={setReason}
           required
           missing={required.isMissing('reason')}
-        >
-          <Textarea
-            dir="auto"
-            rows={3}
-            maxLength={REASON_MAX}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
+        />
       )}
     </AdministrationDialogFrame>
   );

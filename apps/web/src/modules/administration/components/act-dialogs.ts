@@ -3,7 +3,9 @@
 // the dialog, a moved version in the document's own words; and once the record re-read behind the
 // dialog no longer lists the act enabled — a race lost to another act on it — there is nothing left
 // to press, so the dialog closes and says so. Until that re-read answers, a press refused for a moved
-// version waits for it. Each document hands in its words and its listed acts.
+// version waits for it. A press no answer came to may have landed: where the re-read shows it did, an
+// order's dialogs, and the cancel of a part of either document, close too, saying in whose name it
+// stands. Each document hands in its words and its listed acts.
 import { useEffect } from 'react';
 import { type AdministrationAvailableActionDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -89,4 +91,22 @@ export const useClosedWhenActGone = (
     toast.error(t('administration.purchaseRequests.refusals.movedTitle'), moved);
     onClose();
   }, [open, failure, record, key]);
+};
+
+/**
+ * A press the server never confirmed, which the record read again shows done: the dialog closes, and
+ * says what was done (`outcome`) and in whose name it stands (`whose`).
+ */
+export const useClosedWhenLanded = (
+  open: boolean,
+  landed: boolean,
+  outcome: string,
+  whose: string,
+  onClose: () => void,
+): void => {
+  useEffect(() => {
+    if (!open || !landed) return;
+    toast.info(outcome, whose);
+    onClose();
+  }, [open, landed]);
 };

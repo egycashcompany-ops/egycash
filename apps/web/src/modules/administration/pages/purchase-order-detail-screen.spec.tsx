@@ -1,7 +1,8 @@
 // One purchase order's record, proven against what it renders (P4 plan §9.4): its number, or the words
-// of an order without one, as the title under the module and the register; the acts drawn, a draft's
-// edit, submission and cancel, whatever else the server lists; the facts, the totals in the order they add up with what was
-// cancelled and what is still on order under them, and each step it went through; the award it came
+// of an order without one, as the title under the module and the register; the acts drawn, as the
+// server listed them, the decision and the return in the approval panel while it offers them; the
+// facts, the totals in the order they add up with what was cancelled and what is still on order under
+// them, and each step it went through; the award it came
 // from, with the mark of an order above its quotation and the award's other orders; each line, closed
 // and opened, with what each request behind it holds; what of a draft was taken since, asked only of
 // a draft its reader may edit; a returned draft's notice; and a record that outlives a re-read which
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
 import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
 import {
@@ -32,7 +34,12 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney } from '../../../shared/lib/format';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
-import { CancelPurchaseOrderDialog } from '../components/PurchaseOrderActionDialogs';
+import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
+import {
+  CancelPurchaseOrderDialog,
+  DecidePurchaseOrderDialog,
+  ReturnPurchaseOrderDialog,
+} from '../components/PurchaseOrderActionDialogs';
 import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act, pendingTrail } from '../purchase-request-fixtures';
@@ -99,7 +106,16 @@ vi.mock('../components/PurchaseOrderActionDialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogsModule>();
   return {
     ...actual,
+    DecidePurchaseOrderDialog: vi.fn(actual.DecidePurchaseOrderDialog),
+    ReturnPurchaseOrderDialog: vi.fn(actual.ReturnPurchaseOrderDialog),
     CancelPurchaseOrderDialog: vi.fn(actual.CancelPurchaseOrderDialog),
+  };
+});
+vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof RemainderDialogModule>();
+  return {
+    ...actual,
+    CancelPurchaseOrderRemainderDialog: vi.fn(actual.CancelPurchaseOrderRemainderDialog),
   };
 });
 vi.mock('../components/SubmitPurchaseOrderDialog', async (importOriginal) => {
@@ -287,7 +303,7 @@ describe('the order’s record', () => {
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
     // Each dialog is told so too, and while the order is being read again, which no drawing here holds.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(2);
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
     expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
     const read = render();
     expect(read).not.toContain('data-order-unread');
@@ -299,40 +315,73 @@ describe('its acts', () => {
   const ALL = [
     'edit',
     'submit',
-    'withdraw',
-    'approve',
+    'decide',
+    'return',
     'issue',
     'print',
     'cancel',
     'cancelRemainder',
   ].map((key) => act(key, CANCEL));
+  const DRAWN = ['edit', 'submit', 'decide', 'return', 'cancel', 'cancelRemainder'];
+  /** The acts drawn in the approval panel, by the key each button carries. */
+  const inPanel = (html: string): string[] => {
+    const title = html.indexOf(`>${ar('approvals.title')}<`);
+    const row = title === -1 ? '' : html.slice(title, html.indexOf('</ol>', title) + 1500);
+    return [...row.matchAll(/data-order-act="(\w+)"/gu)].map((m) => m[1] as string);
+  };
 
-  it('are a draft’s edit, submission and cancel, whatever the server lists and whatever the status', () => {
+  it('are what the server listed of those the screen can run, whatever the status', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
       const html = render(orderDetail({ status, availableActions: ALL }), [VIEW, CANCEL]);
-      expect(actsDrawn(html), status).toEqual(
-        status === 'draft' ? ['edit:on', 'submit:on', 'cancel:on'] : [],
-      );
+      expect(actsDrawn(html), status).toEqual(DRAWN.map((key) => `${key}:on`));
+      expect(actsDrawn(render(orderDetail({ status }), [VIEW, CANCEL])), status).toEqual([]);
     }
-    expect(actsDrawn(render(orderDraft()))).toEqual([]);
-    // The submission is what the page is for; the other two stand beside it.
+    // What the page is for stands out: the submission, then the decision; the rest stand beside it.
     render(orderDraft({ availableActions: ALL }));
     const look = (key: string): unknown =>
       page.buttons.find((props) => props['data-order-act'] === key)?.variant ?? 'primary';
-    expect(['edit', 'submit', 'cancel'].map(look)).toEqual(['secondary', 'primary', 'secondary']);
+    expect(DRAWN.filter((key) => look(key) === 'primary')).toEqual(['submit', 'decide']);
+    expect(DRAWN.filter((key) => look(key) !== 'primary').map(look)).toEqual(
+      Array.from({ length: 4 }, () => 'secondary'),
+    );
+  });
+
+  it('stand in the approval panel for the decision and the return, while it offers them (P4.W3)', () => {
+    const waiting = (over: Parameters<typeof pendingTrail>[0], reason: string | null = null) =>
+      orderDetail({
+        status: 'pendingApproval',
+        approvalTrail: pendingTrail(over),
+        availableActions: [
+          act('decide', APPROVE, reason),
+          act('return', APPROVE, reason),
+          act('cancel', CANCEL),
+        ],
+      });
+    const offered = render(waiting({}), [VIEW, APPROVE, CANCEL]);
+    expect(inPanel(offered)).toEqual(['decide', 'return']);
+    // Each once: the header keeps the cancel alone.
+    expect(actsDrawn(offered).sort()).toEqual(['cancel:on', 'decide:on', 'return:on']);
+    // The panel takes no decision from this reader: the header says so, and why.
+    const barred = render(waiting({ viewerMayDecide: false }, 'notYourStep'), [VIEW, APPROVE]);
+    expect(inPanel(barred)).toEqual([]);
+    expect(actsDrawn(barred)).toEqual(['decide:off', 'return:off', 'cancel:on']);
+    expect(barred).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
   });
 
   it('open their dialog on the live record, and close it', () => {
-    const order = orderDraft({ availableActions: [act('submit', EDIT), act('cancel', CANCEL)] });
+    const order = orderDetail({ availableActions: ALL });
     for (const [key, watched] of [
       ['submit', SubmitPurchaseOrderDialog],
+      ['decide', DecidePurchaseOrderDialog],
+      ['return', ReturnPurchaseOrderDialog],
       ['cancel', CancelPurchaseOrderDialog],
+      ['cancelRemainder', CancelPurchaseOrderRemainderDialog],
     ] as const) {
       const dialog = vi.mocked(watched);
       render(order);
       expect(dialog.mock.lastCall?.[0].open, key).toBe(false);
       press('data-order-act', key);
-      expect(render(order), key).toContain(ar(`${P}.dialogs.${key}.title`));
+      expect(render(order), key).toContain('role="dialog"');
       expect(dialog.mock.lastCall?.[0], key).toMatchObject({ open: true, order, unread: false });
       dialog.mock.lastCall?.[0].onClose();
       expect(state.open, key).toBeNull();
@@ -569,8 +618,6 @@ describe('what it says of the order', () => {
     expect(back).toContain('data-approval-round="1"');
     expect(back).not.toContain(ar('approvals.title'));
     for (const one of [first, back]) expect(one.match(/lg:col-span-2/gu)).toHaveLength(2);
-    // Its decisions come with their own slice: the chain is read here, never decided.
-    expect(SOURCE).toContain('<ApprovalChainPanel trail={order.approvalTrail} />');
   });
 
   it('says of a returned draft who returned it, why, and that its quantities went back', () => {

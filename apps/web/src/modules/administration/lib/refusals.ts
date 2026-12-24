@@ -15,10 +15,12 @@ import {
   ErrorCodes,
   parseAdministrationNumber,
   type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
+  type AdministrationPurchaseRequestRemainderProblem,
   type AdministrationPurchaseRequestSubmitProblem,
   type AdministrationQuotationDuplicateField,
   type AdministrationQuotationProblem,
@@ -1306,4 +1308,169 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.onLine`,
   `${RFQ}.onItem`,
   `${RFQ}.onSource`,
+];
+
+// ── The refusals of a cancel of a part (P4 plan §4.4, §7.7; P4.W3) ──────────
+//
+// An order's and a request's name their lines alike, by their index in the body sent, and each says
+// what is left on its own words: a family of its own, since `lines.<i>.qty` is a draft's too much in the
+// order's family, and `cited` is of the whole request in the request's. An RFQ that holds a chosen line
+// is named by its number, and a draft of one, which has none, is said once.
+
+const REMAINDER_LINE_DETAIL = /^lines\.(\d+)\.(lineId|qty)$/u;
+const REMAINDER_UNKNOWN = 'unknownLine' satisfies AdministrationPurchaseOrderRemainderProblem &
+  AdministrationPurchaseRequestRemainderProblem;
+const REMAINDER_TWICE = 'duplicateLine' satisfies AdministrationPurchaseOrderRemainderProblem &
+  AdministrationPurchaseRequestRemainderProblem;
+const REMAINDER_QTY = 'qtyTooLarge' satisfies AdministrationPurchaseOrderRemainderProblem &
+  AdministrationPurchaseRequestRemainderProblem;
+const REMAINDER_CITED = 'cited' satisfies AdministrationPurchaseRequestRemainderProblem;
+/** What a cancel of a part finds wrong with its lines together, of an order and of a request. */
+const REMAINDER_WHOLE = {
+  order: ['nothingLeft'],
+  request: ['nothingOrdered', 'nothingOpen'],
+} as const satisfies {
+  order: readonly AdministrationPurchaseOrderRemainderProblem[];
+  request: readonly AdministrationPurchaseRequestRemainderProblem[];
+};
+
+/** Whose part is cancelled. */
+export type RemainderOf = keyof typeof REMAINDER_WHOLE;
+
+const REMAINDER_WORDS = {
+  order: {
+    unknownLine: `${ORDER}.unknownLine`,
+    left: `${ORDER}.leftOnLine`,
+    leftNone: `${ORDER}.leftOnLineNone`,
+  },
+  request: {
+    unknownLine: `${REQUEST}.unknownLine`,
+    left: `${ORDER_LINES}.takenSource`,
+    leftNone: `${ORDER_LINES}.takenSourceNone`,
+  },
+} as const satisfies Record<RemainderOf, Record<'left' | 'leftNone' | 'unknownLine', string>>;
+
+export interface RemainderRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** The line sent that it is about, by its index there; null for the whole cancel. */
+  place: { line: number; part: 'lineId' | 'qty' } | null;
+  /** What is left of the line, which the words name. */
+  left?: number;
+  /** The RFQ that holds a chosen line, by its number. */
+  rfq?: { id: string; number: string };
+}
+
+/** What is left of a line that a cancel asks more of, in the words of its document. */
+export const remainderLeftWord = (
+  of: RemainderOf,
+  left: number,
+  place: RemainderRefusalWord['place'] = null,
+): RemainderRefusalWord =>
+  left === 0
+    ? { key: REMAINDER_WORDS[of].leftNone, place }
+    : { key: REMAINDER_WORDS[of].left, place, left };
+
+const remainderWording = (
+  code: string,
+  detail: ApiErrorDetail,
+  of: RemainderOf,
+): RemainderRefusalWord | null => {
+  if (code !== ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED) return null;
+  const field = detail.field ?? '';
+  const line = REMAINDER_LINE_DETAIL.exec(field);
+  if (line !== null) {
+    const place = { line: Number(line[1]), part: line[2] as 'lineId' | 'qty' };
+    if (place.part === 'qty') {
+      const left = carriedNumber(detail);
+      return detail.code !== REMAINDER_QTY || left === null
+        ? null
+        : remainderLeftWord(of, left, place);
+    }
+    if (detail.code === REMAINDER_UNKNOWN) return { key: REMAINDER_WORDS[of].unknownLine, place };
+    // A request's twice named line has no words of its own: the body here names each line once.
+    return detail.code === REMAINDER_TWICE && of === 'order'
+      ? { key: `${ORDER}.duplicateLine`, place }
+      : null;
+  }
+  if (field === 'lines' && isOneOf(REMAINDER_WHOLE[of], detail.code)) {
+    return { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
+  }
+  const rfqId = RFQ_DETAIL.exec(field)?.[1];
+  if (of === 'request' && rfqId !== undefined && detail.code === REMAINDER_CITED) {
+    return detail.message === DRAFT
+      ? { key: `${REQUEST}.remainderCitedDraft`, place: null }
+      : {
+          key: `${REQUEST}.remainderCited`,
+          place: null,
+          rfq: { id: rfqId, number: detail.message },
+        };
+  }
+  return null;
+};
+
+/** Every detail of a refused cancel of a part that this module words, in the order sent. */
+export const remainderRefusalWords = (error: unknown, of: RemainderOf): RemainderRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = remainderWording(error.code, detail, of);
+    return worded === null ? [] : [worded];
+  });
+};
+
+/** One detail in words: a quantity or an RFQ's number stands inside its sentence. */
+export const remainderRefusalSentence = (
+  { key, left, rfq }: RemainderRefusalWord,
+  locale: Locale,
+  t: Translate,
+): string =>
+  t(key, {
+    ...(left === undefined ? {} : { qty: formatNumber(left, locale) }),
+    ...(rfq === undefined ? {} : { number: rfq.number }),
+  });
+
+/**
+ * The alert's sentences for a refused cancel of a part: the details its dialog shows beside no box,
+ * each once, a line's by its item, and an RFQ's with what its link needs; else the code's own.
+ */
+export const remainderRefusalSentences = (
+  error: unknown,
+  of: RemainderOf,
+  locale: Locale,
+  t: Translate,
+  {
+    shown,
+    itemName,
+  }: {
+    /** Whether the dialog draws the words of a line sent beside its box. */
+    shown: (line: number) => boolean;
+    /** The item of a line sent, isolated by who hands it. */
+    itemName: (line: number) => string | undefined;
+  },
+): RefusalSentence[] => {
+  const alone = remainderRefusalWords(error, of).filter(
+    ({ place }) => place === null || place.part !== 'qty' || !shown(place.line),
+  );
+  if (alone.length === 0) return [{ text: errorMessage(error, locale) }];
+  return onceEach(
+    alone.map((word): RefusalSentence => {
+      const words = remainderRefusalSentence(word, locale, t);
+      const item = word.place === null ? undefined : itemName(word.place.line);
+      return {
+        text: item === undefined ? words : t(`${RFQ}.onItem`, { item, words }),
+        ...(word.rfq === undefined ? {} : { rfq: word.rfq }),
+      };
+    }),
+  );
+};
+
+/** Every catalog key `remainderRefusalWords` can answer — what the module's i18n spec checks. */
+export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
+  ...Object.values(REMAINDER_WORDS).flatMap((words) => Object.values(words)),
+  `${ORDER}.duplicateLine`,
+  ...REMAINDER_WHOLE.order.map((code) => `${ORDER}.${code}`),
+  ...REMAINDER_WHOLE.request.map((code) => `${REQUEST}.${code}`),
+  `${REQUEST}.remainderCited`,
+  `${REQUEST}.remainderCitedDraft`,
+  `${RFQ}.onItem`,
 ];

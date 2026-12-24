@@ -10,9 +10,11 @@
 // worded beside that field by the dialog.
 //
 // AN ACT'S DIALOG says its own word on the confirm button (P2.W1: «إرسال», «اعتماد», «رفض»), in the
-// danger colour for an act that ends something, after IT's `Shell`. Its one disabled confirm is a
-// decision whose cuts would leave nothing (P2 plan §9.5) — a state no value fills in, which the
-// dialog explains beside it; a missing value still leaves the button enabled and names itself.
+// danger colour for an act that ends something, after IT's `Shell`. Its confirm is disabled for two
+// things alone: cuts that would leave nothing (P2 plan §9.5, P4 plan §7.7), a state no value fills in,
+// which the dialog explains beside it; and, once a purchase order is issued, until the reader ticks that
+// nothing of what they cancel has arrived. A missing value still leaves the button enabled and names
+// itself.
 // Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands twice.
 //
 // A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll — a

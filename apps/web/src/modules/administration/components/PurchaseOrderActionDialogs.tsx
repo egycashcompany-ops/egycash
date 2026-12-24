@@ -1,40 +1,62 @@
-// A purchase order's acts, each a dialog on its record (P4 plan §9.4): the cancel of a draft (P4.W1),
-// what every one of them shares, and beside it the submission (`SubmitPurchaseOrderDialog.tsx`, P4.W2);
-// the others join them with their slices. Written after the RFQ's
-// (`RfqActionDialogs.tsx`): opened by a button the record drew from the server's `availableActions`, so
-// nothing here asks who may act; handed the LIVE record, so a press after a re-read carries the version
-// the order now has; a refusal stays in the dialog, in the reader's words; and a dialog whose act is
-// gone closes, saying so (`act-dialogs.ts`).
+// A purchase order's acts, each a dialog on its record (P4 plan §9.4): the decision, the return for
+// amendment and the cancel (P4.W1, P4.W3), what every one of them shares, and beside them the submission
+// (`SubmitPurchaseOrderDialog.tsx`, P4.W2) and the cancel of a part (`CancelRemainderDialog.tsx`, P4.W3).
+// Written after the RFQ's and the purchase request's: opened by a button the record drew from the
+// server's `availableActions`, so nothing here asks who may act; handed the LIVE record, so a press
+// after a re-read carries the version the order now has; a refusal stays in the dialog, in the reader's
+// words; and a dialog whose act is gone closes, saying so (`act-dialogs.ts`).
 //
-// A DRAFT HOLDS NOTHING, so its cancel gives nothing back, and a draft that never took a number is
-// cancelled with no reason. One returned kept its number: it asks why (`purchaseOrderCancelNeedsReason`).
+// A DECISION CHANGES NO QUANTITY: an approver who wants another order returns this one. What the panel
+// says before the press, whose step it is and what a decision settles, is not said again here.
 //
-// A DRAFT SUBMITTED WHILE THIS IS OPEN IS NOT CANCELLED FROM HERE. The server still lists the cancel,
-// but of an order that holds quantities, and would take a press that carries its new version. So the
-// dialog closes as soon as the record shows it is no longer a draft, before any press, saying why.
+// THE CANCEL SAYS WHAT THE ORDER HOLDS AS IT NOW STANDS. A draft holds nothing, and one that never took
+// a number is cancelled with no reason. From its submission its quantities go back to their requests, and
+// it asks why (`purchaseOrderCancelNeedsReason`). Once issued the supplier holds it: whoever cancels is
+// told to tell them, and says that nothing of it has arrived, since nothing is received here yet (P5).
 //
-// A WRITE MAY ANSWER 204 with no body, to a caller who may cancel orders and not read them: the outcome
+// A PRESS THE SERVER DID NOT ANSWER may have landed. The record read again says so: the dialog closes,
+// and says in whose name the act stands.
+//
+// A WRITE MAY ANSWER 204 with no body, to a caller who may act on orders and not read them: the outcome
 // is said and, under it, that the order is out of reach.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  PO_CONTENT_EDITABLE,
   type AdministrationPurchaseOrderDetailDto,
+  type ApprovalDecision,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { errorMessage } from '../../../shared/lib/errors';
-import { Field, Textarea } from '../../../shared/ui/form';
+import { formatMoney, localized } from '../../../shared/lib/format';
+import { Checkbox } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { useCancelPurchaseOrder } from '../api/purchase-orders-queries';
-import { REASON_MAX } from '../lib/purchase-request-form';
-import { purchaseOrderActs, purchaseOrderCancelNeedsReason } from '../lib/purchase-order-view';
-import { isStaleRefusal } from '../lib/refusals';
+import {
+  useCancelPurchaseOrder,
+  useDecidePurchaseOrder,
+  useReturnPurchaseOrder,
+} from '../api/purchase-orders-queries';
+import {
+  decidedByReader,
+  purchaseOrderCancelNeedsReason,
+  returnedByReaderSince,
+  stillOrdered,
+} from '../lib/purchase-order-view';
+import { isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import { DecideFields, ReasonField } from './DecideFields';
+import { Fact } from './DocumentFacts';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useClosedWhenLanded,
+} from './act-dialogs';
 
 const P = 'administration.purchaseOrders';
+/** What names no document is said in the purchase request's words. */
+const REQUEST = 'administration.purchaseRequests';
 
 type Translate = ReturnType<typeof useT>;
 
@@ -52,13 +74,260 @@ export interface PurchaseOrderActDialogProps {
 /** A refused press: what refused it, and the record it was made on, whose lines the refusal names. */
 export interface RefusedPress {
   error: unknown;
-  order: Pick<AdministrationPurchaseOrderDetailDto, 'lines' | 'version'>;
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'lines' | 'returnedAt' | 'version'>;
 }
 
 /** Says an act's outcome — and, on a 204 (`answered` undefined), that the order is out of reach now. */
 export const sayPurchaseOrderOutcome = (t: Translate, outcome: string, answered: unknown): void => {
   if (answered === undefined) toast.success(outcome, t(`${P}.outcomes.gone`));
   else toast.success(outcome);
+};
+
+/** The alert's words for a refused press, or nothing before one. */
+const actAlert = (
+  failure: RefusedPress | null,
+  unread: boolean,
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'version'>,
+  locale: Locale,
+  t: Translate,
+): string | null => {
+  const stale = rereadFailed(unread, failure?.order, order) ? 'staleUnread' : 'stale';
+  return alertOf(failure?.error ?? null, t(`${P}.refusals.${stale}`), (error) =>
+    orderRefusalAlert(error, locale, t),
+  );
+};
+
+// ── The decision ────────────────────────────────────────────────────────────
+
+export const DecidePurchaseOrderDialog = ({
+  open,
+  onClose,
+  order,
+  unread,
+  rereading,
+}: PurchaseOrderActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const readerId = useAppSelector((state) => state.auth.me?.id);
+  const decide = useDecidePurchaseOrder();
+  const [decision, setDecision] = useState<ApprovalDecision | null>(null);
+  const [comment, setComment] = useState('');
+  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setDecision(null);
+    // A moved version sends the reader to the page and back here: what they typed waits for them.
+    if (!isStaleRefusal(failure?.error)) setComment('');
+    setFailure(null);
+  }, [open]);
+  const rejecting = decision === 'rejected';
+  const required = useRequiredFields(
+    [
+      { key: 'decision', label: t(`${REQUEST}.dialogs.decide.decision`), ok: decision !== null },
+      ...(rejecting
+        ? [{ key: 'comment', label: t(`${P}.fields.rejectionReason`), ok: comment.trim() !== '' }]
+        : []),
+    ],
+    open,
+  );
+  const landed = failure !== null && decidedByReader(order, readerId);
+  useClosedWhenActGone(
+    open,
+    landed ? null : failure,
+    order,
+    'decide',
+    t(`${P}.refusals.moved`),
+    onClose,
+  );
+  useClosedWhenLanded(
+    open,
+    landed,
+    t(`${REQUEST}.outcomes.decided`),
+    t(`${P}.dialogs.decide.landed`),
+    onClose,
+  );
+  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+
+  const save = async (): Promise<void> => {
+    if (decision === null) return;
+    setFailure(null);
+    try {
+      const answered = await decide.mutateAsync({
+        id: order.id,
+        body: {
+          version: order.version,
+          decision,
+          comment: comment.trim() === '' ? null : comment,
+        },
+      });
+      sayPurchaseOrderOutcome(t, t(`${REQUEST}.outcomes.decided`), answered);
+      onClose();
+    } catch (error) {
+      setFailure({ error, order });
+    }
+  };
+  const money = (amount: number): string => formatMoney(amount, order.currency, locale);
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={t(`${P}.dialogs.decide.title`)}
+      required={required}
+      onSave={save}
+      busy={decide.isPending || waits}
+      error={waits ? null : actAlert(failure, unread, order, locale, t)}
+      saveLabel={
+        decision === null
+          ? t(`${REQUEST}.dialogs.decide.confirm`)
+          : t(rejecting ? 'common.reject' : 'common.approve')
+      }
+      saveVariant={rejecting ? 'danger' : 'primary'}
+    >
+      <dl className="grid gap-x-6 sm:grid-cols-2" data-order-decide-sum="">
+        <Fact
+          label={t(`${P}.fields.supplier`)}
+          value={localized(order.supplier.name, locale)}
+          auto
+          wide
+        />
+        <Fact label={t(`${P}.totals.net`)} value={money(order.netTotal)} />
+        <Fact label={t(`${P}.totals.final`)} value={money(order.finalTotal)} />
+      </dl>
+      <DecideFields
+        decision={decision}
+        onDecision={setDecision}
+        comment={comment}
+        onComment={setComment}
+        required={required}
+      >
+        {rejecting && (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {t(`${P}.dialogs.decide.rejecting`)}
+          </p>
+        )}
+      </DecideFields>
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The return for amendment ────────────────────────────────────────────────
+
+export const ReturnPurchaseOrderDialog = ({
+  open,
+  onClose,
+  order,
+  unread,
+  rereading,
+}: PurchaseOrderActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const readerId = useAppSelector((state) => state.auth.me?.id);
+  const ret = useReturnPurchaseOrder();
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A moved version sends the reader to the page and back here: what they typed waits for them.
+    if (!isStaleRefusal(failure?.error)) setReason('');
+    setFailure(null);
+  }, [open]);
+  const required = useRequiredFields(
+    [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
+    open,
+  );
+  const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
+  useClosedWhenActGone(
+    open,
+    landed ? null : failure,
+    order,
+    'return',
+    t(`${P}.refusals.moved`),
+    onClose,
+  );
+  useClosedWhenLanded(
+    open,
+    landed,
+    t(`${P}.returnedNotice`),
+    t(`${P}.dialogs.return.landed`),
+    onClose,
+  );
+  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+
+  const save = async (): Promise<void> => {
+    setFailure(null);
+    try {
+      const answered = await ret.mutateAsync({
+        id: order.id,
+        body: { version: order.version, reason: reason.trim() },
+      });
+      sayPurchaseOrderOutcome(t, t(`${P}.returnedNotice`), answered);
+      onClose();
+    } catch (error) {
+      setFailure({ error, order });
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={t(`${P}.dialogs.return.title`)}
+      required={required}
+      onSave={save}
+      busy={ret.isPending || waits}
+      error={waits ? null : actAlert(failure, unread, order, locale, t)}
+      saveLabel={t(`${REQUEST}.dialogs.return.confirm`)}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
+      <ReasonField
+        label={t(`${P}.fields.returnReason`)}
+        value={reason}
+        onChange={setReason}
+        required
+        missing={required.isMissing('reason')}
+      />
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The cancel ──────────────────────────────────────────────────────────────
+
+/** That the supplier holds the order, on both cancels of one that was issued. */
+export const IssuedNotice = (): JSX.Element => {
+  const t = useT();
+  return (
+    <p
+      role="status"
+      data-order-issued=""
+      className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+    >
+      {t(`${P}.dialogs.cancel.issued`)}
+    </p>
+  );
+};
+
+/**
+ * That nothing of what is cancelled has arrived, which whoever cancels an issued order says: nothing is
+ * received here yet, so the record cannot (P4 plan §7.7). The confirm waits for it.
+ */
+export const NotArrived = ({
+  ticked,
+  onTick,
+}: {
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <Checkbox
+      label={t(`${P}.dialogs.cancel.notArrived`)}
+      // A long sentence wraps beside its tick, which keeps its size.
+      className="[&_input]:shrink-0"
+      checked={ticked}
+      onChange={(e) => onTick(e.target.checked)}
+    />
+  );
 };
 
 export const CancelPurchaseOrderDialog = ({
@@ -70,37 +339,48 @@ export const CancelPurchaseOrderDialog = ({
 }: PurchaseOrderActDialogProps): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const readerId = useAppSelector((state) => state.auth.me?.id);
   const cancel = useCancelPurchaseOrder();
   const [reason, setReason] = useState('');
+  const [ticked, setTicked] = useState(false);
   const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (!open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
+    setTicked(false);
     setFailure(null);
   }, [open]);
-  // By the live record: a draft submitted and returned while this is open has taken a number, and asks
-  // a reason from the re-read on.
+  // All by the live record: a draft submitted while this is open has taken a number and holds its
+  // quantities, so from the re-read on this says so and asks a reason; issued, it asks the tick too.
   const needsReason = purchaseOrderCancelNeedsReason(order);
+  const issued = order.status === 'issued';
   const required = useRequiredFields(
     needsReason
       ? [{ key: 'reason', label: t(`${P}.fields.cancelReason`), ok: reason.trim() !== '' }]
       : [],
     open,
   );
-  const listed = useMemo(() => ({ availableActions: purchaseOrderActs(order) }), [order]);
-  // Its own cancel ends the draft too, and may be signalled before it is answered.
-  const overtaken = (cancel.isIdle || cancel.isError) && !PO_CONTENT_EDITABLE[order.status];
+  /** A press the server never confirmed, on an order that stands cancelled: it landed, or another's did. */
+  const mine = order.cancelledByUserId === readerId;
+  const landed =
+    failure !== null && order.status === 'cancelled' && (mine || maybeStored(failure.error));
   useClosedWhenActGone(
     open,
-    failure ?? (overtaken ? order : null),
-    listed,
+    landed ? null : failure,
+    order,
     'cancel',
     t(`${P}.refusals.moved`),
     onClose,
   );
+  useClosedWhenLanded(
+    open,
+    landed,
+    t(`${P}.outcomes.cancelled`),
+    t(`${P}.dialogs.cancel.${mine ? 'landed' : 'overtaken'}`),
+    onClose,
+  );
   const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
-  const stale = rereadFailed(unread, failure?.order, order) ? 'staleUnread' : 'stale';
 
   const save = async (): Promise<void> => {
     setFailure(null);
@@ -125,33 +405,27 @@ export const CancelPurchaseOrderDialog = ({
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}
-      error={
-        failure === null || waits
-          ? null
-          : alertOf(failure.error, t(`${P}.refusals.${stale}`), (error) =>
-              errorMessage(error, locale),
-            )
-      }
+      error={waits ? null : actAlert(failure, unread, order, locale, t)}
       saveLabel={t(`${P}.acts.cancel`)}
       saveVariant="danger"
+      saveDisabled={issued && !ticked}
       dismissLabel={t('common.close')}
     >
-      <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.cancel.body`)}</p>
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        {t(`${P}.dialogs.cancel.body`)}
+        {stillOrdered(order) && <> {t(`${P}.dialogs.cancel.goesBack`)}</>}
+      </p>
+      {issued && <IssuedNotice />}
       {needsReason && (
-        <Field
+        <ReasonField
           label={t(`${P}.fields.cancelReason`)}
+          value={reason}
+          onChange={setReason}
           required
           missing={required.isMissing('reason')}
-        >
-          <Textarea
-            dir="auto"
-            rows={3}
-            maxLength={REASON_MAX}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        </Field>
+        />
       )}
+      {issued && <NotArrived ticked={ticked} onTick={setTicked} />}
     </AdministrationDialogFrame>
   );
 };

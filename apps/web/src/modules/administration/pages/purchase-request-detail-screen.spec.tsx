@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as FilesModule from '../components/PurchaseRequestAttachments';
 import type * as DialogsModule from '../components/PurchaseRequestActionDialogs';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
@@ -55,6 +56,7 @@ import {
   SubmitPurchaseRequestDialog,
 } from '../components/PurchaseRequestActionDialogs';
 import { closingFocus, openingFocus } from '../components/AdministrationDialogFrame';
+import { CancelPurchaseRequestRemainderDialog } from '../components/CancelRemainderDialog';
 import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -99,6 +101,13 @@ vi.mock('../components/PurchaseRequestActionDialogs', async (importOriginal) => 
     DecidePurchaseRequestDialog: vi.fn(actual.DecidePurchaseRequestDialog),
     ReturnPurchaseRequestDialog: vi.fn(actual.ReturnPurchaseRequestDialog),
     CancelPurchaseRequestDialog: vi.fn(actual.CancelPurchaseRequestDialog),
+  };
+});
+vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof RemainderDialogModule>();
+  return {
+    ...actual,
+    CancelPurchaseRequestRemainderDialog: vi.fn(actual.CancelPurchaseRequestRemainderDialog),
   };
 });
 vi.mock('../components/PurchaseRequestAttachments', async (importOriginal) => {
@@ -186,7 +195,7 @@ const factBox = (html: string, label: string): string => {
 
 /** The act buttons drawn, in order, as `key:enabled`. */
 const actsDrawn = (html: string): string[] =>
-  [...html.matchAll(/<button[^>]*data-request-act="([a-z]+)"[^>]*>/gu)].map(
+  [...html.matchAll(/<button[^>]*data-request-act="([a-zA-Z]+)"[^>]*>/gu)].map(
     (m) => `${m[1] as string}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
   );
 
@@ -336,6 +345,25 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     expect(actsDrawn(html)).toEqual(['decide:off', 'return:off']);
     expect(panelOf(html)).not.toContain('data-request-act');
     expect(html).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+  });
+
+  it('offers the cancel of what is left to buy on a request partly ordered, in a dialog of its own (P4.W3)', () => {
+    const partly = purchaseRequestDetail({
+      status: 'approved',
+      approvalTrail: null,
+      lines: [requestLine({ qty: 10, cancelledQty: 0, orderedQty: 4 })],
+      availableActions: [act('cancelRemainder', CANCEL)],
+    });
+    const html = render(partly, [VIEW, CANCEL]);
+    expect(actsDrawn(html)).toEqual(['cancelRemainder:on']);
+    expect(text(html)).toContain(ar(`${P}.acts.cancelRemainder`));
+    const dialog = vi.mocked(CancelPurchaseRequestRemainderDialog);
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: false, request: partly });
+    state.open = 'cancelRemainder';
+    const opened = render(partly, [VIEW, CANCEL]);
+    state.open = null;
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, request: partly, unread: false });
+    expect(opened).toContain(ar(`${P}.dialogs.cancelRemainder.body`));
   });
 
   it('hides the requester’s withdrawal beside an enabled cancel — one press, one act', () => {
@@ -715,6 +743,7 @@ describe('a re-read of the record that fails', () => {
     vi.mocked(DecidePurchaseRequestDialog),
     vi.mocked(ReturnPurchaseRequestDialog),
     vi.mocked(CancelPurchaseRequestDialog),
+    vi.mocked(CancelPurchaseRequestRemainderDialog),
     vi.mocked(PurchaseRequestAttachments),
   ] as const;
   /** Whether each dialog, and the files' card, was told the last read came to nothing. */
@@ -743,7 +772,7 @@ describe('a re-read of the record that fails', () => {
     expect(html.indexOf(line)).toBeGreaterThan(-1);
     expect(html.indexOf(line)).toBeLessThan(html.indexOf(`>${ar(`${P}.sections.request`)}</h3>`));
     // Each dialog is told, so a moved version is not said to be on the page.
-    expect(told()).toEqual([true, true, true, true, true]);
+    expect(told()).toEqual([true, true, true, true, true, true]);
     const retry = state.buttons.find((props) => props.children === ar('common.retry'));
     (retry?.onClick as (() => void) | undefined)?.();
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('pr-1'));
@@ -753,9 +782,9 @@ describe('a re-read of the record that fails', () => {
     const read = render(PENDING, [VIEW, APPROVE]);
     expect(read).not.toContain('data-request-unread');
     expect(read).not.toContain(ar('common.retry'));
-    expect(told()).toEqual([false, false, false, false, false]);
+    expect(told()).toEqual([false, false, false, false, false, false]);
     // Nor before a read still out has answered, which no drawing here holds.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(6);
   });
 
   it('takes it away once it is refused: it is out of the reader’s reach', () => {

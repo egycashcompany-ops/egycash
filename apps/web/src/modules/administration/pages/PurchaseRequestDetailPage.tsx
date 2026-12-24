@@ -36,6 +36,7 @@ import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
+import { CancelPurchaseRequestRemainderDialog } from '../components/CancelRemainderDialog';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
 import { OrdersCard } from '../components/OrderCitations';
@@ -507,6 +508,13 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
         unread={unread}
         rereading={isFetching}
         act={open === 'withdraw' ? 'withdraw' : 'cancel'}
+      />
+      <CancelPurchaseRequestRemainderDialog
+        open={open === 'cancelRemainder'}
+        onClose={() => setOpen(null)}
+        request={request}
+        unread={unread}
+        rereading={isFetching}
       />
     </PageContainer>
   );

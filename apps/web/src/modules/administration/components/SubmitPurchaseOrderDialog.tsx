@@ -12,18 +12,23 @@
 //
 // A PRESS THE SERVER DID NOT ANSWER may have submitted the order. The record read again says so: the
 // dialog closes, and says whether the submission is in this reader's name or another's.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { formatMoney, localized } from '../../../shared/lib/format';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
-import { toast } from '../../../shared/ui/toast/toast-store';
 import { useSubmitPurchaseOrder } from '../api/purchase-orders-queries';
-import { purchaseOrderActs, stillOrdered } from '../lib/purchase-order-view';
+import { stillOrdered } from '../lib/purchase-order-view';
 import { maybeStored, orderRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useClosedWhenLanded,
+} from './act-dialogs';
 import { Fact } from './DocumentFacts';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
@@ -78,26 +83,24 @@ export const SubmitPurchaseOrderDialog = ({
     if (open) setFailure(null);
   }, [open]);
   const required = useRequiredFields([], open);
-  const listed = useMemo(() => ({ availableActions: purchaseOrderActs(order) }), [order]);
   /** A press the server never confirmed, on an order that stands submitted: it landed, or another's did. */
   const mine = order.submittedBy === readerId;
   const landed = failure !== null && stillOrdered(order) && (mine || maybeStored(failure.error));
   useClosedWhenActGone(
     open,
     landed ? null : failure,
-    listed,
+    order,
     'submit',
     t(`${P}.refusals.moved`),
     onClose,
   );
-  useEffect(() => {
-    if (!open || !landed) return;
-    toast.info(
-      t(`${P}.outcomes.submitted`),
-      t(`${P}.dialogs.submit.${mine ? 'landed' : 'overtaken'}`),
-    );
-    onClose();
-  }, [open, landed]);
+  useClosedWhenLanded(
+    open,
+    landed,
+    t(`${P}.outcomes.submitted`),
+    t(`${P}.dialogs.submit.${mine ? 'landed' : 'overtaken'}`),
+    onClose,
+  );
   const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
 
   const save = async (): Promise<void> => {

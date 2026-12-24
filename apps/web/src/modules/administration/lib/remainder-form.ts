@@ -1,0 +1,92 @@
+// The cancel of a part, of a purchase order or of a purchase request (P4 plan §7.7, §9.4; P4.W3): what
+// each line has left, what the boxes say, and the body they send. Pure, so a spec proves each rule
+// without a browser. The server judges every cancel again (`remainderRefusal`, one for each document).
+//
+//   • WHAT IS LEFT IS NOT THE SAME THING ON THE TWO. An order's line has what is still to come of it, so
+//     what was received stays; a request's has what no order holds yet.
+//   • ONLY WHAT THE READER TYPED IS KEPT. A request's boxes open filled with all that is left, so an
+//     untouched box follows the record when it is read again, and one typed in stays as it was typed.
+//   • A CANCEL THAT WOULD LEAVE NOTHING ON AN ORDER is not one of a part: the act is the order's own
+//     cancel. A request has no such rule, since what its orders hold stays.
+//   • THE BODY NAMES ITS LINES ALWAYS, though a request's need not, so a refusal of one finds it again.
+import {
+  type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseRequestLineDto,
+  type CancelAdministrationPurchaseOrderRemainder,
+} from '@ecms/contracts';
+
+/** A line, and how much of it may still be cancelled. */
+export interface RemainderLine {
+  lineId: string;
+  left: number;
+}
+
+/** What the reader typed, by line: a line they did not touch has no key. */
+export type TypedRemainder = Readonly<Record<string, string>>;
+
+type OrderLine = Pick<AdministrationPurchaseOrderLineDto, 'cancelledQty' | 'qty' | 'receivedQty'>;
+
+/** What is still to come of an order's line. */
+export const orderLineLeft = ({ qty, receivedQty, cancelledQty }: OrderLine): number =>
+  Math.max(0, qty - receivedQty - cancelledQty);
+
+/** What no order holds yet of a request's line. */
+export const requestLineLeft = ({
+  qty,
+  cancelledQty,
+  orderedQty,
+}: Pick<AdministrationPurchaseRequestLineDto, 'cancelledQty' | 'orderedQty' | 'qty'>): number =>
+  Math.max(0, qty - cancelledQty - orderedQty);
+
+/** What a line's box holds: as typed, or else, where `all` is offered, everything left of it. */
+export const remainderValue = (
+  { lineId, left }: RemainderLine,
+  typed: TypedRemainder,
+  all: boolean,
+): string => typed[lineId] ?? (all && left > 0 ? String(left) : '');
+
+/** Whether a box asks for more than is left of its line; an empty one asks for nothing. */
+export const remainderTooLarge = ({ left }: RemainderLine, value: string): boolean =>
+  Number(value) > left;
+
+/** What the boxes cancel, in the lines' order: an empty box and a zero cancel nothing. */
+export const remainderCuts = (
+  lines: readonly RemainderLine[],
+  typed: TypedRemainder,
+  all: boolean,
+): { lineId: string; qty: number }[] =>
+  lines.flatMap((line) => {
+    const qty = Number(remainderValue(line, typed, all));
+    return qty > 0 ? [{ lineId: line.lineId, qty }] : [];
+  });
+
+/** Whether cuts that all fit their lines would leave nothing on the order. */
+export const remainderLeavesNothing = (
+  lines: readonly (OrderLine & { lineId: string })[],
+  cuts: readonly { lineId: string; qty: number }[],
+): boolean => {
+  const left = new Map(lines.map((line) => [line.lineId, orderLineLeft(line)]));
+  if (cuts.length === 0 || cuts.some(({ lineId, qty }) => qty > (left.get(lineId) ?? 0))) {
+    return false;
+  }
+  const ordered = lines.reduce((sum, { qty, cancelledQty }) => sum + qty - cancelledQty, 0);
+  return ordered - cuts.reduce((sum, { qty }) => sum + qty, 0) <= 0;
+};
+
+/** The body either document's act takes; null while a box asks for too much, or none cancels any. */
+export const remainderBody = (
+  version: number,
+  reason: string,
+  lines: readonly RemainderLine[],
+  typed: TypedRemainder,
+  all: boolean,
+): CancelAdministrationPurchaseOrderRemainder | null => {
+  const cuts = remainderCuts(lines, typed, all);
+  if (
+    cuts.length === 0 ||
+    lines.some((line) => remainderTooLarge(line, remainderValue(line, typed, all)))
+  ) {
+    return null;
+  }
+  return { version, reason: reason.trim(), lines: cuts };
+};

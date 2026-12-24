@@ -1,0 +1,360 @@
+// The decision on a purchase order and its return for amendment, proven against what their dialogs
+// render (P4 plan §9.4; P4.W3): what is decided on said over the choice, the supplier and the two sums;
+// a rejection with its reason and what follows from it; a return whose reason is required; each sent
+// with the version of the record on the page and as typed; a refusal said in the dialog, a moved
+// version keeping what was typed; closed, saying why, once a refused press finds the act gone, and as
+// done where a press that was never confirmed landed in this reader's name.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
+// by one that keeps the dialog's own states in `state.held`, by their place in it, so a case sets what
+// the reader chose and typed, runs the save as the confirm would, and draws the dialog again over what
+// it left. `useEffect` keeps what each drawing would run.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import {
+  ErrorCodes,
+  type AdministrationPurchaseOrderDetailDto,
+  type ApprovalTrailDto,
+} from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
+import { formatMoney } from '../../../shared/lib/format';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { act, pendingTrail } from '../purchase-request-fixtures';
+import { orderDetail, orderReturned } from '../purchase-order-fixtures';
+import { ar, renderScreen, text } from '../screen-fixtures';
+import * as ordersApi from '../api/purchase-orders-api';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { DecidePurchaseOrderDialog, ReturnPurchaseOrderDialog } from './PurchaseOrderActionDialogs';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+const state = vi.hoisted(() => ({
+  /** The dialog's own states, by their place: `own` of them, before those of what it draws. */
+  held: [] as unknown[],
+  own: 0,
+  asked: 0,
+  effects: [] as (() => unknown)[],
+  /** How many of the last drawing's effects are the dialog's own. */
+  before: 0,
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useEffect: (effect: () => unknown) => void state.effects.push(effect),
+    useState: (initial: unknown) => {
+      const at = state.asked++;
+      if (at >= state.own) return actual.useState(initial);
+      if (!(at in state.held)) state.held[at] = initial;
+      return [state.held[at], (next: unknown) => (state.held[at] = next)];
+    },
+  };
+});
+vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
+  const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
+  return {
+    ...actual,
+    AdministrationDialogFrame: vi.fn((props: never) => {
+      state.before = state.effects.length;
+      return actual.AdministrationDialogFrame(props);
+    }),
+  };
+});
+vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof ordersApi>()),
+  decidePurchaseOrder: vi.fn(),
+  returnPurchaseOrder: vi.fn(),
+}));
+
+const P = 'administration.purchaseOrders';
+const REQUEST = 'administration.purchaseRequests';
+const APPROVE = 'administrationPurchaseOrder.approve';
+const frame = vi.mocked(AdministrationDialogFrame);
+const decide = vi.mocked(ordersApi.decidePurchaseOrder);
+const giveBack = vi.mocked(ordersApi.returnPurchaseOrder);
+const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
+const onClose = vi.fn();
+
+const WAITING = orderDetail({
+  version: 7,
+  status: 'pendingApproval',
+  approvalTrail: pendingTrail(),
+  availableActions: [act('decide', APPROVE), act('return', APPROVE)],
+});
+
+type Which = 'decide' | 'return';
+const DIALOG = { decide: DecidePurchaseOrderDialog, return: ReturnPurchaseOrderDialog } as const;
+/** Where each dialog keeps its refused press: after the choice and the words, or after the reason. */
+const FAILURE = { decide: 2, return: 1 } as const;
+
+const drawn = (
+  which: Which,
+  order: AdministrationPurchaseOrderDetailDto = WAITING,
+  { unread = false, rereading = false, open = true } = {},
+): string => {
+  const Dialog = DIALOG[which];
+  state.own = FAILURE[which] + 1;
+  state.asked = 0;
+  state.effects = [];
+  return renderScreen({
+    element: (
+      <Dialog open={open} onClose={onClose} order={order} unread={unread} rereading={rereading} />
+    ),
+    route: '/',
+    path: '/',
+    keys: [APPROVE],
+  });
+};
+/** What the drawing over `order` would run, run: how many times the dialog closed. */
+const settled = (
+  which: Which,
+  order: AdministrationPurchaseOrderDetailDto,
+  open = true,
+): number => {
+  drawn(which, order, { open });
+  // The first clears the dialog as it opens.
+  for (const effect of state.effects.slice(1, state.before)) effect();
+  return onClose.mock.calls.length;
+};
+const pressed = async (which: Which, order = WAITING): Promise<void> => {
+  drawn(which, order);
+  await frame.mock.lastCall?.[0].onSave();
+};
+/** Whether the confirm would send, or stop to mark what is missing. */
+const held = (which: Which): boolean => {
+  drawn(which);
+  const save = vi.fn(() => Promise.resolve());
+  frame.mock.lastCall?.[0].required.guard(save)();
+  return save.mock.calls.length === 0;
+};
+const alertBox = (html: string): string | null =>
+  /data-administration-refusal=""[^>]*>([\s\S]*?)<\/(?:p|div)>/u.exec(html)?.[1] ?? null;
+
+const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409);
+const settledFirst = new ApiError(
+  ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+  'server english',
+  422,
+);
+/** The server broke as it answered: the press may have landed. */
+const lost = new ApiError(ErrorCodes.INTERNAL, 'server english', 503);
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(() => {
+  state.held = [];
+});
+
+describe('the decision on an order', () => {
+  it('says what is decided on: the supplier, the net and the final total', () => {
+    const html = drawn('decide');
+    const sum = html.split('data-order-decide-sum=""')[1]?.split('</dl>')[0] ?? '';
+    expect(text(sum)).toContain('المورد الأول');
+    expect(text(sum)).toContain(
+      `${ar(`${P}.totals.net`)}${text(formatMoney(WAITING.netTotal, 'EGP', 'ar'))}`,
+    );
+    expect(text(sum)).toContain(
+      `${ar(`${P}.totals.final`)}${text(formatMoney(WAITING.finalTotal, 'EGP', 'ar'))}`,
+    );
+    // Over the choice, which comes with nothing chosen.
+    expect(html.indexOf('data-order-decide-sum')).toBeLessThan(html.indexOf('role="radiogroup"'));
+    expect(html).not.toContain('aria-checked="true"');
+    expect(html).toContain(ar(`${P}.dialogs.decide.title`));
+    expect(text(drawn('decide', WAITING, { open: false }))).toBe('');
+  });
+
+  it('asks for the choice, and for the reason of a rejection, whose end it says', () => {
+    const rejecting = ar(`${P}.dialogs.decide.rejecting`);
+    expect(held('decide')).toBe(true);
+    expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar(`${REQUEST}.dialogs.decide.confirm`));
+    state.held = ['approved'];
+    expect(held('decide')).toBe(false);
+    const approving = drawn('decide');
+    expect(approving).not.toContain(rejecting);
+    expect(approving).toContain(ar(`${REQUEST}.dialogs.decide.comment`));
+    expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar('common.approve'));
+    expect(frame.mock.lastCall?.[0].saveVariant).toBe('primary');
+    state.held = ['rejected', '   '];
+    expect(held('decide')).toBe(true);
+    const html = drawn('decide');
+    expect(html).toContain(rejecting);
+    expect(html).toContain(ar(`${REQUEST}.fields.rejectionReason`));
+    expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar('common.reject'));
+    expect(frame.mock.lastCall?.[0].saveVariant).toBe('danger');
+    state.held = ['rejected', 'السعر مرتفع'];
+    expect(held('decide')).toBe(false);
+  });
+
+  it('is sent with the version on the page and the words as typed, or none', async () => {
+    decide.mockResolvedValue(orderDetail());
+    // Pressed with nothing chosen, it sends nothing.
+    await pressed('decide');
+    expect(decide).not.toHaveBeenCalled();
+    state.held = ['approved', '   '];
+    await pressed('decide');
+    expect(decide).toHaveBeenLastCalledWith('po-1', {
+      version: 7,
+      decision: 'approved',
+      comment: null,
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(success).toHaveBeenLastCalledWith(ar(`${REQUEST}.outcomes.decided`));
+    state.held = ['rejected', ' السعر مرتفع '];
+    // Who may decide and not read the order is told that it is out of their reach.
+    decide.mockResolvedValue(undefined);
+    await pressed('decide', { ...WAITING, version: 9 });
+    expect(decide).toHaveBeenLastCalledWith('po-1', {
+      version: 9,
+      decision: 'rejected',
+      comment: ' السعر مرتفع ',
+    });
+    expect(success).toHaveBeenLastCalledWith(
+      ar(`${REQUEST}.outcomes.decided`),
+      ar(`${P}.outcomes.gone`),
+    );
+  });
+});
+
+describe('the return of an order for amendment', () => {
+  it('says what becomes of the order, and asks why', () => {
+    const html = drawn('return');
+    expect(html).toContain(ar(`${P}.dialogs.return.title`));
+    expect(html).toContain(ar(`${P}.dialogs.return.body`));
+    expect(html).toContain(ar(`${P}.fields.returnReason`));
+    expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar(`${REQUEST}.dialogs.return.confirm`));
+    expect(frame.mock.lastCall?.[0].saveVariant).toBeUndefined();
+    state.held = ['  '];
+    expect(held('return')).toBe(true);
+    state.held = ['راجعوا الكمية'];
+    expect(held('return')).toBe(false);
+  });
+
+  it('is sent with the version on the page and its reason, and says that the order went back', async () => {
+    giveBack.mockResolvedValue(orderReturned());
+    state.held = [' راجعوا الكمية '];
+    await pressed('return');
+    expect(giveBack).toHaveBeenLastCalledWith('po-1', { version: 7, reason: 'راجعوا الكمية' });
+    expect(success).toHaveBeenLastCalledWith(ar(`${P}.returnedNotice`));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a press of either that was refused', () => {
+  const REFUSED = { decide, return: giveBack } as const;
+  const TYPED = { decide: ['rejected', 'السعر مرتفع'], return: ['راجعوا الكمية'] } as const;
+
+  it('stays in the dialog, in the reader’s words, and a moved version waits for its re-read', async () => {
+    for (const which of ['decide', 'return'] as const) {
+      REFUSED[which].mockRejectedValue(settledFirst);
+      state.held = [...TYPED[which]];
+      await pressed(which);
+      expect(onClose, which).not.toHaveBeenCalled();
+      expect(alertBox(drawn(which)), which).toBe(errorMessage(settledFirst, 'ar'));
+      REFUSED[which].mockRejectedValue(stale);
+      await pressed(which);
+      expect(alertBox(drawn(which, WAITING, { rereading: true })), which).toBeNull();
+      expect(frame.mock.lastCall?.[0].busy, which).toBe(true);
+      expect(alertBox(drawn(which, WAITING, { unread: true })), which).toBe(
+        ar(`${P}.refusals.staleUnread`),
+      );
+      const html = drawn(which, { ...WAITING, version: 8 });
+      expect(alertBox(html), which).toBe(ar(`${P}.refusals.stale`));
+      expect(frame.mock.lastCall?.[0].busy, which).toBe(false);
+      // What was typed is there still.
+      expect(html, which).toContain(`${TYPED[which].at(-1) as string}</textarea>`);
+      expect(success, which).not.toHaveBeenCalled();
+    }
+  });
+
+  it('opens clean the next time, but keeps the words typed over a moved version', () => {
+    for (const which of ['decide', 'return'] as const) {
+      const words = FAILURE[which] - 1;
+      for (const [error, kept] of [
+        [stale, TYPED[which].at(-1)],
+        [settledFirst, ''],
+      ] as const) {
+        state.held = [...TYPED[which], { error, order: WAITING }];
+        drawn(which);
+        state.effects[0]?.();
+        expect(state.held[words], which).toBe(kept);
+        expect(state.held[FAILURE[which]], which).toBeNull();
+        // The choice is made anew, on the order as it now is.
+        if (which === 'decide') expect(state.held[0]).toBeNull();
+      }
+    }
+  });
+
+  it('closes, saying the order moved on, once its re-read lists the act no more', () => {
+    for (const which of ['decide', 'return'] as const) {
+      vi.clearAllMocks();
+      const gone = {
+        ...WAITING,
+        version: 8,
+        availableActions: [act(which, APPROVE, 'notYourStep')],
+      };
+      expect(settled(which, gone), which).toBe(0);
+      state.held = [...TYPED[which], { error: settledFirst, order: WAITING }];
+      expect(settled(which, WAITING), which).toBe(0);
+      expect(settled(which, gone), which).toBe(1);
+      expect(failed.mock.calls, which).toEqual([
+        [ar(`${REQUEST}.refusals.movedTitle`), ar(`${P}.refusals.moved`)],
+      ]);
+      expect(told, which).not.toHaveBeenCalled();
+      state.held = [];
+    }
+  });
+});
+
+describe('a press of either that the server never confirmed', () => {
+  const decidedBy = (id: string): ApprovalTrailDto => {
+    const trail = pendingTrail();
+    return {
+      ...trail,
+      steps: trail.steps.map((step, at) =>
+        at === 0
+          ? { ...step, outcome: 'approved' as const, decidedBy: { id, name: 'سارة نبيل' } }
+          : step,
+      ),
+    };
+  };
+
+  it('closes as done once a step of the round is decided in this reader’s name', () => {
+    const after = (id: string): AdministrationPurchaseOrderDetailDto => ({
+      ...WAITING,
+      version: 8,
+      approvalTrail: decidedBy(id),
+      availableActions: [act('decide', APPROVE, 'separationOfDuties')],
+    });
+    // Over a dialog nothing was pressed in, it says nothing.
+    expect(settled('decide', after('u-1'))).toBe(0);
+    state.held = ['approved', '', { error: lost, order: WAITING }];
+    expect(settled('decide', after('u-1'), false)).toBe(0);
+    expect(settled('decide', after('u-1'))).toBe(1);
+    expect(told.mock.calls).toEqual([
+      [ar(`${REQUEST}.outcomes.decided`), ar(`${P}.dialogs.decide.landed`)],
+    ]);
+    expect(failed).not.toHaveBeenCalled();
+    // Decided by another: the act is gone, and nothing is said to be done.
+    expect(settled('decide', after('u-9'))).toBe(2);
+    expect(told).toHaveBeenCalledOnce();
+    expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it('closes as done once the order came back in this reader’s name since the press', () => {
+    const after = (returnedByUserId: string): AdministrationPurchaseOrderDetailDto =>
+      orderReturned({ version: 8, returnedByUserId, availableActions: [] });
+    state.held = ['راجعوا الكمية', { error: lost, order: WAITING }];
+    expect(settled('return', after('u-1'))).toBe(1);
+    expect(told.mock.calls).toEqual([
+      [ar(`${P}.returnedNotice`), ar(`${P}.dialogs.return.landed`)],
+    ]);
+    expect(settled('return', after('u-9'))).toBe(2);
+    expect(told).toHaveBeenCalledOnce();
+    expect(failed).toHaveBeenCalledOnce();
+  });
+});

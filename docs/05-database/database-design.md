@@ -552,14 +552,16 @@ No branch: any employee may punch inside any active area. An outline is held to 
 ```jsonc
 { "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
   "status": "active|revoked",                    // active the moment the employee registers it
-  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
-  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },  // one browser's
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,  // the phone's
   "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
   "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
   "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
 ```
 No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
-the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+the employee registers the next one. `keyId`, `publicKey` and `label` are replaced, on the same
+document, when the registered phone confirms itself in another browser with `credentialId`
+(attendance design §18). Indexes: `ux_active_employee` `{employeeId}` unique,
 partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
 partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
 to somebody else is refused, and free again once HR removes that registration);

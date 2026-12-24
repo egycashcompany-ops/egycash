@@ -3320,8 +3320,15 @@ const en: Record<string, string> = {
   'attendance.mobile.register.action': 'Register this phone',
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
-  'attendance.mobile.otherPhone.title': 'This phone is not registered to you',
-  'attendance.mobile.otherPhone.body': 'To change the registered phone, contact Human Resources.',
+  'attendance.mobile.otherPhone.title': 'This browser is not linked to your registered phone',
+  'attendance.mobile.otherPhone.body':
+    'If this is your registered phone, confirm it with your fingerprint and go on recording your attendance from it.',
+  'attendance.mobile.otherPhone.changed': 'If you changed your phone, contact Human Resources.',
+  'attendance.mobile.otherPhone.action': 'This is my registered phone',
+  'attendance.mobile.otherPhone.notConfirmed':
+    'The phone was not confirmed. Try again, or contact Human Resources.',
+  'attendance.mobile.otherPhone.noStorage':
+    'This browser cannot keep your phone’s registration. Open the system in your phone’s main browser, not in a private window.',
   'attendance.mobile.punch.in': 'Check in',
   'attendance.mobile.punch.out': 'Check out',
   // The gap is the organization's `hr.attendance.minPunchGapMinutes`, so the count varies: one key
@@ -3358,6 +3365,7 @@ const en: Record<string, string> = {
     'This punch was already recorded from your phone for this day, so it was not recorded again.',
   'attendance.mobile.busy.registering': 'Registering…',
   'attendance.mobile.busy.registeringHint': 'Confirm your fingerprint when the phone asks for it.',
+  'attendance.mobile.busy.confirming': 'Confirming…',
   'attendance.mobile.busy.preparing': 'Preparing…',
   'attendance.mobile.busy.verifying': 'Verifying…',
   'attendance.mobile.busy.verifyingHint': 'Confirm your fingerprint on the phone to finish.',
@@ -3390,6 +3398,8 @@ const en: Record<string, string> = {
   'attendance.mobile.done': 'Your check-in and check-out are recorded for this day',
   'attendance.mobile.toast.in': 'Checked in at {{time}}',
   'attendance.mobile.toast.out': 'Checked out at {{time}}',
+  'attendance.mobile.toast.confirmed':
+    'Your phone is confirmed. You can now record your attendance from it.',
   'attendance.mobile.toast.registered':
     'This phone is registered. You can now record your attendance from it.',
   'attendance.areas.title': 'Attendance areas',
@@ -24395,8 +24405,15 @@ const ar: Record<string, string> = {
   'attendance.mobile.register.action': 'تسجيل هذا الموبايل',
   'attendance.mobile.register.phoneTaken':
     'هذا الموبايل مسجّل باسم موظف آخر. لتسجيله باسمك تواصل مع الموارد البشرية.',
-  'attendance.mobile.otherPhone.title': 'هذا الموبايل غير مسجّل باسمك',
-  'attendance.mobile.otherPhone.body': 'لتغيير الموبايل المسجّل تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.title': 'هذا المتصفح غير مرتبط بموبايلك المسجّل',
+  'attendance.mobile.otherPhone.body':
+    'إن كان هذا موبايلك المسجّل، فأكّده ببصمتك وتابع تسجيل حضورك منه.',
+  'attendance.mobile.otherPhone.changed': 'إن غيّرت موبايلك، فتواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.action': 'هذا موبايلي المسجّل',
+  'attendance.mobile.otherPhone.notConfirmed':
+    'لم يتم تأكيد الموبايل. حاول مرة أخرى، أو تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherPhone.noStorage':
+    'هذا المتصفح لا يحتفظ بتسجيل الموبايل. افتح النظام من المتصفح الأساسي لموبايلك، وليس من نافذة خاصة.',
   'attendance.mobile.punch.in': 'تسجيل الحضور',
   'attendance.mobile.punch.out': 'تسجيل الانصراف',
   // «خلال» takes the counted noun in its five forms: دقيقة · دقيقتين · 3–10 دقائق · 11–99 دقيقة · 100 دقيقة.
@@ -24428,6 +24445,7 @@ const ar: Record<string, string> = {
     'سبق تسجيل هذه البصمة من موبايلك لهذا اليوم، فلم تُسجَّل مرة أخرى.',
   'attendance.mobile.busy.registering': 'جارٍ التسجيل…',
   'attendance.mobile.busy.registeringHint': 'أكّد بصمتك عندما يطلبها الموبايل.',
+  'attendance.mobile.busy.confirming': 'جارٍ التأكيد…',
   'attendance.mobile.busy.preparing': 'جارٍ التجهيز…',
   'attendance.mobile.busy.verifying': 'جارٍ التحقق…',
   'attendance.mobile.busy.verifyingHint': 'أكّد بصمتك على الموبايل لإتمام التسجيل.',
@@ -24456,6 +24474,7 @@ const ar: Record<string, string> = {
   'attendance.mobile.done': 'تم تسجيل حضورك وانصرافك لهذا اليوم',
   'attendance.mobile.toast.in': 'تم تسجيل حضورك الساعة {{time}}',
   'attendance.mobile.toast.out': 'تم تسجيل انصرافك الساعة {{time}}',
+  'attendance.mobile.toast.confirmed': 'تم تأكيد موبايلك، ويمكنك الآن تسجيل حضورك منه.',
   'attendance.mobile.toast.registered': 'تم تسجيل هذا الموبايل، ويمكنك الآن تسجيل حضورك منه.',
   'attendance.areas.title': 'مناطق الحضور',
   'attendance.areas.new': 'منطقة جديدة',

@@ -17,14 +17,19 @@
 // browser (`phone`), made the first time a registration needs it and reused by every registration
 // after — the owner's own after HR removed the old one, and anybody else's. The server holds a key
 // to one ACTIVE registration at a time (`ux_active_keyId`), so a colleague signed in on somebody's
-// registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`): one phone serves one
-// employee at a time, the guarantee the removed approval step used to give. (A person who clears
-// the site's data or switches browser gets a new key — and the server then sees another phone.)
+// registered phone, in the browser it was registered in, cannot register it as theirs too
+// (`MOBILE_DEVICE_TAKEN`).
 //
-// What can take it away: the person clearing the site's data, or the browser evicting storage it
-// was not asked to keep. Creating a key therefore asks for persistent storage, and a phone whose
-// key is gone has to be registered again once HR removes the old registration — the server sees
-// an unknown key, never a forged one.
+// THE KEY IS THE BROWSER'S, THE FINGERPRINT IS THE PHONE'S. The same phone holds no key in another
+// browser, in a private tab, or in the iPhone's home-screen app beside Safari; and a browser that
+// held one loses it when the person clears the site's data or the browser evicts storage it was not
+// asked to keep. In December 2026 about one registered phone in seven was in that place, told it
+// was not the person's phone. Such a phone makes a key here and confirms itself with the
+// fingerprint credential of its registration (`confirmThisPhone`), and this key takes the old
+// one's place — HR is needed only for another phone.
+//
+// Persistent storage is asked for whenever a key is made or named, and after a punch
+// (`punch-flow.ts`): a browser that refuses on the first day may agree once the site is in use.
 //
 // Nothing here runs at import: every function reads browser globals and is called from effects and
 // handlers only.
@@ -187,10 +192,28 @@ const toDevicePublicKey = (jwk: JsonWebKey): DevicePublicKey => {
 
 // ── The four calls ──────────────────────────────────────────────────────────
 
-/** The key this phone holds, or null — none, unreadable storage, or a damaged slot. */
+/** The waits before a failed read of the storage is asked again. */
+const READ_AGAIN_MS = [200, 800] as const;
+
+/**
+ * The slot, asked again when a read FAILS: a failure says nothing about the key. Taken at its word,
+ * one failed read told the person their own phone was not theirs.
+ */
+const readRecordPatiently = async (): Promise<StoredDeviceKey | null> => {
+  for (const wait of READ_AGAIN_MS) {
+    try {
+      return await readRecord();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return readRecord();
+};
+
+/** The key this phone holds, or null — none, storage that stays unreadable, or a damaged slot. */
 export const loadDeviceKey = async (): Promise<DeviceKeyInfo | null> => {
   try {
-    const record = await readRecord();
+    const record = await readRecordPatiently();
     return record === null ? null : { keyId: record.keyId, publicKey: record.publicKey };
   } catch {
     return null;
@@ -202,7 +225,11 @@ export const loadDeviceKey = async (): Promise<DeviceKeyInfo | null> => {
  * registration names the phone it is made on, never a new key for the same phone.
  */
 export const ensureDeviceKey = async (): Promise<DeviceKeyInfo> => {
-  const held = await readRecord();
+  // Ask the browser to keep this site's storage through cleanup. Never awaited: Firefox answers
+  // with a prompt, and the key is usable whatever the answer — it only decides how safe it is from
+  // eviction.
+  void requestPersist();
+  const held = await readRecordPatiently();
   if (held !== null) return { keyId: held.keyId, publicKey: held.publicKey };
   const webCrypto = subtle();
   // `false`: the private half can never be exported. The public half of a generated pair is always
@@ -215,10 +242,6 @@ export const ensureDeviceKey = async (): Promise<DeviceKeyInfo> => {
     keyPair,
     createdAt: new Date().toISOString(),
   });
-  // Ask the browser to keep this site's storage through cleanup. Never awaited: Firefox answers
-  // with a prompt, and the key is usable whatever the answer — it only decides how safe it is from
-  // eviction.
-  void requestPersist();
   return { keyId: kept.keyId, publicKey: kept.publicKey };
 };
 

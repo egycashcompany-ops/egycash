@@ -995,6 +995,18 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
+  بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  - The phone's key is kept by one browser, so another browser on the same phone, an iPhone's
+    home-screen app, or a browser whose data was cleared had none, and only HR could help. The card now
+    offers «هذا موبايلي المسجّل»: the employee confirms with the fingerprint and records attendance at
+    once.
+  - Another phone still cannot: it does not hold the fingerprint made at the registration. HR removes the
+    registered phone first, as before. The exception is the employee's own Apple devices, when iCloud
+    copies the fingerprint credential between them.
+  - A phone whose storage failed to answer once was taken for another phone; it is now asked again.
+  - Each replaced key is in the audit log.
+
 - **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
   read the manager's login as if it were an employee: a review's default evaluator was nobody who could
   submit it, and a notification rule set to tell the manager told nobody.

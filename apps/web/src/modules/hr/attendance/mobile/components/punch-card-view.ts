@@ -31,10 +31,11 @@ import {
 /**
  * The one thing in flight, said on the card while it lasts:
  *   registering — the phone's key and fingerprint credential are being made and sent;
- *   preparing   — the punch challenge is being fetched (only when none was ready at the tap);
+ *   confirming  — the registered phone is proving itself in a browser that lacks its key;
+ *   preparing   — the challenge is being fetched (only when none was ready at the tap);
  *   verifying   — the fingerprint prompt is open, then the punch is on its way.
  */
-export type PunchBusy = 'registering' | 'preparing' | 'verifying';
+export type PunchBusy = 'registering' | 'confirming' | 'preparing' | 'verifying';
 
 /** Where the location stands, in the words the card uses. */
 export type PunchLocation =
@@ -79,10 +80,11 @@ export type PunchCardView =
   /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
   /**
-   * A phone is registered, but not this one (or this one lost its key): nothing to press here —
-   * changing the registered phone goes through HR, who remove the old one first.
+   * A phone is registered, and this browser does not hold its key. Which of two things that is, only
+   * the phone's fingerprint can say: the registered phone itself (another browser, a cleared one),
+   * which confirms itself here; or another phone, which HR's removing the registered one lets in.
    */
-  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay)
+  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay & Doing)
   /** This is the registered phone, and the day still has a punch to make. */
   | ({
       state: 'ready';
@@ -290,7 +292,7 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   if (device.status === 'none') return { state: 'unregistered', ...day, ...doing };
   if (input.localKeyId === undefined) return { state: 'loading' };
   if (device.keyId !== input.localKeyId) {
-    return { state: 'otherPhone', ...day, registeredLabel: device.label };
+    return { state: 'otherPhone', ...day, ...doing, registeredLabel: device.label };
   }
   if (kind === null) return { state: 'done', ...day };
 

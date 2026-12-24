@@ -34,6 +34,7 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
+import { loadReportingRoutes } from '../../reporting-lines';
 import { AttendancePunchModel, punchRepository, type AttendancePunchDoc } from '../punches';
 import {
   AttendanceDayModel,
@@ -201,8 +202,8 @@ class RegularizationService {
     }
 
     // The Leave precedent for the missing-manager deadlock: no manager ⇒ straight to the HR step.
-    const initialStatus =
-      subject.employment.managerId !== null ? 'pendingManager' : 'pendingHr';
+    const routes = await loadReportingRoutes();
+    const initialStatus = routes.deciders(subject).length > 0 ? 'pendingManager' : 'pendingHr';
 
     let doc: HydratedDocument<AttendanceRegularizationDoc>;
     try {
@@ -313,7 +314,7 @@ class RegularizationService {
 
   /**
    * The decision worklist, unioned exactly the way Leave's approvals inbox unions it (R9): the
-   * caller's direct reports awaiting the MANAGER step, plus — for a decideRegularization holder —
+   * requests this caller decides awaiting the MANAGER step, plus — for a decideRegularization holder —
    * everything awaiting the HR step within their scope. A holder also sees the manager step
    * (the deadlock escape), and deciding it still lands on `pendingHr`, never on `approved`.
    */
@@ -322,13 +323,10 @@ class RegularizationService {
     flags: RegularizationCallerFlags,
     scope: ScopeSelector,
   ): Promise<AttendanceRegularizationDoc[]> {
-    const reports = await employeeRepository.findDirectReports(ctx.userId);
+    const routes = await loadReportingRoutes();
+    const reports = await employeeRepository.employedIdsWhere(routes.decidedBy(ctx.userId));
     const managerQueue =
-      reports.length === 0
-        ? []
-        : await regularizationRepository.findPendingManagerFor(
-            reports.map((employee) => String(employee._id)),
-          );
+      reports.length === 0 ? [] : await regularizationRepository.findPendingManagerFor(reports);
     const hrQueue = flags.canDecide ? await regularizationRepository.findPendingScoped(scope) : [];
 
     const seen = new Set<string>();
@@ -357,9 +355,7 @@ class RegularizationService {
     const problem = decisionProblem({
       status: doc.status,
       isSubject: subject.userId !== null && String(subject.userId) === ctx.userId,
-      isManager:
-        subject.employment.managerId !== null &&
-        String(subject.employment.managerId) === ctx.userId,
+      isManager: (await loadReportingRoutes()).deciders(subject).includes(ctx.userId),
       canDecide: flags.canDecide,
     });
     if (problem !== null) throw new ForbiddenError(problem);
@@ -594,9 +590,13 @@ class RegularizationService {
     subject: EmployeeDoc,
     doc: AttendanceRegularizationDoc,
   ): Promise<void> {
+    const deciders = await loadReportingRoutes().then(
+      (routes) => routes.deciders(subject),
+      () => [],
+    );
     const to =
-      subject.employment.managerId !== null
-        ? { userIds: [String(subject.employment.managerId)] }
+      deciders.length > 0
+        ? { userIds: deciders }
         : ({ permission: 'attendance.decideRegularization', scope: 'organization' } as const);
     await notificationsService
       .notify({

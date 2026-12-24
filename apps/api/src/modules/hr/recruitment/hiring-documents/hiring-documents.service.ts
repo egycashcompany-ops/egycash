@@ -29,6 +29,7 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { notificationsService } from '../../../../platform/notifications';
 import { employeeRepository, employeeService } from '../../employee-management/employees';
+import { managersToTell } from '../../reporting-lines';
 import { runBulk } from '../workflow/bulk-runner';
 import { hiringDocumentsRepository, type HiringDocumentsListFilter } from './hiring-documents.repository';
 import { hiringDocumentTypeRepository } from './hiring-document-type.repository';
@@ -70,8 +71,8 @@ class HiringDocumentsService {
 
   /** Fire-and-forget completion notification to the reporting manager + the creator. */
   private async notifyCompleted(doc: HiringDocumentsDoc): Promise<void> {
-    const recipients = new Set<string>();
-    if (doc.managerId !== null) recipients.add(String(doc.managerId));
+    const employee = await employeeRepository.findById(String(doc.employeeId));
+    const recipients = new Set<string>(employee === null ? [] : await managersToTell(employee));
     if (doc.createdBy !== null) recipients.add(String(doc.createdBy));
     await notificationsService
       .notify({
@@ -104,7 +105,6 @@ class HiringDocumentsService {
         employeeCode: employee.code,
         applicantId: employee.applicantId,
         branchId: employee.branchId,
-        managerId: employee.employment.managerId,
         status: 'inProgress',
         documents: [],
         completedAt: null,

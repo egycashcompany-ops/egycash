@@ -189,7 +189,11 @@ import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
-import { buildReportingLinesRouter, registerReportingGuard } from './reporting-lines';
+import {
+  buildReportingLinesRouter,
+  registerHrReportingSettings,
+  registerReportingGuard,
+} from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
@@ -200,6 +204,8 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// The switch over the org chart's reporting lines (P-ORG-4 E-1).
+registerHrReportingSettings();
 // Nobody makes themselves a manager by a change of the org chart (P-ORG-4 §6).
 registerReportingGuard();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).

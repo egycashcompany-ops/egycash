@@ -8,14 +8,17 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { type Express } from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  HrReportingSettingKeys,
   SettingKeys,
   platformPermissions,
   type ClearPersonalLinesDto,
   type EmployeeActionDto,
   type EmployeeDto,
   type JobTitleDto,
+  type LeaveRequestDto,
+  type LeaveTypeDto,
   type OrgChartDto,
   type ManagerReportsDto,
   type OrgChartJobPlaceDto,
@@ -42,6 +45,7 @@ import {
 } from '../../src/platform/organization';
 import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { applyImportedUpdate } from '../../src/modules/hr/employee-management/employees';
 import { employeeActionService } from '../../src/modules/hr/employee-management/employee-actions';
@@ -50,6 +54,12 @@ import {
   HR_REPORTING_LINE_GRANTS_MARK,
   copyHrReportingLineGrants,
 } from '../../src/modules/hr/go-live/reporting-line-grants';
+import { AttendanceRegularizationModel } from '../../src/modules/hr/attendance/regularizations/regularization.model';
+import { LeaveRequestModel } from '../../src/modules/hr/leave-management/leave-requests/leave-request.model';
+import { resolveUserIds } from '../../src/modules/hr/notification-rules/rule-bridge';
+import { materializeReviews } from '../../src/modules/hr/performance/cycles/cycle-materializer';
+import { type PerformanceCycleDoc } from '../../src/modules/hr/performance/cycles/performance-cycle.model';
+import { PerformanceReviewModel } from '../../src/modules/hr/performance/reviews/performance-review.model';
 import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
@@ -60,6 +70,7 @@ let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
 let adminId: string;
 let adminToken: string;
+let adminCtx: AuthContext;
 /** Holds the new key and nothing else, on an employee file: the HR head of the company below. */
 let hrHeadToken: string;
 let hrHeadUserId: string;
@@ -233,7 +244,7 @@ beforeAll(async () => {
   );
   adminId = await mkUser('lines-admin@ecms.local');
   await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
-  const adminCtx: AuthContext = {
+  adminCtx = {
     userId: adminId,
     sessionId: 'seed',
     branchId: null,
@@ -640,6 +651,7 @@ describe('the manager on a profile', () => {
       gap: 'noLine',
       superiorJob: null,
       managers: { count: 0, named: [] },
+      handledBy: null,
     });
     await setLine('tech', line(box.head));
     // The head of the only branch that has one serves Alexandria too.
@@ -668,12 +680,14 @@ describe('GET /hr/reporting-lines/state', () => {
     const state = async (): Promise<ReportingStateDto> =>
       data(await call('get', '/hr/reporting-lines/state', adminToken));
     expect(await state()).toEqual({
+      active: false,
       boxesWithoutLine: 3,
       employeesWithoutManager: 5,
     });
     await setLine('tech', line(box.head));
     await setLine('manager', line(null, { isTop: true }));
     expect(await state()).toEqual({
+      active: false,
       boxesWithoutLine: 1,
       employeesWithoutManager: 1,
     });
@@ -1056,6 +1070,220 @@ describe('«تغيير المدير» and «تبعية خاصة»', () => {
       (await call('post', `/hr/reporting-lines/${box.tech}/clear-personal`, chartReaderToken))
         .status,
     ).toBe(403);
+  });
+});
+
+describe('requests while the lines are in use', () => {
+  const use = (value: boolean): Promise<unknown> =>
+    settingsService.set(adminCtx, {
+      key: HrReportingSettingKeys.LinesActive,
+      scope: 'organization',
+      value,
+    });
+  /** The technician asks for a leave that is the manager's to approve and off every balance. */
+  let techLogin: { userId: string; token: string };
+  let managerLogin: { userId: string; token: string };
+  let asksFor: string;
+
+  beforeAll(async () => {
+    techLogin = await withRole('lines-tech@ecms.local', ['leave.request']);
+    managerLogin = await withRole('lines-manager@ecms.local', []);
+    // An exit recorded above closed the head's account, as an exit does.
+    await UserModel.updateOne({ _id: hrHeadUserId }, { $set: { status: 'active' } }).exec();
+    hrHeadToken = await login('lines-head@ecms.local');
+    const types = data<LeaveTypeDto[]>(await call('get', '/hr/leave-types', adminToken));
+    asksFor = types.find((type) => type.code === 'EXAMS')?.id ?? '';
+    expect(asksFor, types.map((type) => type.code).join()).not.toBe('');
+  });
+
+  beforeEach(async () => {
+    await Promise.all([
+      LeaveRequestModel.collection.deleteMany({}),
+      AttendanceRegularizationModel.collection.deleteMany({}),
+    ]);
+    for (const [name, { userId }] of [
+      ['فني ١', techLogin],
+      ['المدير', managerLogin],
+    ] as const) {
+      await EmployeeModel.updateOne(
+        { _id: person[name] },
+        { $set: { userId: new Types.ObjectId(userId) } },
+      ).exec();
+      await UserModel.updateOne(
+        { _id: userId },
+        { $set: { employeeId: new Types.ObjectId(person[name]) } },
+      ).exec();
+    }
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    expect((await setLine('head', line(box.manager))).status).toBe(200);
+    await use(true);
+  });
+  afterEach(async () => {
+    await use(false);
+  });
+
+  const inDays = (days: number): string =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const ask = async (): Promise<LeaveRequestDto> => {
+    const res = await call('post', '/hr/leave-requests', techLogin.token).send({
+      typeId: asksFor,
+      startDate: inDays(40),
+      endDate: inDays(44),
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return data<LeaveRequestDto>(res);
+  };
+  const waiting = async (token: string): Promise<string[]> =>
+    data<LeaveRequestDto[]>(await call('get', '/hr/leave-requests/pending-approvals', token)).map(
+      (entry) => entry.id,
+    );
+  const suspend = (name: Name): Promise<unknown> =>
+    EmployeeModel.updateOne({ _id: person[name] }, { $set: { status: 'suspended' } }).exec();
+
+  it('sends a leave to the manager on the chart, who decides it and nobody else does', async () => {
+    const asked = await ask();
+    expect(asked.status).toBe('pendingManager');
+    expect(await waiting(hrHeadToken)).toEqual([asked.id]);
+    expect(await waiting(managerLogin.token)).toEqual([]);
+
+    const approve = (token: string): Promise<request.Response> =>
+      call('post', `/hr/leave-requests/${asked.id}/approve`, token).send({
+        version: asked.version,
+      });
+    expect((await approve(managerLogin.token)).status).toBe(403);
+    const approved = await approve(hrHeadToken);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+  });
+
+  it('passes it up a level when the manager cannot act, and to HR when nobody above can', async () => {
+    await suspend('الرئيس');
+    const up = await ask();
+    expect(up.status).toBe('pendingManager');
+    expect(await waiting(managerLogin.token)).toEqual([up.id]);
+    expect(await profile('فني ١')).toMatchObject({
+      managers: { named: [{ name: 'الرئيس' }] },
+      handledBy: { count: 1, named: [{ name: 'المدير' }] },
+    });
+
+    await LeaveRequestModel.collection.deleteMany({});
+    await suspend('المدير');
+    expect((await ask()).status).toBe('pendingHr');
+    expect((await profile('فني ١'))?.handledBy).toEqual({ count: 0, named: [] });
+  });
+
+  it('is either’s to decide when two hold the job above, and both are told', async () => {
+    const other = await withRole('lines-second-head@ecms.local', []);
+    await mkEmployee('رئيس آخر', 'head', cairo, { userId: other.userId });
+    const asked = await ask();
+    expect(await waiting(hrHeadToken)).toEqual([asked.id]);
+    expect(await waiting(other.token)).toEqual([asked.id]);
+    const told = await NotificationModel.find({ 'entityRef.entityId': asked.id }).lean();
+    expect([...new Set(told.map((entry) => String(entry.recipientUserId)))].sort()).toEqual(
+      [hrHeadUserId, other.userId].sort(),
+    );
+    const approved = await call('post', `/hr/leave-requests/${asked.id}/approve`, other.token).send(
+      {
+        version: asked.version,
+      },
+    );
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(await waiting(hrHeadToken)).toEqual([]);
+  });
+
+  it('asks who manages them NOW, not who did when it was filed', async () => {
+    const asked = await ask();
+    expect((await setLine('tech', line(box.manager, { basedOn: 1 }))).status).toBe(200);
+    expect(await waiting(hrHeadToken)).toEqual([]);
+    expect(await waiting(managerLogin.token)).toEqual([asked.id]);
+  });
+
+  it('sends a punch correction the same way', async () => {
+    const { _id } = await AttendanceRegularizationModel.create({
+      employeeId: new Types.ObjectId(person['فني ١']),
+      workDate: new Date(`${inDays(-1)}T00:00:00.000Z`),
+      proposedInAt: new Date(`${inDays(-1)}T06:00:00.000Z`),
+      proposedOutAt: new Date(`${inDays(-1)}T14:00:00.000Z`),
+      reason: 'نسيت البصمة',
+      status: 'pendingManager',
+      direct: false,
+      branchId: new Types.ObjectId(cairo),
+      clientRequestId: null,
+      createdBy: new Types.ObjectId(techLogin.userId),
+      updatedBy: new Types.ObjectId(techLogin.userId),
+    });
+    const queue = async (token: string): Promise<string[]> =>
+      data<{ id: string }[]>(
+        await call('get', '/hr/attendance/regularizations/pending-decisions', token),
+      ).map((entry) => entry.id);
+    expect(await queue(hrHeadToken)).toEqual([String(_id)]);
+    expect(await queue(managerLogin.token)).toEqual([]);
+  });
+
+  it('lists the people under a manager by the chart, on every screen that asks', async () => {
+    const listed = await call(
+      'get',
+      `/hr/employees?managerId=${hrHeadUserId}&employed=true`,
+      adminToken,
+    );
+    expect(
+      data<EmployeeDto[]>(listed)
+        .map((employee) => employee.id)
+        .sort(),
+    ).toEqual([person['فني ١'], person['فني ٢'], person['فني ٣']].sort());
+    const under = await call('get', `/hr/employees/${person['الرئيس']}/subordinates`, adminToken);
+    expect(data<EmployeeDto[]>(under)).toHaveLength(3);
+    const audience = await call('post', '/hr/announcements/preview', adminToken).send({
+      audience: { kind: 'filter', filter: { managerIds: [hrHeadUserId] } },
+    });
+    expect(audience.status, JSON.stringify(audience.body)).toBe(200);
+    expect(data<{ matched: number }>(audience).matched).toBe(3);
+  });
+
+  it('tells the manager a rule names, and gives a review to an employee', async () => {
+    const told = await resolveUserIds(
+      { kind: 'subject', path: 'employeeId', includeManager: true },
+      { employeeId: person['فني ١'] },
+    );
+    expect(told.sort()).toEqual([techLogin.userId, hrHeadUserId].sort());
+
+    const cycle = {
+      _id: new Types.ObjectId(),
+      name: { ar: 'دورة', en: 'Round' },
+      scopeKind: 'everyone',
+      scopeBranchIds: [],
+      scopeDepartmentIds: [],
+    } as unknown as PerformanceCycleDoc;
+    const opened = await materializeReviews(cycle, adminId);
+    // The manager at the top has nobody above, and the department names no manager.
+    expect(opened).toMatchObject({ matched: 5, unassigned: 1 });
+    const review = await PerformanceReviewModel.findOne({
+      cycleId: cycle._id,
+      employeeId: new Types.ObjectId(person['فني ١']),
+    }).lean();
+    expect(String(review?.evaluatorId)).toBe(person['الرئيس']);
+    expect(review?.evaluatorName).toBe('الرئيس');
+  });
+
+  it('goes by the file alone while the lines are not in use, as it always did', async () => {
+    await use(false);
+    expect((await profile('فني ١'))?.handledBy).toBeNull();
+    expect(
+      data<ReportingStateDto>(await call('get', '/hr/reporting-lines/state', adminToken)).active,
+    ).toBe(false);
+    // The chart names a manager; the file names nobody.
+    expect((await ask()).status).toBe('pendingHr');
+
+    await LeaveRequestModel.collection.deleteMany({});
+    await EmployeeModel.updateOne(
+      { _id: person['فني ١'] },
+      { $set: { 'employment.managerId': new Types.ObjectId(managerLogin.userId) } },
+    ).exec();
+    // A suspended manager still receives, as before.
+    await suspend('المدير');
+    const asked = await ask();
+    expect(asked.status).toBe('pendingManager');
+    expect(await waiting(managerLogin.token)).toEqual([asked.id]);
+    expect(await waiting(hrHeadToken)).toEqual([]);
   });
 });
 

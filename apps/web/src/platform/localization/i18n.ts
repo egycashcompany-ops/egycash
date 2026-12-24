@@ -4528,6 +4528,9 @@ const en: Record<string, string> = {
   'employees.placement.sameAsAppointment': 'Same as the appointment branch',
   'employees.reporting.vacant': 'Vacant',
   'employees.reporting.personal': 'Named for them alone',
+  'employees.reporting.handledBy': 'Requests go to: {{names}}',
+  'employees.reporting.handledByHr': 'Requests go to HR',
+  'employees.reporting.or': 'or',
   'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
   'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
   'employees.reports.question.few':
@@ -5094,6 +5097,8 @@ const en: Record<string, string> = {
   'organization.chart.reporting.unmanaged.few': '{{n}} employees without a direct manager',
   'organization.chart.reporting.unmanaged.many': '{{n}} employees without a direct manager',
   'organization.chart.reporting.unmanaged.other': '{{n}} employees without a direct manager',
+  'organization.chart.reporting.active':
+    'Employees’ requests are sent by the lines set here. A change takes effect at once.',
   'organization.chart.reporting.notActive':
     'The reporting lines set here show on employees’ profiles. They do not affect any request yet.',
   'organization.chart.reporting.remaining': 'Company-wide: {{jobs}}, {{employees}}.',
@@ -13220,6 +13225,8 @@ const en: Record<string, string> = {
     'Minutes within which two scans count as one',
   'systemAdmin.settings.keys.hr.attendance.countAbsence':
     'Record a working day with no scan as an absence',
+  'systemAdmin.settings.keys.hr.reporting.linesActive':
+    'Send requests by the org chart’s reporting lines',
   'systemAdmin.settings.keys.hr.attendance.departmentHours':
     'Working hours per department',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
@@ -13379,6 +13386,8 @@ const en: Record<string, string> = {
     'A finger that reads poorly is often presented again a few seconds later. The device records two scans, and without this the second one is read as a departure — which produced days marked present with no working hours at all. Ten minutes is the default: longer than any repeated attempt, and shorter than any real working day. Zero switches it off.',
   'systemAdmin.settings.descriptions.hr.attendance.countAbsence':
     'When off, which is the default, a working day with no scan reads «no record» — a statement about the evidence rather than about the person — and it is not counted as an absence for payroll. When on, the same day is recorded as an absence. A supervisor\u2019s own decision to mark somebody absent is unaffected either way.',
+  'systemAdmin.settings.descriptions.hr.reporting.linesActive':
+    'On, an employee’s requests go to whoever holds the job above theirs on the org chart. Off, they go to the manager on the employee’s file.',
   'systemAdmin.settings.descriptions.hr.attendance.departmentHours':
     'How many hours a day each department works, and the hour it starts. An employee with no shift assignment is measured against their own department; a department that is not listed follows the company working pattern. Edited on the «Working hours» tab of the HR settings screen, not here.',
   'systemAdmin.settings.descriptions.hr.attendance.decisionWeeklyReviewThreshold':
@@ -25528,6 +25537,9 @@ const ar: Record<string, string> = {
   'employees.placement.sameAsAppointment': 'نفس فرع التعيين',
   'employees.reporting.vacant': 'شاغر',
   'employees.reporting.personal': 'تبعية خاصة',
+  'employees.reporting.handledBy': 'يستقبل طلباته: {{names}}',
+  'employees.reporting.handledByHr': 'تستقبل الموارد البشرية طلباته',
+  'employees.reporting.or': 'أو',
   'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
   'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
   'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
@@ -26073,6 +26085,8 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.unmanaged.few': '{{n}} موظفين بدون مدير مباشر',
   'organization.chart.reporting.unmanaged.many': '{{n}} موظفًا بدون مدير مباشر',
   'organization.chart.reporting.unmanaged.other': '{{n}} موظف بدون مدير مباشر',
+  'organization.chart.reporting.active':
+    'تُرسل طلبات الموظفين حسب التبعية المحددة هنا، وأي تغيير فيها يسري فورًا.',
   'organization.chart.reporting.notActive':
     'التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي طلب بعد.',
   'organization.chart.reporting.remaining': 'على مستوى الشركة: {{jobs}}، و{{employees}}.',
@@ -33981,6 +33995,7 @@ const ar: Record<string, string> = {
     'الدقائق التي تُحتسب خلالها بصمتان كبصمة واحدة',
   'systemAdmin.settings.keys.hr.attendance.countAbsence':
     'تسجيل يوم العمل بدون بصمة كغياب',
+  'systemAdmin.settings.keys.hr.reporting.linesActive': 'إرسال الطلبات حسب تبعية الهيكل التنظيمي',
   'systemAdmin.settings.keys.hr.attendance.departmentHours':
     'ساعات العمل لكل إدارة',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
@@ -34140,6 +34155,8 @@ const ar: Record<string, string> = {
     'البصمة التي لا تُقرأ جيدًا تُعاد بعد ثوانٍ قليلة في كثير من الأحيان، فيسجل الجهاز بصمتين، وبدون هذا الإعداد تُقرأ الثانية كانصراف — وهو ما جعل أيامًا تظهر بحالة حاضر وبدون أي ساعات عمل. القيمة الافتراضية عشر دقائق: أطول من أي محاولة مُعادة، وأقصر من أي يوم عمل حقيقي. والصفر يوقف الإعداد.',
   'systemAdmin.settings.descriptions.hr.attendance.countAbsence':
     'عند الإيقاف، وهو الوضع الافتراضي، يُقرأ يوم العمل بدون بصمة «لا يوجد تسجيل» — وهو وصف للدليل المتاح لا للموظف — ولا يُحتسب غيابًا في المرتبات. وعند التشغيل يُسجل اليوم نفسه غيابًا. أما قرار المسؤول بتسجيل الغياب بنفسه فلا يتأثر في الحالتين.',
+  'systemAdmin.settings.descriptions.hr.reporting.linesActive':
+    'عند التفعيل، تصل طلبات الموظف إلى شاغل المسمى الأعلى منه في شجرة الهيكل التنظيمي. وعند الإيقاف، تصل إلى المدير المسجل في ملف الموظف.',
   'systemAdmin.settings.descriptions.hr.attendance.departmentHours':
     'عدد ساعات العمل اليومية لكل إدارة والساعة التي تبدأ فيها. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة غير المدرجة تتبع نمط عمل الشركة. ويجري تعديلها من تبويب «ساعات العمل» في إعدادات الموارد البشرية، لا من هنا.',
   'systemAdmin.settings.descriptions.hr.attendance.decisionWeeklyReviewThreshold':

@@ -69,6 +69,7 @@ import { applicantService } from '../../recruitment/applicants';
 import { resolveNationalIdCardCategoryId } from '../../recruitment/applicants/national-id-card.files';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { jobOfferService } from '../../recruitment/job-offers';
+import { loadReportingRoutes, managersToTell } from '../../reporting-lines';
 import { type OfferTerms } from '../../recruitment/job-offers/job-offer.model';
 // File import (not the barrel) — the barrel would close an import cycle via the actions service.
 import { employeeActionRepository } from '../employee-actions/employee-action.repository';
@@ -204,8 +205,7 @@ const FILES_UNSCOPED: ScopeSelector = {
 class EmployeeService {
   /** Fire-and-forget hiring notification to the reporting manager + the creator. */
   private async notifyHire(doc: EmployeeDoc): Promise<void> {
-    const recipients = new Set<string>();
-    if (doc.employment.managerId !== null) recipients.add(String(doc.employment.managerId));
+    const recipients = new Set<string>(await managersToTell(doc));
     if (doc.createdBy !== null) recipients.add(String(doc.createdBy));
     await notificationsService
       .notify({
@@ -1380,7 +1380,7 @@ class EmployeeService {
 
   async list(query: ListEmployeesQuery, scope: ScopeSelector): Promise<Paginated<EmployeeDoc>> {
     return employeeRepository.listEmployees({
-      filter: this.toFilter(query),
+      filter: await this.toFilter(query),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -1395,10 +1395,11 @@ class EmployeeService {
     cap: number,
     scope: ScopeSelector,
   ): Promise<EmployeeDoc[]> {
-    return employeeRepository.listAllForSheet(this.toFilter(query), cap, scope);
+    return employeeRepository.listAllForSheet(await this.toFilter(query), cap, scope);
   }
 
-  private toFilter(query: ExportEmployeesQuery): EmployeeListFilter {
+  private async toFilter(query: ExportEmployeesQuery): Promise<EmployeeListFilter> {
+    const { managerId } = query;
     return {
       status: query.status,
       employed: query.employed,
@@ -1410,7 +1411,10 @@ class EmployeeService {
       departmentId: query.departmentId,
       sectionId: query.sectionId,
       jobTitleId: query.jobTitleId,
-      managerId: query.managerId,
+      managed:
+        managerId === undefined
+          ? undefined
+          : (await loadReportingRoutes()).managedBy([managerId]),
       employmentType: query.employmentType,
       search: query.search,
       governorate: query.governorate,
@@ -1737,11 +1741,11 @@ class EmployeeService {
     }
   }
 
-  /** Employed direct reports (manager tree seed). Reports reference the manager's USER id. */
+  /** Employed direct reports: by the org chart's lines, or by the files that name their login. */
   async subordinates(id: string, scope: ScopeSelector): Promise<EmployeeDoc[]> {
     const employee = await employeeRepository.getById(id, scope);
-    if (employee.userId === null) return [];
-    return employeeRepository.findDirectReports(String(employee.userId), scope);
+    const reports = (await loadReportingRoutes()).reportsOf(employee);
+    return reports === null ? [] : employeeRepository.findEmployedWhere(reports, scope);
   }
 
   /** Exited-employee match for a national id — powers the Rehire prompt (F2). */
@@ -2239,10 +2243,9 @@ class EmployeeService {
     const from = new Date();
     const to = new Date(from.getTime() + daysAhead * 24 * 60 * 60 * 1000);
     const ending = await employeeRepository.findProbationEndingSystem(from, to);
+    const routes = await loadReportingRoutes();
     for (const employee of ending) {
-      const recipients = new Set<string>();
-      if (employee.employment.managerId !== null)
-        recipients.add(String(employee.employment.managerId));
+      const recipients = new Set<string>(routes.managers(employee));
       if (employee.createdBy !== null) recipients.add(String(employee.createdBy));
       const deadline = employee.probation?.extendedTo ?? employee.probation?.endDate ?? null;
       await notificationsService

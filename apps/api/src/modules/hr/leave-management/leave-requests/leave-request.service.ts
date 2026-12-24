@@ -64,6 +64,7 @@ import {
   leaveYearStart,
   toDateOnly,
 } from '../../shared/business-date';
+import { loadReportingRoutes, type ReportingRoutes } from '../../reporting-lines';
 import { workCalendarService } from '../../work-calendar';
 import { leaveTypeService, type LeaveTypeDoc } from '../leave-types';
 import { leaveSubstituteDepartmentService } from '../leave-substitutes';
@@ -129,6 +130,29 @@ registerApprovalRequestType({
   permissionKeys: ['leave.approve'],
 });
 const requestRef = (id: string) => ({ moduleId: 'hr', entityType: 'leaveRequest', entityId: id });
+
+const HR_DESK = { permission: 'leave.approve', scope: 'organization' } as const;
+
+/** Whom a notice for the employee's manager goes to: everybody who decides for them now, else HR. */
+const managersOrHr = (
+  routes: ReportingRoutes,
+  employee: EmployeeDoc | null,
+): { userIds: string[] } | typeof HR_DESK => {
+  const deciders = employee === null ? [] : routes.deciders(employee);
+  return deciders.length > 0 ? { userIds: deciders } : HR_DESK;
+};
+
+/** The same, for a notice about something already done: it never fails what it reports. */
+const managersOrHrNow = async (
+  employee: EmployeeDoc,
+): Promise<{ userIds: string[] } | typeof HR_DESK> => {
+  try {
+    return managersOrHr(await loadReportingRoutes(), employee);
+  } catch (err) {
+    logger.warn({ err, employeeId: String(employee._id) }, 'the managers to tell were not read');
+    return HR_DESK;
+  }
+};
 
 /** What a notice about the substitute points at: acting on it opens the request (`notificationTargetPath`). */
 const substituteRef = (id: string) => ({ ...requestRef(id), entityType: 'leaveSubstitute' });
@@ -234,9 +258,9 @@ class LeaveRequestService {
     };
   }
 
+  /** Whether this login decides the employee's requests NOW: the manager may have changed since. */
   private async isSubjectManager(employee: EmployeeDoc, userId: string): Promise<boolean> {
-    const managerId = employee.employment.managerId;
-    return Promise.resolve(managerId !== null && String(managerId) === userId);
+    return (await loadReportingRoutes()).deciders(employee).includes(userId);
   }
 
   /** The leave days in each slice of a span; its half days fall on its own first and last day. */
@@ -456,7 +480,8 @@ class LeaveRequestService {
       onBehalf: opts.onBehalf,
     });
     const chain = await approvalService.chainFor(LEAVE_REQUEST_TYPE, unit);
-    const initialStatus = initialStatusFor(chain.status, employee.employment.managerId !== null);
+    const routes = await loadReportingRoutes();
+    const initialStatus = initialStatusFor(chain.status, routes.deciders(employee).length > 0);
     const pin = initialStatus === 'pendingApproval' ? pinOf(chain) : null;
     const doc = await this.insertReserved({
       byUserId: ctx.userId,
@@ -906,9 +931,7 @@ class LeaveRequestService {
       return;
     }
     const to =
-      doc.status === 'pendingManager' && employee.employment.managerId !== null
-        ? { userIds: [String(employee.employment.managerId)] }
-        : ({ permission: 'leave.approve', scope: 'organization' } as const);
+      doc.status === 'pendingManager' ? await managersOrHrNow(employee) : HR_DESK;
     await notificationsService
       .notify({
         template: notice.template,
@@ -1657,14 +1680,10 @@ class LeaveRequestService {
       requestId: id,
       employeeId: String(request.employeeId),
     });
-    const managerId = employee.employment.managerId;
     await notificationsService
       .notify({
         template: HrLeaveTemplates.RequestCancelled,
-        to:
-          managerId !== null
-            ? { userIds: [String(managerId)] }
-            : ({ permission: 'leave.approve', scope: 'organization' } as const),
+        to: await managersOrHrNow(employee),
         data: { employeeCode: request.employeeCode, typeCode: request.typeCode },
         entityRef: requestRef(id),
       })
@@ -1886,9 +1905,9 @@ class LeaveRequestService {
   }
 
   async pendingApprovals(ctx: AuthContext, flags: LeaveCallerFlags): Promise<LeaveRequestDoc[]> {
-    const reports = await employeeRepository.findDirectReports(ctx.userId);
+    const routes = await loadReportingRoutes();
     const managerQueue = await leaveRequestRepository.findPendingManagerFor(
-      reports.map((e) => String(e._id)),
+      await employeeRepository.employedIdsWhere(routes.decidedBy(ctx.userId)),
     );
     const hrQueue =
       flags.hasApprove && flags.approveScope !== null
@@ -2045,16 +2064,13 @@ class LeaveRequestService {
     })
       .lean<LeaveRequestDoc[]>()
       .exec();
+    const routes = await loadReportingRoutes();
     for (const request of endingToday) {
       const employee = await employeeRepository.findById(String(request.employeeId));
-      const managerId = employee?.employment.managerId ?? null;
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ReturnDue,
-          to:
-            managerId !== null
-              ? { userIds: [String(managerId)] }
-              : ({ permission: 'leave.approve', scope: 'organization' } as const),
+          to: managersOrHr(routes, employee),
           data: { employeeCode: request.employeeCode, typeCode: request.typeCode },
           entityRef: requestRef(String(request._id)),
         })
@@ -2070,13 +2086,11 @@ class LeaveRequestService {
     );
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const stale = await leaveRequestRepository.findPendingSince(cutoff);
+    const routes = await loadReportingRoutes();
     for (const request of stale) {
       const employee = await employeeRepository.findById(String(request.employeeId));
-      const managerId = employee?.employment.managerId ?? null;
       const to =
-        request.status === 'pendingManager' && managerId !== null
-          ? { userIds: [String(managerId)] }
-          : ({ permission: 'leave.approve', scope: 'organization' } as const);
+        request.status === 'pendingManager' ? managersOrHr(routes, employee) : HR_DESK;
       await notificationsService
         .notify({
           template: HrLeaveTemplates.ApprovalReminder,

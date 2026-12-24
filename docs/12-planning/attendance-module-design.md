@@ -81,8 +81,9 @@ changes.
 
 Integration points — **exhaustive list**:
 
-1. **Reads** employee facts: `employment.branchId`, `departmentId`, `managerId`, `status`, hiring
-   date, employment periods. No writes to any employee field, ever.
+1. **Reads** employee facts: `employment.branchId`, `departmentId`, `status`, hiring
+   date, employment periods. No writes to any employee field, ever. Who manages them, for a punch
+   correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
    is not an absence. Used as-is; no new methods required.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,

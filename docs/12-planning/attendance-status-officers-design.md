@@ -251,7 +251,7 @@ audit stamps and soft delete) and optimistic concurrency on the version:
 | `filter.departmentIds` | ObjectId[] | Department rows. Widened when read to the same company department in every branch. |
 | `filter.sectionIds` | ObjectId[] | Section rows. Widened the same way. |
 | `filter.jobTitleIds` | ObjectId[] | Job titles. |
-| `filter.managerIds` | ObjectId[] | Direct managers, as user ids (`employment.managerId`). |
+| `filter.managerIds` | ObjectId[] | Direct managers, as user ids. Who answers to them is the reporting lines' to say (`ReportingRoutes.managedBy`). |
 | `includeEmployeeIds` | ObjectId[] | Named employees, added whatever the filter says. At most 500. |
 | `excludeEmployeeIds` | ObjectId[] | Named employees, removed whatever the filter or the include list says. At most 500. |
 | `isActive` | boolean | An inactive group selects nobody and gives nobody authority. |

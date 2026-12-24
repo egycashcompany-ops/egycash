@@ -19,6 +19,9 @@ import { EMPLOYED_STATUSES, type AnnouncementAudience, type EmployeeAudienceFilt
 import { Types } from 'mongoose';
 import { type QueryFilter } from 'mongoose';
 import { type EmployeeDoc } from '../employee-management/employees/employee.model';
+import { loadReportingRoutes, type ReportingRoutes } from '../reporting-lines';
+
+type ManagedBy = ReportingRoutes['managedBy'];
 
 /** The employee fields each criterion selects on. Named once, so a typo is one place, not ten. */
 const FIELD = {
@@ -26,7 +29,6 @@ const FIELD = {
   departmentIds: 'departmentId',
   sectionIds: 'sectionId',
   jobTitleIds: 'employment.jobTitleId',
-  managerIds: 'employment.managerId',
   employmentTypes: 'employment.employmentType',
   genders: 'personal.gender',
   religions: 'personal.religion',
@@ -35,7 +37,7 @@ const FIELD = {
 } as const;
 
 /** Criteria whose values are ids and must be cast before they will match anything. */
-const ID_CRITERIA = new Set(['branchIds', 'departmentIds', 'sectionIds', 'jobTitleIds', 'managerIds']);
+const ID_CRITERIA = new Set(['branchIds', 'departmentIds', 'sectionIds', 'jobTitleIds']);
 
 const toValues = (criterion: string, values: readonly string[]): unknown[] =>
   ID_CRITERIA.has(criterion) ? values.map((v) => new Types.ObjectId(v)) : [...values];
@@ -59,13 +61,22 @@ export const statusCriterion = (
  * Every criterion given must hold; within one, any listed value qualifies. "The drivers and the
  * guards, in Maadi and Giza" is two criteria of two values — not four sends, and not everybody who
  * is either a driver or in Maadi.
+ *
+ * «المدير المباشر» is the one criterion no field answers: who manages whom is the reporting lines'
+ * to say (`ReportingRoutes.managedBy`), and `criteriaOf` hands their answer in.
  */
-export const filterCriteria = (filter: EmployeeAudienceFilter): QueryFilter<EmployeeDoc> => {
+export const filterCriteria = (
+  filter: EmployeeAudienceFilter,
+  managedBy: ManagedBy,
+): QueryFilter<EmployeeDoc> => {
   const clauses: QueryFilter<EmployeeDoc>[] = [statusCriterion(filter.statuses)];
   for (const [criterion, field] of Object.entries(FIELD)) {
     const values = filter[criterion as keyof typeof FIELD];
     if (values === undefined || values.length === 0) continue;
     clauses.push({ [field]: { $in: toValues(criterion, values as readonly string[]) } } as QueryFilter<EmployeeDoc>);
+  }
+  if (filter.managerIds !== undefined && filter.managerIds.length > 0) {
+    clauses.push(managedBy(filter.managerIds));
   }
   return clauses.length === 1 ? (clauses[0] as QueryFilter<EmployeeDoc>) : { $and: clauses };
 };
@@ -81,13 +92,22 @@ export const filterCriteria = (filter: EmployeeAudienceFilter): QueryFilter<Empl
  * Naming somebody does not escape the caller's SCOPE, though. That ceiling is applied by the
  * repository, outside this function, to every audience alike.
  */
-export const audienceCriteria = (audience: AnnouncementAudience): QueryFilter<EmployeeDoc> => {
+export const audienceCriteria = (
+  audience: AnnouncementAudience,
+  managedBy: ManagedBy,
+): QueryFilter<EmployeeDoc> => {
   if (audience.kind === 'everyone') return statusCriterion(undefined);
   if (audience.kind === 'employees') {
     return { _id: { $in: audience.employeeIds.map((id) => new Types.ObjectId(id)) } };
   }
-  return filterCriteria(audience.filter);
+  return filterCriteria(audience.filter, managedBy);
 };
+
+/** The same, with the reporting lines read for it. */
+export const criteriaOf = async (
+  audience: AnnouncementAudience,
+): Promise<QueryFilter<EmployeeDoc>> =>
+  audienceCriteria(audience, (await loadReportingRoutes()).managedBy);
 
 /**
  * How many people an audience describes, split into who can be reached and who cannot.

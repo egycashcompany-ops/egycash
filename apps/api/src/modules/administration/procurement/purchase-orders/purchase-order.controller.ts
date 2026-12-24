@@ -11,6 +11,7 @@ import {
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
   type ReturnAdministrationPurchaseOrder,
+  type SubmitAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
@@ -114,6 +115,15 @@ export const updateAdministrationPurchaseOrder = async (
   const { body, params } = validated<UpdateAdministrationPurchaseOrder, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
+};
+
+export const submitAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<SubmitAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.submit(params.id, body, ctx));
 };
 
 export const decideAdministrationPurchaseOrder = async (

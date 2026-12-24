@@ -36,6 +36,7 @@ import {
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
+  AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
@@ -332,7 +333,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events, an RFQ’s three and an order’s three — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events, an RFQ’s three and an order’s four — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -344,7 +345,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P3.6.
       RfqAwarded: 'administration.rfq.awarded',
       RfqCancelled: 'administration.rfq.cancelled',
-      // P4.5a.
+      // P4.5b, then P4.5a.
+      PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
       PurchaseOrderApproved: 'administration.purchaseOrder.approved',
       PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
       PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
@@ -544,7 +546,7 @@ describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3
   });
 });
 
-describe('a purchase order’s approval, rejection and cancel (P4.5a; phase-4 §10.3)', () => {
+describe('a purchase order’s submission, approval, rejection and cancel (P4.5; phase-4 §10.3)', () => {
   const oid = (n: number): string => n.toString(16).padStart(24, '0');
   const facts = {
     purchaseOrderId: oid(1),
@@ -556,10 +558,11 @@ describe('a purchase order’s approval, rejection and cancel (P4.5a; phase-4 §
   const keysOf = (shape: object): string[] => Object.keys(shape).sort();
 
   it.each([
+    ['pendingApproval', AdministrationPurchaseOrderSubmittedPayloadV1],
     ['approved', AdministrationPurchaseOrderApprovedPayloadV1],
     ['rejected', AdministrationPurchaseOrderRejectedPayloadV1],
   ] as const)(
-    'the %s event names the order, its branch and its supplier — no amount, no reason',
+    'the event of an order now %s names the order, its branch and its supplier — no amount, no reason',
     (status, schema) => {
       const payload = { ...facts, status };
       expect(schema.parse(payload)).toEqual(payload);

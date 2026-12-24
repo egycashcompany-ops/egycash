@@ -1,6 +1,6 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
-// quotation, when its cancel needs a reason, and what its record offers, whose decision and return are
+// quotation, what its submission asks of it, when its cancel needs a reason, and what its record offers, whose decision and return are
 // `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
 import { MONEY_MAX_AMOUNT } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -17,10 +17,12 @@ import {
   notAwardedRefusal,
   notSelectedRefusal,
   purchaseOrderActions,
+  submissionProblems,
   takesWholeQuotation,
   type OrderCharges,
   type SentLine,
   type SentSource,
+  type SubmittedDraft,
 } from './purchase-order-rules';
 
 const NO_CHARGE: OrderCharges = { adjustmentMinor: 0, adjustmentNote: null, taxMinor: 0 };
@@ -183,6 +185,61 @@ describe('what the lines may take (P4 plan §4.4)', () => {
   });
 });
 
+describe('what a draft lacks to be submitted (P4 plan §4.4)', () => {
+  const day = (ymd: string): Date => new Date(`${ymd}T00:00:00.000Z`);
+  const TODAY = '2026-12-31';
+  const whole: SubmittedDraft = {
+    lines: [{ deliveryWarehouseId: 'w1' }, { deliveryWarehouseId: 'w2' }],
+    expectedDeliveryAt: day(TODAY),
+    expiredOfferNote: null,
+  };
+  const lacks = (over: Partial<SubmittedDraft> = {}, validUntil = TODAY) =>
+    submissionProblems({ ...whole, ...over }, day(validUntil), TODAY).map(
+      ({ field, code }) => `${field} ${code}`,
+    );
+
+  it('is nothing, to the last day of the offer and of the delivery', () => {
+    expect(lacks()).toEqual([]);
+  });
+
+  it('is a line, or a warehouse on each', () => {
+    expect(lacks({ lines: [] })).toEqual(['lines noLines']);
+    expect(
+      lacks({ lines: [{ deliveryWarehouseId: 'w1' }, { deliveryWarehouseId: null }] }),
+    ).toEqual(['lines.1.deliveryWarehouseId missing']);
+  });
+
+  it('is the day the goods are due, not yet past', () => {
+    expect(lacks({ expectedDeliveryAt: null })).toEqual(['expectedDeliveryAt missing']);
+    expect(lacks({ expectedDeliveryAt: day('2026-12-30') })).toEqual(['expectedDeliveryAt past']);
+  });
+
+  it('is the word that an expired offer’s price still holds, and a blank word is none (P4Q-5)', () => {
+    for (const expiredOfferNote of [null, '  ']) {
+      expect(lacks({ expiredOfferNote }, '2026-12-30')).toEqual(['expiredOfferNote required']);
+    }
+    expect(lacks({ expiredOfferNote: 'أكد المورد السعر' }, '2026-12-30')).toEqual([]);
+  });
+
+  it('is said all at once, after what the lines and the charges are refused for', () => {
+    const none: SubmittedDraft = { lines: [], expectedDeliveryAt: null, expiredOfferNote: null };
+    const charges = { adjustmentMinor: 100, adjustmentNote: null, taxMinor: 0 };
+    const { refusal } = draftOf(
+      [],
+      new Set(),
+      charges,
+      submissionProblems(none, day('2026-12-30'), TODAY),
+    );
+    expect(refusal).toMatchObject({ code: 'ADMINISTRATION_TRANSITION_BLOCKED', httpStatus: 422 });
+    expect(problemsOf(refusal)).toEqual([
+      'adjustmentNote required',
+      'lines noLines',
+      'expectedDeliveryAt missing',
+      'expiredOfferNote required',
+    ]);
+  });
+});
+
 describe('what a new order would name and is retired (OD-70 B)', () => {
   it('is refused by its place, all of it at once', () => {
     expect(inactiveReferencesRefusal({ warehouses: [], items: [], supplier: false })).toBeNull();
@@ -333,6 +390,7 @@ describe('what the record offers (P4 plan §4.4)', () => {
       },
     ).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
   const EDIT = 'administrationPurchaseOrder.edit';
+  const CREATE = 'administrationPurchaseOrder.create';
   const APPROVE = 'administrationPurchaseOrder.approve';
   const CLOSE = 'administrationPurchaseOrder.close';
 
@@ -340,8 +398,9 @@ describe('what the record offers (P4 plan §4.4)', () => {
     expect(offers('draft', [EDIT])).toEqual([
       { key: 'edit', permission: EDIT, enabled: true, reason: null },
     ]);
-    expect(offers('draft', [EDIT, CLOSE], [EDIT])).toEqual([
+    expect(offers('draft', [EDIT, CREATE, CLOSE], [EDIT, CREATE])).toEqual([
       { key: 'edit', permission: EDIT, enabled: true, reason: null },
+      { key: 'submit', permission: CREATE, enabled: true, reason: null },
       { key: 'cancel', permission: CLOSE, enabled: false, reason: 'outOfReach' },
     ]);
     expect(offers('draft', [])).toEqual([]);

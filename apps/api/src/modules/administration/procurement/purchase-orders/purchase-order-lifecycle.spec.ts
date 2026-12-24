@@ -189,20 +189,22 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
     const from = Object.fromEntries(PURCHASE_ORDER_ACTS.map((act) => [act.key, [...act.from]]));
     expect(from).toEqual({
       edit: statusesWhere(PO_CONTENT_EDITABLE),
+      submit: statusesWhere(PO_CONTENT_EDITABLE),
       decide: statusesWhere(PO_APPROVAL_PENDING),
       return: statusesWhere(PO_APPROVAL_PENDING),
       cancel: statusesWhere(PO_CANCELLABLE),
     });
     // An edit moves no status; each other act starts where its rows of the table do.
-    for (const action of ['decide', 'return', 'cancel'] as const) {
+    for (const action of ['submit', 'decide', 'return', 'cancel'] as const) {
       const rows = TABLE.filter((row) => row.action === action).map((row) => row.from);
       expect([...new Set(rows)], action).toEqual(from[action]);
     }
   });
 
-  it('run under the keys the plan gives them: the buyer edits, and only who closes cancels (OD-28 A)', () => {
+  it('run under the keys the plan gives them: the buyer edits and submits, and only who closes cancels (OD-28 A)', () => {
     expect(PURCHASE_ORDER_ACT_KEYS).toEqual({
       edit: 'administrationPurchaseOrder.edit',
+      submit: 'administrationPurchaseOrder.create',
       decide: 'administrationPurchaseOrder.approve',
       return: 'administrationPurchaseOrder.approve',
       cancel: 'administrationPurchaseOrder.close',
@@ -212,7 +214,7 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
     const all = () => ({ permission: 'x', enabled: true, reason: null });
     const listed = (status: AdministrationPurchaseOrderStatus) =>
       availableActions(PURCHASE_ORDER_ACTS, status, all).map(({ key }) => key);
-    expect(listed('draft')).toEqual(['edit', 'cancel']);
+    expect(listed('draft')).toEqual(['edit', 'submit', 'cancel']);
     expect(listed('pendingApproval')).toEqual(['decide', 'return', 'cancel']);
     expect([listed('approved'), listed('issued')]).toEqual([['cancel'], ['cancel']]);
     for (const status of ['closed', ...TERMINAL] as const) expect(listed(status)).toEqual([]);

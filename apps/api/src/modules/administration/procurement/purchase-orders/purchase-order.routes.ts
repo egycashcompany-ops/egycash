@@ -1,8 +1,8 @@
 // Purchase orders (P4 plan §4.1): `administrationPurchaseOrder.view` reads the register; `.view` or
 // `.approve` opens one order, since whoever decides it sees all of it; `.create` drafts one from an
-// RFQ's award, on the caller's own branch, `.edit` changes a draft, and either reads what may still be
-// ordered of an award; `.approve`, or the platform's override, decides and returns; `.close` cancels.
-// No order is deleted: it ends in a terminal status.
+// RFQ's award, on the caller's own branch, and sends one for approval, `.edit` changes a draft, and
+// either reads what may still be ordered of an award; `.approve`, or the platform's override, decides
+// and returns; `.close` cancels. No order is deleted: it ends in a terminal status.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -13,6 +13,7 @@ import {
   ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
   ReturnAdministrationPurchaseOrderSchema,
+  SubmitAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
   objectId,
 } from '@ecms/contracts';
@@ -28,6 +29,7 @@ import {
   listAdministrationPurchaseOrders,
   listAdministrationPurchaseOrdersAwaitingDecision,
   returnAdministrationPurchaseOrder,
+  submitAdministrationPurchaseOrder,
   updateAdministrationPurchaseOrder,
 } from './purchase-order.controller';
 
@@ -77,6 +79,13 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     authorize('administrationPurchaseOrder.edit'),
     validate({ params: IdParamSchema, body: UpdateAdministrationPurchaseOrderSchema }),
     asyncHandler(updateAdministrationPurchaseOrder),
+  );
+  router.post(
+    '/:id/submit',
+    authenticate,
+    authorize('administrationPurchaseOrder.create'),
+    validate({ params: IdParamSchema, body: SubmitAdministrationPurchaseOrderSchema }),
+    asyncHandler(submitAdministrationPurchaseOrder),
   );
   router.post(
     '/:id/decide',

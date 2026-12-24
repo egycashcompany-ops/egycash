@@ -1034,7 +1034,8 @@ export const ErrorCodes = {
    * field as listed there; on an RFQ's award, one of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same
    * way. On a purchase order's create or draft edit, one of
    * `ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS`, the same way; the award it may order from also
-   * answers 'rfqId' with 'notAwarded'. Its decision and its return answer
+   * answers 'rfqId' with 'notAwarded'. Its submission answers those again, and one of
+   * `ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS`; it, a decision and a return also answer
    * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. Later
    * acts add theirs as they ship.
    */
@@ -1044,11 +1045,13 @@ export const ErrorCodes = {
    * no number; nothing was written. One detail, `field` 'approval', `code` one of
    * `ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS`: 'noChain' (no chain applies to its department and
    * branch), 'unstaffed' (nobody holds any rung of the chain that does) or 'noEligibleApprover' (the
-   * rung it would wait on is held only by its requester, creator or submitter). For 'noChain' an
+   * rung it would wait on is held only by those who may not decide it: its requester, creator or
+   * submitter, and of a purchase order whoever made the award it buys). For 'noChain' an
    * administrator writes a chain, and for 'unstaffed' gives a rung to someone; for
    * 'noEligibleApprover' an administrator gives that rung to a second person or removes it from the
    * department's chain, or another focal point of the department raises the request (P2 plan §8.2
-   * step 4).
+   * step 4). A purchase order's `message` is its band's approval number, which the procurement
+   * policy's page and the platform's page of chains name that chain by (P4 plan §6.4).
    */
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: 'ADMINISTRATION_APPROVAL_CHAIN_MISSING',
   /**

@@ -418,7 +418,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const requests = body.indexOf('await ensurePurchaseRequestNumberCounter();');
     // The year's RFQ series (P3.3): each issue raises it again first.
     const rfqs = body.indexOf('await ensureRfqNumberCounter();');
-    // The year's order series (P4.4): each submission raises it again first (P4.5b).
+    // The year's order series (P4.4): each submission raises it again first.
     const orders = body.indexOf('await ensurePurchaseOrderNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.

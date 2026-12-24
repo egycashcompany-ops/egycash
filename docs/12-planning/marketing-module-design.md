@@ -1,11 +1,10 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** PROPOSED v0.3 (2026-12-24), revised after reading the old accounts program (§2.1). The
-owner agreed to D2–D5 (§13); their answer on D6 and on the price table's drawing is awaited. The
-design review ([Development Workflow](../09-guides/development-workflow.md)) has not run (§16); it is
-the gate before the first pull request of code.
+**Status:** PROPOSED v0.4 (2026-12-24). The owner agreed to D2–D6 (§13) and to the drawing of the
+price table, and asked for the review and the build to start. The design review
+([Development Workflow](../09-guides/development-workflow.md)) is recorded in §16.
 **Module id:** `marketing` (§3). No code uses it yet.
-**Evidence** is cited as `path:line` against `main` at `1bd7798`. «» marks Arabic quoted from the
+**Evidence** is cited as `path:line` against `main` at `8ba34982`. «» marks Arabic quoted from the
 owner or from the product. Every figure in an example is invented: no price, party or term of a real
 contract is written in this repository (§4.3).
 
@@ -59,7 +58,7 @@ What the contracts the owner sent show, as shapes (their values stay out of this
 |---|---|
 | One shared Client Registry, owned by Client Agreements; no other module creates clients | BD-003, `docs/01-domain/business-decisions.md:60` |
 | Money is bound to a currency; currencies are configuration; amounts in two currencies never mix silently | BD-004, `docs/01-domain/business-decisions.md:79` |
-| Operations emits billable facts and never computes money owed | `docs/01-domain/bounded-contexts.md:105` |
+| Operations emits billable facts and never computes money owed | `docs/01-domain/bounded-contexts.md:106` |
 | Clients are kept today in three lists: Operations' banks, ATM's banks, Gold's companies and funds | `apps/api/src/modules/operations/banks/bank.model.ts:1`, `apps/api/src/modules/atm/catalogs/bank.model.ts:37`, `apps/api/src/modules/gold/companies/company.model.ts:2` |
 | A delivered shipment records the bank billed for moving it | `apps/api/src/modules/operations/shipments/shipment.model.ts:60` |
 | A shipment holds its amounts per currency, in whole minor units | `apps/api/src/modules/operations/shipments/shipment.model.ts:80` |
@@ -99,8 +98,8 @@ What is not carried over, each checked in its code:
 ## 3. Names
 
 - **The id is `marketing`, not `contracts`.** `contracts` was reserved for this context
-  (`docs/01-business/module-hierarchy.md:74`), but HR holds the `contract` permission resource
-  (`apps/api/src/modules/hr/hr.module.ts:1571`) and the `/contracts` pages
+  (`docs/01-domain/bounded-contexts.md:91`), but HR holds the `contract` permission resource
+  (`apps/api/src/modules/hr/hr.module.ts:1574`) and the `/contracts` pages
   (`apps/web/src/platform/app/App.tsx:425`), and `@ecms/contracts` is the shared package. A module may
   not reuse another's resource name. `marketing` is the department's own name.
 - Collections carry `marketing_`, permission resources `marketing…`, routes `/api/v1/marketing/…` and
@@ -159,25 +158,38 @@ live rows), `kind` (`bank` | `company` | `fund` | `government` | `other`), `addr
 `commercialRegistry`, `contacts[] {name, role, phone, email}`, `papers[]`, `notes`, `isActive`. Never
 deleted: retired by an edit, as a supplier is.
 
-`links[] {source, sourceId}` ties a client to its rows in the three existing lists. A source row
-belongs to at most one client (unique multikey index).
+`links[] {source, sourceId}` ties a client to its rows in the three existing lists. `source` is one of
+`operationsBank`, `atmBank`, `goldCompany`. A source row belongs to at most one client: a unique
+multikey index on the pair, partial on `links.sourceId` being an id, since a client with no link would
+otherwise be indexed as an empty pair and only one such client could exist.
+
+`papers[] {paperId, kindId, fileId, label, fileName, mime, size, addedByUserId, addedAt}`, at most 20, is
+the supplier's papers list with a kind from the paper kinds.
 
 ### 5.2 Reading the other lists
 
-`platform/clients` is a new seam ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)):
+`platform/clients` is a new seam ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)).
+Operations, ATM and Gold each register a **client source**, read only:
 
-- Operations, ATM and Gold each register a **client source**: list its rows (id, name, active), name a
-  set of ids, and list a row's branches (id, name, code, area text) where it has them. Read only.
-- Marketing registers the **client lookup**: the client a source row belongs to.
+| It answers | For |
+|---|---|
+| all its rows: id, name, active | the rows waiting to be linked |
+| the names of a set of ids | a client's page |
+| one row's branches: id, name, code, area text, active | «تعيين المناطق»; Operations only |
 
-No module imports another. No row of the three lists is copied, moved or edited. «ربط العملاء» lists
-the rows no client holds yet, suggests a client by folded name, and links nothing by itself.
+A source that fails or is not loaded is reported by name as unavailable, never as an empty list. No
+module imports another. No row of the three lists is copied, moved or edited.
+
+«ربط العملاء» lists the rows no client holds. A row whose folded name equals a client's offers that
+client; any other offers a new client with the row's name filled in and the link made with it. Nothing
+is linked without a press.
 
 ### 5.3 Lists
 
-- **Services** — `marketing_services`: `name {ar, en}`, `line` (§4.2), `isActive`, `sortOrder`.
-- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `nameKey` (unique). An area is the
-  smallest place any contract names; a contract groups areas as it likes.
+- **Services** — `marketing_services`: `name {ar, en}`, `nameKey`, `line` (§4.2), `isActive`, `sortOrder`.
+- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `nameKey`, `isActive`, `sortOrder`. An
+  area is the smallest place any contract names; a contract groups areas as it likes.
+- **Paper kinds** — `marketing_paper_kinds`: the same fields as an area.
 - **A branch's area** — `marketing_branch_areas`: `source`, `branchId` (unique together), `areaId`. A
   person sets it on «تعيين المناطق»: one client's branches in one table, saved together, with a filter
   for those not set and one press to set many. The page suggests an area when the branch's own text
@@ -185,9 +197,14 @@ the rows no client holds yet, suggests a client by folded name, and links nothin
   area into both of a branch's area fields
   (`apps/api/src/modules/operations/bank-branches/import/plan-branch-import.ts:22`), and that area
   serves its vans, not the contracts.
-- **Paper kinds** — `marketing_paper_kinds`.
 
-A row in use is retired, not deleted.
+`nameKey` is the folded Arabic name, unique among live rows of its list. Nothing is deleted:
+`isActive: false` retires a row, which keeps its name and stays on what already names it, and cannot be
+chosen anew.
+
+A save on «تعيين المناطق» carries, for each branch, the area the person saw and the one they chose, at
+most 200 branches. If any branch now has another area, nothing is saved and the page says so and reads
+again.
 
 ### 5.4 Contracts — `marketing_contracts`
 
@@ -318,7 +335,7 @@ counts at organization scope only (`orgWideScreens`,
 
 | Key | Opens |
 |---|---|
-| `marketingClient.view` / `.create` / `.edit` / `.export` | clients and links |
+| `marketingClient.view` / `.create` / `.edit` | clients, their papers, links and branches' areas |
 | `marketingContract.view` / `.create` / `.edit` / `.delete` (drafts) / `.approve` / `.export` | contracts and annexes |
 | `marketingContract.register` | §7.2 |
 | `marketingPrice.view` / `.edit` | price tables |
@@ -337,8 +354,10 @@ All under `/api/v1/marketing`, paginated, Zod at every edge, writes held to `ver
 
 | Path | Methods |
 |---|---|
-| `/clients`, `/clients/:id`, `/clients/:id/papers`, `/clients/:id/links` | GET, POST, PATCH, DELETE of a link or paper |
-| `/client-sources` | GET: rows no client holds, with a suggestion |
+| `/clients`, `/clients/:id` | GET, POST, PATCH |
+| `/clients/:id/papers`, `/clients/:id/papers/:paperId` | POST; GET the bytes, DELETE |
+| `/clients/:id/links`, `/clients/:id/links/:source/:sourceId` | POST; DELETE |
+| `/client-sources/unlinked` | GET: rows no client holds, with a suggestion, and the sources that did not answer |
 | `/services`, `/areas`, `/paper-kinds` | GET, POST, PATCH |
 | `/clients/:id/branch-areas` | GET: the client's branches, with a suggestion; PUT: many at once |
 | `/contracts`, `/contracts/:id`, `/contracts/:id/papers` | GET, POST, PATCH, DELETE (a draft) |
@@ -388,12 +407,54 @@ confirmation is taken back leaves by itself. Closing freezes the facts, the pric
 used. Operations supplies facts and computes no money (§2). Accounting does not exist yet; when it
 does, it takes the closed statements.
 
-Each phase is a series of small pull requests, API then screens.
+### 12.1 Delivery plan of M1
+
+Four slices, each with its tests and documents. Files are
+new unless marked *edit*.
+
+**M1.1 The module and its lists.**
+`packages/contracts/src/modules/marketing.ts` (schemas, DTOs, `MARKETING_*` constants; exported from
+`packages/contracts/src/index.ts`, *edit*). `apps/api/src/modules/marketing/`: `marketing.module.ts`,
+`marketing-roles.ts`, `marketing.seed.ts`, `marketing-indexes.ts`, `marketing.mappers.ts`, `lists/`
+(one service, repository and router for the three lists, each with its own model and entity ref),
+`shared/`. *Edits:* `apps/api/src/modules/index.ts`, `apps/api/src/seed-navigation.ts`,
+`apps/api/src/platform/realtime/realtime-registry.ts`, `scripts/check-page-registry.mjs`,
+`packages/contracts/src/errors/index.ts` for `MARKETING_DUPLICATE`, `MARKETING_LIMIT_REACHED`,
+`MARKETING_LINK_TAKEN` and `MARKETING_RETIRED_REFERENCE`.
+
+**M1.2 Clients, papers and links.** `apps/api/src/platform/clients/index.ts` (the seam). `client-source.ts`
+in `operations/`, `atm/` and `gold/`, each registered from its module file (*edit*), as
+`company-figures.ts` is. `marketing/clients/`: model, repository, service, papers, links, audit, routes,
+after `apps/api/src/modules/administration/procurement/suppliers/`. The code «CL-00001» is taken inside
+the create's transaction from `marketing_counters`, built with `apps/api/src/shared/base/counter.ts`.
+
+**M1.3 Branches' areas.** `marketing/branch-areas/`: model, repository, service, routes. The list merges
+one client's branches, read through the seam, with their saved areas, then filters and pages: the
+branches of one bank are read whole, and no query crosses modules. A save is one transaction.
+
+**M1.4 Screens.** `apps/web/src/modules/marketing/`: «العملاء» and a client, «ربط العملاء» as its tab,
+«تعيين المناطق», «البيانات المرجعية», after the suppliers and catalogs pages of
+`apps/web/src/modules/administration/pages/`. *Edits:* `apps/web/src/platform/app/App.tsx`,
+`apps/web/src/platform/localization/i18n.ts`,
+`apps/web/src/platform/realtime/invalidation-registry.ts`,
+`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`.
+
+M1 declares only the keys it uses: `marketingClient.*` and `marketingCatalog.*`. The rest arrive with
+the phase whose screen asks for them, and a managed role gains them at that deploy.
+
+Every read and write refuses a holder below organization scope. A client's writes are audited on the
+client, a branch's area included, so its history holds them all; each list row is audited on itself.
+
+Nothing is migrated: the collections start empty, and turning the module off is removing its line from
+`apps/api/src/modules/index.ts`; the three lists do not depend on it.
+
+Later phases get a plan of their own before they are built.
 
 ## 13. Decisions
 
 Settled by the owner's words: every value is entered (§4), and the module is one central office (§8).
-On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is still open.
+On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed, then answered D6 and wrote «وابدأ
+مراجعة التصميم والتنفيذ» after seeing the price table drawn. D1 is still open.
 
 | # | Question | Answer |
 |---|---|---|
@@ -402,7 +463,7 @@ On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is st
 | D3 | Is the minimum per shipment, and per local and foreign money apart? | yes to both |
 | D4 | Coins on a daily shipment: may the Operations desk type the number of cartons? | yes, an optional box, in M4 |
 | D5 | Who enters the exchange rate? | the department; a missing day takes the last rate before it |
-| D6 | Which rate turns a dollar price into pounds? | *proposed, not yet answered:* the dollar's buying rate on the day of receipt, as the old program does |
+| D6 | Which rate turns a dollar price into pounds? | the dollar's buying rate on the day of receipt: «ايوه بسعر الشراء يوم الاستلام» |
 
 ## 14. Risks
 
@@ -429,8 +490,7 @@ On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is st
 ## 16. Review
 
 Not run yet. The Full preset of the [`design-review`](../../.claude/skills/design-review/SKILL.md)
-skill runs after the owner's answer on the price table's drawing and before M1's first pull request;
-its record goes here.
+skill runs before M1's code; its record goes here.
 
 ## 17. Documents that change with the code
 

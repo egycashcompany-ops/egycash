@@ -29,10 +29,10 @@ A module may not import another or read its collections (CONTRIBUTING §5).
    stored ids do not change.
 3. **A client holds links** to its rows in them. A row belongs to at most one client, by a unique index. A person makes
    each link; the system suggests and never links by itself.
-4. **`platform/clients` carries both directions**, the way `platform/directory` and `platform/company-figures` do:
-   each of the three modules registers a read-only source (its rows, and names for a set of ids), and Marketing registers
-   the lookup that answers which client a row belongs to. With no Marketing registered, the lookup answers `null`. With a
-   source missing, its rows are reported as unavailable, never as an empty list.
+4. **`platform/clients` is the seam**, the way `platform/directory` and `platform/company-figures` are: each of the
+   three modules registers a read-only source (its rows, names for a set of ids, and a row's branches where it has
+   them), and Marketing asks. A source that fails or is missing is reported as unavailable, never as an empty list. The
+   other direction, which client a row belongs to, joins the seam when a module outside Marketing first asks for it.
 5. **Merging the lists is a later stage**, on the owner's GO, in an ADR that supersedes this one in part. Until then a
    new bank is still added in Operations or ATM by their own staff, and then linked.
 

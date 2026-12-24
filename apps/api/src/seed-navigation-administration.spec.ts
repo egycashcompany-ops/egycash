@@ -102,6 +102,11 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'components/QuotationsCard.tsx',
     link: /navigate\(`\/administration\/rfqs\/\$\{rfqId\}\/quotations\/\$\{quotation\.id\}\/edit`\)/u,
   },
+  // A purchase order's record, opened from its register's row (P4.W1).
+  '/administration/purchase-orders/:id': {
+    page: 'pages/PurchaseOrdersPage.tsx',
+    link: /navigate\(`\/administration\/purchase-orders\/\$\{order\.id\}`\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {
@@ -140,7 +145,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, the two procurement registers and the policy, in order (P2.W1, P3.W1, P3.W3)', () => {
+  it('are the five Phase 1 screens, the three procurement registers and the policy, in order (P2.W1, P3.W1, P4.W1, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -149,6 +154,7 @@ describe('the rows', () => {
       ['Suppliers', 'الموردون', '/administration/suppliers'],
       ['Purchase requests', 'طلبات الشراء', '/administration/purchase-requests'],
       ['Requests for quotation', 'طلبات عروض الأسعار', '/administration/rfqs'],
+      ['Purchase orders', 'أوامر الشراء', '/administration/purchase-orders'],
       ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
   });
@@ -190,6 +196,7 @@ describe('the rows', () => {
       'company',
       'clipboard',
       'chat',
+      'cart',
       'settings',
     ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);

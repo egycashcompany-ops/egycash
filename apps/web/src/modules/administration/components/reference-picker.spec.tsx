@@ -29,12 +29,13 @@ import { ar, meWith, pageOf } from '../screen-fixtures';
 import { EmployeePicker } from './EmployeePicker';
 import { ReferencePicker } from './ReferencePicker';
 
-const state = vi.hoisted(() => ({ typed: '' }));
+const state = vi.hoisted(() => ({ typed: '', focused: false }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    useState: (initial: unknown) => actual.useState(initial === '' ? state.typed : initial),
+    useState: (initial: unknown) =>
+      actual.useState(initial === '' ? state.typed : initial === false ? state.focused : initial),
   };
 });
 
@@ -109,11 +110,13 @@ const picker = ({
   allowed = true,
   value = '',
   error = false,
+  inBar,
   answer = { isPending: true },
 }: {
   allowed?: boolean;
   value?: string;
   error?: boolean;
+  inBar?: boolean;
   answer?: { isPending: boolean; data?: { items: Row[] } };
 } = {}): ReactElement => (
   <ReferencePicker
@@ -121,6 +124,7 @@ const picker = ({
     valueLabel={value === '' ? '' : 'الأول (R-1)'}
     onChange={() => undefined}
     error={error}
+    {...(inBar === undefined ? {} : { inBar })}
     allowed={allowed}
     useSearch={(search: string, enabled: boolean) => {
       asked.push([search, enabled]);
@@ -142,6 +146,7 @@ const buttons = (html: string): string[] =>
 describe('the reference picker', () => {
   beforeEach(() => {
     state.typed = '';
+    state.focused = false;
     asked.length = 0;
   });
 
@@ -208,6 +213,57 @@ describe('the reference picker', () => {
     const refused = markup(picker({ value: 'r-1', error: true }));
     expect(refused).toContain('border-red-300 bg-red-50');
     expect(refused).toContain('<span class="text-red-800 dark:text-red-200">الأول (R-1)</span>');
+  });
+
+  it('keeps a filter bar to one line: the pick in the search’s place, the results over the page', () => {
+    const chip = markup(picker({ value: 'r-1', inBar: true }));
+    expect(chip).toContain('min-w-0 truncate" title="الأول (R-1)">الأول (R-1)</span>');
+    expect(chip).not.toContain('<input');
+    expect(markup(picker({ inBar: true }))).toContain('<input');
+    // In a form both stand, one over the other.
+    expect(markup(picker({ value: 'r-1' }))).toContain('<input');
+
+    state.typed = 'ال';
+    const answer = { isPending: false, data: { items: ROWS } };
+    const floats = 'class="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto';
+    // Only while the box has the focus: nothing is left lying over the table.
+    expect(buttons(markup(picker({ inBar: true, answer })))).toHaveLength(0);
+    state.focused = true;
+    const open = markup(picker({ inBar: true, answer }));
+    expect(buttons(open)).toHaveLength(2);
+    expect(open).toContain(floats);
+    expect(markup(picker({ value: 'r-1', inBar: true, answer }))).not.toContain(floats);
+    expect(markup(picker({ answer }))).not.toContain(floats);
+    // Leaving the box closes it, moving within it does not, and a press on a row lands before either.
+    expect(PICKER).toMatch(
+      /const inside = currentTarget\.contains\(relatedTarget\);\s+setFocused\(inside\);/u,
+    );
+    expect(PICKER).toContain('onMouseDown: (e) => e.preventDefault(),');
+  });
+
+  it('keeps no text in a filter bar’s box once it is left, or closed with Escape', () => {
+    // Text that filters nothing looks like a filter that is on, beside one that does filter by its text.
+    expect(PICKER).toContain("if (!inside) setSearch('');");
+    // Escape works from a result row too, and puts the reader back in the box.
+    expect(PICKER).toMatch(
+      /if \(key !== 'Escape'\) return;\s+setSearch\(''\);\s+currentTarget\.querySelector\('input'\)\?\.focus\(\);/u,
+    );
+    // A form's picker keeps what was typed: its results lie under it, and it stands in no bar.
+    expect(PICKER.match(/onBlur|onKeyDown/gu)).toEqual(['onBlur', 'onKeyDown']);
+  });
+
+  it('floats in the dark on a surface that is not the table’s, as the bar’s other menus do', () => {
+    state.typed = 'ال';
+    state.focused = true;
+    const answer = { isPending: false, data: { items: ROWS } };
+    const open = markup(picker({ inBar: true, answer }));
+    expect(open).toContain('shadow-lg dark:border-slate-600 dark:bg-slate-800"');
+    expect(open).toContain('dark:divide-slate-700');
+    expect(open).toContain('dark:hover:bg-slate-700/60');
+    const inForm = markup(picker({ answer }));
+    expect(inForm).toContain('dark:divide-slate-800');
+    expect(inForm).toContain('dark:hover:bg-slate-800/60');
+    expect(inForm).not.toContain('dark:bg-slate-800"');
   });
 
   it('says every sentence in the reader’s language', () => {

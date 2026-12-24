@@ -113,8 +113,9 @@ describe('the seeded navigation catalog', () => {
     //   (P3.W1).
     // 174 → 175: its procurement policy, «سياسة المشتريات» (P3.W3).
     // 175 → 181: Senior management's six screens, first in the catalog (executive-module-design.md §3).
-    // 181 → 182: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
-    expect(rows).toHaveLength(182);
+    // 181 → 182: Administrative Affairs' register of purchase orders, «أوامر الشراء» (P4.W1).
+    // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
+    expect(rows).toHaveLength(183);
   });
 
   /**

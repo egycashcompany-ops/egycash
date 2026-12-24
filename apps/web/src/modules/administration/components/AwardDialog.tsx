@@ -422,10 +422,13 @@ export const AwardDialog = ({
   ): readonly (readonly [key: string, asks: boolean])[] => {
     const { kind } = defaultPick(line, comparison?.quotations ?? []);
     const since = moved[line.lineId];
+    // Its requests have nothing left to buy (P4 plan §7.8): it is said, and may be awarded still.
+    const bought = line.sourceableQty === 0 ? [[`${P}.nothingToBuy`, true] as const] : [];
     if (since === 'lost') {
-      return [[kind === 'noValid' ? `${P}.pickLostAlone` : `${P}.pickLost`, true]];
+      return [...bought, [kind === 'noValid' ? `${P}.pickLostAlone` : `${P}.pickLost`, true]];
     }
     return [
+      ...bought,
       ...(since === 'changed' ? [[`${P}.lineChanged`, true] as const] : []),
       ...(kind === 'noValid' ? [[`${P}.noValid`, false] as const] : []),
       ...(choices[line.lineId] !== undefined

@@ -394,6 +394,24 @@ describe('a line and its offers', () => {
     expect(offerOf(html, PAPER, 'q-2')).toMatch(/<span dir="ltr"[^>]*>SUP-00002<\/span>/u);
   });
 
+  it('says a line whose requests have nothing left to buy, which may be awarded still (P4.W1)', () => {
+    const words = ar(`${P}.nothingToBuy`);
+    const of = (sourceableQty: number | null): string => {
+      page.held = {};
+      page.watched = {};
+      return opened(rfqComparison({ lines: [comparisonLine({ sourceableQty })] }));
+    };
+    const line = lineOf(of(0), PAPER);
+    expect(line).toContain(words);
+    // Said, never enforced: its offers stay open, the one lowest is chosen still, and it may be sent.
+    expect(chosenOn(PAPER)).toBe('q-1');
+    expect(line).not.toContain('disabled=""');
+    expect(held()).toBe(false);
+    // Something left to buy, and an RFQ that ended, say nothing.
+    for (const left of [3, null])
+      expect(lineOf(of(left), PAPER), String(left)).not.toContain(words);
+  });
+
   it('says each quotation’s adjustment in words and its notes, and none where it has none', () => {
     const html = opened();
     expect(offerOf(html, PAPER, 'q-1')).toContain(ar(`${C}.discount`, { amount: money(50) }));
@@ -1031,6 +1049,13 @@ describe('a comparison read again with no press', () => {
     expect(sums(html)[0]).toEqual([ar(`${C}.awardedTotal`), money(150)]);
     await confirm();
     expect(award).not.toHaveBeenCalled();
+    // Beside it, and not in its place, that nothing of the line is left to buy (P4.W1).
+    const kept = later((id) => id === 'q-1');
+    expect(lineOf(html, PAPER)).not.toContain(ar(`${P}.nothingToBuy`));
+    reading({ ...kept, lines: kept.lines.map((one) => ({ ...one, sourceableQty: 0 })) });
+    const both = lineOf(drawn(), PAPER);
+    expect(both).toContain(ar(`${P}.pickLost`));
+    expect(both).toContain(ar(`${P}.nothingToBuy`));
     expect(lineOf(choose(PAPER, 'q-1'), PAPER)).not.toContain(ar(`${P}.pickLost`));
   });
 

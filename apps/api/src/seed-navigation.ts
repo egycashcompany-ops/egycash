@@ -1567,6 +1567,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'chat',
         permission: 'administrationRfq.view',
       },
+      // The register of the purchase orders (P4.W1) — what was ordered of each supplier, for how much
+      // and by when. An order's record is opened from here, and from the request and the RFQ behind it.
+      {
+        en: 'Purchase orders',
+        ar: 'أوامر الشراء',
+        route: '/administration/purchase-orders',
+        icon: 'cart',
+        permission: 'administrationPurchaseOrder.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

@@ -28,9 +28,11 @@ import {
   awardRefusalWords,
   awardRefusalsAt,
   carryEdits,
+  draftMoved,
   fieldRefusal,
   fileMissingKey,
   maybeStored,
+  orderedNumbers,
   quotationRefusalAlert,
   quotationRefusalAt,
   quotationRefusalWords,
@@ -376,6 +378,38 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     // Of the request, not of a line: the dialog numbers no line, and a form that does marks none.
     expect(requestRefusalAlert(ordered, 'ar', t)).toBe(t(`${R}.ordered`));
     expect(requestRefusalAlert(ordered, 'ar', t, () => true)).toBe(t(`${R}.ordered`));
+  });
+
+  it('names the orders that hold it, each once, however many of its lines they hold (P4.W1)', () => {
+    const ordered = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004, PO-2026-000009' },
+      { field: 'lines.12.orderedQty', code: 'ordered', message: 'PO-2026-000009' },
+      // What the server writes for its log where it knew of no order is no number.
+      { field: 'lines.13.orderedQty', code: 'ordered' },
+      // Nor is a number under another detail an order that holds the request.
+      { field: 'lines', code: 'ordered', message: 'PO-2026-000011' },
+      { field: 'lines.14.orderedQty', code: 'conflict', message: 'PO-2026-000012' },
+    ]);
+    expect(orderedNumbers(ordered)).toEqual(['PO-2026-000004', 'PO-2026-000009']);
+    expect(orderedNumbers(new Error('offline'))).toEqual([]);
+    expect(orderedNumbers(new ApiError('X', 'no details', 422))).toEqual([]);
+    const one = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004, PO-2026-000009' },
+      { field: 'lines.12.orderedQty', code: 'ordered', message: 'PO-2026-000009' },
+    ]);
+    for (const [locale, numbers] of [
+      ['ar', 'PO-2026-000004، PO-2026-000009'],
+      ['en', 'PO-2026-000004, PO-2026-000009'],
+    ] as const) {
+      const say = (key: string, params?: Record<string, string | number>): string =>
+        translate(locale, key, params);
+      expect(requestRefusalSentences(one, locale, say)).toEqual([
+        {
+          text: say(`${R}.orderedBy`, { numbers }),
+          orders: ['PO-2026-000004', 'PO-2026-000009'],
+        },
+      ]);
+    }
   });
 
   it('names each RFQ that still holds the request, by its number or as a draft (P3.2)', () => {
@@ -934,5 +968,19 @@ describe('an award’s refusal, and where its words belong (P3.W2)', () => {
       expect(awardRefusalWords(error)).toEqual([]);
       expect(awardRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
+  });
+});
+
+describe('a draft order’s award refused because the draft moved (P4.W1)', () => {
+  it('is out of the reader’s reach, or a draft no more; never a read that failed', () => {
+    const of = (code: string, status: number): boolean =>
+      draftMoved(new ApiError(code, 'server english', status));
+    expect(of(ErrorCodes.NOT_FOUND, 404)).toBe(true);
+    expect(of(ErrorCodes.FORBIDDEN, 403)).toBe(true);
+    expect(of(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422)).toBe(true);
+    expect(of(ErrorCodes.VALIDATION_FAILED, 422)).toBe(false);
+    expect(of(ErrorCodes.INTERNAL, 503)).toBe(false);
+    expect(draftMoved(new TypeError('offline'))).toBe(false);
+    expect(draftMoved(null)).toBe(false);
   });
 });

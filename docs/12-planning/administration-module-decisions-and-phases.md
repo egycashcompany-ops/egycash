@@ -5925,6 +5925,67 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration, and no order can have used it.
     Once P4.5b is in use, a revert of this one takes P4.5b with it, and what live orders hold stays held; P4.5b alone
     may be reverted (§15 of the re-detail).
+- **P4.5b built** (2026-12-24). An order's submission (PO2): the draft judged whole again, then its number, its claims
+  on the requests and on the award, and its band's chain, all in one transaction or not at all; and the event
+  `administration.purchaseOrder.submitted`, as the P4 re-detail's §4.2, §4.4, §6.4, §7.5, §7.6, §7.8 and §8.4 say.
+  From here an order can be sent, decided, returned and cancelled over the API; its paper and its issue come in P4.6,
+  its screens in P4.W1 to P4.W4. Where the code had to choose, or shows more than the re-detail says:
+  - *The draft is stored again as it is judged:* the names of its branch, supplier, items and warehouses, and its
+    totals, are read on the day it is sent. The prices stay the award's.
+  - *Everything a draft lacks is told at once,* beside what its lines are refused for: no line, a line without a
+    warehouse, a delivery day missing or past, an offer that has expired without the word that its price still holds.
+    What it names that was retired since is told after those, all of it together.
+  - *The band is named to whoever is refused,* by the number of its chain on «مسارات الموافقة», since a buyer reads no
+    policy.
+  - *Whoever made the award is taken off the first step,* with the creator and the submitter: were they alone on it, the
+    order would wait for somebody who may not decide it (pair B3), so it is refused as `noEligibleApprover`.
+  - *What a submission loses to another act is said by a second reading:* the status, the version, then each line with
+    what is left of it. Two submissions of one award meet on the RFQ's row, so the second counts what the first took;
+    its number is not used up.
+  - *The RFQ's version moves with each submission* of its award, so its screen is signalled too, on its own branch.
+  - *The measurement P2 still owes* (`scripts/measure-purchase-request-contention.mjs`) goes on to ten orders of one
+    award sent at once, when it is given a buyer and an awarded RFQ (P4-R4). Run against a local server, with twenty
+    requests claimed by each, the slowest took 1.6 seconds; the staging run is still to do.
+  - *Files §13 does not give this slice:* `shared/approvals.ts`, whose refusal of a chain names an order's band, and
+    which takes off a step whomever the document's own pairs bar; `shared/separation-of-duties.ts`, which names them for
+    an act; and `shared/signatories.ts`, which reads the roles one paper needs.
+  - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration. Orders sent meanwhile keep their
+    number, their claims and their round, and P4.5a, which stays, still decides, returns and cancels them; a returned
+    one waits as a draft that nothing can send. Reverting P4.5a too would strand what they hold, so they are cancelled
+    before that (§15 of the re-detail).
+- **P4.6 built** (2026-12-24). An order's paper, its issue to the supplier (PO6) and the copy that comes back signed, as
+  the P4 re-detail's §4.2, §7.3, §7.4, §8.1 to §8.4, §9 and §10 say, with the event
+  `administration.purchaseOrder.issued` and the keys `.print` and `.issue`. Its screens come in P4.W4. Where the code
+  had to choose, or shows more than the re-detail says:
+  - *A line's warehouse keeps its branch's name too,* read with the warehouse's own at each save and at the submission.
+    The paper prints it, and reads nothing but the order (§8.3).
+  - *What prints is one function,* `printsAs`: a preview, a record, or nothing. The act, its counter and the offer on
+    the record read it, and the counter's filter repeats it. An order cancelled between the reading and the count is
+    counted, and prints as cancelled, since the paper is composed from what the count answered.
+  - *A preview is composed and not counted:* no write, no audit row. A draft's shows the signatories in force, and any
+    other those its submission stored.
+  - *`PO_ISSUABLE`* (approved) stands beside the guard sets of §7.4, which has no name for the issue's own.
+  - *A lost issue is answered by a second reading of the order,* as a submission is: what it became, or a newer version.
+    A print asks no version, and nothing an approved order becomes takes its paper away, so one that finds no order is a
+    404.
+  - *The authorizer of an order's files tells a delete apart from a write* (`understandsDelete`, ADR-023), so an
+    ordinary delete through Files is refused too once the order is closed; the re-detail refused it on the order's own
+    route alone. Files asks its archive (`file.edit`) and its audited purge (`file.purge`) as a write, which a closed
+    order allows for the replacement of §8.2: they stay open to whoever holds that key and `.issue` both, the exposure
+    that §1.4 item 17 of the re-detail takes over from P3. While an order names no copy, a file left under it by an
+    upload that a cancel overtook may be removed, in any status; beside a copy that the order names, it stays in Files
+    as history.
+  - *A line's note is not on the paper:* the list of §8.3 has none. The order's own notes are.
+  - *Files §13 does not give this slice:* `shared/file-http.ts`, which holds the upload and the inline answer that the
+    supplier's, the request's and the RFQ's controllers each wrote for themselves; `shared/signed-papers.ts`, which
+    tells its host whether a copy is filed or withdrawn, since the two are open in different statuses; and
+    `warehouses/warehouses/warehouse-snapshots.ts` and `warehouse.service.ts`, whose reading of a branch's name moved
+    from the second to the first.
+  - *Rollback* (RK-30): revert the change. It adds two keys, which the boot takes back out of the two ready-made buying
+    roles, one event, and the branch's name on a line's warehouse; no index and no migration. An order submitted while
+    it is reverted keeps no such name, and its paper prints the warehouse without its branch from then on. Orders issued
+    meanwhile stay issued, and P4.5a, which stays, still cancels them. Their signed copies stay in Files, where only its
+    own keys guard them until this is back, since the order's authorizer went with the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -31,7 +31,10 @@ import { buildAdministrationItemCategoriesRouter } from './catalog/item-categori
 import { buildAdministrationItemsRouter } from './catalog/items';
 import { buildAdministrationPeopleRouter } from './people/index';
 import { buildAdministrationProcurementPolicyRouter } from './procurement/procurement-policy/index';
-import { buildAdministrationPurchaseOrdersRouter } from './procurement/purchase-orders/index';
+import {
+  buildAdministrationPurchaseOrdersRouter,
+  purchaseOrderFileAuthorizer,
+} from './procurement/purchase-orders/index';
 import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
@@ -164,8 +167,10 @@ const rfqPermissions = declarePermissions(
 // Purchase orders (P4 plan §9.1; design §6.2): `view` reads the register and a record, fail-closed by
 // branch (§7.2); `create` drafts one from an RFQ's award on the holder's own branch (OD-22 A), and
 // submits it (P4.5); `edit` changes a draft; `approve` decides a rung of an order's chain at the
-// rung's own scope (OD-69 (i)), and opens the record of what it decides; `close` ends an order, whole
-// or in part, and cancels a draft (OD-28 A): the procurement manager's key, which the officer lacks.
+// rung's own scope (OD-69 (i)), and opens the record of what it decides; `print` prints its paper, and
+// `issue` sends it to its supplier and files the copy that comes back signed (P4.6); `close` ends an
+// order, whole or in part, and cancels a draft (OD-28 A): the procurement manager's key, which the
+// officer lacks.
 // The labels are worded for what each key does, so the read and the edit say of which orders.
 const purchaseOrderPermissions = declarePermissions(
   'administration',
@@ -183,6 +188,14 @@ const purchaseOrderPermissions = declarePermissions(
       name: { en: 'Edit draft purchase orders', ar: 'تعديل مسودات أوامر الشراء' },
     },
     { action: 'approve', name: { en: 'Approve purchase orders', ar: 'اعتماد أوامر الشراء' } },
+    { action: 'print', name: { en: 'Print purchase orders', ar: 'طباعة أوامر الشراء' } },
+    {
+      action: 'issue',
+      name: {
+        en: 'Issue purchase orders to suppliers',
+        ar: 'إصدار أوامر الشراء للموردين',
+      },
+    },
     {
       action: 'close',
       name: {
@@ -362,8 +375,14 @@ export const administrationModule: ModuleManifest = {
     },
   ],
   // A supplier's papers are filed under `administration/supplier` (§11.3), a purchase request's
-  // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), and a quotation's under its
-  // RFQ, `administration/rfq` (P3 plan §4.3, P3.4): the quotation itself names no entity of files.
-  fileEntityAuthorizers: [supplierFileAuthorizer, purchaseRequestFileAuthorizer, rfqFileAuthorizer],
+  // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), a quotation's under its RFQ,
+  // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, and
+  // a purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6).
+  fileEntityAuthorizers: [
+    supplierFileAuthorizer,
+    purchaseRequestFileAuthorizer,
+    rfqFileAuthorizer,
+    purchaseOrderFileAuthorizer,
+  ],
   seed: seedAdministration,
 };

@@ -111,6 +111,24 @@ export const holdingsOf = (orders: readonly OrderOfAward[]): Holdings => {
   };
 };
 
+/**
+ * Whether the live orders of an award hold more of an offer that `order` buys than its quotation has
+ * (P4 plan §7.5). A submission asks it after it wrote its own order, so what they hold is counted with
+ * that order among them, and all of an offer may be held.
+ */
+export const holdsMoreThanOffered = (
+  order: { lines: readonly { quotationLineId: unknown }[] },
+  offers: readonly { quotationLineId: unknown; offeredQty: number }[],
+  orders: readonly OrderOfAward[],
+): boolean => {
+  const bought = new Set(order.lines.map(({ quotationLineId }) => String(quotationLineId)));
+  const holdings = holdingsOf(orders);
+  return offers.some(({ quotationLineId, offeredQty }) => {
+    const id = String(quotationLineId);
+    return bought.has(id) && holdings.ofOffer(id) > offeredQty;
+  });
+};
+
 /** Where one request's line stands in the order needs are met (OD-25). */
 interface Placed {
   approvedAt: Date | null;

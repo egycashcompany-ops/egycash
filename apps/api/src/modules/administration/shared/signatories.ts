@@ -35,10 +35,12 @@ export const SIGNATORY_SETTINGS: Readonly<
 const valueOf = (key: AdministrationSettingKey): Promise<string> =>
   settingsService.resolve<string>(key, { userId: null, branchId: null });
 
-/** The three roles in the order they sign, each with its title and its name, null while blank. */
-export const signatoriesInForce = (): Promise<AdministrationSignatoryDto[]> =>
+/** Each role in the order given, all three unless some are named: its title, and its name or null. */
+export const signatoriesInForce = (
+  roles: readonly AdministrationSignatoryRole[] = ADMINISTRATION_SIGNATORY_ROLES,
+): Promise<AdministrationSignatoryDto[]> =>
   Promise.all(
-    ADMINISTRATION_SIGNATORY_ROLES.map(async (role) => {
+    roles.map(async (role) => {
       const [title, name] = await Promise.all([
         valueOf(SIGNATORY_SETTINGS[role].title),
         valueOf(SIGNATORY_SETTINGS[role].name),

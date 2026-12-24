@@ -8,7 +8,7 @@
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
-// and notice; from P4.5a a purchase order's three events.
+// and notice; from P4.5 a purchase order's four events.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
@@ -35,7 +35,9 @@ import {
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
+  AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
@@ -332,7 +334,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events, an RFQ’s three and an order’s three — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events, an RFQ’s three and an order’s five — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -344,9 +346,12 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P3.6.
       RfqAwarded: 'administration.rfq.awarded',
       RfqCancelled: 'administration.rfq.cancelled',
-      // P4.5a.
+      // P4.5b, then P4.5a.
+      PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
       PurchaseOrderApproved: 'administration.purchaseOrder.approved',
       PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+      // P4.6.
+      PurchaseOrderIssued: 'administration.purchaseOrder.issued',
       PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
     });
   });
@@ -544,7 +549,7 @@ describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3
   });
 });
 
-describe('a purchase order’s approval, rejection and cancel (P4.5a; phase-4 §10.3)', () => {
+describe('a purchase order’s submission, approval, rejection, issue and cancel (P4.5, P4.6; phase-4 §10.3)', () => {
   const oid = (n: number): string => n.toString(16).padStart(24, '0');
   const facts = {
     purchaseOrderId: oid(1),
@@ -556,10 +561,11 @@ describe('a purchase order’s approval, rejection and cancel (P4.5a; phase-4 §
   const keysOf = (shape: object): string[] => Object.keys(shape).sort();
 
   it.each([
+    ['pendingApproval', AdministrationPurchaseOrderSubmittedPayloadV1],
     ['approved', AdministrationPurchaseOrderApprovedPayloadV1],
     ['rejected', AdministrationPurchaseOrderRejectedPayloadV1],
   ] as const)(
-    'the %s event names the order, its branch and its supplier — no amount, no reason',
+    'the event of an order now %s names the order, its branch and its supplier — no amount, no reason',
     (status, schema) => {
       const payload = { ...facts, status };
       expect(schema.parse(payload)).toEqual(payload);
@@ -574,6 +580,24 @@ describe('a purchase order’s approval, rejection and cancel (P4.5a; phase-4 §
       }
     },
   );
+
+  it('the issued event says which warehouses the goods go to, and their branches', () => {
+    const payload = {
+      ...facts,
+      deliveryWarehouseIds: [oid(5), oid(6)],
+      deliveryBranchIds: [oid(2)],
+    };
+    const schema = AdministrationPurchaseOrderIssuedPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, number: null },
+      { ...payload, deliveryWarehouseIds: ['المخزن الرئيسي'] },
+      { ...payload, deliveryBranchIds: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
 
   it('the cancelled event says where the goods were to go, what had arrived and whether it closed short', () => {
     const payload = {

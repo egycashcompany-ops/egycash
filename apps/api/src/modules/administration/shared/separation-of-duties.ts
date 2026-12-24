@@ -56,6 +56,14 @@ const BINDING: Readonly<Record<ChainAct, readonly AdministrationSeparationOfDuti
   return: ['A1'],
 };
 
+/**
+ * Everybody the pairs keep off an act on this document, each once: whom a rung cannot wait on. A
+ * submission asks it of a draft with the caller as its submitter, before anybody has decided.
+ */
+export const barredFrom = (document: PairFacts, act: ChainAct): string[] => [
+  ...new Set(BINDING[act].flatMap((pair) => NAMED_BY[pair](document))),
+];
+
 const SAID: Readonly<Record<AdministrationSeparationOfDutiesPair, string>> = {
   A1: 'the requester, creator or submitter of a document never decides or returns it',
   B1: 'one person decides one rung of a round',

@@ -1,11 +1,13 @@
 // An order's trail (P4 plan §10; P4.4's share): the literal ref the realtime registry scans for; a
 // `create` row of the order's facts, its lines summarized and its money in minor units; an `update`
 // row of what an edit changed, and nothing at all — no row, no signal — for a save that changed none;
-// an `approvalDecision` row of a decision, a `statusChange` row of a return and a `cancel` row, each
-// with its reason and with what went back to the requests; and after each row one `update` signal
-// carrying the order's branch, which a branch buyer's room hears and the audit row alone never
-// reaches, and one for each request that was written, on its own branch. The RFQ's posture: the
-// platform's audit and realtime mocked.
+// a `statusChange` row of a submission, with what it claimed; an `approvalDecision` row of a decision,
+// a `statusChange` row of a return and a `cancel` row, each with its reason and with what went back to
+// the requests; a `statusChange` row of an issue, an `administrationPrint` row of a print of record,
+// and an `update` row of the signed copy; and after each row one `update` signal carrying the order's branch, which a branch
+// buyer's room hears and the audit row alone never reaches, and one for each request that was written,
+// on its own branch, and for the RFQ a submission touched, on its. The RFQ's posture: the platform's
+// audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,18 +15,28 @@ import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
-const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn(), signalRequest: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  record: vi.fn(),
+  publish: vi.fn(),
+  signalRequest: vi.fn(),
+  signalRfq: vi.fn(),
+}));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
-// The requests' index loads their whole feature; its one signal is all the trail asks of it.
+// Each index loads its whole feature; its one signal is all the trail asks of it.
 vi.mock('../purchase-requests/index', () => ({ signalPurchaseRequest: mocks.signalRequest }));
+vi.mock('../rfqs/index', () => ({ signalRfq: mocks.signalRfq }));
 
 const {
   auditPurchaseOrderCancelled,
   auditPurchaseOrderCreated,
   auditPurchaseOrderDecided,
   auditPurchaseOrderEdited,
+  auditPurchaseOrderIssued,
+  auditPurchaseOrderPrinted,
   auditPurchaseOrderReturned,
+  auditPurchaseOrderSignedCopy,
+  auditPurchaseOrderSubmitted,
   purchaseOrderEntityRef,
   purchaseOrderSnapshot,
 } = await import('./purchase-order-audit');
@@ -99,6 +111,38 @@ const rows = () =>
     ...changes.map((change) => [change.field, change.old, change.new]),
   ]);
 const NOTHING = { held: [], requests: [] };
+/** What two requests' lines hold of an order, one of them never numbered, and each request written. */
+const MOVED = {
+  held: [
+    {
+      purchaseRequestId: 'r1',
+      purchaseRequestNumber: 'PR-2026-000004',
+      prLineId: PR_LINE,
+      itemCode: 'ITM-00001',
+      qty: 5,
+    },
+    {
+      purchaseRequestId: 'r2',
+      purchaseRequestNumber: null,
+      prLineId: PR_LINE,
+      itemCode: 'ITM-00002',
+      qty: 1,
+    },
+  ],
+  requests: [
+    { id: 'r1', branchId: 'b1' },
+    { id: 'r2', branchId: 'b2' },
+  ],
+};
+/** The same, as an act's row says it. */
+const TOLD = [
+  { purchaseRequest: 'PR-2026-000004', prLineId: PR_LINE, itemCode: 'ITM-00001', qty: 5 },
+  { purchaseRequest: 'r2', prLineId: PR_LINE, itemCode: 'ITM-00002', qty: 1 },
+];
+const BOTH = [
+  ['r1', 'b1'],
+  ['r2', 'b2'],
+];
 const SIGNAL = { entityRef: purchaseOrderEntityRef(ORDER), action: 'update', branchId: BRANCH };
 
 beforeEach(() => {
@@ -218,6 +262,47 @@ describe('one row and one signal per act', () => {
     expect(mocks.signalRequest).not.toHaveBeenCalled();
   });
 
+  it('a submission: a `statusChange` row of its number, its band’s type, its totals and what it claimed', async () => {
+    const type = 'administration.purchase-order.band-1';
+    const waits = order({
+      status: 'pendingApproval',
+      number: 'PO-2026-000001',
+      approvalRequestType: type,
+    });
+    await auditPurchaseOrderSubmitted(order(), waits, MOVED, 'b3');
+    const facts = [
+      ['requestType', null, type],
+      ['totalMinor', null, 25_000],
+      ['finalTotalMinor', null, 27_930],
+    ];
+    expect(rows()).toEqual([
+      [
+        'statusChange',
+        ['status', 'draft', 'pendingApproval'],
+        ['number', null, 'PO-2026-000001'],
+        ...facts,
+        ['claimed', null, TOLD],
+      ],
+    ]);
+    expect(signals()).toEqual([SIGNAL]);
+    expect(mocks.signalRequest.mock.calls).toEqual(BOTH);
+    // The RFQ, whose version the submission raised, on its own branch.
+    expect(mocks.signalRfq.mock.calls).toEqual([[RFQ, 'b3']]);
+  });
+
+  it('a submission of an expired offer says what was said of it, and one after a return keeps its number', async () => {
+    const [NUMBER, NOTE] = ['PO-2026-000001', 'أكد المورد السعر'];
+    await auditPurchaseOrderSubmitted(
+      order({ number: NUMBER }),
+      order({ status: 'pendingApproval', number: NUMBER, expiredOfferNote: NOTE }),
+      MOVED,
+      'b3',
+    );
+    const told = rows()[0];
+    expect(told).toContainEqual(['number', NUMBER, NUMBER]);
+    expect(told).toContainEqual(['expiredOfferNote', null, NOTE]);
+  });
+
   it('a decision: an `approvalDecision` row of the engine’s changes, the band’s type and the comment', async () => {
     const engine = [{ field: 'step 1', old: null, new: 'approved' }];
     const pending = order({
@@ -262,52 +347,63 @@ describe('one row and one signal per act', () => {
     expect(signals()).toEqual([SIGNAL]);
   });
 
+  it('an issue: a `statusChange` row of the move and when it was sent, and no request’s signal', async () => {
+    const issuedAt = new Date('2026-12-20T09:30:00.000Z');
+    await auditPurchaseOrderIssued(
+      order({ status: 'approved', issuedAt: null }),
+      order({ status: 'issued', issuedAt }),
+    );
+    expect(rows()).toEqual([
+      [
+        'statusChange',
+        ['status', 'approved', 'issued'],
+        ['issuedAt', null, '2026-12-20T09:30:00.000Z'],
+      ],
+    ]);
+    expect(signals()).toEqual([SIGNAL]);
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+    expect(mocks.signalRfq).not.toHaveBeenCalled();
+  });
+
+  it('a print of record: an `administrationPrint` row of the paper and its number (design §10.3)', async () => {
+    await auditPurchaseOrderPrinted(order({ status: 'issued', printCount: 2 }));
+    expect(rows()).toEqual([
+      ['administrationPrint', ['paper', null, 'purchaseOrder'], ['printNumber', null, 2]],
+    ]);
+    // The record shows how often it was printed.
+    expect(signals()).toEqual([SIGNAL]);
+  });
+
+  it('a signed copy filed, replaced and withdrawn: an `update` row of its file, old and new', async () => {
+    const [first, second] = [new Types.ObjectId(), new Types.ObjectId()];
+    const holding = (fileId: Types.ObjectId | null) =>
+      order({ status: 'issued', signedCopy: fileId === null ? null : { fileId } });
+    await auditPurchaseOrderSignedCopy(holding(null), holding(first));
+    await auditPurchaseOrderSignedCopy(holding(first), holding(second));
+    await auditPurchaseOrderSignedCopy(holding(second), holding(null));
+    expect(rows()).toEqual([
+      ['update', ['signedCopy', null, String(first)]],
+      ['update', ['signedCopy', String(first), String(second)]],
+      ['update', ['signedCopy', String(second), null]],
+    ]);
+    expect(signals()).toEqual([SIGNAL, SIGNAL, SIGNAL]);
+  });
+
   it('each says what went back, by request, and signals each request written, on its own branch', async () => {
     const pending = order({ status: 'pendingApproval' });
-    const given = {
-      held: [
-        {
-          purchaseRequestId: 'r1',
-          purchaseRequestNumber: 'PR-2026-000004',
-          prLineId: PR_LINE,
-          itemCode: 'ITM-00001',
-          qty: 5,
-        },
-        {
-          purchaseRequestId: 'r2',
-          purchaseRequestNumber: null,
-          prLineId: PR_LINE,
-          itemCode: 'ITM-00002',
-          qty: 1,
-        },
-      ],
-      requests: [
-        { id: 'r1', branchId: 'b1' },
-        { id: 'r2', branchId: 'b2' },
-      ],
-    };
-    const told = {
-      field: 'givenBack',
-      old: null,
-      new: [
-        { purchaseRequest: 'PR-2026-000004', prLineId: PR_LINE, itemCode: 'ITM-00001', qty: 5 },
-        { purchaseRequest: 'r2', prLineId: PR_LINE, itemCode: 'ITM-00002', qty: 1 },
-      ],
-    };
+    const told = { field: 'givenBack', old: null, new: TOLD };
     await auditPurchaseOrderDecided(
       pending,
       order({ status: 'rejected' }),
       { auditChanges: [], comment: 'السعر أعلى' },
-      given,
+      MOVED,
     );
-    await auditPurchaseOrderReturned(pending, order(), { reason: 'راجع', round: 1 }, given);
-    await auditPurchaseOrderCancelled(pending, order({ status: 'cancelled' }), given);
+    await auditPurchaseOrderReturned(pending, order(), { reason: 'راجع', round: 1 }, MOVED);
+    await auditPurchaseOrderCancelled(pending, order({ status: 'cancelled' }), MOVED);
     expect(recorded().map(({ changes }) => changes.at(-1))).toEqual([told, told, told]);
     expect(signals()).toEqual([SIGNAL, SIGNAL, SIGNAL]);
-    const both = [
-      ['r1', 'b1'],
-      ['r2', 'b2'],
-    ];
-    expect(mocks.signalRequest.mock.calls).toEqual([...both, ...both, ...both]);
+    expect(mocks.signalRequest.mock.calls).toEqual([...BOTH, ...BOTH, ...BOTH]);
+    // None of the three writes the RFQ.
+    expect(mocks.signalRfq).not.toHaveBeenCalled();
   });
 });

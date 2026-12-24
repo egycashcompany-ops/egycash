@@ -32,6 +32,13 @@ describe('signatoriesInForce', () => {
     ]);
   });
 
+  it('answers the roles it is asked for alone, reading no other’s settings', async () => {
+    expect(await signatoriesInForce(['procurementManager'])).toEqual([
+      { role: 'procurementManager', title: 'مدير المشتريات', name: 'مدير تجريبي' },
+    ]);
+    expect(mocks.resolve).toHaveBeenCalledTimes(2);
+  });
+
   it('reads each setting once, as the organization’s own value', async () => {
     await signatoriesInForce();
     expect(mocks.resolve.mock.calls.map(([key]) => String(key)).sort()).toEqual(

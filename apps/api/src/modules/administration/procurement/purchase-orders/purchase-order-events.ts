@@ -7,6 +7,20 @@ import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
+/** An order sent to its band's chain, its quantities claimed (design §5.6 row 2). */
+export const announcePurchaseOrderSubmitted = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderSubmitted, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    status: doc.status,
+  });
+};
+
 /** Its chain approved the order (design §5.6 row 3). */
 export const announcePurchaseOrderApproved = async (
   doc: AdministrationPurchaseOrderDoc,
@@ -35,22 +49,38 @@ export const announcePurchaseOrderRejected = async (
   });
 };
 
+/** Where an order's goods are to go: the warehouses its lines name, or their branches, each once. */
+const deliveredTo = (
+  { lines }: AdministrationPurchaseOrderDoc,
+  field: 'deliveryWarehouseId' | 'deliveryBranchId',
+): string[] => [...new Set(lines.flatMap(({ [field]: id }) => (id === null ? [] : [String(id)])))];
+
+/** An approved order sent to its supplier (row 6), and where its goods are to go. */
+export const announcePurchaseOrderIssued = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderIssued, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    deliveryWarehouseIds: deliveredTo(doc, 'deliveryWarehouseId'),
+    deliveryBranchIds: deliveredTo(doc, 'deliveryBranchId'),
+  });
+};
+
 /** An order cancelled once it had been submitted (rows 10 to 12), and where its goods were to go. */
 export const announcePurchaseOrderCancelled = async (
   doc: AdministrationPurchaseOrderDoc,
 ): Promise<void> => {
-  const deliveryBranchIds = new Set(
-    doc.lines.flatMap(({ deliveryBranchId }) =>
-      deliveryBranchId === null ? [] : [String(deliveryBranchId)],
-    ),
-  );
   await emit(AdministrationEvents.PurchaseOrderCancelled, {
     purchaseOrderId: String(doc._id),
     number: doc.number,
     branchId: String(doc.branchId),
     lineCount: doc.lines.length,
     supplierId: String(doc.supplierId),
-    deliveryBranchIds: [...deliveryBranchIds],
+    deliveryBranchIds: deliveredTo(doc, 'deliveryBranchId'),
     receiptStatus: doc.receiptStatus,
     // An order closed short is `closed`, from P5, and never cancelled.
     shortClosed: false,

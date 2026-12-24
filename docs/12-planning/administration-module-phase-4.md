@@ -465,7 +465,7 @@ gains these lists.
 | a PR's remainder cancel | an RFQ in `RFQ_HOLDS_PR` cites a chosen line | 422 the same | `rfqs.<rfqId>` · `cited`, `message` its number |
 | a PR's cancel (changed) | a line is ordered | 422 the same | `lines.<i>.orderedQty` · `ordered`, `message` the live orders' numbers |
 | print | a paper the order does not have (§8.3) | 422 the same | `status` · `notAvailable` |
-| signed copy: read, withdraw | there is none, or it was deleted in Files | 404 `NOT_FOUND` | — |
+| signed copy: read, withdraw | there is none; to read, it was archived or deleted in Files since | 404 `NOT_FOUND` | — |
 | warehouse: retire (changed) | an order that has not ended names it | 422 `ADMINISTRATION_DEACTIVATION_BLOCKED` | the hold `openDocument` |
 | item: change its unit (changed) | an order that is not cancelled has a line that names it | 422 `ADMINISTRATION_ITEM_UNIT_LOCKED` | the lock `purchaseOrderLine` |
 

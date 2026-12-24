@@ -22,14 +22,13 @@ import {
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
-import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationPurchaseRequestAwaitingSourcingDto,
   toAdministrationPurchaseRequestDetailDto,
   toAdministrationPurchaseRequestDto,
 } from '../../administration.mappers';
-import { uploadedFileName } from '../../shared/file-upload';
+import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationPurchaseRequestAttachments as attachments } from './purchase-request-files';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
 import { administrationPurchaseRequestService as service } from './purchase-request.service';
@@ -207,19 +206,8 @@ export const addAdministrationPurchaseRequestAttachment = async (
   const { body, params } = validated<AddAdministrationPurchaseRequestAttachment, never, IdParam>(
     req,
   );
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
   const ctx = authContext(req);
-  const doc = await attachments.add(ctx, params.id, body, {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const doc = await attachments.add(ctx, params.id, body, uploadedFile(req));
   created(res, await detailOf(ctx, doc));
 };
 
@@ -237,18 +225,10 @@ export const removeAdministrationPurchaseRequestAttachment = async (
   ok(res, await detailOf(ctx, doc));
 };
 
-/** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
 export const getAdministrationPurchaseRequestAttachment = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const { params } = validated<never, never, AttachmentParam>(req);
-  const file = await attachments.read(authContext(req), params.id, params.attachmentId);
-  res.setHeader('Content-Type', file.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(file.buffer);
+  sendFile(res, await attachments.read(authContext(req), params.id, params.attachmentId));
 };

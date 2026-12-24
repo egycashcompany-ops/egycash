@@ -1,16 +1,20 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record as its reader has it,
 // with their acts, so the screen that wrote it holds the order's new version; a caller who may write
-// an order and not open it is answered 204, with no body (P4 plan §4.2).
+// an order and not open it is answered 204, with no body (P4 plan §4.2). A print answers its paper to
+// whoever printed it, and the signed copy's bytes go out inline and are cached by nothing.
 import { type Request, type Response } from 'express';
 import {
   type AdministrationPurchaseOrderAwardQuery,
   type AdministrationPurchaseOrderDetailDto,
+  type AdministrationPurchaseOrderSignedCopyVersion,
   type CancelAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
+  type IssueAdministrationPurchaseOrder,
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
   type ReturnAdministrationPurchaseOrder,
+  type SubmitAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
@@ -22,6 +26,8 @@ import {
   toAdministrationPurchaseOrderDetailDto,
   toAdministrationPurchaseOrderDto,
 } from '../../administration.mappers';
+import { sendFile, uploadedFile } from '../../shared/file-http';
+import { administrationPurchaseOrderFiles as files } from './purchase-order-files';
 import { type AdministrationPurchaseOrderDoc } from './purchase-order.model';
 import { administrationPurchaseOrderService as service } from './purchase-order.service';
 
@@ -31,13 +37,14 @@ const detail = async (
   doc: AdministrationPurchaseOrderDoc,
   ctx: AuthContext,
 ): Promise<AdministrationPurchaseOrderDetailDto> => {
-  const [record, trail] = await Promise.all([
+  const [record, trail, scan] = await Promise.all([
     service.recordOf(doc, ctx),
     service.trailFor(doc, ctx),
+    files.signedCopyScan(doc),
   ]);
   return toAdministrationPurchaseOrderDetailDto(
     doc,
-    record,
+    { ...record, scan },
     trail,
     service.actionsFor(doc, ctx, trail),
   );
@@ -116,6 +123,15 @@ export const updateAdministrationPurchaseOrder = async (
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
 };
 
+export const submitAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<SubmitAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.submit(params.id, body, ctx));
+};
+
 export const decideAdministrationPurchaseOrder = async (
   req: Request,
   res: Response,
@@ -132,6 +148,54 @@ export const returnAdministrationPurchaseOrder = async (
   const { body, params } = validated<ReturnAdministrationPurchaseOrder, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.returnForAmendment(params.id, body, ctx));
+};
+
+/** Its paper: a preview, or a print of record, counted. */
+export const printAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
+};
+
+export const issueAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<IssueAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.issue(params.id, body, ctx));
+};
+
+export const fileAdministrationPurchaseOrderSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationPurchaseOrderSignedCopyVersion, never, IdParam>(
+    req,
+  );
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await files.fileSignedCopy(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationPurchaseOrderSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  sendFile(res, await files.readSignedCopy(authContext(req), params.id));
+};
+
+export const withdrawAdministrationPurchaseOrderSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationPurchaseOrderSignedCopyVersion, IdParam>(
+    req,
+  );
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await files.withdrawSignedCopy(ctx, params.id, query));
 };
 
 export const cancelAdministrationPurchaseOrder = async (

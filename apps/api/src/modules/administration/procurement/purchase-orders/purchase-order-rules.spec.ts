@@ -1,8 +1,9 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
-// quotation, when its cancel needs a reason, and what its record offers, whose decision and return are
-// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
-import { MONEY_MAX_AMOUNT } from '@ecms/contracts';
+// quotation, what its submission asks of it, when its cancel needs a reason, what prints of it, and
+// what its record offers, whose decision and return are `shared/chain-acts.spec.ts`'s to prove. No
+// database and no clock.
+import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, MONEY_MAX_AMOUNT } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
 import type { SourceableLine } from '../purchase-requests/index';
@@ -16,11 +17,15 @@ import {
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
+  printRefusal,
+  printsAs,
   purchaseOrderActions,
+  submissionProblems,
   takesWholeQuotation,
   type OrderCharges,
   type SentLine,
   type SentSource,
+  type SubmittedDraft,
 } from './purchase-order-rules';
 
 const NO_CHARGE: OrderCharges = { adjustmentMinor: 0, adjustmentNote: null, taxMinor: 0 };
@@ -183,6 +188,61 @@ describe('what the lines may take (P4 plan §4.4)', () => {
   });
 });
 
+describe('what a draft lacks to be submitted (P4 plan §4.4)', () => {
+  const day = (ymd: string): Date => new Date(`${ymd}T00:00:00.000Z`);
+  const TODAY = '2026-12-31';
+  const whole: SubmittedDraft = {
+    lines: [{ deliveryWarehouseId: 'w1' }, { deliveryWarehouseId: 'w2' }],
+    expectedDeliveryAt: day(TODAY),
+    expiredOfferNote: null,
+  };
+  const lacks = (over: Partial<SubmittedDraft> = {}, validUntil = TODAY) =>
+    submissionProblems({ ...whole, ...over }, day(validUntil), TODAY).map(
+      ({ field, code }) => `${field} ${code}`,
+    );
+
+  it('is nothing, to the last day of the offer and of the delivery', () => {
+    expect(lacks()).toEqual([]);
+  });
+
+  it('is a line, or a warehouse on each', () => {
+    expect(lacks({ lines: [] })).toEqual(['lines noLines']);
+    expect(
+      lacks({ lines: [{ deliveryWarehouseId: 'w1' }, { deliveryWarehouseId: null }] }),
+    ).toEqual(['lines.1.deliveryWarehouseId missing']);
+  });
+
+  it('is the day the goods are due, not yet past', () => {
+    expect(lacks({ expectedDeliveryAt: null })).toEqual(['expectedDeliveryAt missing']);
+    expect(lacks({ expectedDeliveryAt: day('2026-12-30') })).toEqual(['expectedDeliveryAt past']);
+  });
+
+  it('is the word that an expired offer’s price still holds, and a blank word is none (P4Q-5)', () => {
+    for (const expiredOfferNote of [null, '  ']) {
+      expect(lacks({ expiredOfferNote }, '2026-12-30')).toEqual(['expiredOfferNote required']);
+    }
+    expect(lacks({ expiredOfferNote: 'أكد المورد السعر' }, '2026-12-30')).toEqual([]);
+  });
+
+  it('is said all at once, after what the lines and the charges are refused for', () => {
+    const none: SubmittedDraft = { lines: [], expectedDeliveryAt: null, expiredOfferNote: null };
+    const charges = { adjustmentMinor: 100, adjustmentNote: null, taxMinor: 0 };
+    const { refusal } = draftOf(
+      [],
+      new Set(),
+      charges,
+      submissionProblems(none, day('2026-12-30'), TODAY),
+    );
+    expect(refusal).toMatchObject({ code: 'ADMINISTRATION_TRANSITION_BLOCKED', httpStatus: 422 });
+    expect(problemsOf(refusal)).toEqual([
+      'adjustmentNote required',
+      'lines noLines',
+      'expectedDeliveryAt missing',
+      'expiredOfferNote required',
+    ]);
+  });
+});
+
 describe('what a new order would name and is retired (OD-70 B)', () => {
   it('is refused by its place, all of it at once', () => {
     expect(inactiveReferencesRefusal({ warehouses: [], items: [], supplier: false })).toBeNull();
@@ -307,17 +367,54 @@ describe('a cancel’s reason (P4 plan §4.2)', () => {
   });
 });
 
+describe('what prints of an order (P4 plan §8.3)', () => {
+  const approvedAt = new Date('2026-12-20T09:00:00Z');
+
+  it('is a preview until its chain settles, then the paper, and nothing of an order no supplier held', () => {
+    // As each status is reached: a rejected order was never approved, and a cancelled one may be either.
+    expect(
+      Object.fromEntries(
+        ADMINISTRATION_PURCHASE_ORDER_STATUSES.map((status) => [
+          status,
+          [printsAs({ status, approvedAt: null }), printsAs({ status, approvedAt })],
+        ]),
+      ),
+    ).toEqual({
+      draft: ['preview', 'preview'],
+      pendingApproval: ['preview', 'preview'],
+      approved: [null, 'record'],
+      issued: [null, 'record'],
+      closed: [null, 'record'],
+      rejected: [null, null],
+      cancelled: [null, 'record'],
+    });
+  });
+
+  it('refuses the rest by the status', () => {
+    expect(answer(printRefusal())).toMatchObject({
+      code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+      status: 422,
+      details: [{ field: 'status', code: 'notAvailable' }],
+    });
+  });
+});
+
 describe('what the record offers (P4 plan §4.4)', () => {
   const [BUYER, AWARDER, APPROVER] = ['buyer', 'awarder', 'approver'];
   const offers = (
     status: Parameters<typeof purchaseOrderActions>[0]['status'],
     held: string[],
     reached = held,
-    { userId = APPROVER, ...over }: Partial<Parameters<typeof purchaseOrderActions>[1]> = {},
+    {
+      userId = APPROVER,
+      approvedAt = null,
+      ...over
+    }: Partial<Parameters<typeof purchaseOrderActions>[1]> & { approvedAt?: Date | null } = {},
   ) =>
     purchaseOrderActions(
       {
         status,
+        approvedAt,
         createdBy: BUYER,
         submittedBy: BUYER,
         awardedByUserId: AWARDER,
@@ -333,15 +430,19 @@ describe('what the record offers (P4 plan §4.4)', () => {
       },
     ).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
   const EDIT = 'administrationPurchaseOrder.edit';
+  const CREATE = 'administrationPurchaseOrder.create';
   const APPROVE = 'administrationPurchaseOrder.approve';
   const CLOSE = 'administrationPurchaseOrder.close';
+  const PRINT = 'administrationPurchaseOrder.print';
+  const ISSUE = 'administrationPurchaseOrder.issue';
 
   it('is each act of a draft whose key the reader holds, disabled where the key does not reach', () => {
     expect(offers('draft', [EDIT])).toEqual([
       { key: 'edit', permission: EDIT, enabled: true, reason: null },
     ]);
-    expect(offers('draft', [EDIT, CLOSE], [EDIT])).toEqual([
+    expect(offers('draft', [EDIT, CREATE, CLOSE], [EDIT, CREATE])).toEqual([
       { key: 'edit', permission: EDIT, enabled: true, reason: null },
+      { key: 'submit', permission: CREATE, enabled: true, reason: null },
       { key: 'cancel', permission: CLOSE, enabled: false, reason: 'outOfReach' },
     ]);
     expect(offers('draft', [])).toEqual([]);
@@ -355,6 +456,35 @@ describe('what the record offers (P4 plan §4.4)', () => {
     for (const status of ['closed', 'rejected', 'cancelled'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([]);
     }
+  });
+
+  it('prints and issues an approved order, prints one sent and files its copy, each where its key reaches', () => {
+    const approvedAt = new Date();
+    const act = (key: string, permission: string, reaches = true) => ({
+      key,
+      permission,
+      enabled: reaches,
+      reason: reaches ? null : 'outOfReach',
+    });
+    const both = [PRINT, ISSUE];
+    expect(offers('approved', both, both, { approvedAt })).toEqual([
+      act('print', PRINT),
+      act('issue', ISSUE),
+    ]);
+    expect(offers('issued', both, [PRINT], { approvedAt })).toEqual([
+      act('print', PRINT),
+      act('signedCopy', ISSUE, false),
+    ]);
+    // The rest of the reader's keys open neither.
+    expect(offers('approved', [EDIT, CREATE, APPROVE], undefined, { approvedAt })).toEqual([]);
+  });
+
+  it('offers no print of an order cancelled before it was approved, and one of an order cancelled since', () => {
+    expect(offers('cancelled', [PRINT])).toEqual([]);
+    expect(offers('cancelled', [PRINT], [PRINT], { approvedAt: new Date() })).toEqual([
+      { key: 'print', permission: PRINT, enabled: true, reason: null },
+    ]);
+    expect(offers('draft', [PRINT]).map(({ key }) => key)).toEqual(['print']);
   });
 
   it('offers a decision and a return of an order that waits, by the key that finds it and not by its reach', () => {

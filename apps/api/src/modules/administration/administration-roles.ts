@@ -32,8 +32,8 @@ export interface AdministrationRoleBundle {
 
 /**
  * The procurement officer's keys: what they read, the RFQs they draft, edit and cancel (P3.2), and the
- * purchase orders they draft and edit (P4.4), but do not cancel: every act that ends an order is the
- * manager's (OD-28 A).
+ * purchase orders they draft and edit (P4.4), print and send to their suppliers (P4.6), but do not
+ * cancel: every act that ends an order is the manager's (OD-28 A).
  * The procurement manager holds them all, and more. Both are given at organization scope (P3Q-2), not
  * at branch scope over every branch: whoever holds the RFQ's create key there hears of each approved
  * purchase request (PRQ-2 (a); P3.8), and no holder at branch scope does.
@@ -51,6 +51,8 @@ const PROCUREMENT_OFFICER_KEYS = [
   'administrationPurchaseOrder.view',
   'administrationPurchaseOrder.create',
   'administrationPurchaseOrder.edit',
+  'administrationPurchaseOrder.print',
+  'administrationPurchaseOrder.issue',
 ] as const;
 
 export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = [

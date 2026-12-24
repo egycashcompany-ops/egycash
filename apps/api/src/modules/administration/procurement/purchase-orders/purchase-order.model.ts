@@ -164,7 +164,7 @@ const localized = () => ({
   en: { type: String, required: true },
 });
 
-/** A localized copy that may be null: a unit no longer on file. */
+/** A localized copy that may be null: a unit no longer on file, a warehouse's branch. */
 const optionalLocalized = () => ({ ar: { type: String }, en: { type: String } });
 
 const sourceSchema = new Schema<AdministrationPurchaseOrderSourceSub>(
@@ -178,7 +178,11 @@ const sourceSchema = new Schema<AdministrationPurchaseOrderSourceSub>(
 );
 
 const warehouseSnapSchema = new Schema<AdministrationWarehouseSnap>(
-  { code: { type: String, required: true }, name: localized() },
+  {
+    code: { type: String, required: true },
+    name: localized(),
+    branchName: optionalLocalized(),
+  },
   { _id: false },
 );
 

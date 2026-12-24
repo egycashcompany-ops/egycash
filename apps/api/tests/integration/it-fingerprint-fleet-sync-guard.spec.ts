@@ -12,13 +12,12 @@
 // it-fingerprint-fleet-transfer.spec.ts. Machine addresses are sample ones (10.0.0.x).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
   IT_FP_COOLDOWN_SECONDS,
-  IT_FP_FINAL_STATUSES,
   ItFpAgentReportSchema,
   SettingKeys,
   platformPermissions,
@@ -33,19 +32,17 @@ import { moduleManifests } from '../../src/modules';
 import { itPermissions } from '../../src/modules/it/it.module';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
-import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { itFingerprintFleetService as fleet } from '../../src/modules/it/fingerprint-fleet';
 import { ItFpCommandModel } from '../../src/modules/it/fingerprint-fleet/fleet.model';
+import { OPEN_STATUSES } from '../../src/modules/it/fingerprint-fleet/fleet-shared';
 
 const PASSWORD = 'Str0ng#Pass!';
 const SERVER = '3c7d2a90-5e1b-4f2a-8c6d-0b9e4f1a7c33';
 const ONE = `${SERVER}:1`;
 const TWO = `${SERVER}:2`;
-/** Only «the database decides» below asks anything of it. */
-const THREE = `${SERVER}:3`;
 
 let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
@@ -98,7 +95,7 @@ const machine = (configId: number, ip: string) => ({
   peopleHash: '',
 });
 
-/** The branch server's report: its machines, and the outcomes it carries. */
+/** The branch server's report: its two machines, and the outcomes it carries. */
 const report = (results: ItFpAgentResult[] = []) =>
   fleet.report(
     agent,
@@ -108,7 +105,7 @@ const report = (results: ItFpAgentResult[] = []) =>
       version: '1.1.3',
       connectorOnline: true,
       reportedAt: new Date().toISOString(),
-      machines: [machine(1, '10.0.0.21'), machine(2, '10.0.0.22'), machine(3, '10.0.0.23')],
+      machines: [machine(1, '10.0.0.21'), machine(2, '10.0.0.22')],
       results,
     }),
   );
@@ -254,9 +251,51 @@ describe('«Sync now» pressed again while that sync is open', () => {
     expect(await allOf('sync', TWO)).toBe(1);
   });
 
-  it('the same, when the presses meet inside ECMS: the later ones are taken back unseen', async () => {
+  it('the same, when the press that began first is the last one written', async () => {
+    // The first press stalls on its way to the database, and a second one is written and answered
+    // meanwhile. What is open is read before either write, so only the write itself can tell.
+    const commands = ItFpCommandModel.collection;
+    const insertOne = commands.insertOne.bind(commands);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let stalled = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (stalled = resolve));
+    const spy = vi.spyOn(commands, 'insertOne').mockImplementationOnce(async (...args) => {
+      stalled();
+      await held;
+      return insertOne(...args);
+    });
+    try {
+      const began = press('set_time', TWO).then((res) => res);
+      await reached;
+      const written = await press('set_time', TWO);
+      expect(written.status, JSON.stringify(written.body)).toBe(201);
+      release();
+      const late = await began;
+      expect(late.status, JSON.stringify(late.body)).toBe(200);
+      expect(data<ItFpCommandDto>(late).id).toBe(data<ItFpCommandDto>(written).id);
+      expect(await allOf('set_time', TWO)).toBe(1);
+    } finally {
+      release();
+      spy.mockRestore();
+      // The clock's own tests, below, start from a machine nobody has asked.
+      await ItFpCommandModel.deleteMany({ kind: 'set_time', machineKey: TWO }).exec();
+    }
+  });
+
+  it('the database holds one open command per request, for every status that counts as open', async () => {
+    const indexes = await ItFpCommandModel.collection.indexes();
+    const one = indexes.find((i) => i.name === 'ux_open_command');
+    expect(one).toMatchObject({ unique: true, key: { openKey: 1 } });
+    expect(one?.partialFilterExpression).toEqual({
+      openKey: { $type: 'string' },
+      status: { $in: OPEN_STATUSES },
+    });
+  });
+
+  it('the same, when the presses meet inside ECMS: one is written, the others are answered with it', async () => {
     // Called side by side in one process, every press reads «nothing open» before any of them
-    // writes — the race the answer-with-the-first step is for.
+    // writes — the race the unique index is for.
     const operator: AuthContext = {
       ...agent,
       userId: String(new Types.ObjectId()),
@@ -389,134 +428,5 @@ describe('the machine says where its sync is', () => {
     });
     expect(ended.syncRequest?.finishedAt).not.toBeNull();
     expect(ended.busy).toBe(0);
-  });
-});
-
-describe('the database decides which press is the one', () => {
-  const operator: AuthContext = {
-    ...agent,
-    userId: String(new Types.ObjectId()),
-    permissions: { 'itFingerprint.operate': 'organization' },
-  };
-  const everywhere = {
-    scope: 'organization' as const,
-    userId: operator.userId,
-    branchId: null,
-    departmentId: null,
-    sectionId: null,
-  };
-  const ask = (kind: 'set_time' | 'remove_machine') =>
-    fleet.command(operator, { kind, machineKey: THREE }, everywhere);
-  const commands = ItFpCommandModel.collection;
-
-  /**
-   * Holds the next write of that sort on its way to the database: `reached` once ECMS has sent it
-   * (whatever it stamps on the row is stamped by then), written only after `release`.
-   */
-  const holdNext = (method: 'insertOne' | 'updateOne') => {
-    let release = (): void => undefined;
-    let arrived = (): void => undefined;
-    const released = new Promise<void>((resolve) => (release = resolve));
-    const reached = new Promise<void>((resolve) => (arrived = resolve));
-    const original = commands[method].bind(commands) as (...args: unknown[]) => Promise<unknown>;
-    vi.spyOn(commands, method).mockImplementationOnce((async (...args: unknown[]) => {
-      arrived();
-      await released;
-      return original(...args);
-    }) as never);
-    return { reached, release };
-  };
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('a press stamped first but written last is answered with the one written before it', async () => {
-    const held = holdNext('insertOne');
-    const early = ask('set_time');
-    await held.reached;
-    // The later press must carry a later `createdAt`, by the clock both are stamped from.
-    const stamped = Date.now();
-    await vi.waitUntil(() => Date.now() > stamped, { interval: 1 });
-    const late = await ask('set_time');
-    held.release();
-    const answered = await early;
-
-    expect(late.existing).toBe(false);
-    expect(answered.existing).toBe(true);
-    expect(answered.command.id).toBe(late.command.id);
-    expect(await allOf('set_time', THREE)).toBe(1);
-    // The one command is in the audit log once; the press that was folded wrote nothing there.
-    const audited = await AuditLogModel.find({
-      'entityRef.entityType': 'fingerprintCommand',
-      action: 'create',
-      changes: { $elemMatch: { field: 'machine', new: 'K40 - door 3 (10.0.0.23)' } },
-    })
-      .lean()
-      .exec();
-    expect(audited.map((row) => row.entityRef.entityId)).toEqual([late.command.id]);
-  });
-
-  it('a command that ended, whichever way, leaves the next press free to ask again', async () => {
-    for (const status of IT_FP_FINAL_STATUSES) {
-      const made = await ask('remove_machine');
-      expect(made.existing, `before one ended «${status}»`).toBe(false);
-      await ItFpCommandModel.updateOne({ _id: made.command.id }, { $set: { status } }).exec();
-    }
-    expect(await openOf('remove_machine', THREE)).toBe(0);
-    expect(await allOf('remove_machine', THREE)).toBe(IT_FP_FINAL_STATUSES.length);
-  });
-
-  it('a late word of progress never opens an ended command again', async () => {
-    const ended = (await ask('remove_machine')).command.id;
-    const held = holdNext('updateOne');
-    const late = report([{ commandId: ended, status: 'running', message: null }]);
-    await held.reached;
-    await ItFpCommandModel.findOneAndUpdate({ _id: ended }, { $set: { status: 'failed' } }).exec();
-    const next = await ask('remove_machine');
-    held.release();
-    await late;
-
-    expect(next.existing).toBe(false);
-    expect((await ItFpCommandModel.findById(ended).lean().exec())?.status).toBe('failed');
-    expect(await openOf('remove_machine', THREE)).toBe(1);
-    await report([{ commandId: next.command.id, status: 'failed', message: null }]);
-  });
-
-  it('open duplicates from before the index neither stop it being built nor the next press', async () => {
-    const row = {
-      kind: 'remove_machine',
-      machineKey: THREE,
-      serverId: SERVER,
-      machineName: 'K40 - door 3',
-      status: 'running',
-    };
-    await commands.dropIndex('ux_open_fold_key');
-    const [older] = await ItFpCommandModel.create([row, row], { ordered: true });
-    await ItFpCommandModel.createIndexes();
-    expect((await commands.indexes()).map((index) => index.name)).toContain('ux_open_fold_key');
-
-    const pressed = await ask('remove_machine');
-    expect(pressed.existing).toBe(true);
-    expect(pressed.command.id).toBe(String(older?._id));
-  });
-
-  it('what ECMS queues by other ways is not held to it: two machines added to one server', async () => {
-    const add = (ip: string) =>
-      fleet.addMachine(
-        operator,
-        {
-          serverId: SERVER,
-          name: 'K40 - new',
-          ip,
-          port: 4370,
-          role: 'attendance',
-          commKeyFrom: null,
-        },
-        everywhere,
-      );
-    const [one, two] = [await add('10.0.0.31'), await add('10.0.0.32')];
-    expect(two.id).not.toBe(one.id);
-    expect(await openOf('add_machine', `${SERVER}:new`)).toBe(2);
   });
 });

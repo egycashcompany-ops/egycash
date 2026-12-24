@@ -188,6 +188,7 @@ import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
+import { buildReportingLinesRouter, registerReportingGuard } from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
@@ -198,6 +199,8 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// Nobody makes themselves a manager by a change of the org chart (P-ORG-4 §6).
+registerReportingGuard();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerHrCompanyFigures();
 // The leave requests that wait on management, on its own page (§5 of the same design).
@@ -2052,6 +2055,8 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/employees', router: buildSettlementRouter() },
     { prefix: '/hr/employees', router: buildLeaveBalancesRouter() },
     { prefix: '/hr/employees', router: buildEmployeesRouter() },
+    // Who each job on the org chart answers to (P-ORG-4) — the lines' write, preview and state.
+    { prefix: '/hr/reporting-lines', router: buildReportingLinesRouter() },
     // «إعدادات الكارنيه» — the ID card's signer and its private signature, behind the print grant.
     { prefix: '/hr/id-card', router: buildIdCardSettingsRouter() },
     // P-HR-APP §5 — two prefixes, two audiences. The candidate's router is mounted under the ONE

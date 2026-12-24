@@ -14,16 +14,17 @@ import {
   IT_FP_FINAL_STATUSES,
   IT_FP_SERVER_ONLINE_SECONDS,
   type ItFpBranchRefDto,
+  type ItFpCommandStatus,
 } from '@ecms/contracts';
 import { branchRepository } from '../../../platform/organization/branches';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
-import { OPEN_STATUSES, type ItFpServerDoc } from './fleet.model';
+import { type ItFpServerDoc } from './fleet.model';
 
 /** A branch server is online while its last report is this recent. */
 export const ONLINE_MS = IT_FP_SERVER_ONLINE_SECONDS * 1000;
 
-/** Beside the index that is partial on it; shared from here like the rest. */
-export { OPEN_STATUSES };
+/** A command that has not reached an outcome yet. */
+export const OPEN_STATUSES: ItFpCommandStatus[] = ['waiting', 'sent', 'queued', 'running'];
 
 export const isFinal = (s: string): boolean => (IT_FP_FINAL_STATUSES as readonly string[]).includes(s);
 

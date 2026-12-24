@@ -11,6 +11,33 @@ its entry here in the same PR.
 
 ### Added
 
+- **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
+  below; the owner approved a drawn sample on 2026-12-23).
+  - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
+    box sets it: one choice for the whole company, exceptions per branch, or «أعلى الهيكل».
+  - Before saving, the window names who the job's people would answer to, by branch, and says when the
+    job above is vacant. A choice that would be refused says why there.
+  - Whoever may set the lines sees the jobs still without one in amber, how many are left in the
+    department and in the company, and that the lines do not affect any request yet.
+  - A profile, one's own included, names the direct manager with their job and branch, «شاغر» when
+    nobody holds the job above, or the reason there is nobody to name.
+- **Reporting lines by job, on the org chart: what the screens stand on** (owner, 2026-12-23: «أنا
+  عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
+  [design](docs/12-planning/reporting-lines-design.md),
+  [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
+  server.
+  - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
+    is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
+    would make whoever saves it somebody's manager.
+  - Whoever holds the place above is the manager. An employee's profile now carries their direct manager
+    worked out this way, or the reason there is none.
+  - A job moved to another section of its department keeps its line. One that other jobs answer to cannot
+    be removed until their lines change.
+  - A preview says, by branch, who a job's people would answer to and who would receive their requests.
+  - A new permission, «تحديد تبعية المسميات الوظيفية», is given once to every role that manages «مسؤولو
+    المواقف», and opens «شجرة الهيكل التنظيمي» by itself.
+  - **Nobody's requests change.** Leave, punch corrections and absences go where they went before; the
+    lines route them only once the later parts are in and somebody turns that on.
 - **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
   العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
   [leave design L11–L13](docs/12-planning/leave-management-design.md)).
@@ -889,15 +916,18 @@ its entry here in the same PR.
 
 ### Fixed
 
-- **IT › «شبكة أجهزة البصمة»: the same action pressed twice at the same moment is always one command**
-  (found as a random CI failure, 2026-12-23). ECMS wrote both and took the later one back by its time,
-  which is stamped before the write: when the earlier-stamped one landed last, both stayed, and the
-  machine was asked twice.
-  - The database now takes one and refuses the other, whose press is answered with the first, as
-    before: `it_fp_commands.ux_open_fold_key`, unique over open commands. It is on a new field that
-    only these presses carry, so the deploy step builds it whatever is open at the time, and moves,
-    added machines, sync times and the leavers check queue their commands as they did.
-  - A branch server's «running» that arrives behind the command's outcome no longer opens it again.
+- **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
+  twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
+  about one such meeting in three hundred left two commands, and the branch server reads the whole
+  machine for each. The database now refuses the second one (`ux_open_command` on `it_fp_commands`),
+  and that press is answered with the first. The same holds for «Set clock» and for the actions on a
+  person.
+
+- **A download given up halfway no longer leaves its file open on the server.** A signed download
+  whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
+  until the api restarted, and a process may hold only so many. The recruitment pictures were fixed
+  with the move to Node.js 24; both now go through one helper (`infrastructure/http/send-file.ts`).
+  The card of a hand-added person is closed too when its audit row cannot be written.
 
 - **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
   «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900

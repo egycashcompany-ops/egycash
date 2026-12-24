@@ -11,7 +11,7 @@
 //
 // The preview answers the question the save cannot: who will this group actually reach? It asks
 // the server the same rule the officer's page will read, a moment after the draft stops changing.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   STATUS_OFFICER_GROUP_LIMITS,
@@ -31,6 +31,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
 import { localized } from '../../../../shared/lib/format';
 import { pluralKey } from '../../../../shared/lib/plural';
+import { useSettled } from '../../../../shared/lib/useSettled';
 import { Field, Input, Checkbox } from '../../../../shared/ui/form';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
@@ -120,16 +121,6 @@ const keysOf = (groups: readonly UnitGroup[], ids: readonly string[]): string[] 
 
 const idsOf = (groups: readonly UnitGroup[], keys: readonly string[]): string[] =>
   groups.filter((g) => keys.includes(g.key)).flatMap((g) => g.ids);
-
-/** The draft as the preview reads it, settled for a moment so typing does not fire a request each key. */
-const useSettled = (value: string, ms: number): string => {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), ms);
-    return () => window.clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-};
 
 /** The server's refusals the editor shows on a field. */
 export interface GroupFieldErrors {

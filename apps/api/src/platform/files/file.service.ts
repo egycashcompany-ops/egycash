@@ -880,7 +880,7 @@ class FileService {
     expiresAtEpoch: number,
     signature: string,
     ctx: AuthContext | null = null,
-  ): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+  ): Promise<{ doc: FileDoc; stream: Readable }> {
     const doc = await fileRepository.findById(fileId);
     if (doc === null) throw new NotFoundError();
     const guarded = this.isGuarded(doc);

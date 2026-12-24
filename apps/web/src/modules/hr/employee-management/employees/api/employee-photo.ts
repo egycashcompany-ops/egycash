@@ -16,8 +16,9 @@ import {
 } from '@ecms/contracts';
 import { api, post, upload } from '../../../../../shared/lib/api-client';
 import { useAuthedImage } from '../../../../../shared/lib/authed-image';
-import { detailKey, listKey } from '../../../../../shared/lib/query-keys';
+import { listKey } from '../../../../../shared/lib/query-keys';
 import { MY_SUMMARY_KEY } from '../../../../../platform/home/home-api';
+import { putProfile } from './profile-cache';
 
 const MODULE = 'hr';
 const FEATURE = 'employees';
@@ -46,7 +47,7 @@ export const useEmployeePhotoUrl = (
 const useAfterPhotoWrite = (id: string) => {
   const qc = useQueryClient();
   return (updated: EmployeeDto): void => {
-    qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
+    putProfile(qc, updated);
     // The list's photo and ID card columns read the same file.
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });

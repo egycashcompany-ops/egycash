@@ -16,6 +16,7 @@ import {
   type Locale,
   type OrgChartDepartmentDto,
   type OrgChartJobDto,
+  type OrgChartJobPlaceDto,
   type OrgChartSectionDto,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -23,9 +24,14 @@ import { Button } from '../../../../shared/ui/Button';
 import { Select } from '../../../../shared/ui/form';
 import { cn } from '../../../../shared/lib/cn';
 import { localized } from '../../../../shared/lib/format';
+import { pluralKey } from '../../../../shared/lib/plural';
+import { SitemapIcon } from '../../../../shared/ui/icons';
 import {
+  boxLabel,
   dropIndex,
+  isWithoutLine,
   moveTargets,
+  placeAt,
   reorderedIds,
   sameOrder,
   type DepartmentColumns,
@@ -48,6 +54,10 @@ export interface ChartActions {
   onAddSection: () => void;
   onRename: (section: OrgChartSectionDto) => void;
   onStop: (section: OrgChartSectionDto) => void;
+  /** May say which job a job answers to (`jobTitle.manageReporting`, company-wide). */
+  canReport: boolean;
+  /** «يتبع»: the button at the end of a job's box, in and out of edit mode (P-ORG-4). */
+  onReport: (job: OrgChartJobDto, place: OrgChartJobPlaceDto) => void;
 }
 
 /** The two halves of a connector above a column: one each side of its centre (classic CSS tree). */
@@ -62,6 +72,47 @@ interface DropMark {
   index: number;
   after: boolean;
 }
+
+/**
+ * «يتبع: رئيس قسم الدعم الفني» under a job's name. A box with no line says so in amber to whoever can
+ * set it, and nothing to everybody else: to them it is not a thing to do.
+ */
+const ReportsTo = ({
+  place,
+  canReport,
+  locale,
+}: {
+  place: OrgChartJobPlaceDto;
+  canReport: boolean;
+  locale: Locale;
+}): JSX.Element | null => {
+  const t = useT();
+  const { reporting } = place;
+  const exceptions = reporting?.exceptions.length ?? 0;
+  if (exceptions === 0 && isWithoutLine(place) && !canReport) return null;
+  return (
+    <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+      {reporting?.isTop === true ? (
+        t('organization.chart.reporting.top')
+      ) : reporting?.to != null ? (
+        <span title={boxLabel(reporting.to, locale)}>
+          {t('organization.chart.reporting.to', { job: localized(reporting.to.job, locale) })}
+        </span>
+      ) : (
+        <span className="text-amber-600 dark:text-amber-400">
+          {t('organization.chart.reporting.none')}
+        </span>
+      )}
+      {exceptions > 0 && (
+        <span className="block">
+          {t(pluralKey('organization.chart.reporting.exceptionsIn', locale, exceptions), {
+            n: exceptions,
+          })}
+        </span>
+      )}
+    </span>
+  );
+};
 
 const JobRow = ({
   job,
@@ -156,6 +207,7 @@ const JobRow = ({
     </>
   );
   const secondLine = canMove || canOrder;
+  const place = placeAt(job, department.departmentCatalogId, sectionCatalogId);
   return (
     <div
       draggable={grip && !actions.busy}
@@ -201,10 +253,31 @@ const JobRow = ({
             ↕
           </span>
         )}
-        <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
-          {localized(job.name, locale)}
-        </span>
+        <div className="min-w-0 flex-1">
+          <span
+            className="block truncate text-slate-700 dark:text-slate-200"
+            title={localized(job.name, locale)}
+          >
+            {localized(job.name, locale)}
+          </span>
+          {place !== undefined && (
+            <ReportsTo place={place} canReport={actions.canReport} locale={locale} />
+          )}
+        </div>
         {controls && !secondLine && remove}
+        {place !== undefined && actions.canReport && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="shrink-0"
+            aria-label={t('organization.chart.reporting.set', { job: localized(job.name, locale) })}
+            title={t('organization.chart.reporting.set', { job: localized(job.name, locale) })}
+            disabled={actions.busy}
+            onClick={() => actions.onReport(job, place)}
+          >
+            <SitemapIcon className="h-4 w-4" />
+          </Button>
+        )}
       </div>
       {secondLine && (
         <div className="mt-2 flex items-center gap-1">
@@ -491,8 +564,9 @@ export const ChartBoard = ({
 
   const nothing = sections.length === 0 && columns.direct.length === 0 && !editing;
   // Wider in edit mode: a row's second line holds ↑ / ↓, «نقل إلى» and ✕, and the select must still
-  // show the section's name.
-  const columnWidth = editing ? 'w-64' : 'w-56';
+  // show the section's name. Wider too where each box carries the «يتبع» button, which would
+  // otherwise cut ordinary job names short.
+  const columnWidth = editing || actions.canReport ? 'w-64' : 'w-56';
 
   const departmentBox = (
     <div className="rounded-lg bg-brand-600 px-5 py-2.5 text-center text-white shadow-card">

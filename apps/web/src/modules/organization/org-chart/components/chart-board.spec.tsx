@@ -4,7 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
-import { type OrgChartDepartmentDto, type OrgChartJobDto } from '@ecms/contracts';
+import {
+  type OrgChartDepartmentDto,
+  type OrgChartJobDto,
+  type ReportingLineDto,
+} from '@ecms/contracts';
 import { localeSlice } from '../../../../store/localeSlice';
 import { columnsOf } from '../lib/chart-model';
 import { ChartBoard, type ChartActions } from './ChartBoard';
@@ -60,21 +64,21 @@ const jobs: OrgChartJobDto[] = [
     code: 'J1',
     name: { ar: 'أمين خزينة', en: 'Cashier' },
     version: 1,
-    places: [{ departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
   },
   {
     id: 'j2',
     code: 'J2',
     name: { ar: 'مدير العمليات', en: 'Ops manager' },
     version: 1,
-    places: [{ departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
   },
   {
     id: 'j3',
     code: 'J3',
     name: { ar: 'سائق', en: 'Driver' },
     version: 1,
-    places: [{ departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', reporting: null, departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
   },
 ];
 
@@ -91,6 +95,8 @@ const actions = (over: Partial<ChartActions> = {}): ChartActions => ({
   onAddSection: noop,
   onRename: noop,
   onStop: noop,
+  canReport: false,
+  onReport: noop,
   ...over,
 });
 
@@ -184,7 +190,7 @@ describe('reordering a column', () => {
     sections: [],
   };
   const at = (position: number | null) => [
-    { departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
+    { id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
   ];
   const three: OrgChartJobDto[] = [
     { id: 'm1', code: 'M1', name: { ar: 'اخصائى اول تسويق', en: 'Senior' }, version: 1, places: at(1) },
@@ -243,7 +249,7 @@ describe('reordering a column', () => {
       code: id,
       name: { ar: name, en: name },
       version: 1,
-      places: [{ departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
+      places: [{ id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
     });
     const html = render(
       <ChartBoard
@@ -262,6 +268,72 @@ describe('reordering a column', () => {
     const html = draw(three, false);
     expect(html).not.toContain('draggable="true"');
     expect(html).not.toContain('تحريك لأعلى');
+  });
+});
+
+describe('who each job answers to (P-ORG-4)', () => {
+  const to = (job: string): NonNullable<ReportingLineDto['to']> => ({
+    placeId: 'p-above',
+    jobTitleId: 'above',
+    job: { ar: job, en: job },
+    department: { ar: 'العمليات', en: 'Operations' },
+    section: null,
+    shown: true,
+  });
+  const line = (over: Partial<ReportingLineDto>): ReportingLineDto => ({
+    isTop: false,
+    to: null,
+    exceptions: [],
+    version: 1,
+    ...over,
+  });
+  const withLine = (reporting: ReportingLineDto | null, canReport: boolean, editing = false): string => {
+    const manager: OrgChartJobDto = {
+      id: 'j2',
+      code: 'J2',
+      name: { ar: 'مدير العمليات', en: 'Ops manager' },
+      version: 1,
+      places: [
+        { id: 'p-own', departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null, reporting },
+      ],
+    };
+    return render(
+      <ChartBoard
+        department={ops}
+        columns={columnsOf(ops, [manager])}
+        editing={editing}
+        actions={actions({ canReport })}
+        locale="ar"
+      />,
+    );
+  };
+
+  it('names the job above, or says the top, to everybody', () => {
+    expect(withLine(line({ to: to('المدير العام') }), false)).toContain('يتبع: المدير العام');
+    expect(withLine(line({ isTop: true }), false)).toContain('أعلى الهيكل');
+  });
+
+  it('says a line is missing only to whoever can set it', () => {
+    expect(withLine(null, true)).toContain('بدون تبعية');
+    expect(withLine(null, false)).not.toContain('بدون تبعية');
+  });
+
+  it('says a branch answers elsewhere, with a line for the rest or without', () => {
+    const exceptions = [
+      { branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, to: to('مدير الفرع') },
+    ];
+    expect(withLine(line({ to: to('المدير العام'), exceptions }), false)).toContain('استثناء في فرع واحد');
+    const only = withLine(line({ exceptions }), false);
+    expect(only).toContain('بدون تبعية');
+    expect(only).toContain('استثناء في فرع واحد');
+  });
+
+  it('puts the button on the box in and out of edit mode, for whoever may set a line', () => {
+    const button = /aria-label="تحديد تبعية مدير العمليات"/g;
+    // The desktop tree and the phone's.
+    expect(withLine(null, true).match(button)).toHaveLength(2);
+    expect(withLine(null, true, true).match(button)).toHaveLength(2);
+    expect(withLine(null, false, true)).not.toMatch(button);
   });
 });
 

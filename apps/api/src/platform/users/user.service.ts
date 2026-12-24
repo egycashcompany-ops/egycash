@@ -92,6 +92,18 @@ const auditSnapshot = (doc: UserDoc): Record<string, unknown> => ({
   'organization.jobTitleId': doc.organization.jobTitleId,
 });
 
+/** One login, as `accountFactsAmong` answers it. */
+export interface AccountFacts {
+  username: string | null;
+  phone: string | null;
+  /** The person chose a password: the account has been activated, whatever became of it since. */
+  activated: boolean;
+  accountStatus: AccountStatus;
+  createdAt: Date;
+  activatedAt: Date | null;
+  lastLoginAt: Date | null;
+}
+
 class UserService {
   async create(
     input: CreateUser,
@@ -580,6 +592,29 @@ class UserService {
   /** Every employee who can sign in today, as employee id → login id. */
   async activeEmployeeLogins(): Promise<Map<string, string>> {
     return userRepository.activeEmployeeLogins();
+  }
+
+  /**
+   * What HR's «الحسابات والبصمة» prints of these logins, by login id. The password's hash and the
+   * activation token are read here, to say whether there IS one, and go no further.
+   */
+  async accountFactsAmong(userIds: readonly string[]): Promise<Map<string, AccountFacts>> {
+    const docs = await userRepository.accountFactsAmong(userIds);
+    return new Map(
+      docs.map((doc) => [
+        String(doc._id),
+        {
+          username: doc.username ?? null,
+          phone: doc.phone ?? null,
+          // The same test `accountStatusOf` makes, asked of a suspended or locked account too.
+          activated: doc.status !== 'invited' && doc.passwordHash !== null,
+          accountStatus: this.accountStatusOf(doc),
+          createdAt: doc.createdAt,
+          activatedAt: doc.security.activatedAt ?? null,
+          lastLoginAt: doc.security.lastLoginAt ?? null,
+        },
+      ]),
+    );
   }
 
   async findByEmail(email: string): Promise<UserDoc | null> {

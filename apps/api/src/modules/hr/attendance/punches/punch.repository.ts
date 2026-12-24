@@ -1,10 +1,22 @@
 import { Types, type QueryFilter } from 'mongoose';
 import { addDays, toDateOnly } from '../../shared/business-date';
 import { cairoInstant } from '../day-records/derive-day';
-import { type ListPunchesQuery, type Paginated } from '@ecms/contracts';
+import {
+  type AttendancePunchSource,
+  type ListPunchesQuery,
+  type Paginated,
+} from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { AttendancePunchModel, type AttendancePunchDoc } from './punch.model';
+
+/** A punch that was replaced, and the live one that stands in its place. */
+export interface ReplacedPunch {
+  employeeId: string;
+  at: Date;
+  source: AttendancePunchSource;
+  by: { at: Date; source: AttendancePunchSource };
+}
 
 class PunchRepository extends BaseRepository<AttendancePunchDoc> {
   constructor() {
@@ -143,6 +155,51 @@ class PunchRepository extends BaseRepository<AttendancePunchDoc> {
       .sort({ at: 1 })
       .lean<AttendancePunchDoc[]>()
       .exec();
+  }
+
+  /**
+   * These employees' punches from these sources that HR or an approved correction has since replaced,
+   * each beside the punch standing in its place now. A replacement can be replaced in its turn, so
+   * the pointer is followed to the end, one read a step, and with nothing replaced there is no step.
+   */
+  async replacedIn(
+    employeeIds: readonly Types.ObjectId[],
+    sources: readonly AttendancePunchSource[],
+    window: { from: Date; to: Date },
+  ): Promise<ReplacedPunch[]> {
+    const replaced = await this.model
+      .find({
+        employeeId: { $in: [...employeeIds] },
+        at: { $gte: window.from, $lte: window.to },
+        source: { $in: [...sources] },
+        supersededBy: { $ne: null },
+        isDeleted: false,
+      })
+      .select({ employeeId: 1, at: 1, source: 1, supersededBy: 1 })
+      .lean<Pick<AttendancePunchDoc, 'employeeId' | 'at' | 'source' | 'supersededBy'>[]>()
+      .exec();
+
+    const known = new Map<string, Pick<AttendancePunchDoc, 'at' | 'source' | 'supersededBy'>>();
+    let next = replaced.map((punch) => String(punch.supersededBy));
+    while (next.length > 0) {
+      const found = await this.model
+        .find({ _id: { $in: [...new Set(next)].map((id) => new Types.ObjectId(id)) } })
+        .select({ at: 1, source: 1, supersededBy: 1 })
+        .lean<Pick<AttendancePunchDoc, '_id' | 'at' | 'source' | 'supersededBy'>[]>()
+        .exec();
+      for (const punch of found) known.set(String(punch._id), punch);
+      next = found.flatMap(({ supersededBy }) =>
+        supersededBy === null || known.has(String(supersededBy)) ? [] : [String(supersededBy)],
+      );
+    }
+
+    return replaced.flatMap((punch) => {
+      let by = known.get(String(punch.supersededBy));
+      while (by !== undefined && by.supersededBy !== null) by = known.get(String(by.supersededBy));
+      return by === undefined
+        ? []
+        : [{ employeeId: String(punch.employeeId), at: punch.at, source: punch.source, by }];
+    });
   }
 }
 

@@ -19,6 +19,7 @@ import { departmentService, sectionService } from '../../../../platform/organiza
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
+import { loadReportingRoutes, type ReportingRoutes } from '../../reporting-lines';
 import { type StatusOfficerGroupDoc } from './group.model';
 
 /** The group's own rule is the bound — see the header. */
@@ -30,23 +31,30 @@ const EVERYWHERE: ScopeSelector = {
   sectionId: null,
 };
 
-/** The two unit lists the widening needs: every unit (the population) and the active ones. */
+/**
+ * What a group's rule is read against: the two unit lists the widening needs — every unit (the
+ * population) and the active ones — and who answers to a manager (`hr/reporting-lines`).
+ */
 export interface UnitCatalog {
   departments: { all: OrgUnitOptionDto[]; active: OrgUnitOptionDto[] };
   sections: { all: OrgUnitOptionDto[]; active: OrgUnitOptionDto[] };
+  managedBy: ReportingRoutes['managedBy'];
 }
 
 /** Read once per request and handed to every group resolved in it. */
 export const loadUnitCatalog = async (): Promise<UnitCatalog> => {
-  const [departmentsAll, departmentsActive, sectionsAll, sectionsActive] = await Promise.all([
-    departmentService.options({ includeInactive: true }),
-    departmentService.options(),
-    sectionService.options({ includeInactive: true }),
-    sectionService.options(),
-  ]);
+  const [departmentsAll, departmentsActive, sectionsAll, sectionsActive, routes] =
+    await Promise.all([
+      departmentService.options({ includeInactive: true }),
+      departmentService.options(),
+      sectionService.options({ includeInactive: true }),
+      sectionService.options(),
+      loadReportingRoutes(),
+    ]);
   return {
     departments: { all: departmentsAll, active: departmentsActive },
     sections: { all: sectionsAll, active: sectionsActive },
+    managedBy: routes.managedBy,
   };
 };
 
@@ -103,7 +111,7 @@ export const filterQuery = (
   add('departmentId', departmentIds);
   add('sectionId', sectionIds);
   add('employment.jobTitleId', strings(filter.jobTitleIds));
-  add('employment.managerId', strings(filter.managerIds));
+  if (filter.managerIds.length > 0) clauses.push(units.managedBy(strings(filter.managerIds)));
   return { $and: clauses };
 };
 

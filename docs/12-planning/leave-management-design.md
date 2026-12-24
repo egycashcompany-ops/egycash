@@ -39,7 +39,7 @@ Dependency direction: `leave-management → employee-management → recruitment 
 Integration points with existing modules — **exhaustive list**:
 
 1. **Reads** employee facts for eligibility (hire date, employment periods, probation, status,
-   gender + birthdate from the personal snapshot, `employment.managerId`).
+   gender + birthdate from the personal snapshot), and who manages them from `hr/reporting-lines`.
 2. **Drives** the Personnel Actions engine for status-affecting leaves through ONE new internal
    engine method `driveLeaveAction(byUserId, employeeId, 'leaveStart'|'leaveEnd', effectiveDate,
    requestRef)` — attributed to the approver, audited normally (the engine stays the only writer
@@ -104,7 +104,10 @@ HR path (§16).
   check re-runs after insert; on conflict the newcomer with the larger `_id` self-rejects with a
   system comment and releases its reservation.
 - **Decide**: step 1 = the employee's **current** manager (dynamic binding, R9b — a manager
-  change re-routes the pending step; the daily reminder re-notifies the current holder); step 2
+  change re-routes the pending step; the daily reminder re-notifies the current holder). Who that is
+  comes from `hr/reporting-lines`: the manager on the file, or, once `hr.reporting.linesActive` is on,
+  everybody at the nearest level of the org chart who can act, any of whom decides
+  ([reporting lines §4.6](reporting-lines-design.md)); step 2
   (per type) = HR (`leave.approve`). HR may decide any pending step (override — prevents chain
   deadlock). A request on the chain is decided by the approvals engine; when a decision leaves
   nobody on the rungs that remain, it goes to HR's step (§16.2). Decisions are status-conditional atomic updates with a `version` guard (R3).

@@ -30,6 +30,8 @@ export interface ReportingCompany {
   entriesOf: ReturnType<typeof placementEntries>;
   /** The employee a login belongs to, or null: a system account, or somebody who has left. */
   employeeOfLogin: (userId: string) => string | null;
+  /** An employee's active login, or null. */
+  loginOf: (employeeId: string) => string | null;
   /** The employee the manager on somebody's own file is, or null. */
   fileManagerOf: (employeeId: string) => string | null;
   snapshot: ReportingSnapshot;
@@ -78,6 +80,7 @@ export const loadReportingCompany = async (given?: ChartInput): Promise<Reportin
     employees,
     entriesOf,
     employeeOfLogin,
+    loginOf: (employeeId) => logins.get(employeeId) ?? null,
     fileManagerOf,
     snapshot: {
       boxes: reportingBoxes(chart),

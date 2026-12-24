@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **Every request asks one place who the manager is** (part 4 of the reporting lines). Leave, punch
+  corrections, the reviews' default evaluator, hiring and probation notices, notification rules, and
+  «المدير المباشر» as a filter all ask the reporting lines.
+  - **Nothing changes yet.** While `hr.reporting.linesActive` is off, as it ships, each of them goes to
+    the manager on the employee's file, as before. Its button comes with the last part, on «شجرة
+    الهيكل التنظيمي».
+  - Once it is on, a request goes to whoever holds the job above. With that job vacant, or held by
+    somebody who is suspended or has no account, it goes up to the nearest level that can answer, then
+    to HR, and the profile says who receives it («يستقبل طلباته»).
 - **What happens to a manager's people when the manager moves or leaves** (part 3 of the reporting lines;
   owner, 2026-12-23: «تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله»).
   - A promotion, a transfer, a change of operating branch, a failed probation and an exit now ask, when
@@ -945,6 +954,10 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
+  read the manager's login as if it were an employee: a review's default evaluator was nobody who could
+  submit it, and a notification rule set to tell the manager told nobody.
 
 - **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
   twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,

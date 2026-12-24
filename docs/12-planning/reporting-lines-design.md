@@ -257,7 +257,7 @@ Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at o
 |---|---|
 | `PUT /:placeId` | Sets a box's line: `{ toPlaceId \| null, isTop, exceptions, basedOn }`. Refuses a save that puts somebody new under the caller, as their direct manager or as the one who receives their requests over a vacant job (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
 | `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
-| `GET /state`, `PUT /state` | `{ boxesWithoutLine, employeesWithoutManager }`, and from PR 4 on the switch (§4.8): `active`, read and set. |
+| `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager }`: whether the switch (§4.8) is on, and how far the chart is from complete. Set through `PUT`, with its button (PR 5). |
 | `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
 | `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
 
@@ -331,8 +331,14 @@ left, the personal lines that named them; the chart answers for all of them, and
 
 ### 4.6 What each reader does with it (PR 4)
 
-`reportingService` wraps the snapshot. `decidersOf(employee)` and `directOf(employee)` give people, each with their
-employee id and login; the reader takes the one it needs.
+`loadReportingRoutes()` (`request-routes.ts`) is what every reader asks, once per request or job: `deciders(employee)`
+and `managers(employee)` give logins; `decidedBy`, `managedBy` and `reportsOf` give a query clause over employees.
+`loadManagerFinder()` answers with an employee id, for a review. A notice about something already done never fails it:
+when the managers cannot be read, it goes to HR or to whoever else it names.
+
+**While the switch is off the answer is the file's login, exactly as before the lines** — not the resolver without its
+chart step. A suspended manager still receives, nobody is climbed to, and no snapshot is read. The one change is the
+review's default evaluator, which was a login where an employee belongs, and is now that login's employee.
 
 | Reader | Now |
 |---|---|
@@ -340,7 +346,7 @@ employee id and login; the reader takes the one it needs.
 | Leave: `isSubjectManager` (decide, open, return early, cancel, attach) and the inbox | any decider **now**, as the current manager is asked now; plus HR as today |
 | Leave: every notice that goes to the manager | every decider |
 | Punch corrections | the same: first step, inbox, notice |
-| Performance: default evaluator | an **employee** id: the first direct manager who can act, else the department manager's own employee record, else none |
+| Performance: default evaluator | an **employee** id: the first direct manager who can act, else the department manager's own employee record, else none; never the employee themselves |
 | «and their manager» in notification rules | the direct managers' logins |
 | A hire, a probation ending, a file opened, hiring documents complete | the direct managers' logins, read when the notice is sent; the hiring-documents row stops copying the field |
 | `/subordinates` | `directReportsOf` |
@@ -398,8 +404,9 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
   line. On a phone the same rows, in the indented tree.
 - **The switch**: for those holders, a notice above the chart: «التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي
   طلب بعد», with how many jobs and employees are left company-wide, and in PR 5 «بدء العمل بالتبعية». It asks first, saying how many jobs have no line and how many employees no manager. Once on, «إيقاف العمل
-  بالتبعية» stands in the same place. It is the setting `hr.reporting.linesActive`, false by default. The notice ships in
-  PR 2; the button in PR 5, when everything reads the lines.
+  بالتبعية» stands in the same place. It is the setting `hr.reporting.linesActive`, false by default; the general settings
+  screen sends its reader here instead of showing a tick, since only the chart can say what is still missing. The notice
+  ships in PR 2; the button in PR 5, when everything reads the lines.
 - **Line dialog**: «يتبع المسمى» (a searchable list of every shown box, each with its department and section, less the
   box itself; a stored target that is no longer shown is added, marked «موقوفة»; plus «أعلى الهيكل: لا يتبع أحدًا»),
   «استثناءات الفروع», and the preview, refreshed as the draft changes.
@@ -470,7 +477,7 @@ does not exist.
 | 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
 | 2 (built) | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
 | 3 (built, but for Q-RL-3) | §4.5: personal lines, the question, «تغيير المدير», the import. |
-| 4 | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
+| 4 (built) | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
 | 5 | §4.7: absences, the groups page, and the switch's button. |
 
 **PR 1's files.** Contracts: `platform/org-chart.ts` (the line's schemas and DTO), `modules/hr-reporting-lines.ts` (new:

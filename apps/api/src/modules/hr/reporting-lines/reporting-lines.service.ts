@@ -28,6 +28,7 @@ import { currentOperatingBranch } from '../shared/operating-branch';
 import { namingPeople } from './reporting-people';
 import { loadReportingCompany, withPeople } from './reporting-snapshot';
 import { resolveReporting } from './reporting-tree';
+import { linesActive } from './reporting.settings';
 import { judgeAuthor, judgeAuthorOf } from './self-appointment';
 
 class ReportingLinesService {
@@ -134,11 +135,12 @@ class ReportingLinesService {
     return { cleared: named.length };
   }
 
-  /** How far the chart is from complete. */
+  /** Whether requests go by the lines, and how far the chart is from complete. */
   async state(): Promise<ReportingStateDto> {
-    const company = await loadReportingCompany();
+    const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
     const tree = resolveReporting(company.snapshot);
     return {
+      active,
       boxesWithoutLine: company.chart.places.filter(
         ({ id, reporting }) =>
           company.boxes.get(id)?.shown === true &&
@@ -160,7 +162,7 @@ class ReportingLinesService {
   /** The same for several people, the company read once. Who has left is not in the answer. */
   async profilesOf(employeeIds: readonly string[]): Promise<Map<string, EmployeeReportingDto>> {
     if (employeeIds.length === 0) return new Map();
-    const company = await loadReportingCompany();
+    const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
     const tree = resolveReporting(company.snapshot);
     const names = namingPeople(company);
     return new Map(
@@ -177,6 +179,7 @@ class ReportingLinesService {
               gap: answer.gap,
               superiorJob,
               managers: names.people(answer.direct),
+              handledBy: active ? names.handledBy(answer) : null,
             },
           ] as const,
         ];

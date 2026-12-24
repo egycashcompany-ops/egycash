@@ -1,6 +1,7 @@
 // «المدير المباشر» on a profile, as the server worked it out from the org chart (P-ORG-4 §4.8): who
 // holds the job above, with their job and branch; «شاغر» when nobody does; or why there is nobody to
-// name, so an empty line can be put right where it is wrong.
+// name, so an empty line can be put right where it is wrong. Under it, once requests go by the chart,
+// who receives them when it is not the manager: a vacant job or one with no account passes them up.
 import { type EmployeeReportingDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -9,7 +10,38 @@ import { pluralKey } from '../../../../../shared/lib/plural';
 
 const NOTE = 'block text-xs text-slate-500 dark:text-slate-400';
 
-export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }): JSX.Element => {
+/** «يستقبل طلباته»: null when the managers themselves do, or the lines are not in use. */
+const HandledBy = ({
+  handledBy,
+}: {
+  handledBy: EmployeeReportingDto['handledBy'];
+}): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  if (handledBy === null) return null;
+  const more = handledBy.count - handledBy.named.length;
+  // Any of them may decide, as the chart's preview words it.
+  const names = handledBy.named
+    .map((person) => person.name)
+    .join(` ${t('employees.reporting.or')} `);
+  return (
+    <span className={NOTE}>
+      {handledBy.count === 0
+        ? t('employees.reporting.handledByHr')
+        : t('employees.reporting.handledBy', { names })}
+      {more > 0 && ` ${t(pluralKey('employees.reporting.more', locale, more), { n: more })}`}
+    </span>
+  );
+};
+
+export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }): JSX.Element => (
+  <>
+    <Managers reporting={reporting} />
+    <HandledBy handledBy={reporting.handledBy} />
+  </>
+);
+
+const Managers = ({ reporting }: { reporting: EmployeeReportingDto }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { managers, gap, superiorJob } = reporting;

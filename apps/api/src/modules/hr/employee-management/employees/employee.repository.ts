@@ -60,7 +60,8 @@ export interface EmployeeListFilter {
    */
   hiredFrom?: string | undefined;
   hiredTo?: string | undefined;
-  managerId?: string | undefined;
+  /** The people under the manager asked for (`ReportingRoutes.managedBy`). */
+  managed?: QueryFilter<EmployeeDoc> | undefined;
   employmentType?: string | undefined;
   search?: string | undefined;
   governorate?: string | undefined;
@@ -77,6 +78,11 @@ export type ReportingEmployeeFacts = Pick<
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
   employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId' | 'personalManagerId'>;
+};
+
+const EMPLOYED_NOW: QueryFilter<EmployeeDoc> = {
+  status: { $in: [...EMPLOYED_STATUSES] },
+  isDeleted: false,
 };
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -177,17 +183,25 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return this.model.findOne({ 'personal.nationalId': nationalId, isDeleted: false }).exec();
   }
 
-  /** Employed direct reports of a manager (exit direct-reports decision + subordinates view). */
-  async findDirectReports(managerId: string, scope?: ScopeSelector): Promise<EmployeeDoc[]> {
-    const filter: QueryFilter<EmployeeDoc> = {
-      'employment.managerId': new Types.ObjectId(managerId),
-      status: { $in: [...EMPLOYED_STATUSES] },
-      isDeleted: false,
-    };
+  /** The employed people a clause names (`hr/reporting-lines` `ReportingRoutes`), within the scope. */
+  async findEmployedWhere(
+    clause: QueryFilter<EmployeeDoc>,
+    scope: ScopeSelector,
+  ): Promise<EmployeeDoc[]> {
     return this.model
-      .find(scope === undefined ? filter : { $and: [filter, this.scopeFilter(scope)] })
+      .find({ $and: [clause, EMPLOYED_NOW, this.scopeFilter(scope)] })
       .sort({ code: 1 })
       .exec();
+  }
+
+  /** The same people by id alone, whatever the caller's scope: whose requests somebody decides. */
+  async employedIdsWhere(clause: QueryFilter<EmployeeDoc>): Promise<string[]> {
+    const docs = await this.model
+      .find({ $and: [clause, EMPLOYED_NOW] })
+      .select('_id')
+      .lean<Pick<EmployeeDoc, '_id'>[]>()
+      .exec();
+    return docs.map((doc) => String(doc._id));
   }
 
   /**
@@ -1094,8 +1108,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
           ...(hiredTo === null ? {} : { $lt: ymdToUtcDate(addDaysYmd(hiredTo, 1)) }),
         },
       });
-    if (f.managerId !== undefined)
-      clauses.push({ 'employment.managerId': new Types.ObjectId(f.managerId) });
+    if (f.managed !== undefined) clauses.push(f.managed);
     if (f.employmentType !== undefined)
       clauses.push({ 'employment.employmentType': f.employmentType } as QueryFilter<EmployeeDoc>);
     if (f.governorate !== undefined && f.governorate.trim() !== '') {

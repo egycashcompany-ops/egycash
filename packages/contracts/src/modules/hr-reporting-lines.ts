@@ -2,12 +2,18 @@
 // docs/12-planning/reporting-lines-design.md). The line itself belongs to a job's place on the chart
 // (`platform/org-chart.ts`); here is what HR makes of the lines: who manages whom.
 //
-// The lines are shown and previewed. No request is routed by them yet: that comes with the switch that
-// turns them on once the chart is filled in (design E-1).
+// The lines are shown and previewed whether or not they are in use. They route requests only while
+// `hr.reporting.linesActive` is on, once the chart is filled in (design E-1).
 import { z } from 'zod';
 import { objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 import { type OrgChartBoxDto, SetReportingLineSchema } from '../platform/org-chart.js';
+
+/** `hr.reporting.*` settings, per D-PR-01. */
+export const HrReportingSettingKeys = {
+  /** Requests go by the org chart's lines. Default OFF: they go to the manager on the employee's file. */
+  LinesActive: 'hr.reporting.linesActive',
+} as const;
 
 /** The most people a preview or a profile names; the count beside them says how many there are. */
 export const REPORTING_PEOPLE_NAMED = 5;
@@ -65,8 +71,9 @@ export interface ReportingPreviewDto {
   groups: ReportingPreviewGroupDto[];
 }
 
-/** `GET /hr/reporting-lines/state`: how far the chart is from complete. */
+/** `GET /hr/reporting-lines/state`: whether requests go by the lines, and how far the chart is from complete. */
 export interface ReportingStateDto {
+  active: boolean;
   /** Boxes the chart shows that name no box above them, «أعلى الهيكل» aside. */
   boxesWithoutLine: number;
   /** Employed people nobody manages, those at the top aside. */
@@ -80,6 +87,11 @@ export interface EmployeeReportingDto {
   /** The box above theirs, vacant or not. */
   superiorJob: OrgChartBoxDto | null;
   managers: ReportingPeopleDto;
+  /**
+   * Who receives their requests, when it is not the managers; nobody (`count` 0) means HR. Null when
+   * it is, and while the lines are not in use.
+   */
+  handledBy: ReportingPeopleDto | null;
 }
 
 /**

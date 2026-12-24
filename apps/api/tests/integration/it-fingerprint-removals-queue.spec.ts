@@ -1879,6 +1879,40 @@ describe('a deletion nobody answered about, and Stop', () => {
       expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
   });
 
+  it('a branch server that restarted, forgot the deletion it did and was refused the second time', async () => {
+    const branch = await branchWith(2);
+    const [id] = [...branch.people.keys()] as [string];
+    vi.spyOn(branch, 'sendPeople').mockResolvedValue();
+    await press([id]);
+    await branch.report();
+    pass(4 * SECOND);
+    // Handed over and carried out, and the branch PC restarts before it says so.
+    branch.lost = [];
+    await branch.report();
+    expect(branch.lost.map((c) => c.kind)).toEqual(['delete_person']);
+    branch.people.delete(id);
+    branch.lost = null;
+    branch.says = (c) => ({
+      commandId: c.id,
+      status: 'failed',
+      message: 'The machine is busy',
+      result: null,
+    });
+    for (let i = 0; i < 3; i += 1) {
+      pass(4 * SECOND);
+      await branch.report();
+    }
+    const [r] = await removalsOf(id);
+    expect(r?.status).toBe('failed');
+    await expect(leavers.deleteBackup(owner, String(r?._id), everywhere)).rejects.toThrow(
+      /nobody knows yet whether it did/u,
+    );
+    vi.restoreAllMocks();
+    branch.hold(new Map());
+    await branch.report();
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
+  });
+
   it('skipped after it went through all the same: they can still be put back', async () => {
     const [branch, id] = await offUnanswered();
     const [r] = await removalsOf(id);

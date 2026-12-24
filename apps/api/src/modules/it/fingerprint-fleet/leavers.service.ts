@@ -143,9 +143,12 @@ const badgeForms = (code: string | null): string[] => (code === null ? [] : [...
 const ANSWERED: readonly string[] = ['succeeded', 'failed'];
 /** Over without having taken anybody off, as far as ECMS was told. */
 const ENDED_HERE: readonly string[] = ['cancelled', 'failed', 'skipped'];
-/** Neither refused by the machine nor dropped before it was asked: this deletion may have been carried out. */
-const mayHaveDeleted = (c: Pick<ItFpCommandDoc, 'status' | 'message'>): boolean =>
-  c.status !== 'failed' || itFpUnreachable(c.message) || itFpNobodyThere(c.message);
+/**
+ * Neither refused by the machine nor dropped before it was asked: this deletion may have been
+ * carried out. A branch server that restarted can carry out the same one twice and answer once.
+ */
+const mayHaveDeleted = (c: Pick<ItFpCommandDoc, 'status' | 'message' | 'handedAgain'>): boolean =>
+  c.status !== 'failed' || c.handedAgain === true || itFpUnreachable(c.message) || itFpNobodyThere(c.message);
 /** Two presses at the same moment: `ux_open_removal` let one through and refused the other. */
 const refusedAsSecond = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 11000;
 /** Handing out a server's removals takes well under this; a process that died half way lets go after it. */
@@ -1857,8 +1860,8 @@ class ItFpLeaversService {
       kind: 'delete_person',
       sentAt: { $ne: null },
     })
-      .select({ removalId: 1, status: 1, message: 1, sentAt: 1, finishedAt: 1 })
-      .lean<Pick<ItFpCommandDoc, 'removalId' | 'status' | 'message' | 'sentAt' | 'finishedAt'>[]>()
+      .select({ removalId: 1, status: 1, message: 1, handedAgain: 1, sentAt: 1, finishedAt: 1 })
+      .lean<Pick<ItFpCommandDoc, 'removalId' | 'status' | 'message' | 'handedAgain' | 'sentAt' | 'finishedAt'>[]>()
       .exec();
     const out = new Map<string, { out: boolean; maybe: boolean; lastAt: Date }>();
     for (const c of asked) {

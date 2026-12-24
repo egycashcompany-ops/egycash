@@ -75,7 +75,8 @@ the machine's new list, or its answer «nobody with that ID», says that the per
 removal ends as done with its fingerprints kept. When it was stopped, or failed, before that, the
 machine's next list settles it the same way (`settleStopped`), so they can still be put back. Every
 deletion a branch server was handed for that removal counts, not only the last one: a second try that
-was refused, dropped or never sent says nothing about the first (`deletionsOf`).
+was refused, dropped or never sent says nothing about the first (`deletionsOf`). Nor does a refusal of
+one that was handed over twice (`handedAgain`): a branch server that restarted may have done it before.
 
 **A list with nobody on it proves nothing.** A branch server that read nothing sends the same. ECMS
 keeps the list it had, asks for a new one on every report, and the queue goes on: the machine itself

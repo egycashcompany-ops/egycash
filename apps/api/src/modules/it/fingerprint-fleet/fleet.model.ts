@@ -218,6 +218,8 @@ export interface ItFpCommandDoc extends BaseDocFields {
    */
   openKey?: string;
   sentAt: Date | null;
+  /** Handed over more than once, so its answer may be about the second time only. */
+  handedAgain?: boolean;
   finishedAt: Date | null;
 }
 
@@ -240,6 +242,7 @@ const commandSchema = new Schema<ItFpCommandDoc>(
     requestedByName: { type: String, default: null },
     openKey: { type: String },
     sentAt: { type: Date, default: null },
+    handedAgain: { type: Boolean },
     finishedAt: { type: Date, default: null },
     ...baseFields,
   },

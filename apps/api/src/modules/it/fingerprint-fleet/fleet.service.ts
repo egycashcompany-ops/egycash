@@ -549,6 +549,8 @@ class ItFingerprintFleetService {
       commands.push(dto);
     }
     if (commands.length) {
+      const again = pending.filter((c) => c.status === 'sent' && c.kind === 'delete_person' && !heldBack.has(String(c._id))).map((c) => c._id);
+      if (again.length > 0) await ItFpCommandModel.updateMany({ _id: { $in: again } }, { $set: { handedAgain: true } }).exec();
       await ItFpCommandModel.updateMany(
         { _id: { $in: commands.map((c) => new Types.ObjectId(c.id)) }, status: 'waiting' },
         { $set: { status: 'sent', sentAt: now } },

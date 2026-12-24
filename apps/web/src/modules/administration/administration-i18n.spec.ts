@@ -30,6 +30,7 @@ import { translate } from '../../platform/localization/i18n';
 import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
 import {
   AWARD_REFUSAL_KEYS,
+  ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
   REQUEST_REFUSAL_KEYS,
@@ -136,6 +137,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'a refused order’s re-read',
     keys: ['stale', 'staleUnread'].map((word) => `administration.purchaseOrders.refusals.${word}`),
+  },
+  { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
+  {
+    name: 'what became of a submission that no answer came to',
+    keys: ['landed', 'overtaken'].map(
+      (word) => `administration.purchaseOrders.dialogs.submit.${word}`,
+    ),
   },
   // The same of a request for quotation (P3.W1); its acts are those the screens draw.
   {
@@ -307,6 +315,8 @@ describe('a toast’s title is read whole on a phone', () => {
       ...['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
         (key) => `purchaseRequests.outcomes.${key}`,
       ),
+      'purchaseOrders.updated',
+      'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
@@ -324,6 +334,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
   it.each([
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+    { key: 'administration.purchaseOrders.refusals.branchOutOfReach' },
     { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {

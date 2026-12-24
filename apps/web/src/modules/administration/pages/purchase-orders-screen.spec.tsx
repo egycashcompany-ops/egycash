@@ -497,6 +497,24 @@ describe('a row, an empty register and a failed read', () => {
     }
   });
 
+  it('tells who may write one where to start, when they may read the RFQs it starts from (P4.W2)', () => {
+    const empty = [[purchaseOrderListKey(FIRST_PAGE), pageOf([])]] as const;
+    const [create, rfqs] = ['administrationPurchaseOrder.create', 'administrationRfq.view'];
+    const said = (keys: string[]): string => text(render(PATH, empty, [VIEW, ...keys]));
+    expect(said([create, rfqs])).toContain(ar(`${P}.empty.noneCreate`));
+    for (const keys of [[create], [rfqs]]) {
+      expect(said(keys)).toContain(ar(`${P}.empty.none`));
+      expect(said(keys)).not.toContain(ar(`${P}.empty.noneCreate`));
+    }
+    // What was asked matches nothing, whoever asked it.
+    const none = render(
+      `${PATH}?q=PO`,
+      [[purchaseOrderListKey({ ...FIRST_PAGE, search: 'PO' }), pageOf([])]],
+      [VIEW, create, rfqs],
+    );
+    expect(text(none)).toContain(ar(`${P}.empty.filtered`));
+  });
+
   it('says a failed read in the table, with a retry, and never that the register is empty', () => {
     const failed = render(PATH, [], [VIEW], {
       failing: [purchaseOrderListKey(FIRST_PAGE)],

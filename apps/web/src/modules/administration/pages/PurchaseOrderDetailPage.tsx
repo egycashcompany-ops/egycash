@@ -3,9 +3,10 @@
 // before it; and how it stands. Written after the module's RFQ record, with the approval panel and the
 // earlier rounds where the purchase request's record puts them: in the grid's third column.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and only those a screen can run are drawn: here
-// a draft's cancel (`purchaseOrderActs`). The edit, the decisions, the issue, the prints and the signed
-// copy come with their own slices, and until then a listed one draws nothing.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and only those a screen can run are drawn: a
+// draft's edit, on a page of its own, and its submission and cancel, each a dialog here
+// (`purchaseOrderActs`). The decisions, the issue, the prints and the signed copy come with their own
+// slices, and until then a listed one draws nothing.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides orders opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -26,7 +27,7 @@
 // left to order could not be read, the lines' card says that, with its own retry. The stamps hold
 // account ids: the names are the platform directory's, and an account gone or not yet read is a dash.
 import { Fragment, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   type AdministrationPurchaseOrderAwardFactsDto,
   type AdministrationPurchaseOrderDetailDto,
@@ -44,6 +45,7 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseOrder, usePurchaseOrderAward } from '../api/purchase-orders-queries';
@@ -53,6 +55,7 @@ import { CancelPurchaseOrderDialog } from '../components/PurchaseOrderActionDial
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { adjustmentWords } from '../components/RfqComparison';
+import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
 import {
   heldBySource,
   purchaseOrderActs,
@@ -78,8 +81,8 @@ const TAKEN = 'block text-xs text-amber-700 dark:text-amber-400';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open. */
-type OpenAct = PurchaseOrderAct['key'] | null;
+/** Which act's dialog is open; the edit is a page of its own. */
+type OpenAct = Exclude<PurchaseOrderAct['key'], 'edit'> | null;
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null | undefined): string | null =>
@@ -651,6 +654,7 @@ const NOTHING_TAKEN: TakenSince = { offers: new Map(), sources: new Map() };
 const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const { data: order, isPending, isFetching, error, refetch } = usePurchaseOrder(id);
   // The API finds a draft's award for whoever may edit it, and for no other status.
   const asks =
@@ -693,15 +697,32 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const acts = purchaseOrderActs(order);
   const actButton = (act: PurchaseOrderAct): JSX.Element => {
     const why = act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+    const common = {
+      size: 'sm' as const,
+      disabled: !act.enabled,
+      'data-order-act': act.key,
+      ...(why === undefined ? {} : { title: why }),
+    };
+    if (act.key === 'edit') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          variant="secondary"
+          leftIcon={<EditIcon className="h-4 w-4" />}
+          onClick={() => navigate(`/administration/purchase-orders/${order.id}/edit`)}
+        >
+          {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    const dialogKey = act.key;
     return (
       <Button
         key={act.key}
-        size="sm"
-        variant="secondary"
-        disabled={!act.enabled}
-        data-order-act={act.key}
-        {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
+        {...common}
+        variant={dialogKey === 'submit' ? 'primary' : 'secondary'}
+        onClick={() => setOpen(dialogKey)}
       >
         {t(`${P}.acts.${act.key}`)}
       </Button>
@@ -787,6 +808,13 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
         <LinesCard order={order} taken={taken} behind={behind} />
       </div>
 
+      <SubmitPurchaseOrderDialog
+        open={open === 'submit'}
+        onClose={() => setOpen(null)}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
       <CancelPurchaseOrderDialog
         open={open === 'cancel'}
         onClose={() => setOpen(null)}

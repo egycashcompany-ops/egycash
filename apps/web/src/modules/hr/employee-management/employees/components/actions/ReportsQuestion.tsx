@@ -12,6 +12,7 @@ import { cn } from '../../../../../../shared/lib/cn';
 import { localized } from '../../../../../../shared/lib/format';
 import { pluralKey } from '../../../../../../shared/lib/plural';
 import { SearchableSelect } from '../../../../../../shared/ui/SearchableSelect';
+import { ErrorState } from '../../../../../../shared/ui/states/ErrorState';
 import { useManagerReports } from '../../api/employee-queries';
 import { EmployeeSearch, type PickedEmployee } from './EmployeeSearch';
 
@@ -202,16 +203,35 @@ export const useReportsQuestion = (
   { asks, leaving = false }: { asks: boolean; leaving?: boolean },
 ): {
   panel: JSX.Element | null;
-  /** Something to answer, and no answer yet. */
-  missing: boolean;
+  /** Why the action cannot be sent yet: the text to say, or null. */
+  problem: string | null;
   decision: ReportsDecision | undefined;
 } => {
-  const { data } = useManagerReports(asks ? employeeId : '');
+  const { data, isError, error, refetch } = useManagerReports(asks ? employeeId : '');
+  const t = useT();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [sameJobId, setSameJobId] = useState('');
   const [other, setOther] = useState<PickedEmployee | null>(null);
+  // A read that failed says so, and does not hold back an action nobody may need to answer for: the
+  // server refuses it when somebody does.
+  if (asks && data === undefined && isError) {
+    return {
+      panel: (
+        <ErrorState
+          title={t('employees.reports.failed')}
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ),
+      problem: null,
+      decision: undefined,
+    };
+  }
+  if (asks && data === undefined) {
+    return { panel: null, problem: 'employees.reports.loading', decision: undefined };
+  }
   if (!asks || data === undefined || data.sole.length === 0) {
-    return { panel: null, missing: false, decision: undefined };
+    return { panel: null, problem: null, decision: undefined };
   }
   const decision = decisionOf(answer, sameJobId, other);
   return {
@@ -228,7 +248,7 @@ export const useReportsQuestion = (
         onOther={setOther}
       />
     ),
-    missing: decision === undefined,
+    problem: decision === undefined ? 'employees.reports.required' : null,
     decision,
   };
 };

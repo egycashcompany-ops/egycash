@@ -52,8 +52,8 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
       toast.error(t('employees.actions.reasonRequired'));
       return;
     }
-    if (reports.missing) {
-      toast.error(t('employees.reports.required'));
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {

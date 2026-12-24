@@ -49,8 +49,8 @@ export const PromotionDialog = ({ employee, open, onClose }: DialogProps): JSX.E
       toast.error(t('employees.actions.promotion.titleRequired'));
       return;
     }
-    if (reports.missing) {
-      toast.error(t('employees.reports.required'));
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {
@@ -148,8 +148,8 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
       toast.error(t('employees.actions.transfer.nothingChanged'));
       return;
     }
-    if (reports.missing) {
-      toast.error(t('employees.reports.required'));
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {
@@ -412,8 +412,8 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
       toast.error(t('employees.actions.operatingBranch.nothingChanged'));
       return;
     }
-    if (reports.missing) {
-      toast.error(t('employees.reports.required'));
+    if (reports.problem !== null) {
+      toast.error(t(reports.problem));
       return;
     }
     try {

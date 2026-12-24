@@ -12,10 +12,12 @@
 // for exactly that; nothing else is invented.
 import { Types, type mongo } from 'mongoose';
 import { HrEmployeeEvents, type EmployeeExitType } from '@ecms/contracts';
+import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { cairoToday, dateOnlyIso } from '../../shared/business-date';
 import { moveOperatingBranch, type OperatingBranchTarget } from '../../shared/operating-branch';
 import { EmployeeModel } from './employee.model';
+import { employeeRepository } from './employee.repository';
 
 /** One closed period of service, oldest first. */
 export interface ImportedPeriod {
@@ -126,7 +128,7 @@ export const applyImportedUpdate = async (
   } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
   await EmployeeModel.collection.updateOne({ _id }, update);
   if (PLACEMENT_PATHS.some((path) => set[path] !== undefined)) {
-    await clearPersonalLines({ _id });
+    await clearPersonalLines({ _id }, by);
   }
   if (moved !== null) {
     await emit(
@@ -145,11 +147,61 @@ export const applyImportedUpdate = async (
 /** What says where somebody sits on the org chart. */
 const PLACEMENT_PATHS = ['employment.jobTitleId', 'departmentId', 'sectionId', 'branchId'] as const;
 
-/** End the personal lines of the employees matched, with the manager on the file written beside each. */
-const clearPersonalLines = async (whose: mongo.Filter<mongo.BSON.Document>): Promise<void> => {
-  await EmployeeModel.collection.updateMany(
-    { ...whose, 'employment.personalManagerId': { $type: 'objectId' } },
-    { $set: { 'employment.personalManagerId': null, 'employment.managerId': null } },
+/**
+ * End the personal lines of the employees matched, and the manager on the file where it is the same
+ * person. Each of them gets a line in their own trail: the file being uploaded is about somebody else
+ * when a leaver's people go back to the chart.
+ */
+const clearPersonalLines = async (
+  whose: mongo.Filter<mongo.BSON.Document>,
+  by: string,
+): Promise<void> => {
+  const lines = await EmployeeModel.collection
+    .find<{
+      _id: Types.ObjectId;
+      employment: { personalManagerId: Types.ObjectId; managerId?: Types.ObjectId | null };
+    }>(
+      { ...whose, 'employment.personalManagerId': { $type: 'objectId' } },
+      { projection: { 'employment.personalManagerId': 1, 'employment.managerId': 1 } },
+    )
+    .toArray();
+  if (lines.length === 0) return;
+  const managers = await EmployeeModel.collection
+    .find<{ _id: Types.ObjectId; code: string; userId?: Types.ObjectId | null }>(
+      { _id: { $in: lines.map((line) => line.employment.personalManagerId) } },
+      { projection: { code: 1, userId: 1 } },
+    )
+    .toArray();
+  const managerById = new Map(managers.map((manager) => [String(manager._id), manager]));
+  const ending = lines.map(({ _id, employment }) => {
+    const manager = managerById.get(String(employment.personalManagerId));
+    return {
+      employeeId: String(_id),
+      code: manager?.code ?? null,
+      onFile:
+        employment.managerId != null &&
+        (manager === undefined || String(manager.userId) === String(employment.managerId)),
+    };
+  });
+  await employeeRepository.setManagerLines(
+    ending.map(({ employeeId, onFile }) => ({
+      employeeId,
+      personalManagerId: null,
+      ...(onFile ? { managerId: null } : {}),
+    })),
+    by,
+  );
+  await auditService.recordMany(
+    ending.map(({ employeeId, code, onFile }) => ({
+      entityRef: { moduleId: 'hr', entityType: 'employee', entityId: employeeId },
+      action: 'update' as const,
+      actor: { userId: by, ip: null, userAgent: null },
+      changes: [
+        { field: 'source', old: null, new: 'workforce-import' },
+        { field: 'employment.personalManagerId', old: code, new: null },
+        ...(onFile ? [{ field: 'employment.managerId', old: code, new: null }] : []),
+      ],
+    })),
   );
 };
 
@@ -221,6 +273,6 @@ export const applyImportedExit = async (
     },
   );
   // Nobody is asked about their people: the ones they were named for go back to the chart.
-  await clearPersonalLines({ 'employment.personalManagerId': id });
+  await clearPersonalLines({ 'employment.personalManagerId': id }, by);
   return true;
 };

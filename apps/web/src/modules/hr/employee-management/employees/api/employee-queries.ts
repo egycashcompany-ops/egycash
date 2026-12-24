@@ -274,12 +274,18 @@ export const useEmployeeNationalIdCard = (id: string) =>
     enabled: id !== '',
   });
 
-/** Asked by a dialog that is about to move or lose this employee — '' asks nothing. */
+const MANAGER_REPORTS = [MODULE, FEATURE, 'manager-reports'] as const;
+
+/**
+ * Asked by a dialog that is about to move or lose this employee — '' asks nothing. Read afresh each
+ * time: a line set on the org chart a moment ago changes who answers to them.
+ */
 export const useManagerReports = (id: string) =>
   useQuery({
-    queryKey: [MODULE, FEATURE, 'manager-reports', id],
+    queryKey: [...MANAGER_REPORTS, id],
     queryFn: () => api.getManagerReports(id),
     enabled: id !== '',
+    staleTime: 0,
   });
 
 export const useEmployeeTimeline = (id: string) =>
@@ -326,18 +332,26 @@ const useInvalidateAfterAction = (id: string) => {
   return () => {
     // Every profile, not this one alone: whoever they manage, or managed, answers to somebody else now.
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'detail'] });
-    void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'manager-reports'] });
+    void qc.invalidateQueries({ queryKey: MANAGER_REPORTS });
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'actions', id] });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
   };
 };
 
+/** A refused action may have met people who came under the employee since the dialog asked: ask again. */
+const useAskReportsAgain = () => {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries({ queryKey: MANAGER_REPORTS });
+};
+
 export const useEmploymentAction = (id: string) => {
   const invalidate = useInvalidateAfterAction(id);
+  const askAgain = useAskReportsAgain();
   return useMutation({
     mutationFn: (body: EmploymentAction) => api.createEmploymentAction(id, body),
     onSuccess: invalidate,
+    onSettled: askAgain,
   });
 };
 
@@ -351,9 +365,11 @@ export const useCompensationAction = (id: string) => {
 
 export const useExitAction = (id: string) => {
   const invalidate = useInvalidateAfterAction(id);
+  const askAgain = useAskReportsAgain();
   return useMutation({
     mutationFn: (body: ExitAction) => api.createExitAction(id, body),
     onSuccess: invalidate,
+    onSettled: askAgain,
   });
 };
 

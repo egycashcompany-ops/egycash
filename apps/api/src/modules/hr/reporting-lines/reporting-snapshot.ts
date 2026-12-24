@@ -18,7 +18,7 @@ import {
 } from '../employee-management/employees/employee.repository';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { isServing } from '../shared/serving';
-import { type ReportingBox, type ReportingSnapshot } from './reporting-tree';
+import { type ReportingBox, type ReportingPerson, type ReportingSnapshot } from './reporting-tree';
 
 export interface ReportingCompany {
   chart: ChartInput;
@@ -103,6 +103,15 @@ export const loadReportingCompany = async (given?: ChartInput): Promise<Reportin
     },
   };
 };
+
+/** The company with some people's managers named otherwise. */
+export const withPeople = (
+  { snapshot }: Pick<ReportingCompany, 'snapshot'>,
+  change: (person: ReportingPerson) => Partial<ReportingPerson>,
+): ReportingSnapshot => ({
+  ...snapshot,
+  people: snapshot.people.map((person) => ({ ...person, ...change(person) })),
+});
 
 /** Where somebody is placed: their job, their department and section rows, the branch they work in. */
 export interface EmployeePlace {

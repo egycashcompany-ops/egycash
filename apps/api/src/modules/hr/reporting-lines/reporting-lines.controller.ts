@@ -3,6 +3,7 @@ import { type Request, type Response } from 'express';
 import { type PreviewReportingLine, type SetReportingLine } from '@ecms/contracts';
 import { authContext } from '../../../platform/auth';
 import { ok, validated } from '../../../platform/web';
+import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector } from '../../../shared/types';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { managerMovesService } from './manager-moves.service';
@@ -32,9 +33,12 @@ export const clearPersonalLines = async (req: Request, res: Response): Promise<v
 export const getManagerReports = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, { id: string }>(req);
-  const key = hasPermission(ctx, 'employee.manageActions')
-    ? 'employee.manageActions'
-    : 'employee.exit';
-  await employeeRepository.getById(params.id, scopeSelector(ctx, key));
+  // Each key reaches its own employees: an exit may be recorded where a move may not.
+  const inReach = await Promise.all(
+    (['employee.manageActions', 'employee.exit'] as const)
+      .filter((key) => hasPermission(ctx, key))
+      .map((key) => employeeRepository.findById(params.id, scopeSelector(ctx, key))),
+  );
+  if (inReach.every((employee) => employee === null)) throw new NotFoundError('employee not found');
   ok(res, await managerMovesService.reportsOf(params.id, ctx.userId));
 };

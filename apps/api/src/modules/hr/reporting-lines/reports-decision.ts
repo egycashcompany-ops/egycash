@@ -38,7 +38,10 @@ export const managerReports = (tree: ReportingTree, managerId: string): ManagerR
   return { sole, sharedCount: all.length - sole.length };
 };
 
-/** Where somebody stands on the chart, as one value: the box or why there is none, and the branch. */
+/**
+ * Where somebody stands, as one value: their box and the branch they work in. With no box, the job,
+ * department and section say it: a title changed off the chart is a title changed.
+ */
 export const standingOf = (
   snapshot: ReportingSnapshot,
   tree: ReportingTree,
@@ -47,7 +50,11 @@ export const standingOf = (
   const person = snapshot.people.find((entry) => entry.id === employeeId);
   const own = tree.boxOf(employeeId);
   if (person === undefined || own === null) return null;
-  return JSON.stringify(['box' in own ? own.box.id : own.gap, person.branchId]);
+  const place =
+    'box' in own
+      ? [own.box.id]
+      : [person.jobTitleId, person.departmentCatalogId, person.sectionCatalogId];
+  return JSON.stringify([...place, person.branchId]);
 };
 
 const isOnly = (ids: readonly string[] | undefined, id: string): boolean =>

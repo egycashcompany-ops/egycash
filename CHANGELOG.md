@@ -23,6 +23,8 @@ its entry here in the same PR.
     profile), or goes back to the org chart. It ends when the employee moves.
   - The reporting-line window counts the people of a job with a manager of their own, and can return them
     all to the chart.
+  - The employee's history says what was done with their people. Nobody can make themselves a manager by
+    any of these ways, and no file is left naming a manager who has left.
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its

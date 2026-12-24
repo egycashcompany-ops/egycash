@@ -195,8 +195,8 @@ export const ProbationFailDialog = ({ employee, open, onClose }: DialogProps): J
           toast.error(t('employees.actions.reasonRequired'));
           return;
         }
-        if (reports.missing) {
-          toast.error(t('employees.reports.required'));
+        if (reports.problem !== null) {
+          toast.error(t(reports.problem));
           return;
         }
         void run({

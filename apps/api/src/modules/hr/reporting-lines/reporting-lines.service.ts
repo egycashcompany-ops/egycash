@@ -26,9 +26,9 @@ import { type AuthContext } from '../../../shared/types';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { namingPeople } from './reporting-people';
-import { loadReportingCompany } from './reporting-snapshot';
+import { loadReportingCompany, withPeople } from './reporting-snapshot';
 import { resolveReporting } from './reporting-tree';
-import { judgeAuthor } from './self-appointment';
+import { judgeAuthor, judgeAuthorOf } from './self-appointment';
 
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
@@ -94,27 +94,41 @@ class ReportingLinesService {
       .holdersOf(box)
       .flatMap((id) => {
         const line = company.employees.get(id)?.employment.personalManagerId;
-        return line == null ? [] : [{ id, managerId: String(line) }];
+        if (line == null) return [];
+        const managerId = String(line);
+        return [{ id, managerId, onFile: company.fileManagerOf(id) === managerId }];
       });
+    const ending = new Map(named.map((line) => [line.id, line]));
+    // The line may be what kept the caller from managing somebody (E-2).
+    judgeAuthorOf(
+      company,
+      withPeople(company, ({ id }) => {
+        const line = ending.get(id);
+        if (line === undefined) return {};
+        return { personalManagerId: null, ...(line.onFile ? { fileManagerId: null } : {}) };
+      }),
+      ctx.userId,
+    );
     await employeeRepository.setManagerLines(
-      named.map(({ id, managerId }) => ({
+      named.map(({ id, onFile }) => ({
         employeeId: id,
         personalManagerId: null,
-        ...(company.fileManagerOf(id) === managerId ? { managerId: null } : {}),
+        ...(onFile ? { managerId: null } : {}),
       })),
       ctx.userId,
     );
     await auditService.recordMany(
-      named.map(({ id, managerId }) => ({
+      named.map(({ id, managerId, onFile }) => ({
         entityRef: { moduleId: 'hr', entityType: 'employee', entityId: id },
         action: 'update' as const,
-        changes: [
-          {
-            field: 'employment.personalManagerId',
-            old: company.employees.get(managerId)?.code ?? null,
-            new: null,
-          },
-        ],
+        changes: (onFile
+          ? ['employment.personalManagerId', 'employment.managerId']
+          : ['employment.personalManagerId']
+        ).map((field) => ({
+          field,
+          old: company.employees.get(managerId)?.code ?? null,
+          new: null,
+        })),
       })),
     );
     return { cleared: named.length };

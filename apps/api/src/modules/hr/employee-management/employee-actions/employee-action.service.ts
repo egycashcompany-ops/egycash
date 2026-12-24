@@ -248,6 +248,9 @@ class EmployeeActionService {
     if (input.type === 'managerChange') {
       await this.managerNamed(String(employee._id), { ...input }, ctx.userId);
     }
+    if (input.type === 'transfer' && input.managerId !== undefined) {
+      await this.managerNamed(String(employee._id), { managerId: input.managerId }, ctx.userId);
+    }
 
     // Before the sequence is allocated, because that allocation is an atomic $inc — a rejected
     // attachment must not burn a number out of the employment history's total order.
@@ -618,14 +621,23 @@ class EmployeeActionService {
     }
 
     // «تبعية خاصة» was an answer about the old place (E-8): somebody who moves goes back to the chart,
-    // unless the transfer itself names a manager.
+    // unless the transfer itself names a manager. A file naming somebody else keeps them, as it does
+    // for everybody who moves.
+    const personal = employee.employment.personalManagerId ?? null;
     if (
       movesEmployee(action.type) &&
       p['managerId'] === undefined &&
-      employee.employment.personalManagerId != null &&
+      personal !== null &&
       !samePlace(place, placeOf(employee))
     ) {
-      this.setManager(employee, NO_MANAGER, changes);
+      const onFile = employee.employment.managerId;
+      const named = await employeeRepository.findRawById(String(personal));
+      const besideIt = onFile === null || named === null || String(named.userId) === String(onFile);
+      this.setManager(
+        employee,
+        besideIt ? NO_MANAGER : { employeeId: null, userId: String(onFile) },
+        changes,
+      );
     }
 
     // Mongoose does not bump __v for scalar-only changes — bump explicitly so optimistic
@@ -677,7 +689,12 @@ class EmployeeActionService {
       throw new BusinessRuleError('name the manager once: managerEmployeeId, or null to clear it');
     }
     const named = byEmployee === undefined ? byLogin : byEmployee;
-    if (named == null) return NO_MANAGER;
+    if (named == null) {
+      if (callerUserId !== null) {
+        await managerMovesService.assertBackToChart(employeeId, callerUserId);
+      }
+      return NO_MANAGER;
+    }
     const managerId =
       byEmployee === undefined ? await managerMovesService.employeeOfLogin(named) : named.toLowerCase();
     // A login that is nobody's employee can stand on the file only.
@@ -702,16 +719,19 @@ class EmployeeActionService {
     const { employment } = employee;
     const idOrNull = (id: Types.ObjectId | null | undefined): string | null =>
       id == null ? null : String(id);
-    changes.push({
-      field: 'employment.personalManagerId',
-      from: idOrNull(employment.personalManagerId),
-      to: manager.employeeId,
-    });
-    changes.push({
-      field: 'employment.managerId',
-      from: idOrNull(employment.managerId),
-      to: manager.userId,
-    });
+    const lines = [
+      {
+        field: 'employment.personalManagerId',
+        from: idOrNull(employment.personalManagerId),
+        to: manager.employeeId,
+      },
+      {
+        field: 'employment.managerId',
+        from: idOrNull(employment.managerId),
+        to: manager.userId,
+      },
+    ];
+    changes.push(...lines.filter((line) => line.from !== line.to));
     employment.personalManagerId =
       manager.employeeId === null ? null : new Types.ObjectId(manager.employeeId);
     employment.managerId = manager.userId === null ? null : new Types.ObjectId(manager.userId);

@@ -289,7 +289,8 @@ optional `reports` decision:
   profiles show. `GET /hr/reporting-lines/employees/:id/reports` gives the dialog their names, how many a colleague shares,
   and who else holds the same job.
 - The server requires it (`REPORTS_DECISION_REQUIRED`, 422, with the count) when there are sole reports and the action
-  changes the employee's box or working branch, or ends their service. An answer nobody needed is ignored.
+  changes the employee's box or working branch, or ends their service. Somebody with no box stands where their job,
+  department and section say, so a change of title off the chart is asked about too. An answer nobody needed is ignored.
 - `toEmployeeId` must be a serving employee, not the employee, not the caller (E-2), and must not answer, at any level, to
   one of those who would answer to them (`REPORTING_LOOP`). It may be one of the reports: the senior who takes over; the
   others answer to them, and they go back to the chart.
@@ -300,18 +301,25 @@ optional `reports` decision:
   - `leaveVacant` clears the personal lines, and the managers on file, that named the employee.
   - An answer that no longer stands (the named person has left, or would close a circle), or none where none was needed on
     the day it was recorded, is applied as `leaveVacant`: the chart answers and the action goes through. The action's change
-    list says what was done, and each report's own audit says whom they were given to.
+    list says what was done, the employee's history shows it, and each report's own audit says whom they were given to.
+  - After an exit, an employee whose file still names the leaver, while the chart gives them to somebody else, was not
+    asked about: the file is cleared, since that login is closed and requests are still sent by it.
 - The exit's older `directReports` shape stays accepted, so scheduled exits still apply: `reassignToEmployeeId` reads as
   `toEmployeeId`, `leaveUnassigned` as `leaveVacant`. Both shapes together are refused.
 
 **A report's own move** (E-8): an action that changes an employee's job, department, section or working branch clears their
-own `personalManagerId` and records it, unless the transfer names a manager.
+own `personalManagerId` and records it, unless the transfer names a manager. A file naming somebody else keeps them.
+
+**Nobody makes themselves a manager here either** (E-2). Naming the caller is refused in `toEmployeeId`, «تغيير المدير» and
+a transfer's manager. So is ending a personal line, one employee's or a whole box's, when the chart would then give them
+to the caller.
 
 **«تغيير المدير»** sets the personal line: `managerEmployeeId`, any serving employee but the caller, or null for «الرجوع إلى
 تبعية الشجرة». The older `managerId` (a login) stays accepted and is mapped the same way.
 
-**The manager on file moves with the line.** Until PR 4 the requests are sent by `employment.managerId`, so every write here
-sets it to the same manager's login beside the personal line. After PR 4 nothing reads it but §4.3 step 3.
+**The manager on file moves with the line.** Until PR 4 the requests are sent by `employment.managerId`. «تغيير المدير» sets
+both; the question moves it for the reports whose file names the employee who moves or leaves; ending a personal line
+clears it where it names the same person. After PR 4 nothing reads it but §4.3 step 3.
 
 **When a job is filled again** (Q-RL-3, not built: the owner has not answered). A personal line written by `toEmployeeId`
 would also store the box and branch it came from, and whoever fills that box is asked whether the people return. Until then
@@ -319,7 +327,7 @@ the line dialog shows how many of a box's people have a personal line, with «إ
 (`POST /:placeId/clear-personal`).
 
 **The roster import** asks nobody. It clears the personal line of somebody it moves, and, for somebody it marks as having
-left, the personal lines that named them; the chart answers for all of them.
+left, the personal lines that named them; the chart answers for all of them, and each has it in their own audit.
 
 ### 4.6 What each reader does with it (PR 4)
 

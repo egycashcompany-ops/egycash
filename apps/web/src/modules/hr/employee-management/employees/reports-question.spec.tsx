@@ -6,7 +6,7 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { type ManagerReportsDto } from '@ecms/contracts';
 import { localeSlice } from '../../../../store/localeSlice';
-import { ReportsPanel, decisionOf } from './components/actions/ReportsQuestion';
+import { ReportsPanel, decisionOf, useReportsQuestion } from './components/actions/ReportsQuestion';
 
 const person = (name: string) => ({
   employeeId: name,
@@ -45,6 +45,58 @@ const panel = (over: Partial<Parameters<typeof ReportsPanel>[0]> = {}): string =
     </Provider>,
   );
 };
+
+/** What a dialog is told, for a read in this state. */
+const asked = (
+  state: { data: ManagerReportsDto } | { error: Error } | null,
+  asks = true,
+): { problem: string | null; html: string } => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+  const queryKey = ['hr', 'employees', 'manager-reports', 'm'];
+  if (state !== null) {
+    client
+      .getQueryCache()
+      .build(client, { queryKey })
+      .setState('data' in state ? { status: 'success', ...state } : { status: 'error', ...state });
+  }
+  const store = configureStore({
+    reducer: { locale: localeSlice.reducer },
+    preloadedState: { locale: { locale: 'ar' as const, dir: 'rtl' as const } },
+  });
+  let problem: string | null = null;
+  const Dialog = (): JSX.Element | null => {
+    const question = useReportsQuestion('m', { asks });
+    problem = question.problem;
+    return question.panel;
+  };
+  const html = renderToStaticMarkup(
+    <Provider store={store}>
+      <QueryClientProvider client={client}>
+        <Dialog />
+      </QueryClientProvider>
+    </Provider>,
+  );
+  return { problem, html };
+};
+
+describe('before the answer', () => {
+  it('waits for the read, and for a choice when somebody answers to them', () => {
+    expect(asked(null)).toEqual({ problem: 'employees.reports.loading', html: '' });
+    expect(asked({ data: reports() }).problem).toBe('employees.reports.required');
+  });
+
+  it('asks nothing when nobody does, or when the action moves nobody', () => {
+    expect(asked({ data: reports({ sole: [] }) })).toEqual({ problem: null, html: '' });
+    expect(asked(null, false)).toEqual({ problem: null, html: '' });
+  });
+
+  it('says that the read failed, offers it again, and leaves the refusal to the server', () => {
+    const { problem, html } = asked({ error: new Error('down') });
+    expect(problem).toBeNull();
+    expect(html).toContain('تعذّر التحقق من الموظفين التابعين لهذا الموظف');
+    expect(html).toContain('<button');
+  });
+});
 
 describe('the answer', () => {
   it('is one of the three the server takes, and none until a choice is complete', () => {

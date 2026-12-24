@@ -17,20 +17,26 @@ import { namingPeople } from './reporting-people';
 import {
   loadReportingCompany,
   withEmployeeAt,
+  withPeople,
   type EmployeePlace,
   type ReportingCompany,
 } from './reporting-snapshot';
-import { resolveReporting, type ReportingSnapshot } from './reporting-tree';
+import { resolveReporting } from './reporting-tree';
 import {
   answersInACircle,
   managerReports,
   settleReports,
   standingOf,
   type ReportsChoice,
+  type SettledReport,
 } from './reports-decision';
+import { judgeAuthorOf } from './self-appointment';
 
 /** Who a manager's move concerns, read before it is made. */
 export interface ReportsToSettle {
+  /** The manager's code: once they have left, the company read no longer holds them. */
+  code: string;
+  /** Those who answer to them alone. */
   reportIds: string[];
   /** Those whose own file names this manager: once they have left, their login names nobody. */
   namedOnFile: string[];
@@ -128,40 +134,39 @@ class ManagerMovesService {
     if (settleReports(after, employeeId, sole, choice) === 'loop') throw inACircle();
   }
 
-  /** Read before the action changes the employee. Null when nobody answers to them alone. */
+  /** Read before the action changes the employee. Null when nobody answers to them. */
   async toSettle(employeeId: string): Promise<ReportsToSettle | null> {
-    const { snapshot } = await loadReportingCompany();
+    const { snapshot, employees } = await loadReportingCompany();
     const tree = resolveReporting(snapshot);
     const { sole } = managerReports(tree, employeeId);
-    return sole.length === 0
-      ? null
-      : {
-          reportIds: sole,
-          namedOnFile: snapshot.people
-            .filter((person) => person.fileManagerId === employeeId)
-            .map((person) => person.id),
-          standing: standingOf(snapshot, tree, employeeId),
-        };
+    const namedOnFile = snapshot.people
+      .filter((person) => person.fileManagerId === employeeId)
+      .map((person) => person.id);
+    if (sole.length === 0 && namedOnFile.length === 0) return null;
+    return {
+      code: employees.get(employeeId)?.code ?? '',
+      reportIds: sole,
+      namedOnFile,
+      standing: standingOf(snapshot, tree, employeeId),
+    };
   }
 
   /**
    * Write the answer, once the employee is saved in their new place or gone. Null when they stand
-   * where they stood: a transfer that changed neither their box nor their branch.
+   * where they stood (a transfer that changed neither their box nor their branch), or when nobody
+   * answered to them alone.
    */
   async settle(
     employeeId: string,
-    { reportIds, namedOnFile, standing }: ReportsToSettle,
+    { code: managerCode, reportIds, namedOnFile, standing }: ReportsToSettle,
     asked: ReportsChoice | null,
     by: string,
   ): Promise<ReportsSettled | null> {
     const company = await loadReportingCompany();
     const onFile = new Set(namedOnFile);
-    const snapshot: ReportingSnapshot = {
-      ...company.snapshot,
-      people: company.snapshot.people.map((person) =>
-        onFile.has(person.id) ? { ...person, fileManagerId: employeeId } : person,
-      ),
-    };
+    const snapshot = withPeople(company, (person) =>
+      onFile.has(person.id) ? { fileManagerId: employeeId } : {},
+    );
     const gone = !company.employees.has(employeeId);
     if (!gone && standingOf(snapshot, resolveReporting(snapshot), employeeId) === standing) {
       return null;
@@ -173,16 +178,33 @@ class ManagerMovesService {
         ? asked
         : null;
     const planned = settleReports(snapshot, employeeId, reportIds, stands ?? { kind: 'vacant' });
-    const lines =
+    const settled =
       planned === 'loop'
         ? settleReports(snapshot, employeeId, reportIds, { kind: 'vacant' })
         : planned;
-    if (lines === 'loop') return null;
+    if (settled === 'loop') return null;
 
+    const before = new Map(snapshot.people.map((person) => [person.id, person]));
+    // Somebody the chart gives to another manager was not asked about, but their file can still name
+    // the one who left, and requests are sent by it: to a login that is closed now.
+    const asking = new Set(reportIds);
+    const leftOnFile = !gone
+      ? []
+      : namedOnFile.flatMap((id): SettledReport[] => {
+          const person = before.get(id);
+          return person === undefined || asking.has(id)
+            ? []
+            : [
+                {
+                  employeeId: id,
+                  personalManagerId: person.personalManagerId,
+                  fileManagerId: null,
+                },
+              ];
+        });
     const loginOf = (id: string | null): string | null =>
       id === null ? null : loginOfEmployee(company, id);
-    const before = new Map(snapshot.people.map((person) => [person.id, person]));
-    const changed = lines.filter(
+    const changed = [...settled, ...leftOnFile].filter(
       (line) =>
         line.fileManagerId !== undefined ||
         before.get(line.employeeId)?.personalManagerId !== line.personalManagerId,
@@ -195,21 +217,37 @@ class ManagerMovesService {
       })),
       by,
     );
-    const code = (id: string | null | undefined): string | null =>
-      id == null ? null : (company.employees.get(id)?.code ?? null);
+    const code = (id: string | null | undefined): string | null => {
+      if (id == null) return null;
+      return id === employeeId ? managerCode : (company.employees.get(id)?.code ?? null);
+    };
     await auditService.recordMany(
-      changed.map((line) => ({
-        entityRef: { moduleId: 'hr', entityType: 'employee', entityId: line.employeeId },
-        action: 'update' as const,
-        changes: [
-          {
-            field: 'employment.personalManagerId',
-            old: code(before.get(line.employeeId)?.personalManagerId),
-            new: code(line.personalManagerId),
-          },
-        ],
-      })),
+      changed.map((line) => {
+        const was = before.get(line.employeeId);
+        const { fileManagerId } = line;
+        return {
+          entityRef: { moduleId: 'hr', entityType: 'employee', entityId: line.employeeId },
+          action: 'update' as const,
+          changes: [
+            {
+              field: 'employment.personalManagerId',
+              old: code(was?.personalManagerId),
+              new: code(line.personalManagerId),
+            },
+            ...(fileManagerId === undefined
+              ? []
+              : [
+                  {
+                    field: 'employment.managerId',
+                    old: code(was?.fileManagerId),
+                    new: loginOf(fileManagerId) === null ? null : code(fileManagerId),
+                  },
+                ]),
+          ].filter((change) => change.old !== change.new),
+        };
+      }),
     );
+    if (reportIds.length === 0) return null;
     return {
       count: reportIds.length,
       outcome:
@@ -238,14 +276,25 @@ class ManagerMovesService {
       throw selfAppointment();
     }
     assertCanManage(company, managerId);
-    const named: ReportingSnapshot = {
-      ...company.snapshot,
-      people: company.snapshot.people.map((person) =>
-        person.id === employeeId ? { ...person, personalManagerId: managerId } : person,
-      ),
-    };
+    const named = withPeople(company, ({ id }) =>
+      id === employeeId ? { personalManagerId: managerId } : {},
+    );
     if (answersInACircle(named, managerId)) throw inACircle();
+    // One with no account passes the requests up, and that can be to the caller.
+    if (callerUserId !== null) judgeAuthorOf(company, named, callerUserId);
     return { managerLogin: loginOfEmployee(company, managerId) };
+  }
+
+  /** «الرجوع إلى تبعية الشجرة»: refused to the one the chart would give this employee to (E-2). */
+  async assertBackToChart(employeeId: string, callerUserId: string): Promise<void> {
+    const company = await loadReportingCompany();
+    judgeAuthorOf(
+      company,
+      withPeople(company, ({ id }) =>
+        id === employeeId ? { personalManagerId: null, fileManagerId: null } : {},
+      ),
+      callerUserId,
+    );
   }
 
   /** The employee a manager's login belongs to: how an action recorded before P-ORG-4 names them. */

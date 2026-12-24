@@ -57,10 +57,10 @@ class MarketingClientRepository extends BaseRepository<MarketingClientDoc> {
   }
 
   /** The clients of these folded names, retired ones too, since a retired client keeps its name. */
-  async byNameKeys(nameKeys: readonly string[]): Promise<ClientNaming[]> {
+  async activeByNameKeys(nameKeys: readonly string[]): Promise<ClientNaming[]> {
     if (nameKeys.length === 0) return [];
     return this.model
-      .find(this.baseFilter(undefined, { nameKey: { $in: [...nameKeys] } }))
+      .find(this.baseFilter(undefined, { nameKey: { $in: [...nameKeys] }, isActive: true }))
       .select('code name nameKey __v')
       .lean<ClientNaming[]>()
       .exec();

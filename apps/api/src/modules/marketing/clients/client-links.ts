@@ -62,10 +62,10 @@ class MarketingClientLinks {
         .filter((row) => !taken.has(`${source}:${row.id}`))
         .map((row) => ({ source, row, nameKey: foldName(row.name.ar) })),
     );
+    // A retired client is offered nowhere new, so it is not suggested either.
+    const nameKeys = [...new Set(waiting.map((entry) => entry.nameKey))];
     const clients = new Map(
-      (await repository.byNameKeys([...new Set(waiting.map((entry) => entry.nameKey))])).map(
-        (client) => [client.nameKey, client],
-      ),
+      (await repository.activeByNameKeys(nameKeys)).map((client) => [client.nameKey, client]),
     );
     return {
       rows: waiting.map(({ source, row, nameKey }) => {

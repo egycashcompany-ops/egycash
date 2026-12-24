@@ -14,7 +14,7 @@
 // one by one or for all the ticked ones, and sets nothing by itself.
 //
 // Reading takes `marketingCatalog.view`, choosing `.manage`, at organization scope.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   MARKETING_BRANCH_AREA_MAX_CHANGES,
@@ -123,7 +123,25 @@ export const BranchAreasPage = (): JSX.Element => {
   );
   const banks = useBranchAreaBanks();
   const areas = useWholeList('areas');
-  const { data, isLoading, isError, error, refetch } = useBranchAreas(bankId, params);
+  const { data, isLoading, isError, error, refetch, isPlaceholderData } = useBranchAreas(
+    bankId,
+    params,
+  );
+  // A save under «بلا منطقة» shortens the list: past its new end, the last page it has is shown.
+  const lastPage =
+    data === undefined || isPlaceholderData ? page : Math.max(1, data.meta.totalPages);
+  useEffect(() => {
+    if (page <= lastPage) return;
+    setSp(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (lastPage === 1) next.delete('page');
+        else next.set('page', String(lastPage));
+        return next;
+      },
+      { replace: true },
+    );
+  }, [page, lastPage, setSp]);
   const rows = useMemo(() => data?.items ?? [], [data]);
   const active = useMemo(() => (areas.data ?? []).filter((area) => area.isActive), [areas.data]);
   // A list that did not load says so in its boxes, never an empty list of areas.
@@ -153,7 +171,8 @@ export const BranchAreasPage = (): JSX.Element => {
     return id === bankId || bank === undefined ? '' : `${localized(bank.name, locale)}: `;
   };
   const guard = useUnsavedGuard({ dirty, onLeave: discard });
-  const [discarding, setDiscarding] = useState(false);
+  /** The question before choices are dropped; `then` is the choice that would replace them. */
+  const [discarding, setDiscarding] = useState<{ then?: () => void } | null>(null);
 
   const selection = useTableSelection(useMemo(() => rows.map((row) => row.branchId), [rows]));
   const [bulkArea, setBulkArea] = useState('');
@@ -166,9 +185,12 @@ export const BranchAreasPage = (): JSX.Element => {
 
   /**
    * Give these branches these areas, unless one save could not carry them all. Choices still held for
-   * another bank are asked about first: a save carries one bank's.
+   * another bank are asked about first: a save carries one bank's. `then` runs once they are given.
    */
-  const choose = (chosen: readonly { row: MarketingBranchAreaDto; areaId: string | null }[]) => {
+  const choose = (
+    chosen: readonly { row: MarketingBranchAreaDto; areaId: string | null }[],
+    then?: () => void,
+  ): void => {
     const next = withAreas(draft, chosen);
     if (next === null) {
       toast.warning(
@@ -177,15 +199,15 @@ export const BranchAreasPage = (): JSX.Element => {
           max: formatNumber(MARKETING_BRANCH_AREA_MAX_CHANGES, locale),
         }),
       );
-      return false;
+      return;
     }
     const give = (): void => {
       setRefusal(null);
       setHeld({ bankId, draft: next });
+      then?.();
     };
-    if (held.bankId === bankId) give();
-    else guard.confirmLeave(give);
-    return true;
+    if (dirty && held.bankId !== bankId) setDiscarding({ then: give });
+    else give();
   };
 
   const saveAreas = useSaveBranchAreas();
@@ -197,9 +219,9 @@ export const BranchAreasPage = (): JSX.Element => {
         body: saveBody(held.draft),
       });
       toast.success(
-        t(pluralKey('marketing.branchAreas.saved', locale, saved), {
+        `${ofBank(held.bankId)}${t(pluralKey('marketing.branchAreas.saved', locale, saved), {
           count: formatNumber(saved, locale),
-        }),
+        })}`,
       );
       setHeld({ bankId: '', draft: EMPTY_DRAFT });
     } catch (failure) {
@@ -259,7 +281,7 @@ export const BranchAreasPage = (): JSX.Element => {
           <Button
             size="sm"
             variant="secondary"
-            disabled={saveAreas.isPending}
+            disabled={saveAreas.isPending || areas.data === undefined}
             aria-label={`${t('marketing.branchAreas.suggested', { area: localized(row.suggestion.name, locale) })} — ${row.name}`}
             onClick={() => choose([{ row, areaId: row.suggestion?.id ?? null }])}
             data-branch-suggestion={row.branchId}
@@ -344,7 +366,7 @@ export const BranchAreasPage = (): JSX.Element => {
                   size="sm"
                   variant="secondary"
                   disabled={saveAreas.isPending}
-                  onClick={() => setDiscarding(true)}
+                  onClick={() => setDiscarding({})}
                 >
                   {t('marketing.branchAreas.discard')}
                 </Button>
@@ -378,7 +400,12 @@ export const BranchAreasPage = (): JSX.Element => {
                 const go = (): void => patch({ bank: next || null, q: null });
                 // Going back to the bank the choices are held for drops nothing.
                 if (next === held.bankId) go();
-                else guard.confirmLeave(go);
+                else {
+                  guard.confirmLeave(() => {
+                    setRefusal(null);
+                    go();
+                  });
+                }
               }}
               options={(banks.data ?? []).map((bank) => ({
                 value: bank.id,
@@ -488,19 +515,20 @@ export const BranchAreasPage = (): JSX.Element => {
             <Button
               size="sm"
               disabled={bulkArea === '' || saveAreas.isPending}
-              onClick={() => {
-                if (choose(ticked.map((row) => ({ row, areaId: bulkArea })))) selection.clear();
-              }}
+              onClick={() =>
+                choose(
+                  ticked.map((row) => ({ row, areaId: bulkArea })),
+                  selection.clear,
+                )
+              }
             >
               {t('marketing.branchAreas.setTicked')}
             </Button>
             <Button
               size="sm"
               variant="secondary"
-              disabled={suggested.length === 0 || saveAreas.isPending}
-              onClick={() => {
-                if (choose(suggested)) selection.clear();
-              }}
+              disabled={suggested.length === 0 || saveAreas.isPending || areas.data === undefined}
+              onClick={() => choose(suggested, selection.clear)}
             >
               {t('marketing.branchAreas.takeSuggested')}
             </Button>
@@ -565,19 +593,20 @@ export const BranchAreasPage = (): JSX.Element => {
         </p>
       </Dialog>
       <Dialog
-        open={discarding}
-        onClose={() => setDiscarding(false)}
+        open={discarding !== null}
+        onClose={() => setDiscarding(null)}
         title={t('marketing.branchAreas.discard')}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setDiscarding(false)}>
+            <Button variant="secondary" onClick={() => setDiscarding(null)}>
               {t('marketing.branchAreas.discardKeep')}
             </Button>
             <Button
               variant="danger"
               onClick={() => {
-                setDiscarding(false);
+                setDiscarding(null);
                 discard();
+                discarding?.then?.();
               }}
             >
               {t('marketing.branchAreas.discard')}
@@ -586,7 +615,12 @@ export const BranchAreasPage = (): JSX.Element => {
         }
       >
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          {t('marketing.branchAreas.discardBody')}
+          {ofBank(held.bankId)}
+          {discarding?.then === undefined
+            ? t('marketing.branchAreas.discardBody')
+            : `${counted('marketing.branchAreas.unsaved', held.draft.size)}. ${t(
+                'marketing.branchAreas.replaceBody',
+              )}`}
         </p>
       </Dialog>
     </PageContainer>

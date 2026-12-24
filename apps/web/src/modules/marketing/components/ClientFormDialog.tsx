@@ -198,6 +198,7 @@ export const ClientFormDialog = ({
           label={t('marketing.clients.fields.kind')}
           required
           missing={required.isMissing('kind')}
+          className="sm:col-span-2"
         >
           <Select
             value={form.kind}

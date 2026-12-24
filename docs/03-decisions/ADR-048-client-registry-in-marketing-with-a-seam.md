@@ -1,6 +1,6 @@
 # ADR-048: The client registry lives in Marketing, tied to the existing lists through a seam
 
-**Status:** Proposed · **Date:** 2026-12-24 · **Relates to:**
+**Status:** Accepted · **Date:** 2026-12-24 · **Relates to:**
 [BD-003](../01-domain/business-decisions.md#bd-003--one-shared-client-registry) (one shared Client Registry),
 [ADR-040](ADR-040-supplier-registry-module-owned-with-a-seam.md) (the same choice for suppliers),
 [Marketing and Contracts design](../12-planning/marketing-module-design.md) §3, §5.1, §5.2

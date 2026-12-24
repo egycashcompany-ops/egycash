@@ -390,6 +390,9 @@ describe('linking the three lists', () => {
       isActive: false,
       suggestedClient: { id: made.id, code: made.code, version: 0 },
     });
+    // Retired, it is offered nowhere new.
+    await desk.patch(`/clients/${made.id}`, { isActive: false, version: 0 });
+    expect(await rowOf(same)).toMatchObject({ suggestedClient: null });
 
     const owner = await fund('صندوق النخيل');
     const row = await rowOf(owner);

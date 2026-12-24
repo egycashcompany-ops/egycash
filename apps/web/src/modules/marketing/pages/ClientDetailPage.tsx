@@ -54,7 +54,7 @@ const ClientRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { data: client, isPending, isError, error, refetch } = useMarketingClient(id);
+  const { data: client, isPending, error, refetch } = useMarketingClient(id);
   // The client as it was when its form opened: a re-read underneath must not reset what is being
   // typed. After a refused save the form reads the client afresh itself.
   const [editing, setEditing] = useState<MarketingClientDetailDto | null>(null);
@@ -66,7 +66,8 @@ const ClientRecord = ({ id }: { id: string }): JSX.Element => {
       </PageContainer>
     );
   }
-  if (isError || client === undefined) {
+  // A re-read that fails later leaves the client on the page, with whatever is being typed on it.
+  if (client === undefined) {
     return (
       <PageContainer>
         <ErrorState error={error} onRetry={() => void refetch()} />

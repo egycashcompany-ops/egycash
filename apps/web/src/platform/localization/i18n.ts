@@ -19706,6 +19706,8 @@ const en: Record<string, string> = {
     'An area you chose has been retired, so nothing was saved.',
   'marketing.branchAreas.dropped': 'Choices dropped: {{count}}.',
   'marketing.branchAreas.saveRest': 'Check the rest, then save again.',
+  'marketing.branchAreas.replaceBody':
+    'One save carries one bank’s branches, so choosing here drops them.',
   'marketing.branchAreas.discardKeep': 'Keep them',
   'marketing.branchAreas.discardBody': 'Every branch goes back to the area it has now.',
   'marketing.branchAreas.leaveTitle': 'Unsaved changes',
@@ -40692,6 +40694,7 @@ const ar: Record<string, string> = {
   'marketing.branchAreas.refused.retired': 'أُوقفت منطقة اخترتها، فلم يُحفظ شيء.',
   'marketing.branchAreas.dropped': 'عدد الفروع التي أُلغي اختيارها: {{count}}.',
   'marketing.branchAreas.saveRest': 'راجع الباقي ثم احفظ مجددًا.',
+  'marketing.branchAreas.replaceBody': 'يحفظ النظام فروع بنك واحد في المرة، فالاختيار هنا يلغيها.',
   'marketing.branchAreas.discardKeep': 'الاحتفاظ بها',
   'marketing.branchAreas.discardBody': 'يعود كل فرع إلى منطقته المسجَّلة الآن.',
   'marketing.branchAreas.leaveTitle': 'تغييرات غير محفوظة',

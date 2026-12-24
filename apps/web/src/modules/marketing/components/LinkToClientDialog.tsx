@@ -16,7 +16,7 @@ import { FormDialog } from '../../../shared/ui/FormDialog';
 import { Field } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { useAddClientLink, useClientSearch } from '../api/clients-queries';
+import { useAddClientLink, useClientSearch, useMarketingClient } from '../api/clients-queries';
 
 /** A search is asked once the typing rests. */
 const SEARCH_WAIT_MS = 300;
@@ -45,9 +45,14 @@ export const LinkToClientDialog = ({
   const search = useSettled(typed, SEARCH_WAIT_MS);
   const results = useClientSearch(search, open);
   const found = results.data?.items ?? [];
-  // The pick, as the last answer holds it: after a refusal for a moved version the search is read
-  // again, and the next Save then carries the version the client has now.
-  const client = found.find((item) => item.id === picked?.id) ?? picked;
+  // The pick, by its newest answer: it is read by its id beside the search, which may no longer hold
+  // it. A refusal for a moved version reads both again, so the next Save carries the version it has.
+  const read = useMarketingClient(picked?.id ?? '');
+  const client = [read.data, ...found].reduce<MarketingClientDto | null>(
+    (newest, item) =>
+      item !== undefined && item.id === newest?.id && item.version > newest.version ? item : newest,
+    picked,
+  );
   const labels = useMemo(
     () =>
       new Map(

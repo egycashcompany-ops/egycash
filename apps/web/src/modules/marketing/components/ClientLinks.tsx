@@ -99,13 +99,16 @@ const AddLinkDialog = ({
       ) : (
         <Field
           label={t('marketing.clients.links.row')}
-          hint={t(
+          hint={t('marketing.clients.links.rowHint')}
+          error={
             waiting.data === undefined || rows.length > 0
-              ? 'marketing.clients.links.rowHint'
-              : waiting.data.unavailable.length === 0
-                ? 'marketing.linking.empty'
-                : 'marketing.linking.emptyPart',
-          )}
+              ? undefined
+              : t(
+                  waiting.data.unavailable.length === 0
+                    ? 'marketing.linking.empty'
+                    : 'marketing.linking.emptyPart',
+                )
+          }
           required
           missing={required.isMissing('row')}
         >

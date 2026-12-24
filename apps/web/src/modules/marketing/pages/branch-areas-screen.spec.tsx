@@ -152,6 +152,7 @@ describe('setting the branches’ areas', () => {
     for (const box of html.match(/<select[^>]*data-branch-area=[^>]*>/gu) ?? []) {
       expect(box).toContain('disabled=""');
     }
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-branch-suggestion=/u);
   });
 
   it('says the areas did not load to who sets them, and still names them to who only reads', () => {
@@ -168,11 +169,9 @@ describe('setting the branches’ areas', () => {
     expect(SOURCE).toContain('const dirty = held.draft.size > 0;');
     expect(SOURCE).toContain('useUnsavedGuard({ dirty, onLeave: discard })');
     expect(SOURCE).toMatch(
-      /if \(next === held\.bankId\) go\(\);\s*else guard\.confirmLeave\(go\);/u,
+      /if \(next === held\.bankId\) go\(\);\s*else \{\s*guard\.confirmLeave\(/u,
     );
-    expect(SOURCE).toMatch(
-      /if \(held\.bankId === bankId\) give\(\);\s*else guard\.confirmLeave\(give\);/u,
-    );
-    expect(SOURCE).toContain('onClick={() => setDiscarding(true)}');
+    expect(SOURCE).toContain('if (dirty && held.bankId !== bankId) setDiscarding({ then: give });');
+    expect(SOURCE).toContain('onClick={() => setDiscarding({})}');
   });
 });

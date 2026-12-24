@@ -6,6 +6,9 @@
 // (F1): branch transfers update the linked user's placement and the Employee File's branch; exits
 // auto-suspend the login (D3), settle direct reports and close the employment period; rehires
 // reopen a period on the SAME employee number.
+// THE PEOPLE UNDER THEM (P-ORG-4 §4.5): a promotion, a transfer, a change of operating branch and an
+// exit say what happens to the employees who answer to this one alone. The question is asked when the
+// action is recorded, and the answer is written once the employee is saved in their new place.
 // NOT propagated, deliberately: the Employee Code. It is composed once at hire and frozen there
 // (ADR-017) — no action in this vocabulary renames anybody. See `code-freeze.spec.ts`.
 // Self-actions are rejected outright (I1). Cancels are append-only status flips.
@@ -48,6 +51,7 @@ import {
 import { fileService, type FileDoc, type UploadedBinary } from '../../../../platform/files';
 import { userService } from '../../../../platform/users';
 import { jobOfferService } from '../../recruitment/job-offers';
+import { managerMovesService } from '../../reporting-lines';
 import { employeeFileService } from '../employee-file';
 import {
   employeeRepository,
@@ -56,6 +60,14 @@ import {
   type EmploymentDetails,
 } from '../employees';
 import { overlappingFields } from './action-fields';
+import {
+  concernsReports,
+  movesEmployee,
+  placeAfter,
+  placeOf,
+  reportsChoiceOf,
+  samePlace,
+} from './manager-move';
 import { resolveEmployeeActionAttachmentsCategoryId } from './employee-action.files';
 import { employeeActionRepository } from './employee-action.repository';
 import {
@@ -79,6 +91,13 @@ const rehireMoveDate = (hiredAt: Date): Date => {
 };
 
 type AnyAction = EmploymentAction | CompensationAction | ExitAction | RehireAction;
+
+/** An employee's manager as an action names them: the employee, and their login if they have one. */
+interface ManagerNamed {
+  employeeId: string | null;
+  userId: string | null;
+}
+const NO_MANAGER: ManagerNamed = { employeeId: null, userId: null };
 
 const isExitType = (t: string): t is EmployeeExitType =>
   (EMPLOYEE_EXIT_TYPES as readonly string[]).includes(t);
@@ -217,6 +236,21 @@ class EmployeeActionService {
 
     // Fail fast on state that can never become valid (still re-validated at application time).
     this.assertCreatable(employee, input);
+    if (concernsReports(input.type)) {
+      const asked = { ...input } as Record<string, unknown>;
+      await managerMovesService.assertSettled(
+        ctx.userId,
+        String(employee._id),
+        placeAfter(employee, input.type, asked),
+        reportsChoiceOf(asked),
+      );
+    }
+    if (input.type === 'managerChange') {
+      await this.managerNamed(String(employee._id), { ...input }, ctx.userId);
+    }
+    if (input.type === 'transfer' && input.managerId !== undefined) {
+      await this.managerNamed(String(employee._id), { managerId: input.managerId }, ctx.userId);
+    }
 
     // Before the sequence is allocated, because that allocation is an atomic $inc — a rejected
     // attachment must not burn a number out of the employment history's total order.
@@ -424,6 +458,12 @@ class EmployeeActionService {
       });
     };
 
+    // Read before anything changes: who answers to this employee alone, and where they stand.
+    const reports = concernsReports(action.type)
+      ? await managerMovesService.toSettle(String(employee._id))
+      : null;
+    const place = placeOf(employee);
+
     switch (action.type) {
       case 'promotion': {
         const jobTitleId = String(p['jobTitleId']);
@@ -462,13 +502,7 @@ class EmployeeActionService {
         break;
       }
       case 'managerChange': {
-        const managerId = p['managerId'] as string | null;
-        changes.push({
-          field: 'employment.managerId',
-          from: employee.employment.managerId === null ? null : String(employee.employment.managerId),
-          to: managerId,
-        });
-        employee.employment.managerId = managerId === null ? null : new Types.ObjectId(managerId);
+        this.setManager(employee, await this.managerNamed(String(employee._id), p, null), changes);
         break;
       }
       case 'salaryChange': {
@@ -518,8 +552,6 @@ class EmployeeActionService {
         if (employee.status !== 'probation' || employee.probation == null || employee.probation.confirmedAt !== null) {
           throw new BusinessRuleError('the employee is not in an unconfirmed probation');
         }
-        // A probationary manager's reports must be settled by a full exit action instead.
-        await this.assertNoDirectReports(employee);
         employee.probation.failed = true;
         changes.push({ field: 'probation.failed', from: false, to: true });
         await this.applyExit(employee, {
@@ -528,7 +560,6 @@ class EmployeeActionService {
           eligibleForRehire: p['eligibleForRehire'] === true,
           effectiveDate: action.effectiveDate,
           by: action.by,
-          directReports: undefined,
           changes,
           statusChange,
         }, actorId);
@@ -568,10 +599,6 @@ class EmployeeActionService {
           eligibleForRehire: p['eligibleForRehire'] === true,
           effectiveDate: action.effectiveDate,
           by: action.by,
-          directReports: p['directReports'] as
-            | { reassignToEmployeeId: string }
-            | { leaveUnassigned: true }
-            | undefined,
           changes,
           statusChange,
         }, actorId);
@@ -593,11 +620,121 @@ class EmployeeActionService {
         throw new BusinessRuleError(`unsupported action type: ${action.type as string}`);
     }
 
+    // «تبعية خاصة» was an answer about the old place (E-8): somebody who moves goes back to the chart,
+    // unless the transfer itself names a manager. A file naming somebody else keeps them, as it does
+    // for everybody who moves.
+    const personal = employee.employment.personalManagerId ?? null;
+    if (
+      movesEmployee(action.type) &&
+      p['managerId'] === undefined &&
+      personal !== null &&
+      !samePlace(place, placeOf(employee))
+    ) {
+      const onFile = employee.employment.managerId;
+      const named = await employeeRepository.findRawById(String(personal));
+      const besideIt = onFile === null || named === null || String(named.userId) === String(onFile);
+      this.setManager(
+        employee,
+        besideIt ? NO_MANAGER : { employeeId: null, userId: String(onFile) },
+        changes,
+      );
+    }
+
     // Mongoose does not bump __v for scalar-only changes — bump explicitly so optimistic
     // concurrency (API Standards §6) holds between successive actions.
     employee.increment();
     await employee.save();
+
+    // After the save, so the answer is worked out with the employee in their new place. The action has
+    // happened by now: a failure here is recorded and logged, never turned into a failed action.
+    if (reports !== null) {
+      let outcome: string | null;
+      try {
+        const settled = await managerMovesService.settle(
+          String(employee._id),
+          reports,
+          reportsChoiceOf(p),
+          actorId,
+        );
+        outcome = settled === null ? null : settled.outcome;
+      } catch (err) {
+        outcome = 'failed';
+        logger.error(
+          { err, employeeId: String(employee._id), actionId: String(action._id) },
+          'what happens to the direct reports was not written',
+        );
+      }
+      if (outcome !== null) {
+        changes.push({ field: 'directReports', from: String(reports.reportIds.length), to: outcome });
+      }
+    }
     return changes;
+  }
+
+  // ── The employee's own manager, by name (P-ORG-4 §4.5) ─────────────────────
+
+  /**
+   * Whom an action names as the employee's manager. `managerEmployeeId` names the employee; an action
+   * recorded before P-ORG-4 names their login. Checked when the action is recorded (with its author,
+   * who may not name themselves) and again when it applies.
+   */
+  private async managerNamed(
+    employeeId: string,
+    input: Record<string, unknown>,
+    callerUserId: string | null,
+  ): Promise<ManagerNamed> {
+    const byEmployee = input['managerEmployeeId'] as string | null | undefined;
+    const byLogin = input['managerId'] as string | null | undefined;
+    if ((byEmployee === undefined) === (byLogin === undefined)) {
+      throw new BusinessRuleError('name the manager once: managerEmployeeId, or null to clear it');
+    }
+    const named = byEmployee === undefined ? byLogin : byEmployee;
+    if (named == null) {
+      if (callerUserId !== null) {
+        await managerMovesService.assertBackToChart(employeeId, callerUserId);
+      }
+      return NO_MANAGER;
+    }
+    const managerId =
+      byEmployee === undefined ? await managerMovesService.employeeOfLogin(named) : named.toLowerCase();
+    // A login that is nobody's employee can stand on the file only.
+    if (managerId === null) return { employeeId: null, userId: named };
+    const { managerLogin } = await managerMovesService.assertManagerFor(
+      employeeId,
+      managerId,
+      callerUserId,
+    );
+    return { employeeId: managerId, userId: managerLogin };
+  }
+
+  /**
+   * The personal line, and the manager on the file beside it: the requests are still sent by the
+   * file's until the readers ask the chart (design §4.6), so the two are kept in step.
+   */
+  private setManager(
+    employee: EmployeeEntity,
+    manager: ManagerNamed,
+    changes: EmployeeActionChange[],
+  ): void {
+    const { employment } = employee;
+    const idOrNull = (id: Types.ObjectId | null | undefined): string | null =>
+      id == null ? null : String(id);
+    const lines = [
+      {
+        field: 'employment.personalManagerId',
+        from: idOrNull(employment.personalManagerId),
+        to: manager.employeeId,
+      },
+      {
+        field: 'employment.managerId',
+        from: idOrNull(employment.managerId),
+        to: manager.userId,
+      },
+    ];
+    changes.push(...lines.filter((line) => line.from !== line.to));
+    employment.personalManagerId =
+      manager.employeeId === null ? null : new Types.ObjectId(manager.employeeId);
+    employment.managerId = manager.userId === null ? null : new Types.ObjectId(manager.userId);
   }
 
   // ── Job title (promotion, and a transfer that names one) ───────────────────
@@ -706,13 +843,11 @@ class EmployeeActionService {
     }
 
     if (p['managerId'] !== undefined) {
-      const managerId = p['managerId'] as string | null;
-      changes.push({
-        field: 'employment.managerId',
-        from: employee.employment.managerId === null ? null : String(employee.employment.managerId),
-        to: managerId,
-      });
-      employee.employment.managerId = managerId === null ? null : new Types.ObjectId(managerId);
+      this.setManager(
+        employee,
+        await this.managerNamed(String(employee._id), { managerId: p['managerId'] }, null),
+        changes,
+      );
     }
 
     if (newJobTitleId !== null && newTitle !== null) {
@@ -756,21 +891,7 @@ class EmployeeActionService {
     }
   }
 
-  // ── Exit (D3 auto-suspend, direct reports, period close) ──────────────────
-
-  private async directReportsOf(employee: EmployeeDoc): Promise<EmployeeDoc[]> {
-    if (employee.userId === null) return [];
-    return employeeRepository.findDirectReports(String(employee.userId));
-  }
-
-  private async assertNoDirectReports(employee: EmployeeDoc): Promise<void> {
-    const reports = await this.directReportsOf(employee);
-    if (reports.length > 0) {
-      throw new BusinessRuleError(
-        'this employee manages others — record the exit through the exit action so their reports can be reassigned',
-      );
-    }
-  }
+  // ── Exit (D3 auto-suspend, period close) ──────────────────────────────────
 
   private async applyExit(
     employee: EmployeeEntity,
@@ -780,44 +901,11 @@ class EmployeeActionService {
       eligibleForRehire: boolean;
       effectiveDate: Date;
       by: Types.ObjectId | null;
-      directReports: { reassignToEmployeeId: string } | { leaveUnassigned: true } | undefined;
       changes: EmployeeActionChange[];
       statusChange: (to: 'exited') => Promise<void>;
     },
     actorId: string,
   ): Promise<void> {
-    // Direct reports must be explicitly settled (F1) — reassigned or knowingly left unassigned.
-    const reports = await this.directReportsOf(employee);
-    if (reports.length > 0) {
-      if (exit.directReports === undefined) {
-        throw new BusinessRuleError(
-          `this employee has ${String(reports.length)} direct report(s) — decide their reassignment`,
-        );
-      }
-      if ('reassignToEmployeeId' in exit.directReports) {
-        const target = await employeeRepository.findRawById(exit.directReports.reassignToEmployeeId);
-        if (target === null || target.userId === null) {
-          throw new BusinessRuleError('the reassignment target must be an employee with a login account');
-        }
-        if (String(target._id) === String(employee._id)) {
-          throw new BusinessRuleError('cannot reassign reports to the exiting employee');
-        }
-        await employeeRepository.reassignDirectReports(String(employee.userId), String(target.userId));
-        exit.changes.push({
-          field: 'directReports',
-          from: `managerId:${String(employee.userId)}`,
-          to: `reassigned:${String(target.userId)} (${String(reports.length)})`,
-        });
-      } else {
-        await employeeRepository.reassignDirectReports(String(employee.userId), null);
-        exit.changes.push({
-          field: 'directReports',
-          from: `managerId:${String(employee.userId)}`,
-          to: `unassigned (${String(reports.length)})`,
-        });
-      }
-    }
-
     await exit.statusChange('exited');
     employee.exit = {
       type: exit.type,

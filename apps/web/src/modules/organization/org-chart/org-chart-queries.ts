@@ -183,3 +183,16 @@ export const useSetReportingLine = () => {
     },
   });
 };
+
+/** The box's people back under the chart: every profile and preview they are in names them anew. */
+export const useClearPersonalLines = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (placeId: string) => api.clearPersonalLines(placeId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-preview'] });
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-state'] });
+      void qc.invalidateQueries({ queryKey: featureKey('hr', 'employees') });
+    },
+  });
+};

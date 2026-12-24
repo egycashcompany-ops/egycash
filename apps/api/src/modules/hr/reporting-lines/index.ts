@@ -2,3 +2,6 @@
 export { buildReportingLinesRouter } from './reporting-lines.routes';
 export { registerReportingGuard } from './self-appointment';
 export { reportingLinesService } from './reporting-lines.service';
+export { managerMovesService, type ReportsToSettle } from './manager-moves.service';
+export { type EmployeePlace } from './reporting-snapshot';
+export { type ReportsChoice } from './reports-decision';

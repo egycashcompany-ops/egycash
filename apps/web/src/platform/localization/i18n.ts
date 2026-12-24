@@ -4527,6 +4527,41 @@ const en: Record<string, string> = {
   'employees.actions.operatingBranch.nothingChanged': 'The employee already works at this branch.',
   'employees.placement.sameAsAppointment': 'Same as the appointment branch',
   'employees.reporting.vacant': 'Vacant',
+  'employees.reporting.personal': 'Named for them alone',
+  'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
+  'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
+  'employees.reports.question.few':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.question.many':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.question.other':
+    '{{n}} employees report to this employee. What happens to them?',
+  'employees.reports.show': 'Show the employees',
+  'employees.reports.shared.one':
+    'One more shares this manager with another, and stays with the other manager.',
+  'employees.reports.shared.two':
+    'Two more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.few':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.many':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.shared.other':
+    '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.follow': 'They move with this employee',
+  'employees.reports.followBody':
+    'This employee stays their direct manager in the new job. Nobody else’s manager changes.',
+  'employees.reports.sameJob': 'They stay with the job, under another holder',
+  'employees.reports.sameJobBody': 'Choose another employee with the same job title.',
+  'employees.reports.sameJobNone': 'Nobody else holds this job title now.',
+  'employees.reports.other': 'They go to an employee with another job title',
+  'employees.reports.otherBody': 'Choose the employee by name or code.',
+  'employees.reports.vacant': 'They stay with the job, vacant',
+  'employees.reports.vacantBody':
+    'Their requests go to the job above it until somebody new is appointed.',
+  'employees.reports.search': 'Search by name or code',
+  'employees.reports.required': 'Choose what happens to this employee’s direct reports.',
+  'employees.reports.loading': 'Checking who reports to this employee. Try again in a moment.',
+  'employees.reports.failed': 'Could not check who reports to this employee',
   'employees.reporting.more.one': 'and one more',
   'employees.reporting.more.two': 'and two more',
   'employees.reporting.more.few': 'and {{n}} more',
@@ -4541,8 +4576,10 @@ const en: Record<string, string> = {
   'employees.actions.manager.title': 'Change manager',
   'employees.actions.manager.current': 'Current manager',
   'employees.actions.manager.new': 'New manager',
-  'employees.actions.manager.search': 'Search users…',
-  'employees.actions.manager.none': 'No manager',
+  'employees.actions.manager.hint':
+    'This employee will report to the one you name, whatever the org chart says. It ends when they move to another job or branch.',
+  'employees.actions.manager.toChart': 'Go back to the org chart',
+  'employees.actions.manager.required': 'Choose the new manager.',
   'employees.actions.salary.title': 'Change salary',
   'employees.actions.salary.current': 'Current salary',
   'employees.actions.salary.new': 'New salary (EGP)',
@@ -4567,14 +4604,6 @@ const en: Record<string, string> = {
     'The linked login account is suspended automatically on exit.',
   'employees.actions.exit.type': 'Exit type',
   'employees.actions.exit.eligibleForRehire': 'Eligible for rehire',
-  'employees.actions.exit.reports':
-    'This employee manages {{count}} direct report(s) — decide their reassignment.',
-  'employees.actions.exit.reassign': 'Reassign to…',
-  'employees.actions.exit.unassign': 'Leave unassigned',
-  'employees.actions.exit.reassignSearch': 'Search employees…',
-  'employees.actions.exit.reassignTo': 'Reassign to:',
-  'employees.actions.exit.reassignRequired':
-    'Pick the new manager or choose to leave the reports unassigned.',
   'employees.actions.rehire.title': 'Rehire',
   'employees.actions.rehire.body':
     'Reopens employment on the SAME employee number ({{number}}) and file.',
@@ -4614,6 +4643,11 @@ const en: Record<string, string> = {
   'employees.actionStatus.pendingApproval': 'Pending approval',
   'employees.history.type': 'Action',
   'employees.history.change': '{{label}}: {{from}} → {{to}}',
+  'employees.history.reports.follow': 'Direct reports ({{n}}): moved with the employee',
+  'employees.history.reports.employee': 'Direct reports ({{n}}): moved to employee {{code}}',
+  'employees.history.reports.vacant': 'Direct reports ({{n}}): stayed with the job',
+  'employees.history.reports.failed':
+    'Direct reports ({{n}}): their new manager was not saved. Check their profiles.',
   'employees.history.status': 'Status',
   'employees.personal.identity': 'Identity',
   'employees.personal.contact': 'Contact & addresses',
@@ -5100,6 +5134,18 @@ const en: Record<string, string> = {
   'organization.chart.reporting.previewFailed':
     'The direct managers could not be shown now. You can still save.',
   'organization.chart.reporting.saved': 'Reporting line saved',
+  'organization.chart.reporting.personal.one':
+    'One employee has a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.two':
+    'Two employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.few':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.many':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.personal.other':
+    '{{n}} employees have a manager named for them alone, and this line does not change it.',
+  'organization.chart.reporting.clearPersonal': 'Return them to the chart',
+  'organization.chart.reporting.personalCleared': 'They report by the chart again',
   'organization.jobTitles.places.title': 'Place in the structure',
   'organization.jobTitles.places.hint': 'Where this job is found. It describes the structure and blocks nothing.',
   'organization.jobTitles.places.add': 'Add',
@@ -25481,6 +25527,32 @@ const ar: Record<string, string> = {
   'employees.actions.operatingBranch.nothingChanged': 'الموظف يعمل بالفعل في هذا الفرع.',
   'employees.placement.sameAsAppointment': 'نفس فرع التعيين',
   'employees.reporting.vacant': 'شاغر',
+  'employees.reporting.personal': 'تبعية خاصة',
+  'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
+  'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
+  'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.many': 'يتبع هذا الموظف {{n}} موظفًا. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.other': 'يتبع هذا الموظف {{n}} موظف. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.show': 'عرض الموظفين',
+  'employees.reports.shared.one': 'ويشاركه مدير آخر في موظف واحد، ويبقى مع المدير الآخر.',
+  'employees.reports.shared.two': 'ويشاركه مدير آخر في موظفَين، ويبقيان مع المدير الآخر.',
+  'employees.reports.shared.few': 'ويشاركه مدير آخر في {{n}} موظفين، ويبقون مع المدير الآخر.',
+  'employees.reports.shared.many': 'ويشاركه مدير آخر في {{n}} موظفًا، ويبقون مع المدير الآخر.',
+  'employees.reports.shared.other': 'ويشاركه مدير آخر في {{n}} موظف، ويبقون مع المدير الآخر.',
+  'employees.reports.follow': 'تنتقل معه',
+  'employees.reports.followBody':
+    'يبقى مديرهم المباشر على مسماه الجديد، ولا تتغير تبعية بقية شاغلي المسميات.',
+  'employees.reports.sameJob': 'تبقى للمسمى، لشاغل آخر له',
+  'employees.reports.sameJobBody': 'اختر موظفًا آخر على المسمى نفسه.',
+  'employees.reports.sameJobNone': 'لا يوجد شاغل آخر لهذا المسمى الآن.',
+  'employees.reports.other': 'تنتقل إلى موظف بمسمى آخر',
+  'employees.reports.otherBody': 'اختر الموظف بالاسم أو الكود.',
+  'employees.reports.vacant': 'تبقى للمسمى شاغرًا',
+  'employees.reports.vacantBody': 'تصل طلباتهم إلى المسمى الأعلى منه حتى يُعيَّن شاغل جديد.',
+  'employees.reports.search': 'ابحث بالاسم أو الكود',
+  'employees.reports.required': 'اختر ما الذي يحدث لتبعية الموظفين التابعين لهذا الموظف.',
+  'employees.reports.loading': 'يجري التحقق من الموظفين التابعين لهذا الموظف. أعد المحاولة بعد لحظات.',
+  'employees.reports.failed': 'تعذّر التحقق من الموظفين التابعين لهذا الموظف',
   'employees.reporting.more.one': 'وآخر',
   'employees.reporting.more.two': 'وآخران',
   'employees.reporting.more.few': 'و{{n}} آخرون',
@@ -25494,8 +25566,10 @@ const ar: Record<string, string> = {
   'employees.actions.manager.title': 'تغيير المدير',
   'employees.actions.manager.current': 'المدير الحالي',
   'employees.actions.manager.new': 'المدير الجديد',
-  'employees.actions.manager.search': 'ابحث في المستخدمين…',
-  'employees.actions.manager.none': 'بدون مدير',
+  'employees.actions.manager.hint':
+    'يتبع هذا الموظف من تختاره، أيًا كانت تبعية وظيفته على الشجرة. وينتهي ذلك عند انتقاله إلى وظيفة أو فرع آخر.',
+  'employees.actions.manager.toChart': 'الرجوع إلى تبعية الشجرة',
+  'employees.actions.manager.required': 'اختر المدير الجديد.',
   'employees.actions.salary.title': 'تغيير الراتب',
   'employees.actions.salary.current': 'الراتب الحالي',
   'employees.actions.salary.new': 'الراتب الجديد (جنيه)',
@@ -25518,13 +25592,6 @@ const ar: Record<string, string> = {
   'employees.actions.exit.loginNote': 'يتم تعليق حساب الدخول المرتبط تلقائيًا عند انتهاء الخدمة.',
   'employees.actions.exit.type': 'نوع انتهاء الخدمة',
   'employees.actions.exit.eligibleForRehire': 'مؤهل لإعادة التعيين',
-  'employees.actions.exit.reports':
-    'هذا الموظف يدير {{count}} مرؤوسًا مباشرًا — حدد إعادة إسنادهم.',
-  'employees.actions.exit.reassign': 'إسناد إلى…',
-  'employees.actions.exit.unassign': 'ترك بدون مدير',
-  'employees.actions.exit.reassignSearch': 'ابحث في الموظفين…',
-  'employees.actions.exit.reassignTo': 'إسناد إلى:',
-  'employees.actions.exit.reassignRequired': 'اختر المدير الجديد أو اختر ترك المرؤوسين بدون مدير.',
   'employees.actions.rehire.title': 'إعادة تعيين',
   'employees.actions.rehire.body': 'يعيد فتح التوظيف بنفس الرقم الوظيفي ({{number}}) ونفس الملف.',
   'employees.actions.rehire.overrideWarning':
@@ -25563,6 +25630,11 @@ const ar: Record<string, string> = {
   'employees.actionStatus.pendingApproval': 'بانتظار الاعتماد',
   'employees.history.type': 'الإجراء',
   'employees.history.change': '{{label}}: {{from}} ← {{to}}',
+  'employees.history.reports.follow': 'الموظفون التابعون ({{n}}): انتقلت تبعيتهم معه',
+  'employees.history.reports.employee': 'الموظفون التابعون ({{n}}): انتقلت تبعيتهم إلى الموظف {{code}}',
+  'employees.history.reports.vacant': 'الموظفون التابعون ({{n}}): بقيت تبعيتهم للمسمى',
+  'employees.history.reports.failed':
+    'الموظفون التابعون ({{n}}): لم تُحفظ تبعيتهم الجديدة. راجع ملفاتهم.',
   'employees.history.status': 'الحالة',
   'employees.personal.identity': 'الهوية',
   'employees.personal.contact': 'التواصل والعناوين',
@@ -26040,6 +26112,16 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.nobody': 'لا يوجد موظفون في هذه الوظيفة هنا الآن.',
   'organization.chart.reporting.previewFailed': 'تعذّر عرض المدير المباشر الآن، ويمكنك الحفظ.',
   'organization.chart.reporting.saved': 'تم حفظ التبعية',
+  'organization.chart.reporting.personal.one': 'لموظف واحد تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.two': 'لموظفَين تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.few':
+    'لعدد {{n}} موظفين تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.many':
+    'لعدد {{n}} موظفًا تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.personal.other':
+    'لعدد {{n}} موظف تبعية خاصة، ولا تتغير بهذا الاختيار.',
+  'organization.chart.reporting.clearPersonal': 'إعادتهم إلى الشجرة',
+  'organization.chart.reporting.personalCleared': 'عادت تبعيتهم إلى الشجرة',
   'organization.jobTitles.places.title': 'مكانها في الهيكل التنظيمي',
   'organization.jobTitles.places.hint': 'أين توجد هذه الوظيفة. وصف للهيكل لا يمنع شيئًا.',
   'organization.jobTitles.places.add': 'إضافة',

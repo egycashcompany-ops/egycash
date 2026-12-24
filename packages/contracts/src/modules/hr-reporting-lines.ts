@@ -81,3 +81,21 @@ export interface EmployeeReportingDto {
   superiorJob: OrgChartBoxDto | null;
   managers: ReportingPeopleDto;
 }
+
+/**
+ * `GET /hr/reporting-lines/employees/:id/reports`: whom moving or losing this employee concerns, and
+ * who else could take them.
+ */
+export interface ManagerReportsDto {
+  /** Their direct reports with no other direct manager, all of them. */
+  sole: ReportingPersonDto[];
+  /** The ones another manager shares: they stay with that manager and are not asked about. */
+  sharedCount: number;
+  /** The other people at work with the same job title, in any branch. */
+  otherHolders: ReportingPersonDto[];
+}
+
+/** `POST /hr/reporting-lines/:placeId/clear-personal`. */
+export interface ClearPersonalLinesDto {
+  cleared: number;
+}

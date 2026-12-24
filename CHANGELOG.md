@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **What happens to a manager's people when the manager moves or leaves** (part 3 of the reporting lines;
+  owner, 2026-12-23: «تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله»).
+  - A promotion, a transfer, a change of operating branch, a failed probation and an exit now ask, when
+    somebody answers to that employee alone: they follow, they go to another holder of the job, they go
+    to an employee with another job, or they stay with the job, vacant. Nothing is chosen for the user,
+    and the action is not recorded without an answer.
+  - An action dated ahead is worked out again on its day: if the employee named has left meanwhile, the
+    people go back to the org chart and the action still applies.
+  - «تغيير المدير» names one employee as the manager, with an account or without («تبعية خاصة» on the
+    profile), or goes back to the org chart. It ends when the employee moves.
+  - The reporting-line window counts the people of a job with a manager of their own, and can return them
+    all to the chart.
+  - The employee's history says what was done with their people. Nobody can make themselves a manager by
+    any of these ways, and no file is left naming a manager who has left.
 - **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
   مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
   [leave design §17](docs/12-planning/leave-management-design.md)).
@@ -27,7 +41,6 @@ its entry here in the same PR.
     the leave without waiting for the answer or without any substitute.
   - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
     them off the requests that name them.
-- **Reporting lines by job, on the org chart: what the screens will stand on** (owner, 2026-12-23: «أنا
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its

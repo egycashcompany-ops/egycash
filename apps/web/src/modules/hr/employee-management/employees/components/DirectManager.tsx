@@ -30,6 +30,11 @@ export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }
       {managers.named.map((manager) => (
         <li key={manager.employeeId}>
           {manager.name}
+          {reporting.source === 'personal' && (
+            <span className="ms-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-700 dark:bg-brand-950/50 dark:text-brand-300">
+              {t('employees.reporting.personal')}
+            </span>
+          )}
           <span className={NOTE}>
             {[manager.jobTitle, manager.branch]
               .flatMap((unit) => (unit === null ? [] : [localized(unit, locale)]))
@@ -37,7 +42,11 @@ export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }
           </span>
         </li>
       ))}
-      {more > 0 && <li className={NOTE}>{t(pluralKey('employees.reporting.more', locale, more), { n: more })}</li>}
+      {more > 0 && (
+        <li className={NOTE}>
+          {t(pluralKey('employees.reporting.more', locale, more), { n: more })}
+        </li>
+      )}
     </ul>
   );
 };

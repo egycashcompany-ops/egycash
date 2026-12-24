@@ -76,7 +76,7 @@ export type ReportingEmployeeFacts = Pick<
   '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
-  employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId'>;
+  employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId' | 'personalManagerId'>;
 };
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -209,6 +209,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         'personal.fullNameAr': 1,
         'employment.jobTitleId': 1,
         'employment.managerId': 1,
+        'employment.personalManagerId': 1,
       })
       .lean<ReportingEmployeeFacts[]>()
       .exec();
@@ -232,17 +233,36 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return doc === null ? null : doc.actionSeq;
   }
 
-  /** Repoint every direct report of `fromUserId` to `toUserId` (or clear). Returns matched count. */
-  async reassignDirectReports(fromUserId: string, toUserId: string | null): Promise<number> {
-    const res = await this.model
-      .updateMany(
-        { 'employment.managerId': new Types.ObjectId(fromUserId), isDeleted: false },
-        {
-          $set: { 'employment.managerId': toUserId === null ? null : new Types.ObjectId(toUserId) },
+  /**
+   * Who each of these employees answers to by name, in one write (P-ORG-4 §4.5): the personal line,
+   * and the manager on the file where the caller moves that too.
+   */
+  async setManagerLines(
+    lines: readonly {
+      employeeId: string;
+      personalManagerId: string | null;
+      /** The file's manager, a login; left as it is when undefined. */
+      managerId?: string | null;
+    }[],
+    by: string,
+  ): Promise<void> {
+    if (lines.length === 0) return;
+    const oid = (id: string | null): Types.ObjectId | null =>
+      id === null ? null : new Types.ObjectId(id);
+    await this.model.bulkWrite(
+      lines.map((line) => ({
+        updateOne: {
+          filter: { _id: new Types.ObjectId(line.employeeId), isDeleted: false },
+          update: {
+            $set: {
+              'employment.personalManagerId': oid(line.personalManagerId),
+              ...(line.managerId === undefined ? {} : { 'employment.managerId': oid(line.managerId) }),
+              updatedBy: new Types.ObjectId(by),
+            },
+          },
         },
-      )
-      .exec();
-    return res.modifiedCount;
+      })),
+    );
   }
 
   /**

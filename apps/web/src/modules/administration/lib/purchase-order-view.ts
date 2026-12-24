@@ -152,9 +152,14 @@ const totalsBy = <T extends { qty: number }>(
   return totals;
 };
 
-/** What of a draft's lines was taken since it was saved, by the submission's own two rules. */
+/**
+ * What lines ask for beyond what is left, by the submission's own two rules: a draft's as it was saved
+ * (what was taken of it since), or the editor's as they are typed (P4.W2).
+ */
 export const takenSince = (
-  lines: readonly Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId' | 'sources'>[],
+  lines: readonly (Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId'> & {
+    sources: readonly { prLineId: string; qty: number }[];
+  })[],
   offered: readonly Pick<
     AdministrationPurchaseOrderAwardLineDto,
     'offeredQty' | 'orderedQty' | 'quotationLineId' | 'sources'

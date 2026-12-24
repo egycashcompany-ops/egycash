@@ -19432,6 +19432,11 @@ const en: Record<string, string> = {
   'administration.warehouses.columns.type': 'Kind',
   'administration.warehouses.columns.keeper': 'Keeper',
   'administration.warehouses.columns.actions': 'Actions',
+  'administration.warehouses.picker.placeholder': 'Search warehouses by code or name',
+  'administration.warehouses.picker.noResults': 'No active warehouse within your reach matches.',
+  'administration.warehouses.picker.noAccess':
+    'Choosing a warehouse needs the right to view warehouses.',
+  'administration.warehouses.picker.clearPick': 'Clear the warehouse',
   'administration.warehouses.type.main': 'Main warehouse',
   'administration.warehouses.type.branch': 'Branch warehouse',
   'administration.warehouses.type.sub': 'Sub-warehouse',
@@ -20301,6 +20306,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.searchPlaceholder': 'Number or supplier',
   'administration.purchaseOrders.empty.filtered': 'No purchase orders match these filters.',
   'administration.purchaseOrders.empty.none': 'No purchase orders yet.',
+  'administration.purchaseOrders.empty.noneCreate':
+    'No purchase orders yet — write one from an awarded request for quotation.',
   'administration.purchaseOrders.columns.number': 'Number',
   'administration.purchaseOrders.columns.status': 'Status',
   'administration.purchaseOrders.columns.supplier': 'Supplier',
@@ -20406,12 +20413,25 @@ const en: Record<string, string> = {
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.purchaseOrders.acts.write': 'Write purchase order',
+  'administration.purchaseOrders.acts.edit': 'Edit purchase order',
+  'administration.purchaseOrders.acts.submit': 'Submit purchase order',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
+  'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
+  'administration.purchaseOrders.dialogs.submit.body':
+    'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
+  'administration.purchaseOrders.dialogs.submit.confirm': 'Submit',
+  'administration.purchaseOrders.dialogs.submit.landed':
+    'This submission is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.submit.overtaken':
+    'The server did not confirm your submission. Another user submitted this order.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.purchaseOrders.updated': 'Purchase order saved',
+  'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
   'administration.purchaseOrders.refusals.stale':
@@ -20420,6 +20440,79 @@ const en: Record<string, string> = {
     'This purchase order changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.purchaseOrders.refusals.moved':
     'This purchase order changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.purchaseOrders.refusals.requester.noEmployee':
+    'Your login is linked to no employee, so it cannot create a purchase order — ask HR.',
+  'administration.purchaseOrders.refusals.requester.exited':
+    'HR records you as having left the company, so you cannot create a purchase order — ask HR.',
+  'administration.purchaseOrders.refusals.branchOutOfReach':
+    'Your branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), to create a purchase order.',
+  'administration.purchaseOrders.refusals.notOfAward': 'This is not part of the award.',
+  'administration.purchaseOrders.refusals.unknownLine':
+    'This line is no longer on the purchase order.',
+  'administration.purchaseOrders.refusals.duplicateLine':
+    'This line is on the purchase order twice — keep it once.',
+  'administration.purchaseOrders.refusals.duplicateSource':
+    'This purchase request line is here twice — keep it once.',
+  'administration.purchaseOrders.refusals.totalNegative':
+    'The discount is more than the order and its tax.',
+  'administration.purchaseOrders.refusals.warehouseInactive':
+    'This warehouse is retired — choose an active one.',
+  'administration.purchaseOrders.refusals.itemInactive':
+    'This item is retired — leave the line out.',
+  'administration.purchaseOrders.refusals.supplierInactive':
+    'This supplier is retired, so it takes no order.',
+  'administration.purchaseOrders.refusals.noLines': 'Add at least one line before submitting.',
+  'administration.purchaseOrders.refusals.warehouseMissing':
+    'Choose the delivery warehouse before submitting.',
+  'administration.purchaseOrders.refusals.deliveryMissing':
+    'Set the delivery date before submitting.',
+  'administration.purchaseOrders.refusals.deliveryPast':
+    'The delivery date has passed — set a later one before submitting.',
+  'administration.purchaseOrders.refusals.expiredNote':
+    'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
+  'administration.purchaseOrders.refusals.copyMoved':
+    'This order’s department no longer lies in its branch, so it cannot be submitted — ask an administrator.',
+  'administration.purchaseOrders.refusals.chain.noChain':
+    'No active approval chain covers this order’s department in the value band it falls in — ask an administrator to set one on the “Approval chains” page, for the kind of request “Purchase orders, chain {{n}}”.',
+  'administration.purchaseOrders.refusals.chain.unstaffed':
+    'Nobody holds any step of “Purchase orders, chain {{n}}” — ask an administrator to assign them on the “Approval chains” page.',
+  'administration.purchaseOrders.refusals.chain.noEligibleApprover':
+    'Nobody can decide the step this order would wait on: whoever wrote it, submitted it or chose its offer may not. Ask an administrator to give that step of “Purchase orders, chain {{n}}” to another person.',
+  'administration.purchaseOrders.toOrder.title': 'Suppliers with items still to buy',
+  'administration.purchaseOrders.editor.newTitle': 'New purchase order',
+  'administration.purchaseOrders.editor.editTitle': 'Edit purchase order',
+  'administration.purchaseOrders.editor.startsFromAward':
+    'A purchase order starts from an awarded request for quotation',
+  'administration.purchaseOrders.editor.notAwarded':
+    'This request for quotation has not been awarded',
+  'administration.purchaseOrders.editor.winners': 'Awarded suppliers',
+  'administration.purchaseOrders.editor.nothingLeft': 'Nothing is left to buy from this supplier.',
+  'administration.purchaseOrders.editor.notEditable': 'This purchase order cannot be edited now',
+  'administration.purchaseOrders.editor.stale':
+    'This purchase order was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.purchaseOrders.editor.staleUnread':
+    'This purchase order was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.purchaseOrders.editor.recordUnknown':
+    'The server did not confirm the save, so this purchase order may have been saved. Look at the purchase orders before saving again.',
+  'administration.purchaseOrders.editor.expired': 'The supplier’s quotation expired on {{date}}.',
+  'administration.purchaseOrders.editor.expiredHint':
+    'Say that the supplier still holds its prices — needed before submitting.',
+  'administration.purchaseOrders.editor.neededToSubmit': 'Needed before submitting.',
+  'administration.purchaseOrders.editor.oneWarehouse': 'One warehouse for all lines',
+  'administration.purchaseOrders.editor.applyWarehouse': 'Apply to all lines',
+  'administration.purchaseOrders.editor.orderable': 'May still be ordered',
+  'administration.purchaseOrders.editor.notOrdered': 'Not on this order',
+  'administration.purchaseOrders.editor.leaveOut': 'Leave out of the order',
+  'administration.purchaseOrders.editor.split': 'Split to another warehouse',
+  'administration.purchaseOrders.editor.sourcesOver':
+    'A purchase order takes at most 100 quantities from purchase requests. Quantities to take off before saving: {{over}}.',
+  'administration.purchaseOrders.editor.adjustment': 'Order adjustment before tax (EGP)',
+  'administration.purchaseOrders.editor.adjustmentHint': 'On the whole quotation — {{words}}',
+  'administration.purchaseOrders.editor.tax': 'Order tax (EGP)',
+  'administration.purchaseOrders.editor.taxHint':
+    'Tax on the whole quotation: {{amount}}. Enter this order’s own, or 0.',
+  'administration.purchaseOrders.editor.draftKept':
+    'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -40049,6 +40142,10 @@ const ar: Record<string, string> = {
   'administration.warehouses.columns.type': 'النوع',
   'administration.warehouses.columns.keeper': 'أمين المخزن',
   'administration.warehouses.columns.actions': 'الإجراءات',
+  'administration.warehouses.picker.placeholder': 'ابحث عن مخزن بالكود أو الاسم',
+  'administration.warehouses.picker.noResults': 'لا يوجد مخزن نشط مطابق ضمن نطاقك.',
+  'administration.warehouses.picker.noAccess': 'يتطلب اختيار المخزن صلاحية عرض المخازن.',
+  'administration.warehouses.picker.clearPick': 'إزالة المخزن المختار',
   'administration.warehouses.type.main': 'مخزن رئيسي',
   'administration.warehouses.type.branch': 'مخزن فرع',
   'administration.warehouses.type.sub': 'مخزن فرعي',
@@ -40885,6 +40982,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.searchPlaceholder': 'الرقم أو المورد',
   'administration.purchaseOrders.empty.filtered': 'لا توجد أوامر شراء مطابقة لعوامل التصفية.',
   'administration.purchaseOrders.empty.none': 'لا توجد أوامر شراء بعد.',
+  'administration.purchaseOrders.empty.noneCreate':
+    'لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته.',
   'administration.purchaseOrders.columns.number': 'الرقم',
   'administration.purchaseOrders.columns.status': 'الحالة',
   'administration.purchaseOrders.columns.supplier': 'المورد',
@@ -40988,12 +41087,25 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.purchaseOrders.acts.write': 'كتابة أمر الشراء',
+  'administration.purchaseOrders.acts.edit': 'تعديل أمر الشراء',
+  'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
+  'administration.purchaseOrders.dialogs.submit.body':
+    'يُقدَّم أمر الشراء للموافقة عليه، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
+  'administration.purchaseOrders.dialogs.submit.confirm': 'تقديم',
+  'administration.purchaseOrders.dialogs.submit.landed':
+    'هذا التقديم مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.submit.overtaken':
+    'لم يؤكد الخادم تقديمك، وأمر الشراء هذا قدّمه مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
+  'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
   'administration.purchaseOrders.refusals.stale':
@@ -41002,6 +41114,76 @@ const ar: Record<string, string> = {
     'تغيّر أمر الشراء بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.purchaseOrders.refusals.moved':
     'تغيّر أمر الشراء بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.purchaseOrders.refusals.requester.noEmployee':
+    'حسابك غير مرتبط بموظف، فلا يمكنه إنشاء أمر شراء — راجع الموارد البشرية.',
+  'administration.purchaseOrders.refusals.requester.exited':
+    'تُسجّلك الموارد البشرية ضمن من تركوا العمل، فلا يمكنك إنشاء أمر شراء — راجع الموارد البشرية.',
+  'administration.purchaseOrders.refusals.branchOutOfReach':
+    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء أمر شراء.',
+  'administration.purchaseOrders.refusals.notOfAward': 'لا يدخل هذا ضمن الترسية.',
+  'administration.purchaseOrders.refusals.unknownLine': 'لم يعد هذا البند في أمر الشراء.',
+  'administration.purchaseOrders.refusals.duplicateLine':
+    'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
+  'administration.purchaseOrders.refusals.duplicateSource':
+    'بند طلب الشراء هذا مكرر هنا — أبقِه مرة واحدة.',
+  'administration.purchaseOrders.refusals.totalNegative': 'الخصم أكبر من قيمة الأمر وضريبته.',
+  'administration.purchaseOrders.refusals.warehouseInactive':
+    'هذا المخزن موقوف — اختر مخزنًا نشطًا.',
+  'administration.purchaseOrders.refusals.itemInactive': 'هذا الصنف موقوف — استبعد البند من الأمر.',
+  'administration.purchaseOrders.refusals.supplierInactive':
+    'هذا المورد موقوف، فلا يُكتب له أمر شراء.',
+  'administration.purchaseOrders.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.warehouseMissing':
+    'حدد مخزن التسليم قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.deliveryMissing':
+    'حدد موعد التسليم قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.deliveryPast':
+    'انقضى موعد التسليم — حدد موعدًا لاحقًا قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.expiredNote':
+    'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
+  'administration.purchaseOrders.refusals.copyMoved':
+    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه — راجع مسؤول النظام.',
+  'administration.purchaseOrders.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل إدارة هذا الأمر في الشريحة التي تقع فيها قيمته — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
+  'administration.purchaseOrders.refusals.chain.unstaffed':
+    'لا يشغل أحد أي مستوى في مسار الموافقة «أوامر الشراء، مسار {{n}}» — اطلب من مسؤول النظام إسناد مستوياته في صفحة «مسارات الموافقة».',
+  'administration.purchaseOrders.refusals.chain.noEligibleApprover':
+    'لا يوجد من يبت في المستوى الذي سينتظره هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرضه. اطلب من مسؤول النظام إسناد هذا المستوى في «أوامر الشراء، مسار {{n}}» إلى شخص آخر.',
+  'administration.purchaseOrders.toOrder.title': 'موردون بقي من بنودهم ما يُشترى',
+  'administration.purchaseOrders.editor.newTitle': 'أمر شراء جديد',
+  'administration.purchaseOrders.editor.editTitle': 'تعديل أمر الشراء',
+  'administration.purchaseOrders.editor.startsFromAward':
+    'يبدأ أمر الشراء من طلب عروض أسعار تمت ترسيته',
+  'administration.purchaseOrders.editor.notAwarded': 'لم تتم ترسية طلب عروض الأسعار هذا',
+  'administration.purchaseOrders.editor.winners': 'الموردون الذين تمت الترسية عليهم',
+  'administration.purchaseOrders.editor.nothingLeft': 'لم يتبقَّ من بنود هذا المورد ما يُشترى.',
+  'administration.purchaseOrders.editor.notEditable': 'لا يمكن تعديل أمر الشراء هذا الآن',
+  'administration.purchaseOrders.editor.stale':
+    'حُفظ أمر الشراء هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.purchaseOrders.editor.staleUnread':
+    'حُفظ أمر الشراء هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.purchaseOrders.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ أمر الشراء هذا. راجع أوامر الشراء قبل الحفظ مجددًا.',
+  'administration.purchaseOrders.editor.expired': 'انتهت صلاحية عرض المورد في {{date}}.',
+  'administration.purchaseOrders.editor.expiredHint':
+    'اذكر أن المورد ما زال ملتزمًا بأسعاره — يلزم ذلك قبل التقديم.',
+  'administration.purchaseOrders.editor.neededToSubmit': 'يلزم قبل تقديم الأمر.',
+  'administration.purchaseOrders.editor.oneWarehouse': 'مخزن واحد لكل البنود',
+  'administration.purchaseOrders.editor.applyWarehouse': 'تطبيق على كل البنود',
+  'administration.purchaseOrders.editor.orderable': 'المتاح للشراء',
+  'administration.purchaseOrders.editor.notOrdered': 'غير مدرج في الأمر',
+  'administration.purchaseOrders.editor.leaveOut': 'استبعاد من الأمر',
+  'administration.purchaseOrders.editor.split': 'تقسيم البند على مخزن آخر',
+  'administration.purchaseOrders.editor.sourcesOver':
+    'يتسع أمر الشراء لمئة كمية من طلبات الشراء على الأكثر. عدد الكميات التي يلزم حذفها قبل الحفظ: {{over}}.',
+  'administration.purchaseOrders.editor.adjustment': 'خصم أو إضافة على الأمر قبل الضريبة (بالجنيه)',
+  'administration.purchaseOrders.editor.adjustmentHint': 'في العرض كله — {{words}}',
+  'administration.purchaseOrders.editor.tax': 'ضريبة الأمر (بالجنيه)',
+  'administration.purchaseOrders.editor.taxHint':
+    'ضريبة العرض كله: {{amount}}. أدخل ضريبة هذا الأمر وحده، أو 0.',
+  'administration.purchaseOrders.editor.draftKept':
+    'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

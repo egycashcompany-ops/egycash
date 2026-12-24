@@ -58,7 +58,12 @@ import {
   rfqListKey,
   rfqQuotationsKey,
 } from './administration-keys';
-import { useAdministrationWrite, writeCallbacks } from './catalog-queries';
+import {
+  orMaybeStored,
+  useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { maybeStored } from '../lib/refusals';
 import { dueCameUnread, dueRecheckDelay, scanAnswered } from '../lib/rfq-view';
@@ -251,20 +256,6 @@ export const RFQ_JUDGED_REREADS = [
 
 /** The signed copy's: another reader may have taken it off already. */
 export const RFQ_SIGNED_COPY_REREADS = [...RFQ_ACT_REREADS, ErrorCodes.NOT_FOUND] as const;
-
-type WriteCallbacks = ReturnType<typeof writeCallbacks>;
-
-/**
- * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
- * was lost, or the server broke while it answered.
- */
-const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
-  onSuccess,
-  onError: (error) => {
-    if (maybeStored(error)) onSuccess();
-    else onError(error);
-  },
-});
 
 /** What a create does once it is answered; one that may have saved its draft re-reads as if it had. */
 export const createRfqCallbacks = (qc: QueryClient): WriteCallbacks =>

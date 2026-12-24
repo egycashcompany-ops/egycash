@@ -14,6 +14,8 @@ import {
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
   parseAdministrationNumber,
+  type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
@@ -1007,4 +1009,300 @@ export const AWARD_REFUSAL_KEYS: readonly string[] = [
   ...AWARD_OFFER_PROBLEMS.map((code) => `${AWARD}.${code}`),
   `${AWARD}.justification`,
   `${AWARD}.shortfall`,
+];
+
+// ── A purchase order's refusals (P4 plan §4.4, §9.4; P4.W2) ─────────────────
+//
+// The create, the edit and the submission are judged by one set of rules, so one family words them. The
+// editor says a detail beside its box; the submission's dialog says each in its alert, by the item and
+// the request it is about, since the record numbers no line. A detail names a line and a source by
+// their index in what was judged: the body's lines, or the stored ones at a submission.
+//
+// Two problems carry a number as their message: what is left to the whole order, and the number of the
+// approval chain, which is not the place of its band on the policy page (§6.4). One that came without it
+// is not worded here, and the code's own sentence stands.
+
+const ORDER = 'administration.purchaseOrders.refusals';
+const ORDER_LINES = 'administration.purchaseOrders.lines';
+
+/**
+ * Where one detail of an order's refusal is said: on a line or on one of its sources, beside its
+ * quantity or its warehouse where `part` says so; under the adjustment's note; or by the final total.
+ */
+export interface OrderRefusalPlace {
+  line?: number;
+  source?: number;
+  part?: 'qty' | 'warehouse';
+  adjustmentNote?: true;
+  finalTotal?: true;
+}
+
+export interface OrderRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for what no box of any screen shows. */
+  place: OrderRefusalPlace | null;
+  /** What is left to the whole order, which the words name. */
+  left?: number;
+  /** The number of the approval chain that the words name. */
+  chain?: number;
+}
+
+const ORDER_OWN_REQUESTER_PROBLEMS = [
+  'noEmployee',
+] as const satisfies readonly AdministrationPurchaseRequestDraftProblem[];
+const ORDER_NOT_AWARDED = 'notAwarded' satisfies AdministrationPurchaseOrderDraftProblem;
+const NOT_SELECTED = 'notSelected' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_LINE_PROBLEMS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly AdministrationPurchaseOrderDraftProblem[];
+const NOT_SOURCE = 'notSource' satisfies AdministrationPurchaseOrderDraftProblem;
+const DUPLICATE_SOURCE = 'duplicateSource' satisfies AdministrationPurchaseOrderDraftProblem;
+const NOT_SOURCEABLE = 'notSourceable' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_QTY = 'qtyTooLarge' satisfies AdministrationPurchaseOrderDraftProblem;
+const OVER_OFFERED = 'overOffered' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_REQUIRED = 'required' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_NEGATIVE = 'negative' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_TOO_LARGE = 'tooLarge' satisfies AdministrationPurchaseOrderDraftProblem;
+const ORDER_NO_LINES = 'noLines' satisfies AdministrationPurchaseOrderSubmitProblem;
+const ORDER_MISSING = 'missing' satisfies AdministrationPurchaseOrderSubmitProblem;
+const ORDER_PAST = 'past' satisfies AdministrationPurchaseOrderSubmitProblem;
+
+const ORDER_LINE_DETAIL =
+  /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
+
+/** The whole number a detail carries as its message. */
+const carriedNumber = (detail: ApiErrorDetail): number | null =>
+  /^\d+$/u.test(detail.message) ? Number(detail.message) : null;
+
+/** What is left, in the words the record marks a line with; null when the detail carries no number. */
+const leftWord = (
+  of: 'Offer' | 'Source',
+  detail: ApiErrorDetail,
+  place: OrderRefusalPlace,
+): OrderRefusalWord | null => {
+  const left = carriedNumber(detail);
+  if (left === null) return null;
+  return left === 0
+    ? { key: `${ORDER_LINES}.taken${of}None`, place }
+    : { key: `${ORDER_LINES}.taken${of}`, place, left };
+};
+
+/** One detail about a line, or about one of its sources, on a code that blocks a transition. */
+const orderLineWording = (detail: ApiErrorDetail): OrderRefusalWord | null => {
+  const field = detail.field ?? '';
+  const source = SOURCE_DETAIL.exec(field);
+  if (source !== null) {
+    const place = { line: Number(source[1]), source: Number(source[2]) };
+    if (source[3] !== undefined) {
+      return detail.code === ORDER_QTY
+        ? leftWord('Source', detail, { ...place, part: 'qty' })
+        : null;
+    }
+    if (detail.code === NOT_SOURCEABLE) return { key: `${ORDER_LINES}.takenSourceNone`, place };
+    if (detail.code === NOT_SOURCE) return { key: `${ORDER}.notOfAward`, place };
+    return detail.code === DUPLICATE_SOURCE ? { key: `${ORDER}.duplicateSource`, place } : null;
+  }
+  const line = ORDER_LINE_DETAIL.exec(field);
+  if (line === null) return null;
+  const place = { line: Number(line[1]) };
+  switch (line[2]) {
+    case 'quotationLineId':
+      return detail.code === NOT_SELECTED ? { key: `${ORDER}.notOfAward`, place } : null;
+    case 'lineId':
+      return isOneOf(ORDER_LINE_PROBLEMS, detail.code)
+        ? { key: `${ORDER}.${detail.code}`, place }
+        : null;
+    case 'qty':
+      return detail.code === OVER_OFFERED
+        ? leftWord('Offer', detail, { ...place, part: 'qty' })
+        : null;
+    case 'deliveryWarehouseId':
+      return detail.code === ORDER_MISSING
+        ? { key: `${ORDER}.warehouseMissing`, place: { ...place, part: 'warehouse' } }
+        : null;
+    default:
+      return null;
+  }
+};
+
+const orderWording = (code: string, detail: ApiErrorDetail): OrderRefusalWord | null => {
+  const field = detail.field ?? '';
+  const is = (at: string, problem: string): boolean => field === at && detail.code === problem;
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      const ofLine = orderLineWording(detail);
+      if (ofLine !== null) return ofLine;
+      if (field === 'requester' && isOneOf(ORDER_OWN_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${ORDER}.requester.${detail.code}`, place: null };
+      }
+      if (field === 'requester' && isOneOf(RFQ_SHARED_REQUESTER_PROBLEMS, detail.code)) {
+        return { key: `${REQUEST}.requester.${detail.code}`, place: null };
+      }
+      if (is('rfqId', ORDER_NOT_AWARDED)) {
+        return { key: 'administration.purchaseOrders.editor.notAwarded', place: null };
+      }
+      if (is('quotationId', NOT_SELECTED)) return { key: `${ORDER}.notOfAward`, place: null };
+      if (is('adjustmentNote', ORDER_REQUIRED)) {
+        return {
+          key: 'administration.rfqs.quotations.fields.notesHint',
+          place: { adjustmentNote: true },
+        };
+      }
+      if (is('finalTotal', ORDER_NEGATIVE)) {
+        return { key: `${ORDER}.totalNegative`, place: { finalTotal: true } };
+      }
+      if (is('finalTotal', ORDER_TOO_LARGE)) {
+        return {
+          key: 'administration.rfqs.quotations.refusals.totalTooLarge',
+          place: { finalTotal: true },
+        };
+      }
+      if (is('lines', ORDER_NO_LINES)) return { key: `${ORDER}.noLines`, place: null };
+      if (is('expectedDeliveryAt', ORDER_MISSING)) {
+        return { key: `${ORDER}.deliveryMissing`, place: null };
+      }
+      if (is('expectedDeliveryAt', ORDER_PAST))
+        return { key: `${ORDER}.deliveryPast`, place: null };
+      if (is('expiredOfferNote', ORDER_REQUIRED))
+        return { key: `${ORDER}.expiredNote`, place: null };
+      return is('departmentId', COPY_MOVED) ? { key: `${ORDER}.copyMoved`, place: null } : null;
+    }
+    // A warehouse, an item or the supplier, retired since it was chosen.
+    case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE: {
+      if (field === 'supplierId') return { key: `${ORDER}.supplierInactive`, place: null };
+      const line = ORDER_LINE_DETAIL.exec(field);
+      if (line === null) return null;
+      const place = { line: Number(line[1]) };
+      if (line[2] === 'deliveryWarehouseId') {
+        return { key: `${ORDER}.warehouseInactive`, place: { ...place, part: 'warehouse' } };
+      }
+      return line[2] === 'itemId' ? { key: `${ORDER}.itemInactive`, place } : null;
+    }
+    case ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED:
+      return field === 'requester' ? { key: `${ORDER}.requester.exited`, place: null } : null;
+    // The create files a draft on the buyer's own branch, under the top bar's choice (ADR-028).
+    case ErrorCodes.VALIDATION_FAILED:
+      return is('branchId', 'OUT_OF_REACH')
+        ? { key: `${ORDER}.branchOutOfReach`, place: null }
+        : null;
+    case ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING: {
+      const chain = carriedNumber(detail);
+      return field === 'approval' &&
+        chain !== null &&
+        isOneOf(ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS, detail.code)
+        ? { key: `${ORDER}.chain.${detail.code}`, place: null, chain }
+        : null;
+    }
+    default:
+      return null;
+  }
+};
+
+/** Every detail of an order's refusal this module words, each with its place, in the order sent. */
+export const orderRefusalWords = (error: unknown): OrderRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => {
+    const worded = orderWording(error.code, detail);
+    return worded === null ? [] : [worded];
+  });
+};
+
+/** One detail in words: a quantity or a chain's number stands inside its sentence. */
+export const orderRefusalSentence = (
+  { key, left, chain }: OrderRefusalWord,
+  locale: Locale,
+  t: Translate,
+): string =>
+  t(key, {
+    ...(left === undefined ? {} : { qty: formatNumber(left, locale) }),
+    ...(chain === undefined ? {} : { n: formatNumber(chain, locale) }),
+  });
+
+const sameOrderPlace = (a: OrderRefusalPlace, b: OrderRefusalPlace): boolean =>
+  a.line === b.line &&
+  a.source === b.source &&
+  a.part === b.part &&
+  a.adjustmentNote === b.adjustmentNote &&
+  a.finalTotal === b.finalTotal;
+
+/** The first detail placed there, for the box that draws it. */
+export const orderRefusalAt = (
+  words: readonly OrderRefusalWord[],
+  place: OrderRefusalPlace,
+): OrderRefusalWord | undefined =>
+  words.find((word) => word.place !== null && sameOrderPlace(word.place, place));
+
+/** What an order's alert is told by the screen that shows it. */
+export interface OrderRefusalOptions {
+  /** Which places the screen draws beside a box; none when it draws none. */
+  shown?: (place: OrderRefusalPlace) => boolean;
+  /** The item of the line at an index: no screen's lines are numbered to its reader. */
+  itemName?: (line: number) => string | undefined;
+  /** The number of the request that a line's source is of, beside its item. */
+  requestNumber?: (line: number, source: number) => string | undefined;
+}
+
+/**
+ * The alert's sentence for an order's refusal: the details the screen shows beside no box, each once,
+ * in the order sent, else the code's own. A line's words name its item, and its source's request too.
+ */
+export const orderRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  { shown = () => false, itemName, requestNumber }: OrderRefusalOptions = {},
+): string => {
+  const alone = orderRefusalWords(error).filter(
+    (word) => word.place === null || !shown(word.place),
+  );
+  if (alone.length === 0) return errorMessage(error, locale);
+  const sentences = alone.map((word): string => {
+    const words = orderRefusalSentence(word, locale, t);
+    const { place } = word;
+    if (place?.line === undefined) return words;
+    const item = itemName?.(place.line);
+    if (item === undefined) {
+      return t(`${REQUEST}.onLine`, { n: formatNumber(place.line + 1, locale), words });
+    }
+    const number =
+      place.source === undefined ? undefined : requestNumber?.(place.line, place.source);
+    return number === undefined
+      ? t(`${RFQ}.onItem`, { item, words })
+      : t(`${RFQ}.onSource`, { item, number, words });
+  });
+  return [...new Set(sentences)].join(' ');
+};
+
+/** Every catalog key `orderRefusalWords` can answer — what the module's i18n spec checks. */
+export const ORDER_REFUSAL_KEYS: readonly string[] = [
+  ...ORDER_OWN_REQUESTER_PROBLEMS.map((code) => `${ORDER}.requester.${code}`),
+  ...RFQ_SHARED_REQUESTER_PROBLEMS.map((code) => `${REQUEST}.requester.${code}`),
+  `${ORDER}.requester.exited`,
+  `${ORDER}.branchOutOfReach`,
+  'administration.purchaseOrders.editor.notAwarded',
+  `${ORDER}.notOfAward`,
+  ...ORDER_LINE_PROBLEMS.map((code) => `${ORDER}.${code}`),
+  `${ORDER}.duplicateSource`,
+  ...(['Offer', 'Source'] as const).flatMap((of) => [
+    `${ORDER_LINES}.taken${of}`,
+    `${ORDER_LINES}.taken${of}None`,
+  ]),
+  'administration.rfqs.quotations.fields.notesHint',
+  `${ORDER}.totalNegative`,
+  'administration.rfqs.quotations.refusals.totalTooLarge',
+  `${ORDER}.warehouseInactive`,
+  `${ORDER}.itemInactive`,
+  `${ORDER}.supplierInactive`,
+  `${ORDER}.noLines`,
+  `${ORDER}.warehouseMissing`,
+  `${ORDER}.deliveryMissing`,
+  `${ORDER}.deliveryPast`,
+  `${ORDER}.expiredNote`,
+  `${ORDER}.copyMoved`,
+  ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${ORDER}.chain.${code}`),
+  `${REQUEST}.onLine`,
+  `${RFQ}.onItem`,
+  `${RFQ}.onSource`,
 ];

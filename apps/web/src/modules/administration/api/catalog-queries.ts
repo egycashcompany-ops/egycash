@@ -18,6 +18,7 @@ import {
   type UpdateAdministrationItemCategory,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { maybeStored } from '../lib/refusals';
 import {
   administrationKeys,
   catalogListKey,
@@ -51,6 +52,20 @@ export const writeCallbacks = (
     },
   };
 };
+
+export type WriteCallbacks = ReturnType<typeof writeCallbacks>;
+
+/**
+ * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
+ * was lost, or the server broke while it answered.
+ */
+export const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
+  onSuccess,
+  onError: (error) => {
+    if (maybeStored(error)) onSuccess();
+    else onError(error);
+  },
+});
 
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
 export const useAdministrationWrite = <TInput, TResult>(

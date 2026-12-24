@@ -125,7 +125,10 @@ export const purchaseOrderKey = (id: string): readonly unknown[] =>
  * submission is what takes it. A purchase request's cancel lowers it too, which shows at the next
  * read: the mark is a hint, and the submission judges again.
  */
-export const purchaseOrderAwardKey = (rfqId: string, purchaseOrderId: string): readonly unknown[] =>
+export const purchaseOrderAwardKey = (
+  rfqId: string,
+  purchaseOrderId: string | null,
+): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */

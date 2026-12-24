@@ -1,12 +1,12 @@
-// The module's multipart intake (design §11.2): the cap sits 5 MB above its category's limit and
+// A module's multipart intake (administration-module-design §11.2): the cap sits 5 MB above its category's limit and
 // never above the deployment's own, so the category is the limit a user meets; a body that is not
 // one file under `file` is the client's mistake, told as such; and an Arabic file name multer read as
 // latin1 comes back as the person typed it, while a name that was never mangled is left alone.
 import express, { type NextFunction, type Request, type Response } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { AppError } from '../../../shared/errors';
-import { multipartUpload, uploadCapMb, uploadedFileName } from './file-upload';
+import { AppError } from '../../shared/errors';
+import { multipartUpload, uploadCapMb, uploadedFileName } from './multipart-intake';
 
 describe('the multipart cap', () => {
   it('is the category’s limit plus 5 MB — 15 over 10, 25 over 20', () => {

@@ -26,7 +26,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'SupplierDetailPage.tsx'), 'utf8');
 const CARD = readFileSync(join(HERE, '../components/SupplierDocuments.tsx'), 'utf8');
 // The dialog that shows a paper, one for the module's files since P3.W2.
-const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
+const VIEWER = readFileSync(join(HERE, '../../../shared/ui/StoredFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/suppliers-queries.ts'), 'utf8');
 
 const NOUR = supplierDetail();

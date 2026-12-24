@@ -667,6 +667,7 @@ the table says so.
 | `companyWide`, which now takes one key or several | `modules/executive/shared/company-wide.ts` | `platform/rbac/company-wide.ts`, exported by `platform/rbac/index.ts` (*edit*) |
 | the form dialog's frame, and where the focus goes as a dialog opens and closes | `AdministrationDialogFrame.tsx` in `apps/web/src/modules/administration/components/`, which wraps it with its own marks | `apps/web/src/shared/ui/FormDialog.tsx` |
 | the viewer of a stored file and the scan chip | `ModuleFileViewer.tsx`, beside it | `apps/web/src/shared/ui/StoredFileViewer.tsx` |
+| what a scan state offers and how long the page waits for it; what an edit keeps when the record moved | `supplier-view.ts` and `refusals.ts` in `apps/web/src/modules/administration/lib/` | `stored-file.ts` and `form-edits.ts` in `apps/web/src/shared/lib/` |
 
 Four things stay where they are. Compliance's intake answers a malformed body differently.
 Administration's `file-store.ts` is reached by specs that mock Files and carries its link helpers, so
@@ -761,7 +762,7 @@ On 2026-12-24 the owner was sent D2–D5 as proposals, with D7 stated in the sam
 | Registration is used to skip approval | the last signing day, the required scan, and a key in no seeded role (§7.2) |
 | An annex made from an old copy undoes another | refused on submitting and activating; a later-dated table is named on the screen, and needs a person's correction (§5.7) |
 | A client linked to the wrong row | a link is one press by a person, audited and undone the same way |
-| M1.0 touches four live modules | their files keep their names and signatures, and their own specs run unchanged |
+| M1.0 touches four live modules | their files keep their names and signatures, and their own specs run unchanged, but for four of the web's that read a moved file's text or name and now point at its new place |
 
 ## 15. Tests
 

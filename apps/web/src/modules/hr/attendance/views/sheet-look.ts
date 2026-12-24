@@ -99,6 +99,9 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .ds-tabs i{width:12px;height:12px;border-radius:50%}.ds-tabs button[aria-pressed=true] i{box-shadow:0 0 0 2px #fff}
 .ds-tabs b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.aw-sea svg,.pb i{animation:none}.aw-sea path{transition:none}}
+.ds-btn{display:inline-flex;align-items:center;gap:9px;height:42px;padding:0 16px;border:1px solid var(--ln2);border-radius:10px;background:var(--tint2);color:var(--ink);font-size:14.5px;font-weight:700;white-space:nowrap;transition:border-color .15s}
+.ds-btn:hover{border-color:currentColor}.ds-btn svg{flex:none;opacity:.8}
+.ds-hours{margin-inline-start:auto}.ds-hours+.ds-export{margin-inline-start:0}
 .ds-export{margin-inline-start:auto;position:relative;z-index:5}
 .ds-export>div>button{height:42px;padding:0 16px;gap:9px;border-radius:10px;border:0;background:#fff;color:#24225f!important;font-size:14.5px;font-weight:700}
 .ds-export>div>button:hover{background:#dfe0ff}
@@ -216,7 +219,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
   .ds-top{padding:16px 14px 0;gap:4px 10px}.ds-day{order:3;flex:1 0 100%;justify-content:space-between}
   .ds-stage{min-height:356px}.aw.pb{margin-top:40px;padding-top:0}.pb-columns>*{padding-inline:2px}.pb-columns span{font-size:12.5px}.pb-columns small{font-size:12px}.pb-columns b{inset:-32px 0 auto;font-size:20px}.ds-say{align-self:flex-start;margin:4px 16px 0;gap:10px;font-size:16px}.ds-say b{font-size:68px}
   .aw{--h:170px;--pad:30px}.aw{padding-top:40px}.aw-floor div>span,.aw-floor div>span[data-start=true]{font-size:12.5px;top:12px}.aw-floor small{font-size:12px}.ds-tabs{gap:8px}.ds-tabs button{height:44px;padding:0 12px;gap:7px;font-size:14px}.ds-tabs b{font-size:17px}
-  .ds-top .fpo-h1{font-size:20px}.ds-top>.ds-link{padding:0 2px}
+  .ds-top .fpo-h1{font-size:20px}.ds-btn{padding:0 12px}
   .ds-seg{justify-self:stretch}.ds-seg button{flex:1;justify-content:center;padding:0 8px}
   .ds-list .ds-order,.ds-list .ds-seg{flex:1 1 100%}
 }

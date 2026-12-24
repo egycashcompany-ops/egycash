@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import {
   ChevronEndIcon,
   ChevronStartIcon,
+  CogIcon,
   DownloadIcon,
   FingerprintIcon,
   GridIcon,
@@ -129,12 +130,13 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
               </button>
             </div>
             {p.onToday !== undefined && (
-              <button type="button" className="ds-link" onClick={p.onToday}>
+              <button type="button" className="ds-btn" onClick={p.onToday}>
                 {t('today')}
               </button>
             )}
             {p.hoursPage !== undefined && (
-              <Link className="ds-link" to={p.hoursPage}>
+              <Link className="ds-btn ds-hours" to={p.hoursPage}>
+                <CogIcon className="h-[18px] w-[18px]" />
                 {t('sectionHours')}
               </Link>
             )}

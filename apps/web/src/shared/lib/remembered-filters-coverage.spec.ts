@@ -174,7 +174,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/gold/portal/pages/PortalBarsPage.tsx', []],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', ['tab']],
   ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
-  ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
+  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
   ['modules/hr/employee-loans/pages/EmployeeLoansAdminPage.tsx', ['tab']],

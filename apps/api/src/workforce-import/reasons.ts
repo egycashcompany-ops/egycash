@@ -59,6 +59,28 @@ export const personReasons = {
       'تعذّر تحديد موضع الشخص في الهيكل (الموقع/الإدارة/الوظيفة)',
       'could not place this person in the organization (site/department/job title)',
     ),
+  nationalIdInvalid: () =>
+    both(
+      'الرقم القومي غير صحيح — تاريخ الميلاد داخله أو كود المحافظة لا يمكن أن يكون صحيحًا. يُرجى مراجعته من البطاقة وتصحيحه في الملف',
+      'the National ID is not valid — its birth date or governorate cannot be right. Check it against ' +
+        'the card and correct it in the file',
+    ),
+  employedUnderAnotherCode: (code: string) =>
+    both(
+      `الرقم القومي مسجَّل لموظف على رأس العمل بكود ${code}`,
+      `this National ID already belongs to employee ${code}, who is employed`,
+    ),
+  exitedUnderAnotherCode: (code: string) =>
+    both(
+      `الرقم القومي مسجَّل لموظف منتهي الخدمة بكود ${code} — تُستخدم «إعادة تعيين» من ملفه`,
+      `this National ID belongs to exited employee ${code} — use Rehire on that employee`,
+    ),
+  leaverInRecruitment: (applicantCode: string) =>
+    both(
+      `الشخص له ملف متقدّم مفتوح (${applicantCode}) والملف المرفوع يُدرجه منتهي الخدمة — يُرجى إنهاء ملف المتقدّم أولًا`,
+      `this person has an open applicant file (${applicantCode}) and the workbook lists them as a ` +
+        'leaver — settle the applicant file first',
+    ),
   /** A thrown error's message, when nothing more specific was decided. Shown as-is in both. */
   unexpected: (message: string) => both(message, message),
 } as const;

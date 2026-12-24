@@ -12,7 +12,8 @@
 // guard lives where the damage is done (`workforce-boot-guard.ts`), and the CLI, which starts its
 // own process, is where it has something to protect.
 import { type Request, type Response } from 'express';
-import { type RosterImportReportDto } from '@ecms/contracts';
+import { HrEmployeeEvents, type RosterImportReportDto } from '@ecms/contracts';
+import { emit } from '../../../../platform/kernel/event-bus';
 import { ok } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { AppError } from '../../../../shared/errors';
@@ -61,6 +62,7 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
     people: report.counts.people,
     imported: report.counts.imported,
     importedExited: report.counts.importedExited,
+    fromRecruitment: report.counts.fromRecruitment,
     alreadyExited: report.counts.alreadyExited,
     leavers: report.counts.exited,
     unchanged: report.counts.unchanged,
@@ -77,6 +79,7 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
   sampled:
     report.counts.updated > UPDATE_SAMPLE ||
     report.counts.imported > UPDATE_SAMPLE ||
+    report.counts.fromRecruitment > UPDATE_SAMPLE ||
     report.counts.exits > UPDATE_SAMPLE,
   updates: report.updates.map((u) => ({
     code: u.code,
@@ -86,6 +89,7 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
     ),
   })),
   additions: report.additions,
+  recruitmentHires: report.recruitmentHires,
   exits: report.exits,
   // A refusal's two values are the diff's strings (a National ID, a status token); the enum path
   // is the only one that needs the label table, and `presentValue` picks it by path.
@@ -123,6 +127,9 @@ export const importEmployeeRoster = async (req: Request, res: Response): Promise
     // has to come back as something the screen can show next to the upload button.
     const message = error instanceof Error ? error.message : String(error);
     throw new AppError(ErrorCodes.VALIDATION_FAILED, 422, message);
+  }
+  if (report.applied.length > 0) {
+    await emit(HrEmployeeEvents.EmployeeRosterApplied, { actorId: ctx.userId });
   }
   ok(res, toDto(report, await loadOrgNames(ctx.userId)));
 };

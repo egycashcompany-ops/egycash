@@ -2,12 +2,18 @@
 // docs/12-planning/reporting-lines-design.md). The line itself belongs to a job's place on the chart
 // (`platform/org-chart.ts`); here is what HR makes of the lines: who manages whom.
 //
-// The lines are shown and previewed. No request is routed by them yet: that comes with the switch that
-// turns them on once the chart is filled in (design E-1).
+// The lines are shown and previewed whether or not they are in use. They route requests only while
+// `hr.reporting.linesActive` is on, once the chart is filled in (design E-1).
 import { z } from 'zod';
 import { objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 import { type OrgChartBoxDto, SetReportingLineSchema } from '../platform/org-chart.js';
+
+/** `hr.reporting.*` settings, per D-PR-01. */
+export const HrReportingSettingKeys = {
+  /** Requests go by the org chart's lines. Default OFF: they go to the manager on the employee's file. */
+  LinesActive: 'hr.reporting.linesActive',
+} as const;
 
 /** The most people a preview or a profile names; the count beside them says how many there are. */
 export const REPORTING_PEOPLE_NAMED = 5;
@@ -65,13 +71,18 @@ export interface ReportingPreviewDto {
   groups: ReportingPreviewGroupDto[];
 }
 
-/** `GET /hr/reporting-lines/state`: how far the chart is from complete. */
+/** `GET /hr/reporting-lines/state`: whether requests go by the lines, and how far the chart is from complete. */
 export interface ReportingStateDto {
+  active: boolean;
   /** Boxes the chart shows that name no box above them, «أعلى الهيكل» aside. */
   boxesWithoutLine: number;
   /** Employed people nobody manages, those at the top aside. */
   employeesWithoutManager: number;
 }
+
+/** `PUT /hr/reporting-lines/state`: «بدء العمل بالتبعية», or stopping it. */
+export const SetReportingStateSchema = z.object({ active: z.boolean() }).strict();
+export type SetReportingState = z.infer<typeof SetReportingStateSchema>;
 
 /** An employee's own reporting line, on their profile. */
 export interface EmployeeReportingDto {
@@ -80,4 +91,41 @@ export interface EmployeeReportingDto {
   /** The box above theirs, vacant or not. */
   superiorJob: OrgChartBoxDto | null;
   managers: ReportingPeopleDto;
+  /**
+   * Who receives their requests, when it is not the managers; nobody (`count` 0) means HR. Null when
+   * it is, and while the lines are not in use.
+   */
+  handledBy: ReportingPeopleDto | null;
+}
+
+/**
+ * `GET /hr/reporting-lines/employees/:id/reports`: whom moving or losing this employee concerns, and
+ * who else could take them.
+ */
+export interface ManagerReportsDto {
+  /** Their direct reports with no other direct manager, all of them. */
+  sole: ReportingPersonDto[];
+  /** The ones another manager shares: they stay with that manager and are not asked about. */
+  sharedCount: number;
+  /** The other people at work with the same job title, in any branch. */
+  otherHolders: ReportingPersonDto[];
+}
+
+/**
+ * `GET /hr/reporting-lines/employees/:id/returning`: the people given to somebody else when the job this
+ * employee holds now was left, and who would answer to them again on the chart. Empty when nobody is.
+ */
+export interface ReturningReportsDto {
+  people: ReportingPersonDto[];
+  /** Whom they answer to meanwhile. */
+  managers: ReportingPeopleDto;
+}
+
+/** `POST` on the same path: «هل يعودون إليها؟». Either answer is final: the question is not asked again. */
+export const AnswerReturningReportsSchema = z.object({ back: z.boolean() }).strict();
+export type AnswerReturningReports = z.infer<typeof AnswerReturningReportsSchema>;
+
+/** `POST /hr/reporting-lines/:placeId/clear-personal`. */
+export interface ClearPersonalLinesDto {
+  cleared: number;
 }

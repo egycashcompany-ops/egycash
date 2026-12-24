@@ -16,6 +16,7 @@ import {
   AdministrationSettingKeys,
   FleetSettingKeys,
   HrAttendanceSettingKeys,
+  HrReportingSettingKeys,
   HrContractSettingKeys,
   HrLeaveSettingKeys,
   ItSettingKeys,
@@ -36,6 +37,7 @@ import { registerNotificationSettings } from '../notifications/notification.sett
 import { registerHrContractSettings } from '../../modules/hr/contracts/contracts.settings';
 import { registerHrWorkCalendarSettings } from '../../modules/hr/work-calendar/work-calendar.settings';
 import { registerHrAttendanceSettings } from '../../modules/hr/attendance/attendance.settings';
+import { registerHrReportingSettings } from '../../modules/hr/reporting-lines/reporting.settings';
 import { registerItSettings } from '../../modules/it/it.settings';
 import { registerFleetSettings } from '../../modules/fleet/fleet.settings';
 import { registerAdministrationSettings } from '../../modules/administration/administration.settings';
@@ -48,6 +50,7 @@ const registerAll = (): void => {
   registerHrContractSettings();
   registerHrWorkCalendarSettings();
   registerHrAttendanceSettings();
+  registerHrReportingSettings();
   registerItSettings();
   registerFleetSettings();
   registerAdministrationSettings();
@@ -78,7 +81,11 @@ const EXPECTED: Record<string, string[]> = {
     SettingKeys.NotificationsQuietHoursEnabledByDefault,
   ],
   contracts: Object.values(HrContractSettingKeys),
-  hr: [...Object.values(HrLeaveSettingKeys), ...Object.values(HrAttendanceSettingKeys)],
+  hr: [
+    ...Object.values(HrLeaveSettingKeys),
+    ...Object.values(HrAttendanceSettingKeys),
+    ...Object.values(HrReportingSettingKeys),
+  ],
   it: Object.values(ItSettingKeys),
   fleet: Object.values(FleetSettingKeys),
   administration: Object.values(AdministrationSettingKeys),
@@ -94,7 +101,7 @@ afterEach(() => {
 });
 
 describe('the settings inventory the screen renders', () => {
-  it('declares seventy-four settings, and no key twice', () => {
+  it('declares seventy-five settings, and no key twice', () => {
     // Sixty-three since 18 November: `hr.attendance.minPunchGapMinutes`, which decides when two
     // scans are one visit to the reader, and `hr.attendance.countAbsence`, which decides whether a
     // working day with no scan is published as an absence. Both carry one of the owner's rulings,
@@ -121,17 +128,20 @@ describe('the settings inventory the screen renders', () => {
     //
     // Seventy-four since 23 December: `hr.attendance.workingTimesEnabled`, the switch over every
     // working time, which ships off (attendance-module-design.md §19).
+    //
+    // Seventy-five since 24 December: `hr.reporting.linesActive`, whether requests go by the org
+    // chart's reporting lines, which ships off (reporting-lines-design.md E-1).
     registerAll();
     const keys = listSettingDeclarations().map((declaration) => declaration.key);
-    expect(keys).toHaveLength(74);
-    expect(new Set(keys).size).toBe(74);
+    expect(keys).toHaveLength(75);
+    expect(new Set(keys).size).toBe(75);
   });
 
   it('declares exactly the keys the contracts name — no more, no fewer', () => {
     registerAll();
     const declared = listSettingDeclarations().map((d) => d.key).sort();
     const expected = Object.values(EXPECTED).flat().sort();
-    expect(expected).toHaveLength(74);
+    expect(expected).toHaveLength(75);
     expect(declared).toEqual(expected);
   });
 

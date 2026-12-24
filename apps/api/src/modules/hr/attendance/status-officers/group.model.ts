@@ -1,6 +1,7 @@
-// A status-officer group — «مجموعة» on «مسؤولو المواقف» (design §4.1).
+// A status-officer group — «مجموعة» on «مسؤولو المواقف والإجازات» (design §4.1, reporting lines §4.7).
 //
-// The officers are USER ids (people who sign in); the named employees are EMPLOYEE ids. Members are
+// The officers are JOB TITLES, whoever holds them, and the EMPLOYEES named before there were titles;
+// the named members are employees too. Members are
 // never stored: `members.ts` computes them from the filter and the two lists on every read, so a
 // new hire who matches is a member at once and a transfer moves them between groups with nobody
 // editing anything here.
@@ -29,6 +30,10 @@ export interface StatusOfficerGroupDoc extends BaseDocFields {
    * the HR seed moves an old row over, `officer-migration.ts`.)
    */
   officerEmployeeIds: Types.ObjectId[];
+  /** The officers, as job titles (P-ORG-4). Absent on a group from before them, which reads as none. */
+  officerJobTitleIds?: Types.ObjectId[];
+  /** The officers decide the members' leave too. Absent reads as false: nothing changed by itself. */
+  coversLeave?: boolean;
   filter: StatusOfficerGroupFilterDoc;
   includeEmployeeIds: Types.ObjectId[];
   excludeEmployeeIds: Types.ObjectId[];
@@ -42,6 +47,8 @@ const statusOfficerGroupSchema = new Schema<StatusOfficerGroupDoc>(
     name: { type: String, required: true, trim: true },
     nameKey: { type: String, required: true },
     officerEmployeeIds: ids,
+    officerJobTitleIds: ids,
+    coversLeave: { type: Boolean, default: false },
     filter: {
       branchIds: ids,
       departmentIds: ids,
@@ -59,12 +66,6 @@ const statusOfficerGroupSchema = new Schema<StatusOfficerGroupDoc>(
   { ...baseSchemaOptions, optimisticConcurrency: true },
 );
 
-// "My groups": every officer read and write starts from the caller's live, active groups. A new
-// name, not `ix_officer_active`: that one indexed the old field and the migration drops it.
-statusOfficerGroupSchema.index(
-  { officerEmployeeIds: 1, isActive: 1, isDeleted: 1 },
-  { name: 'ix_officer_employee_active' },
-);
 statusOfficerGroupSchema.index(
   { nameKey: 1 },
   { unique: true, name: 'ux_name_key', partialFilterExpression: { isDeleted: false } },

@@ -78,6 +78,7 @@ const day = (over: Partial<StatusOfficerDayDto> = {}): StatusOfficerDayDto => ({
   expectedStartAt: '2026-12-13T07:00:00.000Z',
   expectedEndAt: '2026-12-13T15:00:00.000Z',
   landsPendingHr: false,
+  leaveNeedsHr: false,
   ...over,
 });
 

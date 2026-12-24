@@ -27,8 +27,8 @@ import {
   listStatusOfficerEmployees,
   listStatusOfficerGroups,
   listStatusOfficerJobHoldings,
-  listStatusOfficerOfficers,
   listStatusOfficerPeople,
+  listStatusOfficerTitles,
   previewStatusOfficerGroup,
   updateStatusOfficerGroup,
 } from './group.controller';
@@ -67,12 +67,7 @@ export const buildStatusOfficerGroupsRouter = (): Router => {
     validate({ query: ListStatusOfficerPeopleQuerySchema }),
     asyncHandler(listStatusOfficerPeople),
   );
-  router.get(
-    '/officers',
-    ...guarded,
-    validate({ query: ListStatusOfficerPeopleQuerySchema }),
-    asyncHandler(listStatusOfficerOfficers),
-  );
+  router.get('/officer-titles', ...guarded, asyncHandler(listStatusOfficerTitles));
   router.get(
     '/employees',
     ...guarded,

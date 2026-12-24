@@ -1,18 +1,21 @@
 // «مسؤولو المواقف» — the groups, written and read (design §4.1, §4.2).
 //
-// A group is refused when it could never be used: no officer, an officer who is not a serving
-// employee, a name another live group already reads as (folded), or neither a criterion nor a named
-// employee (the contract refuses that one before it gets here). An officer needs no login to be
-// named: they act once a login linked to them is active, and the picker says which have one.
+// A group is refused when it could never be used: no officer, a title the catalogue does not hold, a
+// named officer who is not a serving employee, a name another live group already reads as (folded),
+// or neither a criterion nor a named employee (the contract refuses that one before it gets here).
 //
-// And it is refused when it names the CALLER as an officer. Choosing who settles other people's
-// days is a power over attendance; letting the same person choose themselves would make this
-// screen's key do what `attendance.decide` and `attendance.decideApprove` are kept apart to stop.
-// Another holder of the key names them, and the audit says who.
+// ITS OFFICERS ARE JOB TITLES (P-ORG-4 §4.7, «مسميات وظيفيه مش أشخاص»): whoever holds one, from the day
+// they hold it. The people named before there were titles stay until somebody removes them, and a
+// save may not name another.
 //
-// Every save brings the officers' grants in line with the groups (`officer-role.ts`): the logins of
-// the employees named before the save and after it, so a removal, a deactivation and a delete take the grant
-// back as surely as a new name gives it.
+// And it is refused when it makes the CALLER an officer: by a title they hold, or by giving a group
+// they are an officer of its members' leave as well. Choosing who settles other people's days is a
+// power over attendance; letting the same person choose themselves would make this screen's key do
+// what `attendance.decide` and `attendance.decideApprove` are kept apart to stop. Another holder of
+// the key names them, and the audit says who.
+//
+// Every save brings the grants in line (`officer-role.ts`), so a removal, a deactivation and a delete
+// take the key to the page back as surely as a new title gives it.
 import {
   foldOrgUnitName,
   type CreateStatusOfficerGroup,
@@ -23,6 +26,7 @@ import {
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerJobHoldingDto,
+  type StatusOfficerJobTitleDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -36,6 +40,7 @@ import { diffChanges } from '../../../../shared/utils/diff';
 import { addDays, cairoCalendarDate } from '../../shared/business-date';
 import { employeeRepository } from '../../employee-management/employees';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
+import { loadReporting } from '../../reporting-lines';
 import { type StatusOfficerGroupDoc } from './group.model';
 import { statusOfficerGroupRepository } from './group.repository';
 import {
@@ -45,8 +50,9 @@ import {
   membersOfAll,
   type UnitCatalog,
 } from './members';
-import { syncOfficerGrantsOfEmployees } from './officer-role';
-import { employeeOfLogin, jobTitleOf, jobTitlesOf, statusOfficerPeopleService } from './people';
+import { syncOfficerGrants } from './officer-role';
+import { namingTitles, officerTitles } from './officer-titles';
+import { jobTitleOf, jobTitlesOf, statusOfficerPeopleService } from './people';
 import { listingFromOf, unsettledDays } from './unsettled';
 
 const entityRef = (id: string) => ({
@@ -74,7 +80,9 @@ const strs = (ids: readonly Types.ObjectId[] | undefined): string[] =>
 /** What audit remembers about a group — every part that changes who settles whose day. */
 const snapshot = (doc: StatusOfficerGroupDoc): Record<string, unknown> => ({
   name: doc.name,
+  officerJobTitleIds: strs(doc.officerJobTitleIds).sort(),
   officerEmployeeIds: strs(doc.officerEmployeeIds).sort(),
+  coversLeave: doc.coversLeave === true,
   branchIds: strs(doc.filter.branchIds).sort(),
   departmentIds: strs(doc.filter.departmentIds).sort(),
   sectionIds: strs(doc.filter.sectionIds).sort(),
@@ -106,11 +114,29 @@ const namedEmployees = async (
   return rows.map((row) => namedEmployee(row, jobTitles));
 };
 
+/**
+ * The officers a save leaves the group with. An edit that says nothing of the titles or of leave — a
+ * page opened before they existed — keeps what is stored.
+ */
+const officersAfter = (
+  input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup,
+  existing: StatusOfficerGroupDoc | undefined,
+): { titles: string[]; people: string[]; coversLeave: boolean } => ({
+  titles: input.officerJobTitleIds ?? strs(existing?.officerJobTitleIds),
+  people: input.officerEmployeeIds,
+  coversLeave: input.coversLeave ?? existing?.coversLeave === true,
+});
+
 /** The stored shape of a write, from the validated input. */
-const storedFields = (input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup) => ({
+const storedFields = (
+  input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup,
+  { titles, people, coversLeave }: ReturnType<typeof officersAfter>,
+) => ({
   name: input.name,
   nameKey: foldOrgUnitName(input.name),
-  officerEmployeeIds: oids(input.officerEmployeeIds),
+  officerJobTitleIds: oids(titles),
+  officerEmployeeIds: oids(people),
+  coversLeave,
   filter: {
     branchIds: oids(input.filter.branchIds),
     departmentIds: oids(input.filter.departmentIds),
@@ -186,10 +212,16 @@ class StatusOfficerGroupService {
     return { items: await namedEmployees(page.items), meta: page.meta };
   }
 
+  /** The officers picker: every job title offered today, with who holds it. */
+  async officerTitles(): Promise<StatusOfficerJobTitleDto[]> {
+    return officerTitles((await loadReporting()).company);
+  }
+
   async create(ctx: AuthContext, input: CreateStatusOfficerGroup): Promise<StatusOfficerGroupDto> {
-    await this.refuseUnusable(ctx, input);
+    const officers = officersAfter(input, undefined);
+    await this.refuseUnusable(ctx, input, officers);
     const doc = await statusOfficerGroupRepository.create({
-      ...storedFields(input),
+      ...storedFields(input, officers),
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
     });
@@ -198,7 +230,7 @@ class StatusOfficerGroupService {
       action: 'create',
       changes: diffChanges({}, snapshot(doc)),
     });
-    await syncOfficerGrantsOfEmployees(strs(doc.officerEmployeeIds));
+    await syncOfficerGrants();
     return this.get(ctx, String(doc._id));
   }
 
@@ -209,9 +241,10 @@ class StatusOfficerGroupService {
   ): Promise<StatusOfficerGroupDto> {
     const existing = await statusOfficerGroupRepository.findById(id);
     if (existing === null) throw new NotFoundError('status-officer group not found');
-    await this.refuseUnusable(ctx, input, existing);
+    const officers = officersAfter(input, existing);
+    await this.refuseUnusable(ctx, input, officers, existing);
     const updated = await statusOfficerGroupRepository.updateAtVersion(id, input.version, {
-      $set: { ...storedFields(input), updatedBy: new Types.ObjectId(ctx.userId) },
+      $set: { ...storedFields(input, officers), updatedBy: new Types.ObjectId(ctx.userId) },
     });
     if (updated === null) throw new StaleDocumentError();
     await auditService.record({
@@ -219,11 +252,7 @@ class StatusOfficerGroupService {
       action: 'update',
       changes: diffChanges(snapshot(existing), snapshot(updated)),
     });
-    // Before AND after: an officer taken off, or a group switched off, loses the grant here.
-    await syncOfficerGrantsOfEmployees([
-      ...strs(existing.officerEmployeeIds),
-      ...strs(updated.officerEmployeeIds),
-    ]);
+    await syncOfficerGrants();
     return this.get(ctx, id);
   }
 
@@ -231,35 +260,69 @@ class StatusOfficerGroupService {
     const removed = await statusOfficerGroupRepository.softDelete(id, ctx.userId);
     if (removed === null) throw new NotFoundError('status-officer group not found');
     await auditService.record({ entityRef: entityRef(id), action: 'delete' });
-    await syncOfficerGrantsOfEmployees(strs(removed.officerEmployeeIds));
+    await syncOfficerGrants();
   }
 
   /**
    * The reasons a group could never be used, refused before anything is written.
    *
-   * Self-appointment is judged against what is stored: the caller may not ADD the employee their
-   * login belongs to, but a group another holder already named them on stays theirs to rename,
-   * re-filter or deactivate. A caller whose login is nobody's employee cannot be named at all.
-   * Two holders of this screen can still name each other; the rule is a deterrent the audit trail
-   * backs, not a separation of duty.
+   * Self-appointment is judged against what is stored: the caller may not ADD a title they hold, nor
+   * give a group they are an officer of its members' leave, but a group another holder already named
+   * them on stays theirs to rename, re-filter or deactivate. A caller whose login is nobody's
+   * employee holds no title. Two holders of this screen can still name each other; the rule is a
+   * deterrent the audit trail backs, not a separation of duty.
    */
   private async refuseUnusable(
     ctx: AuthContext,
     input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup,
+    { titles, people, coversLeave }: ReturnType<typeof officersAfter>,
     existing?: StatusOfficerGroupDoc,
   ): Promise<void> {
     const problems: { field: string; code: string; message: string }[] = [];
-    const self = await employeeOfLogin(ctx.userId);
-    const alreadyNamed = strs(existing?.officerEmployeeIds ?? []).some((id) => id === self);
-    if (
-      self !== null &&
-      !alreadyNamed &&
-      input.officerEmployeeIds.some((id) => id.toLowerCase() === self)
-    ) {
+    const { company } = await loadReporting();
+    const wereNamed = new Set(strs(existing?.officerEmployeeIds));
+    const hadTitles = new Set(strs(existing?.officerJobTitleIds));
+
+    if (titles.length === 0 && people.length === 0) {
+      problems.push({
+        field: 'officerJobTitleIds',
+        code: 'STATUS_OFFICER_REQUIRED',
+        message: 'a group needs at least one job title, or one of the people already named',
+      });
+    }
+    if (people.some((id) => !wereNamed.has(id))) {
       problems.push({
         field: 'officerEmployeeIds',
+        code: 'STATUS_OFFICER_PERSON_NOT_ALLOWED',
+        message:
+          'officers are named by job title: people already named may stay, and none is added',
+      });
+    }
+    const known = new Set(company.chart.jobs.map((job) => job.id));
+    if (titles.some((id) => !known.has(id))) {
+      problems.push({
+        field: 'officerJobTitleIds',
+        code: 'STATUS_OFFICER_JOB_TITLE_NOT_FOUND',
+        message: 'this job title is no longer in the list',
+      });
+    }
+    const self = company.employeeOfLogin(ctx.userId);
+    const held = self === null ? null : company.employees.get(self)?.employment.jobTitleId;
+    const own = held == null ? null : String(held);
+    if (own !== null && titles.includes(own) && !hadTitles.has(own)) {
+      problems.push({
+        field: 'officerJobTitleIds',
         code: 'STATUS_OFFICER_SELF_APPOINTMENT',
-        message: 'you cannot name yourself an officer: another holder of this screen must',
+        message: 'you cannot name the job you hold: another holder of this screen must',
+      });
+    }
+    const isOfficer =
+      (self !== null && people.includes(self)) || (own !== null && titles.includes(own));
+    if (isOfficer && coversLeave && existing !== undefined && existing.coversLeave !== true) {
+      problems.push({
+        field: 'coversLeave',
+        code: 'STATUS_OFFICER_SELF_APPOINTMENT',
+        message: 'you cannot give yourself these employees’ leave: another holder must',
       });
     }
     const exceptId = existing === undefined ? undefined : String(existing._id);
@@ -270,10 +333,8 @@ class StatusOfficerGroupService {
         message: 'another group already has this name',
       });
     }
-    const officers = await statusOfficerPeopleService.officersByIds(input.officerEmployeeIds);
-    const notServing = input.officerEmployeeIds.filter(
-      (id) => officers.get(id.toLowerCase())?.isServing !== true,
-    );
+    const officers = await statusOfficerPeopleService.officersByIds(people);
+    const notServing = people.filter((id) => officers.get(id)?.isServing !== true);
     if (notServing.length > 0) {
       problems.push({
         field: 'officerEmployeeIds',
@@ -332,11 +393,13 @@ class StatusOfficerGroupService {
       ...strs(g.includeEmployeeIds),
       ...strs(g.excludeEmployeeIds),
     ]);
+    const { company, routes } = await loadReporting();
+    const titleOf = namingTitles(company);
     const [people, officers, employees, units] = await Promise.all([
       statusOfficerPeopleService.byIds(managerIds, ctx.userId),
       statusOfficerPeopleService.officersByIds(officerIds),
       employeeRepository.findByIdsSystem([...new Set(employeeIds)]).then(namedEmployees),
-      loadUnitCatalog(),
+      loadUnitCatalog(routes),
     ]);
     const employeeById = new Map(employees.map((row) => [row.id, row]));
     const personOf = (id: string): StatusOfficerPersonDto =>
@@ -358,6 +421,16 @@ class StatusOfficerGroupService {
         hasActiveAccount: false,
         isServing: false,
       };
+    const titleNamed = (id: string): StatusOfficerJobTitleDto =>
+      titleOf(id) ?? {
+        // A title removed since: still listed, by id, so HR can see and remove it.
+        jobTitleId: id,
+        name: { ar: id, en: id },
+        isActive: false,
+        holderCount: 0,
+        ableCount: 0,
+        holders: [],
+      };
     const named = (ids: readonly Types.ObjectId[]): StatusOfficerNamedEmployeeDto[] =>
       strs(ids)
         .map((id) => employeeById.get(id))
@@ -368,6 +441,8 @@ class StatusOfficerGroupService {
       out.push({
         id: String(group._id),
         name: group.name,
+        officerJobTitles: strs(group.officerJobTitleIds).map(titleNamed),
+        coversLeave: group.coversLeave === true,
         officerEmployeeIds: strs(group.officerEmployeeIds),
         officers: strs(group.officerEmployeeIds).map(officerOf),
         filter: {

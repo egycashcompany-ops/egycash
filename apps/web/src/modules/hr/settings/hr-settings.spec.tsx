@@ -77,16 +77,19 @@ describe('the bar', () => {
       // settles the days nobody punched for.
       'working-hours',
       'status-officers',
+      // «الإجازات»: whose regular and casual leave names a substitute.
+      'leave-substitutes',
     ]);
     for (const tab of HR_SETTINGS_HUB.tabs) {
       expect(html).toContain(`href="/hr-settings/${tab.key}"`);
       expect(html).toContain(translate('ar', `hr.settings.tab.${tab.key}`));
     }
-    // The three groups, with one divider between each.
+    // The four groups, with one divider between each.
+    expect(html).toContain('aria-label="الإجازات"');
     expect(html).toContain('aria-label="الحضور"');
     expect(html).toContain('aria-label="إعدادات التوظيف"');
     expect(html).toContain('aria-label="التواصل"');
-    expect(html.match(/w-px/g)).toHaveLength(2);
+    expect(html.match(/w-px/g)).toHaveLength(3);
   });
 
   it('marks the open section — and paints it pressed until the pill is measured', () => {
@@ -174,6 +177,7 @@ describe('each screen leads back to «الإعدادات»', () => {
     'modules/hr/announcements/pages/ComposeAnnouncementPage.tsx',
     'modules/hr/notification-rules/pages/NotificationRulesPage.tsx',
     'modules/hr/status-officers/pages/StatusOfficersPage.tsx',
+    'modules/hr/leave-management/pages/LeaveSubstitutesPage.tsx',
   ])('%s', (page) => {
     expect(code(page)).toContain("{ label: t('hr.settings.title'), to: '/hr-settings' }");
   });
@@ -186,6 +190,7 @@ describe('translations', () => {
       'hr.settings.navLabel',
       'hr.settings.group.recruitment',
       'hr.settings.group.communication',
+      'hr.settings.group.leave',
       ...HR_SETTINGS_HUB.tabs.map((tab) => `hr.settings.tab.${tab.key}`),
     ];
     for (const key of keys) {

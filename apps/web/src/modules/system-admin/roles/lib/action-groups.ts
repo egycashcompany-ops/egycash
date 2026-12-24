@@ -149,6 +149,7 @@ const GROUP_OF_ACTION: Readonly<Record<string, Exclude<ActionGroupId, 'other' | 
   manageInsurance: 'manage',
   manageOfficer: 'manage',
   manageTypes: 'manage',
+  manageSubstitutes: 'manage',
   manageShifts: 'manage',
   manageWorkingHours: 'manage',
   manageSessions: 'manage',

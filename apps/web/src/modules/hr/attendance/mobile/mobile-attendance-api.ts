@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AttendanceAreaDto,
+  type ConfirmMobileDevice,
   type CreateAttendanceArea,
   type MobileAttendanceDeviceDto,
   type MobileDeviceCreationOptionsDto,
@@ -46,6 +47,11 @@ export const mobileDeviceOptions = (): Promise<MobileDeviceCreationOptionsDto> =
   post<MobileDeviceCreationOptionsDto>(`${BASE}/mobile/me/device/options`, {});
 export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobileAttendanceDto> =>
   post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`, body);
+/** The registered phone, in a browser that does not hold its key — asked before the tap. */
+export const mobileDeviceConfirmOptions = (): Promise<MobilePunchOptionsDto> =>
+  post<MobilePunchOptionsDto>(`${BASE}/mobile/me/device/confirm/options`, {});
+export const confirmMobileDevice = (body: ConfirmMobileDevice): Promise<MyMobileAttendanceDto> =>
+  post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device/confirm`, body);
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
 export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
   post<MobilePunchOptionsDto>(`${BASE}/mobile/me/punch/options`, body);

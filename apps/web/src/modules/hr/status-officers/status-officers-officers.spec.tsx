@@ -1,9 +1,12 @@
-// What the «المسؤولون» picker SAYS beside each chosen officer (design §4.9): their job title, after
-// the name; green «لديه حساب مفعل» for one who can sign in now, red «ليس لديه حساب مفعل» for one who
-// cannot yet, and «ليس على رأس العمل» — no account badge — for one who has stopped serving since.
-// The managers picker and the include/exclude employees picker write each person's job title the
-// same way — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: after the name on a chip, a second line under
-// it on a result row — and `personLabel` writes a name as a sentence lists it, «الاسم (المسمى)».
+// What the group editor SAYS of its people (design §4.9; reporting lines design §4.7).
+//
+// The officers are job titles, each with who holds it now, where they work, and whether they can sign
+// in: green «لديه حساب مفعل», red «ليس لديه حساب مفعل», or «ليس على رأس العمل»; a title nobody holds says
+// so in amber. The people named one by one before there were titles stay below them, marked the same,
+// each with a ✕ and no way to add another. The managers picker and the include/exclude employees picker
+// write each person's job title — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: after the name on a chip, a
+// second line under it on a result row — and `personLabel` writes a name as a sentence lists it,
+// «الاسم (المسمى)».
 //
 // No DOM here, as in every web spec: the editor is rendered with `renderToStaticMarkup`, and each
 // chip is read from its name to its remove button. Nothing can be typed, so for the results what was
@@ -18,6 +21,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react-query';
 import {
   type Locale,
+  type StatusOfficerJobTitleDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -26,10 +30,17 @@ import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { statusOfficerKeys } from './api/status-officer-api';
-import { GroupEditor, emptyDraft, type GroupDraft } from './components/GroupEditor';
+import {
+  GroupEditor,
+  draftFrom,
+  draftIsComplete,
+  emptyDraft,
+  type GroupDraft,
+  type GroupFieldErrors,
+} from './components/GroupEditor';
+import { titlesPicked } from './components/OfficerTitles';
 import {
   EmployeesPicker,
-  OfficersPicker,
   PeoplePicker,
   jobTitleName,
   personLabel,
@@ -98,7 +109,7 @@ const draft: GroupDraft = {
   ],
 };
 
-const render = (locale: Locale): string => {
+const render = (locale: Locale, shown: GroupDraft = draft, errors?: GroupFieldErrors): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -112,13 +123,15 @@ const render = (locale: Locale): string => {
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter initialEntries={['/hr-settings/status-officers']}>
           <GroupEditor
-            draft={draft}
+            draft={shown}
+            errors={errors}
             options={{
               branches: [],
               departments: [],
               sections: [],
               jobTitles: [],
               jobHoldings: [],
+              officerTitles: [],
             }}
             onChange={() => undefined}
           />
@@ -135,8 +148,152 @@ const chipOf = (markup: string, name: string): string => {
   return markup.slice(start, markup.indexOf('<button', start));
 };
 
-describe('the officers picker’s chips', () => {
+// ── The officers, as job titles ─────────────────────────────────────────────
+
+const title = (over: Partial<StatusOfficerJobTitleDto>): StatusOfficerJobTitleDto => ({
+  jobTitleId: 't-0',
+  name: { ar: 'مسمى', en: 'Title' },
+  isActive: true,
+  holderCount: 0,
+  ableCount: 0,
+  holders: [],
+  ...over,
+});
+const holder = (
+  over: Partial<StatusOfficerJobTitleDto['holders'][number]>,
+): StatusOfficerJobTitleDto['holders'][number] => ({
+  employeeId: 'h-0',
+  name: { ar: 'م', en: 'م' },
+  branch: { ar: 'القاهرة', en: 'Cairo' },
+  hasActiveAccount: true,
+  isServing: true,
+  ...over,
+});
+const SUPERVISOR = title({
+  jobTitleId: 't-1',
+  name: { ar: 'مشرف وردية', en: 'Shift supervisor' },
+  holderCount: 7,
+  ableCount: 1,
+  holders: [
+    holder({ employeeId: 'h-1', name: { ar: 'منى حسن', en: 'منى حسن' } }),
+    holder({
+      employeeId: 'h-2',
+      name: { ar: 'كريم سعد', en: 'كريم سعد' },
+      branch: { ar: 'طنطا', en: 'Tanta' },
+      hasActiveAccount: false,
+    }),
+    holder({ employeeId: 'h-3', name: { ar: 'هالة نبيل', en: 'هالة نبيل' }, isServing: false }),
+  ],
+});
+const VACANT = title({ jobTitleId: 't-2', name: { ar: 'مشرف ليلي', en: 'Night supervisor' } });
+const STOPPED = title({
+  jobTitleId: 't-3',
+  name: { ar: 'رئيس قسم', en: 'Head of section' },
+  isActive: false,
+});
+
+describe('the officers, as job titles', () => {
+  const titled: GroupDraft = { ...emptyDraft(), officerTitles: [SUPERVISOR, VACANT, STOPPED] };
+  const markup = render('ar', titled);
+  /** One holder's line, from their name to its end. */
+  const lineOf = (name: string): string => {
+    const start = markup.indexOf(name);
+    expect(start, name).toBeGreaterThanOrEqual(0);
+    return markup.slice(start, markup.indexOf('</li>', start));
+  };
+
+  it('says who holds a title, in which branch, and whether they can act', () => {
+    expect(lineOf('منى حسن')).toMatch(/^منى حسن — القاهرة<\/span><span[^>]*>لديه حساب مفعل</u);
+    expect(lineOf('كريم سعد')).toMatch(/^كريم سعد — طنطا<\/span><span[^>]*>ليس لديه حساب مفعل</u);
+    // Suspended or gone, whatever their account.
+    expect(lineOf('هالة نبيل')).toContain('ليس على رأس العمل');
+    expect(lineOf('هالة نبيل')).not.toContain('حساب مفعل');
+  });
+
+  it('counts the holders it does not name', () => {
+    expect(markup).toContain('>وغيرهم 4<');
+  });
+
+  it('says in amber that nobody holds a title, and marks a stopped one', () => {
+    expect(markup.split('لا يشغل أحد هذا المسمى الآن')).toHaveLength(3); // the vacant and the stopped
+    expect(markup).toMatch(/text-amber-700[^>]*>لا يشغل أحد هذا المسمى الآن/u);
+    expect(markup).toMatch(/رئيس قسم<span[^>]*>موقوف</u);
+    expect(markup).not.toMatch(/مشرف وردية<span/u);
+  });
+
+  it('gives each a ✕ of its own, and no search for a person', () => {
+    expect(markup).toContain('aria-label="إزالة — مشرف وردية"');
+    expect(markup).not.toContain('اختيروا بالاسم من قبل');
+  });
+
+  it('keeps a stopped title through a pick, and refuses one past the limit', () => {
+    const next = titlesPicked(['t-3', 't-1'], [SUPERVISOR, VACANT], [STOPPED], 2);
+    expect(next?.map((entry) => entry.jobTitleId)).toEqual(['t-3', 't-1']);
+    expect(titlesPicked(['t-3', 't-1', 't-2'], [SUPERVISOR, VACANT], [STOPPED], 2)).toBeNull();
+  });
+});
+
+describe('«تشمل طلبات الإجازة»', () => {
+  const ticked = (shown: GroupDraft): boolean =>
+    /<input type="checkbox"[^>]*checked=""[^>]*\/>تشمل طلبات الإجازة/u.test(render('ar', shown));
+
+  it('starts ticked on a new group, and as it was saved on another', () => {
+    expect(ticked(emptyDraft())).toBe(true);
+    expect(ticked({ ...emptyDraft(), coversLeave: false })).toBe(false);
+  });
+
+  it('says on the tick itself that the reader may not take the leave', () => {
+    const refusal = 'أنت من مسؤولي هذه المجموعة';
+    const refused = render('ar', draft, { coversLeave: refusal });
+    expect(refused.indexOf(refusal)).toBeGreaterThan(refused.indexOf('تشمل طلبات الإجازة'));
+  });
+});
+
+describe('a group that can be saved', () => {
+  const covering = { ...emptyDraft(), name: 'مجموعة', branchIds: ['b-1'] };
+  it('has a job title, or one of the people named before', () => {
+    expect(draftIsComplete(covering)).toBe(false);
+    expect(draftIsComplete({ ...covering, officerTitles: [SUPERVISOR] })).toBe(true);
+    expect(draftIsComplete({ ...covering, officers: draft.officers })).toBe(true);
+  });
+
+  it('opens with what is saved, the leave included', () => {
+    const saved = {
+      name: 'مجموعة',
+      officerJobTitles: [SUPERVISOR],
+      officers: draft.officers,
+      coversLeave: false,
+      filter: {
+        branchIds: ['b-1'],
+        departmentIds: [],
+        sectionIds: [],
+        jobTitleIds: [],
+        managerIds: [],
+      },
+      managers: [],
+      includeEmployees: [],
+      excludeEmployees: [],
+      isActive: true,
+    } as unknown as Parameters<typeof draftFrom>[0];
+    expect(draftFrom(saved)).toMatchObject({
+      officerTitles: [SUPERVISOR],
+      officers: draft.officers,
+      coversLeave: false,
+    });
+  });
+});
+
+// ── The people named one by one before ──────────────────────────────────────
+
+describe('the officers named before there were titles', () => {
   const markup = render('ar');
+
+  it('stand under a heading of their own, with no way to add another', () => {
+    expect(markup).toContain('اختيروا بالاسم من قبل');
+    expect(markup).toContain('aria-label="إزالة — منى حسن"');
+    // The search boxes are the managers', the added employees' and the excluded ones'.
+    expect(markup.split('type="search"').length - 1).toBe(3);
+  });
 
   it('marks one who can sign in green', () => {
     const chip = chipOf(markup, 'منى حسن');
@@ -221,58 +378,14 @@ const renderPicker = (
   }
 };
 
-/** A result row's name block: the name line, then the title line when there is one. */
-const NAME_BLOCK =
-  '<span class="flex min-w-0 flex-col gap-0.5"><span class="flex items-center gap-2">';
+/** A result row's name block: the name, then the title under it when there is one. */
+const NAME_BLOCK = '<span class="flex min-w-0 flex-col gap-0.5">';
 const ROW_TITLE = (title: string): string =>
   `<span class="text-xs text-slate-500 dark:text-slate-400">${title}</span>`;
 const CHIP_TITLE = (title: string): string =>
   `<span class="text-xs text-brand-700/80 dark:text-brand-300/80">${title}</span>`;
 /** How a chip opens: its first `length` characters, to compare with what it should open with. */
 const opening = (chip: string, expected: string): string => chip.slice(0, expected.length);
-
-describe('the officers picker’s results', () => {
-  const RESULTS = [
-    ...draft.officers.slice(0, 2),
-    officer({ employeeId: 'e-4', code: 'E-0004', name: { ar: 'سامي فؤاد', en: 'Sami Fouad' } }),
-  ];
-  const rows = (locale: Locale): string =>
-    renderPicker(
-      <OfficersPicker value={[]} onChange={() => undefined} emptyText="—" max={20} />,
-      locale,
-      { term: 'م', key: statusOfficerKeys.officers('م'), items: RESULTS },
-    );
-
-  it('writes the job title as a second line under the name and its badge', () => {
-    expect(rows('ar')).toMatch(
-      /<span class="flex min-w-0 flex-col gap-0\.5"><span class="flex items-center gap-2"><span>منى حسن<\/span><span[^>]*>لديه حساب مفعل<\/span><\/span><span class="text-xs text-slate-500 dark:text-slate-400">مديرة فرع<\/span><\/span>/u,
-    );
-  });
-
-  it('keeps the code at the far end of the row, after the title', () => {
-    const markup = rows('ar');
-    const row = markup.slice(markup.indexOf('<span>منى حسن</span>'));
-    expect(row.indexOf('مديرة فرع')).toBeGreaterThan(0);
-    expect(row.indexOf('مديرة فرع')).toBeLessThan(row.indexOf('dir="ltr">E-0001</span>'));
-    expect(row.indexOf('dir="ltr">E-0001</span>')).toBeLessThan(row.indexOf('</button>'));
-  });
-
-  it('writes no second line for an officer with no title on file', () => {
-    expect(rows('ar')).toMatch(
-      /<span class="flex min-w-0 flex-col gap-0\.5"><span class="flex items-center gap-2"><span>سامي فؤاد<\/span><span[^>]*>لديه حساب مفعل<\/span><\/span><\/span>/u,
-    );
-  });
-
-  it('writes the English title in English, and the Arabic where there is no English', () => {
-    const english = rows('en');
-    expect(english).toContain(
-      '<span class="text-xs text-slate-500 dark:text-slate-400">Branch manager</span>',
-    );
-    expect(english).toContain(
-      '<span class="text-xs text-slate-500 dark:text-slate-400">أمين خزينة</span>',
-    );
-  });
-});
 
 // ── A person's job title, as a sentence lists it ────────────────────────────
 
@@ -369,7 +482,7 @@ describe('the managers picker', () => {
 
   it('writes the job title as a second line under the name on a result row', () => {
     expect(rows('ar')).toContain(
-      `${NAME_BLOCK}<span>عادل منصور</span></span>${ROW_TITLE('مدير إدارة')}</span>`,
+      `${NAME_BLOCK}<span>عادل منصور</span>${ROW_TITLE('مدير إدارة')}</span>`,
     );
   });
 
@@ -382,16 +495,16 @@ describe('the managers picker', () => {
   });
 
   it('writes no second line for a manager with no title on file', () => {
-    expect(rows('ar')).toContain(`${NAME_BLOCK}<span>طارق زكي</span></span></span>`);
+    expect(rows('ar')).toContain(`${NAME_BLOCK}<span>طارق زكي</span></span>`);
   });
 
   it('writes the English title on a row in English, and the Arabic where there is no English', () => {
     const english = rows('en');
     expect(english).toContain(
-      `${NAME_BLOCK}<span>Adel Mansour</span></span>${ROW_TITLE('Department manager')}</span>`,
+      `${NAME_BLOCK}<span>Adel Mansour</span>${ROW_TITLE('Department manager')}</span>`,
     );
     expect(english).toContain(
-      `${NAME_BLOCK}<span>Laila Fahmy</span></span>${ROW_TITLE('رئيسة قسم')}</span>`,
+      `${NAME_BLOCK}<span>Laila Fahmy</span>${ROW_TITLE('رئيسة قسم')}</span>`,
     );
   });
 });
@@ -451,7 +564,7 @@ describe('the employees picker', () => {
 
   it('writes the job title as a second line under the name on a result row', () => {
     expect(rows('ar')).toContain(
-      `${NAME_BLOCK}<span>نادية سمير</span></span>${ROW_TITLE('محاسبة')}</span>`,
+      `${NAME_BLOCK}<span>نادية سمير</span>${ROW_TITLE('محاسبة')}</span>`,
     );
   });
 
@@ -464,16 +577,14 @@ describe('the employees picker', () => {
   });
 
   it('writes no second line for an employee with no title on file', () => {
-    expect(rows('ar')).toContain(`${NAME_BLOCK}<span>رنا عادل</span></span></span>`);
+    expect(rows('ar')).toContain(`${NAME_BLOCK}<span>رنا عادل</span></span>`);
   });
 
   it('writes the English title on a row in English, and the Arabic where there is no English', () => {
     const english = rows('en');
     expect(english).toContain(
-      `${NAME_BLOCK}<span>Nadia Samir</span></span>${ROW_TITLE('Accountant')}</span>`,
+      `${NAME_BLOCK}<span>Nadia Samir</span>${ROW_TITLE('Accountant')}</span>`,
     );
-    expect(english).toContain(
-      `${NAME_BLOCK}<span>Youssef Kamel</span></span>${ROW_TITLE('سائق')}</span>`,
-    );
+    expect(english).toContain(`${NAME_BLOCK}<span>Youssef Kamel</span>${ROW_TITLE('سائق')}</span>`);
   });
 });

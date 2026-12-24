@@ -3,11 +3,14 @@
 // resolves the `own` scope's single-target shape (C1-R).
 import { type Request, type Response } from 'express';
 import {
+  type AnswerLeaveSubstitute,
+  type AssignLeaveSubstitute,
   type CancelLeaveRequest,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type LeaveCalendarQuery,
   type LeaveEligibilityQuery,
+  type LeaveRequestDto,
   type ListLeaveRequestsQuery,
   type ReturnLeaveRequest,
 } from '@ecms/contracts';
@@ -18,7 +21,11 @@ import { hasPermission, scopeSelector, type AuthContext } from '../../../../shar
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { leaveRequestService } from './leave-request.service';
 import { leaveCallerFlags as callerFlags, leaveViewScope } from './leave-request.caller';
-import { toLeaveAttachmentDto, toLeaveRequestDto } from './leave-request.mapper';
+import {
+  toLeaveAttachmentDto,
+  toLeaveRequestDto,
+  toSubstituteLeaveRequestDto,
+} from './leave-request.mapper';
 
 type IdParam = { id: string };
 type AttachmentParam = { id: string; fileId: string };
@@ -63,17 +70,47 @@ export const listLeaveRequests = async (req: Request, res: Response): Promise<vo
   );
 };
 
-export const getLeaveRequest = async (req: Request, res: Response): Promise<void> => {
-  const ctx = authContext(req);
-  const { params } = validated<never, never, IdParam>(req);
-  const doc = await leaveRequestService.getById(
-    params.id,
+/** The request's page, for whoever may open it: whole, or what its substitute is sent. */
+const requestPage = async (ctx: AuthContext, id: string): Promise<LeaveRequestDto> => {
+  const { request, viewer } = await leaveRequestService.openFor(
     ctx,
+    id,
     callerFlags(ctx),
     leaveViewScope(ctx),
   );
-  // The one route that pays for the chain, because it is the one with buttons on it.
-  ok(res, toLeaveRequestDto(doc, await leaveRequestService.trailFor(doc, ctx)));
+  if (viewer.as === 'substitute') return toSubstituteLeaveRequestDto(request, viewer);
+  // The one read that pays for the chain, because it is the one with buttons on it.
+  return toLeaveRequestDto(request, await leaveRequestService.trailFor(request, ctx), viewer);
+};
+
+export const getLeaveRequest = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await requestPage(authContext(req), params.id));
+};
+
+export const leaveSubstituteAsks = async (req: Request, res: Response): Promise<void> => {
+  const docs = await leaveRequestService.substituteAsks(authContext(req));
+  ok(res, docs.map((doc) => toSubstituteLeaveRequestDto(doc)));
+};
+
+export const leaveSubstituteCandidates = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await leaveRequestService.substituteCandidatesFor(ctx, params.id, callerFlags(ctx)));
+};
+
+export const assignLeaveSubstitute = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<AssignLeaveSubstitute, never, IdParam>(req);
+  await leaveRequestService.assignSubstitute(ctx, params.id, body, callerFlags(ctx));
+  ok(res, await requestPage(ctx, params.id));
+};
+
+export const answerLeaveSubstitute = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<AnswerLeaveSubstitute, never, IdParam>(req);
+  await leaveRequestService.answerSubstitute(ctx, params.id, body);
+  ok(res, await requestPage(ctx, params.id));
 };
 
 export const pendingLeaveApprovals = async (req: Request, res: Response): Promise<void> => {

@@ -5831,7 +5831,7 @@ Repository-wide findings outside this module are listed for the owner in
     gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
   - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
     again, for the reader who holds `approval.configure`.
-  - *Rollback* (RK-30): revert the change, once P4.5a and what stands on it are reverted; no migration. A band's number
+  - *Rollback* (RK-30): revert the change, once P4.4 and what stands on it are reverted; no migration. A band's number
     is a field that older code does not read, and a save of the policy made by older code drops it: once the change is
     back the bands are numbered by their places again, so the chains are then looked over beside them. A chain set for a
     band stays, and nothing asks for it. The next start takes `administrationPurchaseOrder.approve` off the affairs

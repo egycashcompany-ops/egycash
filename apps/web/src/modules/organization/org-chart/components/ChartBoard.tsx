@@ -29,6 +29,7 @@ import { SitemapIcon } from '../../../../shared/ui/icons';
 import {
   boxLabel,
   dropIndex,
+  inARow,
   isWithoutLine,
   moveTargets,
   placeAt,
@@ -94,9 +95,14 @@ const ReportsTo = ({
     <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
       {reporting?.isTop === true ? (
         t('organization.chart.reporting.top')
-      ) : reporting?.to != null ? (
-        <span title={boxLabel(reporting.to, locale)}>
-          {t('organization.chart.reporting.to', { job: localized(reporting.to.job, locale) })}
+      ) : reporting !== null && reporting.targets.length > 0 ? (
+        <span title={reporting.targets.map((box) => boxLabel(box, locale)).join('\n')}>
+          {t('organization.chart.reporting.to', {
+            job: inARow(
+              reporting.targets.map(({ job }) => localized(job, locale)),
+              locale,
+            ),
+          })}
         </span>
       ) : (
         <span className="text-amber-600 dark:text-amber-400">

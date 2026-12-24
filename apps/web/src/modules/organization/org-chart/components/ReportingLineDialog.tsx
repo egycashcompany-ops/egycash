@@ -1,9 +1,10 @@
-// «يتبع» — which job this one answers to (P-ORG-4 §4.8, docs/12-planning/reporting-lines-design.md).
+// «يتبع» — which jobs this one answers to (P-ORG-4 §4.8, docs/12-planning/reporting-lines-design.md).
 //
 // «أحدد تبعيه كل مسمي لغيره من خلال زر فى نهاية مربع كل مسمي». One choice for the whole company, a
-// different one for a branch where that is needed, and under them who the job's people would answer to
-// by name: a line names jobs, and the names are how somebody sees they chose the right one. The
-// preview is the server's, asked with the draft, so it also says beforehand what the save would refuse.
+// different one for a branch where that is needed, each of one job or more (`JobsAbove`), and under
+// them who the job's people would answer to by name: a line names jobs, and the names are how somebody
+// sees they chose the right one. The preview is the server's, asked with the draft, so it also says
+// beforehand what the save would refuse.
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ErrorCodes,
@@ -30,19 +31,24 @@ import { useSettled } from '../../../../shared/lib/useSettled';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Select } from '../../../../shared/ui/form';
-import { SearchableSelect, type SearchableOption } from '../../../../shared/ui/SearchableSelect';
+import { type SearchableOption } from '../../../../shared/ui/SearchableSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { boxChoices, boxLabel } from '../lib/chart-model';
+import { boxChoices, boxLabel, inARow } from '../lib/chart-model';
 import { isRefusal, useClearPersonalLines, useReportingPreview } from '../org-chart-queries';
-
-/** The choice «أعلى الهيكل», beside the boxes' ids. */
-const TOP = 'top';
+import { JobsAbove, TOP, chosen, rowsOf } from './JobsAbove';
 
 interface ExceptionRow {
   branchId: string;
-  toPlaceId: string;
+  /** As `JobsAbove` shows them: a row may be blank. */
+  jobs: string[];
 }
+
+/** Does every exception say which branch, and which job? */
+const isComplete = (line: SetReportingLine): boolean =>
+  line.exceptions.every(({ branchId, toPlaceIds }) => branchId !== '' && toPlaceIds.length > 0);
+
+const idsOf = (boxes: readonly OrgChartBoxDto[]): string[] => boxes.map((box) => box.placeId);
 
 /** The names, «أو» between them, and how many are not named. */
 const Names = ({
@@ -74,6 +80,8 @@ const Names = ({
   );
 };
 
+const NOTE = 'block text-xs text-slate-500 dark:text-slate-400';
+
 const PreviewGroup = ({
   group,
   locale,
@@ -83,7 +91,7 @@ const PreviewGroup = ({
 }): JSX.Element => {
   const t = useT();
   const branch = localized(group.branch, locale);
-  const { managers, handledBy } = group;
+  const { managers, vacantJobs, handledBy } = group;
   return (
     <li>
       <span className="font-medium text-slate-700 dark:text-slate-200">
@@ -95,17 +103,25 @@ const PreviewGroup = ({
       {managers.count > 0 ? (
         <Names people={managers} branch={branch} locale={locale} />
       ) : (
-        t(
-          group.gap === 'vacant'
-            ? 'organization.chart.reporting.vacant'
-            : 'organization.chart.reporting.noManager',
-        )
+        vacantJobs.length === 0 && t('organization.chart.reporting.noManager')
       )}
       {managers.count > 1 && handledBy === null && (
         <> {t('organization.chart.reporting.anyDecides')}</>
       )}
+      {vacantJobs.length > 0 && (
+        // On a line of its own under the managers of the other jobs chosen.
+        <span className={managers.count > 0 ? NOTE : undefined}>
+          {t('organization.chart.reporting.vacant', {
+            // With their places, as the lists above offer them: two of the jobs may share a title.
+            jobs: inARow(
+              vacantJobs.map((box) => boxLabel(box, locale)),
+              locale,
+            ),
+          })}
+        </span>
+      )}
       {handledBy !== null && (
-        <span className="block text-xs text-slate-500 dark:text-slate-400">
+        <span className={NOTE}>
           {handledBy.count === 0 ? (
             t('organization.chart.reporting.requestsToHr')
           ) : (
@@ -191,13 +207,15 @@ export const ReportingLineDialog = ({
   const t = useT();
   const stored = place.reporting;
   const clearPersonal = useClearPersonalLines();
-  const [to, setTo] = useState(stored?.isTop === true ? TOP : (stored?.to?.placeId ?? ''));
+  const [to, setTo] = useState(() =>
+    stored?.isTop === true ? [TOP] : rowsOf(idsOf(stored?.targets ?? [])),
+  );
   const [exceptions, setExceptions] = useState<ExceptionRow[]>(
     () =>
-      stored?.exceptions.map((exception) => ({
-        branchId: exception.branchId,
-        // A target that is gone leaves its branch to be chosen again, or removed.
-        toPlaceId: exception.to?.placeId ?? '',
+      stored?.exceptions.map(({ branchId, targets }) => ({
+        branchId,
+        // One whose jobs are gone leaves its branch to be chosen for again, or removed.
+        jobs: rowsOf(idsOf(targets)),
       })) ?? [],
   );
 
@@ -209,8 +227,9 @@ export const ReportingLineDialog = ({
     ).map((box) => ({ value: box.placeId, label: box.label }));
     const listed = new Set(shown.map((option) => option.value));
     // A box this line already names, stopped since: kept while the line keeps it.
-    const kept = [stored?.to ?? null, ...(stored?.exceptions ?? []).map(({ to: box }) => box)]
-      .filter((box): box is OrgChartBoxDto => box !== null && !listed.has(box.placeId))
+    const kept = [stored, ...(stored?.exceptions ?? [])]
+      .flatMap((choice) => choice?.targets ?? [])
+      .filter((box) => !listed.has(box.placeId))
       .filter((box, index, all) => all.findIndex((b) => b.placeId === box.placeId) === index)
       .map((box) => ({
         value: box.placeId,
@@ -219,22 +238,23 @@ export const ReportingLineDialog = ({
     return [...shown, ...kept];
   }, [chart, place, stored, locale, t]);
 
-  const isTop = to === TOP;
-  const rows = isTop ? [] : exceptions;
-  const complete = rows.every((row) => row.branchId !== '' && row.toPlaceId !== '');
+  const isTop = to[0] === TOP;
   const line: SetReportingLine = {
-    toPlaceId: isTop || to === '' ? null : to,
+    toPlaceIds: chosen(to),
     isTop,
-    exceptions: rows,
+    exceptions: (isTop ? [] : exceptions).map(({ branchId, jobs }) => ({
+      branchId,
+      toPlaceIds: chosen(jobs),
+    })),
     basedOn: stored?.version ?? 0,
   };
+  const complete = isComplete(line);
   // Compared by content: the draft is a new object on every render.
   const lineJson = JSON.stringify(line);
   const settledJson = useSettled(lineJson, 300);
   const draft = useMemo((): PreviewReportingLine | null => {
     const settled = JSON.parse(settledJson) as SetReportingLine;
-    const ready = settled.exceptions.every((row) => row.branchId !== '' && row.toPlaceId !== '');
-    return ready ? { placeId: place.id, ...settled } : null;
+    return isComplete(settled) ? { placeId: place.id, ...settled } : null;
   }, [settledJson, place.id]);
   // Not while it is being saved: the answer would be judged against the version the save replaces.
   const preview = useReportingPreview(pending ? null : draft);
@@ -260,11 +280,11 @@ export const ReportingLineDialog = ({
   const unchanged =
     lineJson ===
     JSON.stringify({
-      toPlaceId: stored?.to?.placeId ?? null,
+      toPlaceIds: idsOf(stored?.targets ?? []),
       isTop: stored?.isTop ?? false,
-      exceptions: (stored?.exceptions ?? []).map((exception) => ({
-        branchId: exception.branchId,
-        toPlaceId: exception.to?.placeId ?? '',
+      exceptions: (stored?.exceptions ?? []).map(({ branchId, targets }) => ({
+        branchId,
+        toPlaceIds: idsOf(targets),
       })),
       basedOn: stored?.version ?? 0,
     } satisfies SetReportingLine);
@@ -311,16 +331,15 @@ export const ReportingLineDialog = ({
       <div className="space-y-5">
         <Field
           label={t('organization.chart.reporting.job')}
-          hint={t('organization.chart.reporting.jobHint')}
+          hint={t(
+            `organization.chart.reporting.${line.toPlaceIds.length > 1 ? 'jobsHint' : 'jobHint'}`,
+          )}
         >
-          <SearchableSelect
-            value={to}
+          <JobsAbove
+            rows={to}
             onChange={setTo}
-            ariaLabel={t('organization.chart.reporting.job')}
-            options={[
-              { value: TOP, label: t('organization.chart.reporting.topChoice') },
-              ...options,
-            ]}
+            options={options}
+            canBeTop
             placeholder={t('organization.chart.reporting.none')}
           />
         </Field>
@@ -331,7 +350,7 @@ export const ReportingLineDialog = ({
               {t('organization.chart.reporting.exceptions')}
             </legend>
             {exceptions.map((row, index) => (
-              <div key={index} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <div key={index} className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
                 <div className="w-full sm:w-48 sm:shrink-0">
                   <Select
                     aria-label={t('organization.chart.reporting.branch')}
@@ -349,10 +368,9 @@ export const ReportingLineDialog = ({
                   </Select>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <SearchableSelect
-                    ariaLabel={t('organization.chart.reporting.job')}
-                    value={row.toPlaceId}
-                    onChange={(toPlaceId) => change(index, { toPlaceId })}
+                  <JobsAbove
+                    rows={row.jobs}
+                    onChange={(jobs) => change(index, { jobs })}
                     options={options}
                     placeholder={t('organization.chart.reporting.job')}
                   />
@@ -372,7 +390,7 @@ export const ReportingLineDialog = ({
               <Button
                 size="sm"
                 variant="ghost-brand"
-                onClick={() => setExceptions((now) => [...now, { branchId: '', toPlaceId: '' }])}
+                onClick={() => setExceptions((now) => [...now, { branchId: '', jobs: rowsOf([]) }])}
               >
                 + {t('organization.chart.reporting.addException')}
               </Button>

@@ -1,8 +1,10 @@
 // The three short lists' calls (ADR-013): services, pricing areas and paper kinds, one shape of
 // endpoint each. No row is deleted: `isActive: false` on the PATCH retires it.
 import {
+  type CreateMarketingArea,
   type CreateMarketingListRow,
   type CreateMarketingService,
+  type MarketingAreaDto,
   type MarketingListRowDto,
   type MarketingServiceDto,
   type Paginated,
@@ -21,8 +23,11 @@ export interface MarketingListParams {
   [key: string]: string | number | boolean | undefined;
 }
 
-/** A row of any of the three; a service carries its line. */
-export type MarketingRow = MarketingListRowDto & Partial<Pick<MarketingServiceDto, 'line'>>;
+/** A row of any of the three; a service carries its line, and an area the one around it. */
+export type MarketingRow = MarketingListRowDto &
+  Partial<
+    Pick<MarketingServiceDto, 'line'> & Pick<MarketingAreaDto, 'insideAreaId' | 'insideAreaName'>
+  >;
 
 const PATHS: Readonly<Record<MarketingList, string>> = {
   services: '/marketing/services',
@@ -37,7 +42,7 @@ export const listRows = (
 
 export const createRow = (
   list: MarketingList,
-  body: CreateMarketingListRow | CreateMarketingService,
+  body: CreateMarketingListRow | CreateMarketingService | CreateMarketingArea,
 ): Promise<MarketingRow> => post<MarketingRow>(PATHS[list], body);
 
 export const updateRow = (

@@ -788,19 +788,27 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'compliance.document': [['compliance', 'folders']],
   // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
   // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
-  // branches that are in it.
-  // A contract and its annexes are read together, prices included (§12.2).
-  'marketing.client': [['marketing', 'clients']],
+  // branches that are in it. A contract and its annexes are read together, prices included (§12.2), and
+  // name its client, its services, the areas it prices and the kinds of its papers.
+  'marketing.client': [
+    ['marketing', 'clients'],
+    ['marketing', 'contracts'],
+  ],
   'marketing.contract': [['marketing', 'contracts']],
   'marketing.annex': [['marketing', 'contracts']],
-  'marketing.service': [['marketing', 'lists']],
+  'marketing.service': [
+    ['marketing', 'lists'],
+    ['marketing', 'contracts'],
+  ],
   'marketing.area': [
     ['marketing', 'lists'],
     ['marketing', 'branchAreas'],
+    ['marketing', 'contracts'],
   ],
   'marketing.paperKind': [
     ['marketing', 'lists'],
     ['marketing', 'clients'],
+    ['marketing', 'contracts'],
   ],
   'marketing.branchAreas': [['marketing', 'branchAreas']],
   // Senior management (executive-module-design.md §6): the diary subtree is the two registers and

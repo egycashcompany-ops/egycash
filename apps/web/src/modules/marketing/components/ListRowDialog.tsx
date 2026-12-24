@@ -1,6 +1,6 @@
 // Add or edit a row of one of the three short lists (design §5.3): a service, a pricing area, a paper
-// kind — one form, since they differ in a service's line alone. The line decides what a price reads,
-// so it is chosen when the service is added and only shown afterwards.
+// kind — one form, since they differ in a service's line and in the larger area an area is inside. Both
+// decide what a price reads, so each is chosen as its row is added and only shown afterwards.
 //
 // Nothing is deleted: a row is retired with the «نشط» box and keeps its name. A save refused for a
 // moved version reads the row afresh and lays the reader's own changes over it (`carryEdits`).
@@ -9,13 +9,15 @@ import { MARKETING_SERVICE_LINES, type Locale, type MarketingServiceLine } from 
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { errorMessage } from '../../../shared/lib/errors';
+import { localized } from '../../../shared/lib/format';
 import { carryEdits } from '../../../shared/lib/form-edits';
 import { FormDialog } from '../../../shared/ui/FormDialog';
 import { Checkbox, Field, Input, Select } from '../../../shared/ui/form';
+import { SearchableSelect } from '../../../shared/ui/SearchableSelect';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { type MarketingRow } from '../api/lists-api';
-import { useCreateRow, useRereadRow, useUpdateRow } from '../api/lists-queries';
+import { useCreateRow, useRereadRow, useUpdateRow, useWholeList } from '../api/lists-queries';
 import { type MarketingList } from '../api/marketing-keys';
 import {
   NAME_MAX,
@@ -26,7 +28,7 @@ import {
   sortOrderOf,
   type ListRowForm,
 } from '../lib/list-form';
-import { isStale, nameTaken } from '../lib/refusals';
+import { isStale, nameTaken, retiredChoices } from '../lib/refusals';
 
 export const ListRowDialog = ({
   list,
@@ -60,6 +62,7 @@ export const ListRowDialog = ({
   const create = useCreateRow(list);
   const update = useUpdateRow(list);
   const rereadRow = useRereadRow(list);
+  const areas = useWholeList('areas', open && list === 'areas' && row === null);
   const filled = listRowRequired(form, list);
   const sortOrderWrong = Number.isNaN(sortOrderOf(form.sortOrder));
   const required = useRequiredFields(
@@ -165,6 +168,39 @@ export const ListRowDialog = ({
             >
               <p className="py-2 text-sm text-slate-800 dark:text-slate-100">
                 {base.line === undefined ? '—' : t(`marketing.lines.${base.line}`)}
+              </p>
+            </Field>
+          ))}
+        {list === 'areas' &&
+          (base === null ? (
+            <Field
+              label={t('marketing.setup.fields.insideArea')}
+              hint={t('marketing.setup.fields.insideAreaHint')}
+              error={
+                retiredChoices(failure).includes('insideAreaId')
+                  ? t('marketing.errors.retired')
+                  : undefined
+              }
+            >
+              <SearchableSelect
+                ariaLabel={t('marketing.setup.fields.insideArea')}
+                placeholder={t('marketing.setup.fields.insideNone')}
+                loading={areas.isLoading}
+                error={areas.isError}
+                options={(areas.data ?? [])
+                  .filter((area) => area.isActive)
+                  .map((area) => ({ value: area.id, label: localized(area.name, locale) }))}
+                value={form.insideAreaId}
+                onChange={(id) => set('insideAreaId', id)}
+              />
+            </Field>
+          ) : (
+            <Field
+              label={t('marketing.setup.fields.insideArea')}
+              hint={t('marketing.setup.fields.insideAreaFixed')}
+            >
+              <p className="py-2 text-sm text-slate-800 dark:text-slate-100">
+                {base.insideAreaName == null ? '—' : localized(base.insideAreaName, locale)}
               </p>
             </Field>
           ))}

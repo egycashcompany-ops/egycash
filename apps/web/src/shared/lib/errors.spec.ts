@@ -329,7 +329,7 @@ describe('errorMessage', () => {
 
   it('words every Marketing and Contracts refusal in both languages, each its own', () => {
     const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('MARKETING_'));
-    expect(codes).toHaveLength(6);
+    expect(codes).toHaveLength(14);
     for (const locale of ['ar', 'en'] as const) {
       const words = codes.map((code) => {
         const text = errorMessage(new ApiError(code, 'server english', 422), locale);

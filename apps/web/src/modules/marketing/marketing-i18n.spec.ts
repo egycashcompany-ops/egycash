@@ -9,17 +9,55 @@ import { describe, expect, it } from 'vitest';
 import {
   CLIENT_KINDS,
   CLIENT_SOURCES,
+  MARKETING_AGREEMENT_ACTS,
+  MARKETING_AGREEMENT_STATUSES,
+  MARKETING_ANNEX_KINDS,
+  MARKETING_CONTRACT_STANDINGS,
   MARKETING_LINK_STATES,
+  MARKETING_PRICE_PROBLEMS,
+  MARKETING_RENEWAL_MODES,
   MARKETING_SERVICE_LINES,
+  MARKETING_UNPRICED_REASONS,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
 import { PLURAL_FORMS } from '../../shared/lib/plural';
 import { MARKETING_LISTS } from './api/marketing-keys';
+import { LINE_FIELDS } from './lib/price-forms';
 
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG = readFileSync(join(HERE, '../../platform/localization/i18n.ts'), 'utf8');
+
+/** What `shared/ui/RecordPapers.tsx` and `usePaperKinds` ask for under the `words` a card gives them. */
+const PAPER_WORDS = [
+  'title',
+  'caption',
+  'add',
+  'added',
+  'empty',
+  'full',
+  'kind',
+  'label',
+  'labelHint',
+  'file',
+  'fileHint',
+  'wrongType',
+  'open',
+  'openNewTab',
+  'remove',
+  'removeBody',
+  'removed',
+  'stillScanning',
+  'loadFailed',
+  'scan.pending',
+  'scan.blocked',
+  'scan.unavailable',
+  'size.kb',
+  'size.mb',
+  'kindsFailed',
+  'noKinds',
+] as const;
 
 /** Keys asked for through a template, or by the shared pieces under a prefix this module gives. */
 const PICKED: readonly string[] = [
@@ -40,33 +78,73 @@ const PICKED: readonly string[] = [
     PLURAL_FORMS.map((form) => `marketing.branchAreas.${counted}.${form}`),
   ),
   ...['moved', 'gone', 'retired'].map((why) => `marketing.branchAreas.refused.${why}`),
-  // `shared/ui/RecordPapers.tsx` under `words="marketing.clients.papers"`.
+  ...['clients', 'agreements'].flatMap((owner) =>
+    PAPER_WORDS.map((word) => `marketing.${owner}.papers.${word}`),
+  ),
+  // Contracts and annexes.
+  ...MARKETING_AGREEMENT_STATUSES.map((status) => `marketing.agreements.status.${status}`),
+  ...MARKETING_CONTRACT_STANDINGS.map((standing) => `marketing.agreements.standing.${standing}`),
+  ...MARKETING_RENEWAL_MODES.map((mode) => `marketing.agreements.renewal.${mode}`),
+  ...MARKETING_AGREEMENT_ACTS.map((act) => `marketing.agreements.acts.${act}`),
+  ...['submit', 'withdraw', 'reopen', 'delete', 'sign', 'register'].flatMap((act) => [
+    `marketing.agreements.done.${act}`,
+    ...['contract', 'annex'].map((kind) => `marketing.agreements.confirm.${act}.${kind}`),
+  ]),
+  ...['approved', 'rejected'].map((decision) => `marketing.agreements.done.${decision}`),
+  ...['rejected', 'withdrawn', 'reopened'].map((end) => `marketing.agreements.rounds.${end}`),
+  ...['noChain', 'emptyStep', 'onlySubmitter'].map(
+    (why) => `marketing.agreements.refusals.chain.${why}`,
+  ),
+  ...['ownSubmission', 'decidedAnotherStep', 'notYourStep'].map(
+    (why) => `marketing.agreements.refusals.decision.${why}`,
+  ),
+  ...['closed', 'afterLastDay', 'contractNotRegistered'].map(
+    (why) => `marketing.agreements.refusals.registration.${why}`,
+  ),
   ...[
-    'title',
-    'caption',
-    'add',
-    'added',
-    'empty',
-    'full',
-    'kind',
-    'label',
-    'labelHint',
-    'file',
-    'fileHint',
-    'wrongType',
-    'open',
-    'openNewTab',
-    'remove',
-    'removeBody',
-    'removed',
-    'stillScanning',
-    'loadFailed',
-    'scan.pending',
-    'scan.blocked',
-    'scan.unavailable',
-    'size.kb',
-    'size.mb',
-  ].map((word) => `marketing.clients.papers.${word}`),
+    'endsOn.required',
+    'endsOn.beforeStart',
+    'termMonths.required',
+    'effectiveFrom.beforeContract',
+    'effectiveFrom.afterLastDay',
+    'effectiveFrom.afterEnd',
+    'newEndsOn.required',
+    'newEndsOn.beforeStart',
+    'terminatedOn.beforeContract',
+    'terminatedOn.afterEnd',
+    'signedOn.inFuture',
+  ].map((day) => `marketing.agreements.days.${day}`),
+  ...['months', 'days'].flatMap((counted) =>
+    PLURAL_FORMS.map((form) => `marketing.contracts.${counted}.${form}`),
+  ),
+  ...['renewalNote', 'paymentTerms', 'penalties', 'notes'].map(
+    (field) => `marketing.contracts.fields.${field}`,
+  ),
+  ...['termMonths', 'noticeDays', 'increase', 'vat'].map(
+    (field) => `marketing.contracts.errors.${field}`,
+  ),
+  ...MARKETING_ANNEX_KINDS.flatMap((kind) => [
+    `marketing.annexes.kinds.${kind}`,
+    `marketing.annexes.kindHints.${kind}`,
+  ]),
+  // Prices.
+  ...['units', 'firstUnits', 'cartons'].flatMap((counted) =>
+    PLURAL_FORMS.map((form) => `marketing.prices.${counted}.${form}`),
+  ),
+  ...['measure', 'size', 'currencies', 'fraction'].map(
+    (column) => `marketing.prices.columns.${column}`,
+  ),
+  ...['whole', 'exact'].map((how) => `marketing.prices.fraction.${how}`),
+  ...['none', 'each', 'firstThenEach'].map((charge) => `marketing.prices.row.charges.${charge}`),
+  ...LINE_FIELDS.map((field) => `marketing.prices.row.${field}`),
+  ...['unit', 'row'].flatMap((what) => [
+    `marketing.prices.remove.${what}`,
+    `marketing.prices.remove.${what}Body`,
+  ]),
+  ...[...MARKETING_PRICE_PROBLEMS, 'linesMeetInRow'].map(
+    (problem) => `marketing.prices.problems.${problem}`,
+  ),
+  ...MARKETING_UNPRICED_REASONS.map((reason) => `marketing.prices.trial.unpriced.${reason}`),
 ];
 
 const sources = (dir: string): string[] =>
@@ -76,15 +154,23 @@ const sources = (dir: string): string[] =>
     return /\.tsx?$/u.test(entry.name) && !entry.name.includes('.spec.') ? [full] : [];
   });
 
-/** Every literal `'marketing.…'`; the two that only begin a key are spelled out above. */
+/** `marketing.…` keys a source spells out: whole, or after a prefix the file names once (`${P}.title`). */
+const spelled = (source: string): string[] => {
+  const prefixes = new Map(
+    [...source.matchAll(/const ([A-Z]+) = '(marketing\.[a-zA-Z.]+)'/gu)].map((m) => [m[1], m[2]]),
+  );
+  const whole = [
+    ...source.matchAll(/(?<!const [A-Z]+ = )['"](marketing\.[a-zA-Z0-9_.]+)['"]/gu),
+  ].map((m) => m[1] as string);
+  const under = [...source.matchAll(/`\$\{([A-Z]+)\}\.([a-zA-Z0-9_.]+)`/gu)].flatMap((m) =>
+    prefixes.has(m[1]) ? [`${prefixes.get(m[1]) ?? ''}.${m[2] ?? ''}`] : [],
+  );
+  return [...whole, ...under];
+};
+
+/** Every key spelled out; the ones that only begin a picked key are in `PICKED` in full. */
 const literal = [
-  ...new Set(
-    sources(HERE).flatMap((file) =>
-      [...readFileSync(file, 'utf8').matchAll(/['"](marketing\.[a-zA-Z0-9_.]+)['"]/gu)].map(
-        (m) => m[1] as string,
-      ),
-    ),
-  ),
+  ...new Set(sources(HERE).flatMap((file) => spelled(readFileSync(file, 'utf8')))),
 ].filter((key) => !PICKED.some((picked) => picked.startsWith(`${key}.`)));
 
 describe('the module’s words', () => {

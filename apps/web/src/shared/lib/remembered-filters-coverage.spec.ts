@@ -57,6 +57,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // Marketing and Contracts: the register's tab and the reference lists' are the address's.
   ['modules/marketing/pages/BranchAreasPage.tsx', []],
   ['modules/marketing/pages/ClientsPage.tsx', ['tab']],
+  ['modules/marketing/pages/ContractsPage.tsx', []],
   ['modules/marketing/pages/SetupPage.tsx', ['tab']],
   // Senior management. The branch and the department read are remembered, one memory a page; the
   // period opens on «اليوم» every time, and so does the diary's day.
@@ -399,6 +400,9 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
+  ['modules/marketing/pages/AnnexDetailPage.tsx'],
+  ['modules/marketing/pages/ContractDetailPage.tsx'],
+  ['modules/marketing/pages/PriceTablePage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which
   // this file's own rule calls a stale look. It is the WHOLE list of machine ids nothing in ECMS

@@ -67,7 +67,8 @@ export const useMarketingClient = (id: string) =>
 export const useUnlinkedRows = (enabled = true) =>
   useQuery({ queryKey: unlinkedRowsKey(), queryFn: api.getUnlinkedRows, enabled });
 
-const CLIENT_SUBTREES = [marketingKeys.clients] as const;
+/** A client's name is on its contracts too. */
+export const CLIENT_SUBTREES = [marketingKeys.clients, marketingKeys.contracts] as const;
 
 /** A row linked meanwhile, or gone from its list, means the waiting rows are behind too. */
 const LINK_REREADS = [

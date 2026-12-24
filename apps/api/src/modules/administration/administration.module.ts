@@ -149,6 +149,18 @@ const rfqPermissions = declarePermissions(
   'administration.rfqs',
 );
 
+// Purchase orders (P4 plan §9.1; design §6.2): `approve` decides a rung of an order's chain at the
+// rung's own scope (OD-69 (i)), declared before the order's other keys so that a value band's chain
+// can name it (ADR-041 decision 9; P4 plan §6.4). Nothing asks for it before there are orders (P4.4).
+const purchaseOrderPermissions = declarePermissions(
+  'administration',
+  'administrationPurchaseOrder',
+  { en: 'Purchase orders', ar: 'أوامر الشراء' },
+  [],
+  [{ action: 'approve', name: { en: 'Approve purchase orders', ar: 'اعتماد أوامر الشراء' } }],
+  'administration.purchase-orders',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -176,6 +188,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...supplierPermissions,
   ...purchaseRequestPermissions,
   ...rfqPermissions,
+  ...purchaseOrderPermissions,
   ...procurementPolicyPermissions,
 ];
 
@@ -221,6 +234,13 @@ export const administrationPages: PageDef[] = [
     name: { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
     route: '/administration/rfqs',
     sortOrder: 60,
+  },
+  {
+    id: 'administration.purchase-orders',
+    moduleId: 'administration',
+    name: { en: 'Purchase orders', ar: 'أوامر الشراء' },
+    route: '/administration/purchase-orders',
+    sortOrder: 65,
   },
   {
     id: 'administration.procurement-policy',

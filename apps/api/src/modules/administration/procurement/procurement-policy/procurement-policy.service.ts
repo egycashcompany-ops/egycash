@@ -4,35 +4,43 @@
 //
 // The bands are the module's own record: an edit carries its version and leaves one `update` row
 // with the bands before and after. The signatories are platform settings, written through the
-// settings service: each value that changes is one `settingChanged` row of its own.
+// settings service: each value that changes is one `settingChanged` row of its own. Each band's
+// approval chains are the platform's, read here and set on the platform's own screen.
 import {
   DEFAULT_QUOTATION_BANDS,
   toMinorUnits,
-  type AdministrationQuotationBand,
+  type AdministrationPolicyBand,
   type AdministrationSignatoryDto,
+  type ApprovalWorkflowDto,
   type UpdateAdministrationProcurementPolicy,
   type UpdateAdministrationSignatories,
 } from '@ecms/contracts';
+import { approvalService } from '../../../../platform/approvals';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { settingsService } from '../../../../platform/settings';
 import { type AuthContext } from '../../../../shared/types';
 import { diffChanges } from '../../../../shared/utils/diff';
+import { purchaseOrderBandOf } from '../../shared/approvals';
 import { assertCurrentVersion, isDuplicateWrite } from '../../shared/master-data';
 import { assertAdministrationOrgAuthority } from '../../shared/org-authority';
 import { SIGNATORY_SETTINGS, signatoriesInForce } from '../../shared/signatories';
+import { numberedBands, policyBandsOf, type NumberedBand, type TakenNumbers } from './policy-bands';
 import {
   PROCUREMENT_POLICY_KEY,
   type AdministrationProcurementPolicyDoc,
-  type AdministrationQuotationBandSub,
 } from './procurement-policy.model';
 import { administrationProcurementPolicyRepository as repository } from './procurement-policy.repository';
 
 const MANAGE = 'administrationProcurementPolicy.manage';
 
-/** What the policy's page shows: the policy, and who signs the papers now. */
+/** The approval chains set for purchase orders, by their band's approval number: off or on. */
+type BandChains = ReadonlyMap<number, readonly ApprovalWorkflowDto[]>;
+
+/** What the policy's page shows: the policy, its bands' chains, and who signs the papers now. */
 export interface ProcurementPolicyView {
   policy: AdministrationProcurementPolicyDoc;
+  chains: BandChains;
   signatories: AdministrationSignatoryDto[];
 }
 
@@ -43,13 +51,31 @@ export const procurementPolicyEntityRef = (id: string) => ({
   entityId: id,
 });
 
+/** The bands sent, as they are stored: a new one takes a number that is not taken. */
 const toStoredBands = (
-  bands: readonly AdministrationQuotationBand[],
-): AdministrationQuotationBandSub[] =>
-  bands.map(({ upTo, minimumQuotations }) => ({
+  bands: readonly AdministrationPolicyBand[],
+  taken: TakenNumbers,
+): NumberedBand[] =>
+  numberedBands(bands, taken).map(({ upTo, minimumQuotations, approvalBand }) => ({
     upToMinor: upTo === null ? null : toMinorUnits(upTo),
     minimumQuotations,
+    approvalBand,
   }));
+
+/**
+ * The chains set for the bands' orders, whoever may see `/system/approvals`. The platform keeps its
+ * own list behind `approval.configure`, since a chain says who may decide what
+ * (`platform/approvals/approval.routes.ts`); the policy's reader sets the amounts that choose a
+ * chain, and is told of these ten types alone, with no approver and no key (P4 plan §6.4).
+ */
+const bandChains = async (): Promise<BandChains> => {
+  const chains = new Map<number, ApprovalWorkflowDto[]>();
+  for (const chain of await approvalService.listWorkflows()) {
+    const band = purchaseOrderBandOf(chain.requestType);
+    if (band !== null) chains.set(band, [...(chains.get(band) ?? []), chain]);
+  }
+  return chains;
+};
 
 /**
  * The context the signatories are written with, once the policy key's own check has passed. The
@@ -76,7 +102,10 @@ class AdministrationProcurementPolicyService {
       return await repository.create(
         {
           key: PROCUREMENT_POLICY_KEY,
-          quotationBands: toStoredBands(DEFAULT_QUOTATION_BANDS),
+          quotationBands: toStoredBands(
+            DEFAULT_QUOTATION_BANDS.map((band) => ({ ...band, approvalBand: null })),
+            { stored: new Set(), charted: new Set() },
+          ),
           currency: 'EGP',
         },
         { by: null },
@@ -91,13 +120,15 @@ class AdministrationProcurementPolicyService {
 
   async get(ctx: AuthContext): Promise<ProcurementPolicyView> {
     assertAdministrationOrgAuthority(ctx, MANAGE);
-    return this.view(await this.ensure());
+    return this.view(await this.ensure(), await bandChains());
   }
 
   /**
-   * The bands sent replace the stored ones. A save that changes none writes nothing, unlike the
-   * module's registers: it would raise the version of the one row every holder edits, and the audit
-   * row it does not leave is what tells an open page to read the policy again.
+   * The bands sent replace the stored ones, a new one with a number of its own (`numberedBands`).
+   * The orders already submitted keep the type they were submitted under, whatever becomes of its
+   * band. A save that changes none writes nothing, unlike the module's registers: it would raise the
+   * version of the one row every holder edits, and the audit row it does not leave is what tells an
+   * open page to read the policy again.
    */
   async update(
     input: UpdateAdministrationProcurementPolicy,
@@ -106,9 +137,14 @@ class AdministrationProcurementPolicyService {
     assertAdministrationOrgAuthority(ctx, MANAGE);
     const before = await this.ensure();
     assertCurrentVersion(before, input.version);
-    const quotationBands = toStoredBands(input.quotationBands);
-    const changes = diffChanges({ quotationBands: before.quotationBands }, { quotationBands });
-    if (changes.length === 0) return this.view(before);
+    const chains = await bandChains();
+    const stored = policyBandsOf(before);
+    const quotationBands = toStoredBands(input.quotationBands, {
+      stored: new Set(stored.map(({ approvalBand }) => approvalBand)),
+      charted: new Set(chains.keys()),
+    });
+    const changes = diffChanges({ quotationBands: stored }, { quotationBands });
+    if (changes.length === 0) return this.view(before, chains);
     const id = String(before._id);
     await repository.ensureCollection();
     const after = await repository.updateById(
@@ -121,7 +157,7 @@ class AdministrationProcurementPolicyService {
       action: 'update',
       changes,
     });
-    return this.view(after);
+    return this.view(after, chains);
   }
 
   /**
@@ -169,8 +205,11 @@ class AdministrationProcurementPolicyService {
     }
   }
 
-  private async view(policy: AdministrationProcurementPolicyDoc): Promise<ProcurementPolicyView> {
-    return { policy, signatories: await signatoriesInForce() };
+  private async view(
+    policy: AdministrationProcurementPolicyDoc,
+    chains: BandChains,
+  ): Promise<ProcurementPolicyView> {
+    return { policy, chains, signatories: await signatoriesInForce() };
   }
 }
 

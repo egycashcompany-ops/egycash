@@ -196,8 +196,10 @@ describe('the seed', () => {
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
+      // P4.2: the purchase order's approve too, as every approve key (design §6.5).
       'administration-affairs-manager': [
         'administrationItem.view',
+        'administrationPurchaseOrder.approve',
         'administrationPurchaseRequest.approve',
         'administrationPurchaseRequest.view',
         'administrationRfq.view',

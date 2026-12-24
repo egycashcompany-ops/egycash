@@ -10,6 +10,7 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPersonDto,
+  type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
@@ -25,12 +26,12 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
-  type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
+  type ApprovalWorkflowDto,
   type ScanStatus,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
@@ -39,7 +40,12 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
-import { type AdministrationProcurementPolicyDoc } from './procurement/procurement-policy/procurement-policy.model';
+import { policyBandsOf } from './procurement/procurement-policy/policy-bands';
+import {
+  type AdministrationProcurementPolicyDoc,
+  type AdministrationQuotationBandSub,
+} from './procurement/procurement-policy/procurement-policy.model';
+import { type ProcurementPolicyView } from './procurement/procurement-policy/procurement-policy.service';
 import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
 import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
@@ -406,20 +412,43 @@ export const toAdministrationPurchaseRequestDetailDto = (
   availableActions: actions,
 });
 
-const quotationBands = (doc: AdministrationProcurementPolicyDoc): AdministrationQuotationBand[] =>
-  doc.quotationBands.map(({ upToMinor, minimumQuotations }) => ({
-    upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
-    minimumQuotations,
-  }));
+const quotationBandOf = ({
+  upToMinor,
+  minimumQuotations,
+}: AdministrationQuotationBandSub): AdministrationQuotationBand => ({
+  upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
+  minimumQuotations,
+});
 
-/** The procurement policy (P3 plan §6.6): its bands in pounds, and who signs the papers now. */
-export const toAdministrationProcurementPolicyDto = (
-  doc: AdministrationProcurementPolicyDoc,
-  signatories: AdministrationSignatoryDto[],
-): AdministrationProcurementPolicyDto => ({
-  quotationBands: quotationBands(doc),
+/** A chain as the policy's page names it: whom it serves and its desks, never who sits at them. */
+const policyChainOf = ({
+  department,
+  branch,
+  steps,
+}: ApprovalWorkflowDto): AdministrationPolicyChainDto => ({
+  department: department?.name ?? null,
+  branch: branch?.name ?? null,
+  rungs: steps.map(({ level, label }) => ({ level, label })),
+});
+
+/**
+ * The procurement policy (P3 plan §6.6; P4 plan §6.4): its bands in pounds, each with the chains that
+ * are switched on for its orders, and who signs the papers now.
+ */
+export const toAdministrationProcurementPolicyDto = ({
+  policy,
+  chains,
   signatories,
-  version: doc.__v,
+}: ProcurementPolicyView): AdministrationProcurementPolicyDto => ({
+  quotationBands: policyBandsOf(policy).map((band) => ({
+    ...quotationBandOf(band),
+    approvalBand: band.approvalBand,
+    chains: (chains.get(band.approvalBand) ?? [])
+      .filter(({ isActive }) => isActive)
+      .map(policyChainOf),
+  })),
+  signatories,
+  version: policy.__v,
 });
 
 /** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */
@@ -640,6 +669,6 @@ export const toAdministrationRfqComparisonDto = (
     total: fromMinorUnits(quotation.totalMinor),
   })),
   validQuotations: policy === null ? null : quotations.filter(({ valid }) => valid === true).length,
-  quotationBands: policy === null ? null : quotationBands(policy),
+  quotationBands: policy === null ? null : policy.quotationBands.map(quotationBandOf),
   awardFigures: awardFiguresOf(rfq),
 });

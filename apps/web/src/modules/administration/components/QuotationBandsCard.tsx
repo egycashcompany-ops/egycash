@@ -2,6 +2,10 @@
 // its total. One row per band, the last open, saved whole with the version they were read at. The
 // rules are `lib/procurement-policy-form.ts`; this draws them and says what a press met.
 //
+// WHO APPROVES A BAND'S ORDERS is told under its boxes and set elsewhere, on the platform's page of
+// approval chains (P4 plan §6.4): each chain switched on for it by its desks, or that there is none,
+// so its orders would be refused, and the name to look for on that page.
+//
 // SAVE SLEEPS while nothing would change, and never for a missing or a wrong value: the press names
 // each in the banner and sends nothing. A limit not above the band before it is marked from the
 // first press on, since 5,000 passes through 5 and 50 as it is typed; what typing on cannot cure is
@@ -54,8 +58,10 @@ import {
   limitBefore,
   limitProblem,
   minimumProblem,
+  numberedRows,
   pressedBands,
   readBands,
+  renumbered,
   savedBands,
   settledBands,
   showStoredBands,
@@ -69,6 +75,12 @@ import {
 import { isStaleRefusal } from '../lib/refusals';
 
 const P = 'administration.procurementPolicy';
+
+/** A press of Save: the bands it sends, and the rows with the approval numbers the page showed then. */
+interface Press {
+  pressed: HeldBands;
+  shown: readonly BandRow[];
+}
 
 export const QuotationBandsCard = ({
   policy,
@@ -114,6 +126,9 @@ export const QuotationBandsCard = ({
     setFailure(null);
   }
   const full = bandsFull(rows);
+  /** The later of what was read and what a save answered: a chain set elsewhere moves no version. */
+  const latest = policy.version >= held.base.version ? policy : held.base;
+  const numbered = numberedRows({ base: latest, rows });
   const numberOf = (index: number): string => formatNumber(index + 1, locale);
 
   // Save is at the card's foot, below up to ten bands: each new refusal is brought into view.
@@ -185,23 +200,27 @@ export const QuotationBandsCard = ({
 
   /**
    * Reads the policy again after a stale refusal. The version may have moved by an earlier save of the
-   * reader's own, whose answer was lost, and the answer is whether it did: what was `pressed` then
-   * goes over it, with nobody to tell them of, unless it is what that save had stored.
+   * reader's own, whose answer was lost: what was pressed then goes over it, with nobody to tell them
+   * of, unless it is what that save had stored. It does not where that would put a band on another
+   * approval path than the one shown at the press: the rows are drawn again, and wait for a new one.
+   * Answers whether there is nothing to say of the refusal.
    */
-  const rebase = async (pressed: HeldBands | null): Promise<boolean> => {
+  const rebase = async (press: Press | null): Promise<boolean> => {
     setRereading(true);
     const fresh = await reread().catch(() => null);
-    const own = fresh !== null && pressed !== null && isOwnSave(pressed, fresh);
     if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
-    if (own) {
-      const over = readBands(pressed, fresh, true);
-      if (bandsChanged(over)) await send(over);
+    let over: HeldBands | null = null;
+    if (fresh !== null && press !== null && isOwnSave(press.pressed, fresh)) {
+      over = readBands(press.pressed, fresh, true);
+      if (renumbered(press.shown, over)) over = null;
+      else if (bandsChanged(over)) await send({ pressed: over, shown: press.shown });
     }
     setRereading(false);
-    return own;
+    return over !== null;
   };
 
-  const send = async (pressed: HeldBands): Promise<void> => {
+  const send = async (press: Press): Promise<void> => {
+    const { pressed } = press;
     try {
       const answer = await update.mutateAsync(bandsBody(pressed));
       setHeld((current) => savedBands(current, answer));
@@ -210,7 +229,7 @@ export const QuotationBandsCard = ({
       const refused = { error, version: pressed.base.version, found: pressed.found };
       if (isStaleRefusal(error)) {
         // The stale sentence is said once the re-read has answered, whichever way it did.
-        if (!(await rebase(pressed))) setFailure(refused);
+        if (!(await rebase(press))) setFailure(refused);
         return;
       }
       setFailure(refused);
@@ -229,8 +248,38 @@ export const QuotationBandsCard = ({
     const pressed = pressedBands(held);
     setHeld(pressed);
     setFailure(null);
-    return send(pressed);
+    return send({ pressed, shown: numbered });
   };
+
+  /**
+   * Who approves each row's orders: a line per chain, led by whom it serves unless it is the only one
+   * and serves everybody; and one more where a department or a branch may have none.
+   */
+  const approvals = numbered.map((row): string[] => {
+    const stored = latest.quotationBands.find((band) => band.approvalBand === row.approvalBand);
+    if (stored === undefined) return [t(`${P}.bands.chainAfterSave`)];
+    if (stored.chains.length === 0) {
+      return [t(`${P}.bands.noChain`, { n: formatNumber(stored.approvalBand, locale) })];
+    }
+    const lines = stored.chains.map(({ department, branch, rungs }) => {
+      const desks = rungs
+        .map(({ level, label }) => {
+          const caption = label?.[locale] ?? '';
+          if (caption !== '') return caption;
+          // The other levels name a desk; the company's says a reach, which reads here as whom it serves.
+          return t(
+            level === 'organization' ? `${P}.bands.companyDesk` : `approvals.level.${level}`,
+          );
+        })
+        .join(t(`${P}.bands.then`));
+      const served = [department?.[locale], branch?.[locale]].filter((part) => part !== undefined);
+      if (served.length === 0 && stored.chains.length === 1) return desks;
+      const place = served.length === 0 ? t('approvals.place.default') : served.join(' · ');
+      return `${place}: ${desks}`;
+    });
+    const everywhere = stored.chains.some((one) => one.department === null && one.branch === null);
+    return everywhere ? lines : [...lines, t(`${P}.bands.noChainElsewhere`)];
+  });
 
   /** `onChange` says nothing of a 2 typed over a selected 2, which is the first key of a 20. */
   const typedKey = (): void => setHeld(typingBands);
@@ -239,6 +288,7 @@ export const QuotationBandsCard = ({
     const n = numberOf(index);
     const limitError = limitWords(index);
     const minimumError = minimumWords(row);
+    const approvalBand = numbered[index]?.approvalBand ?? null;
     return (
       <li
         key={row.key}
@@ -313,6 +363,18 @@ export const QuotationBandsCard = ({
             />
           </Field>
         </div>
+        <div className="space-y-1.5" data-band-approval="">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            {approvalBand === null
+              ? t(`${P}.bands.approval`)
+              : t(`${P}.bands.approvalBand`, { n: formatNumber(approvalBand, locale) })}
+          </p>
+          {approvals[index]?.map((words) => (
+            <p key={words} className="text-sm text-slate-800 dark:text-slate-100">
+              {words}
+            </p>
+          ))}
+        </div>
       </li>
     );
   };
@@ -373,6 +435,11 @@ export const QuotationBandsCard = ({
               <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.bands.full`)}</p>
             )}
           </div>
+          {rows.length > 1 && (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {t(`${P}.bands.splitNotChecked`)}
+            </p>
+          )}
 
           <FormActions>
             <Button type="submit" loading={busy} disabled={!changed}>

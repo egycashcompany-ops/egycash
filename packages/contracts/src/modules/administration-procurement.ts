@@ -32,6 +32,7 @@ import { type LocalizedString } from '../common/localized.js';
 import {
   DecideApprovalSchema,
   type ApprovalOutcome,
+  type ApprovalStep,
   type ApprovalTrailDto,
 } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
@@ -962,6 +963,25 @@ export const AdministrationQuotationBandSchema = z
   .strict();
 export type AdministrationQuotationBand = z.infer<typeof AdministrationQuotationBandSchema>;
 
+/**
+ * A band as the policy keeps it. `approvalBand` names the approval chain of the purchase orders whose
+ * net total falls in the band (phase-4 §6.4): a number of the band's own, 1 to 10, and not its place,
+ * so a band added in the middle hands nobody's chain to the next one. A new band says null, and the
+ * server gives it a number; a body that does not say which band is which is refused, since it would
+ * move bands off their chains.
+ */
+export const AdministrationPolicyBandSchema = z
+  .object({
+    ...AdministrationQuotationBandSchema.shape,
+    approvalBand: zod3Number()
+      .check(integer())
+      .min(1)
+      .max(ADMINISTRATION_POLICY_MAX_BANDS)
+      .nullable(),
+  })
+  .strict();
+export type AdministrationPolicyBand = z.infer<typeof AdministrationPolicyBandSchema>;
+
 /** The policy until somebody edits it (P3Q-1): any amount needs three quotations. */
 export const DEFAULT_QUOTATION_BANDS: readonly AdministrationQuotationBand[] = [
   { upTo: null, minimumQuotations: 3 },
@@ -981,17 +1001,25 @@ const bandLimitProblem = (
 
 /**
  * The bands as a whole: their limits rise, and the last, alone, is open, so that every total falls
- * in exactly one of them.
+ * in exactly one of them; and no two share an approval number, or one chain would decide both.
  */
 const quotationBands = z
-  .array(AdministrationQuotationBandSchema)
+  .array(AdministrationPolicyBandSchema)
   .min(1)
   .max(ADMINISTRATION_POLICY_MAX_BANDS)
   .superRefine((bands, ctx) => {
-    bands.forEach((_band, index) => {
+    bands.forEach(({ approvalBand }, index) => {
       const message = bandLimitProblem(bands, index);
-      if (message === null) return;
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'upTo'], message });
+      if (message !== null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'upTo'], message });
+      }
+      if (approvalBand === null) return;
+      if (bands.findIndex((other) => other.approvalBand === approvalBand) === index) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [index, 'approvalBand'],
+        message: 'a band has an approval number of its own',
+      });
     });
   });
 
@@ -1040,10 +1068,31 @@ export const UpdateAdministrationSignatoriesSchema = z
   .strict();
 export type UpdateAdministrationSignatories = z.infer<typeof UpdateAdministrationSignatoriesSchema>;
 
+/** A rung of a band's approval chain, as an approval panel names it: its caption, or its level. */
+export type AdministrationPolicyRung = Pick<ApprovalStep, 'level' | 'label'>;
+
+/**
+ * An approval chain that is set and switched on for a band's orders (phase-4 §6.4). One set for a
+ * department or for a branch serves the buyers of that department or that branch alone; a null one
+ * serves any. It names desks, never people.
+ */
+export interface AdministrationPolicyChainDto {
+  department: { ar: string; en: string } | null;
+  branch: { ar: string; en: string } | null;
+  rungs: AdministrationPolicyRung[];
+}
+
+/** One band as the policy's page reads it. */
+export interface AdministrationPolicyBandDto extends AdministrationQuotationBand {
+  approvalBand: number;
+  /** Empty when nobody has set who approves the band's orders: each is then refused (OD-19 A). */
+  chains: AdministrationPolicyChainDto[];
+}
+
 /** The policy as its page reads it (phase-3 §6.6), with who signs the papers now. */
 export interface AdministrationProcurementPolicyDto {
   /** In the order of their limits, in Egyptian pounds; the last is the open one. */
-  quotationBands: AdministrationQuotationBand[];
+  quotationBands: AdministrationPolicyBandDto[];
   signatories: AdministrationSignatoryDto[];
   /** What the next edit of the bands sends; the signatories have none. */
   version: number;

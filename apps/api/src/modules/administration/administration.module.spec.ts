@@ -20,10 +20,12 @@
 // quotations' collection and topic, their files' authorizer, and seven routes on the RFQs' router;
 // P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
 // the master-data administrator's bundle; P3.8: the second scheduled task, the RFQs' daily sweep
-// `administration.rfqBiddingDue`.
+// `administration.rfqBiddingDue`; P4.2: the purchase orders' page and the key their chains name, in
+// the Affairs manager's bundle, and the approval type of each value band.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ADMINISTRATION_POLICY_MAX_BANDS } from '@ecms/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
@@ -41,6 +43,7 @@ import {
 } from './administration.module';
 // After the manifest, which loads the adapter that registers the type (and the engine with it).
 import { getApprovalRequestType, listApprovalRequestTypes } from '../../platform/approvals';
+import { purchaseOrderApprovalType, purchaseOrderBandOf } from './shared/approvals';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (relative: string): string => readFileSync(join(HERE, relative), 'utf8');
@@ -65,6 +68,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationItem.edit',
       'administrationItem.view',
       'administrationProcurementPolicy.manage',
+      'administrationPurchaseOrder.approve',
       'administrationPurchaseRequest.approve',
       'administrationPurchaseRequest.cancel',
       'administrationPurchaseRequest.create',
@@ -83,8 +87,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationWarehouse.view',
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
-    // suppliers (40), the purchase requests (50), the RFQs (60, P3.2) and the procurement policy
-    // (70, P3.5).
+    // suppliers (40), the purchase requests (50), the RFQs (60, P3.2), the purchase orders (65,
+    // P4.2) and the procurement policy (70, P3.5).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -92,9 +96,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.suppliers',
       'administration.purchase-requests',
       'administration.rfqs',
+      'administration.purchase-orders',
       'administration.procurement-policy',
     ]);
-    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 70]);
+    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 65, 70]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -276,7 +281,26 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
-  it('names the procurement policy’s key and page as P3 plan §9.1 does, after the RFQs', () => {
+  it('names the purchase order’s key and page as P4 plan §9.1 does, between the RFQs and the policy', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.purchase-orders')).toEqual({
+      id: 'administration.purchase-orders',
+      moduleId: 'administration',
+      name: { en: 'Purchase orders', ar: 'أوامر الشراء' },
+      route: '/administration/purchase-orders',
+      sortOrder: 65,
+    });
+    const keys = administrationPermissions.filter(
+      (p) => p.resource === 'administrationPurchaseOrder',
+    );
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationPurchaseOrder.approve': {
+        en: 'Approve purchase orders',
+        ar: 'اعتماد أوامر الشراء',
+      },
+    });
+  });
+
+  it('names the procurement policy’s key and page as P3 plan §9.1 does, last', () => {
     expect(administrationPages.find((p) => p.id === 'administration.procurement-policy')).toEqual({
       id: 'administration.procurement-policy',
       moduleId: 'administration',
@@ -436,6 +460,10 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administration-department-requester',
     ]);
     expect(holders('administrationPurchaseRequest.approve')).toEqual([
+      'administration-affairs-manager',
+    ]);
+    // P4.2: whoever buys does not approve what was bought either (design §6.5).
+    expect(holders('administrationPurchaseOrder.approve')).toEqual([
       'administration-affairs-manager',
     ]);
     expect(holders('administrationPurchaseRequest.view')).toEqual([
@@ -747,9 +775,38 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     expect(
       listApprovalRequestTypes()
         .filter((type) => type.moduleId === 'administration')
-        .map((type) => type.key),
+        .map((type) => type.key)
+        .filter((key) => !key.startsWith('administration.purchaseOrder.')),
     ).toEqual(['administration.purchaseRequest']);
     expect(read('administration.module.ts')).toContain("import './shared/approvals';");
+  });
+
+  it('registers a purchase order’s type for each band the policy may have, all under one key (P4 plan §6.4)', () => {
+    const bands = Array.from({ length: ADMINISTRATION_POLICY_MAX_BANDS }, (_, i) => i + 1);
+    expect(bands.map((band) => getApprovalRequestType(purchaseOrderApprovalType(band)))).toEqual(
+      bands.map((band) => ({
+        key: `administration.purchaseOrder.band${band}`,
+        moduleId: 'administration',
+        name: { ar: `أوامر الشراء، مسار ${band}`, en: `Purchase orders, chain ${band}` },
+        permissionKeys: ['administrationPurchaseOrder.approve'],
+      })),
+    );
+    expect(
+      listApprovalRequestTypes().filter((type) =>
+        type.key.startsWith('administration.purchaseOrder.'),
+      ),
+    ).toHaveLength(bands.length);
+    expect(bands.map((band) => purchaseOrderBandOf(purchaseOrderApprovalType(band)))).toEqual(
+      bands,
+    );
+    for (const other of [
+      'administration.purchaseRequest',
+      'administration.purchaseOrder',
+      'administration.purchaseOrder.band0',
+      'administration.purchaseOrder.band11',
+    ]) {
+      expect(purchaseOrderBandOf(other), other).toBeNull();
+    }
   });
 
   it('registers the request’s line lock with the items as its index loads (§6.2)', () => {

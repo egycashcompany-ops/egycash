@@ -797,10 +797,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['system-admin', 'assignments'],
   ],
   'platform.role': [['system-admin']],
-  // A chain is read on one screen and nowhere else, so one key is the whole answer — and it is the
-  // feature key rather than a list key, because the editor writes by PLACE, not by id: a save can
-  // create a row the list does not have yet.
-  'platform.approvalWorkflow': [['system-admin', 'approval-workflows']],
+  // A chain is edited on one screen — by the feature key rather than a list key, because the editor
+  // writes by PLACE, not by id: a save can create a row the list does not have yet — and the
+  // procurement policy's page shows the ones of its bands (administration plan P4 §6.4).
+  'platform.approvalWorkflow': [
+    ['system-admin', 'approval-workflows'],
+    ['administration', 'procurementPolicy'],
+  ],
   'platform.organization': [['org'], ['platform', 'organization']],
   'platform.branch': [['org'], ['platform', 'organization'], ['system-admin', 'branch-options']],
   // P-ORG-3 §6.2: the organization module's own keys start with 'organization' — the two rows above

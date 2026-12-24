@@ -12,11 +12,16 @@ import {
 /** The key of the one row. */
 export const PROCUREMENT_POLICY_KEY = 'organization';
 
-/** One value band; P4 adds its approval type beside the minimum. */
+/** One value band. */
 export interface AdministrationQuotationBandSub {
-  /** The highest awarded total it covers, in minor units; null on the open band, the last. */
+  /** The highest total it covers, in minor units; null on the open band, the last. */
   upToMinor: number | null;
   minimumQuotations: number;
+  /**
+   * Which approval type its purchase orders ask for (P4 plan §6.4): the band's own number, not its
+   * place. Absent on a policy last saved before P4, whose bands `policyBandsOf` reads by their place.
+   */
+  approvalBand?: number;
 }
 
 export interface AdministrationProcurementPolicyDoc extends BaseDocFields {
@@ -30,6 +35,7 @@ const quotationBandSchema = new Schema<AdministrationQuotationBandSub>(
   {
     upToMinor: { type: Number, default: null },
     minimumQuotations: { type: Number, required: true },
+    approvalBand: { type: Number },
   },
   { _id: false },
 );

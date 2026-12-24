@@ -11,7 +11,8 @@
 import { type ItFpCheckDto, type ItFpLeaverRowDto, type ItFpRemovalDto, type Locale } from '@ecms/contracts';
 import { withLatinFigures } from '../../../shared/lib/format';
 import { buildXlsxBook, sheetName, type XlsxSheet } from '../../../shared/lib/xlsx-writer';
-import { leaverBlockerText, leaverTagText, removalStatusText } from '../components/fp-leavers';
+import { leaverBlockerText, leaverTagText, removalReasonText, removalStatusText } from '../components/fp-leavers';
+import { selectable } from './fp-leaver-state';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -40,6 +41,7 @@ const matchedSheet = (name: string, rows: readonly ItFpLeaverRowDto[], t: T, loc
     t('it.fp.lv.col.flags'),
     t('it.fp.lv.col.blocked'),
     t('it.fp.lv.col.state'),
+    t('it.fp.lv.col.reason'),
   ],
   rows: rows.map((r) => [
     r.personId,
@@ -56,7 +58,8 @@ const matchedSheet = (name: string, rows: readonly ItFpLeaverRowDto[], t: T, loc
     t(`it.fp.lv.by.${r.matchedBy ?? 'none'}`),
     leaverTagText(r, locale),
     leaverBlockerText(r, locale),
-    removalStatusText(r.removal, locale),
+    removalStatusText(r.removal, locale, t),
+    removalReasonText(r.removal, t),
   ]),
 });
 
@@ -98,6 +101,7 @@ const removalSheet = (removals: readonly ItFpRemovalDto[], t: T, locale: Locale)
     t('it.fp.lv.col.who'),
     t('it.fp.lv.col.when'),
     t('it.fp.lv.col.state'),
+    t('it.fp.lv.col.reason'),
     t('it.fp.lv.col.backup'),
     t('it.fp.lv.col.restored'),
   ],
@@ -108,7 +112,8 @@ const removalSheet = (removals: readonly ItFpRemovalDto[], t: T, locale: Locale)
     r.employeeCode ?? '',
     r.source === 'auto' ? t('it.fp.lv.byAuto') : (r.requestedBy.name ?? ''),
     r.createdAt.slice(0, 16).replace('T', ' '),
-    removalStatusText(r, locale),
+    removalStatusText(r, locale, t),
+    removalReasonText(r, t),
     r.backupAt === null ? t('common.no') : `${r.backupFingers ?? 0} · ${day(r.backupAt)}`,
     r.restoredAt === null ? '' : day(r.restoredAt),
   ]),
@@ -142,7 +147,7 @@ const buildLeaversBook = (
       [t('it.fp.lv.card.unknown'), unknown.length],
       [t('it.fp.lv.card.scanning'), shown.filter((r) => r.tags.includes('scanningNow')).length],
       [t('it.fp.lv.card.test'), shown.filter((r) => r.tags.includes('testEntry')).length],
-      [t('it.fp.lv.xlsx.ready'), shown.filter((r) => r.group === 'leaver' && r.blockers.length === 0).length],
+      [t('it.fp.lv.xlsx.ready'), shown.filter((r) => r.group === 'leaver' && selectable(r, check.checkedAt)).length],
       [t('it.fp.lv.xlsx.blocked'), shown.filter((r) => r.blockers.length > 0).length],
       [
         t('it.fp.lv.col.matchedBy'),

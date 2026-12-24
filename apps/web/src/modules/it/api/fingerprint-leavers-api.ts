@@ -5,18 +5,26 @@
 // Query from quietly refetching it under the person reading it. A list that re-sorted itself while
 // somebody was ticking rows would be the one way to delete the wrong person from this screen.
 //
-// The QUEUE is the opposite: once a removal is on its way the page follows it every two seconds
+// The QUEUE is the opposite: once a removal is on its way the page follows it every few seconds
 // until nothing is open any more, so «waiting / saving the fingerprints / sent / done» moves by
-// itself while the branch server does its work a few seconds at a time.
+// itself while the branch server does its work a few seconds at a time. It asks for what CHANGED
+// since it last asked, and keeps the rest: five hundred people are followed, not the newest two
+// hundred, and none of it is lost on a refresh, because the work is the server's.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ItFpCheckDto,
   type ItFpLeaverPolicyDto,
+  type ItFpMachineQueueDto,
   type ItFpRemovalDto,
   type ItFpRemovalOutcomeDto,
   type ItFpRemovalsDto,
+  type ItFpRemovalsLiveDto,
+  type ItFpRemovalsRetryDto,
+  type ItFpRemovalsStoppedDto,
   type ItFpSweepReportDto,
   type RemoveItFpLeavers,
+  type RetryItFpRemovals,
+  type StopItFpRemovals,
   type UpdateItFpLeaverPolicy,
 } from '@ecms/contracts';
 import { buildQuery, del, get, post, put } from '../../../shared/lib/api-client';
@@ -26,8 +34,11 @@ const KEY = ['it', 'fingerprintLeavers'] as const;
 
 export const getCheck = (): Promise<ItFpCheckDto> => get<ItFpCheckDto>(`${BASE}/leavers`);
 
-export const getRemovals = (phase?: 'open' | 'history'): Promise<ItFpRemovalsDto> =>
-  get<ItFpRemovalsDto>(`${BASE}/removals${buildQuery(phase === undefined ? { limit: 200 } : { phase, limit: 200 })}`);
+export const getRemovals = (phase: 'open' | 'history'): Promise<ItFpRemovalsDto> =>
+  get<ItFpRemovalsDto>(`${BASE}/removals${buildQuery({ phase, limit: 200 })}`);
+
+export const getRemovalsLive = (since: string): Promise<ItFpRemovalsLiveDto> =>
+  get<ItFpRemovalsLiveDto>(`${BASE}/removals/live${buildQuery({ since })}`);
 
 export const putPolicy = (body: UpdateItFpLeaverPolicy): Promise<ItFpLeaverPolicyDto> =>
   put<ItFpLeaverPolicyDto>(`${BASE}/leavers/policy`, body);
@@ -40,6 +51,12 @@ export const runDryRun = (): Promise<ItFpSweepReportDto> => post<ItFpSweepReport
 
 export const postRemovals = (body: RemoveItFpLeavers): Promise<ItFpRemovalOutcomeDto[]> =>
   post<ItFpRemovalOutcomeDto[]>(`${BASE}/removals`, body);
+
+export const retryFailedRemovals = (body: RetryItFpRemovals): Promise<ItFpRemovalsRetryDto> =>
+  post<ItFpRemovalsRetryDto>(`${BASE}/removals/retry-failed`, body);
+
+export const stopRemovals = (body: StopItFpRemovals): Promise<ItFpRemovalsStoppedDto> =>
+  post<ItFpRemovalsStoppedDto>(`${BASE}/removals/stop`, body);
 
 const act = (id: string, what: 'retry' | 'approve' | 'restore'): Promise<ItFpRemovalDto> =>
   post<ItFpRemovalDto>(`${BASE}/removals/${encodeURIComponent(id)}/${what}`, {});
@@ -69,16 +86,43 @@ export const useLeaversCheck = (enabled: boolean) =>
     refetchOnMount: false,
   });
 
-/** The queue and the history, followed every 2 seconds while anything is still on its way. */
-export const useRemovals = (phase?: 'open' | 'history') =>
+/** The newest of the queue and of the history. What moves meanwhile comes through `useRemovalsLive`. */
+export const useRemovals = (phase: 'open' | 'history') =>
   useQuery({
-    queryKey: [...KEY, 'removals', phase ?? 'all'],
+    queryKey: [...KEY, 'removals', phase],
     queryFn: () => getRemovals(phase),
-    refetchInterval: (q) => {
-      const open = (q.state.data?.removals ?? []).some((r) => ['waiting', 'backingUp', 'commanded'].includes(r.status));
-      return open ? 2_000 : 15_000;
-    },
+    refetchInterval: 15_000,
   });
+
+/** Every machine's progress, and every removal that changed since the check was read, by id. */
+export interface LiveRemovals {
+  machines: ItFpMachineQueueDto[];
+  changed: Record<string, ItFpRemovalDto>;
+  at: string;
+}
+
+/** What one more answer adds to what the page already knew. */
+export const mergeLive = (had: LiveRemovals | undefined, next: ItFpRemovalsLiveDto): LiveRemovals => ({
+  machines: next.machines,
+  changed: { ...had?.changed, ...Object.fromEntries(next.changed.map((r) => [r.id, r])) },
+  at: next.at,
+});
+
+/** Followed from the moment the check was read: a new check starts it again from there. */
+export const useRemovalsLive = (checkedAt: string | undefined) => {
+  const qc = useQueryClient();
+  const queryKey = [...KEY, 'live', checkedAt];
+  return useQuery({
+    queryKey,
+    queryFn: async (): Promise<LiveRemovals> => {
+      const had = qc.getQueryData<LiveRemovals>(queryKey);
+      return mergeLive(had, await getRemovalsLive(had?.at ?? checkedAt ?? new Date().toISOString()));
+    },
+    enabled: checkedAt !== undefined,
+    refetchInterval: (q) =>
+      (q.state.data?.machines ?? []).some((m) => m.waiting + m.inProgress > 0) ? 2_500 : 15_000,
+  });
+};
 
 export const usePolicy = () =>
   useQuery({ queryKey: [...KEY, 'policy'], queryFn: () => get<ItFpLeaverPolicyDto>(`${BASE}/leavers/policy`) });
@@ -92,7 +136,10 @@ const useAct = <A, R>(mutationFn: (arg: A) => Promise<R>) => {
   return useMutation({
     mutationFn,
     onError: pageOwnsTheError,
-    onSuccess: () => void qc.invalidateQueries({ queryKey: [...KEY, 'removals'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...KEY, 'removals'] });
+      void qc.invalidateQueries({ queryKey: [...KEY, 'live'] });
+    },
   });
 };
 
@@ -106,6 +153,14 @@ export const useApproveRemoval = () => useAct(approveRemoval);
 export const useRestoreRemoval = () => useAct(restoreRemoval);
 export const useSkipRemoval = () => useAct(skipRemoval);
 export const useDeleteRemovalBackup = () => useAct(deleteRemovalBackup);
+export const useStopRemovals = () => useAct(stopRemovals);
+export const useRetryFailed = () => useAct(retryFailedRemovals);
+/** «How many would be tried again?» It writes nothing, so nothing is read again after it. */
+export const useRetryPreview = () =>
+  useMutation({
+    mutationFn: (ids: string[]) => retryFailedRemovals({ ids, preview: true }),
+    onError: pageOwnsTheError,
+  });
 
 /** The rehearsal. It writes nothing, so nothing is invalidated: the report is the whole answer. */
 export const useDryRun = () => useMutation({ mutationFn: runDryRun, onError: pageOwnsTheError });

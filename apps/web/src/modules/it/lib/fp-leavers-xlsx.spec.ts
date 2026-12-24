@@ -57,6 +57,7 @@ const row = (over: Partial<ItFpLeaverRowDto>): ItFpLeaverRowDto => ({
   nameGuesses: [],
   peopleAt: '2026-12-13T08:00:00.000Z',
   removal: null,
+  autoHold: null,
   ...over,
 });
 
@@ -74,6 +75,13 @@ const removal: ItFpRemovalDto = {
   source: 'manual',
   message: null,
   attempts: 0,
+  reason: null,
+  detail: null,
+  startedAt: null,
+  restoring: false,
+  earlierRestores: [],
+  autoSkipClearedAt: null,
+  autoSkipClearedBy: null,
   dueAt: null,
   backupAt: '2026-12-12T08:05:00.000Z',
   backupFingers: 4,

@@ -32,6 +32,7 @@ import { AlertIcon, CheckIcon, ChevronIcon, LockIcon } from '../../../shared/ui/
 import { NumberedPager } from '../../../shared/ui/NumberedPager';
 import { machinesText } from './fp-board';
 import type { AdminStep } from '../lib/fp-leaver-admin';
+import { currentRemovals, onItsWay, originalText, reasonText, removedSince, restorable, selectable } from '../lib/fp-leaver-state';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -300,7 +301,7 @@ export const leaverScope = (check: ItFpCheckDto, rows: readonly ItFpLeaverRowDto
     recentExits: sum('recentExits'),
     unknown: sum('unknown'),
     unknownScanning: own.filter((r) => r.tags.includes('scanningNow')).length,
-    ready: own.filter((r) => r.group === 'leaver' && r.blockers.length === 0).length,
+    ready: own.filter((r) => r.group === 'leaver' && selectable(r, check.checkedAt)).length,
   };
 };
 
@@ -423,53 +424,144 @@ export const blockedText = (row: ItFpLeaverRowDto, t: T): string | null => {
   return first === undefined ? null : t(`it.fp.lv.block.${first}`);
 };
 
-/** Amber only where it waits on somebody: an approval, or a branch server that is not answering. */
-const removalTone = (status: ItFpRemovalDto['status']): Tone =>
-  status === 'done'
-    ? 'success'
-    : status === 'failed'
+/** Amber only where it waits on somebody: an approval, or a branch or a machine that is not answering. */
+const removalTone = (r: ItFpRemovalDto): Tone =>
+  r.status === 'done'
+    ? r.restoring
+      ? 'brand'
+      : r.restoredAt !== null
+        ? 'neutral'
+        : 'success'
+    : r.status === 'failed'
       ? 'danger'
-      : status === 'pendingApproval' || status === 'waiting'
+      : r.status === 'pendingApproval' || (r.status === 'waiting' && WAITS_ON_SOMEBODY.has(r.reason ?? ''))
         ? 'warning'
-        : status === 'backingUp' || status === 'commanded'
+        : r.status === 'backingUp' || r.status === 'commanded'
           ? 'brand'
           : 'neutral';
+const WAITS_ON_SOMEBODY: ReadonlySet<string> = new Set(['waitingBranch', 'waitingMachine', 'waitingAgain', 'notConfirmed']);
 
 type Lamp = 'ok' | 'warn' | 'bad' | 'br' | 'none';
 const LAMP: Partial<Record<Tone, Lamp>> = { success: 'ok', warning: 'warn', danger: 'bad', brand: 'br' };
 
 /** One state in two lines at most: a lamp and the fact, then what to do about it. */
-const StateCell = ({ lamp, text, hint }: { lamp: Lamp; text: string; hint?: string | null }): JSX.Element => (
+export const StateCell = ({ lamp, text, hint, children }: { lamp: Lamp; text: string; hint?: string | null; children?: ReactNode }): JSX.Element => (
   <span className="lv-st" data-t={lamp}>
     <i aria-hidden />
     <span className="min-w-0">
       <b>{text}</b>
       {hint != null && hint !== '' && <span className="lv-2">{hint}</span>}
+      {children}
     </span>
   </span>
 );
 
+/** The text as the branch server or ECMS wrote it, in English, one press away from what it means. */
+export const Details = ({ text, t }: { text: string | null; t: T }): JSX.Element | null =>
+  text === null || text === '' ? null : (
+    <details className="lv-2">
+      <summary className="cursor-pointer underline">{t('it.fp.lv.details')}</summary>
+      <bdi dir="ltr" lang="en" className="mt-1 block text-start">
+        {text}
+      </bdi>
+    </details>
+  );
+
 /** These sentences are written «the fact — the way out»; the dash is where the second line starts. */
-const twoLines = (sentence: string): { text: string; hint: string | null } => {
+export const twoLines = (sentence: string): { text: string; hint: string | null } => {
   const at = sentence.indexOf(' — ');
   return at === -1 ? { text: sentence, hint: null } : { text: sentence.slice(0, at), hint: sentence.slice(at + 3) };
 };
 
+/** A removal's state in one word: one that was undone is said as it stands, not as it was. */
+const stateKey = (r: ItFpRemovalDto): string =>
+  r.status !== 'done' ? r.status : r.restoring ? 'puttingBack' : r.restoredAt !== null ? 'putBack' : 'done';
+/** Its reason is said by the state already, or is about what came before it. */
+const SAID_BY_STATE: ReadonlySet<string> = new Set(['putBack', 'puttingBack', 'grace']);
+
 /** What is happening to this row right now, if anything is. */
 const Progress = ({ removal, showDue = true, t, locale }: { removal: ItFpRemovalDto; showDue?: boolean; t: T; locale: Locale }): JSX.Element => (
   <StateCell
-    lamp={LAMP[removalTone(removal.status)] ?? 'none'}
-    text={t(`it.fp.lv.rm.${removal.status}`)}
+    lamp={LAMP[removalTone(removal)] ?? 'none'}
+    text={t(`it.fp.lv.rm.${stateKey(removal)}`)}
     hint={
       [
         showDue && removal.dueAt !== null && removal.status === 'scheduled' ? t('it.fp.lv.dueOn', { at: formatDate(removal.dueAt, locale) }) : null,
-        removal.message,
+        SAID_BY_STATE.has(removal.reason ?? '') ? null : reasonText(removal, t),
       ]
         .filter((x) => x !== null)
         .join(' · ') || null
     }
-  />
+  >
+    <Details text={originalText(removal)} t={t} />
+  </StateCell>
 );
+
+/** Who put them back, and when; every time, oldest first. */
+const Restores = ({ removal, t, locale }: { removal: ItFpRemovalDto; t: T; locale: Locale }): JSX.Element => (
+  <>
+    {[
+      ...removal.earlierRestores.map((x) => ({ at: x.at, who: x.by.name })),
+      ...(removal.restoredAt === null ? [] : [{ at: removal.restoredAt, who: removal.restoredBy?.name ?? null }]),
+    ].map((x) => (
+      <span key={x.at} className="lv-2">
+        {t('it.fp.lv.restoredBy', { who: x.who ?? '—', at: formatDateTime(x.at, locale) })}
+      </span>
+    ))}
+  </>
+);
+
+/** Put back by an admin: the automatic mode leaves them, and this is where that is undone. */
+const Hold = ({ row, onClear, busy, t }: { row: ItFpLeaverRowDto; onClear: ((removalId: string) => void) | null; busy: boolean; t: T }): JSX.Element | null => {
+  const hold = row.autoHold;
+  if (hold === null) return null;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="lv-2">{t('it.fp.lv.hold')}</span>
+      {onClear !== null && (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={busy}
+          onClick={() => onClear(hold.removalId)}
+          aria-label={`${t('it.fp.lv.unskip')}: ${row.personName ?? row.personId}`}
+        >
+          {t('it.fp.lv.unskip')}
+        </Button>
+      )}
+    </span>
+  );
+};
+
+/**
+ * What a row says of its person. In this order: on its way now; removed since the check; what a
+ * rule holds them for; then what was done before, which is history and holds nothing.
+ */
+const RowState = ({ row, checkedAt, t, locale }: { row: ItFpLeaverRowDto; checkedAt: string; t: T; locale: Locale }): JSX.Element => {
+  const r = row.removal;
+  const blocked = blockedText(row, t);
+  if (r !== null && (onItsWay(r) || removedSince(row, checkedAt))) return <Progress removal={r} t={t} locale={locale} />;
+  if (blocked !== null) {
+    return (
+      <StateCell lamp="warn" {...twoLines(blocked)}>
+        {r !== null && <Restores removal={r} t={t} locale={locale} />}
+      </StateCell>
+    );
+  }
+  if (r?.status === 'done') {
+    return r.restoredAt !== null || r.restoring ? (
+      <StateCell lamp={r.restoring ? 'br' : 'none'} text={t(`it.fp.lv.rm.${stateKey(r)}`)}>
+        <Restores removal={r} t={t} locale={locale} />
+      </StateCell>
+    ) : (
+      // Removed once, and on the machine's list all the same: registered there again.
+      <StateCell lamp="none" text={t('it.fp.lv.again')} hint={t('it.fp.lv.againHint', { at: formatDateTime(r.finishedAt, locale) })} />
+    );
+  }
+  if (r !== null) return <Progress removal={r} t={t} locale={locale} />;
+  if (!row.serverOnline) return <StateCell lamp="none" {...twoLines(t('it.fp.lv.willQueue'))} />;
+  return <StateCell lamp="ok" text={t('it.fp.lv.ready')} />;
+};
 
 /** Who, on which machine: the same face as the people table on a machine's own page. */
 const PersonCell = ({
@@ -579,9 +671,11 @@ export const LeaverTable = ({
   t,
   locale,
   onRetry,
+  onClearHold,
   retrying,
   adminSteps,
   onRemoveAdmin,
+  checkedAt,
 }: {
   rows: ItFpLeaverRowDto[];
   group: ItFpLeaverGroup;
@@ -591,11 +685,15 @@ export const LeaverTable = ({
   t: T;
   locale: Locale;
   onRetry: (id: string) => void;
+  /** «Undo the skip» on somebody an admin put back. */
+  onClearHold: (removalId: string) => void;
   retrying: (id: string) => boolean;
   /** How taking the admin role off is going, by row. */
   adminSteps: ReadonlyMap<string, AdminStep>;
   /** Null for a reader, who is told what holds the row and given no button. */
   onRemoveAdmin: ((row: ItFpLeaverRowDto) => void) | null;
+  /** When the list was read: a removal that finished after it took the person off the machine. */
+  checkedAt: string;
 }): JSX.Element => {
   const n = (v: number) => formatNumber(v, locale);
   const { slice, pager } = usePaged(rows);
@@ -632,15 +730,18 @@ export const LeaverTable = ({
           <tbody>
             {slice.map((row) => {
               const blocked = blockedText(row, t);
-              const open = row.removal !== null && !['failed', 'cancelled'].includes(row.removal.status);
-              const selectable = canManage && blocked === null && !open;
+              // Only a removal on its way locks a row. One that is over is history, whatever it came to.
+              const open = onItsWay(row.removal);
+              const gone = removedSince(row, checkedAt);
+              const free = canManage && selectable(row, checkedAt);
+              const removal = row.removal;
               const flags = flagsToShow(row);
               const boxId = `lv-${row.rowKey}`;
               return (
                 <tr key={row.rowKey} data-picked={picked.has(row.rowKey) ? 'true' : undefined}>
                   {canManage && (
                     <td className="lv-tick">
-                      {selectable ? (
+                      {free ? (
                         <input
                           type="checkbox"
                           id={boxId}
@@ -649,7 +750,7 @@ export const LeaverTable = ({
                           onChange={(e) => onPick(row.rowKey, e.target.checked)}
                           aria-label={t('it.fp.lv.pickOne', { id: row.personId })}
                         />
-                      ) : (
+                      ) : gone ? null : (
                         // Not a dead checkbox: a lock, and the State column says what is holding it.
                         <span title={blocked ?? undefined} aria-hidden>
                           <LockIcon className="h-4 w-4" />
@@ -663,7 +764,7 @@ export const LeaverTable = ({
                       name={row.personName}
                       machine={row.machineName}
                       admin={row.admin}
-                      {...(selectable ? { htmlFor: boxId } : {})}
+                      {...(free ? { htmlFor: boxId } : {})}
                       t={t}
                     >
                       {row.admin && row.blockers[0] !== 'admin' && <Chip>{t('it.fp.lv.admin')}</Chip>}
@@ -726,34 +827,26 @@ export const LeaverTable = ({
                       ))}
                   </td>
                   <td>
-                    {row.blockers.includes('admin') && !open ? (
+                    {row.blockers.includes('admin') && !open && !gone ? (
                       <AdminCell
                         row={row}
                         step={adminSteps.get(row.rowKey) ?? null}
                         onRemove={onRemoveAdmin === null ? null : () => onRemoveAdmin(row)}
                         t={t}
                       />
-                    ) : row.removal !== null ? (
+                    ) : removal === null && blocked === null && adminSteps.get(row.rowKey)?.at === 'done' ? (
+                      <StateCell lamp="ok" text={t('it.fp.lv.ready')} hint={t('it.fp.lv.admin.done')} />
+                    ) : (
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <Progress removal={row.removal} t={t} locale={locale} />
-                        {canManage && row.removal.status === 'failed' && (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            loading={retrying(row.removal.id)}
-                            onClick={() => onRetry(row.removal === null ? '' : row.removal.id)}
-                          >
+                        <RowState row={row} checkedAt={checkedAt} t={t} locale={locale} />
+                        {free && removal?.status === 'failed' && (
+                          <Button variant="secondary" size="sm" loading={retrying(removal.id)} onClick={() => onRetry(removal.id)}>
                             {t('it.fp.lv.retry')}
                           </Button>
                         )}
                       </span>
-                    ) : blocked !== null ? (
-                      <StateCell lamp="warn" {...twoLines(blocked)} />
-                    ) : !row.serverOnline ? (
-                      <StateCell lamp="none" {...twoLines(t('it.fp.lv.willQueue'))} />
-                    ) : (
-                      <StateCell lamp="ok" text={t('it.fp.lv.ready')} hint={adminSteps.get(row.rowKey)?.at === 'done' ? t('it.fp.lv.admin.done') : null} />
                     )}
+                    {!open && !gone && <Hold row={row} onClear={canManage ? onClearHold : null} busy={row.autoHold !== null && retrying(row.autoHold.removalId)} t={t} />}
                   </td>
                 </tr>
               );
@@ -821,7 +914,7 @@ export const ConfirmRemove = ({
     >
       <div className="space-y-4 text-[13px]">
         <p className="fp-box rounded-lg px-3 py-2" data-t="warn">
-          {t('it.fp.lv.confirm.backup')}
+          {t('it.fp.lv.confirm.backup')} {t('it.fp.lv.confirm.turns')}
         </p>
         {unknown > 0 && (
           <p className="fp-box rounded-lg px-3 py-2" data-t="bad">
@@ -1166,6 +1259,7 @@ export const PolicyDialog = ({
 
 export const RemovalTable = ({
   removals,
+  known,
   mode,
   canManage,
   t,
@@ -1178,6 +1272,8 @@ export const RemovalTable = ({
   onDropBackup,
 }: {
   removals: ItFpRemovalDto[];
+  /** Every removal the page knows of, in both lists: what says which one is a person's last. */
+  known: readonly ItFpRemovalDto[];
   mode: 'pending' | 'history';
   canManage: boolean;
   t: T;
@@ -1190,6 +1286,9 @@ export const RemovalTable = ({
   onDropBackup: (removal: ItFpRemovalDto) => void;
 }): JSX.Element => {
   const { slice, pager } = usePaged(removals);
+  // The one that counts for each person: an older one is a line of the history and nothing more.
+  const current = useMemo(() => new Set([...currentRemovals(known).values()].map((r) => r.id)), [known]);
+  const canPutBack = useMemo(() => restorable(known), [known]);
   if (removals.length === 0) {
     return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(`it.fp.lv.empty.${mode}`)}</p>;
   }
@@ -1225,6 +1324,12 @@ export const RemovalTable = ({
                 <td>
                   {/* The waiting list has its own date column, so the date is not said twice. */}
                   <Progress removal={r} showDue={mode === 'history'} t={t} locale={locale} />
+                  {r.status === 'done' && (r.restoredAt !== null || r.earlierRestores.length > 0) && (
+                    <span className="mt-1 block ps-[17px]">
+                      <span className="lv-2">{t('it.fp.lv.againHint', { at: formatDateTime(r.finishedAt, locale) })}</span>
+                      <Restores removal={r} t={t} locale={locale} />
+                    </span>
+                  )}
                 </td>
                 <td>
                   {mode === 'pending' ? (
@@ -1232,18 +1337,13 @@ export const RemovalTable = ({
                   ) : r.backupAt === null ? (
                     <span className="lv-none">{t('it.fp.lv.noBackup')}</span>
                   ) : (
-                    <>
-                      <span className="lv-1">{t('it.fp.lv.backupKept', { n: formatNumber(r.backupFingers ?? 0, locale), at: formatDate(r.backupAt, locale) })}</span>
-                      {r.restoredAt !== null && (
-                        <span className="lv-2">{t('it.fp.lv.restoredBy', { who: r.restoredBy?.name ?? '—', at: formatDateTime(r.restoredAt, locale) })}</span>
-                      )}
-                    </>
+                    <span className="lv-1">{t('it.fp.lv.backupKept', { n: formatNumber(r.backupFingers ?? 0, locale), at: formatDate(r.backupAt, locale) })}</span>
                   )}
                 </td>
                 {canManage && (
                   <td className="end">
                     <span className="flex justify-end gap-2">
-                      {r.status === 'failed' && (
+                      {r.status === 'failed' && current.has(r.id) && (
                         <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onRetry(r.id)}>
                           {t('it.fp.lv.retry')}
                         </Button>
@@ -1253,7 +1353,7 @@ export const RemovalTable = ({
                           {t('it.fp.lv.approve')}
                         </Button>
                       )}
-                      {['scheduled', 'pendingApproval', 'waiting'].includes(r.status) && (
+                      {(['scheduled', 'pendingApproval'].includes(r.status) || (r.status === 'waiting' && r.startedAt === null)) && (
                         <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onSkip(r.id, true)}>
                           {t('it.fp.lv.skip')}
                         </Button>
@@ -1265,9 +1365,12 @@ export const RemovalTable = ({
                       )}
                       {mode === 'history' && r.backupAt !== null && r.status === 'done' && (
                         <>
-                          <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onRestore(r.id)}>
-                            {t('it.fp.lv.restore')}
-                          </Button>
+                          {/* An older removal's fingerprints stay kept, and the last one's are what is put back. */}
+                          {canPutBack.has(r.id) && (
+                            <Button variant="secondary" size="sm" loading={busyId === r.id} disabled={r.restoring} onClick={() => onRestore(r.id)}>
+                              {t(r.restoredAt === null ? 'it.fp.lv.restore' : 'it.fp.lv.restoreAgain')}
+                            </Button>
+                          )}
                           <Button variant="ghost-danger" size="sm" loading={busyId === r.id} onClick={() => onDropBackup(r)}>
                             {t('it.fp.lv.dropBackup')}
                           </Button>
@@ -1293,5 +1396,15 @@ export const leaverTagText = (row: ItFpLeaverRowDto, locale: Locale): string =>
 export const leaverBlockerText = (row: ItFpLeaverRowDto, locale: Locale): string =>
   row.blockers.map((b) => itFpLeaverBlockerLabel[b][locale === 'ar' ? 'ar' : 'en']).join(' | ');
 
-export const removalStatusText = (removal: ItFpRemovalDto | null, locale: Locale): string =>
-  removal === null ? '' : itFpRemovalStatusLabel[removal.status][locale === 'ar' ? 'ar' : 'en'];
+export const removalStatusText = (removal: ItFpRemovalDto | null, locale: Locale, t: T): string =>
+  removal === null
+    ? ''
+    : removal.status === 'done' && (removal.restoring || removal.restoredAt !== null)
+      ? t(`it.fp.lv.rm.${stateKey(removal)}`)
+      : itFpRemovalStatusLabel[removal.status][locale === 'ar' ? 'ar' : 'en'];
+
+/** Why, with the original text after it where that says more: a file has no «details» to open. */
+export const removalReasonText = (removal: ItFpRemovalDto | null, t: T): string =>
+  removal === null || SAID_BY_STATE.has(removal.reason ?? '')
+    ? ''
+    : [...new Set([reasonText(removal, t), originalText(removal)])].filter((x) => x !== null).join(' | ');

@@ -114,7 +114,7 @@ const policyWith = (
   signatories: AdministrationSignatoryDto[],
 ): AdministrationProcurementPolicyDto => ({
   version: 1,
-  quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+  quotationBands: [{ upTo: null, minimumQuotations: 3, approvalBand: 1, chains: [] }],
   signatories,
 });
 

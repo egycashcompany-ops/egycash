@@ -29,8 +29,8 @@ export type AdministrationWarehouseType = z.infer<typeof AdministrationWarehouse
 
 /**
  * Why a warehouse may not retire (`ADMINISTRATION_DEACTIVATION_BLOCKED`'s detail `code`, OD-70 B):
- * stock on hand or in transit, or a document not yet ended that names it. Nothing holds one in
- * Phase 1; the stock (P5) and each document feature answer as they ship.
+ * stock on hand or in transit, or a document not yet ended that names it. Purchase orders answer
+ * from P4.4, and the stock from P5.
  */
 export const ADMINISTRATION_DEACTIVATION_PROBLEMS = ['holdsStock', 'openDocument'] as const;
 export type AdministrationDeactivationProblem =

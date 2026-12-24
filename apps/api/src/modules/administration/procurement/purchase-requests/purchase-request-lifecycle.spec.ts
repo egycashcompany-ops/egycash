@@ -184,7 +184,7 @@ describe('the table (design §5.4)', () => {
 });
 
 describe('the acts the record offers (P2 plan §4.4)', () => {
-  it('are the contract’s six, each starting where its rows do', () => {
+  it('are the contract’s seven, each starting where its rows do — a remainder’s cancel, which keeps the status, where a request still buys', () => {
     expect(PURCHASE_REQUEST_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
     ]);
@@ -195,6 +195,7 @@ describe('the acts the record offers (P2 plan §4.4)', () => {
       decide: ['pendingApproval'],
       return: ['pendingApproval'],
       cancel: ['draft', 'pendingApproval', 'approved'],
+      cancelRemainder: ['approved'],
       withdraw: ['draft', 'pendingApproval'],
     });
   });
@@ -206,6 +207,7 @@ describe('the acts the record offers (P2 plan §4.4)', () => {
       decide: 'administrationPurchaseRequest.approve',
       return: 'administrationPurchaseRequest.approve',
       cancel: 'administrationPurchaseRequest.cancel',
+      cancelRemainder: 'administrationPurchaseRequest.cancel',
       withdraw: 'administrationPurchaseRequest.view',
     });
   });
@@ -238,7 +240,7 @@ describe('submitProblem (design §5.4 row 2)', () => {
 });
 
 describe('cancelProblem (design §5.4 row 8)', () => {
-  it('passes while nothing is ordered — always so in P2', () => {
+  it('passes while nothing is ordered', () => {
     expect(cancelProblem([{ qty: 5, orderedQty: 0, cancelledQty: 2 }])).toBeNull();
     expect(cancelProblem([])).toBeNull();
   });
@@ -251,6 +253,21 @@ describe('cancelProblem (design §5.4 row 8)', () => {
     expect(refused?.code).toBe(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED);
     expect(refused?.details).toEqual([
       expect.objectContaining({ field: 'lines.1.orderedQty', code: 'ordered' }),
+    ]);
+  });
+
+  it('and the orders that hold each, by number (P4.4; P4 plan §7.7), or the rule where none is known', () => {
+    const lines = [
+      { id: 'a', qty: 5, orderedQty: 3, cancelledQty: 0 },
+      { id: 'b', qty: 5, orderedQty: 0, cancelledQty: 0 },
+      { id: 'c', qty: 5, orderedQty: 1, cancelledQty: 0 },
+    ];
+    const refused = cancelProblem(lines, ({ id }) =>
+      id === 'a' ? ['PO-2026-000002', 'PO-2026-000001'] : [],
+    );
+    expect(refused?.details?.map(({ field, message }) => [field, message])).toEqual([
+      ['lines.0.orderedQty', 'PO-2026-000002, PO-2026-000001'],
+      ['lines.2.orderedQty', refused?.message],
     ]);
   });
 });

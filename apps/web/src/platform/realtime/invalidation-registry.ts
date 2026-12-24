@@ -746,11 +746,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
   'administration.warehouse': [['administration', 'warehouses']],
   // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
-  // its papers included (§9.4) — and, from P3.2, the RFQs that invite it; `purchaseOrders` joins
-  // with P4.
+  // its papers included (§9.4) — the RFQs that invite it (P3.2), and the orders written to it (P4.4).
   'administration.supplier': [
     ['administration', 'suppliers'],
     ['administration', 'rfqs'],
+    ['administration', 'purchaseOrders'],
   ],
   // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories', and
   // the RFQs' comparison (P3.W2), which shows how many quotations the bands ask for.
@@ -772,6 +772,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'administration.quotation': [
     ['administration', 'rfqs'],
     ['administration', 'purchaseRequests'],
+  ],
+  // A purchase order moves its own screens, those of the requests it buys for — their record and the
+  // queue's hint — and its RFQ's record, which lists it (P4 plan §10.1).
+  'administration.purchaseOrder': [
+    ['administration', 'purchaseOrders'],
+    ['administration', 'purchaseRequests'],
+    ['administration', 'rfqs'],
   ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
@@ -797,10 +804,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['system-admin', 'assignments'],
   ],
   'platform.role': [['system-admin']],
-  // A chain is read on one screen and nowhere else, so one key is the whole answer — and it is the
-  // feature key rather than a list key, because the editor writes by PLACE, not by id: a save can
-  // create a row the list does not have yet.
-  'platform.approvalWorkflow': [['system-admin', 'approval-workflows']],
+  // A chain is edited on one screen — by the feature key rather than a list key, because the editor
+  // writes by PLACE, not by id: a save can create a row the list does not have yet — and the
+  // procurement policy's page shows the ones of its bands (administration plan P4 §6.4).
+  'platform.approvalWorkflow': [
+    ['system-admin', 'approval-workflows'],
+    ['administration', 'procurementPolicy'],
+  ],
   'platform.organization': [['org'], ['platform', 'organization']],
   'platform.branch': [['org'], ['platform', 'organization'], ['system-admin', 'branch-options']],
   // P-ORG-3 §6.2: the organization module's own keys start with 'organization' — the two rows above

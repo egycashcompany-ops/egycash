@@ -89,6 +89,14 @@ describe('the procurement policy’s realtime row', () => {
     expect(procurementPolicyKey().slice(0, 2)).toEqual(policy);
   });
 
+  it('is moved by a chain set for a band too, and by the return to the tab where that signal is not sent (P4 plan §6.4)', () => {
+    // The platform sends it to the holders of `approval.configure`, who are few.
+    expect(keysForTopic('platform.approvalWorkflow')).toContainEqual(policy);
+    const at = POLICY_QUERIES.indexOf('export const useProcurementPolicy = ');
+    const read = POLICY_QUERIES.slice(at, POLICY_QUERIES.indexOf('});\n', at));
+    expect(read).toContain('refetchOnWindowFocus: true');
+  });
+
   it('says what the signal says: the bands’ save and the signatories’ re-read the policy and the RFQs (P3.W3, P3.W2)', () => {
     const hooks = [
       ...POLICY_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>\n\s*useAdm/gu),
@@ -227,6 +235,26 @@ describe('the RFQ’s realtime row', () => {
     );
     expect(record).toContain('refetchIntervalInBackground: false');
     expect(record).toMatch(/refetchOnWindowFocus: \(query\) => dueCameUnread\(/u);
+  });
+});
+
+// P4.4: the order topic (P4 plan §10.1), ahead of the order's screens (P4.W1).
+describe('the purchase order’s realtime row', () => {
+  const orders = [...administrationKeys.purchaseOrders];
+
+  it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
+    expect(keysForTopic('administration.purchaseOrder')).toEqual([
+      orders,
+      [...administrationKeys.purchaseRequests],
+      [...administrationKeys.rfqs],
+    ]);
+  });
+
+  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
+    );
+    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
   });
 });
 

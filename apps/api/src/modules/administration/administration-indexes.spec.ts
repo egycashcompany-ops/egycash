@@ -165,6 +165,7 @@ const WHOLE_COLLECTION_UNIQUES = new Set([
 const NUMBER_UNIQUES = new Set([
   'AdministrationPurchaseRequest.ux_number',
   'AdministrationRfq.ux_number',
+  'AdministrationPurchaseOrder.ux_number',
 ]);
 
 /**
@@ -303,6 +304,23 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('an order’s register, its RFQ’s orders and its citations have their indexes (P4 plan §6.5)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationPurchaseOrder')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    expect(indexes).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_supplier_status: { supplierId: 1, status: 1 },
+      ix_rfq: { rfqId: 1 },
+      ix_pr: { 'lines.sources.purchaseRequestId': 1 },
+    });
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -400,6 +418,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const requests = body.indexOf('await ensurePurchaseRequestNumberCounter();');
     // The year's RFQ series (P3.3): each issue raises it again first.
     const rfqs = body.indexOf('await ensureRfqNumberCounter();');
+    // The year's order series (P4.4): each submission raises it again first (P4.5b).
+    const orders = body.indexOf('await ensurePurchaseOrderNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -419,7 +439,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(suppliers).toBeGreaterThan(items);
     expect(requests).toBeGreaterThan(suppliers);
     expect(rfqs).toBeGreaterThan(requests);
-    expect(category).toBeGreaterThan(rfqs);
+    expect(orders).toBeGreaterThan(rfqs);
+    expect(category).toBeGreaterThan(orders);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -432,7 +453,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [items, suppliers],
       [suppliers, requests],
       [requests, rfqs],
-      [rfqs, category],
+      [rfqs, orders],
+      [orders, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
@@ -482,7 +504,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)\(/g,
+        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|moveStatus|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);
@@ -493,6 +515,36 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         before.slice(methodStart).includes('await repository.ensureCollection();'),
         `${service}: ${write[0]}`,
       ).toBe(true);
+    }
+  });
+
+  it('what orders move of a purchase request waits in the order, through the service’s `ready` (P4.3; P4 plan §7.8)', () => {
+    // The one writer that waits for nothing itself: it runs inside its caller's transaction, where a
+    // first write may build no collection. So the caller waits before it opens one.
+    const feature = join('procurement', 'purchase-requests');
+    const progress = read(join(feature, 'purchase-request-progress.ts'));
+    expect([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)).toEqual([
+      'moveOrdered',
+      'storeOrderStatus',
+    ]);
+    expect(progress).not.toContain('ensureCollection');
+    expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
+      '\n  readonly ready = repository.ensureCollection;\n',
+    );
+    // Each act of an order that may give back waits in its own body, before the shared write opens one.
+    const orders = read(join('procurement', 'purchase-orders', 'purchase-order.service.ts'));
+    const acts = orders
+      .split('\n  async ')
+      .filter((body) => body.includes('this.writeAndGiveBack('));
+    expect(acts.map((body) => body.slice(0, body.indexOf('(')))).toEqual([
+      'decide',
+      'returnForAmendment',
+      'cancel',
+    ]);
+    for (const body of acts) {
+      const waits = body.indexOf('await administrationPurchaseRequestService.ready();');
+      expect(waits).toBeGreaterThan(0);
+      expect(waits).toBeLessThan(body.indexOf('this.writeAndGiveBack('));
     }
   });
 

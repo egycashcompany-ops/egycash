@@ -4271,12 +4271,17 @@ const en: Record<string, string> = {
   'employees.roster.appliedNotice': 'Done — the file has been applied.',
   'employees.roster.apply': 'Apply the changes',
   'employees.roster.nothingToDo': 'The file matches the registry. There is nothing to apply.',
+  'employees.roster.nothingToDoRefused': 'There is nothing to apply. See below who could not be recorded, and why.',
   'employees.roster.sampled': 'Showing the first {{n}}. The counts above cover every row.',
   'employees.roster.changesTitle': 'What would change',
   'employees.roster.additionsTitle': 'New employees',
   'employees.roster.addedServing': 'on the job',
   'employees.roster.addedExited': 'added as a leaver',
   'employees.roster.addedExitedHint': 'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
+  'employees.roster.recruitmentTitle': 'Still in recruitment',
+  'employees.roster.recruitmentHint':
+    'Their applicant files are still open. They are hired with the data in the uploaded file; whatever it leaves blank is taken from the applicant’s file, and pay from the accepted job offer when there is one. The applicant’s file is then closed as hired.',
+  'employees.roster.recruitmentOtherName': 'Applicant’s file is under: {{name}}',
   'employees.roster.refusedTitle': 'Asked for, but not done',
   'employees.changeCode.title': 'Change employee code',
   'employees.purge.title': 'Permanently delete',
@@ -4305,7 +4310,7 @@ const en: Record<string, string> = {
     'Contracts and documents already issued keep the code they were made with. The next employee file uploaded must carry the new code.',
   'employees.changeCode.done': 'The code was changed.',
   'employees.changeCode.doneWithLogin': 'The code was changed. The employee now signs in with {{code}}.',
-  'employees.roster.rejectedTitle': 'Rows that could not be read',
+  'employees.roster.rejectedTitle': 'Rows that could not be recorded',
   'employees.roster.copiesTitle': 'Repeated rows that did not match — one was used',
   'employees.roster.copiesHint':
     'The employee was not held back. If the row used is the wrong one, correct the file and upload it again.',
@@ -4346,14 +4351,17 @@ const en: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'Added as leavers',
   'employees.roster.leaversLine':
     'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} already recorded as having left.',
+  'employees.roster.leaversRefused': 'Another {{n}} could not be recorded; the reason is below.',
   'employees.roster.exitsTitle': 'Leavers whose exit would be recorded',
   'employees.roster.pickHint':
     'Press a number to include or exclude that group. Everything is on by default except “To be updated”.',
   'employees.roster.counts.added': 'New, on the job',
+  'employees.roster.counts.fromRecruitment': 'In recruitment, to be hired',
+  'employees.roster.counts.fromRecruitmentDone': 'Hired from recruitment',
   'employees.roster.counts.updated': 'To be updated',
   'employees.roster.counts.updatedDone': 'Updated',
   'employees.roster.counts.unchanged': 'Unchanged',
-  'employees.roster.counts.failed': 'Not read',
+  'employees.roster.counts.failed': 'Could not be recorded',
   'employees.roster.field.educationLevel': 'Education level',
   'employees.roster.field.educationInstitution': 'Institution',
   'employees.roster.field.educationSpecialization': 'Specialization',
@@ -19655,7 +19663,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request or a request for quotation already names this item in this unit — keep the unit.',
+    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit — choose that unit again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -19806,7 +19814,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.lines.item': 'Item',
   'administration.purchaseRequests.lines.unit': 'Unit',
   'administration.purchaseRequests.lines.qty': 'Quantity',
-  'administration.purchaseRequests.lines.cut': 'Lowered by',
+  'administration.purchaseRequests.lines.cut': 'Lowered or cancelled',
   'administration.purchaseRequests.lines.remaining': 'Remaining',
   'administration.purchaseRequests.lines.notes': 'Notes',
   'administration.purchaseRequests.acts.edit': 'Edit request',
@@ -19884,6 +19892,8 @@ const en: Record<string, string> = {
     'This request’s department no longer lies in its branch, so it cannot be decided — ask an administrator.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'These reductions leave nothing on any line — reject the request instead.',
+  'administration.purchaseRequests.refusals.ordered':
+    'Some or all of this request is already ordered, so it cannot be cancelled — only what has not been ordered yet can be.',
   'administration.purchaseRequests.refusals.cited':
     'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
   'administration.purchaseRequests.refusals.citedDrafts.one':
@@ -20440,7 +20450,7 @@ const en: Record<string, string> = {
     'How many quotations each value band needs, and who signs the purchasing papers.',
   'administration.procurementPolicy.bands.title': 'Value bands',
   'administration.procurementPolicy.bands.hint':
-    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason.',
+    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason. A purchase order’s total, before adjustments and tax too, decides which band’s approval chain it follows.',
   'administration.procurementPolicy.bands.band': 'Band {{n}}',
   'administration.procurementPolicy.bands.upTo': 'Up to (EGP)',
   'administration.procurementPolicy.bands.upToHint': 'This amount included.',
@@ -20452,12 +20462,24 @@ const en: Record<string, string> = {
   'administration.procurementPolicy.bands.add': 'Add band',
   'administration.procurementPolicy.bands.remove': 'Remove band {{n}}',
   'administration.procurementPolicy.bands.full': 'The policy takes at most 10 bands.',
+  'administration.procurementPolicy.bands.approval': 'Purchase order approval',
+  'administration.procurementPolicy.bands.approvalBand': 'Purchase order approval, chain {{n}}',
+  'administration.procurementPolicy.bands.companyDesk': 'Company-level approver',
+  'administration.procurementPolicy.bands.then': ', then ',
+  'administration.procurementPolicy.bands.chainAfterSave':
+    'Shown once the band is saved. Until it has an approval chain, its purchase orders will be refused.',
+  'administration.procurementPolicy.bands.noChain':
+    'No approval chain is active for this band, so its purchase orders will be refused when they are submitted. Set one on the “Approval chains” page of System Administration, for the kind of request “Purchase orders, chain {{n}}”.',
+  'administration.procurementPolicy.bands.noChainElsewhere':
+    'Purchase orders from anywhere else have no approval chain for this band and will be refused when they are submitted.',
+  'administration.procurementPolicy.bands.splitNotChecked':
+    'The system does not check yet whether a purchase was split into several orders to stay under a band’s limit.',
   'administration.procurementPolicy.bands.saved': 'Value bands saved',
   'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
   'administration.procurementPolicy.bands.stale':
     'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
   'administration.procurementPolicy.bands.staleOwn':
-    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: save again to put them in place of the saved ones, or show the saved ones instead.',
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet. Check who approves each band’s purchase orders, then save again to put your bands in place of the saved ones, or show the saved ones instead.',
   'administration.procurementPolicy.bands.staleShown':
     'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
   'administration.procurementPolicy.bands.staleUnread':
@@ -25334,6 +25356,7 @@ const ar: Record<string, string> = {
   'employees.roster.apply': 'طبّق التعديلات',
   'employees.roster.nothingToDo':
     'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
+  'employees.roster.nothingToDoRefused': 'لا يوجد ما يُطبَّق. بالأسفل من تعذّر تسجيلهم وسبب كل منهم.',
   'employees.roster.sampled': 'معروض أول {{n}}. الأرقام فوق شاملة كل الصفوف.',
   'employees.roster.changesTitle':
     'ما سيتغيّر',
@@ -25343,6 +25366,10 @@ const ar: Record<string, string> = {
   'employees.roster.addedExited': 'يُضاف منتهي الخدمة',
   'employees.roster.addedExitedHint':
     'هؤلاء واردون من ورقة Resignation، فيُضافون بحالة «منتهي الخدمة». وتُخفي شاشة الموظفين منتهي الخدمة ما لم يُضبط فلتر العرض على «الكل».',
+  'employees.roster.recruitmentTitle': 'ما زالوا في دورة التوظيف',
+  'employees.roster.recruitmentHint':
+    'ملفات المتقدّمين الخاصة بهم ما زالت مفتوحة. سيُعيَّنون ببيانات الملف المرفوع، وما تركه فارغًا يُستكمل من ملف المتقدّم، ويُؤخذ الراتب من عرض العمل المقبول إن وُجد، ثم يُغلق ملف المتقدّم بحالة «تم التعيين».',
+  'employees.roster.recruitmentOtherName': 'الاسم في ملف المتقدّم: {{name}}',
   'employees.roster.refusedTitle':
     'مطلوب في الملف ولن يُنفَّذ',
   'employees.changeCode.title': 'تغيير كود الموظف',
@@ -25373,7 +25400,7 @@ const ar: Record<string, string> = {
   'employees.changeCode.done': 'تم تغيير الكود.',
   'employees.changeCode.doneWithLogin': 'تم تغيير الكود. سيسجّل الموظف الدخول من الآن بالكود {{code}}.',
   'employees.roster.rejectedTitle':
-    'صفوف تعذّرت قراءتها',
+    'صفوف تعذّر تسجيلها',
   'employees.roster.copiesTitle': 'صفوف مكرّرة غير متطابقة — اعتُمد صف واحد منها',
   'employees.roster.copiesHint':
     'لم يُستبعد الموظف. إذا كان الصف المعتمد غير صحيح، فصحّح الملف ثم أعد رفعه.',
@@ -25414,17 +25441,20 @@ const ar: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
   'employees.roster.leaversLine':
     'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
+  'employees.roster.leaversRefused': 'و{{n}} تعذّر تسجيلهم، والسبب بالأسفل.',
   'employees.roster.exitsTitle':
     'من سيُسجَّل انتهاء خدمتهم',
   'employees.roster.pickHint':
     'اضغط على أي رقم لتحديده أو إلغاء تحديده. كل الأرقام محدَّدة تلقائيًا عدا «ستُعدَّل بياناتهم».',
   'employees.roster.counts.added': 'جُدد على رأس العمل',
+  'employees.roster.counts.fromRecruitment': 'في دورة التوظيف وسيُعيَّنون',
+  'employees.roster.counts.fromRecruitmentDone': 'عُيِّنوا من دورة التوظيف',
   'employees.roster.counts.updated': 'ستُعدَّل بياناتهم',
   'employees.roster.counts.updatedDone': 'عُدِّلت بياناتهم',
   'employees.roster.counts.unchanged':
     'دون تغيير',
   'employees.roster.counts.failed':
-    'تعذّرت قراءتهم',
+    'تعذّر تسجيلهم',
   'employees.roster.field.educationLevel': 'الدرجة العلمية',
   'employees.roster.field.educationInstitution': 'جهة الحصول',
   'employees.roster.field.educationSpecialization': 'التخصص',
@@ -40251,7 +40281,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'يذكر بند في طلب شراء أو في طلب عروض أسعار هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
+    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -40399,7 +40429,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.lines.item': 'الصنف',
   'administration.purchaseRequests.lines.unit': 'الوحدة',
   'administration.purchaseRequests.lines.qty': 'الكمية',
-  'administration.purchaseRequests.lines.cut': 'مقدار التخفيض',
+  'administration.purchaseRequests.lines.cut': 'المخفَّض أو الملغى',
   'administration.purchaseRequests.lines.remaining': 'المتبقي',
   'administration.purchaseRequests.lines.notes': 'ملاحظات',
   'administration.purchaseRequests.acts.edit': 'تعديل الطلب',
@@ -40475,6 +40505,8 @@ const ar: Record<string, string> = {
     'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن البت فيه — راجع مسؤول النظام.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
+  'administration.purchaseRequests.refusals.ordered':
+    'هذا الطلب مدرج كله أو بعضه في أمر شراء، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
   'administration.purchaseRequests.refusals.cited':
     'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
   'administration.purchaseRequests.refusals.citedDrafts.one':
@@ -41008,7 +41040,7 @@ const ar: Record<string, string> = {
     'عدد عروض الأسعار المطلوب لكل شريحة قيمة، ومن يوقّع مستندات المشتريات.',
   'administration.procurementPolicy.bands.title': 'شرائح القيمة',
   'administration.procurementPolicy.bands.hint':
-    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا.',
+    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا. ويتبع أمر الشراء مسار موافقة الشريحة التي يقع فيها إجماليه، قبل التسويات والضريبة أيضًا.',
   'administration.procurementPolicy.bands.band': 'الشريحة {{n}}',
   'administration.procurementPolicy.bands.upTo': 'حتى مبلغ (ج.م.)',
   'administration.procurementPolicy.bands.upToHint': 'شاملًا هذا المبلغ.',
@@ -41020,12 +41052,25 @@ const ar: Record<string, string> = {
   'administration.procurementPolicy.bands.add': 'إضافة شريحة',
   'administration.procurementPolicy.bands.remove': 'حذف الشريحة {{n}}',
   'administration.procurementPolicy.bands.full': 'تتسع السياسة لعشر شرائح على الأكثر.',
+  'administration.procurementPolicy.bands.approval': 'الموافقة على أوامر الشراء',
+  'administration.procurementPolicy.bands.approvalBand': 'الموافقة على أوامر الشراء، مسار {{n}}',
+  'administration.procurementPolicy.bands.companyDesk':
+    'صاحب صلاحية الموافقة على مستوى الشركة',
+  'administration.procurementPolicy.bands.then': '، ثم ',
+  'administration.procurementPolicy.bands.chainAfterSave':
+    'يظهر مسار الموافقة بعد حفظ الشريحة. وسيُرفض تقديم أوامر الشراء التي تقع فيها ما لم يكن لها مسار.',
+  'administration.procurementPolicy.bands.noChain':
+    'لا يوجد مسار موافقة مفعَّل لهذه الشريحة، وسيُرفض تقديم أوامر الشراء التي تقع فيها. أضف المسار من صفحة «مسارات الموافقة» في إدارة النظام، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
+  'administration.procurementPolicy.bands.noChainElsewhere':
+    'لا يوجد لهذه الشريحة مسار موافقة لما عدا ذلك من الإدارات والفروع، وسيُرفض تقديم أوامر الشراء الصادرة عنها.',
+  'administration.procurementPolicy.bands.splitNotChecked':
+    'لا يكشف النظام حاليًا تقسيم الشراء على عدة أوامر للبقاء تحت حد الشريحة.',
   'administration.procurementPolicy.bands.saved': 'حُفظت شرائح القيمة',
   'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
   'administration.procurementPolicy.bands.stale':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
   'administration.procurementPolicy.bands.staleOwn':
-    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد. راجع من يوافق على أوامر الشراء في كل شريحة، ثم احفظ مجددًا لتحل شرائحك محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
   'administration.procurementPolicy.bands.staleShown':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
   'administration.procurementPolicy.bands.staleUnread':

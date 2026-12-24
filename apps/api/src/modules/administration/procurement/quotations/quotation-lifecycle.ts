@@ -64,9 +64,5 @@ export const QUOTATION_ACT_KEYS: Readonly<Record<AdministrationQuotationAction, 
   withdraw: EDIT,
 };
 
-/**
- * Whether an offer valid until `validUntil` (a Cairo date, stored at UTC midnight) has expired on
- * `cairoDay`, 'YYYY-MM-DD': from the day after, so it holds all of its last day.
- */
-export const isExpired = (validUntil: Date, cairoDay: string): boolean =>
-  validUntil.toISOString().slice(0, 10) < cairoDay;
+// The test of an offer's last day, which a purchase order asks too (P4.4).
+export { isExpired } from '../../shared/cairo-day';

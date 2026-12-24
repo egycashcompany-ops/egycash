@@ -2,9 +2,11 @@
 // and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — the decisions, the
 // return and the awaiting-decision list — P2.4 — the cancel and the requester's withdrawal — P2.5
 // — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1, with
-// the RFQs that cite each line, which also hold their requests from a cancel — P3.2. A
-// request's files are `purchase-request-files.ts`'s (P2.6), its daily sweep
-// `purchase-request-sweeps.ts`'s (P2.7). Nothing is deleted: a request ends in a terminal status.
+// the RFQs that cite each line, which also hold their requests from a cancel — P3.2 — and the
+// cancel of what is left of one that is partly ordered — P4.3. A request's files are
+// `purchase-request-files.ts`'s (P2.6), its daily sweep `purchase-request-sweeps.ts`'s (P2.7), and
+// what orders claim of its lines `purchase-request-progress.ts`'s (P4.3). Nothing is deleted: a
+// request ends in a terminal status.
 //
 // THE REQUESTER IS THE CALLER (OD-16 A, design §7.3). The create reads the caller's own employee
 // through the directory, never a body field, and files the request on that employee's department
@@ -48,6 +50,7 @@ import {
   ymdToUtcDate,
   type ApprovalTrailDto,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -58,9 +61,12 @@ import {
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
   type AdministrationAvailableActionDto,
+  type AdministrationPurchaseOrderRefDto,
   type AdministrationPurchaseRequestLineEdit,
+  type AdministrationPurchaseRequestLineRfqDto,
   type AdministrationPurchaseRequestSummaryDto,
   type AdministrationPurchaseRequestSummaryQuery,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
@@ -100,6 +106,7 @@ import {
 } from '../../shared/approvals';
 import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
@@ -111,10 +118,11 @@ import {
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
+  auditPurchaseRequestRemainderCancelled,
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
 } from './purchase-request-audit';
-import { rfqCitationsOf, type RfqCitation } from './purchase-request-citations';
+import { rfqCitationsOf } from './purchase-request-citations';
 import {
   announcePurchaseRequestApproved,
   announcePurchaseRequestCancelled,
@@ -122,10 +130,10 @@ import {
   announcePurchaseRequestSubmitted,
 } from './purchase-request-events';
 import {
-  APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_TRANSITIONS,
   cancelProblem,
   decisionTransition,
+  orderStatusOf,
   sourceableQty,
   submitProblem,
 } from './purchase-request-lifecycle';
@@ -138,6 +146,12 @@ import {
   notifyStuck,
 } from './purchase-request-notices';
 import {
+  awardedLineOrder,
+  holdersOf,
+  openOrdersOf,
+  orderCitationsOf,
+} from './purchase-request-orders';
+import {
   cancelAuthorityOf,
   cancelAuthorityRefusal,
   cancelRuleRefusal,
@@ -148,6 +162,8 @@ import {
   invalidTransition,
   isRequester,
   purchaseRequestActions,
+  remainderOf,
+  remainderRefusal,
   requesterRefusal,
   unknownLinesRefusal,
 } from './purchase-request-rules';
@@ -198,6 +214,7 @@ const registerFilter = (
 ): Record<string, unknown> => {
   const filter: Record<string, unknown> = {};
   if (query.status !== undefined) filter.status = { $in: query.status };
+  if (query.orderStatus !== undefined) filter.orderStatus = { $in: query.orderStatus };
   // A copy outside the reach adds no row: the scope is its own `$and` clause in the repository's
   // filter, so this only narrows it.
   if (query.departmentIds !== undefined) {
@@ -230,6 +247,9 @@ const assertSubmittable = (doc: AdministrationPurchaseRequestDoc): void => {
 };
 
 class AdministrationPurchaseRequestService {
+  /** Awaited by an order before the transaction that claims or gives back (P4.3). */
+  readonly ready = repository.ensureCollection;
+
   /** The register, within the reader's `.view` reach; every filter only narrows it. */
   async list(
     query: ListAdministrationPurchaseRequestsQuery,
@@ -354,6 +374,7 @@ class AdministrationPurchaseRequestService {
     const departmentId = String(doc.departmentId);
     return purchaseRequestActions({
       status: doc.status,
+      lines: doc.lines,
       userId: ctx.userId,
       requesterUserId: doc.requesterUserId,
       createdBy: doc.createdBy,
@@ -434,20 +455,33 @@ class AdministrationPurchaseRequestService {
 
   /**
    * The RFQs citing these requests' lines, by line, oldest first (P3 plan §7.7; P3.2): the queue's
-   * hint, so a buyer sees who already asks prices for a line, and whether an award chose it. It
-   * blocks nothing. A cancelled RFQ says nothing of a line and is left out.
+   * hint, so a buyer sees who already asks prices for a line, whether an award chose it, and whether
+   * that award is ordered yet (P4 plan §7.7). It blocks nothing. A cancelled RFQ says nothing of a
+   * line and is left out.
    */
   async citationsByLine(
     docs: readonly AdministrationPurchaseRequestDoc[],
-  ): Promise<ReadonlyMap<string, readonly RfqCitation[]>> {
-    const byLine = new Map<string, RfqCitation[]>();
-    for (const citation of await rfqCitationsOf(docs.map((doc) => String(doc._id)))) {
+    ctx: AuthContext,
+  ): Promise<ReadonlyMap<string, readonly AdministrationPurchaseRequestLineRfqDto[]>> {
+    const ids = docs.map((doc) => String(doc._id));
+    const [rfqs, orders] = await Promise.all([rfqCitationsOf(ids), orderCitationsOf(ids, ctx)]);
+    const byLine = new Map<string, AdministrationPurchaseRequestLineRfqDto[]>();
+    for (const citation of rfqs) {
       if (!RFQ_CITES_LINES[citation.status]) continue;
-      const cited = byLine.get(citation.prLineId);
-      if (cited === undefined) byLine.set(citation.prLineId, [citation]);
-      else cited.push(citation);
+      const { rfqId, number, status, awarded, prLineId } = citation;
+      const order = awardedLineOrder(citation, orders);
+      const cited = byLine.get(prLineId) ?? [];
+      byLine.set(prLineId, [...cited, { rfqId, number, status, awarded, order }]);
     }
     return byLine;
+  }
+
+  /** The orders that buy for the request and that this reader may open, newest first (P4.4). */
+  async ordersOf(
+    doc: AdministrationPurchaseRequestDoc,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderRefDto[]> {
+    return openOrdersOf(await orderCitationsOf([String(doc._id)], ctx));
   }
 
   async create(
@@ -665,7 +699,7 @@ class AdministrationPurchaseRequestService {
     const { doc: before, scope } = await this.loadOnChain(id, ctx);
     if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
     assertCurrentVersion(before, input.version);
-    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: true }));
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
     const cuts = input.cuts ?? [];
     refuseIf(rejectionReasonRefusal(input));
     refuseIf(cutsRefusal(before.lines, cuts));
@@ -739,7 +773,7 @@ class AdministrationPurchaseRequestService {
     const { doc: before, scope } = await this.loadOnChain(id, ctx);
     if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
     assertCurrentVersion(before, input.version);
-    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: false }));
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
     const unit = await approvalUnitOf(before);
     const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(before), unit, before), ctx);
     if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();
@@ -827,7 +861,7 @@ class AdministrationPurchaseRequestService {
         reason: input.reason,
       }),
     );
-    refuseIf(cancelProblem(before.lines));
+    refuseIf(await this.orderedRefusal(before, ctx));
     // Only an approved request can be cited, so only its cancel asks (P3 plan §7.8; OD-28.3).
     if (PR_SOURCEABLE[before.status]) {
       refuseIf(citedRefusal(await rfqCitationsOf([String(before._id)])));
@@ -843,7 +877,7 @@ class AdministrationPurchaseRequestService {
     const after = CONTENT_EDITABLE[before.status]
       ? await this.cancelDraft(id, set, input, ctx, scope)
       : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
-    if (after === null) throw await this.cancelMiss(id, scope);
+    if (after === null) throw await this.cancelMiss(id, scope, ctx);
 
     await auditPurchaseRequestCancelled(before, after);
     // Nothing that happens to a draft is an event (design §8.1), and nobody waits on one.
@@ -877,8 +911,18 @@ class AdministrationPurchaseRequestService {
       });
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      throw await this.cancelMiss(id, scope);
+      throw await this.cancelMiss(id, scope, ctx);
     }
+  }
+
+  /** Why something ordered refuses the cancel, each line with the numbers of the orders holding it. */
+  private async orderedRefusal(
+    { _id, lines }: AdministrationPurchaseRequestDoc,
+    ctx: AuthContext,
+  ): Promise<AppError | null> {
+    if (cancelProblem(lines) === null) return null;
+    const orders = await orderCitationsOf([String(_id)], ctx);
+    return cancelProblem(lines, (line) => holdersOf(orders, String(line._id)));
   }
 
   /**
@@ -887,11 +931,85 @@ class AdministrationPurchaseRequestService {
    * rejecting decision or another cancel landed first — or a line is ordered; else 409, an edit, a
    * submission, a decision or a return that left it cancellable landed first.
    */
-  private async cancelMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+  private async cancelMiss(id: string, scope: ScopeSelector, ctx: AuthContext): Promise<AppError> {
     const current = await repository.findById(id, scope);
     if (current === null) return new NotFoundError('purchase request not found');
     if (!PR_CANCELLABLE[current.status]) return invalidTransition(current.status);
-    return cancelProblem(current.lines) ?? new StaleDocumentError();
+    return (await this.orderedRefusal(current, ctx)) ?? new StaleDocumentError();
+  }
+
+  /**
+   * The cancel of what is left of an approved request once something on it is ordered (OD-28 A; P4
+   * plan §4.2, §7.7): the chosen lines' open quantity, or every line's, moves to `cancelledQty`, and
+   * the request stays approved, since its orders are still to be received. The request is loaded
+   * under the cancel key's scope (404), which must cover its Unit (403); then its status (422), its
+   * version (409) and the act's rules (422), what an RFQ still holds of a chosen line among them
+   * (OD-28.3). One conditional write (C); its miss is answered from the request as it stands. After
+   * it, the `cancel` row and the signal.
+   */
+  async cancelRemainder(
+    id: string,
+    input: CancelAdministrationPurchaseRequestRemainder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseRequestDoc> {
+    const scope = scopeSelector(ctx, CANCEL);
+    const before = await repository.findById(id, scope);
+    if (before === null) throw new NotFoundError('purchase request not found');
+    if (!keyCoversUnit(ctx, CANCEL, String(before.branchId), String(before.departmentId))) {
+      throw new ForbiddenError('the cancel key does not cover this purchase request');
+    }
+    if (!PR_SOURCEABLE[before.status]) throw invalidTransition(before.status);
+    assertCurrentVersion(before, input.version);
+    const citations = await rfqCitationsOf([String(before._id)]);
+    refuseIf(remainderRefusal(before.lines, input.lines, citations));
+    const cancelled = new Map(
+      remainderOf(before.lines, input.lines).map(({ lineId, qty }) => [lineId, qty]),
+    );
+
+    const cuts = before.lines.flatMap((line) => {
+      const qty = cancelled.get(String(line._id));
+      return qty === undefined ? [] : [{ lineId: line._id, itemCode: line.itemCode, qty }];
+    });
+    const left = before.lines.map((line) => ({
+      ...line,
+      cancelledQty: line.cancelledQty + (cancelled.get(String(line._id)) ?? 0),
+    }));
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseRequest.cancelRemainder.beforeWrite');
+    const after = await repository.cancelRemainderWrite(
+      id,
+      input.version,
+      {
+        set: {
+          orderStatus: orderStatusOf(left),
+          remainderCancelledAt: new Date(),
+          remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
+          remainderCancelReason: input.reason,
+        },
+        cuts,
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.remainderMiss(id, input, scope);
+
+    await auditPurchaseRequestRemainderCancelled(before, after, { reason: input.reason, cuts });
+    return after;
+  }
+
+  /**
+   * Why a remainder's cancel matched nothing, read from the request as it stands: 404, then 422 on
+   * its status or on what its lines have left — an order landed first and took it — else 409.
+   */
+  private async remainderMiss(
+    id: string,
+    input: CancelAdministrationPurchaseRequestRemainder,
+    scope: ScopeSelector,
+  ): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('purchase request not found');
+    if (!PR_SOURCEABLE[current.status]) return invalidTransition(current.status);
+    return remainderRefusal(current.lines, input.lines, []) ?? new StaleDocumentError();
   }
 
   /**
@@ -1096,7 +1214,7 @@ export interface PurchaseRequestSource {
   prLineId: string;
 }
 
-/** What the RFQ feature reads of a source (P3 plan §7.7). */
+/** What an RFQ, and an order bought from its award, read of a source (P3 plan §7.7; P4 plan §7.8). */
 export interface SourceableLine {
   /** Null on a request that never left draft. */
   number: string | null;
@@ -1105,13 +1223,20 @@ export interface SourceableLine {
   sourceableQty: number;
   /** Whether its request may be cited now; how much of the line is left is `sourceableQty`. */
   sourceable: boolean;
+  /** When its request was approved: an order fills the oldest first (OD-25). */
+  approvedAt: Date | null;
+  /** Whose need it is, for the buyer who shares a quantity out between requests (P4 plan §7.8). */
+  requesterName: string;
+  branchName: LocalizedString;
 }
 
 /**
- * The lines an RFQ's sources name, each answered in its source's place (P3 plan §7.7; P3.1). A
+ * The lines an RFQ's or an order's sources name, each answered in its source's place (P3 plan §7.7;
+ * P3.1). A
  * source named anew is read as the queue reads for `reader`: under `.view`'s scope, and not at all
  * without that key, for which a selector would answer the reader's own requests. A null `reader`
- * reads without a scope the sources an RFQ already cites. Null where the read finds no such request
+ * reads without a scope the sources an RFQ or its award already cites. Null where the read finds no
+ * such request
  * or the request has no such line.
  */
 export const sourceableLines = async (
@@ -1135,6 +1260,9 @@ export const sourceableLines = async (
       unitId: String(line.unitId),
       sourceableQty: sourceableQty(line),
       sourceable: PR_SOURCEABLE[request.status],
+      approvedAt: request.approvedAt,
+      requesterName: request.requesterName,
+      branchName: request.branch.name,
     };
   });
 };

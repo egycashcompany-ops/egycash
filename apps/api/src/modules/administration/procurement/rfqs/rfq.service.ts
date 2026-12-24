@@ -57,7 +57,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { branchScopeBranches, narrowToBranch } from '../../../../shared/base/branch-scope';
+import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   ForbiddenError,
   NotFoundError,
@@ -65,7 +65,6 @@ import {
   type AppError,
 } from '../../../../shared/errors';
 import {
-  hasPermission,
   keyReachesBranch,
   scopeSelector,
   type AuthContext,
@@ -74,6 +73,7 @@ import {
 import { toAdministrationRfqComparisonDto } from '../../administration.mappers';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
+import { grantsOver } from '../../shared/branch-scope';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { refuseIf } from '../../shared/refusals';
@@ -128,6 +128,7 @@ import {
   printRefusal,
   rfqActions,
   sourcesRefusal,
+  stillToBuy,
   type SourceFacts,
 } from './rfq-rules';
 import {
@@ -149,24 +150,6 @@ const canonicalId = (id: string): string => String(new Types.ObjectId(id));
 /** A source by what it cites — the request and its line — however the ids were typed. */
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
   `${canonicalId(String(source.purchaseRequestId))}:${canonicalId(String(source.prLineId))}`;
-
-/**
- * What a reader's keys do on a document of `branchId`. A key reaches it when its write would find
- * the RFQ and be let through: the key covers the branch, and its selector, which the top bar narrows
- * (ADR-028), loads the row — the warehouse's `canEdit`.
- */
-const grantsOver = (
-  ctx: AuthContext,
-  branchId: string,
-): { holds: (key: string) => boolean; reaches: (key: string) => boolean } => ({
-  holds: (key) => hasPermission(ctx, key),
-  reaches: (key) => {
-    const loadable = branchScopeBranches(scopeSelector(ctx, key));
-    return (
-      keyReachesBranch(ctx, key, branchId) && (loadable === 'all' || loadable.includes(branchId))
-    );
-  },
-});
 
 /** A list as the RFQ will hold it, and which of its entries name something retired. */
 interface Named<T> {
@@ -326,9 +309,9 @@ class AdministrationRfqService {
   /**
    * The issue (RF2): the draft is numbered and sent to its suppliers, and its content is fixed from
    * here. The draft must be complete, and what it cites is judged as it is now, by the server and
-   * not under this caller's scope: a request may have ended, been cut or been ordered since. Then a
-   * retired item or supplier. The snapshots are taken once more, and the signatories with them, so
-   * the paper reads later as it reads today.
+   * not under this caller's scope: a request may have ended, or been cut, cancelled in part or
+   * ordered since. Then a retired item or supplier. The snapshots are taken once more, and the
+   * signatories with them, so the paper reads later as it reads today.
    */
   async issue(
     id: string,
@@ -690,13 +673,23 @@ class AdministrationRfqService {
     return compareOffers(rfq, { quotations: listed, files: states, activeSuppliers, now });
   }
 
-  /** The comparison as it is answered: with the policy's bands while the RFQ has not ended. */
+  /**
+   * The comparison as it is answered: while the RFQ has not ended, with the policy's bands and with
+   * what is still to buy of each line, which another order may have taken since (P4 plan §7.8).
+   */
   private async comparisonOf(rfq: AdministrationRfqDoc): Promise<AdministrationRfqComparisonDto> {
-    const [comparison, bands] = await Promise.all([
+    const open = RFQ_CANCELLABLE[rfq.status];
+    const [comparison, bands, sources] = await Promise.all([
       this.compare(rfq, new Date()),
-      RFQ_CANCELLABLE[rfq.status] ? policy.ensure() : null,
+      open ? policy.ensure() : null,
+      open ? this.sourcesNow(rfq.lines) : null,
     ]);
-    return toAdministrationRfqComparisonDto(rfq, comparison, bands);
+    return toAdministrationRfqComparisonDto(
+      rfq,
+      comparison,
+      bands,
+      sources === null ? null : sources.map(stillToBuy),
+    );
   }
 
   /**

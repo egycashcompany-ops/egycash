@@ -102,7 +102,7 @@ const LINES = rfqFormFrom(rfqDraft()).lines;
 const REQUEST = queueRequest({
   lines: [
     queueLine({
-      rfqs: [{ rfqId: 'rfq-1', number: null, status: 'draft', awarded: false }],
+      rfqs: [{ rfqId: 'rfq-1', number: null, status: 'draft', awarded: false, order: null }],
     }),
     queueLine({
       lineId: FREE,
@@ -112,8 +112,14 @@ const REQUEST = queueRequest({
       notes: 'أزرق',
       sourceableQty: 40,
       rfqs: [
-        { rfqId: 'rfq-1', number: null, status: 'draft', awarded: false },
-        { rfqId: 'rfq-8', number: 'RFQ-2026-000008', status: 'issued', awarded: false },
+        { rfqId: 'rfq-1', number: null, status: 'draft', awarded: false, order: null },
+        {
+          rfqId: 'rfq-8',
+          number: 'RFQ-2026-000008',
+          status: 'issued',
+          awarded: false,
+          order: null,
+        },
       ],
     }),
   ],

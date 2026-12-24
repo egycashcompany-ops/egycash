@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
-  ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ADMINISTRATION_QUOTATION_ACTIONS,
@@ -33,6 +32,7 @@ import {
   REQUEST_REFUSAL_KEYS,
   RFQ_REFUSAL_KEYS,
 } from './lib/refusals';
+import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
@@ -62,9 +62,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   {
     name: 'purchase request act',
-    keys: ADMINISTRATION_PURCHASE_REQUEST_ACTIONS.map(
-      (act) => `administration.purchaseRequests.acts.${act}`,
-    ),
+    keys: REQUEST_RECORD_ACTS.map((act) => `administration.purchaseRequests.acts.${act}`),
   },
   {
     name: 'purchase request act reason',

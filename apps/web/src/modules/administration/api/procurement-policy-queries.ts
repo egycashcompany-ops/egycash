@@ -22,11 +22,17 @@ import { administrationKeys, procurementPolicyKey } from './administration-keys'
 import { useAdministrationWrite } from './catalog-queries';
 import * as api from './procurement-policy-api';
 
+/**
+ * Read again on the return to the tab: a chain set for a band's orders is the platform's change, and
+ * its signal reaches the holders of `approval.configure` alone (P4 plan §6.4), so whoever asked them
+ * for one would go on reading that there is none.
+ */
 export const useProcurementPolicy = () =>
   useQuery({
     queryKey: procurementPolicyKey(),
     queryFn: () => api.getProcurementPolicy(),
     retry: false,
+    refetchOnWindowFocus: true,
   });
 
 /**

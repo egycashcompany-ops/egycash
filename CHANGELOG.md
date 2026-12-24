@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
+  دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
+  - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each
+    with their recruitment file.
+  - They are hired under the workbook's code and data. What it leaves blank comes from the recruitment file,
+    and pay it does not state from the accepted offer, when there is one.
+  - The match is the national ID, so when the name on the recruitment file is different the list shows it.
+  - The recruitment file closes as «تم التعيين» and the national ID card moves to the employee file. Like
+    everybody the upload adds, they get no login and no message.
+  - Whoever is hired, by an upload or not, comes off any open security-check or medical list they were
+    waiting on, which could otherwise never close.
+  - Somebody on the Resignation sheet whose recruitment file is open is refused by name.
+- **The preview says who cannot be added, and why, in Arabic.** An invalid national ID, or one that belongs to
+  another employee, serving or gone, was counted as new and refused in English only after the apply. A refused
+  person is also counted once, not twice, on a card now called «تعذّر تسجيلهم»: most were read correctly.
+- **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
+  group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
+  section was new.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job
@@ -122,6 +140,52 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: how a submitted purchase order is decided, returned or cancelled.**
+  P4.5a of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.6).
+  Submitting an order comes in the next slice, so nobody can use this yet.
+  - An order is approved step by step by the people its value names. A rejection is final and
+    says why; a return makes it a draft again under the same number, with the reason and the
+    round kept on its record.
+  - Whoever wrote, sent or awarded the order cannot approve it, whatever permission or delegation
+    they hold. Whoever awarded it may still return it.
+  - A submitted, approved or sent order can be cancelled with a reason. A rejection, a return and
+    a cancel each free what the order held, so it can be bought again.
+  - A list of the orders that await a decision, the oldest submission first.
+  - Three new events for automation: `administration.purchaseOrder.approved`, `.rejected` and
+    `.cancelled`. None fires until orders can be submitted.
+- **Administrative Affairs: a purchase order is drafted from an award.** P4.4 of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §4.4, §6, §7.8). The supplier, the items
+  and the prices come from the quotation the award chose; the buyer picks how much, for which
+  requests, to which warehouse and by when, and types the tax and any charge or discount. The
+  lines a draft is given may not ask for more than was offered or is still to buy at that moment,
+  and it takes nothing until it is submitted, which comes in a later slice. A request's and an
+  RFQ's record list the orders their reader may open, and never a price; the queue says of an
+  awarded line whether it is ordered yet; a request partly ordered already refuses its cancel,
+  naming the orders. A warehouse that an open order is delivered to cannot be retired, nor an
+  item's unit changed under an order. The ready-made roles gain the orders' keys: the procurement
+  officer drafts and edits, the procurement manager cancels too, and the affairs manager and the
+  auditor read. There is no screen for it yet: the orders' pages come in the web slices.
+- **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
+  is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
+  A purchase order will take what it buys from the lines of the requests behind it, and give it
+  back when it is rejected, returned or cancelled; two orders can never take the same units.
+  Whoever may cancel a request may then cancel what no order has taken, with a reason, unless a
+  request for quotation still holds it, and the request stays approved for what is coming. A
+  cancel of the whole request that an order holds back will say so in words. The orders and the
+  button come in later slices. What changes now: a request's lines say «المخفَّض أو الملغى»
+  where they said «مقدار التخفيض», and the roles screen names the permission «إلغاء طلبات
+  الشراء أو المتبقي منها» («Cancel purchase requests, or what is left of them»).
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
 - **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
   place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
   Nothing changes on any screen. The rule that nobody approves what they asked for, the approval

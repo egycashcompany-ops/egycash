@@ -8,7 +8,8 @@
 // pending set and the round as read, its status the service's, and spec 11's pairs; P2.5 adds the
 // cancel — a draft's through the draft's versioned update, one past draft through its own write,
 // held to the version, the cancellable set and nothing ordered — and its order of checks. P3.2 adds
-// the RFQs that still hold an approved request, the last of those checks.
+// the RFQs that still hold an approved request, the last of those checks. P4.3 adds what orders move
+// of an approved request, from one file, and the cancel of what is left of it.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,7 @@ const REPOSITORY = `${FEATURE}purchase-request.repository.ts`;
 /** The chain's writes, every approval document's (P4.1). */
 const HOST = 'shared/approval-host.ts';
 const FILES = `${FEATURE}purchase-request-files.ts`;
+const PROGRESS = `${FEATURE}purchase-request-progress.ts`;
 
 /**
  * Each call of `callee` in `source`, from its name to the parenthesis that closes it — the
@@ -83,12 +85,15 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(writers).toEqual([REPOSITORY, SERVICE]);
   });
 
-  it('the repository’s own writes are the cancel’s and the file links’, and the chain’s is every approval document’s (P2.4–P2.6; P4.1)', () => {
+  it('the repository’s own writes are the two cancels’, what orders move and the file links’, and the chain’s is every approval document’s (P2.4–P2.6; P4.1; P4.3)', () => {
     const repository = read(REPOSITORY);
     expect(
       repository.match(/\.findOneAndUpdate\(/g),
-      'the cancel write, the link write',
-    ).toHaveLength(2);
+      'the cancel write, the remainder’s, the orders’ move, the link write',
+    ).toHaveLength(4);
+    expect(repository.match(/\.(updateOne|updateMany|bulkWrite)\(/g), 'the order status').toEqual([
+      '.updateOne(',
+    ]);
     expect(repository).toContain(
       'extends ApprovalHostRepository<AdministrationPurchaseRequestDoc>',
     );
@@ -115,7 +120,7 @@ describe('spec 9: one writer of a request’s status', () => {
     const repository = read(REPOSITORY);
     const cancel = repository.slice(
       repository.indexOf('async cancelWrite('),
-      repository.indexOf('async appendDecision('),
+      repository.indexOf('async cancelRemainderWrite('),
     );
     expect(cancel).toMatch(/\.findOneAndUpdate\(/);
     // Whatever status it sets is the service's: the repository names none.
@@ -125,6 +130,79 @@ describe('spec 9: one writer of a request’s status', () => {
       .filter((file) => file.startsWith(FEATURE))
       .filter((file) => /\brepository\.cancelWrite\(/.test(read(file)));
     expect(callers).toEqual([SERVICE]);
+  });
+
+  it('the remainder’s cancel, what orders move and the order status write no status of the request’s (P4.3)', () => {
+    const repository = read(REPOSITORY);
+    const slice = (from: string, to: string) =>
+      repository.slice(repository.indexOf(from), repository.indexOf(to));
+    const remainder = slice('async cancelRemainderWrite(', 'async moveOrdered(');
+    expect(remainder).toMatch(
+      /\$set: \{ \.\.\.change\.set, updatedBy: new Types\.ObjectId\(by\) \}/,
+    );
+    // What the service may hand it is typed, and holds no `status`.
+    expect(slice('export type RemainderSet', 'export interface LineMove')).not.toMatch(/'status'/);
+    const moved = slice('async moveOrdered(', 'async storeOrderStatus(');
+    expect(moved).toMatch(/\{ \$inc: \{ \.\.\.inc, __v: 1 \} \}/);
+    expect(moved).not.toMatch(/\$set/);
+    const stored = slice('async storeOrderStatus(', 'async appendDecision(');
+    expect(stored).toMatch(/\{ \$set: \{ orderStatus \} \}, \{ session \}/);
+    // Under whatever name a file imports it: the desk's is the repository's own.
+    const callersOf = (write: RegExp) =>
+      sources()
+        .filter((file) => file.startsWith('procurement/'))
+        .filter((file) => write.test(read(file)));
+    expect(callersOf(/[rR]epository\.cancelRemainderWrite\(/)).toEqual([SERVICE]);
+    expect(callersOf(/[rR]epository\.(moveOrdered|storeOrderStatus)\(/)).toEqual([PROGRESS]);
+  });
+
+  it('one file moves what is ordered of a line: nowhere else is `orderedQty` written but on a draft’s line, as it was or at 0 (P4 plan §7.5)', () => {
+    // A write names the counter whole in quotes, as the helper's argument; at the end of a path, as
+    // a key; or as a key with a value. A read names it after a dot, or as the key of a query (`$gt`,
+    // `$gte`), or copies a line's as it is.
+    const writes =
+      /'orderedQty'|\.orderedQty['"`]\]?: [^,}\n]+|orderedQty: (?!\{ \$|number|line\.orderedQty\s*[,}\n])[^,}\n]+/g;
+    for (const write of [
+      "{ $inc: { 'lines.$[line].orderedQty': 1 } }",
+      '{ $inc: { [`lines.${i}.orderedQty`]: qty } }',
+      '{ ...line, orderedQty: line.orderedQty + 1 }',
+      '{ ...line, orderedQty: 4 }',
+    ]) {
+      expect(write.match(writes), write).toHaveLength(1);
+    }
+    for (const read of [
+      'line.orderedQty > 0',
+      '{ orderedQty: { $gt: 0 } }',
+      '{ qty: line.qty, orderedQty: line.orderedQty }',
+      'orderedQty: line.orderedQty,',
+      'orderedQty: number;',
+    ]) {
+      expect(read.match(writes), read).toBeNull();
+    }
+    const found = sources()
+      .filter((file) => file.startsWith('procurement/'))
+      .flatMap((file) => (read(file).match(writes) ?? []).map((text) => `${file}: ${text}`))
+      .filter((text) => !text.includes('.model.ts: '));
+    expect(found.sort()).toEqual([
+      `${REPOSITORY}: 'orderedQty'`,
+      `${REPOSITORY}: 'orderedQty'`,
+      `${SERVICE}: orderedQty: line.kept?.orderedQty ?? 0`,
+    ]);
+    expect(
+      callsOf(read(REPOSITORY), 'counterMoves').filter((c) => c.includes("'orderedQty'")),
+    ).toEqual(["counterMoves('orderedQty', moves)"]);
+  });
+
+  it('what orders move is written in the order’s own transaction, and never outside one (P4.3)', () => {
+    const progress = read(PROGRESS);
+    for (const write of ['repository.moveOrdered', 'repository.storeOrderStatus']) {
+      const calls = callsOf(progress, write);
+      expect(calls, write).toHaveLength(1);
+      expect(calls[0], write).toMatch(/, session\)$/);
+    }
+    // The session is no option a caller may forget: both acts take it, and neither opens one.
+    expect(progress.match(/ {2}session: ClientSession,\n\): Promise</g)).toHaveLength(3);
+    expect(progress).not.toMatch(/unitOfWork\(|startSession/);
   });
 
   it('the file links write the list and never the status (P2.6)', () => {
@@ -168,6 +246,19 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
     );
     const [call] = callsOf(service, 'repository.cancelWrite');
     expect(call).toMatch(/repository\.cancelWrite\(id, input\.version, /);
+  });
+
+  it('the remainder’s cancel holds the version and the statuses that still buy in its filter (P4.3)', () => {
+    const filter =
+      /async cancelRemainderWrite\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
+        read(REPOSITORY),
+      )?.[1];
+    expect(filter, 'the scan read the filter').toBeDefined();
+    // The version alone keeps what was open open: a claim and a give-back each raise it.
+    expect(filter).toMatch(/__v: version/);
+    expect(filter).toMatch(/status: \{ \$in: statusesWhere\(PR_SOURCEABLE\) \}/);
+    const [call] = callsOf(service, 'repository.cancelRemainderWrite');
+    expect(call).toMatch(/repository\.cancelRemainderWrite\(\s*id,\s*input\.version,/);
   });
 
   it('the service builds no query: every write is the repository’s conditional one', () => {
@@ -295,8 +386,9 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'cancelAuthorityRefusal(',
       'assertCurrentVersion(before, input.version)',
       'cancelRuleRefusal(',
-      'cancelProblem(before.lines)',
-      // P3.2: an approved request an RFQ still holds, asked last — it reads another collection.
+      // P4.4: the orders that hold a line, named to a caller who may open them; and P3.2: an approved
+      // request an RFQ still holds. Both asked last, for each reads another collection.
+      'this.orderedRefusal(',
       'citedRefusal(',
       'repository.ensureCollection()',
       'this.cancelDraft(',
@@ -312,7 +404,25 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       service.indexOf('  private async cancelMiss('),
     );
     expect(callsOf(draft, 'repository.updateById')).toHaveLength(1);
-    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope\)/);
+    expect(draft).toMatch(/throw await this\.cancelMiss\(id, scope, ctx\)/);
+  });
+
+  it('a remainder’s cancel answers its load, the key’s cover, the status, the version, its rules with what an RFQ holds, then its write (P4 plan §4.2)', () => {
+    inOrder(method('cancelRemainder'), [
+      'scopeSelector(ctx, CANCEL)',
+      'keyCoversUnit(ctx, CANCEL,',
+      'PR_SOURCEABLE[before.status]',
+      'assertCurrentVersion(before, input.version)',
+      'rfqCitationsOf(',
+      'remainderRefusal(',
+      'repository.ensureCollection()',
+      "runAdministrationHook('purchaseRequest.cancelRemainder.beforeWrite')",
+      'repository.cancelRemainderWrite(',
+      'this.remainderMiss(',
+      'auditPurchaseRequestRemainderCancelled(',
+    ]);
+    // It tells nobody: the event and the notices are the cancel's.
+    expect(method('cancelRemainder')).not.toMatch(/notify[A-Z]\w*\(|announce[A-Z]\w*\(/);
   });
 
   it('the version is answered before the act’s rules, and after the status (P2 plan §4.2)', () => {
@@ -351,23 +461,20 @@ describe('spec 11: the separation-of-duties pairs on every decide and return pat
   const service = read(SERVICE);
   const rules = read('shared/separation-of-duties.ts');
 
-  it('a decision asks pairs A1 and B1, a return pair A1 alone — each once, of the caller’s login', () => {
+  it('a decision and a return each name their act, once, of the caller’s login', () => {
     const decide = service.slice(service.indexOf('  async decide('));
     const returned = service.slice(service.indexOf('  async returnForAmendment('));
     expect(callsOf(decide, 'separationOfDutiesRefusal')[0]).toBe(
-      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: true })',
+      "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
     );
     expect(callsOf(returned, 'separationOfDutiesRefusal')[0]).toBe(
-      'separationOfDutiesRefusal(before, ctx.userId, { pairB1: false })',
+      "separationOfDutiesRefusal(before, ctx.userId, 'return')",
     );
     expect(callsOf(service, 'separationOfDutiesRefusal')).toHaveLength(2);
   });
 
-  it('A1 binds every act that asks, B1 only the act that decides a rung, and A1 names all three roles', () => {
-    const refusal = rules.slice(rules.indexOf('export const separationOfDutiesRefusal'));
-    expect(refusal).toMatch(
-      /inPairA1\(document, userId\)\s*\?\s*'A1'\s*:\s*act\.pairB1 && inPairB1\(document, userId\)/,
-    );
+  it('A1 binds every act that asks, B1 and B3 only the act that decides a rung, and A1 names all three roles', () => {
+    expect(rules).toMatch(/decide: \['A1', 'B1', 'B3'\],\s*return: \['A1'\],/);
     expect(rules).toMatch(
       /\[document\.requesterUserId, document\.createdBy, document\.submittedBy\]/,
     );

@@ -91,7 +91,8 @@ events**. Business contexts never point at each other with anything else.
 | Client Agreements | `contracts` | who we serve, on what terms | Future design |
 | Finance | `accounting` | billable events → invoices → GL export | Future design |
 | Physical Security | `security` | guards, shifts, incidents, clearances | Future design |
-| IT Service / Administration | `it`, `administration` | assets, tickets, requests | Future design |
+| Administrative Affairs | `administration` | what the company buys and keeps: items, warehouses, suppliers, purchase requests, quotations, purchase orders | [Designed](../12-planning/administration-module-design.md); Phases 1 to 3 delivered, Phase 4 (purchase orders) being built |
+| IT Service | `it` | assets, tickets, requests | Future design |
 
 ## 3. Relationship patterns (which DDD relationship applies where)
 

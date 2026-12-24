@@ -174,8 +174,12 @@ describe('the seed', () => {
         'administrationPurchaseRequest.view',
       ],
       // P3.2: the RFQ's keys, three to the buyers and `.view` to the manager and the auditor (§9.3).
+      // P4.4: the purchase order's the same way, its cancel the manager's alone (OD-28 A).
       'administration-procurement-officer': [
         'administrationItem.view',
+        'administrationPurchaseOrder.create',
+        'administrationPurchaseOrder.edit',
+        'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.view',
         'administrationRfq.create',
         'administrationRfq.edit',
@@ -187,6 +191,10 @@ describe('the seed', () => {
       // theirs alone, and never beside the policy's key (OD-21).
       'administration-procurement-manager': [
         'administrationItem.view',
+        'administrationPurchaseOrder.close',
+        'administrationPurchaseOrder.create',
+        'administrationPurchaseOrder.edit',
+        'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.cancel',
         'administrationPurchaseRequest.view',
         'administrationRfq.award',
@@ -196,8 +204,11 @@ describe('the seed', () => {
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
+      // P4.2: the purchase order's approve too, as every approve key (design §6.5).
       'administration-affairs-manager': [
         'administrationItem.view',
+        'administrationPurchaseOrder.approve',
+        'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.approve',
         'administrationPurchaseRequest.view',
         'administrationRfq.view',
@@ -220,6 +231,7 @@ describe('the seed', () => {
       ],
       'administration-auditor': [
         'administrationItem.view',
+        'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.view',
         'administrationRfq.export',
         'administrationRfq.view',

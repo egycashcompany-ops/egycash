@@ -10,10 +10,10 @@ import { RfqCitations } from './RfqCitations';
 const RFQ_VIEW = 'administrationRfq.view';
 
 const RFQS: AdministrationPurchaseRequestLineRfqDto[] = [
-  { rfqId: 'r-1', number: 'RFQ-2026-000004', status: 'issued', awarded: false },
-  { rfqId: 'r-2', number: null, status: 'draft', awarded: false },
-  { rfqId: 'r-3', number: 'RFQ-2026-000002', status: 'awarded', awarded: true },
-  { rfqId: 'r-4', number: 'RFQ-2026-000003', status: 'awarded', awarded: false },
+  { rfqId: 'r-1', number: 'RFQ-2026-000004', status: 'issued', awarded: false, order: null },
+  { rfqId: 'r-2', number: null, status: 'draft', awarded: false, order: null },
+  { rfqId: 'r-3', number: 'RFQ-2026-000002', status: 'awarded', awarded: true, order: null },
+  { rfqId: 'r-4', number: 'RFQ-2026-000003', status: 'awarded', awarded: false, order: null },
 ];
 
 const drawn = (linked: boolean, keys: string[]): string =>

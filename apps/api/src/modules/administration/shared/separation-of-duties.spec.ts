@@ -1,11 +1,17 @@
-// The two separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set,
-// which a submission takes off the live rung's holders, the pairs as a record reads them, and their
-// refusal over every round shape, B1 refusing an override's second empty rung. Moved with the
-// functions from the purchase request's rules (P4.1).
+// The separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set,
+// which a submission takes off the live rung's holders, whom each pair names, and their refusal over
+// every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an order.
+// Moved with the functions from the purchase request's rules (P4.1).
 import { ErrorCodes } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../shared/errors';
-import { inPairA1, inPairB1, pairA1Of, separationOfDutiesRefusal } from './separation-of-duties';
+import {
+  inPairA1,
+  pairA1Of,
+  pairBarring,
+  separationOfDutiesRefusal,
+  type ChainAct,
+} from './separation-of-duties';
 
 const REQUESTER = '64a0000000000000000000a1';
 const COLLEAGUE = '64a0000000000000000000a2';
@@ -54,9 +60,33 @@ describe('the pairs, as the record reads them (OD-21 B)', () => {
   });
 
   it('B1 names whoever decided a rung of the current round, and nobody for an empty one', () => {
-    expect(inPairB1(request, APPROVER)).toBe(true);
-    expect(inPairB1(request, COLLEAGUE)).toBe(false);
-    expect(inPairB1({ ...request, approvalSteps: [] }, APPROVER)).toBe(false);
+    expect(pairBarring(request, APPROVER, 'decide')).toBe('B1');
+    expect(pairBarring(request, COLLEAGUE, 'decide')).toBeNull();
+    expect(pairBarring({ ...request, approvalSteps: [] }, APPROVER, 'decide')).toBeNull();
+  });
+
+  it('B3 names whoever chose the offer an order buys, for its decision alone', () => {
+    // An order has no requester; a request has no awarder, and an award without one names nobody.
+    const order = { createdBy: REQUESTER, submittedBy: REQUESTER, approvalSteps: [] };
+    const bought = { ...order, awardedByUserId: { toString: () => COLLEAGUE } };
+    expect(pairBarring(bought, COLLEAGUE, 'decide')).toBe('B3');
+    expect(pairBarring(bought, COLLEAGUE, 'return')).toBeNull();
+    expect(pairBarring(bought, APPROVER, 'decide')).toBeNull();
+    expect(pairBarring({ ...order, awardedByUserId: null }, 'null', 'decide')).toBeNull();
+    expect(pairBarring(order, 'undefined', 'decide')).toBeNull();
+  });
+
+  it('whoever two pairs bar is told the first: A1, then B1, then B3', () => {
+    const all = {
+      createdBy: COLLEAGUE,
+      submittedBy: COLLEAGUE,
+      awardedByUserId: COLLEAGUE,
+      approvalSteps: [{ deciderUserId: COLLEAGUE }],
+    };
+    expect(pairBarring(all, COLLEAGUE, 'decide')).toBe('A1');
+    expect(pairBarring({ ...all, createdBy: null, submittedBy: null }, COLLEAGUE, 'decide')).toBe(
+      'B1',
+    );
   });
 });
 
@@ -69,8 +99,8 @@ describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
     submittedBy: REQUESTER,
     approvalSteps,
   });
-  const decide = { pairB1: true };
-  const returning = { pairB1: false };
+  const decide: ChainAct = 'decide';
+  const returning: ChainAct = 'return';
 
   it('A1 refuses the requester a decision and a return, on any round, holding any key: 403 actor · A1', () => {
     for (const steps of [[], [entry(APPROVER)], [entry(null), entry(SECOND)]]) {
@@ -117,6 +147,16 @@ describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
 
   it('B1 does not bind a return, which decides no rung', () => {
     expect(separationOfDutiesRefusal(request([entry(APPROVER)]), APPROVER, returning)).toBeNull();
+  });
+
+  it('B3 refuses the awarder a decision of the order that buys their choice, never its return', () => {
+    const order = { ...request([entry(APPROVER)]), awardedByUserId: SECOND };
+    expect(answer(separationOfDutiesRefusal(order, SECOND, decide))).toEqual({
+      code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+      status: 403,
+      details: ['actor:B3'],
+    });
+    expect(separationOfDutiesRefusal(order, SECOND, returning)).toBeNull();
   });
 
   it('B1 reads the current round alone: after a return, a decider of the archived round decides again', () => {

@@ -6,12 +6,17 @@
 // registered and every point does nothing.
 //
 // Each point sits outside any transaction, so the act the callback lands never waits on a lock the
-// paused one holds: a decision, a return, a close of bidding and a signed copy's link are one
-// conditional write each, and an RFQ's award and cancel, a quotation's recording and withdrawal and
-// its file's replacement stop before they open theirs (P3 plan §1.4 item 13).
+// paused one holds: a request's decision, its return and the cancel of what is left of it, a close of
+// bidding and a signed copy's link are one conditional write each, and an order's decision, return and
+// cancel, an RFQ's award and cancel, a quotation's recording and withdrawal and its file's replacement
+// stop before they open theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
+  | 'purchaseRequest.cancelRemainder.beforeWrite'
+  | 'purchaseOrder.decide.beforeWrite'
+  | 'purchaseOrder.return.beforeWrite'
+  | 'purchaseOrder.cancel.beforeWrite'
   | 'rfq.closeBidding.beforeWrite'
   | 'rfq.cancel.beforeWrite'
   | 'rfq.award.beforeWrite'

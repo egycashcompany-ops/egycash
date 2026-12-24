@@ -85,7 +85,7 @@ beforeEach(() => {
 
 describe('the request type (ADR-041 decision 7; design §6.4)', () => {
   it('registers the purchase request once, offering `.approve` alone, with the host audit', () => {
-    expect(registrations).toEqual([
+    expect(registrations.slice(0, 1)).toEqual([
       [
         {
           key: 'administration.purchaseRequest',
@@ -97,6 +97,14 @@ describe('the request type (ADR-041 decision 7; design §6.4)', () => {
       ],
     ]);
     expect(adapter.PURCHASE_REQUEST_APPROVAL_TYPE).toBe('administration.purchaseRequest');
+  });
+
+  it('registers one type per band a purchase order may fall in, ten, each with the host audit (P4 plan §6.4)', () => {
+    const orders = registrations.slice(1) as [{ key: string }, unknown][];
+    expect(orders.map(([type]) => type.key)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `administration.purchaseOrder.band${i + 1}`),
+    );
+    for (const [, options] of orders) expect(options).toEqual({ audit: 'host' });
   });
 });
 

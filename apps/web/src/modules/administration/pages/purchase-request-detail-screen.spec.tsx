@@ -844,9 +844,8 @@ describe('the act dialogs', () => {
         /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', t\(`\$\{P\}\.refusals\.moved`\), onClose\);/gu,
       ),
     ).toHaveLength(3);
-    expect(DIALOGS).toContain(
-      'useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);',
-    );
+    // A cancel says an order holds it, where that is why (`cancelGoneFor`; P4.3).
+    expect(DIALOGS).toContain('useClosedWhenActGone(open, failure, request, act, gone, onClose);');
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
     // The frame's one disabled confirm stays the decision's «nothing left».

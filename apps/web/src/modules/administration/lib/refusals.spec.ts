@@ -4,6 +4,7 @@
 // on the form's own box for that field, in words the catalog holds in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS,
   ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_QUOTATION_PROBLEMS,
@@ -153,22 +154,22 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
   });
 
-  it('an item’s unit that a purchase request or an RFQ already names in it', () => {
-    expect(
-      refusalFieldKeys(
-        refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
-          { field: 'unitId', code: 'purchaseRequestLine' },
-        ]),
-      ),
-    ).toEqual({ unitId: 'administration.refusals.unitLocked' });
-    // Beside the box and in the alert, in either language: both documents hold the unit (P3.W1).
+  it('an item’s unit that a purchase request, an RFQ or a purchase order already names in it', () => {
+    for (const code of ADMINISTRATION_ITEM_UNIT_LOCKS) {
+      expect(
+        refusalFieldKeys(
+          refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [{ field: 'unitId', code }]),
+        ),
+      ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    }
+    // Beside the box and in the alert, in either language: all three documents hold the unit (P3.W1, P4.4).
     const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
     const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');
     for (const words of [box('ar'), errorMessage(locked, 'ar')]) {
-      expect(words).toContain('طلب شراء أو في طلب عروض أسعار');
+      expect(words).toContain('طلب شراء أو طلب عروض أسعار أو أمر شراء');
     }
     for (const words of [box('en'), errorMessage(locked, 'en')]) {
-      expect(words).toMatch(/a purchase request or a request for quotation/iu);
+      expect(words).toMatch(/a purchase request, a request for quotation or a purchase order/iu);
     }
     // A lock the contracts do not name is left to the alert's sentence.
     expect(
@@ -363,6 +364,18 @@ describe('a purchase request’s refusal, each detail in its place', () => {
         ]),
       ),
     ).toEqual([{ key: 'administration.purchaseRequests.reasons.decided', place: null }]);
+  });
+
+  it('says once that part of the request is ordered, however many of its lines are (P4.3)', () => {
+    const ordered = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.orderedQty', code: 'ordered' },
+      { field: 'lines.12.orderedQty', code: 'ordered' },
+    ]);
+    const said = { key: `${R}.ordered`, place: null };
+    expect(requestRefusalWords(ordered)).toEqual([said, said]);
+    // Of the request, not of a line: the dialog numbers no line, and a form that does marks none.
+    expect(requestRefusalAlert(ordered, 'ar', t)).toBe(t(`${R}.ordered`));
+    expect(requestRefusalAlert(ordered, 'ar', t, () => true)).toBe(t(`${R}.ordered`));
   });
 
   it('names each RFQ that still holds the request, by its number or as a draft (P3.2)', () => {

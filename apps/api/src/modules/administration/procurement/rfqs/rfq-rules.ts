@@ -24,6 +24,7 @@ import {
 import { AppError } from '../../../../shared/errors';
 import { placementRefusal, type PlacementProblem } from '../../people/index';
 import { availableActions, findTransition } from '../../shared/lifecycle';
+import { bandFor } from '../procurement-policy/index';
 import type { SourceableLine } from '../purchase-requests/index';
 import { INVALIDITIES, type RfqComparison } from './rfq-comparison';
 import { RFQ_ACTS, RFQ_ACT_KEYS, RFQ_TRANSITIONS } from './rfq-lifecycle';
@@ -68,6 +69,13 @@ export interface SourceFacts {
   qty: number;
   found: SourceableLine | null;
 }
+
+/** What is still to buy of a line's sources together: none of a request no longer approved. */
+export const stillToBuy = (sources: readonly SourceFacts[]): number =>
+  sources.reduce(
+    (sum, { found }) => sum + (found?.sourceable === true ? found.sourceableQty : 0),
+    0,
+  );
 
 /**
  * What is wrong with an RFQ's lines (P3 plan §4.4), one problem per failed rule. A source is judged
@@ -153,13 +161,6 @@ export const closeRefusal = (rfq: { responseDueAt: Date | null }, at: Date): App
 /** The policy's bands as they are stored: ascending, the last one open. */
 type QuotationBands = readonly { upToMinor: number | null; minimumQuotations: number }[];
 
-/** The minimum of the first band that reaches `totalMinor`, its limit included (OD-23 A). */
-export const minimumFor = (bands: QuotationBands, totalMinor: number): number => {
-  const band = bands.find(({ upToMinor }) => upToMinor === null || totalMinor <= upToMinor);
-  if (band === undefined) throw new Error('the procurement policy has no open band');
-  return band.minimumQuotations;
-};
-
 /** What an award writes on its RFQ beside its stamps (P3 plan §6.1): what it chose and why. */
 export type RfqAward = Required<
   Pick<
@@ -240,7 +241,7 @@ export const judgeAward = (
 
   const valid = quotations.filter((one) => one.valid === true);
   const awardedTotalMinor = sumMinorUnits(chosen.map(({ lineTotalMinor }) => lineTotalMinor));
-  const requiredQuotations = minimumFor(facts.bands, awardedTotalMinor);
+  const requiredQuotations = bandFor(facts.bands, awardedTotalMinor).minimumQuotations;
   const whole = chosen.length > 0 && chosen.length === input.selections.length;
   if (whole && valid.length < requiredQuotations && input.shortfallReason === undefined) {
     problems.push({ field: 'shortfallReason', code: 'required' });

@@ -204,6 +204,7 @@ describe('the module’s query keys', () => {
       procurementPolicy: ['administration', 'procurementPolicy'],
       purchaseRequests: ['administration', 'purchaseRequests'],
       rfqs: ['administration', 'rfqs'],
+      purchaseOrders: ['administration', 'purchaseOrders'],
     });
   });
 });
@@ -546,7 +547,7 @@ describe('the editor’s re-read after a stale save', () => {
   it('does the same for the policy, which both its cards read again (P3.W3)', async () => {
     const policy = (version: number): AdministrationProcurementPolicyDto => ({
       version,
-      quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+      quotationBands: [{ upTo: null, minimumQuotations: 3, approvalBand: 1, chains: [] }],
       signatories: [],
     });
     const qc = new QueryClient();
@@ -578,7 +579,7 @@ describe('the editor’s re-read after a stale save', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
     const policy = (version: number): AdministrationProcurementPolicyDto => ({
       version,
-      quotationBands: [{ upTo: null, minimumQuotations: 3 }],
+      quotationBands: [{ upTo: null, minimumQuotations: 3, approvalBand: 1, chains: [] }],
       signatories: [],
     });
     qc.setQueryData(procurementPolicyKey(), policy(1));

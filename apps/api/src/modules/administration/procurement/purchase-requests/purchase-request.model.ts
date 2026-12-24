@@ -44,7 +44,7 @@ import {
 /**
  * One line (P2 plan §6.1): the item it names, the item's snapshot, the item's base unit — never
  * the client's (OD-07) — and the counters. Its `_id` is the `lineId` an edit keeps it by and,
- * from P4, what an order's claim cites.
+ * since P4.4, what an order's line and its claim cite.
  */
 export interface AdministrationPurchaseRequestLineSub {
   _id: Types.ObjectId;
@@ -54,9 +54,9 @@ export interface AdministrationPurchaseRequestLineSub {
   unitName: LocalizedString | null;
   unitId: Types.ObjectId;
   qty: number;
-  /** 0 through P2: only P4's purchase orders claim a line. */
+  /** What purchase orders claim of the line: moved by `purchase-request-progress.ts` alone. */
   orderedQty: number;
-  /** What approvers lowered the line by (OD-17 (ii)). */
+  /** What approvers cut (OD-17 (ii)), and what a remainder's cancel took since (P4 plan §7.7). */
   cancelledQty: number;
   notes: string | null;
   /**
@@ -147,6 +147,13 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   cancelledByUserId: Types.ObjectId | null;
   /** Null only on a cancelled draft that never took a number. */
   cancelReason: string | null;
+  /**
+   * The latest cancel of what was left once something was ordered (P4 plan §7.7); earlier ones are
+   * in the audit trail. Absent on a request saved before P4.3.
+   */
+  remainderCancelledAt?: Date | null;
+  remainderCancelledByUserId?: Types.ObjectId | null;
+  remainderCancelReason?: string | null;
 }
 
 /** A localized copy that is always there. */
@@ -239,6 +246,9 @@ const purchaseRequestSchema = new Schema<AdministrationPurchaseRequestDoc>(
     cancelledAt: { type: Date, default: null },
     cancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     cancelReason: { type: String, default: null },
+    remainderCancelledAt: { type: Date, default: null },
+    remainderCancelledByUserId: { type: Schema.Types.ObjectId, default: null },
+    remainderCancelReason: { type: String, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

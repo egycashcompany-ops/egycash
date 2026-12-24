@@ -19,6 +19,11 @@
 //     nobody else's, and what the last press met is still to be said.
 //   • A ROW KEEPS ITS KEY AND ITS TEXT while its limit is there, whatever is read under it, so the
 //     box being typed in is never rebuilt and what is half typed never tidied.
+//   • A ROW GOES BACK WITH ITS APPROVAL NUMBER (P4 plan §6.4), which is the band's and no change of its
+//     own: a band sent without one is new to the server, and its orders wait for a chain of their own.
+//     A row at the limit of a stored band is that band, a new row or one typed over: a save's, one
+//     taken out by mistake, or one typed over to put a new band below it. The one exception is a band
+//     that another row still holds by its number.
 //
 // THE SIGNATURES are six values with no version, saved one by one:
 //   • THE FORM IS FLAT, a title and a name per role: with one entry per role, a name nobody touched
@@ -35,6 +40,7 @@ import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationQuotationBandSchema,
+  type AdministrationPolicyBandDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationQuotationBand,
   type AdministrationSignatoryDto,
@@ -52,10 +58,15 @@ export interface BandRow {
   /** The limit as `MoneyInput` hands it back; null for the open band, the last. */
   upTo: string | null;
   minimum: string;
+  /** The approval number it was read with; null on a band added here. */
+  approvalBand: number | null;
 }
 
 /** What the bands are judged against: the stored ones, and the version the next Save sends. */
 export type StoredBands = Pick<AdministrationProcurementPolicyDto, 'quotationBands' | 'version'>;
+
+/** The bands as a press sent them, each with the row it was sent from. */
+type SentBands = readonly (AdministrationQuotationBand & { key: string })[];
 
 export interface HeldBands {
   base: StoredBands;
@@ -71,9 +82,9 @@ export interface HeldBands {
   /** A box is being typed in: from its first key until it is left, or Save is pressed. */
   typing: boolean;
   /** What the last press sent; no bands before the first. */
-  pressed: readonly AdministrationQuotationBand[];
+  pressed: SentBands;
   /** What each save sent that failed and may be stored all the same, until a read tells. */
-  unsure: readonly (readonly AdministrationQuotationBand[])[];
+  unsure: readonly SentBands[];
   /** How often a read found the last press stored after all, each to be said once. */
   found: number;
 }
@@ -94,12 +105,12 @@ const minimumOf = (text: string): number | null => (/^\d+$/u.test(text) ? Number
 
 /** The rows of `bands`: one whose limit is among `rows` is that row, a new one takes a new key. */
 const rowsOf = (
-  bands: readonly AdministrationQuotationBand[],
+  bands: readonly AdministrationPolicyBandDto[],
   rows: readonly BandRow[],
   drawn: number,
 ): Pick<HeldBands, 'rows' | 'drawn'> => {
   let last = drawn;
-  const made = bands.map(({ upTo, minimumQuotations }): BandRow => {
+  const made = bands.map(({ upTo, minimumQuotations, approvalBand }): BandRow => {
     const same = rows.find((row) =>
       upTo === null || row.upTo === null ? row.upTo === upTo : amountOf(row.upTo) === upTo,
     );
@@ -107,10 +118,10 @@ const rowsOf = (
       same !== undefined && minimumOf(same.minimum) === minimumQuotations
         ? same.minimum
         : String(minimumQuotations);
-    if (same !== undefined) return { ...same, minimum };
-    if (upTo === null) return { key: OPEN, upTo, minimum };
+    if (same !== undefined) return { ...same, minimum, approvalBand };
+    if (upTo === null) return { key: OPEN, upTo, minimum, approvalBand };
     last += 1;
-    return { key: `band-${last}`, upTo: String(upTo), minimum };
+    return { key: `band-${last}`, upTo: String(upTo), minimum, approvalBand };
   });
   return { rows: made, drawn: last };
 };
@@ -127,11 +138,16 @@ export const holdBands = (base: StoredBands, readAt: number): HeldBands => ({
   found: 0,
 });
 
+/** A row's limit as it would be sent: null for the open band's, `NaN` for a box that holds none. */
+const limitOf = ({ upTo }: BandRow): number | null =>
+  upTo === null ? null : (amountOf(upTo) ?? Number.NaN);
+
 /** Every band as it would be sent; a box that holds no number is `NaN`, which is never a band's. */
-const bandsOf = (rows: readonly BandRow[]): AdministrationQuotationBand[] =>
-  rows.map(({ upTo, minimum }) => ({
-    upTo: upTo === null ? null : (amountOf(upTo) ?? Number.NaN),
-    minimumQuotations: minimumOf(minimum) ?? Number.NaN,
+const bandsOf = (rows: readonly BandRow[]): SentBands =>
+  rows.map((row) => ({
+    key: row.key,
+    upTo: limitOf(row),
+    minimumQuotations: minimumOf(row.minimum) ?? Number.NaN,
   }));
 
 const sameBands = (
@@ -152,10 +168,121 @@ const bandsTyped = ({ base, rows }: Pick<HeldBands, 'base' | 'rows'>): boolean =
 export const bandsChanged = (held: Pick<HeldBands, 'base' | 'rows' | 'unsure'>): boolean =>
   bandsTyped(held) || held.unsure.some((sent) => !sameBands(bandsOf(held.rows), sent));
 
-export const bandsBody = ({ base, rows }: HeldBands): UpdateAdministrationProcurementPolicy => ({
-  version: base.version,
-  quotationBands: bandsOf(rows),
-});
+/**
+ * The rows, each with its approval number: the one it holds, while the policy has it. One typed over
+ * with the limit of another stored band, which no row holds, is that band: its own row was taken out,
+ * and the wrong one typed over. One without a number — added here, or its band removed by someone else
+ * meanwhile — is the stored band of just its limit, if there is one, and takes its number even from a
+ * row typed over since: a band is put in the middle by typing its limit over the next one's and that
+ * one's in a new row. The row it was taken from is then looked at the same way. Any other whose limit
+ * moved keeps its number.
+ */
+export const numberedRows = ({
+  base: { quotationBands },
+  rows,
+}: Pick<HeldBands, 'base' | 'rows'>): readonly BandRow[] => {
+  const holders = new Map<number, BandRow>();
+  const without: BandRow[] = [];
+  for (const row of rows) {
+    const { approvalBand } = row;
+    const stored = quotationBands.some((band) => band.approvalBand === approvalBand);
+    if (approvalBand === null || !stored || holders.has(approvalBand)) without.push(row);
+    else holders.set(approvalBand, row);
+  }
+  const bandAt = (row: BandRow) => quotationBands.find(({ upTo }) => upTo === limitOf(row));
+  // A row put on the band of its own limit is never moved again, so both lists come to an end. A
+  // number that one gives up here may be the next one's, so the list starts again.
+  const unheld = ([number, row]: [number, BandRow]): boolean => {
+    const band = bandAt(row);
+    return band !== undefined && band.approvalBand !== number && !holders.has(band.approvalBand);
+  };
+  for (let next = [...holders].find(unheld); next; next = [...holders].find(unheld)) {
+    const [number, row] = next;
+    holders.delete(number);
+    holders.set(bandAt(row)?.approvalBand ?? number, row);
+  }
+  for (const row of without) {
+    const band = bandAt(row);
+    const holder = band && holders.get(band.approvalBand);
+    if (band === undefined || (holder !== undefined && limitOf(holder) === band.upTo)) continue;
+    holders.set(band.approvalBand, row);
+    if (holder !== undefined) without.push(holder);
+  }
+  const numbers = new Map([...holders].map(([approvalBand, { key }]) => [key, approvalBand]));
+  return rows.map((row) => ({ ...row, approvalBand: numbers.get(row.key) ?? null }));
+};
+
+/** The rows, each that has no number with the one it was given, unless another row holds that. */
+const givenNumbers = (
+  rows: readonly BandRow[],
+  given: ReadonlyMap<string, number | undefined>,
+): BandRow[] => {
+  const kept = new Set(rows.map(({ approvalBand }) => approvalBand));
+  return rows.map((row) => {
+    const number = given.get(row.key) ?? null;
+    return { ...row, approvalBand: row.approvalBand ?? (kept.has(number) ? null : number) };
+  });
+};
+
+/**
+ * The rows with the numbers a policy gives what the last press sent, each by the limit it was sent
+ * with and not by what its box holds by now. A number it was sent with is its own while the policy has
+ * it, though the stored limit moved meanwhile. The two rules of `numberedRows` come before that: sent
+ * with the limit that a band no row holds has now, it is that band; and a row without a number takes
+ * the one of the band at just its limit, even from the row that holds it. A row added since has none
+ * yet, unless an earlier save of the reader's stored it: it takes the number it was `given` then before
+ * any limit of the newer policy is looked at, or the band would seem to be nobody's, and go to
+ * whichever row was typed over with its limit.
+ */
+const numberedAsPressed = (
+  { rows, pressed, base: pressedOver }: HeldBands,
+  base: StoredBands,
+  given: ReadonlyMap<string, number | undefined> = new Map(),
+): BandRow[] => {
+  const sent = rows.map((row) => ({
+    ...row,
+    upTo: String(pressed.find(({ key }) => key === row.key)?.upTo ?? ''),
+  }));
+  const own = numberedRows({ base: pressedOver, rows: sent }).map((row) => {
+    const still = base.quotationBands.some((band) => band.approvalBand === row.approvalBand);
+    return still ? row : { ...row, approvalBand: null };
+  });
+  const numbered = numberedRows({ base, rows: givenNumbers(own, given) });
+  return rows.map((row, index) => ({
+    ...row,
+    approvalBand: numbered[index]?.approvalBand ?? null,
+  }));
+};
+
+/**
+ * Whether who approves some row's orders is not what the reader saw as they pressed Save: it was
+ * `shown` under one approval number and now stands under another, or under none; or it was shown
+ * under none, and now stands under one that has a chain.
+ */
+export const renumbered = (shown: readonly BandRow[], held: HeldBands): boolean => {
+  const now = new Map(numberedRows(held).map(({ key, approvalBand }) => [key, approvalBand]));
+  const chained = held.base.quotationBands
+    .filter(({ chains }) => chains.length > 0)
+    .map(({ approvalBand }) => approvalBand);
+  return shown.some(({ key, approvalBand }) => {
+    const number = now.get(key) ?? null;
+    return approvalBand === null
+      ? number !== null && chained.includes(number)
+      : number !== approvalBand;
+  });
+};
+
+export const bandsBody = (held: HeldBands): UpdateAdministrationProcurementPolicy => {
+  const rows = numberedRows(held);
+  return {
+    version: held.base.version,
+    quotationBands: bandsOf(rows).map(({ upTo, minimumQuotations }, index) => ({
+      upTo,
+      minimumQuotations,
+      approvalBand: rows[index]?.approvalBand ?? null,
+    })),
+  };
+};
 
 /** The bands as they are stored, in place of what the reader typed. */
 export const showStoredBands = (held: HeldBands): HeldBands => ({
@@ -170,22 +297,40 @@ export const isOwnSave = ({ base, unsure }: HeldBands, read: StoredBands): boole
 
 /**
  * The bands once a Save is known to be stored, from its answer or from a later read: judged against
- * that from now on. The rows are not touched — they are what was sent, or what the reader typed
- * since, which is then still to save.
+ * that from now on. What the rows hold is not touched — it is what was sent, or what the reader typed
+ * since, which is then still to save. Each takes the approval number its band is stored with, by the
+ * press that sent it and not by its limit, which may have been typed over since: a band that was new
+ * and stayed without its number would be sent as another new one, off the chain set for it meanwhile.
+ * Where that was an earlier press than the last, a number the last one sent stays with the row it was
+ * sent with, and the earlier one gives only what no row holds.
  */
-export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => ({
-  ...held,
-  base: stored,
-  own: true,
-  unsure: [],
-  round: held.round + 1,
-});
+export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => {
+  const sent = [held.pressed, ...held.unsure].find((one) => sameBands(one, stored.quotationBands));
+  const given = new Map(
+    sent?.map(({ key }, index) => [key, stored.quotationBands[index]?.approvalBand]),
+  );
+  return {
+    ...held,
+    base: stored,
+    rows:
+      sent === held.pressed
+        ? held.rows.map((row) => ({
+            ...row,
+            approvalBand: given.get(row.key) ?? row.approvalBand,
+          }))
+        : givenNumbers(numberedAsPressed(held, stored, given), given),
+    own: true,
+    unsure: [],
+    round: held.round + 1,
+  };
+};
 
 /**
  * The bands under a policy that was just read. Only a HIGHER version is one: the signatures' save
  * sends the same signal under the same version, and right after the reader's own save the screen
  * still holds the policy from before it. While nothing is typed the rows follow it; typed ones stay
- * as they are, and are judged against it only when `refused` says a stale save asked for this read.
+ * as they are, and are judged against it only when `refused` says a stale save asked for this read;
+ * each then takes its number there, for the save may have been stored late after an earlier read.
  * A policy left for later is met again each time the card is drawn.
  */
 export const readBands = (held: HeldBands, read: StoredBands, refused = false): HeldBands => {
@@ -196,21 +341,30 @@ export const readBands = (held: HeldBands, read: StoredBands, refused = false): 
   }
   const under = { ...held, base: read, own: false, unsure: [] };
   if (!held.typing && !bandsTyped(held)) return showStoredBands(under);
-  return refused ? { ...under, round: held.round + 1 } : held;
+  if (!refused) return held;
+  return { ...under, rows: numberedAsPressed(held, read), round: held.round + 1 };
 };
 
 /** The bands from a key in one of their boxes on, also a key that leaves its text as it was. */
 export const typingBands = (held: HeldBands): HeldBands =>
   held.typing ? held : { ...held, typing: true };
 
-/** The bands once no box is being typed in: a policy that waited for that is then taken, or not. */
-export const leftBands = (held: HeldBands): HeldBands => ({ ...held, typing: false });
+/**
+ * The bands once no box is being typed in: a policy that waited for that is then taken, or not. Rows
+ * that say the stored bands are those bands, each with its approval number, whichever rows they were
+ * typed in; while a box is typed in, they may only be passing them.
+ */
+export const leftBands = (held: HeldBands): HeldBands => ({
+  ...held,
+  ...(bandsTyped(held) ? {} : rowsOf(held.base.quotationBands, held.rows, held.drawn)),
+  typing: false,
+});
 
 /** The bands as a Save sends them. Enter saves without leaving the box. */
-export const pressedBands = (held: HeldBands): HeldBands => ({
-  ...leftBands(held),
-  pressed: bandsOf(held.rows),
-});
+export const pressedBands = (held: HeldBands): HeldBands => {
+  const left = leftBands(held);
+  return { ...left, pressed: bandsOf(left.rows) };
+};
 
 /** The bands once a Save failed without being refused as stale: what was pressed may be stored. */
 export const failedBands = (held: HeldBands): HeldBands => ({
@@ -224,7 +378,8 @@ export const editBands = (
   change: (current: HeldBands) => HeldBands,
 ): HeldBands => {
   const next = change(held);
-  return bandsChanged(held) && !bandsChanged(next) ? { ...next, round: held.round + 1 } : next;
+  if (!bandsChanged(held) || bandsChanged(next)) return next;
+  return { ...next, round: held.round + 1 };
 };
 
 /** The bands under a read that came after every save was answered: it tells what each stored. */
@@ -254,7 +409,7 @@ export const bandsFull = (rows: readonly BandRow[]): boolean =>
 export const withBand = (held: HeldBands): HeldBands => {
   if (bandsFull(held.rows)) return held;
   const drawn = held.drawn + 1;
-  const added: BandRow = { key: `band-${drawn}`, upTo: '', minimum: '' };
+  const added: BandRow = { key: `band-${drawn}`, upTo: '', minimum: '', approvalBand: null };
   return { ...held, rows: [...held.rows.slice(0, -1), added, ...held.rows.slice(-1)], drawn };
 };
 

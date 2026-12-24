@@ -2,7 +2,8 @@
 // §11.2–§11.5, §19.4): the supplier register, P1b.1, and the purchase request from P2.2
 // (docs/12-planning/administration-module-phase-2.md §5), the request for quotation from P3.2
 // (docs/12-planning/administration-module-phase-3.md §5) and its suppliers' quotations from P3.4.
-// The procurement policy joined in P3.5 (the same, §6.3). Orders join here later.
+// The procurement policy joined in P3.5 (the same, §6.3), and the purchase order in P4.4
+// (docs/12-planning/administration-module-phase-4.md §5).
 //
 // The register is the module's own (OD-01 C, ADR-040): IT's vendors and Fleet's workshops stay
 // where they are, and a later platform seam may read this one. The fields are OD-11 A's — identity,
@@ -32,10 +33,12 @@ import { type LocalizedString } from '../common/localized.js';
 import {
   DecideApprovalSchema,
   type ApprovalOutcome,
+  type ApprovalStep,
   type ApprovalTrailDto,
 } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import {
+  ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_SIGNATORY_ROLES,
   type AdministrationAvailableActionDto,
@@ -292,12 +295,12 @@ export type ListAdministrationSuppliersQuery = z.infer<
 //
 // A department's focal point raises a request for items (OD-16 A); it is numbered when it first
 // leaves draft (OD-58 A), approved on the platform engine at the requester's Unit (OD-17 A), and
-// returned, rejected, cancelled or, from P4, closed. Every line names an item (OD-14 C: a service
+// returned, rejected, cancelled or, from P5, closed. Every line names an item (OD-14 C: a service
 // or an uncataloged good is a non-stock item), so a line has no free text. No schema takes the
 // requester: it is always the caller (design §7.3), and the branch and department are the
 // requester's department copy, never a body field (design §7.5).
 
-/** The six statuses of design §5.4, in its order; `closed` is reached only from P4. */
+/** The six statuses of design §5.4, in its order; `closed` is reached only from P5. */
 export const ADMINISTRATION_PURCHASE_REQUEST_STATUSES = [
   'draft',
   'pendingApproval',
@@ -310,8 +313,8 @@ export type AdministrationPurchaseRequestStatus =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_STATUSES)[number];
 
 /**
- * The physical status beside the document's (design §5.12): derived from the lines' counters and
- * `notOrdered` through P2, since only P4's purchase orders claim a line.
+ * The physical status beside the document's (design §5.12): derived from the lines' counters, which
+ * a purchase order's claim moves (phase-4 §7.5).
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES = [
   'notOrdered',
@@ -371,8 +374,9 @@ export const PR_CANCELLABLE: AdministrationPurchaseRequestGuardSet = {
 
 /**
  * The acts a request's record may offer (`availableActions`' `key`, phase-2 §4.4), in the order a
- * screen shows them: a draft's edit and submission, a decision and a return on the chain, a cancel,
- * and the requester's own withdrawal.
+ * screen shows them: a draft's edit and submission, a decision and a return on the chain, a cancel
+ * while nothing is ordered or the cancel of what is left once something is (phase-4 §7.7) — never
+ * both — and the requester's own withdrawal.
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_ACTIONS = [
   'edit',
@@ -380,6 +384,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_ACTIONS = [
   'decide',
   'return',
   'cancel',
+  'cancelRemainder',
   'withdraw',
 ] as const;
 export type AdministrationPurchaseRequestAction =
@@ -428,7 +433,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS = [
   'notPositive',
   'itemMissing',
   'itemInactive',
-  'copyMoved',
+  ...ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
 ] as const;
 export type AdministrationPurchaseRequestSubmitProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS)[number];
@@ -452,10 +457,10 @@ export type AdministrationPurchaseRequestDecisionProblem =
  * Why a cancel is refused although its caller may cancel (`ADMINISTRATION_TRANSITION_BLOCKED`'s
  * detail `code` on a cancel, phase-2 §7.4): 'approvalSteps' with 'decided' (the requester's own
  * withdrawal once the current round has its first entry — a holder of the cancel key may still end
- * it), 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only its
- * remainder may go — from P4, when a line can first be ordered), or 'rfqs.<rfqId>' with 'cited' (an
- * RFQ in `RFQ_HOLDS_PR` cites the request, OD-28.3; phase-3 §7.8), one per RFQ, its `message` the
- * RFQ's number, or `draft` for one that has none.
+ * it), 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only what is
+ * left may go: the remainder's cancel), its `message` the numbers of the orders that hold it, or
+ * 'rfqs.<rfqId>' with 'cited' (an RFQ in `RFQ_HOLDS_PR` cites the request, OD-28.3; phase-3 §7.8),
+ * one per RFQ, its `message` the RFQ's number, or `draft` for one that has none.
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = [
   'decided',
@@ -464,6 +469,25 @@ export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseRequestCancelProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
+
+/**
+ * Why the cancel of what is left of a request is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s
+ * detail `code` on it, phase-4 §4.4): 'lines' with 'nothingOrdered' (the act is the cancel) or
+ * 'nothingOpen' (every line is ordered or cancelled in full); 'lines.<i>.lineId' with 'unknownLine'
+ * or 'duplicateLine'; 'lines.<i>.qty' with 'qtyTooLarge' (more than the line's open quantity, which
+ * `message` gives); or 'rfqs.<rfqId>' with 'cited' (an RFQ in `RFQ_HOLDS_PR` cites a chosen line,
+ * OD-28.3), one per RFQ, its `message` as on a cancel.
+ */
+export const ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS = [
+  'nothingOrdered',
+  'nothingOpen',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'cited',
+] as const;
+export type AdministrationPurchaseRequestRemainderProblem =
+  (typeof ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS)[number];
 
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
 const MAX_REQUEST_QTY = 1_000_000;
@@ -637,6 +661,34 @@ export type CancelAdministrationPurchaseRequest = z.infer<
   typeof CancelAdministrationPurchaseRequestSchema
 >;
 
+/** One line of a remainder's cancel: how much of what is not ordered yet is cancelled. */
+export const AdministrationPurchaseRequestRemainderSchema = z
+  .object({ lineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseRequestRemainder = z.infer<
+  typeof AdministrationPurchaseRequestRemainderSchema
+>;
+
+/**
+ * The cancel of what is left of an approved request once something on it is ordered (OD-28 A;
+ * phase-4 §7.7): the version it was read at, always a reason, and the lines with how much of each —
+ * every line's whole open quantity when none is named. The service bounds each by what is open.
+ */
+export const CancelAdministrationPurchaseRequestRemainderSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason,
+    lines: z
+      .array(AdministrationPurchaseRequestRemainderSchema)
+      .min(1)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+  })
+  .strict();
+export type CancelAdministrationPurchaseRequestRemainder = z.infer<
+  typeof CancelAdministrationPurchaseRequestRemainderSchema
+>;
+
 /**
  * The awaiting-decision list's query (phase-2 §4.1): paging only. It lists every request awaiting
  * a decision within the reader's `.approve` reach, oldest submission first.
@@ -670,15 +722,16 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SORTS = [
 
 /**
  * The register's query (phase-2 §4.1): `search` is the start of a number as typed, matched from
- * its first character without regard to case; `status` and `departmentIds` are comma lists;
- * `departmentIds` only narrows — a copy outside the reader's reach adds no row — and takes up to
- * 200 because a company department picked in the filter sends every copy it has; `from` and `to`
- * are Cairo days, both inclusive, bounding `createdAt`.
+ * its first character without regard to case; `status`, `orderStatus` and `departmentIds` are
+ * comma lists; `departmentIds` only narrows — a copy outside the reader's reach adds no row — and
+ * takes up to 200 because a company department picked in the filter sends every copy it has;
+ * `from` and `to` are Cairo days, both inclusive, bounding `createdAt`.
  */
 export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySchema.extend({
   sortBy: z.enum(ADMINISTRATION_PURCHASE_REQUEST_SORTS).default('createdAt'),
   search: z.string().trim().check(utf16Max(100)).optional(),
   status: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_STATUSES)),
+  orderStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
   requesterUserId: objectId().optional(),
   from: ymd.optional(),
@@ -755,9 +808,9 @@ export interface AdministrationPurchaseRequestLineDto {
   unitId: string;
   unitName: LocalizedString | null;
   qty: number;
-  /** 0 through P2: only P4's purchase orders claim a line. */
+  /** What purchase orders claim of the line, from an order's submission on (phase-4 §7.5). */
   orderedQty: number;
-  /** What approvers lowered the line by (OD-17 (ii)). */
+  /** What approvers cut (OD-17 (ii)), and what was cancelled of it since (phase-4 §7.7). */
   cancelledQty: number;
   notes: string | null;
   /**
@@ -778,6 +831,26 @@ export interface AdministrationPurchaseRequestLineRfqDto {
   status: AdministrationRfqStatus;
   /** Whether the RFQ's award chose an offer for this line; false before an award. */
   awarded: boolean;
+  /** What became of that offer; null while the award chose none. */
+  order: AdministrationAwardedLineOrderDto | null;
+}
+
+/**
+ * Whether a purchase order holds a line that an award chose an offer for (phase-4 §7.7): one that
+ * counts as ordered, else a draft that names it, else none.
+ */
+export const ADMINISTRATION_AWARDED_LINE_ORDER_STATES = [
+  'ordered',
+  'drafted',
+  'notOrdered',
+] as const;
+export type AdministrationAwardedLineOrderState =
+  (typeof ADMINISTRATION_AWARDED_LINE_ORDER_STATES)[number];
+
+export interface AdministrationAwardedLineOrderDto {
+  state: AdministrationAwardedLineOrderState;
+  /** The newest order that holds the line; null unless `ordered`, and when the reader may not open it. */
+  number: string | null;
 }
 
 /** One line of the queue (phase-3 §7.7): the item as the request's snapshot names it, and what is left. */
@@ -785,7 +858,7 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
   AdministrationPurchaseRequestLineDto,
   'lineId' | 'itemId' | 'itemCode' | 'itemName' | 'unitId' | 'unitName' | 'notes'
 > {
-  /** What is still to buy: asked for, less what approvers cut and what is ordered. Above 0. */
+  /** What is still to buy: asked for, less what was cut or cancelled and what is ordered. Above 0. */
   sourceableQty: number;
   /** The RFQs in `RFQ_CITES_LINES` that cite the line, oldest first (P3.2). */
   rfqs: AdministrationPurchaseRequestLineRfqDto[];
@@ -793,8 +866,8 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
 
 /**
  * A row of the awaiting-sourcing queue (phase-3 §7.7): an approved request, named by its own
- * snapshots as a register row is, with its lines still to buy — a line ordered or cut in full is
- * left out.
+ * snapshots as a register row is, with its lines still to buy — a line ordered, cut or
+ * cancelled in full is left out.
  */
 export interface AdministrationPurchaseRequestAwaitingSourcingDto extends Pick<
   AdministrationPurchaseRequestDto,
@@ -833,8 +906,8 @@ export interface AdministrationApprovalEntryDto {
   stepLabel: LocalizedString | null;
 }
 
-/** A round a return archived (design §5.2, Rounds). */
-export interface AdministrationPurchaseRequestRoundDto {
+/** A round a return archived (design §5.2, Rounds), of a purchase request or an order. */
+export interface AdministrationApprovalRoundDto {
   /** 1 for the first round a return archived, one more for each later one. */
   round: number;
   endedBy: 'returned';
@@ -869,7 +942,7 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
    * decision.
    */
   approvalTrail: ApprovalTrailDto | null;
-  approvalRounds: AdministrationPurchaseRequestRoundDto[];
+  approvalRounds: AdministrationApprovalRoundDto[];
   submittedBy: string | null;
   approvedAt: string | null;
   approvedByUserId: string | null;
@@ -881,6 +954,12 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The last cancel of what was left (phase-4 §7.7); the audit trail holds each one. */
+  remainderCancelledAt: string | null;
+  remainderCancelledByUserId: string | null;
+  remainderCancelReason: string | null;
+  /** The orders that cite the request, newest first: those this reader may open (P4.4). */
+  orders: AdministrationPurchaseOrderRefDto[];
   availableActions: AdministrationAvailableActionDto[];
 }
 
@@ -962,6 +1041,25 @@ export const AdministrationQuotationBandSchema = z
   .strict();
 export type AdministrationQuotationBand = z.infer<typeof AdministrationQuotationBandSchema>;
 
+/**
+ * A band as the policy keeps it. `approvalBand` names the approval chain of the purchase orders whose
+ * net total falls in the band (phase-4 §6.4): a number of the band's own, 1 to 10, and not its place,
+ * so a band added in the middle hands nobody's chain to the next one. A new band says null, and the
+ * server gives it a number; a body that does not say which band is which is refused, since it would
+ * move bands off their chains.
+ */
+export const AdministrationPolicyBandSchema = z
+  .object({
+    ...AdministrationQuotationBandSchema.shape,
+    approvalBand: zod3Number()
+      .check(integer())
+      .min(1)
+      .max(ADMINISTRATION_POLICY_MAX_BANDS)
+      .nullable(),
+  })
+  .strict();
+export type AdministrationPolicyBand = z.infer<typeof AdministrationPolicyBandSchema>;
+
 /** The policy until somebody edits it (P3Q-1): any amount needs three quotations. */
 export const DEFAULT_QUOTATION_BANDS: readonly AdministrationQuotationBand[] = [
   { upTo: null, minimumQuotations: 3 },
@@ -981,17 +1079,25 @@ const bandLimitProblem = (
 
 /**
  * The bands as a whole: their limits rise, and the last, alone, is open, so that every total falls
- * in exactly one of them.
+ * in exactly one of them; and no two share an approval number, or one chain would decide both.
  */
 const quotationBands = z
-  .array(AdministrationQuotationBandSchema)
+  .array(AdministrationPolicyBandSchema)
   .min(1)
   .max(ADMINISTRATION_POLICY_MAX_BANDS)
   .superRefine((bands, ctx) => {
-    bands.forEach((_band, index) => {
+    bands.forEach(({ approvalBand }, index) => {
       const message = bandLimitProblem(bands, index);
-      if (message === null) return;
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'upTo'], message });
+      if (message !== null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'upTo'], message });
+      }
+      if (approvalBand === null) return;
+      if (bands.findIndex((other) => other.approvalBand === approvalBand) === index) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [index, 'approvalBand'],
+        message: 'a band has an approval number of its own',
+      });
     });
   });
 
@@ -1040,10 +1146,31 @@ export const UpdateAdministrationSignatoriesSchema = z
   .strict();
 export type UpdateAdministrationSignatories = z.infer<typeof UpdateAdministrationSignatoriesSchema>;
 
+/** A rung of a band's approval chain, as an approval panel names it: its caption, or its level. */
+export type AdministrationPolicyRung = Pick<ApprovalStep, 'level' | 'label'>;
+
+/**
+ * An approval chain that is set and switched on for a band's orders (phase-4 §6.4). One set for a
+ * department or for a branch serves the buyers of that department or that branch alone; a null one
+ * serves any. It names desks, never people.
+ */
+export interface AdministrationPolicyChainDto {
+  department: { ar: string; en: string } | null;
+  branch: { ar: string; en: string } | null;
+  rungs: AdministrationPolicyRung[];
+}
+
+/** One band as the policy's page reads it. */
+export interface AdministrationPolicyBandDto extends AdministrationQuotationBand {
+  approvalBand: number;
+  /** Empty when nobody has set who approves the band's orders: each is then refused (OD-19 A). */
+  chains: AdministrationPolicyChainDto[];
+}
+
 /** The policy as its page reads it (phase-3 §6.6), with who signs the papers now. */
 export interface AdministrationProcurementPolicyDto {
   /** In the order of their limits, in Egyptian pounds; the last is the open one. */
-  quotationBands: AdministrationQuotationBand[];
+  quotationBands: AdministrationPolicyBandDto[];
   signatories: AdministrationSignatoryDto[];
   /** What the next edit of the bands sends; the signatories have none. */
   version: number;
@@ -1400,6 +1527,8 @@ export interface AdministrationRfqDetailDto extends AdministrationRfqDto {
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The orders written from its award that this reader may open, newest first (phase-4 §6.7). */
+  orders: AdministrationPurchaseOrderRefDto[];
   /** The papers that print now. */
   papers: AdministrationRfqPaperKind[];
   availableActions: AdministrationAvailableActionDto[];
@@ -1862,6 +1991,8 @@ export interface AdministrationRfqComparisonLineDto {
   itemName: LocalizedString;
   unitName: LocalizedString | null;
   qty: number;
+  /** What is still to buy of its sources together (phase-4 §6.7); null once the RFQ has ended. */
+  sourceableQty: number | null;
   notes: string | null;
   offers: AdministrationRfqOfferDto[];
 }
@@ -1944,3 +2075,572 @@ export type AdministrationRfqSignedCopyVersion = z.infer<
 
 /** The signed award sheet, as the RFQ links it: a quotation's file's shape. */
 export type AdministrationRfqSignedCopyDto = AdministrationQuotationFileDto;
+
+// ── Purchase orders — «أوامر الشراء» (P4; design §2.5, §5.6; phase-4 §5) ─────
+//
+// An order buys lines that an RFQ's award gave one supplier (OD-27 A), at the award's prices. Its
+// lines name the offer's lines, and how much of each purchase request they buy for: the item, the
+// unit, the line's quantity, the prices and the totals are the server's. A draft holds no quantity;
+// the submission claims it. The order belongs to the branch of whoever drafts it, takes its number at
+// its first submission and is never deleted.
+
+/** The seven statuses of design §5.6, in its order. Nothing writes `closed` before P5's receipts. */
+export const ADMINISTRATION_PURCHASE_ORDER_STATUSES = [
+  'draft',
+  'pendingApproval',
+  'approved',
+  'issued',
+  'closed',
+  'rejected',
+  'cancelled',
+] as const;
+export type AdministrationPurchaseOrderStatus =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_STATUSES)[number];
+
+/** What has arrived of an order (design §5.12): `notReceived` until P5 posts receipts. */
+export const ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES = [
+  'notReceived',
+  'partiallyReceived',
+  'fullyReceived',
+] as const;
+export type AdministrationPurchaseOrderReceiptStatus =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES)[number];
+
+/** A guard set over the order's statuses (design §5.14; phase-4 §7.4), each status classified. */
+export type AdministrationPurchaseOrderGuardSet = Readonly<
+  Record<AdministrationPurchaseOrderStatus, boolean>
+>;
+
+/** Whose content may still change: the draft alone, which its repository's every edit requires. */
+export const PO_CONTENT_EDITABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: true,
+  pendingApproval: false,
+  approved: false,
+  issued: false,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What waits on a decision: the decision and the return, and the list of what awaits one. */
+export const PO_APPROVAL_PENDING: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  approved: false,
+  issued: false,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What a cancel may end (design §5.6 rows 9 to 12): every order that has not ended. */
+export const PO_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/**
+ * The live orders: what they name of a purchase request's line, or of an offer's, is ordered, less
+ * what was cancelled of it. A draft names it and holds nothing; a rejected or cancelled one gave it
+ * back.
+ */
+export const PO_COUNTS_AS_ORDERED: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: true,
+  rejected: false,
+  cancelled: false,
+};
+
+/** Which orders keep a warehouse they name from retiring (OD-70 B): every one not ended. */
+export const PO_HOLDS_WAREHOUSE: AdministrationPurchaseOrderGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** Which orders lock the unit of the items they name: every one that still says its quantities. */
+export const PO_LOCKS_ITEM_UNIT: AdministrationPurchaseOrderGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: true,
+  rejected: true,
+  cancelled: false,
+};
+
+/** The acts an order's record may offer (phase-4 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
+  'edit',
+  'decide',
+  'return',
+  'cancel',
+] as const;
+export type AdministrationPurchaseOrderAction =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_ACTIONS)[number];
+
+/**
+ * Why a listed act is not enabled: the act's key does not reach the order's branch; a
+ * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the order
+ * waits on, and no override of theirs reaches it.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
+  'outOfReach',
+  'separationOfDuties',
+  'notYourStep',
+] as const;
+export type AdministrationPurchaseOrderActionReason =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];
+
+/**
+ * Why a draft is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create or an edit,
+ * phase-4 §4.4): 'rfqId' with 'notAwarded'; 'quotationId' with 'notSelected', a quotation that won no
+ * line of the award; 'lines.<i>.quotationLineId' with 'notSelected', a line of another quotation or
+ * one the award did not choose; 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine' (an edit's);
+ * 'lines.<i>.sources.<j>' with 'notSource' (the RFQ's line does not cite it), 'duplicateSource' (named
+ * twice on the line) or 'notSourceable' (its request is no longer approved);
+ * 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge' and 'lines.<i>.qty' with 'overOffered', each with
+ * what is left to the whole order as its `message`; 'adjustmentNote' with 'required'; or 'finalTotal'
+ * with 'negative' or 'tooLarge', the latter for any amount above `MONEY_MAX_AMOUNT`.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS = [
+  'notAwarded',
+  'notSelected',
+  'unknownLine',
+  'duplicateLine',
+  'notSource',
+  'duplicateSource',
+  'notSourceable',
+  'qtyTooLarge',
+  'overOffered',
+  'required',
+  'negative',
+  'tooLarge',
+] as const;
+export type AdministrationPurchaseOrderDraftProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS)[number];
+
+/** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
+export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
+
+/** An order's figures in piasters, as `orderTotals` reads them. */
+export interface AdministrationPurchaseOrderFigures {
+  lines: readonly { qty: number; unitPriceMinor: number }[];
+  /** Signed: a charge above the lines, or a discount below them. */
+  adjustmentMinor: number;
+  taxMinor: number;
+}
+
+/** What an order's figures make, in piasters; null for each that passes `MONEY_MAX_AMOUNT`. */
+export interface AdministrationPurchaseOrderTotals {
+  /** Each line's total, in the lines' order. */
+  lineTotalsMinor: (number | null)[];
+  /** The lines alone: what the order is approved by (OD-18 A), before its tax and its adjustment. */
+  netTotalMinor: number | null;
+  /** What the supplier is paid. Below zero when a discount is above the lines and the tax. */
+  finalTotalMinor: number | null;
+}
+
+/**
+ * The one sum an order is judged by and its form shows (phase-4 §6.2), over the quotation's own: a
+ * figure out of range is answered as null, never thrown. An order's net total leaves out the tax and
+ * the adjustment, where a quotation's total holds both.
+ */
+export const orderTotals = ({
+  lines,
+  adjustmentMinor,
+  taxMinor,
+}: AdministrationPurchaseOrderFigures): AdministrationPurchaseOrderTotals => {
+  const priced = lines.map(({ qty, unitPriceMinor }) => ({ offeredQty: qty, unitPriceMinor }));
+  const net = quotationTotals({ lines: priced, adjustmentMinor: 0, taxMinor: 0 });
+  const netTotalMinor = net.sumMinor;
+  const { sumMinor } = quotationTotals({ lines: priced, adjustmentMinor, taxMinor });
+  return {
+    lineTotalsMinor: net.lineTotalsMinor,
+    netTotalMinor,
+    // A discount could bring a net total that is out of range back within it: neither is stored.
+    finalTotalMinor: netTotalMinor === null ? null : sumMinor,
+  };
+};
+
+/** One source: a line of a purchase request, and how much of it this order's line buys. */
+export const AdministrationPurchaseOrderSourceSchema = z
+  .object({ purchaseRequestId: objectId(), prLineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseOrderSource = z.infer<
+  typeof AdministrationPurchaseOrderSourceSchema
+>;
+
+/**
+ * No item, unit, price, total or quantity on a line: the offer's line gives the first three, and its
+ * sources add up to the last. The warehouse is where it is delivered, which a draft may leave out.
+ */
+export const AdministrationPurchaseOrderLineSchema = z
+  .object({
+    quotationLineId: objectId(),
+    deliveryWarehouseId: objectId().optional(),
+    notes: lineNotes.optional(),
+    sources: z.array(AdministrationPurchaseOrderSourceSchema).min(1),
+  })
+  .strict();
+export type AdministrationPurchaseOrderLine = z.infer<typeof AdministrationPurchaseOrderLineSchema>;
+
+/** A line as an edit sends it: with the `lineId` of a line it keeps, without one for a new line. */
+export const AdministrationPurchaseOrderLineEditSchema =
+  AdministrationPurchaseOrderLineSchema.extend({ lineId: objectId().optional() }).strict();
+export type AdministrationPurchaseOrderLineEdit = z.infer<
+  typeof AdministrationPurchaseOrderLineEditSchema
+>;
+
+/** What every line of one order cites together, bounded: each source is claimed in one transaction. */
+const boundedOrderSources = (
+  lines: readonly { sources: readonly unknown[] }[],
+  ctx: z.RefinementCtx,
+): void => {
+  const cited = lines.reduce((sum, line) => sum + line.sources.length, 0);
+  if (cited <= ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES) return;
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    message: `an order cites at most ${String(ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES)} purchase-request lines`,
+  });
+};
+/** The buyer's word on an amount or a date: why there is a charge, or that a price still holds. */
+const orderNote = z.string().trim().check(utf16Max(1000));
+
+/**
+ * A draft written from an award (phase-4 §4.1). `deliveryTerms`, `paymentTerms` and `notes` left out
+ * are the quotation's own, and `null` says none. `adjustment` and `tax` are this order's (P4Q-4), in
+ * pounds.
+ * No supplier, branch, number or status: each is the server's. A draft may hold no line yet.
+ */
+export const CreateAdministrationPurchaseOrderSchema = z
+  .object({
+    rfqId: objectId(),
+    quotationId: objectId(),
+    expectedDeliveryAt: ymd.optional(),
+    deliveryTerms: deliveryTerms.nullable().optional(),
+    paymentTerms: paymentTerms.nullable().optional(),
+    notes: requestText.nullable().optional(),
+    adjustment: MoneyAmountSchema.optional(),
+    adjustmentNote: orderNote.optional(),
+    tax: quotationAmount,
+    expiredOfferNote: orderNote.optional(),
+    lines: z
+      .array(AdministrationPurchaseOrderLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .superRefine(boundedOrderSources),
+  })
+  .strict();
+export type CreateAdministrationPurchaseOrder = z.infer<
+  typeof CreateAdministrationPurchaseOrderSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears one that may be empty, and `lines` replaces
+ * the whole list, a line sent with its `lineId` keeping it. The award it was written from never
+ * changes: for another supplier the buyer writes another order.
+ */
+export const UpdateAdministrationPurchaseOrderSchema = z
+  .object({
+    expectedDeliveryAt: ymd.nullable().optional(),
+    deliveryTerms: deliveryTerms.nullable().optional(),
+    paymentTerms: paymentTerms.nullable().optional(),
+    notes: requestText.nullable().optional(),
+    adjustment: MoneyAmountSchema.nullable().optional(),
+    adjustmentNote: orderNote.nullable().optional(),
+    tax: quotationAmount.optional(),
+    expiredOfferNote: orderNote.nullable().optional(),
+    lines: z
+      .array(AdministrationPurchaseOrderLineEditSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .superRefine(boundedOrderSources)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationPurchaseOrder = z.infer<
+  typeof UpdateAdministrationPurchaseOrderSchema
+>;
+
+/**
+ * A decision on the rung the caller decides (phase-4 §4.2): the platform's own, whose comment the
+ * service requires on a rejection, and the version the approver read. It changes no quantity: an
+ * approver who wants another order returns this one.
+ */
+export const DecideAdministrationPurchaseOrderSchema = DecideApprovalSchema.extend({
+  version: zod3Number().check(integer()).min(0),
+}).strict();
+export type DecideAdministrationPurchaseOrder = z.infer<
+  typeof DecideAdministrationPurchaseOrderSchema
+>;
+
+/** A return for amendment (OD-72 B): a draft again under its number, with why. */
+export const ReturnAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason })
+  .strict();
+export type ReturnAdministrationPurchaseOrder = z.infer<
+  typeof ReturnAdministrationPurchaseOrderSchema
+>;
+
+/** A cancel: the version it was read at and, once the order carries a number, its reason. */
+export const CancelAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
+  .strict();
+export type CancelAdministrationPurchaseOrder = z.infer<
+  typeof CancelAdministrationPurchaseOrderSchema
+>;
+
+/**
+ * The register's query (phase-4 §4.1), newest first: `status` is a comma list, `from` and `to` are
+ * Cairo days of the order's creation, both included, and `search` is the start of a number or any
+ * part of the supplier's name, without regard to case.
+ */
+export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_PURCHASE_ORDER_STATUSES)),
+    supplierId: objectId().optional(),
+    rfqId: objectId().optional(),
+    purchaseRequestId: objectId().optional(),
+    from: ymd.optional(),
+    to: ymd.optional(),
+    search: z.string().trim().check(utf16Max(200)).optional(),
+  })
+  .strict();
+export type ListAdministrationPurchaseOrdersQuery = z.infer<
+  typeof ListAdministrationPurchaseOrdersQuerySchema
+>;
+
+/** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
+export const ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema =
+  PaginationQuerySchema.pick({ page: true, pageSize: true }).strict();
+export type ListAdministrationPurchaseOrdersAwaitingDecisionQuery = z.infer<
+  typeof ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema
+>;
+
+/** What may be ordered of an award, and for which draft: the one being edited, or a new one. */
+export const AdministrationPurchaseOrderAwardQuerySchema = z
+  .object({ rfqId: objectId(), purchaseOrderId: objectId().optional() })
+  .strict();
+export type AdministrationPurchaseOrderAwardQuery = z.infer<
+  typeof AdministrationPurchaseOrderAwardQuerySchema
+>;
+
+/** An order as another document names it: its number and its status, never a price (OD-73 A). */
+export interface AdministrationPurchaseOrderRefDto {
+  id: string;
+  /** Null on a draft that was never submitted. */
+  number: string | null;
+  status: AdministrationPurchaseOrderStatus;
+}
+
+/** A register row (phase-4 §6.7), named by the order's own snapshots, its amounts in pounds. */
+export interface AdministrationPurchaseOrderDto extends AdministrationPurchaseOrderRefDto {
+  receiptStatus: AdministrationPurchaseOrderReceiptStatus;
+  supplier: AdministrationRfqSupplierDto;
+  /** Null together on an order that no award was behind; P4 writes none (P4Q-2). */
+  rfqId: string | null;
+  rfqNumber: string | null;
+  currency: string;
+  finalTotal: number;
+  /** A Cairo day, YYYY-MM-DD, or null. */
+  expectedDeliveryAt: string | null;
+  /** The buyer's branch, which the order belongs to. */
+  branchId: string;
+  branchName: LocalizedString;
+  /** The buyer: whoever wrote it. */
+  createdByUserId: string | null;
+  createdAt: string;
+  issuedAt: string | null;
+  version: number;
+}
+
+/** A row of what awaits a decision: the register's, with how much it buys and since when it waits. */
+export interface AdministrationPurchaseOrderAwaitingDecisionDto extends AdministrationPurchaseOrderDto {
+  lineCount: number;
+  /** Since its current rung began to wait: the round's latest decision, else the submission. */
+  waitingSince: string | null;
+}
+
+/** Where a line's quantity came from. */
+export interface AdministrationPurchaseOrderSourceDto {
+  purchaseRequestId: string;
+  purchaseRequestNumber: string | null;
+  prLineId: string;
+  qty: number;
+}
+
+export interface AdministrationPurchaseOrderLineDto {
+  lineId: string;
+  quotationLineId: string | null;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  stockTracked: boolean;
+  /** The sum of its sources'. */
+  qty: number;
+  receivedQty: number;
+  cancelledQty: number;
+  unitPrice: number;
+  lineTotal: number;
+  /** Where it is delivered; null on a draft that has not said. */
+  deliveryWarehouse: { warehouseId: string; code: string; name: LocalizedString } | null;
+  notes: string | null;
+  /** The oldest request first, by when each was approved (OD-25). */
+  sources: AdministrationPurchaseOrderSourceDto[];
+}
+
+/** What the award's quotation said, and why the award chose as it did (phase-4 §6.7). */
+export interface AdministrationPurchaseOrderAwardFactsDto {
+  quotationId: string;
+  supplierQuoteRef: string | null;
+  linesTotal: number;
+  adjustment: number;
+  tax: number;
+  total: number;
+  /** The last Cairo day the offer holds, YYYY-MM-DD. */
+  validUntil: string;
+  /** Whether that day has passed: on the day the order was submitted, or today before it was, or once it is a draft again. */
+  expired: boolean;
+  awardedByUserId: string | null;
+  /** Why the award went ahead on fewer quotations than the policy asks for; null when it had them. */
+  shortfallReason: string | null;
+  /** Why an offer was chosen, by this quotation's lines the award gave a reason for. */
+  justifications: { itemCode: string; itemName: LocalizedString; justification: string }[];
+}
+
+/** Another order of the same award (phase-4 §6.7), whoever its supplier is. Never a draft. */
+export interface AdministrationPurchaseOrderSiblingDto extends AdministrationPurchaseOrderRefDto {
+  supplier: AdministrationRfqSupplierDto;
+  netTotal: number;
+  adjustment: number;
+  tax: number;
+  finalTotal: number;
+  /** What whoever rejected it wrote; null unless it was. */
+  rejectionReason: string | null;
+}
+
+/** The record (phase-4 §6.7), one for whoever views orders and whoever decides them. */
+export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurchaseOrderDto {
+  supplier: AdministrationQuotationSupplierDto;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  lines: AdministrationPurchaseOrderLineDto[];
+  /** The lines alone: what the approval is judged by. */
+  netTotal: number;
+  /** Signed: a charge, or a discount. */
+  adjustment: number;
+  adjustmentNote: string | null;
+  tax: number;
+  /** That the supplier still holds the price of an offer whose last day has passed. */
+  expiredOfferNote: string | null;
+  /** Null for an order that no award was behind. */
+  award: AdministrationPurchaseOrderAwardFactsDto | null;
+  /**
+   * What the live orders of the quotation carry together above what it said, this draft among them
+   * (phase-4 §6.2). It names no order, since one may be hidden from the reader; and an order that
+   * ended without buying carries nothing, so on its record both are false.
+   */
+  aboveQuotation: { adjustment: boolean; tax: boolean };
+  /** Those this reader may open. */
+  otherOrders: AdministrationPurchaseOrderSiblingDto[];
+  /**
+   * The current round on the chain the order was submitted on, as the engine reads it for this
+   * reader. Null while the order holds no pin, as every draft, and once its department left its
+   * branch; off `pendingApproval` it marks no rung and offers nobody a decision. A rejection's reason
+   * is its entry's `comment`.
+   */
+  approvalTrail: ApprovalTrailDto | null;
+  approvalRounds: AdministrationApprovalRoundDto[];
+  submittedAt: string | null;
+  submittedBy: string | null;
+  approvedAt: string | null;
+  approvedByUserId: string | null;
+  rejectedAt: string | null;
+  rejectedByUserId: string | null;
+  /** The latest return; the audit trail holds each one. */
+  returnedAt: string | null;
+  returnedByUserId: string | null;
+  returnReason: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  cancelReason: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+/** One request line behind a won line, as it may be ordered now. */
+export interface AdministrationPurchaseOrderAwardSourceDto extends AdministrationPurchaseOrderSourceDto {
+  /** Whose need it is; null when the request can no longer be read. */
+  requesterName: string | null;
+  branchName: LocalizedString | null;
+  /** What is still to buy of it; 0 once its request is no longer approved. `qty` is what the RFQ cited. */
+  openQty: number;
+  /** What the default split gives it, the oldest request first (phase-4 §7.5). */
+  defaultQty: number;
+}
+
+/** A line the award gave one supplier, and what of it may still be ordered. */
+export interface AdministrationPurchaseOrderAwardLineDto {
+  quotationLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  stockTracked: boolean;
+  offeredQty: number;
+  unitPrice: number;
+  /** What the live orders already hold of the offer. */
+  orderedQty: number;
+  /** The smaller of what is left of the offer and what is still to buy of its sources together. */
+  orderableQty: number;
+  justification: string | null;
+  sources: AdministrationPurchaseOrderAwardSourceDto[];
+}
+
+/** One winning quotation of the award, as the form of an order starts from it. */
+export interface AdministrationPurchaseOrderAwardOfferDto {
+  quotationId: string;
+  supplier: AdministrationRfqSupplierDto;
+  supplierQuoteRef: string | null;
+  /** The last Cairo day the offer holds, YYYY-MM-DD, and whether that day has passed. */
+  validUntil: string;
+  expired: boolean;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  linesTotal: number;
+  adjustment: number;
+  tax: number;
+  total: number;
+  /**
+   * Whether the default split takes the whole quotation: the form then starts from the quotation's
+   * own adjustment and tax (P4Q-4).
+   */
+  takesWhole: boolean;
+  lines: AdministrationPurchaseOrderAwardLineDto[];
+}
+
+/** What may be ordered of an award now (phase-4 §7.8), a supplier at a time. */
+export interface AdministrationPurchaseOrderAwardDto {
+  rfqId: string;
+  rfqNumber: string | null;
+  offers: AdministrationPurchaseOrderAwardOfferDto[];
+}

@@ -4,10 +4,8 @@
 // The question runs against the import direction: the stock ledger (P5) and every document that
 // names a warehouse import this feature, so this feature cannot import them back without closing a
 // cycle. It is inverted instead, as HR recruitment's engine inverts its stage bindings: this file
-// owns a small registry, and each answering feature registers its checker at module load. None is
-// registered in Phase 1 — nothing holds stock and no document exists — so nothing holds a
-// warehouse and it retires freely; the rule that reads the answers (`deactivationProblem`) ships
-// now, so the first registrant changes no code here.
+// owns a small registry, and each answering feature registers its checker at module load. The first
+// is the purchase order (P4.4), for the warehouses its lines are delivered to; stock joins in P5.
 import {
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   type AdministrationDeactivationProblem,
@@ -20,7 +18,7 @@ export type WarehouseHoldChecker = (
 
 const checkers: WarehouseHoldChecker[] = [];
 
-/** Called once, at module load, by each feature that can hold a warehouse (P5 onward). */
+/** Called once, at module load, by each feature that can hold a warehouse. */
 export const registerWarehouseHoldChecker = (checker: WarehouseHoldChecker): void => {
   checkers.push(checker);
 };

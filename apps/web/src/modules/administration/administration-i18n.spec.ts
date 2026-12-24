@@ -88,8 +88,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (state) => `administration.purchaseRequests.sourcing.order.${state}`,
     ),
   },
-  // A purchase order's pill and the acts its record draws (P4.W1). The one reason the API gives for a
-  // listed cancel is in the sources' half; the others come with the acts they refuse.
+  // A purchase order's pill, the acts its record draws, and the one reason the API gives for a listed
+  // cancel (P4.W1); the other reasons come with the acts they refuse.
   {
     name: 'purchase order status',
     keys: ADMINISTRATION_PURCHASE_ORDER_STATUSES.map(

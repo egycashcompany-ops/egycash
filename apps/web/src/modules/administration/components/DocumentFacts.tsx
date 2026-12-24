@@ -36,7 +36,8 @@ export const Fact = ({
     <div className={`py-2 ${wide ? 'sm:col-span-2' : ''}`}>
       <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
       <dd
-        className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'font-mono' : ''}`}
+        // A supplier's own reference may be a hundred characters with no space in it.
+        className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'break-all font-mono' : ''}`}
       >
         {empty ? (
           '—'

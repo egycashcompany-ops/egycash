@@ -21,9 +21,10 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { act } from '../purchase-request-fixtures';
-import { orderDetail, orderDraft } from '../purchase-order-fixtures';
+import { orderDetail, orderDraft, orderReturned } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import * as ordersApi from '../api/purchase-orders-api';
+import * as ordersQueries from '../api/purchase-orders-queries';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { CancelPurchaseOrderDialog, sayPurchaseOrderOutcome } from './PurchaseOrderActionDialogs';
 
@@ -82,6 +83,10 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   cancelPurchaseOrder: vi.fn(),
 }));
+vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof ordersQueries>();
+  return { ...actual, useCancelPurchaseOrder: vi.fn(actual.useCancelPurchaseOrder) };
+});
 
 const P = 'administration.purchaseOrders';
 const CANCEL = 'administrationPurchaseOrder.cancel';
@@ -93,11 +98,7 @@ const onClose = vi.fn();
 
 /** A draft that never took a number, and one that did and was returned, each offering its cancel. */
 const DRAFT = orderDraft({ availableActions: [act('cancel', CANCEL)] });
-const RETURNED = orderDraft({
-  number: 'PO-2026-000007',
-  returnedAt: '2026-12-19T09:00:00.000Z',
-  availableActions: [act('cancel', CANCEL)],
-});
+const RETURNED = orderReturned({ availableActions: [act('cancel', CANCEL)] });
 
 const drawn = (
   order: AdministrationPurchaseOrderDetailDto,
@@ -279,6 +280,16 @@ describe('a draft that another person acted on while the dialog is open', () => 
     vi.clearAllMocks();
     expect(settled(orderDetail(), false)).toBe(0);
     expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('is not said to have moved by the cancel sent from here, which may be signalled before it is answered', () => {
+    const ended = { ...DRAFT, status: 'cancelled' as const, availableActions: [] };
+    const sent = { isIdle: false, isError: false, isPending: true, mutateAsync: vi.fn() };
+    vi.mocked(ordersQueries.useCancelPurchaseOrder).mockReturnValueOnce(sent as never);
+    expect(settled(ended)).toBe(0);
+    expect(failed).not.toHaveBeenCalled();
+    // Over a dialog nothing was pressed in, the same order moved.
+    expect(settled(ended)).toBe(1);
   });
 
   it('asks a reason from then on, when it comes back a draft that took a number', () => {

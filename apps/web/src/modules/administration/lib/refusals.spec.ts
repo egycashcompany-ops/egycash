@@ -28,6 +28,7 @@ import {
   awardRefusalWords,
   awardRefusalsAt,
   carryEdits,
+  draftMoved,
   fieldRefusal,
   fileMissingKey,
   maybeStored,
@@ -967,5 +968,19 @@ describe('an award’s refusal, and where its words belong (P3.W2)', () => {
       expect(awardRefusalWords(error)).toEqual([]);
       expect(awardRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
+  });
+});
+
+describe('a draft order’s award refused because the draft moved (P4.W1)', () => {
+  it('is out of the reader’s reach, or a draft no more; never a read that failed', () => {
+    const of = (code: string, status: number): boolean =>
+      draftMoved(new ApiError(code, 'server english', status));
+    expect(of(ErrorCodes.NOT_FOUND, 404)).toBe(true);
+    expect(of(ErrorCodes.FORBIDDEN, 403)).toBe(true);
+    expect(of(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422)).toBe(true);
+    expect(of(ErrorCodes.VALIDATION_FAILED, 422)).toBe(false);
+    expect(of(ErrorCodes.INTERNAL, 503)).toBe(false);
+    expect(draftMoved(new TypeError('offline'))).toBe(false);
+    expect(draftMoved(null)).toBe(false);
   });
 });

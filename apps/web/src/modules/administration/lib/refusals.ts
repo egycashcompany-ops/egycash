@@ -160,6 +160,15 @@ export const readRefused = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 403 || error.status === 404);
 
 /**
+ * Whether the award of a draft order was refused because the DRAFT moved: out of the reader's reach
+ * (403, 404), or a draft no more (422 `ADMINISTRATION_INVALID_TRANSITION`). The order's own read says
+ * where it stands now, so this one is neither a read that failed nor news for a toast.
+ */
+export const draftMoved = (error: unknown): boolean =>
+  readRefused(error) ||
+  (error instanceof ApiError && error.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION);
+
+/**
  * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
  * the server answers for a record outside it as for one that does not exist.
  */

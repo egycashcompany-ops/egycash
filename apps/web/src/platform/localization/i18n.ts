@@ -19607,6 +19607,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.filters.mine': 'My requests',
   'administration.purchaseRequests.filters.from': 'Created from',
   'administration.purchaseRequests.filters.to': 'Created to',
+  'administration.purchaseRequests.filters.toLabel': 'Created to',
   'administration.purchaseRequests.filters.unknownDepartment': 'A department no longer listed',
   'administration.purchaseRequests.filters.orderStatus': 'All purchasing states',
   'administration.purchaseRequests.empty.filtered': 'No purchase requests match these filters.',
@@ -20290,8 +20291,8 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
   'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
   // The purchase orders (P4.W1): the register, the record with what it was written from, a draft's
-  // cancel, and the orders a request or an RFQ names (administration-module-phase-4.md §9.4). The
-  // column words are those of the register's file (P4.7), so the screen and the file say one word.
+  // cancel, and the orders a request or an RFQ names (administration-module-phase-4.md §9.4). The words
+  // of the amounts, the supplier, the buyer and the delivery are those of the register's file (P4.7).
   'administration.nav.purchaseOrders': 'Purchase orders',
   'administration.home.cards.purchaseOrders':
     'What is bought from each supplier, its value, and when it is due.',
@@ -20318,13 +20319,16 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.status.cancelled': 'Cancelled',
   'administration.purchaseOrders.filters.from': 'Created from',
   'administration.purchaseOrders.filters.to': 'Created to',
+  'administration.purchaseOrders.filters.toLabel': 'Created to',
+  'administration.purchaseOrders.filters.supplierPlaceholder': 'Supplier code or name',
+  'administration.purchaseOrders.filters.supplier': 'Orders of one supplier',
   'administration.purchaseOrders.filters.supplierNone': 'No supplier matches.',
   'administration.purchaseOrders.filters.supplierNoAccess':
     'Filtering by supplier needs the right to view suppliers.',
-  'administration.purchaseOrders.filters.rfqIs': 'Request for quotation: {{number}}',
+  'administration.purchaseOrders.filters.rfqIs': 'Request for quotation:',
   'administration.purchaseOrders.filters.rfq': 'Orders of one request for quotation',
   'administration.purchaseOrders.filters.clearRfq': 'Clear the request for quotation filter',
-  'administration.purchaseOrders.filters.requestIs': 'Purchase request: {{number}}',
+  'administration.purchaseOrders.filters.requestIs': 'Purchase request:',
   'administration.purchaseOrders.filters.request': 'Orders of one purchase request',
   'administration.purchaseOrders.filters.clearRequest': 'Clear the purchase request filter',
   'administration.purchaseOrders.sections.order': 'Purchase order',
@@ -20334,7 +20338,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.rfq': 'RFQ',
   'administration.purchaseOrders.fields.branch': 'Branch',
   'administration.purchaseOrders.fields.buyer': 'Buyer',
-  'administration.purchaseOrders.fields.awardedBy': 'Awarded by',
+  'administration.purchaseOrders.fields.awardedBy': 'Award made by',
   'administration.purchaseOrders.fields.businessDate': 'Order date',
   'administration.purchaseOrders.fields.createdAt': 'Created on',
   'administration.purchaseOrders.fields.delivery': 'Delivery date',
@@ -20355,15 +20359,15 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.cancelledAt': 'Cancelled on',
   'administration.purchaseOrders.fields.cancelledBy': 'Cancelled by',
   'administration.purchaseOrders.fields.cancelReason': 'Reason for cancellation',
-  'administration.purchaseOrders.fields.remainderCancelledAt': 'Rest cancelled on',
-  'administration.purchaseOrders.fields.remainderCancelledBy': 'Rest cancelled by',
-  'administration.purchaseOrders.fields.remainderCancelReason': 'Reason for cancelling the rest',
+  'administration.purchaseOrders.fields.remainderCancelledAt': 'Partly cancelled on',
+  'administration.purchaseOrders.fields.remainderCancelledBy': 'Partly cancelled by',
+  'administration.purchaseOrders.fields.remainderCancelReason': 'Reason for the partial cancellation',
   'administration.purchaseOrders.totals.net': 'Order net total before tax',
   'administration.purchaseOrders.totals.adjustment': 'Order adjustment',
   'administration.purchaseOrders.totals.tax': 'Order tax',
   'administration.purchaseOrders.totals.final': 'Order total',
-  'administration.purchaseOrders.totals.adjustmentNote': 'Reason for the discount or addition',
-  'administration.purchaseOrders.totals.cancelled': 'Cancelled quantities before tax',
+  'administration.purchaseOrders.totals.adjustmentNote': 'Reason for the order adjustment',
+  'administration.purchaseOrders.totals.cancelled': 'Value of the cancelled quantities before tax',
   'administration.purchaseOrders.totals.remaining': 'Still on order before tax',
   'administration.purchaseOrders.lines.itemCode': 'Item code',
   'administration.purchaseOrders.lines.item': 'Item',
@@ -20381,10 +20385,13 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.lines.takenOffer': 'Only {{qty}} of the offered quantity is left.',
   'administration.purchaseOrders.lines.takenOfferNone': 'None of the offered quantity is left.',
   'administration.purchaseOrders.lines.takenSource':
-    'Only {{qty}} is left to buy for this request.',
-  'administration.purchaseOrders.lines.takenSourceNone': 'Nothing is left to buy for this request.',
+    'Only {{qty}} is left to buy on this request’s line.',
+  'administration.purchaseOrders.lines.takenSourceNone':
+    'Nothing is left to buy on this request’s line.',
   'administration.purchaseOrders.lines.takenUnread':
     'What is left to order of these lines could not be read.',
+  'administration.purchaseOrders.lines.takenBehind':
+    'What is left to order of these lines could not be read again — what shows here is from the last read, and may have changed since.',
   'administration.purchaseOrders.award.asQuoted': 'The figures as the supplier quoted them',
   'administration.purchaseOrders.award.expiredNote': 'Buyer’s note on the expired quotation',
   'administration.purchaseOrders.award.aboveTax':
@@ -23502,9 +23509,9 @@ const ar: Record<string, string> = {
   'approvals.outcome.covered':
     'أُلغيت بقرار أعلى منها',
   'approvals.outcome.unreached':
-    'لم يصل إليها الطلب',
+    'لم يصل إليها الدور',
   'approvals.waitingHere':
-    'الطلب متوقف عند هذه الخطوة حاليًا',
+    'بانتظار القرار في هذه الخطوة',
   'approvals.yourStep':
     'هذه الخطوة من مسؤوليتك',
   'approvals.willCancel':
@@ -40208,8 +40215,9 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.filters.allDepartments': 'كل الإدارات',
   'administration.purchaseRequests.filters.everyone': 'كل الطلبات',
   'administration.purchaseRequests.filters.mine': 'طلباتي',
-  'administration.purchaseRequests.filters.from': 'من تاريخ',
-  'administration.purchaseRequests.filters.to': 'إلى تاريخ',
+  'administration.purchaseRequests.filters.from': 'تاريخ الإنشاء من',
+  'administration.purchaseRequests.filters.to': 'إلى',
+  'administration.purchaseRequests.filters.toLabel': 'تاريخ الإنشاء إلى',
   'administration.purchaseRequests.filters.unknownDepartment': 'إدارة لم تعد مدرجة',
   'administration.purchaseRequests.filters.orderStatus': 'كل حالات الشراء',
   'administration.purchaseRequests.empty.filtered': 'لا توجد طلبات شراء مطابقة لعوامل التصفية.',
@@ -40245,12 +40253,12 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.fields.cancelledBy': 'ألغاه',
   'administration.purchaseRequests.fields.cancelReason': 'سبب الإلغاء',
   'administration.purchaseRequests.fields.orderStatus': 'حالة الشراء',
-  'administration.purchaseRequests.fields.remainderCancelledAt': 'تاريخ إلغاء المتبقي',
-  'administration.purchaseRequests.fields.remainderCancelledBy': 'ألغى المتبقي',
-  'administration.purchaseRequests.fields.remainderCancelReason': 'سبب إلغاء المتبقي',
-  'administration.purchaseRequests.orderStatus.notOrdered': 'غير مدرج في أمر شراء',
-  'administration.purchaseRequests.orderStatus.partiallyOrdered': 'مدرج بعضه في أمر شراء',
-  'administration.purchaseRequests.orderStatus.fullyOrdered': 'مدرج كله في أوامر شراء',
+  'administration.purchaseRequests.fields.remainderCancelledAt': 'تاريخ إلغاء المتبقي للشراء',
+  'administration.purchaseRequests.fields.remainderCancelledBy': 'ألغى المتبقي للشراء',
+  'administration.purchaseRequests.fields.remainderCancelReason': 'سبب إلغاء المتبقي للشراء',
+  'administration.purchaseRequests.orderStatus.notOrdered': 'غير مدرج في أوامر الشراء',
+  'administration.purchaseRequests.orderStatus.partiallyOrdered': 'مدرج جزئيًا في أوامر الشراء',
+  'administration.purchaseRequests.orderStatus.fullyOrdered': 'مدرج بالكامل في أوامر الشراء',
   'administration.purchaseRequests.lines.itemCode': 'كود الصنف',
   'administration.purchaseRequests.lines.item': 'الصنف',
   'administration.purchaseRequests.lines.unit': 'الوحدة',
@@ -40268,7 +40276,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
   'administration.purchaseRequests.reasons.notYourStep': 'لست على مستوى اعتماد ينتظره هذا الطلب.',
   'administration.purchaseRequests.reasons.separationOfDuties':
-    'أنت مقدم هذا الطلب، أو سبق أن بتَّ في مستوى آخر من مستوياته في هذه الجولة.',
+    'أنت مقدم هذا الطلب، أو سبق لك البت في مستوى آخر من مستوياته في هذه الجولة.',
   'administration.purchaseRequests.reasons.decided':
     'بتَّ أحد المعتمِدين في هذه الجولة، فلم يعد سحب الطلب ممكنًا.',
   'administration.purchaseRequests.reasons.outOfReach':
@@ -40335,7 +40343,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.ordered':
     'هذا الطلب مدرج كله أو بعضه في أمر شراء، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
   'administration.purchaseRequests.refusals.orderedBy':
-    'هذا الطلب مدرج كله أو بعضه في أوامر الشراء ({{numbers}})، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
+    'هذا الطلب مدرج كله أو بعضه في أمر شراء أو أكثر ({{numbers}})، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
   'administration.purchaseRequests.refusals.cited':
     'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
   'administration.purchaseRequests.refusals.citedDrafts.one':
@@ -40869,7 +40877,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
   // أوامر الشراء (P4.W1): السجل، وصفحة أمر الشراء وما كُتب على أساسه، وإلغاء المسودة، والأوامر التي
-  // يذكرها طلب شراء أو طلب عروض أسعار. عناوين الأعمدة هي عناوين ملف السجل نفسها (P4.7).
+  // يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
   'administration.nav.purchaseOrders': 'أوامر الشراء',
   'administration.home.cards.purchaseOrders': 'ما يُشترى من كل مورد، وقيمته، وموعد تسليمه.',
   'administration.purchaseOrders.unnumbered': 'مسودة',
@@ -40893,16 +40901,19 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.status.closed': 'مغلق',
   'administration.purchaseOrders.status.rejected': 'مرفوض',
   'administration.purchaseOrders.status.cancelled': 'ملغى',
-  'administration.purchaseOrders.filters.from': 'من تاريخ',
-  'administration.purchaseOrders.filters.to': 'إلى تاريخ',
+  'administration.purchaseOrders.filters.from': 'تاريخ الإنشاء من',
+  'administration.purchaseOrders.filters.to': 'إلى',
+  'administration.purchaseOrders.filters.toLabel': 'تاريخ الإنشاء إلى',
+  'administration.purchaseOrders.filters.supplierPlaceholder': 'كود المورد أو اسمه',
+  'administration.purchaseOrders.filters.supplier': 'أوامر الشراء من مورد واحد',
   'administration.purchaseOrders.filters.supplierNone': 'لا يوجد مورد مطابق.',
   'administration.purchaseOrders.filters.supplierNoAccess':
     'تتطلب التصفية بالمورد صلاحية عرض الموردين.',
-  'administration.purchaseOrders.filters.rfqIs': 'طلب عروض الأسعار: {{number}}',
-  'administration.purchaseOrders.filters.rfq': 'أوامر طلب عروض أسعار واحد',
+  'administration.purchaseOrders.filters.rfqIs': 'طلب عروض الأسعار:',
+  'administration.purchaseOrders.filters.rfq': 'أوامر الشراء لطلب عروض أسعار واحد',
   'administration.purchaseOrders.filters.clearRfq': 'إلغاء التصفية بطلب عروض الأسعار',
-  'administration.purchaseOrders.filters.requestIs': 'طلب الشراء: {{number}}',
-  'administration.purchaseOrders.filters.request': 'أوامر طلب شراء واحد',
+  'administration.purchaseOrders.filters.requestIs': 'طلب الشراء:',
+  'administration.purchaseOrders.filters.request': 'أوامر الشراء لطلب شراء واحد',
   'administration.purchaseOrders.filters.clearRequest': 'إلغاء التصفية بطلب الشراء',
   'administration.purchaseOrders.sections.order': 'أمر الشراء',
   'administration.purchaseOrders.sections.lines': 'البنود',
@@ -40911,7 +40922,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.rfq': 'رقم طلب عروض الأسعار',
   'administration.purchaseOrders.fields.branch': 'الفرع',
   'administration.purchaseOrders.fields.buyer': 'المشتري',
-  'administration.purchaseOrders.fields.awardedBy': 'أرساه',
+  'administration.purchaseOrders.fields.awardedBy': 'أجرى الترسية',
   'administration.purchaseOrders.fields.businessDate': 'تاريخ الأمر',
   'administration.purchaseOrders.fields.createdAt': 'تاريخ الإنشاء',
   'administration.purchaseOrders.fields.delivery': 'موعد التسليم',
@@ -40932,9 +40943,9 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.cancelledAt': 'تاريخ الإلغاء',
   'administration.purchaseOrders.fields.cancelledBy': 'ألغاه',
   'administration.purchaseOrders.fields.cancelReason': 'سبب الإلغاء',
-  'administration.purchaseOrders.fields.remainderCancelledAt': 'تاريخ إلغاء المتبقي',
-  'administration.purchaseOrders.fields.remainderCancelledBy': 'ألغى المتبقي',
-  'administration.purchaseOrders.fields.remainderCancelReason': 'سبب إلغاء المتبقي',
+  'administration.purchaseOrders.fields.remainderCancelledAt': 'تاريخ الإلغاء الجزئي',
+  'administration.purchaseOrders.fields.remainderCancelledBy': 'ألغى جزءًا منه',
+  'administration.purchaseOrders.fields.remainderCancelReason': 'سبب الإلغاء الجزئي',
   'administration.purchaseOrders.totals.net': 'صافي قيمة الأمر قبل الضريبة',
   'administration.purchaseOrders.totals.adjustment': 'خصم أو إضافة على الأمر',
   'administration.purchaseOrders.totals.tax': 'ضريبة الأمر',
@@ -40957,10 +40968,13 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.lines.notes': 'ملاحظات',
   'administration.purchaseOrders.lines.takenOffer': 'لم يتبقَّ من الكمية المعروضة إلا {{qty}}.',
   'administration.purchaseOrders.lines.takenOfferNone': 'لم يتبقَّ شيء من الكمية المعروضة.',
-  'administration.purchaseOrders.lines.takenSource': 'لم يتبقَّ لهذا الطلب ما يُشترى إلا {{qty}}.',
-  'administration.purchaseOrders.lines.takenSourceNone': 'لم يتبقَّ لهذا الطلب ما يُشترى.',
+  'administration.purchaseOrders.lines.takenSource':
+    'لم يتبقَّ للشراء في بند هذا الطلب إلا {{qty}}.',
+  'administration.purchaseOrders.lines.takenSourceNone': 'لم يتبقَّ في بند هذا الطلب ما يُشترى.',
   'administration.purchaseOrders.lines.takenUnread':
     'تعذّرت قراءة ما بقي متاحًا للشراء من هذه البنود.',
+  'administration.purchaseOrders.lines.takenBehind':
+    'تعذّرت قراءة ما بقي متاحًا للشراء من هذه البنود من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.award.asQuoted': 'المبالغ كما وردت في عرض المورد',
   'administration.purchaseOrders.award.expiredNote': 'ملاحظة المشتري على انتهاء صلاحية العرض',
   'administration.purchaseOrders.award.aboveTax':

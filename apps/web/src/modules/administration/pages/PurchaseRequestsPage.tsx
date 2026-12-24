@@ -435,7 +435,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             <Input
               type="date"
               dir="ltr"
-              aria-label={t('administration.purchaseRequests.filters.to')}
+              aria-label={t('administration.purchaseRequests.filters.toLabel')}
               value={to}
               {...(from === '' ? {} : { min: from })}
               onChange={(e) => patch({ to: e.target.value || null })}

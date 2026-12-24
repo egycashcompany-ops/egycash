@@ -122,7 +122,8 @@ export const purchaseOrderKey = (id: string): readonly unknown[] =>
 
 /**
  * What one draft may still take of its award (P4.W1) — under `purchaseOrders`: another order's
- * submission is what takes it.
+ * submission is what takes it. A purchase request's cancel lowers it too, which shows at the next
+ * read: the mark is a hint, and the submission judges again.
  */
 export const purchaseOrderAwardKey = (rfqId: string, purchaseOrderId: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });

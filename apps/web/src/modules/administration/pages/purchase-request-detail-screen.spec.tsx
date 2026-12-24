@@ -581,8 +581,16 @@ describe('what the record says of where the request stands', () => {
     // Under the lines, whose «ordered» column says how much of each they hold.
     expect(html.indexOf(title)).toBeGreaterThan(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
     expect(render(approved, [VIEW])).not.toContain(title);
-    // A request nobody approved yet has no order to speak of.
+    // A request nobody approved yet has no order to speak of, nor has one cancelled whole with none.
     expect(render(purchaseRequestDetail(), [VIEW, ORDERS])).not.toContain(title);
+    const ended = {
+      ...approved,
+      status: 'cancelled' as const,
+      cancelledAt: '2026-11-29T10:00:00.000Z',
+    };
+    expect(render(ended, [VIEW, ORDERS])).toContain(title);
+    expect(render({ ...ended, orders: [] }, [VIEW, ORDERS])).not.toContain(title);
+    expect(render({ ...approved, orders: [] }, [VIEW, ORDERS])).toContain(title);
   });
 
   it('draws the lines’ table inside its card with no frame of its own, as IT’s cards do', () => {

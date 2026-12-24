@@ -1049,6 +1049,13 @@ describe('a comparison read again with no press', () => {
     expect(sums(html)[0]).toEqual([ar(`${C}.awardedTotal`), money(150)]);
     await confirm();
     expect(award).not.toHaveBeenCalled();
+    // Beside it, and not in its place, that nothing of the line is left to buy (P4.W1).
+    const kept = later((id) => id === 'q-1');
+    expect(lineOf(html, PAPER)).not.toContain(ar(`${P}.nothingToBuy`));
+    reading({ ...kept, lines: kept.lines.map((one) => ({ ...one, sourceableQty: 0 })) });
+    const both = lineOf(drawn(), PAPER);
+    expect(both).toContain(ar(`${P}.pickLost`));
+    expect(both).toContain(ar(`${P}.nothingToBuy`));
     expect(lineOf(choose(PAPER, 'q-1'), PAPER)).not.toContain(ar(`${P}.pickLost`));
   });
 

@@ -19,10 +19,11 @@
 // may still be ordered is read beside the record (`takenSince`). It is a mark; the submission judges
 // again. Whoever cannot edit it is answered nothing, so sees no mark.
 //
-// THE MARK BESIDE THE AWARD says that the orders on this quotation carry more tax, or a larger
-// addition, than the supplier quoted. The server says so, naming none of them.
+// THE MARK BESIDE THE AWARD says that the orders on this quotation carry more tax, a larger addition
+// or less of the discount than the supplier quoted. The server says so, naming none of them.
 //
-// A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The stamps hold
+// A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry; where only what is
+// left to order could not be read, the lines' card says that, with its own retry. The stamps hold
 // account ids: the names are the platform directory's, and an account gone or not yet read is a dash.
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -63,14 +64,15 @@ import {
   type TakenSince,
 } from '../lib/purchase-order-view';
 import { actOf, formatYmd, nameOf } from '../lib/purchase-request-view';
-import { readRefused } from '../lib/refusals';
+import { draftMoved, readRefused } from '../lib/refusals';
 
 const P = 'administration.purchaseOrders';
 const R = 'administration.rfqs';
 
 const LINK = 'text-brand-700 hover:underline dark:text-brand-300';
-/** What stands under a figure, one fact a line. */
-const UNDER = 'block whitespace-nowrap text-xs text-slate-500 dark:text-slate-400';
+/** What stands under a cell's first line, one fact a line: a quantity stays whole, a name may wrap. */
+const UNDER = 'block text-xs text-slate-500 dark:text-slate-400';
+const UNDER_QTY = `${UNDER} whitespace-nowrap`;
 const TAKEN = 'block text-xs text-amber-700 dark:text-amber-400';
 /** A second and a third part of one card's facts, after a rule. */
 const NEXT_FACTS =
@@ -151,12 +153,12 @@ const LineSources = ({
               )}
               {open && (
                 <>
-                  {' — '}
+                  {/* The dash goes with its figure: in a narrow column the two drop a line together. */}{' '}
                   <span className="whitespace-nowrap tabular-nums">
-                    {formatNumber(source.qty, locale)}
+                    — {formatNumber(source.qty, locale)}
                   </span>
                   {live && (
-                    <span className={UNDER}>
+                    <span className={UNDER_QTY}>
                       {t(`${P}.lines.held`, { qty: formatNumber(held[i] ?? 0, locale) })}
                     </span>
                   )}
@@ -171,6 +173,8 @@ const LineSources = ({
         <Button
           size="sm"
           variant="ghost"
+          // The button's height is one line's, and the column is narrow.
+          className="whitespace-nowrap"
           aria-expanded={open}
           aria-label={`${words} — ${localized(line.itemName, locale)}`}
           onClick={() => setOpen(!open)}
@@ -305,9 +309,10 @@ const AwardCard = ({
         ))}
         {award.justifications.length > 0 && (
           <ul className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
-            {award.justifications.map((chosen) => (
+            {award.justifications.map((chosen, i) => (
               <li
-                key={chosen.itemCode}
+                // An item may be won on two lines, and the award's list keeps its order.
+                key={i}
                 className="grid gap-x-6 gap-y-1 py-2 text-sm sm:grid-cols-2"
               >
                 <p className="text-slate-800 dark:text-slate-100">
@@ -373,7 +378,10 @@ const OrderCard = ({
   const remainderCancelledBy = usePersonName(order.remainderCancelledByUserId);
   const rejection = order.approvalTrail?.steps.find(({ outcome }) => outcome === 'rejected');
 
-  /** One step it went through: its day, who took it, and what they wrote where the step asks it. */
+  /**
+   * One step it went through: its day, who took it, and what they wrote where the step asks it. A cancel
+   * of part of the order comes before one of the whole, which ends it.
+   */
   const steps: {
     at: string | null;
     key: string;
@@ -487,12 +495,15 @@ const OrderCard = ({
 const LinesCard = ({
   order,
   taken,
-  unread,
+  behind,
 }: {
   order: AdministrationPurchaseOrderDetailDto;
   taken: TakenSince;
-  /** What is left to order was asked and never read, so no line can be marked. */
-  unread: boolean;
+  /**
+   * The read of what is left to order, when its last answer never came: no line is marked where it never
+   * did, and where one did before, the marks are that one's.
+   */
+  behind: Pick<ReturnType<typeof usePurchaseOrderAward>, 'data' | 'isFetching' | 'refetch'> | null;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -539,12 +550,12 @@ const LinesCard = ({
         <>
           <span className="whitespace-nowrap tabular-nums">{quantity(line.qty)}</span>
           {line.cancelledQty > 0 && (
-            <span className={UNDER}>
+            <span className={UNDER_QTY}>
               {t(`${P}.lines.cancelled`, { qty: quantity(line.cancelledQty) })}
             </span>
           )}
           {line.cancelledQty > 0 && live && (
-            <span className={UNDER}>
+            <span className={UNDER_QTY}>
               {t(`${P}.lines.left`, { qty: quantity(line.qty - line.cancelledQty) })}
             </span>
           )}
@@ -577,7 +588,7 @@ const LinesCard = ({
           <>
             <span className="block">{localized(deliveryWarehouse.name, locale)}</span>
             <span className={UNDER}>
-              <span dir="ltr" className="font-mono">
+              <span dir="ltr" className="whitespace-nowrap font-mono">
                 {deliveryWarehouse.code}
               </span>
               {deliveryWarehouse.branchName !== null && (
@@ -610,10 +621,21 @@ const LinesCard = ({
           rows={order.lines}
           rowKey={(line) => line.lineId}
         />
-        {unread && (
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {t(`${P}.lines.takenUnread`)}
-          </p>
+        {/* As the requests' figures say theirs were not read (`PurchaseRequestSummary`). */}
+        {behind !== null && (
+          <div className="mt-3 flex flex-wrap items-center gap-3" data-order-left-unread="">
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              {t(behind.data === undefined ? `${P}.lines.takenUnread` : `${P}.lines.takenBehind`)}
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={behind.isFetching}
+              onClick={() => void behind.refetch()}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
         )}
       </CardBody>
     </Card>
@@ -639,7 +661,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const left = usePurchaseOrderAward(order?.rfqId ?? '', id, asks);
   // Refused, the draft is out of the reader's reach now, or is one no more: the record is asked.
   useEffect(() => {
-    if (asks && readRefused(left.error)) void refetch();
+    if (asks && draftMoved(left.error)) void refetch();
   }, [left.error]);
   const [open, setOpen] = useState<OpenAct>(null);
   const returnedBy = usePersonName(order?.returnedByUserId);
@@ -663,13 +685,8 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
 
   /** The last read of the record held came to nothing: what stands here may be out of date. */
   const unread = error !== null;
-  /** The reads whose last answer never came, each leaving what it held: one alert, one retry for all. */
-  const behind = [
-    ...(unread ? [{ refetch, isFetching }] : []),
-    ...(asks && left.data !== undefined && left.error !== null && !readRefused(left.error)
-      ? [left]
-      : []),
-  ];
+  /** So did the award's: the lines say so themselves, and the page's own retry asks for it too. */
+  const behind = asks && left.error !== null && !draftMoved(left.error) ? left : null;
   const offered = asks ? left.data?.offers.flatMap(({ lines }) => lines) : undefined;
   const taken = offered === undefined ? NOTHING_TAKEN : takenSince(order.lines, offered);
   const title = order.number ?? t(purchaseOrderUnnumberedKey(order.status));
@@ -712,7 +729,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
         {...(acts.length === 0 ? {} : { actions: <>{acts.map(actButton)}</> })}
       />
 
-      {behind.length > 0 && (
+      {unread && (
         <div
           role="alert"
           data-order-unread=""
@@ -722,8 +739,11 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
           <Button
             size="sm"
             variant="secondary"
-            loading={behind.some((read) => read.isFetching)}
-            onClick={() => behind.forEach((read) => void read.refetch())}
+            loading={isFetching || behind?.isFetching === true}
+            onClick={() => {
+              void refetch();
+              if (behind !== null) void behind.refetch();
+            }}
           >
             {t('common.retry')}
           </Button>
@@ -764,11 +784,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
 
         {order.award !== null && <AwardCard order={order} award={order.award} className={beside} />}
 
-        <LinesCard
-          order={order}
-          taken={taken}
-          unread={asks && left.data === undefined && left.error !== null}
-        />
+        <LinesCard order={order} taken={taken} behind={behind} />
       </div>
 
       <CancelPurchaseOrderDialog

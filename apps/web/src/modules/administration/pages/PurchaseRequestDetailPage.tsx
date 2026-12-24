@@ -391,22 +391,8 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   />
                 </>
               )}
-              {request.cancelledAt !== null && (
-                <>
-                  <Fact
-                    label={t(`${P}.fields.cancelledAt`)}
-                    value={formatDate(request.cancelledAt, locale)}
-                  />
-                  <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
-                  <Fact
-                    label={t(`${P}.fields.cancelReason`)}
-                    value={request.cancelReason}
-                    auto
-                    wide
-                  />
-                </>
-              )}
-              {/* The last cancel of what no order took; the audit log has each. */}
+              {/* The last cancel of what no order took; the audit log has each. It comes before a cancel of
+                  the whole, which ends the request. */}
               {request.remainderCancelledAt !== null && (
                 <>
                   <Fact
@@ -421,6 +407,21 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   <Fact
                     label={t(`${P}.fields.remainderCancelReason`)}
                     value={request.remainderCancelReason}
+                    auto
+                    wide
+                  />
+                </>
+              )}
+              {request.cancelledAt !== null && (
+                <>
+                  <Fact
+                    label={t(`${P}.fields.cancelledAt`)}
+                    value={formatDate(request.cancelledAt, locale)}
+                  />
+                  <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
+                  <Fact
+                    label={t(`${P}.fields.cancelReason`)}
+                    value={request.cancelReason}
                     auto
                     wide
                   />
@@ -471,9 +472,11 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
           </CardBody>
         </Card>
 
-        {request.approvedAt !== null && (
-          <OrdersCard orders={request.orders} className="lg:col-span-3" />
-        )}
+        {/* Nothing more is bought of a request cancelled whole, so its card stands only over orders. */}
+        {request.approvedAt !== null &&
+          (request.cancelledAt === null || request.orders.length > 0) && (
+            <OrdersCard orders={request.orders} className="lg:col-span-3" />
+          )}
       </div>
 
       <SubmitPurchaseRequestDialog

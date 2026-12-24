@@ -35,7 +35,6 @@ import {
   supplierKey,
 } from '../api/administration-keys';
 import { useSupplierFilterSearch } from '../api/suppliers-queries';
-import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { formatYmd } from '../lib/purchase-request-view';
 import { orderRow } from '../purchase-order-fixtures';
@@ -214,6 +213,7 @@ describe('the register of purchase orders', () => {
     const html = render(undefined, undefined, undefined, { me: reaching(['b-1']) });
     const draft = rowOf(html, ar(`${P}.unnumbered`));
     expect(draft[0]).not.toContain('dir="ltr"');
+    expect(text(draft[0] ?? '')).toBe(ar(`${P}.unnumbered`));
     expect([3, 5, 6].map((cell) => text(draft[cell] ?? ''))).toEqual(['—', '—', '—']);
     const cancelled = rowOf(html, 'المورد الثاني');
     expect(text(cancelled[0] ?? '')).toBe(ar(`${P}.noNumber`));
@@ -239,9 +239,23 @@ describe('its filters', () => {
     ]);
     expect(html).toContain('PO-2026-000007');
     expect(html).toContain(`placeholder="${ar(`${P}.searchPlaceholder`)}"`);
-    expect(vi.mocked(MultiSelect).mock.lastCall?.[0].options.map(({ value }) => value)).toEqual([
+    const states = vi.mocked(MultiSelect).mock.lastCall?.[0];
+    expect(states?.options.map(({ value }) => value)).toEqual([
       ...ADMINISTRATION_PURCHASE_ORDER_STATUSES,
     ]);
+    // Each control shows what the address holds, so no list is narrowed unsaid.
+    expect(states?.value).toEqual(['issued', 'draft']);
+    const search = vi
+      .mocked(SearchInput)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => props.placeholder === ar(`${P}.searchPlaceholder`));
+    expect(search?.value).toBe('PO-2026');
+    expect(
+      vi
+        .mocked(Input)
+        .mock.calls.slice(-2)
+        .map(([props]) => props.value),
+    ).toEqual(['2026-12-01', '2026-12-31']);
   });
 
   it('are kept across visits by one constant: never the page, nor what one link asked about', () => {
@@ -255,33 +269,40 @@ describe('its filters', () => {
     goTo.mockClear();
     vi.mocked(Input).mockClear();
     const at = 'q=PO&status=issued&supplier=s-1&from=2026-12-01&to=2026-12-31&rfqId=rfq-1';
-    render(`${PATH}?${at}&page=2&size=50`, [
+    render(
+      `${PATH}?${at}&page=2&size=50`,
       [
-        purchaseOrderListKey({
-          page: 2,
-          pageSize: 50,
-          search: 'PO',
-          status: 'issued',
-          supplierId: 's-1',
-          rfqId: 'rfq-1',
-          from: '2026-12-01',
-          to: '2026-12-31',
-        }),
-        pageOf([ISSUED], 120),
+        [
+          purchaseOrderListKey({
+            page: 2,
+            pageSize: 50,
+            search: 'PO',
+            status: 'issued',
+            supplierId: 's-1',
+            rfqId: 'rfq-1',
+            from: '2026-12-01',
+            to: '2026-12-31',
+          }),
+          pageOf([ISSUED], 120),
+        ],
       ],
-    ]);
+      [VIEW, SUPPLIERS],
+    );
     const states = vi.mocked(MultiSelect).mock.lastCall?.[0];
     const search = vi
       .mocked(SearchInput)
       .mock.calls.map(([props]) => props)
       .findLast((props) => props.placeholder === ar(`${P}.searchPlaceholder`));
     const picker = vi.mocked(ReferencePicker).mock.lastCall?.[0];
+    const chosen = { id: 's-9', name: { ar: 'مورد', en: 'Supplier' } };
     const pages = vi.mocked(Pagination).mock.lastCall?.[0];
     const day = (name: 'from' | 'to') =>
       vi
         .mocked(Input)
         .mock.calls.map(([props]) => props)
-        .findLast((props) => props['aria-label'] === ar(`${P}.filters.${name}`));
+        .findLast(
+          (props) => props['aria-label'] === ar(`${P}.filters.${name === 'to' ? 'toLabel' : name}`),
+        );
     // Neither day passes the other.
     expect([day('from')?.max, day('to')?.min]).toEqual(['2026-12-31', '2026-12-01']);
     const type = (name: 'from' | 'to', value: string): void =>
@@ -299,7 +320,10 @@ describe('its filters', () => {
         `${at.replace('=issued', '=draft,issued')}&size=50`,
       ],
       [() => states?.onChange([]), `${without('status')}&size=50`],
-      [() => picker?.onChange('s-9', 'مورد', {} as never), `${at.replace('s-1', 's-9')}&size=50`],
+      [
+        () => picker?.onChange('s-9', 'مورد', chosen as never),
+        `${at.replace('s-1', 's-9')}&size=50`,
+      ],
       [() => picker?.onChange('', '', undefined as never), `${without('supplier')}&size=50`],
       [() => type('from', '2026-11-01'), `${at.replace('2026-12-01', '2026-11-01')}&size=50`],
       [() => type('to', ''), `${without('to')}&size=50`],
@@ -311,6 +335,10 @@ describe('its filters', () => {
       expect(decodeURIComponent(String(goTo.mock.lastCall?.[0]))).toBe(address);
     }
     expect(goTo).toHaveBeenCalledTimes(11);
+    // What a link asked about goes with the rest.
+    render(`${PATH}?purchaseRequestId=pr-1&size=50`, []);
+    vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.();
+    expect(String(goTo.mock.lastCall?.[0])).toBe('size=50');
   });
 
   it('offer no sort: the list answers in one order, the newest first', () => {
@@ -321,17 +349,52 @@ describe('its filters', () => {
 describe('the supplier’s filter', () => {
   const OF_ONE = purchaseOrderListKey({ ...FIRST_PAGE, supplierId: 's-1' });
   const at = `${PATH}?supplier=s-1`;
-  const label = (): string | undefined => vi.mocked(ReferencePicker).mock.lastCall?.[0].valueLabel;
+  const picker = () => vi.mocked(ReferencePicker).mock.lastCall?.[0];
+  const label = (): string | undefined => picker()?.valueLabel;
 
   it('searches every supplier, a retired one too, for whoever may read them', () => {
     render(at, [[OF_ONE, pageOf([ISSUED])]], [VIEW, SUPPLIERS]);
-    const picker = vi.mocked(ReferencePicker).mock.lastCall?.[0];
-    expect([picker?.value, picker?.allowed]).toEqual(['s-1', true]);
-    expect(picker?.useSearch).toBe(useSupplierFilterSearch);
-    expect(picker?.searchLabel).toBe(ar(`${P}.columns.supplier`));
-    const said = render(at, [[OF_ONE, pageOf([ISSUED])]]);
-    expect(vi.mocked(ReferencePicker).mock.lastCall?.[0].allowed).toBe(false);
-    expect(said).toContain('المورد الأول');
+    expect([picker()?.value, picker()?.allowed]).toEqual(['s-1', true]);
+    expect(picker()?.useSearch).toBe(useSupplierFilterSearch);
+    expect(picker()?.searchLabel).toBe(ar(`${P}.columns.supplier`));
+    // On the bar's one line: the pick in the search's place, the results over the table.
+    expect(picker()?.inBar).toBe(true);
+    // A retired one says so, and no other does.
+    const row = (isActive: boolean): string =>
+      renderScreen({
+        element: (
+          <>
+            {picker()?.renderRow({
+              id: 's-9',
+              code: 'SUP-00009',
+              name: { ar: 'مورد', en: 'Supplier' },
+              isActive,
+            } as never)}
+          </>
+        ),
+        route: '/',
+        path: '/',
+        keys: [],
+      });
+    expect(row(false)).toContain(ar('administration.status.inactive'));
+    expect(row(true)).not.toContain(ar('administration.status.inactive'));
+    expect(row(true)).toContain('SUP-00009');
+  });
+
+  it('is said to need the right to read suppliers, and one an address holds is a chip of its own', () => {
+    expect(render()).toContain(ar(`${P}.filters.supplierNoAccess`));
+    expect(render()).not.toContain('data-order-chip');
+    const chip = (html: string): string =>
+      text(`<${html.split('data-order-chip="supplier"')[1]?.split('<button')[0] ?? ''}`);
+    const named = render(at, [[OF_ONE, pageOf([ISSUED])]]);
+    expect(chip(named)).toBe('المورد الأول');
+    expect(named).not.toContain(ar(`${P}.filters.supplierNoAccess`));
+    // No row to name it: narrowed all the same, and it says so.
+    expect(chip(render(at, [[OF_ONE, pageOf([])]]))).toBe(ar(`${P}.filters.supplier`));
+    expect(SOURCE).toContain('onClear={() => patch({ supplier: null })}');
+    expect(render(at, [[OF_ONE, pageOf([ISSUED])]], [VIEW, SUPPLIERS])).not.toContain(
+      'data-order-chip',
+    );
   });
 
   it('names one held by the address from its rows, else from its record', () => {
@@ -344,9 +407,12 @@ describe('the supplier’s filter', () => {
     ] as const;
     render(at, [none, record], [VIEW, SUPPLIERS]);
     expect(label()).toBe('مورد بلا أوامر');
-    // Whoever may not read suppliers asks nothing, and the pick is said without a name.
-    render(at, [none, record]);
-    expect(label()).toBe('');
+    // Until one says it, no name is said, and the filter is said still.
+    render(at, [none], [VIEW, SUPPLIERS]);
+    expect(label()).toBe(ar(`${P}.filters.supplier`));
+    // A pick is kept in both languages, with the id it was picked for: back to another supplier names it.
+    expect(SOURCE).toContain('const pickedName = picked.id === supplierId ? picked.name : null;');
+    expect(SOURCE).toContain('setPicked({ id, name: row?.name ?? null });');
   });
 });
 
@@ -367,18 +433,15 @@ describe('what one link asked about', () => {
     expect([chip(plain, 'rfq'), chip(plain, 'request')]).toEqual([null, null]);
     // A row says its RFQ's number to whoever opened the register; a request's is its record's alone.
     const rows = render(BOTH, [[LIST, pageOf([ISSUED])], ...RECORDS]);
-    expect(chip(rows, 'rfq')).toBe(
-      ar(`${P}.filters.rfqIs`, { number: isolatedLabel('RFQ-2026-000007') }),
-    );
+    expect(chip(rows, 'rfq')).toBe(`${ar(`${P}.filters.rfqIs`)} RFQ-2026-000007`);
+    // The number is never broken, and the chip grows with its words, on a phone's width too.
+    expect(rows).toContain('<span dir="ltr" class="whitespace-nowrap">RFQ-2026-000007</span>');
+    expect(rows).toMatch(/data-order-chip="rfq" class="inline-flex min-h-9 max-w-full /u);
     expect(chip(rows, 'request')).toBe(ar(`${P}.filters.request`));
     // No row to say it: the RFQ's record is asked, by whoever may read one.
     const none = render(BOTH, [[LIST, pageOf([])], ...RECORDS], [VIEW, RFQS, REQUESTS]);
-    expect(chip(none, 'rfq')).toBe(
-      ar(`${P}.filters.rfqIs`, { number: isolatedLabel('RFQ-2026-000031') }),
-    );
-    expect(chip(none, 'request')).toBe(
-      ar(`${P}.filters.requestIs`, { number: isolatedLabel('PR-2026-000014') }),
-    );
+    expect(chip(none, 'rfq')).toBe(`${ar(`${P}.filters.rfqIs`)} RFQ-2026-000031`);
+    expect(chip(none, 'request')).toBe(`${ar(`${P}.filters.requestIs`)} PR-2026-000014`);
     expect(chip(render(BOTH, [[LIST, pageOf([])], ...RECORDS]), 'rfq')).toBe(
       ar(`${P}.filters.rfq`),
     );
@@ -418,10 +481,13 @@ describe('a row, an empty register and a failed read', () => {
       ar(`${P}.empty.none`),
     );
     for (const [at, param] of [
+      ['q=PO', { search: 'PO' }],
       ['status=closed', { status: 'closed' }],
+      ['supplier=s-1', { supplierId: 's-1' }],
       ['rfqId=rfq-1', { rfqId: 'rfq-1' }],
       ['purchaseRequestId=pr-1', { purchaseRequestId: 'pr-1' }],
       ['from=2026-12-01', { from: '2026-12-01' }],
+      ['to=2026-12-31', { to: '2026-12-31' }],
     ] as const) {
       const html = render(`${PATH}?${at}`, [
         [purchaseOrderListKey({ ...FIRST_PAGE, ...param }), pageOf([])],
@@ -438,6 +504,8 @@ describe('a row, an empty register and a failed read', () => {
     });
     expect(failed).toContain(ar('common.retry'));
     expect(SOURCE).toContain('onRetry={() => void refetch()}');
-    expect(text(render(PATH, []))).not.toContain(ar(`${P}.empty.none`));
+    // Nor while the first read is out.
+    for (const html of [failed, render(PATH, [])])
+      expect(text(html)).not.toContain(ar(`${P}.empty.none`));
   });
 });

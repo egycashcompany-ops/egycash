@@ -60,20 +60,20 @@ export const RfqCitations = ({
                     ? 'administration.purchaseRequests.sourcing.lineAwarded'
                     : 'administration.purchaseRequests.sourcing.lineNotAwarded',
                 )}
-              </span>
-            )}
-            {rfq.order !== null && (
-              <span
-                className="text-xs text-slate-500 dark:text-slate-400"
-                data-line-order={rfq.order.state}
-              >
-                {rfq.order.number === null ? (
-                  t(`${ORDER}.${rfq.order.state}`)
-                ) : (
+                {rfq.order !== null && (
                   <>
-                    {t(`${ORDER}.orderedBy`)}{' '}
-                    <span dir="ltr" className="whitespace-nowrap font-mono text-xs">
-                      {rfq.order.number}
+                    {' · '}
+                    <span data-line-order={rfq.order.state}>
+                      {rfq.order.number === null ? (
+                        t(`${ORDER}.${rfq.order.state}`)
+                      ) : (
+                        <>
+                          {t(`${ORDER}.orderedBy`)}{' '}
+                          <span dir="ltr" className="whitespace-nowrap font-mono text-xs">
+                            {rfq.order.number}
+                          </span>
+                        </>
+                      )}
                     </span>
                   </>
                 )}

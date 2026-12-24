@@ -41,9 +41,11 @@ import {
   orderDetail,
   orderDraft,
   orderLine,
+  orderReturned,
   orderSibling,
   orderSource,
   orderableAward,
+  returnedRound,
 } from '../purchase-order-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import { PurchaseOrderDetailPage } from './PurchaseOrderDetailPage';
@@ -105,6 +107,7 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseOrderDetailPage.tsx'), 'utf8');
+const QUERIES = readFileSync(join(HERE, '../api/purchase-orders-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseOrder.view';
 const EDIT = 'administrationPurchaseOrder.edit';
@@ -133,6 +136,7 @@ const profileOf = (userId: string, name: { ar: string; en: string }) =>
   ] as const;
 const BUYER = profileOf('u-buyer', { ar: 'هبة سالم', en: 'Heba Salem' });
 const MANAGER = profileOf('u-manager', { ar: 'كريم فؤاد', en: 'Karim Fouad' });
+const HEAD = profileOf('u-head', { ar: 'ليلى منصور', en: 'Laila Mansour' });
 
 const render = (
   order: AdministrationPurchaseOrderDetailDto | null = orderDetail(),
@@ -164,6 +168,7 @@ const render = (
       ...(award === undefined ? [] : [[AWARD_KEY, award] as const]),
       BUYER,
       MANAGER,
+      HEAD,
       ...more,
     ],
     failing: [
@@ -265,6 +270,9 @@ describe('the order’s record', () => {
     expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
+    // The dialog is told so too, and while the order is being read again, which no drawing here holds.
+    expect(SOURCE).toMatch(/unread=\{unread\}\s+rereading=\{isFetching\}/u);
+    expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
     const read = render();
     expect(read).not.toContain('data-order-unread');
     expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(false);
@@ -316,18 +324,25 @@ describe('its acts', () => {
 
 describe('what it says of the order', () => {
   it('names the supplier, the RFQ, the branch, the people and the days', () => {
-    const html = render(orderDetail({ deliveryTerms: 'التسليم بالمخزن', notes: 'عاجل' }));
+    const html = render(
+      orderDetail({
+        deliveryTerms: 'التسليم بالمخزن',
+        notes: 'عاجل',
+        createdAt: '2026-12-10T09:00:00.000Z',
+      }),
+    );
     expect(fact(html, f('supplier'))).toBe('<span dir="auto">المورد الأول</span>');
     expect(fact(html, f('supplierCode'))).toBe('<span dir="ltr">SUP-00001</span>');
     expect(fact(html, f('rfq'))).toBe('<span dir="ltr">RFQ-2026-000007</span>');
     expect(fact(html, f('branch'))).toBe('فرع القاهرة');
     expect(text(fact(html, f('buyer')))).toBe('هبة سالم');
-    expect(text(fact(html, f('awardedBy')))).toBe('كريم فؤاد');
+    expect(text(fact(html, f('awardedBy')))).toBe('ليلى منصور');
     expect(fact(html, f('businessDate'))).toBe(formatYmd('2026-12-18', 'ar'));
-    expect(fact(html, f('createdAt'))).toBe(formatDate('2026-12-18T09:00:00.000Z', 'ar'));
+    expect(fact(html, f('createdAt'))).toBe(formatDate('2026-12-10T09:00:00.000Z', 'ar'));
     expect(fact(html, f('delivery'))).toBe(formatYmd('2027-01-10', 'ar'));
     expect(text(fact(html, f('deliveryTerms')))).toBe('التسليم بالمخزن');
     expect(fact(html, f('paymentTerms'))).toBe('—');
+    expect(text(fact(render(orderDetail({ paymentTerms: 'آجل' })), f('paymentTerms')))).toBe('آجل');
     expect(text(fact(html, f('notes')))).toBe('عاجل');
     // The RFQ's record opens for whoever may read one.
     expect(html).not.toContain('href="/administration/rfqs/rfq-1"');
@@ -339,6 +354,26 @@ describe('what it says of the order', () => {
       '—',
       '—',
     ]);
+  });
+
+  it('names each person by the act that was theirs, whoever else acted on it', () => {
+    const ids = ['u-a', 'u-b', 'u-c', 'u-d', 'u-e'];
+    const html = render(
+      orderDetail({
+        createdByUserId: 'u-a',
+        submittedBy: 'u-b',
+        approvedByUserId: 'u-c',
+        issuedByUserId: 'u-d',
+        award: orderAward({ awardedByUserId: 'u-e' }),
+      }),
+      [VIEW],
+      { more: ids.map((id) => profileOf(id, { ar: id, en: id })) },
+    );
+    expect(
+      ['buyer', 'submittedBy', 'decidedBy', 'issuedBy', 'awardedBy'].map((key) =>
+        text(fact(html, f(key))),
+      ),
+    ).toEqual(ids);
   });
 
   it('adds up in the order it is read, the adjustment in words, its reason after', () => {
@@ -397,6 +432,28 @@ describe('what it says of the order', () => {
       [f('issuedAt'), day('20')],
       [f('issuedBy'), 'هبة سالم'],
     ]);
+    // Returned once and submitted again: the return stays among them.
+    expect(
+      steps(
+        orderDetail({
+          returnedAt: at('19'),
+          returnedByUserId: 'u-manager',
+          returnReason: 'راجعوا الكمية',
+        }),
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        [f('returnedAt'), day('19')],
+        [f('returnedBy'), 'كريم فؤاد'],
+        [f('returnReason'), 'راجعوا الكمية'],
+      ]),
+    );
+    const whole = orderDetail({
+      status: 'cancelled',
+      cancelledAt: at('22'),
+      cancelledByUserId: 'u-head',
+    });
+    expect(steps(whole)).toContainEqual([f('cancelledBy'), 'ليلى منصور']);
     // The rest of an approved order cancelled, and then nothing left of it.
     expect(
       steps(
@@ -432,6 +489,7 @@ describe('what it says of the order', () => {
       status: 'rejected',
       submittedAt: null,
       approvedAt: null,
+      approvedByUserId: null,
       issuedAt: null,
       rejectedAt: at('19'),
       rejectedByUserId: 'u-manager',
@@ -448,45 +506,35 @@ describe('what it says of the order', () => {
     const alone = render();
     expect(alone).not.toContain(ar('approvals.title'));
     expect(alone).not.toContain('lg:col-span-2');
-    const round = {
-      round: 1,
-      endedBy: 'returned' as const,
-      at: '2026-12-19T09:00:00.000Z',
-      steps: [
-        {
-          stepIndex: 0,
-          stepLabel: null,
-          outcome: 'returned' as const,
-          comment: 'راجعوا الكمية',
-          deciderName: 'كريم فؤاد',
-          decidedAt: '2026-12-19T09:00:00.000Z',
-        },
-      ],
-    } as unknown as AdministrationPurchaseOrderDetailDto['approvalRounds'][number];
     const html = render(
       orderDetail({
         status: 'pendingApproval',
         approvalTrail: pendingTrail(),
-        approvalRounds: [round],
+        approvalRounds: [returnedRound()],
       }),
     );
     expect(html).toContain(ar('approvals.title'));
     expect(html).toContain('data-approval-round="1"');
-    expect(html).toContain('راجعوا الكمية');
+    expect(html).toContain('السعر مناسب');
     // The order and its award beside them; the lines take the whole row.
     expect(html.match(/lg:col-span-2/gu)).toHaveLength(2);
+    // Each stands without the other: a first submission has no round, and a returned draft no chain.
+    const first = render(orderDetail({ status: 'pendingApproval', approvalTrail: pendingTrail() }));
+    expect(first).toContain(ar('approvals.title'));
+    expect(first).not.toContain('data-approval-round');
+    const back = render(orderReturned());
+    expect(back).toContain('data-approval-round="1"');
+    expect(back).not.toContain(ar('approvals.title'));
+    for (const one of [first, back]) expect(one.match(/lg:col-span-2/gu)).toHaveLength(2);
     // Its decisions come with their own slice: the chain is read here, never decided.
     expect(SOURCE).toContain('<ApprovalChainPanel trail={order.approvalTrail} />');
   });
 
   it('says of a returned draft who returned it, why, and that its quantities went back', () => {
-    const returned = orderDraft({
-      number: 'PO-2026-000007',
-      returnedAt: '2026-12-19T09:00:00.000Z',
-      returnedByUserId: 'u-manager',
-      returnReason: 'راجعوا الكمية',
-    });
-    const notice = render(returned).split('data-order-returned=""')[1]?.split('</div>')[0] ?? '';
+    const returned = orderReturned();
+    const noticeOf = (order: AdministrationPurchaseOrderDetailDto): string =>
+      render(order).split('data-order-returned=""')[1]?.split('</div>')[0] ?? '';
+    const notice = noticeOf(returned);
     for (const said of [
       ar(`${P}.returnedNotice`),
       '<span dir="auto">راجعوا الكمية</span>',
@@ -495,6 +543,10 @@ describe('what it says of the order', () => {
     ]) {
       expect(notice).toContain(said);
     }
+    // An account the directory does not answer for leaves no label with nobody after it.
+    const nobody = noticeOf(orderReturned({ returnedByUserId: 'u-gone' }));
+    expect(nobody).toContain(ar(`${P}.returnedNotice`));
+    expect(nobody).not.toContain(f('returnedBy'));
     // Submitted again, it is a draft no more; and a draft never returned has nothing to say.
     expect(render({ ...returned, status: 'pendingApproval' })).not.toContain('data-order-returned');
     expect(render(orderDraft())).not.toContain('data-order-returned');
@@ -513,12 +565,16 @@ describe('the award it came from', () => {
       '<span dir="ltr">Q-88/2026</span>',
     );
     const totals = (key: string): string => fact(html, ar(`${R}.comparison.totals.${key}`));
+    // Not the order's own, which took a part of it.
     expect(['lines', 'adjustment', 'tax', 'total'].map(totals)).toEqual([
-      money(1250),
-      ar(`${R}.comparison.addition`, { amount: money(50) }),
-      money(182),
-      money(1482),
+      money(2000),
+      ar(`${R}.comparison.addition`, { amount: money(100) }),
+      money(294),
+      money(2394),
     ]);
+    expect(fact(html, ar(`${R}.quotations.fields.validUntil`))).toBe(formatYmd('2027-01-15', 'ar'));
+    // A supplier's own reference is broken where it must be, so it never widens a phone's page.
+    expect(html).toMatch(/<dd class="[^"]*break-all[^"]*"><span dir="ltr">Q-88\/2026<\/span>/u);
     expect(html).not.toContain(ar(`${R}.comparison.marks.expired`));
     expect(html).not.toContain(ar(`${R}.comparison.shortfallReason`));
     expect(html).not.toContain(ar(`${P}.award.others`));
@@ -644,10 +700,21 @@ describe('its lines', () => {
     expect(text(cells[4] ?? '')).toBe(money(125));
     expect(text(cells[5] ?? '')).toBe(money(1250));
     expect(text(cells[6] ?? '')).toBe('مخزن القاهرة الرئيسيCAI-01 — القاهرة');
+    // The code is kept whole and the branch's name may wrap, so a long one never widens the table.
+    expect(cells[6]).toMatch(
+      /<span class="block text-xs [^"]*"><span dir="ltr" class="whitespace-nowrap font-mono">CAI-01</u,
+    );
     expect(cells[8]).toBe('<span dir="auto">مقاس A4</span>');
     // A draft may not have said where, and an order may keep a warehouse without its branch.
     const nowhere = render(orderDraft({ lines: [orderLine({ deliveryWarehouse: null })] }));
     expect(text(rowOf(nowhere, 'ITM-00001')[6] ?? '')).toBe('—');
+    const { deliveryWarehouse } = orderLine();
+    const branchless = orderLine({
+      deliveryWarehouse: deliveryWarehouse && { ...deliveryWarehouse, branchName: null },
+    });
+    expect(text(rowOf(render(orderDetail({ lines: [branchless] })), 'ITM-00001')[6] ?? '')).toBe(
+      'مخزن القاهرة الرئيسيCAI-01',
+    );
   });
 
   it('say beside a quantity what was cancelled of it, and what is left while the order lives', () => {
@@ -685,10 +752,21 @@ describe('its lines', () => {
     expect(opener?.['aria-expanded']).toBe(false);
     (opener?.onClick as () => void)();
     const held = (qty: string): string => ar(`${P}.lines.held`, { qty });
-    expect(sourcesOf(render(order))).toEqual([
+    const opened = render(order);
+    expect(sourcesOf(opened)).toEqual([
       `PR-2026-000014 — 6${held('5')}`,
       `PR-2026-000021 — 4${held('0')}`,
     ]);
+    expect(
+      page.buttons.find((one) => one['aria-label'] === `${words} — ورق تصوير`)?.['aria-expanded'],
+    ).toBe(true);
+    // The dash goes with its figure, and the opener keeps to the button's one line.
+    expect(opened).toContain('<span class="whitespace-nowrap tabular-nums">— 6</span>');
+    expect(opener?.className).toBe('whitespace-nowrap');
+    // Nor is what stands under a quantity broken in two.
+    expect(opened).toContain(
+      `<span class="block text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${held('5')}</span>`,
+    );
     // A draft holds nothing yet, and an order that ended holds nothing any more.
     expect(sourcesOf(render({ ...order, status: 'cancelled' }))).toEqual([
       'PR-2026-000014 — 6',
@@ -698,6 +776,9 @@ describe('its lines', () => {
 });
 
 describe('what of a draft was taken since', () => {
+  /** The hook that asks it, as written. */
+  const HOOK =
+    QUERIES.slice(QUERIES.indexOf('export const usePurchaseOrderAward')).split('\n  });')[0] ?? '';
   const mayEdit = [act('edit', EDIT)];
   const draft = orderDraft({ lines: [TWO], availableActions: mayEdit });
   /** Another order took 7 of the offer, and the second request has nothing left to buy. */
@@ -745,28 +826,90 @@ describe('what of a draft was taken since', () => {
       expect(marks(render(order, [VIEW, EDIT], { award: TAKEN }))).toEqual([]);
     }
     expect(SOURCE).toContain("const left = usePurchaseOrderAward(order?.rfqId ?? '', id, asks);");
+    expect(SOURCE).toMatch(
+      /order\.rfqId !== null &&\s+actOf\(order, 'edit'\)\?\.enabled === true;/u,
+    );
+    // And the hook asks nothing it was not told to.
+    expect(HOOK).toMatch(/\n {4}enabled,\n {4}retry: false,\n/u);
   });
 
-  it('is said to be unread where it never was read, and its last answer kept where a re-read failed', () => {
+  it('is said in the lines’ card to be unread, with a retry of its own, and never of the order', async () => {
+    const again = vi.mocked(ordersApi.getPurchaseOrderAward).mockResolvedValue(orderableAward());
+    const reread = vi.mocked(ordersApi.getPurchaseOrder);
     const offline = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    const lines = (html: string): string => card(html, ar(`${P}.sections.lines`));
     const never = render(draft, [VIEW, EDIT], { awardFailure: offline });
-    expect(never).toContain(ar(`${P}.lines.takenUnread`));
-    expect(never).not.toContain('data-order-unread');
+    expect(lines(never)).toContain(`<p role="alert"`);
+    expect(lines(never)).toContain(ar(`${P}.lines.takenUnread`));
+    // Where one was read before, its marks stay, and are said to be of that reading.
     const behind = render(draft, [VIEW, EDIT], { award: TAKEN, awardFailure: offline });
     expect(marks(behind)).toHaveLength(2);
-    expect(behind).toContain('data-order-unread');
+    expect(lines(behind)).toContain(ar(`${P}.lines.takenBehind`));
     expect(behind).not.toContain(ar(`${P}.lines.takenUnread`));
+    for (const html of [never, behind]) {
+      expect(html).not.toContain('data-order-unread');
+      expect(html).not.toContain(ar(`${P}.unread`));
+    }
+    press('children', ar('common.retry'));
+    await vi.waitFor(() =>
+      expect(again).toHaveBeenCalledWith({ rfqId: 'rfq-1', purchaseOrderId: 'po-1' }),
+    );
+    expect(reread).not.toHaveBeenCalled();
+    expect(render(draft, [VIEW, EDIT], { award: TAKEN })).not.toContain('data-order-left-unread');
   });
 
-  it('reads the order again when it is refused: the draft moved, or is out of reach', async () => {
+  it('is asked for again by the page’s own retry when neither came: one press reads both', async () => {
+    const again = vi.mocked(ordersApi.getPurchaseOrderAward).mockResolvedValue(orderableAward());
+    const reread = vi.mocked(ordersApi.getPurchaseOrder).mockResolvedValue(draft);
+    const offline = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    const html = render(draft, [VIEW, EDIT], {
+      award: TAKEN,
+      failure: offline,
+      awardFailure: offline,
+    });
+    // The page's alert stands first, and the card says its own.
+    expect(html.indexOf('data-order-unread')).toBeLessThan(html.indexOf('data-order-left-unread'));
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
+    await vi.waitFor(() =>
+      expect(again).toHaveBeenCalledWith({ rfqId: 'rfq-1', purchaseOrderId: 'po-1' }),
+    );
+    // With the award read, the press asks for the order alone.
+    again.mockClear();
+    reread.mockClear();
+    render(draft, [VIEW, EDIT], { award: TAKEN, failure: offline });
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  // The award is read again beside the order after every write and signal, the draft's own cancel among
+  // them: the API refuses it for an order that is a draft no more, and the order's own read says so.
+  it('reads the order again when it is refused, and says nothing of it: the draft moved, or is out of reach', async () => {
     const reread = vi.mocked(ordersApi.getPurchaseOrder).mockResolvedValue(orderDetail());
-    const settle = (awardFailure: Error, order = draft): void => {
-      render(order, [VIEW, EDIT], { awardFailure });
+    const settle = (awardFailure: Error, order = draft, held = false): string => {
+      const html = render(order, [VIEW, EDIT], {
+        awardFailure,
+        ...(held ? { award: TAKEN } : {}),
+      });
       for (const effect of state.effects) effect();
+      return html;
     };
+    const moved = new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'x', 422);
     settle(new ApiError(ErrorCodes.INTERNAL, 'x', 503));
+    settle(moved, { ...draft, availableActions: [] });
     expect(reread).not.toHaveBeenCalled();
-    settle(new ApiError(ErrorCodes.NOT_FOUND, 'x', 404));
-    await vi.waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
+    let asked = 0;
+    for (const refusal of [moved, new ApiError(ErrorCodes.NOT_FOUND, 'x', 404)]) {
+      for (const held of [false, true]) {
+        const html = settle(refusal, draft, held);
+        asked += 1;
+        await vi.waitFor(() => expect(reread).toHaveBeenCalledTimes(asked));
+        expect(html).not.toContain('role="alert"');
+        expect(html).not.toContain(ar('common.retry'));
+      }
+    }
+    // Nor does the global handler toast it.
+    expect(HOOK).toContain('meta: { pageShows: draftMoved },');
   });
 });

@@ -2,6 +2,7 @@
 // holds the awards they come from. Imported by specs only. The names and numbers are invented: the
 // repository is public.
 import {
+  type AdministrationApprovalRoundDto,
   type AdministrationPurchaseOrderAwardDto,
   type AdministrationPurchaseOrderAwardFactsDto,
   type AdministrationPurchaseOrderAwardLineDto,
@@ -87,19 +88,22 @@ export const orderLine = (
   ...over,
 });
 
-/** What the quotation said, and that its award had the quotations the policy asks for. */
+/**
+ * What the quotation said, and that its award had the quotations the policy asks for: more than the
+ * order took of it, and chosen by somebody who never decides the order (rule B3 of the API).
+ */
 export const orderAward = (
   over: Partial<AdministrationPurchaseOrderAwardFactsDto> = {},
 ): AdministrationPurchaseOrderAwardFactsDto => ({
   quotationId: 'q-1',
   supplierQuoteRef: 'Q-88/2026',
-  linesTotal: 1250,
-  adjustment: 50,
-  tax: 182,
-  total: 1482,
+  linesTotal: 2000,
+  adjustment: 100,
+  tax: 294,
+  total: 2394,
   validUntil: '2027-01-15',
   expired: false,
-  awardedByUserId: 'u-manager',
+  awardedByUserId: 'u-head',
   shortfallReason: null,
   justifications: [],
   ...over,
@@ -181,6 +185,44 @@ export const orderDraft = (
     submittedBy: null,
     approvedAt: null,
     approvedByUserId: null,
+    ...over,
+  });
+
+/** The round a return ended, as the API keeps it: what was decided in it before the return. */
+export const returnedRound = (
+  over: Partial<AdministrationApprovalRoundDto> = {},
+): AdministrationApprovalRoundDto => ({
+  round: 1,
+  endedBy: 'returned',
+  at: '2026-12-19T09:00:00.000Z',
+  steps: [
+    {
+      stepIndex: 0,
+      stepLabel: null,
+      outcome: 'approved',
+      deciderUserId: 'u-lead',
+      deciderName: 'سارة نبيل',
+      decidedAt: '2026-12-18T12:00:00.000Z',
+      comment: 'السعر مناسب',
+      overriddenWith: null,
+    },
+  ],
+  ...over,
+});
+
+/** The order returned to its buyer: a draft again that keeps its number, its day and its first round. */
+export const orderReturned = (
+  over: Partial<AdministrationPurchaseOrderDetailDto> = {},
+): AdministrationPurchaseOrderDetailDto =>
+  orderDraft({
+    number: 'PO-2026-000007',
+    businessDate: '2026-12-18',
+    submittedAt: '2026-12-18T10:00:00.000Z',
+    submittedBy: 'u-buyer',
+    returnedAt: '2026-12-19T09:00:00.000Z',
+    returnedByUserId: 'u-manager',
+    returnReason: 'راجعوا الكمية',
+    approvalRounds: [returnedRound()],
     ...over,
   });
 

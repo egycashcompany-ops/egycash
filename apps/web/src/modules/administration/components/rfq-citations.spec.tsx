@@ -65,7 +65,7 @@ describe('the RFQs that cite a line', () => {
     expect(numbered.match(/<a /gu)).toHaveLength(1);
     for (const state of ['ordered', 'drafted', 'notOrdered'] as const) {
       const html = said({ state, number: null });
-      expect(rows(html)[0], state).toContain(word(`order.${state}`));
+      expect(rows(html)[0], state).toContain(`${word('lineAwarded')} · ${word(`order.${state}`)}`);
       expect(html, state).toContain(`data-line-order="${state}"`);
     }
     // An RFQ that awarded this line to nobody, or not yet, says nothing of an order.

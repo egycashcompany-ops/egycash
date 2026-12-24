@@ -6,7 +6,8 @@
 // Its filters are the server's, URL-synced and remembered across visits: the start of a number or any
 // part of the supplier's name, several statuses at once, one supplier, and the days it was written.
 // THE RFQ AND THE PURCHASE REQUEST come from a link alone: they are the link's question, so each is a
-// chip that says which, taken off by its own button, and neither is remembered.
+// chip that says which, taken off by its own button, and neither is remembered. A supplier an address
+// holds is such a chip too for whoever may not search suppliers, so no list is narrowed unsaid.
 //
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`): to anyone else it
 // would say their own on every row.
@@ -19,6 +20,7 @@ import {
   type AdministrationPurchaseOrderDto,
   type AdministrationPurchaseOrderStatus,
   type Locale,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -41,7 +43,6 @@ import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
 import { useAdministrationSupplier, useSupplierFilterSearch } from '../api/suppliers-queries';
-import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { SUPPLIER_PICKER_GRANT } from '../components/SupplierPicker';
@@ -71,19 +72,32 @@ const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
 const LinkChip = ({
   of,
   label,
+  number,
   clearLabel,
   onClear,
 }: {
-  of: 'request' | 'rfq';
+  of: 'request' | 'rfq' | 'supplier';
   label: string;
+  /** The document's number after the label, kept whole where a phone breaks the line. */
+  number?: string;
   clearLabel: string;
   onClear: () => void;
 }): JSX.Element => (
   <span
     data-order-chip={of}
-    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 pe-1 ps-3 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
+    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-3 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
   >
-    {label}
+    <span className="min-w-0">
+      {label}
+      {number !== undefined && (
+        <>
+          {' '}
+          <span dir="ltr" className="whitespace-nowrap">
+            {number}
+          </span>
+        </>
+      )}
+    </span>
     <button
       type="button"
       onClick={onClear}
@@ -145,20 +159,24 @@ export const PurchaseOrdersPage = (): JSX.Element => {
   const { data, isLoading, isError, error, refetch } = usePurchaseOrders(params);
 
   // A chip's words: the pick supplies the supplier's name, kept WITH the id it was picked for, so back
-  // and forward name the address and not the last pick. A link or a remembered filter holds the id
-  // alone: a row of it says the name, and with no row its own record is asked, by whoever may read it.
+  // and forward name the address and not the last pick, and in both languages, as the top bar changes
+  // them over an open page. A link or a remembered filter holds the id alone: a row of it says the name,
+  // and with no row its own record is asked, by whoever may read it. Until one says it, no name is said.
   const rows = data?.items ?? [];
   const noRow = data !== undefined && rows.length === 0;
   const maySearchSuppliers = can(SUPPLIER_PICKER_GRANT);
-  const [picked, setPicked] = useState({ id: '', label: '' });
-  const pickedLabel = picked.id === supplierId ? picked.label : '';
+  const [picked, setPicked] = useState<{ id: string; name: LocalizedString | null }>({
+    id: '',
+    name: null,
+  });
+  const pickedName = picked.id === supplierId ? picked.name : null;
   const ofRow = rows.find((order) => order.supplier.supplierId === supplierId);
   const supplier = useAdministrationSupplier(
-    noRow && pickedLabel === '' && maySearchSuppliers ? supplierId : '',
+    noRow && pickedName === null && maySearchSuppliers ? supplierId : '',
   );
-  const supplierName = ofRow?.supplier.name ?? supplier.data?.name;
+  const supplierName = pickedName ?? ofRow?.supplier.name ?? supplier.data?.name;
   const supplierLabel =
-    pickedLabel || (supplierName === undefined ? '' : localized(supplierName, locale));
+    supplierName === undefined ? t(`${P}.filters.supplier`) : localized(supplierName, locale);
 
   const rfq = useRfq(noRow && can('administrationRfq.view') ? rfqId : '');
   const rfqNumber = rows.find((order) => order.rfqId === rfqId)?.rfqNumber ?? rfq.data?.number;
@@ -290,43 +308,53 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             onChange={(values) => patch({ status: values.length === 0 ? null : values.join(',') })}
           />
           {/* A SEARCH, retired suppliers included: the orders placed with one stay. */}
-          <div className="w-64">
-            <ReferencePicker
-              value={supplierId}
-              valueLabel={supplierLabel}
-              onChange={(id, label) => {
-                setPicked({ id, label });
-                patch({ supplier: id || null });
-              }}
-              allowed={maySearchSuppliers}
-              useSearch={useSupplierFilterSearch}
-              searchLabel={t(`${P}.columns.supplier`)}
-              rowId={(one) => one.id}
-              rowLabel={(one) => localized(one.name, locale)}
-              renderRow={(one) => (
-                <>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span>{localized(one.name, locale)}</span>
-                    {!one.isActive && (
-                      <Badge size="sm">{t('administration.status.inactive')}</Badge>
-                    )}
-                  </span>
-                  <span
-                    className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                    dir="ltr"
-                  >
-                    {one.code}
-                  </span>
-                </>
-              )}
-              texts={{
-                placeholder: 'administration.rfqs.suppliers.placeholder',
-                noResults: `${P}.filters.supplierNone`,
-                noAccess: `${P}.filters.supplierNoAccess`,
-                clearPick: 'administration.rfqs.suppliers.clearPick',
-              }}
+          {supplierId !== '' && !maySearchSuppliers ? (
+            <LinkChip
+              of="supplier"
+              label={supplierLabel}
+              clearLabel={t('administration.rfqs.suppliers.clearPick')}
+              onClear={() => patch({ supplier: null })}
             />
-          </div>
+          ) : (
+            <div className="w-64">
+              <ReferencePicker
+                inBar
+                value={supplierId}
+                valueLabel={supplierLabel}
+                onChange={(id, _label, row) => {
+                  setPicked({ id, name: row?.name ?? null });
+                  patch({ supplier: id || null });
+                }}
+                allowed={maySearchSuppliers}
+                useSearch={useSupplierFilterSearch}
+                searchLabel={t(`${P}.columns.supplier`)}
+                rowId={(one) => one.id}
+                rowLabel={(one) => localized(one.name, locale)}
+                renderRow={(one) => (
+                  <>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span>{localized(one.name, locale)}</span>
+                      {!one.isActive && (
+                        <Badge size="sm">{t('administration.status.inactive')}</Badge>
+                      )}
+                    </span>
+                    <span
+                      className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+                      dir="ltr"
+                    >
+                      {one.code}
+                    </span>
+                  </>
+                )}
+                texts={{
+                  placeholder: `${P}.filters.supplierPlaceholder`,
+                  noResults: `${P}.filters.supplierNone`,
+                  noAccess: `${P}.filters.supplierNoAccess`,
+                  clearPick: 'administration.rfqs.suppliers.clearPick',
+                }}
+              />
+            </div>
+          )}
           <label className="flex items-center gap-1.5 text-sm text-slate-500">
             <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.from`)}</span>
             <Input
@@ -344,7 +372,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             <Input
               type="date"
               dir="ltr"
-              aria-label={t(`${P}.filters.to`)}
+              aria-label={t(`${P}.filters.toLabel`)}
               value={to}
               {...(from === '' ? {} : { min: from })}
               onChange={(e) => patch({ to: e.target.value || null })}
@@ -354,11 +382,9 @@ export const PurchaseOrdersPage = (): JSX.Element => {
           {rfqId !== '' && (
             <LinkChip
               of="rfq"
-              label={
-                rfqNumber == null
-                  ? t(`${P}.filters.rfq`)
-                  : t(`${P}.filters.rfqIs`, { number: isolatedLabel(rfqNumber) })
-              }
+              {...(rfqNumber == null
+                ? { label: t(`${P}.filters.rfq`) }
+                : { label: t(`${P}.filters.rfqIs`), number: rfqNumber })}
               clearLabel={t(`${P}.filters.clearRfq`)}
               onClear={() => patch({ rfqId: null })}
             />
@@ -366,11 +392,9 @@ export const PurchaseOrdersPage = (): JSX.Element => {
           {purchaseRequestId !== '' && (
             <LinkChip
               of="request"
-              label={
-                requestNumber == null
-                  ? t(`${P}.filters.request`)
-                  : t(`${P}.filters.requestIs`, { number: isolatedLabel(requestNumber) })
-              }
+              {...(requestNumber == null
+                ? { label: t(`${P}.filters.request`) }
+                : { label: t(`${P}.filters.requestIs`), number: requestNumber })}
               clearLabel={t(`${P}.filters.clearRequest`)}
               onClear={() => patch({ purchaseRequestId: null })}
             />

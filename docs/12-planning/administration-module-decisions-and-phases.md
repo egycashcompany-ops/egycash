@@ -6010,6 +6010,32 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds one key, which the boot takes back out of the auditor's ready-made
     role, and no field, event, index or migration. Quantities cancelled meanwhile stay cancelled, since P4.5a's cancel
     and P4.6's paper already count them.
+- **P4.W1 built** (2026-12-24). The purchase orders have their register and their record, as the P4 re-detail's §9.2,
+  §9.4 and §13.2 say, with a draft's cancel, the navigation row «أوامر الشراء» with its new `cart` icon and the home
+  page's tile. The requests' and the RFQs' records list their orders. No route, key or contract of the API changes.
+  Where the code had to choose, or shows more than the re-detail says:
+  - *An act that no screen runs yet draws nothing.* The API lists every act an order takes; `PURCHASE_ORDER_RECORD_ACTS`
+    picks the ones these screens can run, here a draft's cancel alone. An order submitted since is not cancelled from
+    here: its cancel says more to whoever presses it, so it comes with P4.W3, and a dialog left open on a draft that
+    was submitted meanwhile closes, saying why.
+  - *A draft goes by the word «مسودة»,* and one cancelled before it took a number by «بلا رقم», as in the module's two
+    other registers, where the re-detail asked for a dash.
+  - *The branch shows only to whoever reads more than one,* as the re-detail asks. The two other registers always show
+    it, and stay as they are.
+  - *What was taken of a draft since* is asked for whoever may edit it, since the award's reading is given to nobody
+    else (§7.8). It is judged by the submission's own two rules, over the whole order, and marks a line without
+    refusing anything. Its reading fails apart from the order's: the lines' card says so with a retry of its own, and a
+    refusal because the draft moved reads the order again. A purchase request's own signal does not read an order
+    again, so a quantity cancelled there reaches an open draft's mark at its next read.
+  - *A filter by supplier* that an address holds is said on a chip to whoever may not search suppliers, so no list is
+    narrowed unsaid. The picker keeps the filter bar to one line (`ReferencePicker`'s `inBar`).
+  - *What each request still holds of a line* is worked out in the browser, by the server's rule (OD-25): the record
+    sends the cancelled quantity of the line, not of each source.
+  - *A refused cancel of a request names its orders,* from the refusal, or from the record's own list where the refusal
+    named none. The names may include an order that its reader cannot open, as the API's refusal does already.
+  - *Lifted:* `DocumentFacts.tsx` and `EarlierRounds.tsx`, from the records of a request and an RFQ, whose drawing does
+    not change.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

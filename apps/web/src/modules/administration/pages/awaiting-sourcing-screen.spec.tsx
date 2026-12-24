@@ -20,6 +20,7 @@ import type * as rfqsApi from '../api/rfqs-api';
 import {
   ErrorCodes,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
+  type AdministrationPurchaseRequestLineRfqDto,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
@@ -195,6 +196,36 @@ describe('what is still to be bought', () => {
     const paper = rowOf(html, 'ITM-00001');
     expect(paper[5]).toContain('href="/administration/rfqs/r-1"');
     expect(rowOf(render(), 'ITM-00001')[5]).not.toContain('<a ');
+  });
+
+  it('says beside a line’s RFQ which order holds it, by number and with no link (P4.W1)', () => {
+    const cited = (order: AdministrationPurchaseRequestLineRfqDto['order']): string =>
+      rowOf(
+        render([VIEW, RFQ_VIEW], {
+          requests: [
+            queueRequest({
+              lines: [
+                queueLine({
+                  rfqs: [
+                    {
+                      rfqId: 'r-1',
+                      number: 'RFQ-2026-000004',
+                      status: 'awarded',
+                      awarded: true,
+                      order,
+                    },
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+        'ITM-00001',
+      )[5] ?? '';
+    const ordered = cited({ state: 'ordered', number: 'PO-2026-000007' });
+    expect(text(ordered)).toContain(`${ar(`${P}.sourcing.order.orderedBy`)} PO-2026-000007`);
+    expect(ordered).not.toContain('/administration/purchase-orders');
+    expect(cited(null)).not.toContain('data-line-order');
   });
 
   it('heads each request’s lines with its number, linked, who asked, where, and by when', () => {

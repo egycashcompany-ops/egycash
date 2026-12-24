@@ -25,6 +25,22 @@ its entry here in the same PR.
     all to the chart.
   - The employee's history says what was done with their people. Nobody can make themselves a manager by
     any of these ways, and no file is left naming a manager who has left.
+- **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
+  مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
+  [leave design §17](docs/12-planning/leave-management-design.md)).
+  - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
+    nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
+    HR chooses. It opens with its own permission, `leave.manageSubstitutes`, which the super admin alone
+    holds at first and grants from the roles screen.
+  - Whoever is chosen picks a colleague of the same department and branch in the request form. A
+    colleague with a leave on those days is not offered, nor is an external person. With nobody free,
+    the request goes on and the manager names one.
+  - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
+    dates and the days, and neither the reason nor the files. The manager can name or change the
+    substitute until the leave is decided, from the free colleagues of the whole branch, and can approve
+    the leave without waiting for the answer or without any substitute.
+  - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
+    them off the requests that name them.
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
@@ -929,6 +945,13 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
+  twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
+  about one such meeting in three hundred left two commands, and the branch server reads the whole
+  machine for each. The database now refuses the second one (`ux_open_command` on `it_fp_commands`),
+  and that press is answered with the first. The same holds for «Set clock» and for the actions on a
+  person.
 
 - **A download given up halfway no longer leaves its file open on the server.** A signed download
   whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open

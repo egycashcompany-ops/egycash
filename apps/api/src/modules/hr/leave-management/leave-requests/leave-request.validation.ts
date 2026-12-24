@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { objectId } from '@ecms/contracts';
 
 export {
+  AnswerLeaveSubstituteSchema,
+  AssignLeaveSubstituteSchema,
   CancelLeaveRequestSchema,
   CreateLeaveRequestSchema,
   DecideLeaveRequestSchema,

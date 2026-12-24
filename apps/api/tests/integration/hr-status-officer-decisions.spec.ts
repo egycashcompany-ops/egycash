@@ -1363,6 +1363,7 @@ describe('recording «إجازة»', () => {
       typeCode: 'REGULAR',
       status: ended ? 'completed' : 'active',
       recordedBy: 'statusOfficer',
+      substitute: null,
       startDate: iso(day),
       endDate: iso(day),
       days: 1,

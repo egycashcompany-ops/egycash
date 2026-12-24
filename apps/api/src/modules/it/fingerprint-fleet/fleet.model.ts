@@ -186,6 +186,11 @@ export interface ItFpCommandDoc extends BaseDocFields {
   /** What the kind carries besides the person (name, role, finger, machine settings). Never a comm key. */
   params: Record<string, unknown> | null;
   requestedByName: string | null;
+  /**
+   * What a second press would ask again, in one string (`command()` writes it): one OPEN command may
+   * hold it. Absent on the kinds that never fold, and on the commands ECMS makes for itself.
+   */
+  openKey?: string;
   sentAt: Date | null;
   finishedAt: Date | null;
 }
@@ -207,11 +212,25 @@ const commandSchema = new Schema<ItFpCommandDoc>(
     removalId: { type: Schema.Types.ObjectId, default: null },
     params: { type: Schema.Types.Mixed, default: null },
     requestedByName: { type: String, default: null },
+    openKey: { type: String },
     sentAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
+);
+// Two presses at the same moment both find nothing open: the second WRITE is what has to be refused.
+// The statuses are `OPEN_STATUSES`, so a command that ended never blocks asking again.
+commandSchema.index(
+  { openKey: 1 },
+  {
+    unique: true,
+    name: 'ux_open_command',
+    partialFilterExpression: {
+      openKey: { $type: 'string' },
+      status: { $in: ['waiting', 'sent', 'queued', 'running'] },
+    },
+  },
 );
 commandSchema.index({ serverId: 1, status: 1 }, { name: 'ix_server_status' });
 commandSchema.index({ machineKey: 1, createdAt: -1 }, { name: 'ix_machine_recent' });

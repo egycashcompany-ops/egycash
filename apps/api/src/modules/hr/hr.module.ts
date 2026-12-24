@@ -176,6 +176,7 @@ import {
   registerPlacementReassignment,
 } from './recruitment/placement';
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
+import { buildLeaveSubstituteDepartmentsRouter } from './leave-management/leave-substitutes';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
 import {
   buildLeaveCalendarRouter,
@@ -868,6 +869,24 @@ const leavePermissions = declarePermissions(
     { action: 'viewLedger', name: { en: 'View the leave ledger', ar: 'عرض سجل حركات الإجازات' } },
   ],
   'hr.leave',
+);
+
+// «البديل في الإجازات» (docs/12-planning/leave-management-design.md §17.1) — the settings key: whose
+// regular and casual leave names a substitute. Its own key, as every settings tab has, and not the
+// leave types' («خلينى أختار أنا الإدارات والمسميات الوظيفية»). HELD BY NOBODY ELSE at first: the
+// deploy gives it to the super admin alone, who grants it from the roles screen.
+const leaveSubstitutePermissions = declarePermissions(
+  'hr',
+  'leave',
+  { en: 'leave', ar: 'الإجازات' },
+  [],
+  [
+    {
+      action: 'manageSubstitutes',
+      name: { en: 'Manage leave substitutes', ar: 'إدارة البديل في الإجازات' },
+    },
+  ],
+  'hr.leave-substitutes',
 );
 
 const workCalendarPermissions = declarePermissions(
@@ -1624,6 +1643,7 @@ export const hrPermissions: PermissionDef[] = [
   ...hiringDocumentTypePermissions,
   ...employeeFilePermissions,
   ...leavePermissions,
+  ...leaveSubstitutePermissions,
   ...workCalendarPermissions,
   ...attendancePermissions,
   ...payItemPermissions,
@@ -1825,6 +1845,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Leave', ar: 'الإجازات' },
     route: '/leave',
     sortOrder: 150,
+  },
+  {
+    id: 'hr.leave-substitutes',
+    moduleId: 'hr',
+    name: { en: 'Leave substitutes', ar: 'البديل في الإجازات' },
+    route: '/hr-settings/leave-substitutes',
+    sortOrder: 155,
   },
   {
     id: 'hr.holidays',
@@ -2071,6 +2098,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/hiring-document-types', router: buildHiringDocumentTypesRouter() },
     { prefix: '/hr/employee-files', router: buildEmployeeFilesRouter() },
     { prefix: '/hr/leave-types', router: buildLeaveTypesRouter() },
+    { prefix: '/hr/leave-substitute-departments', router: buildLeaveSubstituteDepartmentsRouter() },
     { prefix: '/hr/leave-requests', router: buildLeaveRequestsRouter() },
     { prefix: '/hr/leave-calendar', router: buildLeaveCalendarRouter() },
     { prefix: '/hr/holidays', router: buildHolidaysRouter() },

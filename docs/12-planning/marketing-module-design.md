@@ -1,9 +1,9 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** PROPOSED v0.6 (2026-12-24). The owner agreed to D2–D7 (§13) and to the drawing of the
-price table, and asked for the review and the build to start. The review of
+**Status:** M1 (§12.1) is built, v0.7 (2026-12-24); the later phases are proposed. The owner agreed to
+D2–D7 (§13) and to the drawing of the price table, and asked for the review and the build to start. The review of
 [`design-review`](../../.claude/skills/design-review/SKILL.md) and what it changed are in §16.
-**Module id:** `marketing` (§3). No code uses it yet.
+**Module id:** `marketing` (§3), at `apps/api/src/modules/marketing/` and `apps/web/src/modules/marketing/`.
 **Evidence** is cited as `path:line` against `main` at `8ba34982`. «» marks Arabic quoted from the
 owner or from the product, or a name this design proposes for a screen, which its text then says in
 English. Every figure in an example is invented: no price, party or term of a real contract is written
@@ -302,7 +302,9 @@ branch's texts
 its vans, not the contracts.
 
 The table is read 100 branches to a page. What the person chose stays while they move between a bank's
-pages, and leaving the bank asks first. A save carries only the branches changed, at most 200, and the page
+pages, and leaving the bank asks first. The browser's Back leaves it without asking: the choices are then
+kept, counted in the header under their bank's name and saved to it, and are asked about before a choice on
+another bank replaces them. A save carries only the branches changed, at most 200, and the page
 asks for a save when it holds that many: for each branch, the area the person saw and the one they chose,
 either of which may be none. If any of them now has another area, nothing is saved, and the page says so and
 reads again. Two first choices for one branch at the same moment meet the unique index and get the same

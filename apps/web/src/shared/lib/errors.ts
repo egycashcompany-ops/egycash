@@ -277,7 +277,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     MARKETING_LIMIT_REACHED:
       'This client already holds 20 of these, as many as it takes — remove one before adding another.',
     MARKETING_RETIRED_REFERENCE:
-      'An area or a paper kind chosen has been retired — choose an active one.',
+      'An area or a document kind chosen has been retired — choose an active one.',
     MARKETING_SOURCE_ROW_UNKNOWN:
       'A name or a branch chosen is no longer in its own list — reload the page and choose again.',
     MARKETING_SOURCE_UNAVAILABLE:
@@ -499,7 +499,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     MARKETING_DUPLICATE:
       'هذا الاسم مسجَّل من قبل، نشطًا أو موقوفًا — أعد تفعيل المسجَّل أو اختر اسمًا آخر.',
     MARKETING_LINK_TAKEN: 'هذا الاسم مربوط بعميل آخر بالفعل.',
-    MARKETING_LIMIT_REACHED: 'وصل هذا العميل إلى الحد الأقصى وهو 20 — احذف واحدًا قبل إضافة غيره.',
+    MARKETING_LIMIT_REACHED: 'وصل هذا العميل إلى الحد الأقصى وهو 20 — أزِل واحدًا قبل إضافة غيره.',
     MARKETING_RETIRED_REFERENCE: 'المنطقة أو نوع المستند المختار موقوف — اختر واحدًا نشطًا.',
     MARKETING_SOURCE_ROW_UNKNOWN:
       'الاسم أو الفرع المختار لم يعد في قائمته — أعد تحميل الصفحة ثم اختر من جديد.',

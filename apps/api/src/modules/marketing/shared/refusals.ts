@@ -43,6 +43,12 @@ export const unknownSourceRowRefusal = (
     details: ids.map((id) => ({ field, code: 'unknown', message: id })),
   });
 
+/** 409: these branches have another area than the person saw. Named, so the page drops only their choices. */
+export const movedAreasRefusal = (branchIds: readonly string[]): AppError =>
+  new AppError(ErrorCodes.STALE_DOCUMENT, 409, 'a branch has another area by now', {
+    details: branchIds.map((id) => ({ field: 'branchId', code: 'moved', message: id })),
+  });
+
 /** 503: the module that keeps the rows did not answer, so nothing is known about them. */
 export const sourceUnavailableRefusal = (source: ClientSourceKey): AppError =>
   new AppError(ErrorCodes.MARKETING_SOURCE_UNAVAILABLE, 503, 'the list did not answer', {

@@ -22,7 +22,11 @@ import { NotFoundError, StaleDocumentError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { marketingAreas } from '../lists';
 import { searchMatcher } from '../shared/name-search';
-import { sourceUnavailableRefusal, unknownSourceRowRefusal } from '../shared/refusals';
+import {
+  movedAreasRefusal,
+  sourceUnavailableRefusal,
+  unknownSourceRowRefusal,
+} from '../shared/refusals';
 import { marketingBranchAreaRepository as repository } from './branch-area.repository';
 
 const SOURCE = 'operationsBank';
@@ -133,8 +137,11 @@ class MarketingBranchAreaService {
           changes.map(({ branchId }) => branchId),
           session,
         );
-        if (changes.some((change) => (now.get(change.branchId) ?? null) !== change.seenAreaId)) {
-          throw new StaleDocumentError();
+        const elsewhere = changes.filter(
+          (change) => (now.get(change.branchId) ?? null) !== change.seenAreaId,
+        );
+        if (elsewhere.length > 0) {
+          throw movedAreasRefusal(elsewhere.map(({ branchId }) => branchId));
         }
         if (moved.length > 0) await repository.setAreas(moved, ctx.userId, session);
       });

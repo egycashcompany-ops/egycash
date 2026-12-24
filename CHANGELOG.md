@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **A new module: «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «موديول إدارة التسويق والتعاقدات»). Its
+  first phase is the clients, the lists and the areas; contracts and prices come next. Nothing in
+  Operations, ATM or Gold changes.
+  - «العملاء»: every bank, company and fund once, with a code of its own, its people to call and its
+    documents. A client is linked to its names in Operations' banks, ATM's banks and Gold's companies.
+  - «ربط العملاء» lists the names of those three lists that no client has yet. The page suggests the
+    client with the same name; a person links it, or makes a new client from it.
+  - «تعيين المناطق»: the area each bank branch is in, which the contracts' prices will go by. Many branches
+    are set at once. The page suggests an area from what Operations wrote, and sets nothing by itself.
+  - «البيانات المرجعية»: the services, the areas and the kinds of document, all entered on the screen.
+  - Two new roles, «مدير التسويق والتعاقدات» and «أخصائي التسويق والتعاقدات», hold its permissions. Nobody is given
+    either by the update.
 - **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
   دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
   - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each

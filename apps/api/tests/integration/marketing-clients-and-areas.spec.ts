@@ -524,14 +524,13 @@ describe('branches’ areas', () => {
     expect(
       (await save(bankId, [{ branchId: ids[0], seenAreaId: null, areaId: from.id }])).status,
     ).toBe(200);
-    refused(
-      await save(bankId, [
-        { branchId: ids[1], seenAreaId: null, areaId: to.id },
-        { branchId: ids[0], seenAreaId: null, areaId: to.id },
-      ]),
-      409,
-      'STALE_DOCUMENT',
-    );
+    const stale = await save(bankId, [
+      { branchId: ids[1], seenAreaId: null, areaId: to.id },
+      { branchId: ids[0], seenAreaId: null, areaId: to.id },
+    ]);
+    refused(stale, 409, 'STALE_DOCUMENT');
+    // Only the branch that has another area by now, so the page keeps the other choice.
+    expect(errorOf(stale).details).toEqual([{ field: 'branchId', code: 'moved', message: ids[0] }]);
     expect((await page(bankId)).items.map((row) => row.areaId)).toEqual([from.id, null]);
     // Taken off, the branch has none again; its one row stays.
     await save(bankId, [{ branchId: ids[0], seenAreaId: from.id, areaId: null }]);

@@ -25,6 +25,7 @@ import {
   GoldIcon,
   GridIcon,
   GuardIcon,
+  HandshakeIcon,
   HistoryIcon,
   HomeIcon,
   InboxIcon,
@@ -121,6 +122,8 @@ const REGISTRY: Record<string, NavIcon> = {
   // module tile (OD-62.1 A) and its Items row, what the stores keep; the shed is its Warehouses row.
   box: BoxIcon,
   warehouse: WarehouseIcon,
+  // Marketing and Contracts (M1): its module tile.
+  handshake: HandshakeIcon,
 };
 
 export const resolveNavIcon = (name: string | null | undefined, fallback: NavIcon): NavIcon => {

@@ -227,7 +227,7 @@ export const connectMongo = async (
  * countDocuments, distinct, findOneAndUpdate and Model.aggregate().exec() carries `maxTimeMS`, so
  * the server stops a read that outlives the person who asked; the request answers 503
  * QUERY_TIMEOUT (error-handler.ts). A query that sets its own `.maxTimeMS()` keeps it. Not
- * covered, by mongoose's design (9.13.4): `.cursor()` streams (the CSV exports), writes, and
+ * covered, by mongoose's design (9.13.6): `.cursor()` streams (the CSV exports), writes, and
  * native-driver calls (index sync, gold integrity, the legacy history reader). The api only, after
  * its boot. 0 sets nothing.
  */

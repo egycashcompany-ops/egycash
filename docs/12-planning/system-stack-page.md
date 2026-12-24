@@ -38,7 +38,7 @@ How each of his three asks is answered:
 |---|---|
 | a page with this information in `/system`, «الإدارة» | `/system/stack`, last row of the «الإدارة» menu group, behind its own key `softwareStack.view` (§5) |
 | that it update if anything changes | **Installed** comes from a manifest the build generates from the lockfile, the `package.json` files, the OCR requirements and the Dockerfiles (§1b), plus live probes (§1c): a deploy changes it at once. **Latest, advisories and support** come from the worker's check of three public sources (§3, §4): nightly, two minutes after a deploy whose manifest the last check did not see, and on «فحص الآن». A finished check refreshes open pages (§5). Whatever the newest check did not cover reads «لم يُفحص», never an older answer. |
-| each thing's logo beside it | 52 rows show their brand's mark (40 marks from Simple Icons 16.39.0, loaded in their own chunk); the 37 whose project has no mark in that set show a lettered badge in their group's colour (§6, §12) |
+| each thing's logo beside it | 52 rows show their brand's mark (40 marks from Simple Icons 16.41.0, loaded in their own chunk); the 37 whose project has no mark in that set show a lettered badge in their group's colour (§6, §12) |
 
 ### 0.1 Decisions
 
@@ -789,7 +789,7 @@ error copy for `SOFTWARE_STACK_CHECK_BUSY` and `SOFTWARE_STACK_CHECK_PAUSED` is 
 
 ## 12. Logos and trademarks
 
-The marks come from [Simple Icons](https://simpleicons.org) 16.39.0, a CC0-1.0 project (some marks
+The marks come from [Simple Icons](https://simpleicons.org) 16.41.0, a CC0-1.0 project (some marks
 carry their own licence in its data, such as Zod's MIT). Every logo is the trademark of its owner
 and is shown only to identify the software its row is about, unaltered, small and beside the name:
 it suggests no endorsement. Simple Icons asks its users to read its disclaimer and each brand's

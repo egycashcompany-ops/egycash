@@ -4,7 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AtmCrewLeftOffDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
-import { standingLeftOffLines } from './atm-standing-words';
+import {
+  linesAfterLoad,
+  standingLeftOffLines,
+  standingMarkOf,
+  type StandingLine,
+} from './atm-standing-words';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -175,5 +180,79 @@ describe('standingLeftOffLines', () => {
 
   it('nothing left off: no line', () => {
     expect(standingLeftOffLines([], nameOf, vanName, t)).toEqual([]);
+  });
+});
+
+// §26 — two standing crews: whose line it is, and which of the two the mark names.
+describe('the list and the mark with two crews', () => {
+  const said = (vehicleId: string, ordinal: 'first' | 'second', text: string): StandingLine => ({
+    vehicleId,
+    ordinal,
+    line: text,
+  });
+  const S1_AWAY = said(V1, 'first', 'V1 — S1');
+  const load = (over: Partial<Parameters<typeof linesAfterLoad>[1]> = {}) => ({
+    ordinal: 'second' as const,
+    changed: true,
+    settled: new Set<string>(),
+    still: [],
+    left: [],
+    ...over,
+  });
+
+  it('a load that changed nothing takes nothing off the list: another crew not set up, or refused whole', () => {
+    expect(linesAfterLoad([S1_AWAY], load({ changed: false }))).toEqual([S1_AWAY]);
+    const refused = said(V2, 'second', 'V2 — taken');
+    const listed = linesAfterLoad([S1_AWAY], load({ changed: false, left: [refused] }));
+    expect(listed).toEqual([S1_AWAY, refused]);
+    // Pressed again, its own line is there once.
+    expect(linesAfterLoad(listed, load({ changed: false, left: [refused] }))).toEqual(listed);
+  });
+
+  it('a load that changed the draft keeps what was said of the vans it left, and adds what is still true of them', () => {
+    const gone = said(V2, 'first', 'V2 — S2');
+    const alike = said(V2, 'second', 'V2 — S9');
+    expect(
+      linesAfterLoad([S1_AWAY, gone], load({ settled: new Set([V1]), still: [S1_AWAY, alike] })),
+    ).toEqual([S1_AWAY, alike]);
+  });
+
+  it('names the crew on the screen; on a saved day no load changed, the crew the lines are of', () => {
+    const none = { projected: false, loaded: null, day: [], loads: [] };
+    expect(standingMarkOf(none)).toBeNull();
+    expect(standingMarkOf({ ...none, loaded: 'second' })).toBeNull();
+    // Never saved: the first by itself, with the day's own lines and the load's.
+    expect(standingMarkOf({ ...none, projected: true, day: ['a'] })).toEqual({
+      crew: 'first',
+      own: ['a'],
+      other: [],
+    });
+    // The second pressed there and refused whole: the first is still on the screen.
+    expect(
+      standingMarkOf({
+        projected: true,
+        loaded: null,
+        day: ['a'],
+        loads: [{ ordinal: 'second', line: 'b' }],
+      }),
+    ).toEqual({ crew: 'first', own: ['a'], other: ['b'] });
+    // The second over it: the first's own lines go, but for those the load kept.
+    expect(
+      standingMarkOf({
+        projected: true,
+        loaded: 'second',
+        day: ['a', 'c'],
+        loads: [
+          { ordinal: 'second', line: 'b' },
+          { ordinal: 'first', line: 'a' },
+        ],
+      }),
+    ).toEqual({ crew: 'second', own: ['b'], other: ['a'] });
+    // Saved, and the load changed nothing: the lines are the second's, and so is the mark.
+    expect(standingMarkOf({ ...none, loads: [{ ordinal: 'second', line: 'b' }] })).toEqual({
+      crew: 'second',
+      own: ['b'],
+      other: [],
+    });
   });
 });

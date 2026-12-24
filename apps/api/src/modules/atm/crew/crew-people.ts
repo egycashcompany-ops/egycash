@@ -24,7 +24,8 @@
 // the same thing: HR's holder of an ATM title who is not of the crew. So it is read here and nowhere
 // else — `inCrew: false`, named only where seated — and every rule that asks the crew already holds:
 // the pools, the save (`NOT_CREW`), the standing crew on a day, «تشغيلتي». Only the roles page, where
-// it is set and taken back, still lists them (`atmCrewRolePeople`).
+// it is set and taken back, still lists them (`atmCrewRolePeople`). A seat they hold is theirs until a
+// desk frees it: on a day that goes out they are told of it and read it as anybody on it does.
 import {
   atmCrewRoleOf,
   atmCrewStaff,
@@ -53,6 +54,8 @@ export interface AtmCrewPeople {
   people: AtmCrewPersonFacts[];
   /** Where the crew is drawn from: 'jobTitles', or the leader list's 'configured' | 'byName' | 'none'. */
   source: AtmCrewPeopleSource;
+  /** How many of HR's ATM people of the branch are «ليس ضمن التشغيلة» — why a crew may be empty. */
+  notInCrew: number;
 }
 
 type Ordered = Pick<AtmCrewRolePersonDto, 'role' | 'fullNameAr' | 'code'>;
@@ -181,6 +184,7 @@ export const atmCrewPeople = async (
       ),
     ].sort(byRoleThenName),
     source,
+    notInCrew: staff.filter(leftOut).length,
   };
 };
 

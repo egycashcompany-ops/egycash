@@ -14630,6 +14630,8 @@ const en: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
   'operations.crewPlan.wrongSlot.over.noRole': 'No role set yet',
+  // The ATM board's alone (docs/12-planning/atm-crew-board.md §26): seated, and no longer of the crew.
+  'operations.crewPlan.wrongSlot.over.notCrew': "Not of this branch's crew",
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'Not a captain',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'Not a specialist',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -14889,6 +14891,7 @@ const en: Record<string, string> = {
   'operations.crewPlan.swap.reason.notSpecialist':
     'not a specialist — the specialists’ slots take specialists only',
   'operations.crewPlan.swap.reason.noRole': 'no role set yet — takes no new slot until one is set',
+  'operations.crewPlan.swap.reason.notCrew': "not of this branch's crew — takes no new slot",
   'operations.crewPlan.swap.reason.captainFull': 'the captain’s slot on {{row}} is full',
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
@@ -19025,6 +19028,8 @@ const en: Record<string, string> = {
   'atm.crew.roster.link': 'ATM settings',
   'atm.crew.roster.emptyBranch':
     'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.roster.allLeftOut':
+    'Every ATM employee of this branch is set as "Not in the crew", so there is nobody to offer.',
   'atm.crew.roster.emptyTitles':
     'No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings.',
   'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
@@ -19105,7 +19110,7 @@ const en: Record<string, string> = {
   'atm.crew.standing.load.done': 'Standing crew {{which}} loaded',
   'atm.crew.standing.load.filled': 'Vehicles filled: {{count}}.',
   'atm.crew.standing.load.cleared':
-    'Vehicles cleared of the other standing crew, with nobody on them in this one: {{count}}.',
+    'Vehicles cleared of the other standing crew and left with no crew: {{count}}.',
   'atm.crew.standing.load.kept':
     'Vehicles that already hold something, left as they are: {{count}}.',
   'atm.crew.standing.load.left': 'Not carried: {{count}} — see the top of the page.',
@@ -19286,7 +19291,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.counts':
     'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
   'atm.crewRoles.rule':
-    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered on the board',
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they already hold until taken off it',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
@@ -35751,6 +35756,8 @@ const ar: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
   'operations.crewPlan.wrongSlot.over.noRole': 'لم يُحدَّد دوره بعد',
+  // للوحة الصراف الآلي وحدها (docs/12-planning/atm-crew-board.md §26): معيَّن ولم يعد من الطاقم.
+  'operations.crewPlan.wrongSlot.over.notCrew': 'ليس من طاقم هذا الفرع',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'ليس قائدًا',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'ليس أخصائيًا',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -36000,6 +36007,7 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.notCaptain': 'ليس قائدًا — خانة القائد للقادة فقط',
   'operations.crewPlan.swap.reason.notSpecialist': 'ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط',
   'operations.crewPlan.swap.reason.noRole': 'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+  'operations.crewPlan.swap.reason.notCrew': 'ليس من طاقم هذا الفرع — لا يأخذ خانة جديدة',
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
@@ -40012,6 +40020,8 @@ const ar: Record<string, string> = {
   'atm.crew.roster.link': 'إعدادات الصراف الآلي',
   'atm.crew.roster.emptyBranch':
     'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.roster.allLeftOut':
+    'كل موظفي الصراف الآلي في هذا الفرع محدَّدون «ليس ضمن التشغيلة»، فلا أحد يُعرَض للتعيين.',
   'atm.crew.roster.emptyTitles':
     'لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي».',
   'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
@@ -40085,7 +40095,7 @@ const ar: Record<string, string> = {
   'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت {{which}}',
   'atm.crew.standing.load.filled': 'السيارات التي حُمِّل طاقمها: {{count}}.',
   'atm.crew.standing.load.cleared':
-    'سيارات أُخليت من الطاقم الآخر ولا أحد عليها في هذا الطاقم: {{count}}.',
+    'سيارات أُخليت من الطاقم الآخر وبقيت بلا طاقم: {{count}}.',
   'atm.crew.standing.load.kept': 'سيارات عليها بيانات بالفعل وبقيت كما هي: {{count}}.',
   'atm.crew.standing.load.left': 'لم يُنقل: {{count}} — التفاصيل أعلى الصفحة.',
   'atm.crew.standing.load.seated': '{{name}} معيَّن بالفعل على صف آخر في الوردية نفسها',
@@ -40257,7 +40267,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.counts':
     'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
   'atm.crewRoles.rule':
-    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يظهر على اللوحة',
+    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في الخانة التي يشغلها حتى يُخرَج منها',
   'atm.crewRoles.source.jobTitles':
     'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
   'atm.crewRoles.source.departments':

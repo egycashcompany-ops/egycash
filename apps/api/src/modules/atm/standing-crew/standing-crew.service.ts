@@ -251,7 +251,7 @@ class AtmStandingCrewService {
 
     // Step 5 — the people: the branch's ATM crew and everybody the rows seat, nobody away (SC-27).
     const seated = [...new Set(rows.flatMap(seatsOf))];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated);
+    const { people, source, notInCrew } = await atmCrewPeople(branch.branchId, seated);
 
     return {
       branch: { id: branch.branchId, name: branch.name },
@@ -266,6 +266,7 @@ class AtmStandingCrewService {
       rowsStamp: atmStandingRowsStamp(rows),
       people: people.map((person) => ({ ...person, availability: null })),
       peopleSource: source,
+      notInCrew,
       sectors: boardSectors(
         lists,
         branch.branchId,

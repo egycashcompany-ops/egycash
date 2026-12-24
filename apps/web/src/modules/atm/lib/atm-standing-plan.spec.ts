@@ -95,6 +95,7 @@ const page = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   rowsStamp: 'stamp-of-the-rows-read',
   people: [],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: [],
   shiftTypes: [],

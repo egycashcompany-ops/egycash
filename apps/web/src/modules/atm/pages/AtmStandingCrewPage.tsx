@@ -162,6 +162,7 @@ const AtmStandingCrew = (): JSX.Element => {
       }}
       people={data?.people ?? NONE}
       peopleSource={data?.peopleSource ?? null}
+      notInCrew={data?.notInCrew ?? 0}
       sectors={data?.sectors ?? NONE}
       directions={data?.directions ?? NONE}
       shiftTypes={data?.shiftTypes ?? NONE}

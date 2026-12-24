@@ -515,7 +515,7 @@ class AtmCrewService {
     // everybody the rows seat (DA-14) or, on an unsaved day, the standing rows seat, so one left off
     // as `NOT_CREW` is named (§22.6.3); each with the day's availability (DA-17).
     const seated = [...new Set([...rows.flatMap(seatsOf), ...standing.flatMap(seatsOf)])];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated);
+    const { people, source, notInCrew } = await atmCrewPeople(branch.branchId, seated);
     const away = await atmCrewAvailabilityOn(
       people.map((person) => person.employeeId),
       day,
@@ -612,6 +612,7 @@ class AtmCrewService {
         availability: away.get(person.employeeId) ?? null,
       })),
       peopleSource: source,
+      notInCrew,
       sectors: boardSectors(
         lists,
         branch.branchId,

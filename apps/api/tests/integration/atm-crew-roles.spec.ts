@@ -513,7 +513,9 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
     expect(outs).toHaveLength(1);
     // Still on this page, or nobody could bring them back; off the board's people altogether.
     expect((await roles(A)).people.find((p) => p.employeeId === atmA2)?.role).toBe('notInCrew');
-    expect(ids((await board(A)).people)).not.toContain(atmA2);
+    const without = await board(A);
+    expect(ids(without.people)).not.toContain(atmA2);
+    expect(without.notInCrew).toBe(1);
 
     const back = await setRole(atmA2, { branchId: A, role: 'specialist' });
     expect(back.status, JSON.stringify(back.body)).toBe(200);

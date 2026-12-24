@@ -434,6 +434,8 @@ export interface AtmCrewBoardDto {
   unidentifiedVehicles: number;
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;
+  /** How many of HR's ATM people of the branch are recorded «ليس ضمن التشغيلة» (§26). */
+  notInCrew: number;
   /** The sectors offered on this board, each with its lines, then any other a row holds. */
   sectors: AtmCrewSectorDto[];
   /** «المناطق» — what «الاتجاه» offers on a row whose sector has no lines (CL-6). */

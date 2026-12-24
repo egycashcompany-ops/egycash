@@ -83,7 +83,7 @@ import { vanName } from '../../operations/lib/crew-vehicles';
 import { getAtmCrewStandingFor } from '../api/crew-api';
 import { useAtmCrewBoard, useAtmCrewContext, useSaveAtmCrewPlan } from '../api/crew-queries';
 import { toAtmPlan, toAtmRows, type AtmPlanRow } from '../lib/atm-crew-plan';
-import { standingLeftOffLines } from '../lib/atm-standing-words';
+import { standingLeftOffLines, standingMarkOf } from '../lib/atm-standing-words';
 import { AtmCrewPlanBody, type AtmCrewPlanBodyApi } from '../components/crew/AtmCrewPlanBody';
 import { TouchNote } from '../components/crew/AtmCrewTouch';
 import { CrewReleaseControl } from '../components/crew/CrewReleaseControl';
@@ -209,19 +209,20 @@ const AtmCrewBoard = (): JSX.Element => {
       : t(isRecord ? 'atm.crew.standing.markHintPast' : 'atm.crew.standing.markHint', {
           which: whichOf(isRecord ? 'first' : (loaded ?? 'first')),
         });
-  /** What was not carried, one line each (`standingLeftOffLines`): a person, a van by its name. */
+  /** What was not carried, one line each (`standingLeftOffLines`), with its van: a person, a van by its name. */
   const leftOffLines = useMemo(() => {
-    if (projection === null || board.data === undefined) return [];
+    if (projection === null || board.data === undefined) return NONE;
     const people = new Map(board.data.people.map((one) => [one.employeeId, one.fullNameAr]));
     const vans = new Map(
       [...board.data.vans, ...board.data.freeVans].map((van) => [van.vehicleId, vanName(van)]),
     );
-    return standingLeftOffLines(
+    const lines = standingLeftOffLines(
       projection.leftOff,
       (employeeId) => people.get(employeeId) ?? t('operations.crewPlan.unknownPerson'),
       (vehicleId) => vans.get(vehicleId) ?? null,
       t,
     );
+    return projection.leftOff.map(({ vehicleId }, at) => ({ vehicleId, line: lines[at] ?? '' }));
   }, [projection, board.data, t]);
   /** The draft's key (DC-16): another (day, branch) answered starts a new draft, the same one rebases. */
   const identity = board.data === undefined ? null : `${board.data.date}|${board.data.branch.id}`;
@@ -287,19 +288,26 @@ const AtmCrewBoard = (): JSX.Element => {
     );
   };
   /**
-   * The mark's words: the unsaved day's own; or, once «تحميل الطاقم الثابت» left something off (§24.2),
-   * the load's — with both, one mark, nothing said twice. The second crew loaded over the first (§26):
-   * what the day left off the first is of nobody on the screen, and is not said. Null: no mark; a
-   * record has its own.
+   * The mark's words (`standingMarkOf`): the unsaved day's own; or, once «تحميل الطاقم الثابت» left
+   * something off (§24.2), the load's. A line of the crew the mark does not name says its crew (§26).
+   * Null: no mark; a record has its own, and nothing of a draft it no longer draws.
    */
   const markOf = (api: AtmCrewPlanBodyApi): MarkWords | null => {
     const loaded = isRecord ? null : api.loaded;
-    const hint = standingHint(loaded);
-    if (hint === null && (isRecord || api.notLoaded.length === 0)) return null;
+    const mark = standingMarkOf({
+      projected: projection !== null,
+      loaded,
+      day: leftOffLines.map(({ line }) => line),
+      loads: isRecord ? NONE : api.notLoaded,
+    });
+    if (mark === null) return null;
+    const nameOf = (ordinal: AtmStandingOrdinal): string =>
+      t('atm.crew.standing.mark', { which: whichOf(ordinal) });
+    const otherName = nameOf(mark.crew === 'first' ? 'second' : 'first');
     return {
-      title: t('atm.crew.standing.mark', { which: whichOf(loaded ?? 'first') }),
-      hint: hint ?? t('atm.crew.standing.load.markHint'),
-      leftOff: [...new Set([...(loaded === 'second' ? [] : leftOffLines), ...api.notLoaded])],
+      title: nameOf(mark.crew),
+      hint: standingHint(loaded) ?? t('atm.crew.standing.load.markHint'),
+      leftOff: [...mark.own, ...mark.other.map((line) => `${otherName}: ${line}`)],
     };
   };
   /** The same on the cards (§23), in words: a finger opens no tip. */
@@ -418,6 +426,7 @@ const AtmCrewBoard = (): JSX.Element => {
       }}
       people={board.data?.people ?? NONE}
       peopleSource={board.data?.peopleSource ?? null}
+      notInCrew={board.data?.notInCrew ?? 0}
       sectors={board.data?.sectors ?? NONE}
       directions={board.data?.directions ?? NONE}
       shiftTypes={board.data?.shiftTypes ?? NONE}
@@ -425,6 +434,7 @@ const AtmCrewBoard = (): JSX.Element => {
       unidentifiedVehicles={board.data?.unidentifiedVehicles ?? 0}
       vanless={{ freeVans: board.data?.freeVans ?? NONE }}
       standing={askStanding}
+      standingLeftOff={leftOffLines}
       workshopChip
       touchPage={{ tab: 'board', title: t('atm.crew.title') }}
       save={save}

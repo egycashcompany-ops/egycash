@@ -124,6 +124,8 @@ export interface AtmStandingCrewDto {
   /** The branch's ATM crew and the seated outsiders, each with `availability: null` (SC-27). */
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;
+  /** As the board's: those recorded «ليس ضمن التشغيلة» (§26). */
+  notInCrew: number;
   /** As the board's (`AtmCrewBoardDto`). */
   sectors: AtmCrewSectorDto[];
   directions: string[];

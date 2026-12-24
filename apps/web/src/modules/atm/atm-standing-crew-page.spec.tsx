@@ -132,6 +132,7 @@ const pageOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => (
   rowsStamp: 'stamp-of-the-rows-read',
   people: [person(R1, { role: 'reserve' }), person(L1, { role: 'leader' }), person(S1)],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: [],
   shiftTypes: [],

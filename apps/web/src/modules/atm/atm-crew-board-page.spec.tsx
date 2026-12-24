@@ -146,6 +146,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   unidentifiedVehicles: 0,
   people: [person(L1, { role: 'leader' }), person(S1)],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: ['منطقة تجريبية'],
   shiftTypes: [],
@@ -714,7 +715,7 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(BODY).toContain('const recordedOf = (employeeId: string): boolean =>');
     expect(BODY).toContain('personById.get(employeeId)?.roleRecorded !== false');
     expect(BODY).toMatch(
-      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*ofCrew\(employeeId\),\s*\)/u,
     );
     expect(BODY).toContain('marked: recordedOf,');
   });
@@ -742,6 +743,11 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
       'refusedAsNoRole(overDecision.reason)',
     );
+    // The review of §26 — no longer of the crew: every gesture asks it, each in words of its own.
+    expect(BODY).toMatch(/recordedOf\(employeeId\),\s*ofCrew\(employeeId\),/u);
+    expect(BODY).toMatch(/marked: recordedOf,\s*ofCrew,/u);
+    expect(BODY).toContain("t('atm.crew.refusal.person.NOT_CREW', vars)");
+    expect(t('operations.crewPlan.wrongSlot.over.notCrew')).toBe('ليس من طاقم هذا الفرع');
     expect(t('operations.crewPlan.swap.reason.noRole')).toBe(
       'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
     );
@@ -786,6 +792,19 @@ describe('the notices of §10.8 item 4', () => {
     expect(render({ board: { peopleSource: 'jobTitles' } })).not.toContain(
       'data-atm-crew-notice="emptyTitles"',
     );
+  });
+
+  // The review of §26: the setting is right and so are its people — the roles page says who is out.
+  it('everybody of the branch «ليس ضمن التشغيلة»: said so, with the way to «القادة والأخصائيون», not to the settings', () => {
+    for (const peopleSource of ['jobTitles', 'configured', 'byName'] as const) {
+      const html = render({ board: { peopleSource, people: [], notInCrew: 2 } });
+      expect(html, peopleSource).toContain('data-atm-crew-notice="allLeftOut"');
+      expect(html).toContain(t('atm.crew.roster.allLeftOut'));
+      expect(html).toContain(`href="/atm/crew-roles?branch=${BRANCH}"`);
+      expect(html).not.toMatch(/data-atm-crew-notice="empty(?:Titles|Branch)"/u);
+    }
+    // Somebody of the crew is left: nothing to say.
+    expect(render({ board: { notInCrew: 2 } })).not.toContain('data-atm-crew-notice');
   });
 
   it('none in reach — one line, and no table', () => {
@@ -1080,7 +1099,9 @@ describe('§22 — the standing crew on an unsaved day', () => {
     // The page asks the server for the answered day and branch; the body alone touches the draft.
     expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id, ordinal)');
     // Which crew it was goes back with «تراجع», as what it did not carry does (§26).
-    expect(BODY).toMatch(/from\)\.rows,\s*loaded: ordinal,/u);
+    expect(BODY).toMatch(/rows: loadedRows, laid, loaded: ordinal/u);
+    // The review of §26: a draft of the second is rebased apart from the first the server shows.
+    expect(BODY).toContain("stillFirst && state.loaded === 'second'");
     expect(BODY).toContain('if (now.identity !== identity || !now.canPlan) return;');
     expect(BODY).toMatch(/record\([^;]*\{ kind: 'standingLoad' \}/u);
     // Asked for one board: another opened meanwhile neither waits for it nor is held by it.

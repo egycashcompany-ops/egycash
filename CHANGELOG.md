@@ -268,9 +268,10 @@ its entry here in the same PR.
   - An act on a purchase order, a purchase request and its files, a request for quotation or a
     supplier's quotation that is refused after its dialog was closed is now told in a message that names
     the act and the document. Nothing was said of it before. If the document had only moved to a newer
-    version, what was typed is there when the dialog is opened again. When no answer came at all, the
-    page behind is read again, so that it shows whether the act was done; a file of a purchase request
-    that did arrive is then said to be attached, and is not asked for twice.
+    version, the reason, the comment or the file is there when the dialog is opened again. When no answer
+    came at all, the page behind is read again, so that it shows whether the act was done. Where the
+    dialog is still open, it closes once a purchase request's file or a signed copy turns out to have
+    arrived, and does not ask for it twice.
 - **Administrative Affairs: people are told of a purchase order that waits for them, and the general
   manager decides one from their own page.** P4.8 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §11).

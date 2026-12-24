@@ -55,16 +55,19 @@ import {
   useRemovePurchaseRequestAttachment,
 } from '../api/purchase-requests-queries';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal, maybeStored } from '../lib/refusals';
+import { isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
 import {
+  asksAgain,
   awaitsReread,
+  mayHaveLanded,
   rereadFailed,
   sayGoneOrDone,
   useClosedWhenLanded,
   useRefusedPress,
+  type Refused,
 } from './act-dialogs';
 
 const P = 'administration.purchaseRequests.attachments';
@@ -133,8 +136,7 @@ export const fileRefusal = (
 };
 
 /** A refused file write: what refused it, and the record it was made on. */
-interface RefusedWrite {
-  error: unknown;
+interface RefusedWrite extends Refused {
   request: Pick<AdministrationPurchaseRequestDetailDto, 'version'>;
 }
 
@@ -150,7 +152,7 @@ const addLanded = (
   failure: RefusedAdd | null,
   { attachments }: Pick<AdministrationPurchaseRequestDetailDto, 'attachments'>,
 ): boolean => {
-  if (failure === null || !maybeStored(failure.error)) return false;
+  if (failure === null || !mayHaveLanded(failure)) return false;
   const before = new Set(failure.request.attachments.map((had) => had.attachmentId));
   return attachments.some(
     ({ attachmentId, label, size }) =>
@@ -174,8 +176,8 @@ const useClosedWhenWriteGone = (
 ): void => {
   const t = useT();
   useEffect(() => {
-    if (!gone) return;
-    sayGoneOrDone(t, failure?.error, t(`${REFUSALS}.moved`));
+    if (!gone || failure === null) return;
+    sayGoneOrDone(t, failure, t(`${REFUSALS}.moved`));
     onClose();
   }, [gone]);
 };
@@ -283,7 +285,7 @@ const AddFileDialog = ({
     if (open) return;
     setWrongType(false);
     // A moved version sends the reader to the page and back here: what they entered waits for them.
-    if (isStaleRefusal(failure?.error)) return;
+    if (asksAgain(failure)) return;
     setLabel('');
     setFile(null);
     setOpening((n) => n + 1);
@@ -396,7 +398,7 @@ const RemoveFileDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const remove = useRemovePurchaseRequestAttachment();
   const title = t(`${P}.remove`);
-  const [failure, setFailure, stillThere] = useRefusedPress<RefusedWrite>(
+  const [failure, setFailure] = useRefusedPress<RefusedWrite>(
     file?.attachmentId ?? false,
     { act: title, of: file === null ? null : isolatedLabel(file.label) },
     ({ error }) => errorMessage(error, locale),
@@ -405,9 +407,14 @@ const RemoveFileDialog = ({
     if (file !== null) onClose(file);
   };
   const focus = useOpenerFocus(file !== null, addButton);
+  /** The file asked about by the time an answer comes. */
+  const asked = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    asked.current = file?.attachmentId;
+  }, [file?.attachmentId]);
   const landed =
     failure !== null &&
-    maybeStored(failure.error) &&
+    mayHaveLanded(failure) &&
     !request.attachments.some((one) => one.attachmentId === file?.attachmentId);
   useClosedWhenWriteGone(
     !landed && fileWriteGoneAfterRefusal(file !== null, failure, request, file?.attachmentId),
@@ -431,7 +438,7 @@ const RemoveFileDialog = ({
       });
       toast.success(t(`${P}.removed`));
       // Asked of another file meanwhile, the dialog goes back to that one's own button.
-      if (stillThere()) focus.openerLeaves();
+      if (asked.current === file.attachmentId) focus.openerLeaves();
       close();
     } catch (error) {
       setFailure({ error, request });

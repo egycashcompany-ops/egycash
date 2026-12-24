@@ -110,7 +110,7 @@ export const ReplaceQuotationFileDialog = ({
   const [wrongType, setWrongType] = useState(false);
   const title = t(`${P}.acts.replaceFile`);
   const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
-  const [failure, setFailure] = useRefusedPress<RefusedQuotationPress & { file: File }>(
+  const [failure, setFailure, stillThere] = useRefusedPress<RefusedQuotationPress & { file: File }>(
     open,
     { act: title, of: quotationNamed(quotation, locale) },
     ({ error }) => quotationRefusalAlert(error, locale, t, { shown: () => false }),
@@ -162,7 +162,8 @@ export const ReplaceQuotationFileDialog = ({
         version: quotation.version,
       });
       sayRfqOutcome(t, t('administration.rfqs.outcomes.quotationFileReplaced'), answered);
-      onClose();
+      // Opened again meanwhile, the dialog is for another file.
+      if (stillThere()) onClose();
       onReplaced?.(answered);
     } catch (error) {
       setFailure({ error, quotation, file });

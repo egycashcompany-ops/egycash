@@ -648,6 +648,20 @@ describe('a press the server never confirmed', () => {
     expect(told).toHaveBeenCalledOnce();
   });
 
+  it('taken once the dialog was closed and opened again, leaves it: it is for another part', async () => {
+    for (const again of [false, true]) {
+      vi.clearAllMocks();
+      ofOrder.mockResolvedValue(orderDetail());
+      state.held = [{ [PAPER]: '3' }, 'سبب'];
+      drawn();
+      const undo = state.effects.slice(0, state.before).map((effect) => effect());
+      if (again) for (const run of undo) (run as (() => void) | undefined)?.();
+      await press();
+      expect(success).toHaveBeenCalledOnce();
+      expect(onClose).toHaveBeenCalledTimes(again ? 0 : 1);
+    }
+  });
+
   it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', async () => {
     ofOrder.mockRejectedValue(lost);
     // One unit in their name, of the three sent; and three of another line.

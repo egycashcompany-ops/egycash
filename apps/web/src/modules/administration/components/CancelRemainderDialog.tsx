@@ -76,6 +76,7 @@ import {
 import {
   awaitsReread,
   goToBox,
+  mayHaveLanded,
   rereadFailed,
   useClosedWhenActGone,
   useClosedWhenLanded,
@@ -114,8 +115,6 @@ interface RefusedRemainder {
   error: unknown;
   record: Pick<RemainderRecord, 'remainderCancelledAt' | 'version'>;
   sent: (SentCut & { itemName: string })[];
-  /** Whether it, or one pressed before it in this opening, may have landed: no answer to it came. */
-  unanswered: boolean;
 }
 
 const RemainderDialog = ({
@@ -168,7 +167,7 @@ const RemainderDialog = ({
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useRefusedPress<RefusedRemainder>(
+  const [failure, setFailure, stillThere] = useRefusedPress<RefusedRemainder>(
     open,
     { act: words.title, of: record.number },
     (refused) =>
@@ -191,7 +190,8 @@ const RemainderDialog = ({
     });
   /** What they sent, cancelled in this reader's name since they pressed. */
   const landed =
-    failure?.unanswered === true &&
+    failure !== null &&
+    mayHaveLanded(failure) &&
     readerId !== undefined &&
     record.remainderCancelledByUserId === readerId &&
     record.remainderCancelledAt !== failure.record.remainderCancelledAt &&
@@ -272,7 +272,8 @@ const RemainderDialog = ({
     try {
       const answered = await send(body);
       onDone(answered);
-      onClose();
+      // Opened again meanwhile, the dialog is for another part.
+      if (stillThere()) onClose();
     } catch (error) {
       setFailure({
         error,
@@ -281,7 +282,6 @@ const RemainderDialog = ({
           const of = rows.find(({ lineId }) => lineId === line.lineId);
           return { ...line, before: of?.cancelled ?? 0, itemName: of?.itemName ?? '' };
         }),
-        unanswered: maybeStored(error) || failure?.unanswered === true,
       });
     }
   };

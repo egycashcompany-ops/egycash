@@ -4,8 +4,9 @@
 // longer lists the act enabled — a race lost to another act on it — there is nothing left to press, so
 // the dialog closes and says so. Until that re-read answers, a press refused for a moved version waits
 // for it. A press no answer came to may have landed: where the re-read shows it did, an order's dialogs,
-// and the cancel of a part of either document, close too, saying in whose name it stands; its signed
-// copy's name no one, since the record does not. Each document hands in its words and its listed acts.
+// and the cancel of a part of either document, close too, saying in whose name it stands; those of a
+// request's files and of a signed copy name no one, since the record does not. Each document hands in its
+// words and its listed acts.
 //
 // THE READER MAY CLOSE A DIALOG WHILE ITS PRESS IS OUT. An answer that lands then is told as any other, so
 // a refusal is too, by a toast that names the act and the document: silence would read as done, and the
@@ -70,6 +71,27 @@ export const rereadFailed = (
   record: { version: number },
 ): boolean => unread && stillShown(pressedOn, record);
 
+/** A refused press, as its dialog holds it. */
+export interface Refused {
+  error: unknown;
+  /** One pressed before it in the same opening may have landed: no answer to that one came. */
+  unanswered?: boolean;
+}
+
+/**
+ * Whether what a dialog last pressed, or pressed before that in the same opening, may have landed. The next
+ * press after a lost answer is refused for the version that one moved, which says nothing of whether it did.
+ */
+export const mayHaveLanded = ({ error, unanswered }: Refused): boolean =>
+  unanswered === true || maybeStored(error);
+
+/**
+ * Whether the words of a refusal ask for the same press again: a moved version's do, and what was entered then
+ * waits for the next opening. Not where it may have landed already: a file would be filed twice.
+ */
+export const asksAgain = (refused: Refused | null): boolean =>
+  refused !== null && isStaleRefusal(refused.error) && !mayHaveLanded(refused);
+
 /**
  * The refused press a dialog holds while it is open. It is forgotten as the dialog closes, not as it opens
  * again: held until then, the next opening would be drawn over it first, and a press that had landed would
@@ -82,23 +104,27 @@ export const rereadFailed = (
  * answer came to may have landed, and is not called refused.
  *
  * A dialog that asks of one thing after another hands in which one it is open on, in place of `true`: the
- * press of one is not held against the next. The last answer says whether the dialog is still at the opening
- * the press was made in.
+ * press of one is not held against the next, though it never closed between the two. The last answer says
+ * whether the dialog is still at the opening the press was made in: an act that can be done again leaves the
+ * next opening alone.
  */
 export const useRefusedPress = <T extends { error: unknown }>(
   open: boolean | string,
   { act, of }: { act: string; of: string | null },
   say: (refused: T) => string | null,
   putBack?: () => void,
-): [T | null, (refused: T | null) => void, () => boolean] => {
+): [(T & Refused) | null, (refused: T | null) => void, () => boolean] => {
   const t = useT();
   /** The number is in the sentence: the toast cuts its title to one line. */
   const named = (words: string): string => (of === null ? words : `${of}: ${words}`);
-  const [refused, setRefused] = useState<T | null>(null);
+  const [refused, setRefused] = useState<(T & Refused) | null>(null);
   /** This opening. The next one is another, on the same thing too. */
   const [last, setLast] = useState({ on: open });
   const opening = last.on === open ? last : { on: open };
-  if (opening !== last) setLast(opening);
+  if (opening !== last) {
+    setLast(opening);
+    if (open !== false && refused !== null) setRefused(null);
+  }
   const shown = useRef<typeof opening | null>(opening);
   useEffect(() => {
     shown.current = open === false ? null : opening;
@@ -110,17 +136,21 @@ export const useRefusedPress = <T extends { error: unknown }>(
   const stillThere = (): boolean => shown.current === opening;
   return [
     refused,
-    (press) => {
+    (answer) => {
+      // `refused` is of the drawing they pressed in: what that opening held before this press.
+      const press: (T & Refused) | null =
+        answer !== null && refused !== null && mayHaveLanded(refused)
+          ? { ...answer, unanswered: true }
+          : answer;
       if (press === null || stillThere()) {
         setRefused(press);
         return;
       }
-      const lost = maybeStored(press.error);
-      const stale = isStaleRefusal(press.error);
-      if (stale && shown.current === null) putBack?.();
+      if (asksAgain(press) && shown.current === null) putBack?.();
+      const lost = mayHaveLanded(press);
       const words = lost
         ? t(`${REFUSALS}.unconfirmed`)
-        : stale
+        : isStaleRefusal(press.error)
           ? t(`${REFUSALS}.movedBefore`)
           : say(press);
       toast.error(
@@ -170,17 +200,17 @@ export const actGoneAfterRefusal = (
 ): boolean => open && failure !== null && actOf(record, key)?.enabled !== true;
 
 /** Says why a dialog closed on a write its record offers no more: `moved` names the document. */
-type SayGone = (t: ReturnType<typeof useT>, error: unknown, moved: string) => void;
+type SayGone = (t: ReturnType<typeof useT>, refused: Refused, moved: string) => void;
 
-const sayMoved: SayGone = (t, _error, moved) => toast.error(t(`${REFUSALS}.movedTitle`), moved);
+const sayMoved: SayGone = (t, _refused, moved) => toast.error(t(`${REFUSALS}.movedTitle`), moved);
 
 /**
  * The same, where the record does not tell its dialog that a press no answer came to had landed, which may
  * be why the write is gone: that press is not called refused.
  */
-export const sayGoneOrDone: SayGone = (t, error, moved) => {
-  if (maybeStored(error)) toast.info(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.unconfirmed`));
-  else sayMoved(t, error, moved);
+export const sayGoneOrDone: SayGone = (t, refused, moved) => {
+  if (mayHaveLanded(refused)) toast.info(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.unconfirmed`));
+  else sayMoved(t, refused, moved);
 };
 
 /**
@@ -191,7 +221,7 @@ export const sayGoneOrDone: SayGone = (t, error, moved) => {
  */
 export const useClosedWhenActGone = (
   open: boolean,
-  failure: { error: unknown } | null,
+  failure: Refused | null,
   record: ListedActs,
   key: string,
   moved: string,
@@ -201,7 +231,7 @@ export const useClosedWhenActGone = (
   const t = useT();
   useEffect(() => {
     if (failure === null || !actGoneAfterRefusal(open, failure, record, key)) return;
-    say(t, failure.error, moved);
+    say(t, failure, moved);
     onClose();
   }, [open, failure, record, key]);
 };

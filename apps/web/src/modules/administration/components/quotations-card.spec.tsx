@@ -821,6 +821,25 @@ describe('an answer that comes after its dialog was closed', () => {
     }
   });
 
+  it('taken, leaves open the same dialog opened again meanwhile: it is for another file', async () => {
+    let land: () => void = () => undefined;
+    replace.mockReturnValueOnce(new Promise((done) => (land = () => done(undefined))));
+    opened('replaceFile');
+    pick(file());
+    drawn();
+    const { onSave, onClose } = frame();
+    const pressing = onSave();
+    onClose();
+    drawn();
+    settles('ReplaceQuotationFileDialog');
+    press('data-quotation-act', 'replaceFile');
+    drawn();
+    land();
+    await pressing;
+    expect(success).toHaveBeenCalledOnce();
+    expect(isOpen(drawn())).toBe(true);
+  });
+
   it('leaves what was entered for the next opening after a moved version, and after no other', async () => {
     for (const [error, kept] of [
       [stale, true],

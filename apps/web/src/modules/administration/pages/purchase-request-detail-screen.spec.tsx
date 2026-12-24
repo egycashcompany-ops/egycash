@@ -982,7 +982,7 @@ describe('the act dialogs', () => {
     );
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
-    expect(hook).toMatch(/say\(t, failure\.error, moved\);\n\s+onClose\(\);/u);
+    expect(hook).toMatch(/say\(t, failure, moved\);\n\s+onClose\(\);/u);
     expect(ACT_DIALOGS).toContain('toast.error(t(`${REFUSALS}.movedTitle`), moved);');
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
@@ -1301,7 +1301,7 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
-      /toast\.success\(t\(`\$\{P\}\.removed`\)\);[^;]*if \(stillThere\(\)\) focus\.openerLeaves\(\);\s*close\(\);/u,
+      /toast\.success\(t\(`\$\{P\}\.removed`\)\);[^;]*if \(asked\.current === file\.attachmentId\) focus\.openerLeaves\(\);\s*close\(\);/u,
     );
     expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
     expect(FILES).toContain('<div ref={cardRef}>');

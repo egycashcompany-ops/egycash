@@ -1,8 +1,8 @@
 // What a dialog of a document's acts holds from one drawing to the next (P4.W3): a refused press, which goes
-// as the dialog closes and is not taken in once it has closed, so that the next opening is not drawn over
-// it, nor by that next opening; a press, which is out until all that it does has ended; and a choice, which stands on the version it
-// was made on alone, but while it is being sent. And the way to a box that keeps a press from being sent;
-// and an order's prints so far, which a page knows before its record says them (P4.W4).
+// as the dialog closes and is not taken in once it has closed, nor by the next opening, which is not drawn
+// over it; a press, which is out until all that it does has ended; and a choice, which stands on the
+// version it was made on alone, but while it is being sent. And the way to a box that keeps a press from
+// being sent; and an order's prints so far, which a page knows before its record says them (P4.W4).
 //
 // The suite runs in node with no DOM. The hooks are called as a component would call them, over a React
 // whose `useState` and `useRef` keep what they hold in `kept` from one drawing to the next, and whose
@@ -18,6 +18,7 @@ import { usePress } from './AdministrationDialogFrame';
 import { usePrintsSoFar } from './PrintOrderDialog';
 import {
   goToBox,
+  mayHaveLanded,
   sayGoneOrDone,
   useChoiceOn,
   useClosedWhenActGone,
@@ -163,6 +164,48 @@ describe('a refused press', () => {
     expect(putBack).not.toHaveBeenCalled();
   });
 
+  it('knows in its opening of a press before it that no answer came to', () => {
+    /** Pressed again over a press refused with `first`: what the dialog then holds of `second`. */
+    const again = (first: typeof lost, second: typeof lost) => {
+      drawn(true)[1](first);
+      const [, answer] = drawn(true);
+      // As a dialog presses: the last refusal is taken back first.
+      answer(null);
+      answer(second);
+      return drawn(true)[0];
+    };
+    // Refused for the version that the first one moved.
+    const held = again(lost, stale);
+    expect(held).toMatchObject(stale);
+    expect(held !== null && mayHaveLanded(held)).toBe(true);
+    // And of the next one after that.
+    const [, answer] = drawn(true);
+    answer(refused);
+    expect(mayHaveLanded(drawn(true)[0] ?? refused)).toBe(true);
+    // Every press answered: none landed. Nor does one made in an opening before this one count.
+    drawn(false);
+    expect(again(refused, stale)).toBe(stale);
+    expect(mayHaveLanded(stale)).toBe(false);
+    drawn(true)[1](lost);
+    drawn(false);
+    drawn(true)[1](stale);
+    expect(drawn(true)[0]).toBe(stale);
+  });
+
+  it('is not called refused, nor what was entered put back, where one before it may have landed', () => {
+    const putBack = vi.fn();
+    drawn(true, null, putBack)[1](lost);
+    const [, answer] = drawn(true, null, putBack);
+    answer(null);
+    drawn(false);
+    answer(stale);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.unconfirmedTitle`, { act: 'إصدار' }),
+      ar(`${R}.unconfirmed`),
+    );
+    expect(putBack).not.toHaveBeenCalled();
+  });
+
   it('is told too to a reader who left the page with the dialog open', () => {
     const [, refuse] = drawn(true);
     for (const undo of kept.undo) undo?.();
@@ -203,6 +246,11 @@ describe('a refused press', () => {
       ar(`${R}.notDoneTitle`, { act: 'إزالة' }),
       'الأول: تعذّر',
     );
+    // Nor one it was showing, where the dialog went from one thing to the next without closing.
+    asking('الثاني')[1](refused);
+    expect(asking('الثاني')[0]).toBe(refused);
+    asking('الثالث');
+    expect(asking('الثالث')[0]).toBeNull();
     expect(asking('الثاني')[0]).toBeNull();
     asking('الثاني')[1](refused);
     expect(asking('الثاني')[0]).toBe(refused);
@@ -224,7 +272,10 @@ describe('a dialog whose act is gone after its refused press', () => {
   const R = 'administration.purchaseRequests.refusals';
   const lost = { error: new ApiError(ErrorCodes.INTERNAL, 'server english', 503) };
   const refused = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
-  const closes = (failure: { error: unknown } | null, ...say: [] | [typeof sayGoneOrDone]) => {
+  const closes = (
+    failure: { error: unknown; unanswered?: boolean } | null,
+    ...say: [] | [typeof sayGoneOrDone]
+  ) => {
     const onClose = vi.fn();
     drawing(() =>
       useClosedWhenActGone(
@@ -255,9 +306,13 @@ describe('a dialog whose act is gone after its refused press', () => {
     expect(closes(lost, sayGoneOrDone)).toBe(1);
     expect(said).not.toHaveBeenCalled();
     expect(told).toHaveBeenCalledExactlyOnceWith(gone, ar(`${R}.unconfirmed`));
+    // Nor one refused for the version it moved.
+    expect(closes({ ...refused, unanswered: true }, sayGoneOrDone)).toBe(1);
+    expect(said).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(2);
     expect(closes(refused, sayGoneOrDone)).toBe(1);
     expect(said).toHaveBeenCalledExactlyOnceWith(gone, 'تغيّر المستند');
-    expect(told).toHaveBeenCalledOnce();
+    expect(told).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -6,4 +6,8 @@ export { buildEvaluationBatchPackage } from './evaluation-batch-package';
 export { evaluationBatchPreviewJobHandlers } from './evaluation-batch-preview-remote';
 export { ensureEvaluationBatchCategory } from './evaluation-batch.files';
 export { type EvaluationBatchDoc, type BatchItem } from './evaluation-batch.model';
-export { registerBatchMotherNameFollow, registerBatchPositionFollow } from './evaluation-batch.consumers';
+export {
+  registerBatchHireFollow,
+  registerBatchMotherNameFollow,
+  registerBatchPositionFollow,
+} from './evaluation-batch.consumers';

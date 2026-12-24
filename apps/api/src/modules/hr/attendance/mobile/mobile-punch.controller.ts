@@ -2,6 +2,7 @@
 // request — the employee is the signed-in account's, resolved in the service.
 import { type Request, type Response } from 'express';
 import {
+  type ConfirmMobileDevice,
   type MobilePunch,
   type MobilePunchOptions,
   type RegisterMobileDevice,
@@ -29,6 +30,15 @@ export const mobileDeviceOptions = async (req: Request, res: Response): Promise<
 export const registerMobileDevice = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<RegisterMobileDevice, never, never>(req);
   ok(res, await mobilePunchService.registerDevice(authContext(req), clientOf(req), body));
+};
+
+export const mobileDeviceConfirmOptions = async (req: Request, res: Response): Promise<void> => {
+  ok(res, await mobilePunchService.confirmOptions(authContext(req), clientOf(req)));
+};
+
+export const confirmMobileDevice = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<ConfirmMobileDevice, never, never>(req);
+  ok(res, await mobilePunchService.confirmDevice(authContext(req), clientOf(req), body));
 };
 
 export const mobilePunchOptions = async (req: Request, res: Response): Promise<void> => {

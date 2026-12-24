@@ -8,6 +8,11 @@
 // announcement filter does), the include list adds, the exclude list removes, and only employees
 // who have not exited count. A new hire who matches is a member from the next request.
 //
+// SINCE P-ORG-4 a group is an EXCEPTION to the org chart (reporting-lines-design.md §4.7): the chart
+// says who settles everybody else's days. A group names its officers by JOB TITLE («أنا عايز أحدد
+// مسميات وظيفيه مش أشخاص»), whoever holds it; people named before stay until somebody removes them,
+// and no new ones are added. It may also cover leave requests, instead of the manager.
+//
 // An OFFICER reads the unsettled days of their groups' members and records an outcome for one
 // (design §4.3, §4.5) — the second half of this file.
 import { z } from 'zod';
@@ -33,7 +38,7 @@ import {
 import { type LocalizedString } from '../common/localized.js';
 import { type AttendanceDayStatus, type AttendanceDecisionDto } from './hr-attendance.js';
 
-/** How many officers one group may name, and how many people it may name one by one. */
+/** How many officers — job titles, and people — one group may name, and how many members one by one. */
 export const STATUS_OFFICER_GROUP_LIMITS = {
   officers: 20,
   namedEmployees: 500,
@@ -81,11 +86,21 @@ export const statusOfficerFilterHasCriteria = (filter: StatusOfficerGroupFilter)
 const groupShape = {
   name: z.string().trim().check(utf16Min(2)).check(utf16Max(120)),
   /**
-   * The officers, as EMPLOYEES — any serving employee, with a login or not (the owner: «عايز كل
-   * الموظفين يظهروا … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله عادى»). One acts
-   * through whichever login is linked to them, from the day it is active.
+   * The officers, as JOB TITLES: whoever holds one is an officer, from the day they hold it. For each
+   * member they are the holders in the branch the member works in; with none there, all of them when
+   * they work in one branch. Absent on an edit, the titles stay as they are.
    */
-  officerEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers),
+  officerJobTitleIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers).optional(),
+  /**
+   * The people named as officers before groups named titles, as EMPLOYEES. A save may keep or remove
+   * them and may not add one. Each acts through whichever login is linked to them, while it is active.
+   */
+  officerEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers).default([]),
+  /**
+   * «تشمل طلبات الإجازة»: the group's officers decide its members' leave instead of their manager.
+   * Absent on an edit, it stays as it is; on a new group it is off.
+   */
+  coversLeave: z.boolean().optional(),
   filter: StatusOfficerGroupFilterSchema,
   includeEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.namedEmployees),
   excludeEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.namedEmployees),
@@ -95,17 +110,19 @@ const groupShape = {
 /** The rules every saved group keeps, whichever write produced it. */
 const checkGroup = (
   group: {
+    officerJobTitleIds?: string[] | undefined;
     officerEmployeeIds: string[];
     filter: StatusOfficerGroupFilter;
     includeEmployeeIds: string[];
   },
   ctx: z.RefinementCtx,
 ): void => {
-  if (group.officerEmployeeIds.length === 0) {
+  // Absent titles are an edit that leaves them alone: the server knows whether there are any.
+  if (group.officerEmployeeIds.length === 0 && group.officerJobTitleIds?.length === 0) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ['officerEmployeeIds'],
-      message: 'a group needs at least one officer',
+      path: ['officerJobTitleIds'],
+      message: 'a group needs at least one job title, or one of the people already named',
     });
   }
   if (!statusOfficerFilterHasCriteria(group.filter) && group.includeEmployeeIds.length === 0) {
@@ -120,6 +137,8 @@ const checkGroup = (
 export const CreateStatusOfficerGroupSchema = z
   .object({
     ...groupShape,
+    officerJobTitleIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers).default([]),
+    coversLeave: z.boolean().default(false),
     includeEmployeeIds: groupShape.includeEmployeeIds.default([]),
     excludeEmployeeIds: groupShape.excludeEmployeeIds.default([]),
     isActive: groupShape.isActive.default(true),
@@ -195,6 +214,32 @@ export interface StatusOfficerOfficerDto {
   isServing: boolean;
 }
 
+/**
+ * A job title as the officers picker and a group show it: who holds it now, and whether they can act.
+ */
+export interface StatusOfficerJobTitleDto {
+  jobTitleId: string;
+  name: LocalizedString;
+  /** False for a title stopped since it was chosen: still shown, and its holders still act. */
+  isActive: boolean;
+  /** The employed people who hold it, in any branch. */
+  holderCount: number;
+  /** Those of them who can settle a day now: at work, with an active account. */
+  ableCount: number;
+  /** The first of them, those who can act first. */
+  holders: StatusOfficerTitleHolderDto[];
+}
+
+export interface StatusOfficerTitleHolderDto {
+  employeeId: string;
+  name: LocalizedString;
+  /** Where they work: the operating branch. */
+  branch: LocalizedString | null;
+  /** The two an officer needs, as `StatusOfficerOfficerDto` says them: without either, they settle nothing. */
+  hasActiveAccount: boolean;
+  isServing: boolean;
+}
+
 /** An employee named on a group's include or exclude list. */
 export interface StatusOfficerNamedEmployeeDto {
   id: string;
@@ -207,9 +252,13 @@ export interface StatusOfficerNamedEmployeeDto {
 export interface StatusOfficerGroupDto {
   id: string;
   name: string;
+  /** The officers, as the job titles named. */
+  officerJobTitles: StatusOfficerJobTitleDto[];
   officerEmployeeIds: string[];
-  /** The officers by name, resolved on read — whatever their status now. */
+  /** The people named one by one, by name, resolved on read — whatever their status now. */
   officers: StatusOfficerOfficerDto[];
+  /** «تشمل طلبات الإجازة»: they decide the members' leave too, instead of the manager. */
+  coversLeave: boolean;
   filter: StatusOfficerGroupFilter;
   includeEmployeeIds: string[];
   excludeEmployeeIds: string[];
@@ -253,10 +302,7 @@ export interface StatusOfficerJobHoldingDto {
   jobTitleId: string;
 }
 
-/**
- * The settings tab's three searches: the officers (serving employees, each marked with whether they
- * can sign in), the managers (logins) and the employees (include, exclude).
- */
+/** The settings tab's two searches: the managers (logins) and the employees (include, exclude). */
 export const ListStatusOfficerPeopleQuerySchema = z
   .object({
     search: z.string().trim().check(utf16Max(100)).optional(),
@@ -453,6 +499,7 @@ export interface StatusOfficerLeaveTypeDto {
 export interface StatusOfficerMyGroupDto {
   id: string;
   name: string;
+  /** The members whose days are the reader's to settle: never their own. */
   memberCount: number;
 }
 
@@ -479,6 +526,11 @@ export interface StatusOfficerDayDto {
    * it waits for HR (`pendingHr`), as any decision on an older day does.
    */
   landsPendingHr: boolean;
+  /**
+   * The reader settles this employee's days as their manager on the org chart, not through a group: a
+   * «إجازة» they record waits for HR's final approval.
+   */
+  leaveNeedsHr: boolean;
 }
 
 /**
@@ -491,13 +543,14 @@ export interface StatusOfficerDecisionResultDto {
 }
 
 /**
- * For «إجازة», the leave request it recorded. Nothing waits for HR: the leave is approved by the
- * officer in the same call, completed at once for a past day and tonight for today, and stands as
- * any approved past-day leave does (E-8).
+ * For «إجازة», the leave request it recorded. A group officer's is approved in the same call,
+ * completed at once for a past day and tonight for today, and stands as any approved past-day leave
+ * does (E-8). A manager's waits for HR (`awaitsHr`), and the day leaves the page meanwhile.
  */
 export interface StatusOfficerLeaveResultDto {
   outcome: 'leave';
   leaveRequestId: string;
+  awaitsHr: boolean;
 }
 export type StatusOfficerOutcomeResultDto =
   StatusOfficerDecisionResultDto | StatusOfficerLeaveResultDto;

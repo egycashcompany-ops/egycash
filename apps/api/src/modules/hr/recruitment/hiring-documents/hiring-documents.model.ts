@@ -3,8 +3,8 @@
 // original is preserved, replacement adds a new version). Each item stores the CURRENT file
 // version's id plus mirrored metadata (type, name, uploader, upload date, version). `status`
 // is `inProgress` while documents are collected, then terminal `completed`; once completed the
-// set is immutable except through the versioning (replace) workflow. `employeeCode`/`branchId`/
-// `managerId` are denormalized from the employee.
+// set is immutable except through the versioning (replace) workflow. `employeeCode`/`branchId`
+// are denormalized from the employee.
 import { Schema, model, type Types } from 'mongoose';
 import {
   HIRING_DOCUMENTS_STATUSES,
@@ -33,7 +33,6 @@ export interface HiringDocumentsDoc extends BaseDocFields {
   applicantId: Types.ObjectId | null;
   branchId: Types.ObjectId;
   /** Reporting manager, denormalized from the employee — null when the accepted offer set none. */
-  managerId: Types.ObjectId | null;
   status: HiringDocumentsStatus;
   documents: HiringDocumentItem[];
   completedAt: Date | null;
@@ -62,7 +61,6 @@ const hiringDocumentsSchema = new Schema<HiringDocumentsDoc>(
     employeeCode: { type: String, required: true },
     applicantId: { type: Schema.Types.ObjectId, default: null },
     branchId: { type: Schema.Types.ObjectId, required: true },
-    managerId: { type: Schema.Types.ObjectId, default: null },
     status: { type: String, enum: HIRING_DOCUMENTS_STATUSES, required: true, default: 'inProgress' },
     documents: { type: [documentItemSchema], default: [] },
     completedAt: { type: Date, default: null },

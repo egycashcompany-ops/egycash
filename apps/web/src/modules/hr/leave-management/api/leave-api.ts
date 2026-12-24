@@ -2,6 +2,8 @@
 // (frozen design §7). Attachments upload as multipart through the shared client.
 import {
   type AdjustLeaveBalance,
+  type AnswerLeaveSubstitute,
+  type AssignLeaveSubstitute,
   type CancelLeaveRequest,
   type CreateHoliday,
   type CreateLeaveRequest,
@@ -11,14 +13,18 @@ import {
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
   type LeaveRequestDto,
+  type LeaveSubstituteCandidateDto,
+  type LeaveSubstituteDepartmentsDto,
   type LeaveTypeDto,
   type Paginated,
   type ReturnLeaveRequest,
   type UnreconciledLeaveDto,
+  type UpdateLeaveSubstituteDepartment,
   type UpdateLeaveType,
   type WorkCalendarDto,
 } from '@ecms/contracts';
 import { buildQuery, del, downloadBlob, get, getPage, patch, post, upload,
+  put,
   type QueryParams,
 } from '../../../../shared/lib/api-client';
 
@@ -29,6 +35,18 @@ export type LeaveListParams = QueryParams;
 export const listLeaveTypes = (): Promise<LeaveTypeDto[]> => get<LeaveTypeDto[]>('/hr/leave-types');
 export const updateLeaveType = (id: string, body: UpdateLeaveType): Promise<LeaveTypeDto> =>
   patch<LeaveTypeDto>(`/hr/leave-types/${id}`, body);
+
+// ── «البديل في الإجازات» (leave design §17): who names a substitute ──────────
+export const leaveSubstituteDepartments = (): Promise<LeaveSubstituteDepartmentsDto> =>
+  get<LeaveSubstituteDepartmentsDto>('/hr/leave-substitute-departments');
+export const saveLeaveSubstituteDepartment = (
+  departmentCatalogId: string,
+  body: UpdateLeaveSubstituteDepartment,
+): Promise<LeaveSubstituteDepartmentsDto> =>
+  put<LeaveSubstituteDepartmentsDto>(
+    `/hr/leave-substitute-departments/${departmentCatalogId}`,
+    body,
+  );
 
 // ── Work calendar (HolidaysPage reads the MERGED calendar — weekends + holidays) ─
 export const getWorkCalendar = (from: string, to: string): Promise<WorkCalendarDto> =>
@@ -47,6 +65,20 @@ export const submitLeaveRequest = (body: CreateLeaveRequest): Promise<LeaveReque
   post<LeaveRequestDto>('/hr/leave-requests', body);
 export const pendingLeaveApprovals = (): Promise<LeaveRequestDto[]> =>
   get<LeaveRequestDto[]>('/hr/leave-requests/pending-approvals');
+/** The requests that wait for the caller's own answer as the substitute. */
+export const leaveSubstituteAsks = (): Promise<LeaveRequestDto[]> =>
+  get<LeaveRequestDto[]>('/hr/leave-requests/substitute-asks');
+export const leaveSubstituteCandidates = (id: string): Promise<LeaveSubstituteCandidateDto[]> =>
+  get<LeaveSubstituteCandidateDto[]>(`/hr/leave-requests/${id}/substitute-candidates`);
+export const answerLeaveSubstitute = (
+  id: string,
+  body: AnswerLeaveSubstitute,
+): Promise<LeaveRequestDto> =>
+  post<LeaveRequestDto>(`/hr/leave-requests/${id}/substitute/answer`, body);
+export const assignLeaveSubstitute = (
+  id: string,
+  body: AssignLeaveSubstitute,
+): Promise<LeaveRequestDto> => put<LeaveRequestDto>(`/hr/leave-requests/${id}/substitute`, body);
 export const approveLeaveRequest = (id: string, body: DecideLeaveRequest): Promise<LeaveRequestDto> =>
   post<LeaveRequestDto>(`/hr/leave-requests/${id}/approve`, body);
 export const rejectLeaveRequest = (id: string, body: DecideLeaveRequest): Promise<LeaveRequestDto> =>

@@ -40,6 +40,8 @@ import {
   type UserDto,
   type PurgeEmployee,
   type EmployeePurgeReportDto,
+  type ManagerReportsDto,
+  type ReturningReportsDto,
 } from '@ecms/contracts';
 import { buildQuery, del, get, getPage, patch, patchWithMeta, post, upload,
   type DataWithMeta,
@@ -169,8 +171,19 @@ export const fileDownloadTicket = (fileId: string): Promise<DownloadTicketDto> =
 export const getEmployeeNationalIdCard = (id: string): Promise<FileDto[]> =>
   get<FileDto[]>(`/hr/employees/${id}/national-id-card`);
 
-export const listSubordinates = (id: string): Promise<EmployeeDto[]> =>
-  get<EmployeeDto[]>(`/hr/employees/${id}/subordinates`);
+/** Whom moving or losing this employee concerns, and who else holds their job (P-ORG-4). */
+export const getManagerReports = (id: string): Promise<ManagerReportsDto> =>
+  get<ManagerReportsDto>(`/hr/reporting-lines/employees/${id}/reports`);
+
+const returningPath = (id: string): string => `/hr/reporting-lines/employees/${id}/returning`;
+
+/** The people this employee's job left behind when it was vacated, who may come back to it (P-ORG-4). */
+export const getReturningReports = (id: string): Promise<ReturningReportsDto> =>
+  get<ReturningReportsDto>(returningPath(id));
+
+/** Answers how many it was about: 0 when somebody else has answered meanwhile. */
+export const answerReturningReports = (id: string, back: boolean): Promise<{ count: number }> =>
+  post<{ count: number }>(returningPath(id), { back });
 
 export const getEmployeeTimeline = (id: string): Promise<EmployeeTimelineItemDto[]> =>
   get<EmployeeTimelineItemDto[]>(`/hr/employees/${id}/timeline`);

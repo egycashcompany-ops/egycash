@@ -507,8 +507,9 @@ class AdministrationPurchaseOrderService {
   /**
    * The lines a create or an edit sends, as the draft will hold them, and what they come to with its
    * charges: each judged against the offer it buys, the live orders of the award and the requests
-   * behind it, in one answer with the charges, then its item and its warehouse copied. An edit's line keeps the id it is sent with; a source keeps no order of its own, for the
-   * oldest request comes first. `stored` are the draft's lines, whose ids an edit may keep.
+   * behind it, in one answer with the charges, then its item and its warehouse copied. An edit's line
+   * keeps the id it is sent with; a source keeps no order of its own, for the oldest request comes
+   * first. `stored` are the draft's lines, whose ids an edit may keep.
    */
   private async linesFrom(
     sent: readonly AdministrationPurchaseOrderLineEdit[],

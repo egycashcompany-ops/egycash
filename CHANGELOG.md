@@ -1256,6 +1256,29 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
+  2026-12-24: about 500 people on two machines;
+  [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server
+  within a minute, a machine does one person at a time, and the branch program gave up on whatever had
+  waited two minutes.
+  - Each machine now has at most 10 people in progress, or 3 while its branch server is on 1.1.3 or
+    older. The rest wait in ECMS, where nobody expires; a command is timed from when it was handed over.
+  - A branch or a machine that goes away pauses its own queue, which goes on by itself afterwards. The
+    rules are read again as each command is handed over, not only when it is made.
+  - The page shows each machine's progress and a rough time left, and keeps them after a refresh. It has
+    «إيقاف» (those not started stay, those in progress finish) and «إعادة محاولة كل ما فشل», which first
+    says how many will go.
+  - Reasons are in the page's language, with the original text under «التفاصيل». «version 0.4 or later»
+    is gone: the connector was running.
+- **Somebody put back on a fingerprint machine can be removed again** (owner, 2026-12-24). Their last
+  finished removal was read as where they stand now, so the row stayed locked and said «تم الحذف».
+  - Only a removal waiting or in progress locks a row. The row says «أُعيد إلى الجهاز», and the next
+    removal is a new one with its own backup. Those already stuck are free with no change to the data.
+  - The automatic mode leaves whoever an admin put back, until they are removed by hand or «إلغاء
+    الاستثناء» is pressed. This includes somebody put back because they were rehired, when they leave
+    again.
+  - The history can be searched by ID, name or code, past the newest five hundred.
+
 - **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
   كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
   With Safari's «Request Desktop Website» or Chrome's «Desktop site» on, the browser says it is a

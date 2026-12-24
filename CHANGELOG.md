@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **«رقم الرخصة» on both licence registers** (owner, 2026-12-24: «اهم حاجه ان اي حاجه محطوطه فالملف
+  اللي هبعتو تكون موجوده علي سيستم»). His eleven sheets — seven practice, four weapon — all carry
+  the same seven columns, and six of them already had a home. The seventh had none: 772 of 774
+  practice rows and 200 of 251 weapon rows carry a number the station wrote on the paper, and an
+  import would have dropped every one of them.
+  - **A string, not a number**, on «رخص مزاولة المهنة» and «رخص السلاح» alike: the station writes
+    `605/1` and `5/2`, the slash is part of it, and a leading zero would be lost to a numeric
+    column. Null for most of a practice cycle's life, because the number arrives with the licence —
+    so it is on the edit shape, not on the one that opens a cycle.
+  - **Not unique, deliberately.** The authority reuses and re-issues numbers; a register that
+    refused a duplicate would be refusing to record what the paper says. The row is still keyed on
+    the person.
+  - **Both registers find by it.** `search` was the employee code (plus the weapon reference on the
+    weapon register) — «فين رخصة رقم ٦٠٥؟» is the question a number is written down to answer. It
+    is in both audit snapshots too: the one field a clerk copies off paper deserves a trail.
+  - On screen it is its own column, immediately after the holder's code, and a box in each
+    register's dialog. Nothing stored moves: no other field, index or row changes.
+
 - **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
   المسمي الوظيفي يتبع أكثر من مسمي أخر»).
   - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's

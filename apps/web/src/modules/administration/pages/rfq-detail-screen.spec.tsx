@@ -36,6 +36,7 @@ import {
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
 import { act } from '../purchase-request-fixtures';
+import { orderRef } from '../purchase-order-fixtures';
 import {
   awardSheet,
   awardedComparison,
@@ -655,6 +656,34 @@ describe('the award (P3.W2)', () => {
     expect(SOURCE).toContain(
       '<RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />',
     );
+  });
+});
+
+describe('the purchase orders of its award (P4.W1)', () => {
+  const title = `>${ar('administration.purchaseOrders.citations.title')}</h`;
+  const orders = [orderRef(), orderRef({ id: 'po-2', number: null, status: 'draft' })];
+
+  it('have a card once there is an award, last on the page, for whoever may open an order', () => {
+    for (const key of ['administrationPurchaseOrder.view', 'administrationPurchaseOrder.approve']) {
+      const html = render(awardedRfq({ orders, awardSignedCopy: signedCopy() }), [VIEW, key]);
+      expect(html, key).toContain('href="/administration/purchase-orders/po-1"');
+      expect(html, key).toContain('href="/administration/purchase-orders/po-2"');
+      expect(html.indexOf(title), key).toBeGreaterThan(html.indexOf('data-rfq-signed-copy'));
+    }
+    const without = render(awardedRfq({ orders }), [VIEW]);
+    expect(without).not.toContain(title);
+    expect(without).not.toContain('/administration/purchase-orders/');
+  });
+
+  it('say there are none yet once it is awarded, and nothing before', () => {
+    const keys = [VIEW, 'administrationPurchaseOrder.view'];
+    const none = ar('administration.purchaseOrders.citations.none');
+    expect(render(awardedRfq({ orders: [] }), keys)).toContain(none);
+    for (const rfq of [rfqDraft(), rfqDetail(), rfqDetail({ status: 'evaluating' })]) {
+      const html = render(rfq, keys);
+      expect(html, rfq.status).not.toContain(title);
+      expect(html, rfq.status).not.toContain(none);
+    }
   });
 });
 

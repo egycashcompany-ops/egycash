@@ -654,6 +654,15 @@ export const WarehouseIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/** A trolley on two wheels — what is bought: the Purchase orders row of Administrative Affairs. */
+export const CartIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <circle cx="9" cy="20" r="1.5" />
+    <circle cx="18" cy="20" r="1.5" />
+    <path d="M2 3h3l2.6 11.5a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.5-1.2L21 7H6" />
+  </Base>
+);
+
 /** A cake with a candle — a birthday. */
 export const CakeIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>

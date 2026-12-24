@@ -64,7 +64,9 @@ describe('errorMessage', () => {
       { code: 'job.en', message: 'Supervisor (stopped)' },
     ]);
     expect(jobsInError(refused, 'ar')).toEqual(['فني دعم', 'مشرف (موقوفة)']);
-    expect(errorMessage(refused, 'ar')).toMatch(/أزِل الوظيفة من هذا المكان\. \(فني دعم، مشرف \(موقوفة\)\)$/);
+    expect(errorMessage(refused, 'ar')).toMatch(
+      /أزِل الوظيفة من هذا المكان\. \(فني دعم، مشرف \(موقوفة\)\)$/,
+    );
     expect(errorMessage(refused, 'en')).toMatch(/\(Technician, Supervisor \(stopped\)\)$/);
     // One that names nobody is the plain sentence.
     expect(errorMessage(new ApiError('JOB_PLACE_HAS_REPORTS', 'x', 422), 'en')).not.toContain('(');
@@ -330,14 +332,15 @@ describe('errorMessage', () => {
   // sentence names what was chosen and never one kind of record; the full list says what to do.
   // P2.W1 — a purchase request's line names an item, so the sentence names the three things a
   // record can be given (a unit, a category, an item), still of no one kind of record.
-  // P3.2 — an RFQ invites suppliers, so a retired supplier is the fourth.
+  // P3.2 — an RFQ invites suppliers, so a retired supplier is the fourth. P4.4 — a purchase order's
+  // line is delivered to a warehouse, so a retired one is the fifth.
   it('words a full papers list and a retired reference for every record that meets them', () => {
     const inactive = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 'x', 422), locale);
-    expect(inactive('en')).toMatch(/\bunit, category, item or supplier chosen\b/u);
+    expect(inactive('en')).toMatch(/\bunit, category, item, supplier or warehouse chosen\b/u);
     expect(inactive('en')).toMatch(/\bno record\b/u);
     expect(inactive('ar')).not.toContain('الصنف');
-    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف أو مورد');
+    expect(inactive('ar')).toContain('وحدة أو تصنيف أو صنف أو مورد أو مخزن');
     const full = (locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'x', 422), locale);
     expect(full('en')).toContain('20');
@@ -376,6 +379,19 @@ describe('errorMessage', () => {
     expect(
       errorMessage(new ApiError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, server, 422), 'ar'),
     ).toContain('النوع');
+  });
+
+  // P4.5 — a purchase order waits on its value band's chain, not its department's alone, and whoever
+  // chose its offer may not decide it either: both sentences are said of any document that is approved.
+  it('words the approval chain’s refusals for a purchase order too, not for a request alone', () => {
+    const said = (code: string, locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(code, 'x', 422), locale);
+    const { ADMINISTRATION_APPROVAL_CHAIN_MISSING: missing } = ErrorCodes;
+    const { ADMINISTRATION_SEPARATION_OF_DUTIES: apart } = ErrorCodes;
+    expect(said(missing, 'en')).toContain('its department or its value band');
+    expect(said(missing, 'ar')).toContain('إدارته أو على شريحة قيمته');
+    expect(said(apart, 'en')).toContain('chose the offer this purchase order was written from');
+    expect(said(apart, 'ar')).toContain('من اختار العرض الذي كُتب أمر الشراء على أساسه');
   });
 
   // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the

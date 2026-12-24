@@ -289,9 +289,56 @@ describe('a refused cancel that the request no longer offers', () => {
     const lines = LIVE.lines.map((line) => ({ ...line, orderedQty: 1 }));
     const ordered = { ...now, status: 'approved' as const, lines };
     expect(await closes('cancel', ordered)).toBe(ar(`${P}.refusals.ordered`));
+    // On which orders, where the re-read request lists one that holds it: no draft, and none ended.
+    const orders = [
+      { id: 'po-4', number: null, status: 'draft' as const },
+      { id: 'po-3', number: 'PO-2026-000009', status: 'issued' as const },
+      { id: 'po-2', number: 'PO-2026-000005', status: 'rejected' as const },
+      { id: 'po-1', number: 'PO-2026-000004', status: 'pendingApproval' as const },
+    ];
+    const isolated = (n: string): string => `\u2068${n}\u2069`;
+    expect(await closes('cancel', { ...ordered, orders })).toBe(
+      ar(`${P}.refusals.orderedBy`, {
+        numbers: ['PO-2026-000009', 'PO-2026-000004'].map(isolated).join('، '),
+      }),
+    );
     expect(await closes('cancel', { ...now, status: 'rejected' })).toBe(ar(`${P}.refusals.moved`));
     expect(await closes('withdraw', { ...now, status: 'approved' })).toBe(
       ar(`${P}.refusals.moved`),
+    );
+  });
+});
+
+describe('a cancel refused because an order holds the request', () => {
+  const ordered = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+    { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004' },
+  ]);
+
+  it('names it in the dialog while the request still offers the cancel', async () => {
+    await refused('cancel', ordered);
+    expect(alertBox(drawn('cancel'))).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: 'PO-2026-000004' }),
+    );
+  });
+
+  it('and in the words it closes with, before any order the request lists', async () => {
+    const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    failed.mockClear();
+    await refused('cancel', ordered);
+    drawn('cancel', {
+      ...LIVE,
+      version: 4,
+      status: 'approved',
+      availableActions: [],
+      lines: LIVE.lines.map((line) => ({ ...line, orderedQty: 1 })),
+      orders: [{ id: 'po-9', number: 'PO-2026-000009', status: 'issued' }],
+    });
+    for (const effect of page.effects.slice(1)) {
+      if (failed.mock.calls.length > 0) break;
+      effect();
+    }
+    expect(failed.mock.lastCall?.[1]).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: '\u2068PO-2026-000004\u2069' }),
     );
   });
 });

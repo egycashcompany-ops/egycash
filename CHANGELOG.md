@@ -148,6 +148,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the purchase orders have their register and their record.** P4.W1 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). An order is read here and a
+  draft is cancelled; writing one, deciding one and printing one come with the next screens.
+  - «أوامر الشراء» is in the menu and on the module's home page: each order with its supplier, its
+    request for quotation, its final total, its delivery date and its buyer, filtered by status,
+    supplier and date of creation, or by one request or one request for quotation from its record.
+  - An order's page shows its lines with the purchase requests each one buys for, its totals in the
+    order they add up, what was cancelled of it, who has to approve it and its earlier rounds. Beside
+    them stand what the supplier quoted, the reasons the award recorded and the award's other orders,
+    so that whoever approves an order sees where it came from.
+  - A draft whose quantities were ordered elsewhere since says so on the line. A draft may be
+    cancelled, with a reason once it has a number.
+  - A purchase request says how far it is bought: on its record, as a filter of its register, and
+    beside each line as the quantity ordered. Its record and that of a request for quotation list
+    the orders behind them.
+  - «بانتظار الشراء» says beside a line which order holds it, the award's window says when nothing of
+    a line is left to buy, and a request that cannot be cancelled names the orders that hold it.
 - **Administrative Affairs: part of a purchase order can be cancelled, and the orders can be
   taken away as a file.** P4.7 of Phase 4 (`docs/12-planning/administration-module-phase-4.md`
   §7.5, §8.5). There is no screen yet; those come later in Phase 4.

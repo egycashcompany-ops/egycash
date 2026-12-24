@@ -77,6 +77,7 @@ import { employeeRepository, type EmployeeListFilter } from './employee.reposito
 import { nextEmployeeNumber, raiseEmployeeSequenceTo } from './employee-sequence';
 import { buildEmployeeCode } from './employee-number';
 import { personalFromApplicant } from './employee.migration';
+import { completeFromApplicant } from './employee-from-applicant';
 import {
   assertEmployeePhoto,
   employeePhotoRef,
@@ -425,9 +426,19 @@ class EmployeeService {
       jobOfferId: String(doc.jobOfferId),
       origin: 'recruitment',
     });
-    // The candidate's pipeline outcome (I14): raised through the workflow engine, which owns
-    // `applicant.status` and publishes `hr.applicant.hired`. The offer records the Employee so
-    // the Employees Ready queue reads a fact rather than the absence of one (I11).
+    await this.closeRecruitmentFile(ctx, doc);
+    await this.notifyHire(doc);
+    const provisionedLogin = await this.ensureLoginFor(doc, ctx.userId);
+    return { doc, provisionedLogin };
+  }
+
+  /**
+   * The candidate's pipeline outcome (I14): raised through the workflow engine, which owns
+   * `applicant.status` and publishes `hr.applicant.hired`. The offer records the Employee so the
+   * Employees Ready queue reads a fact rather than the absence of one (I11). The card they were
+   * registered with goes to the employee.
+   */
+  private async closeRecruitmentFile(ctx: AuthContext, doc: EmployeeDoc): Promise<void> {
     if (doc.applicantId !== null) {
       await applicantService.raiseLifecycleEvent(
         ctx,
@@ -436,11 +447,10 @@ class EmployeeService {
         `hired as ${doc.code}`,
       );
     }
-    await jobOfferService.markHired(String(doc.jobOfferId), String(doc._id));
+    if (doc.jobOfferId !== null) {
+      await jobOfferService.markHired(String(doc.jobOfferId), String(doc._id));
+    }
     await this.carryNationalIdCard(ctx, doc);
-    await this.notifyHire(doc);
-    const provisionedLogin = await this.ensureLoginFor(doc, ctx.userId);
-    return { doc, provisionedLogin };
   }
 
   /** «أخر كود موجود بأعتماد xxx0000» — the code holding the highest number, whatever its branch. */
@@ -535,6 +545,15 @@ class EmployeeService {
        * hire collides with an imported code on `ux_code`.
        */
       identity?: { code: string; employeeNumber: string };
+      /**
+       * The live applicant this registration HIRES, instead of being refused because of them.
+       *
+       * Only the roster import passes it, for somebody the company's own workbook already lists on
+       * duty while their recruitment file is still open. The employee is linked to that file, what
+       * the workbook leaves blank is taken from it (`employee-from-applicant.ts`), pay comes from
+       * the accepted offer where there is one, and the file is closed as hired like any hire.
+       */
+      applicantId?: string;
     } = {},
   ): Promise<{ doc: EmployeeDoc; provisionedLogin: EmployeeLoginProvisionDto | null }> {
     void scope;
@@ -551,15 +570,22 @@ class EmployeeService {
         },
       ]);
     }
+    let applicant: Awaited<ReturnType<typeof applicantService.findLiveByNationalIdSystem>> = null;
     if (identity.nationalId !== undefined) {
       await this.assertPersonNotEmployed(identity.nationalId);
-      const liveApplicant = await applicantService.findLiveByNationalIdSystem(identity.nationalId);
-      if (liveApplicant !== null) {
+      applicant = await applicantService.findLiveByNationalIdSystem(identity.nationalId);
+      if (applicant !== null && String(applicant._id) !== opts.applicantId) {
         throw new ConflictError(
-          `a live applicant (${liveApplicant.code}) with this national id is in the recruitment pipeline — hire them through it`,
+          `a live applicant (${applicant.code}) with this national id is in the recruitment pipeline — hire them through it`,
         );
       }
     }
+    if (opts.applicantId !== undefined && applicant === null) {
+      throw new BusinessRuleError('applicant is no longer in the active pipeline');
+    }
+    const offer =
+      applicant === null ? null : await jobOfferService.acceptedOfferFor(String(applicant._id));
+    const agreed = offer?.acceptedSnapshot?.terms ?? null;
 
     // Org referents must exist, cohere, and be active (same rules the actions engine applies).
     const e = input.employment;
@@ -578,7 +604,7 @@ class EmployeeService {
       throw new BusinessRuleError('the selected job title is not active');
     }
 
-    const personal: EmployeePersonalData = {
+    const stated: EmployeePersonalData = {
       fullNameAr: identity.fullNameAr,
       fullNameEn: identity.fullNameEn ?? null,
       searchName: normalizeArabic([identity.fullNameAr, identity.fullNameEn ?? ''].join(' ')),
@@ -637,10 +663,15 @@ class EmployeeService {
         phone: r.phone ?? null,
       })),
     };
+    const personal =
+      applicant === null ? stated : completeFromApplicant(stated, personalFromApplicant(applicant));
 
+    const pay = e.salary ?? agreed?.salary ?? null;
+    const allowances = e.allowances.length > 0 ? e.allowances : (agreed?.allowances ?? []);
+    const benefits = e.benefits.length > 0 ? e.benefits : (agreed?.benefits ?? []);
     const registered = await salaryForAssignment(
       e.jobTitleId,
-      e.salary == null ? null : { amount: e.salary.amount, currency: e.salary.currency },
+      pay === null ? null : { amount: pay.amount, currency: pay.currency },
     );
     const employment: EmploymentDetails = {
       jobTitleId: new Types.ObjectId(e.jobTitleId),
@@ -651,12 +682,12 @@ class EmployeeService {
       employmentType: e.employmentType,
       salary: registered.salary,
       salarySource: registered.salarySource,
-      allowances: e.allowances.map((a) => ({
+      allowances: allowances.map((a) => ({
         name: a.name,
         amount: a.amount,
         currency: a.currency,
       })),
-      benefits: [...e.benefits],
+      benefits: [...benefits],
       probationMonths: e.probationMonths,
       startDate: e.startDate,
     };
@@ -694,7 +725,7 @@ class EmployeeService {
           employeeNumber,
           code,
           status: entry.status,
-          origin: 'direct',
+          origin: applicant === null ? 'direct' : 'recruitment',
           personal,
           // Both blocks are optional on the input and null when omitted — "nobody has filed this
           // yet" is the honest state, and an empty sub-document would claim a filing exists.
@@ -731,12 +762,12 @@ class EmployeeService {
           actionSeq: 1,
           statusHistory: [hireEvent],
           userId: null,
-          applicantId: null,
-          applicantCode: null,
-          jobRequisitionId: null,
-          jobOfferId: null,
-          offerCode: null,
-          acceptedOfferRevision: null,
+          applicantId: applicant?._id ?? null,
+          applicantCode: applicant?.code ?? null,
+          jobRequisitionId: applicant?.jobRequisitionId ?? null,
+          jobOfferId: offer?._id ?? null,
+          offerCode: offer?.code ?? null,
+          acceptedOfferRevision: offer?.acceptedSnapshot?.revisionNumber ?? null,
           employment,
           branchId: employment.branchId,
           departmentId: employment.departmentId,
@@ -756,17 +787,21 @@ class EmployeeService {
       changes: [
         { field: 'code', old: null, new: doc.code },
         ...(typed === undefined ? [] : [{ field: 'codeTyped', old: null, new: true }]),
-        { field: 'origin', old: null, new: 'direct' },
+        { field: 'origin', old: null, new: doc.origin },
+        ...(doc.applicantCode === null
+          ? []
+          : [{ field: 'applicantCode', old: null, new: doc.applicantCode }]),
         { field: 'status', old: null, new: entry.status },
       ],
     });
     await emit(HrEmployeeEvents.EmployeeCreated, {
       employeeId: String(doc._id),
       code: doc.code,
-      applicantId: null,
-      jobOfferId: null,
-      origin: 'direct',
+      applicantId: doc.applicantId === null ? null : String(doc.applicantId),
+      jobOfferId: doc.jobOfferId === null ? null : String(doc.jobOfferId),
+      origin: doc.origin,
     });
+    if (applicant !== null) await this.closeRecruitmentFile(ctx, doc);
     // Both of these REACH A HUMAN, so both follow the same switch: a manager does not need a
     // notification about a hire that happened three years ago, and nobody should be texted a
     // password because their historical record was loaded.

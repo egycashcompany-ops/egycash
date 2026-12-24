@@ -1593,8 +1593,17 @@ export type RosterOrgSubject = (typeof ROSTER_ORG_SUBJECTS)[number];
  * `added` is somebody new and on duty (Master sheet); `addedExited` is somebody new who has already
  * left (Resignation sheet) and is created exited. Two numbers and two switches, because one of each
  * read as 81 new employees against a Master sheet of 76.
+ *
+ * `fromRecruitment` is somebody new and on duty whose recruitment file is still open: adding them is a
+ * hire, which also closes that file, so it is a decision of its own.
  */
-export const ROSTER_IMPORT_ACTIONS = ['added', 'addedExited', 'updated', 'exited'] as const;
+export const ROSTER_IMPORT_ACTIONS = [
+  'added',
+  'fromRecruitment',
+  'addedExited',
+  'updated',
+  'exited',
+] as const;
 export type RosterImportAction = (typeof ROSTER_IMPORT_ACTIONS)[number];
 
 /** Somebody the file says has left, who the registry still has on the books. */
@@ -1604,6 +1613,13 @@ export interface RosterExitDto {
   /** The last day of service, as the Resignation sheet records it (ISO date). */
   effectiveDate: string;
   reason: string | null;
+}
+
+/** Somebody on the Master sheet whose recruitment file is still open: the upload hires them. */
+export interface RosterRecruitmentHireDto {
+  code: string;
+  name: string;
+  applicantCode: string;
 }
 
 export interface RosterImportReportDto {
@@ -1617,6 +1633,8 @@ export interface RosterImportReportDto {
     imported: number;
     /** The part of `imported` from the Resignation sheet: new to the registry, created exited. */
     importedExited: number;
+    /** New, on duty and still in recruitment — hired by the upload. Not part of `imported`. */
+    fromRecruitment: number;
     /** Leavers the registry already holds as exited — nothing new to record for them. */
     alreadyExited: number;
     /**
@@ -1646,6 +1664,7 @@ export interface RosterImportReportDto {
    * people by default and a reader who is not told will go looking for them and not find them.
    */
   additions: { code: string; name: string; serving: boolean }[];
+  recruitmentHires: RosterRecruitmentHireDto[];
   exits: RosterExitDto[];
   refused: RosterRefusedChangeDto[];
   rejected: RosterRejectedRowDto[];

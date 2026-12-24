@@ -12,6 +12,7 @@ import {
   applyImportedUpdate,
   type ImportedPeriod,
 } from '../modules/hr/employee-management/employees';
+import { applicantService } from '../modules/hr/recruitment/applicants';
 import { raiseEmployeeSequenceTo } from '../modules/hr/employee-management/employees/employee-sequence';
 import { logger } from '../infrastructure/logging/logger';
 import { auditService } from '../platform/audit';
@@ -38,7 +39,12 @@ import {
   type RefusedChange,
   readPath,
 } from './sync';
-import { type EmployeeExitType, type LocalizedString, type MaritalStatus } from '@ecms/contracts';
+import {
+  parseNationalId,
+  type EmployeeExitType,
+  type LocalizedString,
+  type MaritalStatus,
+} from '@ecms/contracts';
 
 /**
  * The kinds of write an upload can make, each of which the operator agrees to separately.
@@ -55,11 +61,17 @@ import { type EmployeeExitType, type LocalizedString, type MaritalStatus } from 
  * ليهم بيانات عشان يتسجلوا وبعدين يتم إخلاء طرفهم) بس أكتبهم فى رقمين مختلفين»: one number for
  * both read as 81 new employees against a Master sheet of 76, and one switch for both meant the
  * leavers could not be left out without leaving out the new colleagues too.
+ *
+ * `fromRecruitment` is a third: somebody new and on duty whose recruitment file is still open. The
+ * company has hired them — its own workbook says so, with a code and a start date — and nobody closed
+ * the file. «منهم ناس أصلاً فى دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»: adding them is a hire,
+ * linked to that file and closing it, so it is counted and agreed to under its own name.
  */
-export type ImportAction = 'added' | 'addedExited' | 'updated' | 'exited';
+export type ImportAction = 'added' | 'fromRecruitment' | 'addedExited' | 'updated' | 'exited';
 
 export const ALL_IMPORT_ACTIONS: readonly ImportAction[] = [
   'added',
+  'fromRecruitment',
   'addedExited',
   'updated',
   'exited',
@@ -101,6 +113,8 @@ export interface ImportReport {
     imported: number;
     /** The part of `imported` that comes from the Resignation sheet: created already exited. */
     importedExited: number;
+    /** New, on duty, and still in recruitment — hired by the upload. Not part of `imported`. */
+    fromRecruitment: number;
     /** Leavers the registry already holds as exited — nothing to record for them. */
     alreadyExited: number;
     /** Already in the registry AND identical to the file — read, compared, left alone. */
@@ -136,6 +150,8 @@ export interface ImportReport {
    * beside it sends the reader to look for them on a list that filters exited people out by default.
    */
   additions: { code: string; name: string; serving: boolean }[];
+  /** People still in recruitment whom the file would hire, and the file each hire closes. */
+  recruitmentHires: { code: string; name: string; applicantCode: string }[];
   /** Leavers whose exit the file would record. */
   exits: PersonExit[];
   /** Changes the file asks for that this importer will not make, each with its reason. */
@@ -186,16 +202,19 @@ export const runImport = async (opts: {
   const { codes, ambiguous } = deriveBranchCodes(read.rows);
   // The org structure is only created for real when somebody is actually being added — a preview,
   // or a run that only records exits, has no business minting a department.
-  const adding = opts.apply.has('added') || opts.apply.has('addedExited');
+  const adding =
+    opts.apply.has('added') || opts.apply.has('fromRecruitment') || opts.apply.has('addedExited');
   const resolver = new OrgResolver(codes, opts.actorId, !adding);
 
   const rejected: ImportReport['rejected'] = [...plan.rejected];
   const updates: PersonUpdate[] = [];
   const additions: ImportReport['additions'] = [];
+  const recruitmentHires: ImportReport['recruitmentHires'] = [];
   const exits: PersonExit[] = [];
   const refusedChanges: ImportReport['refused'] = [];
   let imported = 0;
   let importedExited = 0;
+  let fromRecruitment = 0;
   let alreadyExited = 0;
   let unchanged = 0;
   let updated = 0;
@@ -218,6 +237,12 @@ export const runImport = async (opts: {
           imported += 1;
           if (!person.serving) importedExited += 1;
           if (additions.length < UPDATE_SAMPLE) additions.push(namedWithState(person));
+          break;
+        case 'fromRecruitment':
+          fromRecruitment += 1;
+          if (recruitmentHires.length < UPDATE_SAMPLE) {
+            recruitmentHires.push({ ...named(person), applicantCode: outcome.applicantCode });
+          }
           break;
         case 'unchanged':
           unchanged += 1;
@@ -276,7 +301,7 @@ export const runImport = async (opts: {
   }
 
   // Only after somebody was actually added: the counter guards against a future hire colliding with
-  // an imported code, and nothing was imported unless one of the two kinds of adding was agreed to.
+  // an imported code, and nothing was imported unless one of the kinds of adding was agreed to.
   if (adding) await advanceSequencePast(plan.people);
 
   // «رخص السلاح» last, after every person the file names has been written: the pass resolves them
@@ -298,6 +323,7 @@ export const runImport = async (opts: {
       exited: plan.people.filter((p) => !p.serving).length,
       imported,
       importedExited,
+      fromRecruitment,
       alreadyExited,
       unchanged,
       updated,
@@ -311,6 +337,7 @@ export const runImport = async (opts: {
     rejected,
     updates,
     additions,
+    recruitmentHires,
     exits,
     refused: refusedChanges,
     orgProblems: resolver.problems,
@@ -330,6 +357,7 @@ export const runImport = async (opts: {
  */
 type Outcome =
   | { kind: 'added'; refused?: RefusedChange[] }
+  | { kind: 'fromRecruitment'; applicantCode: string; refused?: RefusedChange[] }
   | { kind: 'unchanged'; refused: RefusedChange[] }
   | {
       kind: 'updated';
@@ -366,6 +394,47 @@ const importContext = (actorId: string): AuthContext => ({
   isPrivileged: true,
 });
 
+/** `applicant` — the open recruitment file adding them would close. `refused` — why they cannot be. */
+interface NewcomerStanding {
+  applicant: { id: string; code: string } | null;
+  refused: LocalizedString | null;
+}
+
+/**
+ * Whether somebody the registry does not hold under this code may be added, and as what.
+ *
+ * ASKED BEFORE THE PREVIEW ANSWERS, not only when writing. `registerDirect` refuses the same people,
+ * but a preview that never asked counted them among the new ones, and the refusal came after the
+ * apply, in English: «باجى أضيف الناس دى بيطلعلى مشاكل ليهم».
+ */
+const newcomerStanding = async (person: PersonPlan): Promise<NewcomerStanding> => {
+  const free: NewcomerStanding = { applicant: null, refused: null };
+  const refused = (reason: LocalizedString): NewcomerStanding => ({
+    applicant: null,
+    refused: reason,
+  });
+
+  const { nationalId } = person.current;
+  if (nationalId === null) return free;
+  if (parseNationalId(nationalId) === null) return refused(personReasons.nationalIdInvalid());
+
+  const holder = await employeeRepository.findByNationalIdSystem(nationalId);
+  if (holder !== null) {
+    return refused(
+      holder.status === 'exited'
+        ? personReasons.exitedUnderAnotherCode(holder.code)
+        : personReasons.employedUnderAnotherCode(holder.code),
+    );
+  }
+
+  const applicant = await applicantService.findLiveByNationalIdSystem(nationalId);
+  if (applicant === null) return free;
+  // Somebody who left and has applied again is a candidate, not a hire: the workbook only says they
+  // are gone, and closing their file as hired would be false.
+  if (!person.serving) return refused(personReasons.leaverInRecruitment(applicant.code));
+  return { applicant: { id: String(applicant._id), code: applicant.code }, refused: null };
+};
+
 /**
  * One person: create them in the state they are in TODAY, then write the history behind them.
  *
@@ -394,6 +463,12 @@ const importPerson = async (
     };
   }
 
+  // Before the org structure is touched: a person who cannot be added has no department to create.
+  const standing = existing === null ? await newcomerStanding(person) : null;
+  if (standing !== null && standing.refused !== null) {
+    return { kind: 'failed', reason: standing.refused };
+  }
+
   const org = await resolver.resolve(person.current);
   if (org === null) {
     return {
@@ -414,7 +489,13 @@ const importPerson = async (
   }
 
   // Counted either way; written only when adding THIS kind of person was agreed to.
-  if (!opts.apply.has(person.serving ? 'added' : 'addedExited')) return { kind: 'added' };
+  const applicant = standing?.applicant ?? null;
+  const outcome: Outcome =
+    applicant === null
+      ? { kind: 'added' }
+      : { kind: 'fromRecruitment', applicantCode: applicant.code };
+  const kind = applicant !== null ? 'fromRecruitment' : person.serving ? 'added' : 'addedExited';
+  if (!opts.apply.has(kind)) return outcome;
 
   const row = person.current;
   const { doc } = await employeeService.registerDirect(
@@ -468,6 +549,7 @@ const importPerson = async (
     {
       provisionLogin: false,
       identity: { code: person.code, employeeNumber: person.employeeNumber },
+      ...(applicant === null ? {} : { applicantId: applicant.id }),
     },
   );
 
@@ -478,7 +560,7 @@ const importPerson = async (
     current: person.serving ? { hiredAt: person.current.hiredAt as Date } : null,
   });
 
-  return { kind: 'added' };
+  return outcome;
 };
 
 /** The closed spells behind somebody, oldest first — the same shape creation and exit both need. */

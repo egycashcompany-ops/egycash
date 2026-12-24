@@ -4277,6 +4277,8 @@ const en: Record<string, string> = {
   'employees.roster.addedServing': 'on the job',
   'employees.roster.addedExited': 'added as a leaver',
   'employees.roster.addedExitedHint': 'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
+  'employees.roster.recruitmentTitle': 'Still in recruitment',
+  'employees.roster.recruitmentHint': 'Their recruitment files are still open. They are hired with the data in this file; whatever it leaves blank is taken from the recruitment file, which is then closed as hired.',
   'employees.roster.refusedTitle': 'Asked for, but not done',
   'employees.changeCode.title': 'Change employee code',
   'employees.purge.title': 'Permanently delete',
@@ -4350,6 +4352,8 @@ const en: Record<string, string> = {
   'employees.roster.pickHint':
     'Press a number to include or exclude that group. Everything is on by default except “To be updated”.',
   'employees.roster.counts.added': 'New, on the job',
+  'employees.roster.counts.fromRecruitment': 'In recruitment, to be hired',
+  'employees.roster.counts.fromRecruitmentDone': 'Hired from recruitment',
   'employees.roster.counts.updated': 'To be updated',
   'employees.roster.counts.updatedDone': 'Updated',
   'employees.roster.counts.unchanged': 'Unchanged',
@@ -25343,6 +25347,9 @@ const ar: Record<string, string> = {
   'employees.roster.addedExited': 'يُضاف منتهي الخدمة',
   'employees.roster.addedExitedHint':
     'هؤلاء واردون من ورقة Resignation، فيُضافون بحالة «منتهي الخدمة». وتُخفي شاشة الموظفين منتهي الخدمة ما لم يُضبط فلتر العرض على «الكل».',
+  'employees.roster.recruitmentTitle': 'ما زالوا في دورة التوظيف',
+  'employees.roster.recruitmentHint':
+    'ملفات توظيفهم ما زالت مفتوحة. سيُعيَّنون ببيانات هذا الملف، وما تركه فارغًا يُستكمل من ملف التوظيف، ثم يُغلق ملف التوظيف بحالة «تم التعيين».',
   'employees.roster.refusedTitle':
     'مطلوب في الملف ولن يُنفَّذ',
   'employees.changeCode.title': 'تغيير كود الموظف',
@@ -25419,6 +25426,8 @@ const ar: Record<string, string> = {
   'employees.roster.pickHint':
     'اضغط على أي رقم لتحديده أو إلغاء تحديده. كل الأرقام محدَّدة تلقائيًا عدا «ستُعدَّل بياناتهم».',
   'employees.roster.counts.added': 'جُدد على رأس العمل',
+  'employees.roster.counts.fromRecruitment': 'في دورة التوظيف وسيُعيَّنون',
+  'employees.roster.counts.fromRecruitmentDone': 'عُيِّنوا من دورة التوظيف',
   'employees.roster.counts.updated': 'ستُعدَّل بياناتهم',
   'employees.roster.counts.updatedDone': 'عُدِّلت بياناتهم',
   'employees.roster.counts.unchanged':

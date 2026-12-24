@@ -30,6 +30,13 @@ import { EmployeeModel } from '../../src/modules/hr/employee-management/employee
 import { jobTitleService } from '../../src/platform/organization';
 import { ALL_IMPORT_ACTIONS, runImport, type ImportAction } from '../../src/workforce-import/run';
 import { nextEmployeeNumber } from '../../src/modules/hr/employee-management/employees/employee-sequence';
+import { applicantService } from '../../src/modules/hr/recruitment/applicants';
+import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitment/applicants/national-id-card.files';
+import { EMPLOYEE_NATIONAL_ID_CARD_ENTITY_TYPE, type RegisterApplicant } from '@ecms/contracts';
+import { ScreeningModel } from '../../src/modules/hr/recruitment/screening/screening.model';
+import { JobOfferModel } from '../../src/modules/hr/recruitment/job-offers/job-offer.model';
+import { fileService } from '../../src/platform/files';
+import { type AuthContext, type ScopeSelector } from '../../src/shared/types';
 import { nextNationalId } from './helpers/national-id';
 
 let replSet: MongoMemoryReplSet | null = null;
@@ -773,5 +780,226 @@ describe('recording that a leaver has left, and only what was agreed to', () => 
     expect(after?.insurance?.insuranceNumber).toBe('17987259');
     // Complete, not a fragment: the fields the sheet did not carry are present and null.
     expect(after?.insurance).toHaveProperty('occupationCode');
+  }, 240_000);
+});
+
+/**
+ * «باجى أضيف الناس دى بيطلعلى مشاكل ليهم .. منهم ناس أصلاً فى دورة التوظيف .. عايزك تعديهم وتعينهم
+ * ببياناتهم». The company hired them, gave them codes and put them in its own workbook while their
+ * recruitment files stayed open, and every upload refused them after previewing them as new.
+ */
+describe('hiring somebody whose recruitment file is still open', () => {
+  let nextCode = 990200;
+  let nextPhone = 200;
+  const everywhere: ScopeSelector = {
+    scope: 'organization',
+    userId: '',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+  };
+  const hr = (): AuthContext => ({
+    userId: adminId,
+    sessionId: 'test',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'ar',
+    permissions: {},
+    permissionVersion: 0,
+    isPrivileged: true,
+  });
+
+  const freshPerson = (over?: Record<string, Cell>): Person => ({
+    code: `9${String((nextCode += 1))}`,
+    nationalId: nextNationalId(),
+    name: 'سامح رجب فؤاد',
+    hired: new Date('2026-11-01T00:00:00.000Z'),
+    site: 'المهندسين',
+    ...(over === undefined ? {} : { over }),
+  });
+
+  /** The person's open recruitment file, knowing things the workbook may leave blank. */
+  const apply = async (person: Person) =>
+    applicantService.register(hr(), {
+      intakeChannel: 'internal',
+      identity: {
+        nationalId: person.nationalId,
+        fullNameAr: 'سامح رجب',
+        fullNameEn: 'Sameh Ragab',
+        nationality: 'Egyptian',
+        religion: 'مسلم',
+      },
+      contact: {
+        primaryPhone: `01000000${String((nextPhone += 1))}`,
+        email: `candidate-${String(nextPhone)}@example.com`,
+      },
+      experience: [{ employer: 'شركة سابقة', position: 'سائق' }],
+    } as unknown as RegisterApplicant);
+
+  const run = async (
+    name: string,
+    master: Person[],
+    actions: readonly ImportAction[],
+    resignation: Person[] = [],
+  ) => {
+    const file = join(dir, name);
+    await writeWorkbook(file, master, resignation);
+    return runImport({ file, apply: new Set(actions), actorId: adminId });
+  };
+
+  it('previews them under their own number, naming the file, and writes nothing', async () => {
+    const person = freshPerson();
+    const applicant = await apply(person);
+    const report = await run('pipeline-preview.xlsx', [person, freshPerson()], []);
+
+    expect(report.counts.fromRecruitment).toBe(1);
+    expect(report.recruitmentHires).toEqual([
+      { code: person.code, name: person.name, applicantCode: applicant.code },
+    ]);
+    // Not among the plain newcomers, and nobody is refused.
+    expect(report.counts.imported).toBe(1);
+    expect(report.counts.failed).toBe(0);
+    expect(await employeeRepository.findByCodeSystem(person.code)).toBeNull();
+    expect((await applicantService.findByIdSystem(String(applicant._id)))?.status).toBe('new');
+  }, 240_000);
+
+  it('leaves them alone when only the newcomers were agreed to', async () => {
+    const person = freshPerson();
+    const applicant = await apply(person);
+    const report = await run('pipeline-not-agreed.xlsx', [person], ['added']);
+
+    expect(report.counts.fromRecruitment).toBe(1);
+    expect(await employeeRepository.findByCodeSystem(person.code)).toBeNull();
+    expect((await applicantService.findByIdSystem(String(applicant._id)))?.status).toBe('new');
+  }, 240_000);
+
+  it('hires them with the workbook’s data, fills its blanks, and closes the file as hired', async () => {
+    const person = freshPerson({ 'رقم الهاتف': null });
+    const applicant = await apply(person);
+    const id = String(applicant._id);
+    expect(await ScreeningModel.countDocuments({ applicantId: applicant._id, status: 'waiting' })).toBe(1);
+    const card = await fileService.upload(
+      hr(),
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: id,
+        categoryId: await resolveNationalIdCardCategoryId(),
+        visibility: 'private',
+        tags: ['front'],
+      } as unknown as Parameters<typeof fileService.upload>[1],
+      { originalName: 'card.png', mime: 'image/png', size: 8, buffer: Buffer.from('89504e470d0a1a0a', 'hex') },
+    );
+
+    const report = await run('pipeline-hire.xlsx', [person], ['fromRecruitment']);
+    expect(report.rejected).toEqual([]);
+    expect(report.counts.fromRecruitment).toBe(1);
+
+    const employee = await employeeRepository.findByCodeSystem(person.code);
+    // The workbook's: its code, its name, its start date, its marital status.
+    expect(employee?.personal.fullNameAr).toBe(person.name);
+    expect(employee?.hiredAt.toISOString()).toBe(person.hired.toISOString());
+    expect(employee?.personal.maritalStatus).toBe('married');
+    expect(employee?.status).toBe('active');
+    // Blank in the workbook, so the recruitment file answers.
+    expect(employee?.personal.contact.primaryPhone).toBe(applicant.contact.primaryPhone);
+    expect(employee?.personal.contact.email).toBe(applicant.contact.email);
+    expect(employee?.personal.fullNameEn).toBe('Sameh Ragab');
+    expect(employee?.personal.searchName).toContain('Sameh Ragab'.toLowerCase());
+    expect(employee?.personal.experience[0]?.employer).toBe('شركة سابقة');
+    // A hire like any other: linked, and the pipeline closed behind them.
+    expect(employee?.origin).toBe('recruitment');
+    expect(String(employee?.applicantId)).toBe(id);
+    expect(employee?.applicantCode).toBe(applicant.code);
+    expect((await applicantService.findByIdSystem(id))?.status).toBe('hired');
+    expect(await ScreeningModel.countDocuments({ applicantId: applicant._id, status: 'waiting' })).toBe(0);
+    const cards = await fileService.list(
+      {
+        moduleId: 'hr',
+        entityType: EMPLOYEE_NATIONAL_ID_CARD_ENTITY_TYPE,
+        entityId: String(employee?._id),
+        page: 1,
+        pageSize: 5,
+        sortDir: 'asc',
+      },
+      everywhere,
+      { ...hr(), permissions: { 'employee.view': 'organization' } },
+    );
+    expect(cards.items.map((f) => f.checksum)).toEqual([card.checksum]);
+    // And still an import: no account, so nobody is texted anything.
+    expect(employee?.userId).toBeNull();
+
+    const again = await run('pipeline-hire-again.xlsx', [person], ALL_IMPORT_ACTIONS);
+    expect(again.counts.fromRecruitment).toBe(0);
+    expect(again.counts.unchanged).toBe(1);
+  }, 240_000);
+
+  it('takes the pay from an accepted offer, and marks the offer used', async () => {
+    const person = freshPerson();
+    const applicant = await apply(person);
+    const colleague = await employeeRepository.findByCodeSystem('9910004');
+    const terms = {
+      jobTitleId: colleague?.employment.jobTitleId,
+      departmentId: colleague?.departmentId,
+      branchId: colleague?.branchId,
+      employmentType: 'fullTime',
+      salary: { amount: 9000, currency: 'EGP' },
+      allowances: [{ name: 'بدل انتقال', amount: 500, currency: 'EGP' }],
+      benefits: ['تأمين طبي'],
+      probationMonths: 3,
+      startDate: person.hired,
+      validUntil: new Date('2027-01-01T00:00:00.000Z'),
+    };
+    const offer = await JobOfferModel.create({
+      code: 'JO-2026-990001',
+      applicantId: applicant._id,
+      applicantCode: applicant.code,
+      applicantName: applicant.fullNameAr,
+      status: 'accepted',
+      terms,
+      acceptedSnapshot: { revisionNumber: 1, terms, acceptedAt: new Date() },
+    });
+
+    const report = await run('pipeline-offer.xlsx', [person], ['fromRecruitment']);
+    expect(report.rejected).toEqual([]);
+    const employee = await employeeRepository.findByCodeSystem(person.code);
+    expect(employee?.employment.salary).toMatchObject({ amount: 9000, currency: 'EGP' });
+    expect(employee?.employment.allowances).toHaveLength(1);
+    expect(employee?.employment.benefits).toEqual(['تأمين طبي']);
+    expect(employee?.offerCode).toBe('JO-2026-990001');
+    const used = await JobOfferModel.findById(offer._id);
+    expect(String(used?.hiredEmployeeId)).toBe(String(employee?._id));
+  }, 240_000);
+
+  /** Somebody who left and applied again is a candidate; the workbook only says they are gone. */
+  it('never hires somebody the workbook lists as a leaver, and says which file is open', async () => {
+    const person = freshPerson();
+    const applicant = await apply(person);
+    const leaver: Person = {
+      ...person,
+      exit: { reason: 'استقالة', date: new Date('2026-12-01T00:00:00.000Z') },
+    };
+    for (const actions of [[], ALL_IMPORT_ACTIONS] as const) {
+      const report = await run('pipeline-leaver.xlsx', [], actions, [leaver]);
+      expect(report.counts.imported + report.counts.fromRecruitment).toBe(0);
+      expect(report.rejected[0]?.reason.ar).toContain(applicant.code);
+    }
+    expect(await employeeRepository.findByCodeSystem(person.code)).toBeNull();
+    expect((await applicantService.findByIdSystem(String(applicant._id)))?.status).toBe('new');
+  }, 240_000);
+
+  it('says in the PREVIEW who cannot be added, in Arabic, instead of counting them as new', async () => {
+    const valid = nextNationalId();
+    const mistyped: Person = { ...freshPerson(), nationalId: `${valid.slice(0, 3)}13${valid.slice(5)}` };
+    const employed = await employeeRepository.findByCodeSystem('9910004');
+    const secondCode: Person = { ...freshPerson(), nationalId: String(employed?.personal.nationalId) };
+
+    const report = await run('preview-problems.xlsx', [mistyped, secondCode], []);
+    expect(report.counts.imported).toBe(0);
+    expect(report.counts.failed).toBe(2);
+    const reasonOf = (code: string) => report.rejected.find((r) => r.code === code)?.reason.ar;
+    expect(reasonOf(mistyped.code)).toContain('الرقم القومي غير صحيح');
+    expect(reasonOf(secondCode.code)).toContain('9910004');
   }, 240_000);
 });

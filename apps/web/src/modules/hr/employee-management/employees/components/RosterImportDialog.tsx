@@ -36,7 +36,12 @@ const MAX_MB = 20;
  * file is not obviously right — it depends on whether this export is more current than the registry
  * — so it is offered rather than assumed, and the operator turns it on when they mean it.
  */
-const DEFAULT_ACTIONS: readonly RosterImportAction[] = ['added', 'addedExited', 'exited'];
+const DEFAULT_ACTIONS: readonly RosterImportAction[] = [
+  'added',
+  'fromRecruitment',
+  'addedExited',
+  'exited',
+];
 
 /**
  * One number and what it counts.
@@ -191,6 +196,8 @@ export const RosterImportDialog = ({
     switch (action) {
       case 'added':
         return onDuty;
+      case 'fromRecruitment':
+        return counts.fromRecruitment;
       case 'addedExited':
         return counts.importedExited;
       case 'updated':
@@ -296,6 +303,16 @@ export const RosterImportDialog = ({
                 selected={selected.includes('added')}
                 {...(applied ? {} : { onToggle: () => toggle('added') })}
               />
+              {/* Only when there is somebody: most files name nobody who is still in recruitment. */}
+              {counts.fromRecruitment > 0 && (
+                <Count
+                  label={tense('employees.roster.counts.fromRecruitment')}
+                  value={counts.fromRecruitment}
+                  tone="text-emerald-600 dark:text-emerald-400"
+                  selected={selected.includes('fromRecruitment')}
+                  {...(applied ? {} : { onToggle: () => toggle('fromRecruitment') })}
+                />
+              )}
               <Count
                 label={tense('employees.roster.counts.addedExited')}
                 value={counts.importedExited}
@@ -325,7 +342,8 @@ export const RosterImportDialog = ({
               />
               <Count
                 label={t('employees.roster.counts.failed')}
-                value={counts.failed + report.rejected.length}
+                // The list below names everybody refused, `counts.failed` among them.
+                value={report.rejected.length}
                 tone="text-rose-600 dark:text-rose-400"
               />
             </div>
@@ -364,7 +382,12 @@ export const RosterImportDialog = ({
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {/* The lists below stop at the server's sample; the longest of them shows how many. */}
                 {t('employees.roster.sampled', {
-                  n: Math.max(report.additions.length, report.updates.length, report.exits.length),
+                  n: Math.max(
+                    report.additions.length,
+                    report.recruitmentHires.length,
+                    report.updates.length,
+                    report.exits.length,
+                  ),
                 })}
               </p>
             )}
@@ -417,6 +440,39 @@ export const RosterImportDialog = ({
                     </tbody>
                   </table>
                 </div>
+              </Section>
+            )}
+
+            {report.recruitmentHires.length > 0 && (
+              <Section
+                title={t(
+                  report.applied.includes('fromRecruitment')
+                    ? 'employees.roster.counts.fromRecruitmentDone'
+                    : 'employees.roster.recruitmentTitle',
+                )}
+              >
+                <div className="max-h-48 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-start text-xs">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {report.recruitmentHires.map((h) => (
+                        <tr key={h.code}>
+                          <td className="whitespace-nowrap p-2 font-mono" dir="ltr">
+                            {h.code}
+                          </td>
+                          <td className="p-2">{h.name}</td>
+                          <td className="whitespace-nowrap p-2 text-end font-mono text-slate-500" dir="ltr">
+                            {h.applicantCode}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!applied && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t('employees.roster.recruitmentHint')}
+                  </p>
+                )}
               </Section>
             )}
 

@@ -267,7 +267,8 @@ its entry here in the same PR.
   - The register of orders is exported to CSV with the filters it shows.
   - An act on a purchase order, a purchase request and its files, a request for quotation or a
     supplier's quotation that is refused after its dialog was closed is now told in a message that names
-    the act and the document. Nothing was said of it before.
+    the act and the document. Nothing was said of it before. When no answer came at all, the page behind
+    is read again, so that it shows whether the act was done.
 - **Administrative Affairs: people are told of a purchase order that waits for them, and the general
   manager decides one from their own page.** P4.8 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §11).

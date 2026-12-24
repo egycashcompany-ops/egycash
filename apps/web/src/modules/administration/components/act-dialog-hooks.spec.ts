@@ -246,6 +246,18 @@ describe('the prints of an order so far', () => {
     expect(drawn(order, 200)).toMatchObject({ count: 2, unsure: false });
   });
 
+  it('show no day while in doubt, and are in none once a later print has its number', async () => {
+    await expect(drawn().counting(failing(lost))).rejects.toBe(lost);
+    // The record's day may not be the last print's.
+    expect(drawn()).toMatchObject({ count: 1, lastAt: null, unsure: true });
+    // A preview has no number, and settles nothing.
+    await drawn().counting(printed(null));
+    expect(drawn().unsure).toBe(true);
+    // The third counts the one in doubt, though the record was not read since.
+    await drawn().counting(printed(3));
+    expect(drawn()).toMatchObject({ count: 3, lastAt: null, unsure: false });
+  });
+
   it('are in no doubt after a refusal, nor after a preview, which is not counted', async () => {
     const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
     await expect(drawn().counting(failing(refusal))).rejects.toBe(refusal);

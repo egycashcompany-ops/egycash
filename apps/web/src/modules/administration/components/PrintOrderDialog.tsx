@@ -28,7 +28,7 @@ const P = 'administration.purchaseOrders';
 /** The papers of record so far, as the page knows them. */
 export interface PrintsSoFar {
   count: number;
-  /** When the last was printed: null where a print since is not on the record yet. */
+  /** When the last was printed: null where a print since is not on the record yet, or may not be. */
   lastAt: string | null;
   /** One more may have been counted: no answer came to it, and the record was not read since. */
   unsure: boolean;
@@ -56,14 +56,19 @@ export const usePrintsSoFar = (
   const lastRead = useRef(readAt);
   lastRead.current = readAt;
   const onRecord = order?.printCount ?? 0;
+  const unsure = doubtedAt === readAt;
   return {
     count: Math.max(onRecord, answered),
-    lastAt: answered > onRecord ? null : (order?.lastPrintedAt ?? null),
-    unsure: doubtedAt === readAt,
+    lastAt: unsure || answered > onRecord ? null : (order?.lastPrintedAt ?? null),
+    unsure,
     counting: async (send) => {
       try {
         const paper = await send();
-        setAnswered((before) => Math.max(before, paper.printNumber ?? 0));
+        if (paper.printNumber !== null) {
+          setAnswered((before) => Math.max(before, paper.printNumber ?? 0));
+          // Its number counts whatever was in doubt before it.
+          setDoubtedAt(null);
+        }
         return paper;
       } catch (error) {
         if (order !== undefined && PO_PRINTS_RECORD[order.status] && maybeStored(error))

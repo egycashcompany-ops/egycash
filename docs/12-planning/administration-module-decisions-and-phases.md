@@ -6204,6 +6204,14 @@ Repository-wide findings outside this module are listed for the owner in
   dialog was open. Each now does as P4.W4's do. A quotation is named by its supplier, and a file to remove by its label;
   the refusal of one file is not shown over the question about the next. What a dialog held is let go as it closes,
   not as it opens again; after a moved version it still waits, as before.
+  - *What the second reading of P4.W4 found*, in the running app. An act on a purchase request or an RFQ that no answer
+    came to did not read the document again, so that the page the reader was sent to look at could still show it as it
+    was, where the live signals did not reach it either. It does now, as an order's acts do. After a print that may have
+    been counted, the question before the next one no longer gives the day of an earlier print, and once a later print
+    has its number the count is in no doubt.
+  - *Accepted.* What the page knows of a print that its record does not say yet is kept while the page is open. Left
+    while the record cannot be read, and opened again, it goes by the record.
+  - *Rollback* (RK-30): revert the change. P4.W4 stands without it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

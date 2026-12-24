@@ -456,7 +456,7 @@ describe('a quotation’s row', () => {
       new ApiError(ErrorCodes.FILE_BLOCKED, 'x', 422),
     );
     drawn();
-    page.effects.ModuleFileViewer?.forEach((run) => run());
+    page.effects.StoredFileViewer?.forEach((run) => run());
     expect(rfqsApi.fetchQuotationFile).toHaveBeenCalledExactlyOnceWith('rfq-1', FULL.id);
     await vi.waitFor(() => expect(refetch).toHaveBeenCalledOnce());
   });

@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **A new module: «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «موديول إدارة التسويق والتعاقدات»). Its
+  first phase is the clients, the lists and the areas; contracts and prices come next. Nothing in
+  Operations, ATM or Gold changes.
+  - «العملاء»: every bank, company and fund once, with a code of its own, its people to call and its
+    documents. A client is linked to its names in Operations' banks, ATM's banks and Gold's companies.
+  - «ربط العملاء» lists the names of those three lists that no client has yet. The page suggests the
+    client with the same name; a person links it, or makes a new client from it.
+  - «تعيين المناطق»: the area each bank branch is in, which the contracts' prices will go by. Many branches
+    are set at once. The page suggests an area from what Operations wrote, and sets nothing by itself.
+  - «البيانات المرجعية»: the services, the areas and the kinds of document, all entered on the screen.
+  - Two new roles, «مدير التسويق والتعاقدات» and «أخصائي التسويق والتعاقدات», hold its permissions. Nobody is given
+    either by the update.
 - **«رقم الرخصة» on both licence registers** (owner, 2026-12-24: «اهم حاجه ان اي حاجه محطوطه فالملف
   اللي هبعتو تكون موجوده علي سيستم»). His eleven sheets — seven practice, four weapon — all carry
   the same seven columns, and six of them already had a home. The seventh had none: 772 of 774
@@ -238,6 +250,22 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
+  it come with the next screens.
+  - Whoever stands on an approval step has a page of the orders awaiting a decision, with the
+    supplier, the final total, the buyer and since when each has waited. The register of orders has a
+    button to it, and the module's home shows how many there are.
+  - The order's page offers the decision, with a reason when it is a rejection, and the return to the
+    buyer for amendment. An approver who may not decide an order is told why, beside the button.
+  - If an order changes while an approver has its decision open, the page says so and asks for the
+    choice again. A purchase request's decision does the same now.
+  - An order can be cancelled after it was submitted, and once it is approved a part of it can be
+    cancelled instead. A part is chosen line by line, and the page says that the quantities go back
+    to their purchase requests. For an order already issued to the supplier, one ticks first that
+    nothing of what is cancelled has arrived.
+  - A purchase request with something already ordered offers «إلغاء المتبقي للشراء»: what no order
+    holds is cancelled, all of it or as much as one chooses.
 - **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
   printing it come with the next screens.
@@ -1285,6 +1313,18 @@ its entry here in the same PR.
   - The history can be searched by ID, name or code, past the newest five hundred.
   - Undoing the skip of an automatic removal that was already in its queue lets it go on. It used to
     stay planned for good, with no date.
+
+- **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
+  owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The
+  browsers of Xiaomi, OPPO/realme and vivo, and a page opened inside another app, could not register a
+  phone, and the card only said to try again.
+  - A browser that cannot ask for a fingerprint gets «لا يمكن تسجيل الحضور من هذا المتصفح» and the one to
+    open on the same phone: Chrome, or Safari on an iPhone. The button that could not work is gone.
+  - After a fingerprint that failed in any other browser than those two, the card says to try again and,
+    if it happens again, to open Chrome or Safari.
+  - Registering in a browser that cannot keep the phone's key, such as a private window, says so instead
+    of showing an English error.
+  - HR's list names OPPO's and vivo's browsers instead of calling them Chrome.
 
 - **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
   كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).

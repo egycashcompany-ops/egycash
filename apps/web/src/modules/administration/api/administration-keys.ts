@@ -116,6 +116,13 @@ export const rfqComparisonKey = (rfqId: string): readonly unknown[] =>
 export const purchaseOrderListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', params);
 
+/**
+ * One page of the orders awaiting a decision within the reader's `.approve` reach (P4.W3) — under
+ * `purchaseOrders`, so the order's topic and every act on one re-read it.
+ */
+export const purchaseOrdersAwaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { awaiting: params });
+
 /** One order's record (P4.W1) — under `purchaseOrders`, so its topic and its acts re-read it. */
 export const purchaseOrderKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'purchaseOrders', id);

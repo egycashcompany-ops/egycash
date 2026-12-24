@@ -51,7 +51,7 @@ export interface MobilePunchCardViewProps {
    * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
    */
   offline?: boolean | undefined;
-  /** Whose settings the steps to a precise location name. */
+  /** Whose settings the steps to a precise location name, and whose browser to open. */
   phone: PhoneSystem;
   /**
    * Offered while not online (S4, `punchRegularize`): open the regularization dialog, whose
@@ -676,6 +676,27 @@ const Body = ({
               <p>{t('attendance.mobile.desktop.none')}</p>
             )}
           </Note>
+        </div>
+      );
+
+    case 'otherBrowser':
+      return (
+        <div className="space-y-3">
+          <Note
+            tone="warning"
+            icon={<PhoneIcon className="h-5 w-5 text-amber-600 dark:text-amber-300" />}
+            title={t('attendance.mobile.otherBrowser.title')}
+          >
+            <p>{t(`attendance.mobile.otherBrowser.${props.phone}`)}</p>
+            {view.registeredLabel !== null && (
+              <div className="mt-2">
+                <RegisteredPhone label={view.registeredLabel} />
+              </div>
+            )}
+          </Note>
+          {/* A correction request needs no fingerprint: it is offered here as on every other card. */}
+          {props.offline === true && <OfflineNote onRegularize={props.onRegularize} />}
+          <CountedSoFar day={view} locale={locale} />
         </div>
       );
 

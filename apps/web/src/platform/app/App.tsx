@@ -49,6 +49,7 @@ const ItRoutes = lazy(() => import('../../modules/it/routes'));
 // A download of its own: these pages open without the rest of IT, and show their own skeleton.
 const FingerprintRoutes = lazy(() => import('../../modules/it/fingerprint-routes'));
 const AdministrationRoutes = lazy(() => import('../../modules/administration/routes'));
+const MarketingRoutes = lazy(() => import('../../modules/marketing/routes'));
 const ComplianceRoutes = lazy(() => import('../../modules/compliance/routes'));
 const ExecutiveRoutes = lazy(() => import('../../modules/executive/routes'));
 const SecurityRoutes = lazy(() => import('../../modules/security/routes'));
@@ -524,6 +525,22 @@ export const App = (): JSX.Element => {
                 }
               >
                 <AdministrationRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/marketing/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <MarketingRoutes />
               </Suspense>
             </RequireAuth>
           }

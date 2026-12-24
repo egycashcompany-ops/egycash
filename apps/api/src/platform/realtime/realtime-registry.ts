@@ -326,6 +326,16 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
 
+  // ── Marketing and Contracts ────────────────────────────────────────────────
+  // The whole company's records (docs/12-planning/marketing-module-design.md §8), so their signals
+  // name no branch. Paper kinds sit on the lists' key, though a client's page shows them too: both
+  // ready-made roles hold both keys, and a holder of the client's alone reads again on navigation.
+  'marketing.client': { permission: 'marketingClient.view' },
+  'marketing.service': { permission: 'marketingCatalog.view' },
+  'marketing.area': { permission: 'marketingCatalog.view' },
+  'marketing.paperKind': { permission: 'marketingCatalog.view' },
+  'marketing.branchAreas': { permission: 'marketingCatalog.view' },
+
   // ── Senior management ──────────────────────────────────────────────────────
   // The two registers and the notes (docs/12-planning/executive-module-design.md §6). The figures
   // have no entry: they are every module's own, and the screens read them again on a clock.

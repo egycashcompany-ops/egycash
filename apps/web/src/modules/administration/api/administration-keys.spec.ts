@@ -41,6 +41,7 @@ import {
   purchaseOrderAwardKey,
   purchaseOrderKey,
   purchaseOrderListKey,
+  purchaseOrdersAwaitingDecisionKey,
   rfqListKey,
   rfqQuotationsKey,
   supplierListKey,
@@ -59,6 +60,8 @@ import {
 import {
   PURCHASE_ORDER_JUDGED_REREADS,
   PURCHASE_ORDER_SUBTREES,
+  actPurchaseOrderCallbacks,
+  cancelPurchaseOrderRemainderCallbacks,
   createPurchaseOrderCallbacks,
   rereadPurchaseOrder,
   submitPurchaseOrderCallbacks,
@@ -67,6 +70,7 @@ import * as ordersApi from './purchase-orders-api';
 import {
   PURCHASE_REQUEST_ACT_REREADS,
   PURCHASE_REQUEST_SUBTREES,
+  cancelPurchaseRequestRemainderCallbacks,
   rereadPurchaseRequest,
 } from './purchase-requests-queries';
 import * as requestsApi from './purchase-requests-api';
@@ -190,8 +194,13 @@ describe('the module’s query keys', () => {
       purchaseOrderAwardKey('rfq-1', 'po-2'),
       // Of a new order: every supplier the award chose (P4.W2).
       purchaseOrderAwardKey('rfq-1', null),
+      // What awaits a decision, no page of the register, nor of the requests' own (P4.W3).
+      purchaseOrdersAwaitingDecisionKey({ page: 1 }),
     ];
-    expect(new Set(ofOrders.map((key) => JSON.stringify(key))).size).toBe(5);
+    expect(new Set(ofOrders.map((key) => JSON.stringify(key))).size).toBe(6);
+    expect(purchaseOrdersAwaitingDecisionKey({ page: 1 })).not.toEqual(
+      awaitingDecisionKey({ page: 1 }),
+    );
     for (const key of ofOrders) {
       for (const topic of ['administration.purchaseOrder', 'administration.supplier']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
@@ -443,7 +452,12 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
   };
 
   it('re-reads what it was judged by, and what says that it may have been stored', () => {
-    for (const make of [createPurchaseOrderCallbacks, submitPurchaseOrderCallbacks]) {
+    for (const make of [
+      createPurchaseOrderCallbacks,
+      submitPurchaseOrderCallbacks,
+      // What is left of a line may have been cancelled, or received, since (P4.W3).
+      cancelPurchaseOrderRemainderCallbacks,
+    ]) {
       const after = (error?: Error): unknown[] => {
         const qc = new QueryClient();
         return rereads(make(qc), qc, error);
@@ -477,6 +491,53 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     expect(after(STALE_DOCUMENT)).toEqual(all);
     expect(after(ADMINISTRATION_TRANSITION_BLOCKED)).toEqual(all);
     expect(after(INTERNAL, 500)).toEqual([]);
+  });
+
+  it('re-reads after a decision, a return or a cancel on what says the order moved, and on what may have landed (P4.W3)', () => {
+    const after = (error?: Error): unknown[] => {
+      const qc = new QueryClient();
+      return rereads(actPurchaseOrderCallbacks(qc), qc, error);
+    };
+    const refused = (code: string, status = 422): unknown[] =>
+      after(new ApiError(code, 'refused', status));
+    expect(after()).toEqual(all);
+    for (const code of [
+      STALE_DOCUMENT,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      // Somebody else settled the step first.
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+    ]) {
+      expect(refused(code), code).toEqual(all);
+    }
+    expect(refused(INTERNAL, 500)).toEqual(all);
+    // A reason missing, a department out of its branch, or a key not held: the order stands as it did.
+    for (const code of [ADMINISTRATION_TRANSITION_BLOCKED, ErrorCodes.FORBIDDEN]) {
+      expect(refused(code), code).toEqual([]);
+    }
+  });
+});
+
+describe('a cancel of what is left of a purchase request (P4.W3)', () => {
+  it('re-reads the requests on what an order may have taken since, and on what may have landed', () => {
+    const after = (error?: Error): unknown[] => {
+      const qc = new QueryClient();
+      const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+      const callbacks = cancelPurchaseRequestRemainderCallbacks(qc);
+      if (error === undefined) callbacks.onSuccess();
+      else callbacks.onError(error);
+      return spy.mock.calls.map(([filters]) => filters?.queryKey);
+    };
+    const requests = [administrationKeys.purchaseRequests];
+    expect(after()).toEqual(requests);
+    for (const [code, status] of [
+      [ErrorCodes.STALE_DOCUMENT, 409],
+      [ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422],
+      [ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422],
+      [ErrorCodes.INTERNAL, 500],
+    ] as const) {
+      expect(after(new ApiError(code, 'refused', status)), code).toEqual(requests);
+    }
+    expect(after(new ApiError(ErrorCodes.FORBIDDEN, 'refused', 403))).toEqual([]);
   });
 });
 

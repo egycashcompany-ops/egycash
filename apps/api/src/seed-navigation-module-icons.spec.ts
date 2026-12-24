@@ -120,6 +120,8 @@ describe('the module tiles', () => {
       'Compliance and Risks': 'compliance',
       // A guard inside a shield.
       'Security Administration': 'guard',
+      // Two hands: the contract.
+      'Marketing and Contracts': 'handshake',
       // A chart — the whole company in figures.
       'Senior management': 'chart',
     });

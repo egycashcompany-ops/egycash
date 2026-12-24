@@ -4,13 +4,12 @@
 // only what moved — the contacts and the categories whole — and the tax-number warning, which only
 // follows the number the record holds.
 import { describe, expect, it } from 'vitest';
+import { EMPTY_CONTACT, looksLikeEmail } from '../../../shared/lib/contact-people';
 import { supplier, supplierDetail } from '../supplier-fixtures';
 import {
-  EMPTY_CONTACT,
   MAX_CONTACTS,
   emailProblems,
   hasEmailProblem,
-  looksLikeEmail,
   supplierChanges,
   supplierCreateBody,
   supplierFormFrom,

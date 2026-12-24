@@ -89,6 +89,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseOrdersPage.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseOrder.view';
+const APPROVE = 'administrationPurchaseOrder.approve';
 const SUPPLIERS = 'administrationSupplier.view';
 const RFQS = 'administrationRfq.view';
 const REQUESTS = 'administrationPurchaseRequest.view';
@@ -176,7 +177,16 @@ describe('the register of purchase orders', () => {
     expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL_LOW}>');
     expect(SOURCE).toContain('stickyHead');
     // An order starts from an award, on the RFQ's record.
-    expect(SOURCE).not.toMatch(/actions=|purchase-orders\/new/u);
+    expect(SOURCE).not.toContain('purchase-orders/new');
+  });
+
+  it('opens what awaits a decision, for whoever may decide it (P4.W3)', () => {
+    const words = `${ar('administration.purchaseRequests.awaiting.title')}</`;
+    expect(render()).not.toContain(words);
+    expect(render(undefined, undefined, [VIEW, APPROVE])).toContain(words);
+    expect(SOURCE).toMatch(
+      /<Can permission="administrationPurchaseOrder\.approve">\s*<Button[^]*?onClick=\{\(\) => navigate\('\/administration\/purchase-orders\/awaiting-decision'\)\}/u,
+    );
   });
 
   it('says of one branch’s orders no branch, and names it to whoever reads several', () => {

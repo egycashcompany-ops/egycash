@@ -786,6 +786,20 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],
   'compliance.document': [['compliance', 'folders']],
+  // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
+  // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
+  // branches that are in it.
+  'marketing.client': [['marketing', 'clients']],
+  'marketing.service': [['marketing', 'lists']],
+  'marketing.area': [
+    ['marketing', 'lists'],
+    ['marketing', 'branchAreas'],
+  ],
+  'marketing.paperKind': [
+    ['marketing', 'lists'],
+    ['marketing', 'clients'],
+  ],
+  'marketing.branchAreas': [['marketing', 'branchAreas']],
   // Senior management (executive-module-design.md §6): the diary subtree is the two registers and
   // their summary; a follow-up also marks the alert it was made from.
   'executive.executiveAppointment': [['executive', 'diary']],

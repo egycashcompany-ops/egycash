@@ -18,8 +18,9 @@
 // alone has no tile but that count, and reaches the home through a record's breadcrumb — so the
 // no-access panel shows only when there is neither a tile nor a count.
 //
-// The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so do the procurement
-// policy (P3.W3), which is one record, and the purchase orders (P4.W1).
+// The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so does the procurement
+// policy (P3.W3), which is one record. The purchase orders add a tile (P4.W1) and the count of those
+// awaiting a decision (P4.W3, P4 plan §9.2), which their approver too has alone.
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -42,6 +43,7 @@ import {
 } from '../../../shared/ui/icons';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
+import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
   usePurchaseRequestsAwaitingDecision,
@@ -132,7 +134,7 @@ export const PENDING_REQUESTS_PARAMS = {
   status: 'pendingApproval',
 } as const;
 
-/** What awaits a decision within the reader's reach: the list takes a page and nothing else. */
+/** What awaits a decision within the reader's reach, of either document: a page and nothing else. */
 export const AWAITING_DECISION_PARAMS = { page: 1, pageSize: 1 } as const;
 
 /**
@@ -146,6 +148,7 @@ export const COUNT_LINKS = {
   suppliers: '/administration/suppliers?active=true',
   purchaseRequests: '/administration/purchase-requests?status=pendingApproval',
   awaitingDecision: '/administration/purchase-requests/awaiting-decision',
+  ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
 } as const;
 
 /** A count tile's figure, its loading, or the caption that says it could not be read. */
@@ -170,12 +173,14 @@ const Counts = ({
   suppliers,
   pendingRequests,
   awaitingDecision,
+  ordersAwaiting,
 }: {
   warehouses: boolean;
   items: boolean;
   suppliers: boolean;
   pendingRequests: boolean;
   awaitingDecision: boolean;
+  ordersAwaiting: boolean;
 }): JSX.Element => {
   const t = useT();
   const warehouseCount = useCountTile(useAdministrationWarehouses(COUNT_PARAMS, warehouses));
@@ -185,18 +190,21 @@ const Counts = ({
   const awaitingCount = useCountTile(
     usePurchaseRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, awaitingDecision),
   );
-  // The shared tile draws a name on one line only, and a request count's name is the longest — so
+  const ordersAwaitingCount = useCountTile(
+    usePurchaseOrdersAwaitingDecision(AWAITING_DECISION_PARAMS, ordersAwaiting),
+  );
+  // The shared tile draws a name on one line only, and a document count's name is the longest — so
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
   // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
   // languages). IT's home widens its five figures by breakpoint too (`ItHomePage.tsx:361`), but
   // three a row from `lg` and five from `xl`: its names are shorter. The registers' counts alone,
   // three at most, sit three a row from `lg`: a fourth column would stand empty and cut «Active
   // warehouses» at 1024 px. Two whole literals, so Tailwind finds both.
-  const requestCount = pendingRequests || awaitingDecision;
+  const documentCount = pendingRequests || awaitingDecision || ordersAwaiting;
   return (
     <div
       className={
-        requestCount
+        documentCount
           ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3'
           : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'
       }
@@ -242,6 +250,14 @@ const Counts = ({
           {...awaitingCount}
         />
       )}
+      {ordersAwaiting && (
+        <StatCard
+          label={t('administration.home.ordersAwaitingDecision')}
+          icon={CartIcon}
+          to={COUNT_LINKS.ordersAwaitingDecision}
+          {...ordersAwaitingCount}
+        />
+      )}
     </div>
   );
 };
@@ -255,12 +271,14 @@ export const AdministrationHomePage = (): JSX.Element => {
   const countSuppliers = can('administrationSupplier.view');
   const countPendingRequests = can('administrationPurchaseRequest.view');
   const countAwaitingDecision = can('administrationPurchaseRequest.approve');
+  const countOrdersAwaiting = can('administrationPurchaseOrder.approve');
   const anyCount =
     countWarehouses ||
     countItems ||
     countSuppliers ||
     countPendingRequests ||
-    countAwaitingDecision;
+    countAwaitingDecision ||
+    countOrdersAwaiting;
 
   return (
     <PageContainer>
@@ -279,6 +297,7 @@ export const AdministrationHomePage = (): JSX.Element => {
               suppliers={countSuppliers}
               pendingRequests={countPendingRequests}
               awaitingDecision={countAwaitingDecision}
+              ordersAwaiting={countOrdersAwaiting}
             />
           )}
           {shortcuts.length > 0 && (

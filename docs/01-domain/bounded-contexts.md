@@ -88,7 +88,7 @@ events**. Business contexts never point at each other with anything else.
 | ATM Operations | `atm` | keep client ATMs full and healthy | Future design |
 | Gold Custody | `gold-vault` | custody of precious items | Future design |
 | Fleet | `fleet` | armored vehicles and their readiness | Future design |
-| Client Agreements | `contracts` | who we serve, on what terms | Future design |
+| Client Agreements | `marketing` | who we serve, on what terms | [Designed](../12-planning/marketing-module-design.md); M1 built: the shared client registry (BD-003), services, areas and the branches' areas. Contracts and prices are next |
 | Finance | `accounting` | billable events → invoices → GL export | Future design |
 | Physical Security | `security` | guards, shifts, incidents, clearances | Future design |
 | Administrative Affairs | `administration` | what the company buys and keeps: items, warehouses, suppliers, purchase requests, quotations, purchase orders | [Designed](../12-planning/administration-module-design.md); Phases 1 to 3 delivered, Phase 4 (purchase orders) being built |

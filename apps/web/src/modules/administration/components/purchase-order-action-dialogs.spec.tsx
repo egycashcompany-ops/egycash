@@ -1,21 +1,20 @@
-// A purchase order's act dialogs, proven against what they render (P4 plan §9.4): the cancel of a
-// draft, whose reason is asked once it has taken a number; sent with the version of the record on the
-// page; a refusal said in the dialog, in the reader's words; a record not read again yet, or that could
-// not be, never called up to date; closed, saying why, once the order lists the cancel no more, and as
-// soon as it is a draft no more, before any press; and a 204 said as the outcome with what it means.
+// The cancel of a purchase order, proven against what its dialog renders (P4 plan §7.7, §9.4): a reason
+// asked once it has taken a number, that its quantities go back said while it holds any, and the tick
+// that nothing arrived asked once it is issued, all by the order as it now stands; sent with the version
+// of the record on the page; a refusal said in the dialog, in the reader's words; a record not read
+// again yet, or that could not be, never called up to date; closed, saying why, once a refused press
+// finds the cancel gone, and as done where a press that was never confirmed landed; and a 204 said as
+// the outcome with what it means. The decision and the return have a spec of their own
+// (`purchase-order-decision-dialogs.spec.tsx`).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
-// by one that keeps the dialog's failure and reason in `state`, and the frame and the reason's box are
+// by one that keeps the dialog's failure, reason and tick in `state`, and the frame and the reason's box are
 // watched: a case runs the save as the confirm would, and draws the dialog again over what it left.
 // `useEffect` keeps what each drawing would run, for the cases that open it again or see it close.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as FormModule from '../../../shared/ui/form';
-import {
-  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
-  ErrorCodes,
-  type AdministrationPurchaseOrderDetailDto,
-} from '@ecms/contracts';
+import { ErrorCodes, type AdministrationPurchaseOrderDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -24,7 +23,6 @@ import { act } from '../purchase-request-fixtures';
 import { orderDetail, orderDraft, orderReturned } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import * as ordersApi from '../api/purchase-orders-api';
-import * as ordersQueries from '../api/purchase-orders-queries';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { CancelPurchaseOrderDialog, sayPurchaseOrderOutcome } from './PurchaseOrderActionDialogs';
 
@@ -39,6 +37,7 @@ const state = vi.hoisted(() => ({
   /** The dialog's own `useState(null)` is the first of a drawing, before the frame's. */
   asked: false,
   reason: '',
+  ticked: false,
   /** The reason's box, as the last drawing drew it. */
   box: null as { onChange?: ((event: never) => void) | undefined } | null,
   /** The effects of the last drawing: the dialog's own, `own` of them, then its frame's. */
@@ -52,6 +51,8 @@ vi.mock('react', async (importOriginal) => {
     useEffect: (effect: () => unknown) => void state.effects.push(effect),
     useState: (initial: unknown) => {
       if (initial === '') return [state.reason, (typed: string) => (state.reason = typed)];
+      if (initial === false && !state.asked)
+        return [state.ticked, (ticked: boolean) => (state.ticked = ticked)];
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
       return [state.failure, (failure: unknown) => (state.failure = failure)];
@@ -83,10 +84,6 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   cancelPurchaseOrder: vi.fn(),
 }));
-vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
-  const actual = await importOriginal<typeof ordersQueries>();
-  return { ...actual, useCancelPurchaseOrder: vi.fn(actual.useCancelPurchaseOrder) };
-});
 
 const P = 'administration.purchaseOrders';
 const CANCEL = 'administrationPurchaseOrder.cancel';
@@ -94,6 +91,7 @@ const frame = vi.mocked(AdministrationDialogFrame);
 const cancel = vi.mocked(ordersApi.cancelPurchaseOrder);
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
 const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
 const onClose = vi.fn();
 
 /** A draft that never took a number, and one that did and was returned, each offering its cancel. */
@@ -124,8 +122,7 @@ const drawn = (
 /** The dialog drawn over `order`, and what its drawing would run, run: how many times it closed. */
 const settled = (order: AdministrationPurchaseOrderDetailDto, open = true): number => {
   drawn(order, { open });
-  // The first clears the dialog as it opens.
-  for (const effect of state.effects.slice(1, state.own)) effect();
+  for (const effect of state.effects.slice(0, state.own)) effect();
   return onClose.mock.calls.length;
 };
 const alertBox = (html: string): string | null =>
@@ -142,7 +139,15 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   state.failure = null;
   state.reason = '';
+  state.ticked = false;
 });
+
+/** An order of another status that offers its cancel. */
+const standing = (
+  status: AdministrationPurchaseOrderDetailDto['status'],
+  over: Partial<AdministrationPurchaseOrderDetailDto> = {},
+): AdministrationPurchaseOrderDetailDto =>
+  orderDetail({ status, availableActions: [act('cancel', CANCEL)], ...over });
 
 describe('the cancel of a draft', () => {
   it('asks no reason of one that never took a number, and requires one of one returned', () => {
@@ -238,17 +243,19 @@ describe('a refused press', () => {
     }
   });
 
-  it('is gone from a dialog opened again, and so is the reason, but after a moved version', () => {
-    const reopened = (error: unknown): void => {
+  it('is forgotten with its tick as the dialog closes, and so is the reason, but after a moved version', () => {
+    const closed = (error: unknown): void => {
       state.failure = { error, order: RETURNED };
       state.reason = 'لم يعد مطلوبًا';
-      drawn(RETURNED);
-      state.effects[0]?.();
+      state.ticked = true;
+      settled(RETURNED, false);
       expect(state.failure).toBeNull();
+      // Said of the order as it then stood.
+      expect(state.ticked).toBe(false);
     };
-    reopened(stale);
+    closed(stale);
     expect(state.reason).toBe('لم يعد مطلوبًا');
-    reopened(forbidden);
+    closed(forbidden);
     expect(state.reason).toBe('');
   });
 
@@ -265,37 +272,97 @@ describe('a refused press', () => {
   });
 });
 
-describe('a draft that another person acted on while the dialog is open', () => {
-  it('is not cancelled from here once it is submitted, though the server lists the cancel still', () => {
-    // Nothing was pressed: the re-read the signal asked for shows the order moved.
-    expect(settled(DRAFT)).toBe(0);
-    let closed = 0;
-    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
-      if (status === 'draft') continue;
-      const moved = orderDetail({ status, availableActions: [act('cancel', CANCEL)] });
-      expect(settled(moved), status).toBe((closed += 1));
-      expect(failed.mock.lastCall?.[1], status).toBe(ar(`${P}.refusals.moved`));
+describe('the cancel of an order that left its draft (P4.W3)', () => {
+  const GOES_BACK = ar(`${P}.dialogs.cancel.goesBack`);
+
+  it('says that its quantities go back while it holds any, and asks why', () => {
+    for (const none of [DRAFT, RETURNED]) expect(drawn(none)).not.toContain(GOES_BACK);
+    for (const status of ['pendingApproval', 'approved', 'issued'] as const) {
+      const html = drawn(standing(status));
+      expect(text(html), status).toContain(`${ar(`${P}.dialogs.cancel.body`)} ${GOES_BACK}`);
+      expect(html, status).toContain('<textarea');
     }
-    // A dialog that is not open has nothing to close.
-    vi.clearAllMocks();
-    expect(settled(orderDetail(), false)).toBe(0);
-    expect(failed).not.toHaveBeenCalled();
   });
 
-  it('is not said to have moved by the cancel sent from here, which may be signalled before it is answered', () => {
-    const ended = { ...DRAFT, status: 'cancelled' as const, availableActions: [] };
-    const sent = { isIdle: false, isError: false, isPending: true, mutateAsync: vi.fn() };
-    vi.mocked(ordersQueries.useCancelPurchaseOrder).mockReturnValueOnce(sent as never);
-    expect(settled(ended)).toBe(0);
-    expect(failed).not.toHaveBeenCalled();
-    // Over a dialog nothing was pressed in, the same order moved.
-    expect(settled(ended)).toBe(1);
+  it('tells whoever cancels one the supplier holds, and waits for the word that nothing arrived', () => {
+    const NOT_ARRIVED = ar(`${P}.dialogs.cancel.notArrived`);
+    for (const order of [DRAFT, standing('pendingApproval'), standing('approved')]) {
+      const html = drawn(order);
+      expect(html).not.toContain('data-order-issued');
+      expect(html).not.toContain(NOT_ARRIVED);
+      expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
+    }
+    const html = drawn(standing('issued'));
+    expect(html).toContain('data-order-issued=""');
+    expect(html).toContain(ar(`${P}.dialogs.cancel.issued`));
+    // The last thing said, right over the confirm.
+    expect(html.indexOf(NOT_ARRIVED)).toBeGreaterThan(html.indexOf('</textarea>'));
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
+    state.ticked = true;
+    drawn(standing('issued'));
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
   });
 
-  it('asks a reason from then on, when it comes back a draft that took a number', () => {
+  it('is asked by the order as it now is: a draft submitted meanwhile keeps the dialog, and says so', () => {
     expect(drawn(DRAFT)).not.toContain('<textarea');
-    expect(drawn({ ...RETURNED, version: 5 })).toContain('<textarea');
+    state.reason = 'لم يعد مطلوبًا';
+    // Nothing was pressed: the re-read the signal asked for shows the order moved.
+    const moved = standing('pendingApproval', { version: 5 });
+    expect(settled(moved)).toBe(0);
+    const html = drawn(moved);
+    expect(html).toContain('لم يعد مطلوبًا</textarea>');
+    expect(html).toContain(GOES_BACK);
     expect(settled({ ...RETURNED, version: 5 })).toBe(0);
+    expect(failed).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cancel the server never confirmed (P4.W3)', () => {
+  /** The server broke as it answered: the cancel may have landed. */
+  const lost = new ApiError(ErrorCodes.INTERNAL, 'server english', 503);
+  const cancelled = (cancelledByUserId: string): AdministrationPurchaseOrderDetailDto =>
+    orderDetail({ version: 9, status: 'cancelled', cancelledByUserId, availableActions: [] });
+  /** The dialog closed on the order as it was read again, and what it said. */
+  const closedOver = (order: AdministrationPurchaseOrderDetailDto): unknown[][] => {
+    vi.clearAllMocks();
+    expect(settled(order)).toBe(1);
+    return [...told.mock.calls, ...failed.mock.calls];
+  };
+
+  it('closes as done once the order stands cancelled in this reader’s name', async () => {
+    cancel.mockRejectedValue(lost);
+    expect(await pressed(standing('approved'))).toBe(0);
+    expect(settled(standing('approved'))).toBe(0);
+    const done = [[ar(`${P}.outcomes.cancelled`), ar(`${P}.dialogs.cancel.landed`)]];
+    expect(closedOver(cancelled('u-1'))).toEqual(done);
+    // A second press, found stale: the first is what landed.
+    state.failure = { error: stale, order: standing('approved') };
+    expect(closedOver(cancelled('u-1'))).toEqual(done);
+    // Until it has closed, it offers no third, and says no refusal.
+    expect(alertBox(drawn(cancelled('u-1')))).toBeNull();
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
+  });
+
+  it('says that another person cancelled it where they did, whatever became of this press', async () => {
+    cancel.mockRejectedValue(lost);
+    await pressed(standing('approved'));
+    expect(closedOver(cancelled('u-9'))).toEqual([
+      [ar(`${P}.outcomes.cancelled`), ar(`${P}.dialogs.cancel.overtaken`)],
+    ]);
+    // Refused for the version it carried, it did nothing: the order moved on, and that is all.
+    state.failure = { error: stale, order: standing('approved') };
+    expect(closedOver(cancelled('u-9'))).toEqual([
+      [ar('administration.purchaseRequests.refusals.movedTitle'), ar(`${P}.refusals.moved`)],
+    ]);
+  });
+
+  it('says nothing of an order cancelled while nothing was pressed here, nor in a closed dialog', () => {
+    expect(settled(cancelled('u-1'))).toBe(0);
+    state.failure = { error: lost, order: standing('approved') };
+    expect(settled(cancelled('u-1'), false)).toBe(0);
+    expect(told).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
   });
 });
 

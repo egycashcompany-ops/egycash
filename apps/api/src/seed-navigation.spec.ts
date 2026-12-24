@@ -115,7 +115,8 @@ describe('the seeded navigation catalog', () => {
     // 175 → 181: Senior management's six screens, first in the catalog (executive-module-design.md §3).
     // 181 → 182: Administrative Affairs' register of purchase orders, «أوامر الشراء» (P4.W1).
     // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
-    expect(rows).toHaveLength(183);
+    // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
+    expect(rows).toHaveLength(186);
   });
 
   /**

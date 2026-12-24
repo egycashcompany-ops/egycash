@@ -5,8 +5,8 @@
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
-// procurement policy, P4.W1 the purchase orders and P4.W2 their editor, each route behind the key its
-// endpoint takes:
+// procurement policy, P4.W1 the purchase orders, P4.W2 their editor and P4.W3 those awaiting a
+// decision, each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -34,6 +34,8 @@
 //   /administration/rfqs/:id/quotations/:quotationId/edit  administrationRfq.view,     P3.W2
 //                                                nesting .edit (from the record)
 //   /administration/purchase-orders              administrationPurchaseOrder.view      P4.W1
+//   /administration/purchase-orders/awaiting-decision  administrationPurchaseOrder.approve
+//                                                (from the register, the home's count) P4.W3
 //   /administration/purchase-orders/new          administrationPurchaseOrder.view,     P4.W2
 //                                                nesting .create (from an RFQ's record)
 //   /administration/purchase-orders/:id          administrationPurchaseOrder.view      P4.W1
@@ -144,7 +146,7 @@ export default function AdministrationRoutes(): JSX.Element {
           path="purchase-requests/awaiting-decision"
           element={
             <RequirePermission permission="administrationPurchaseRequest.approve">
-              <AwaitingDecisionPage />
+              <AwaitingDecisionPage of="request" />
             </RequirePermission>
           }
         />
@@ -244,7 +246,15 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* The literal `new` before `:id`, which would swallow it. */}
+        {/* The literals `awaiting-decision` and `new` before `:id`, which would swallow them. */}
+        <Route
+          path="purchase-orders/awaiting-decision"
+          element={
+            <RequirePermission permission="administrationPurchaseOrder.approve">
+              <AwaitingDecisionPage of="order" />
+            </RequirePermission>
+          }
+        />
         <Route
           path="purchase-orders/new"
           element={

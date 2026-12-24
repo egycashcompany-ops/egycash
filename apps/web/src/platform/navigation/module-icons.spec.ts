@@ -22,6 +22,7 @@ import {
   ComplianceIcon,
   GoldIcon,
   GuardIcon,
+  HandshakeIcon,
   MonitorIcon,
   TruckIcon,
   UsersIcon,
@@ -63,6 +64,7 @@ describe('the module launcher', () => {
       'Administration',
       'Compliance and Risks',
       'Security Administration',
+      'Marketing and Contracts',
     ]);
   });
 
@@ -83,6 +85,7 @@ describe('the module launcher', () => {
       Administration: BriefcaseIcon,
       'Compliance and Risks': ComplianceIcon, // a clipboard with a tick and a warning sign
       'Security Administration': GuardIcon, // a guard inside a shield
+      'Marketing and Contracts': HandshakeIcon, // the contract
     });
   });
 

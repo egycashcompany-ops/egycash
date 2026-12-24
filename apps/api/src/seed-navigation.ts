@@ -1855,6 +1855,40 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
     ],
   },
+  {
+    // Marketing and Contracts — the department «إدارة التسويق والتعاقدات» (docs/12-planning/
+    // marketing-module-design.md §10): whom the company contracts with, and the lists its contracts
+    // and prices are written from. Last, after Security Administration (32), for the reason given
+    // there. A client's own page is opened from the register and has no row.
+    en: 'Marketing and Contracts',
+    ar: 'إدارة التسويق والتعاقدات',
+    // Two hands: the contract the department exists to make.
+    icon: 'handshake',
+    sortOrder: 33,
+    apps: [
+      {
+        en: 'Clients',
+        ar: 'العملاء',
+        route: '/marketing/clients',
+        icon: 'company',
+        permission: 'marketingClient.view',
+      },
+      {
+        en: 'Branch areas',
+        ar: 'تعيين المناطق',
+        route: '/marketing/branch-areas',
+        icon: 'pin',
+        permission: 'marketingCatalog.view',
+      },
+      {
+        en: 'Reference lists',
+        ar: 'البيانات المرجعية',
+        route: '/marketing/setup',
+        icon: 'tag',
+        permission: 'marketingCatalog.view',
+      },
+    ],
+  },
 ];
 
 const ensureCategory = async (def: CategoryDef, by: string): Promise<string> => {

@@ -3314,6 +3314,16 @@ const en: Record<string, string> = {
   'attendance.mobile.register.action': 'Register this phone',
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
+  // A browser that cannot ask for a fingerprint, and one whose fingerprint failed: by `PhoneSystem`.
+  'attendance.mobile.otherBrowser.title': 'Attendance cannot be recorded from this browser',
+  'attendance.mobile.otherBrowser.android':
+    'Open the system in Chrome on this same phone, then record your attendance from it.',
+  'attendance.mobile.otherBrowser.ios':
+    'Open the system in Safari on this same phone, then record your attendance from it.',
+  'attendance.mobile.tryBrowser.android':
+    'The fingerprint was not confirmed. Try again. If it happens again, open the system in Chrome on this same phone.',
+  'attendance.mobile.tryBrowser.ios':
+    'The fingerprint was not confirmed. Try again. If it happens again, open the system in Safari on this same phone.',
   'attendance.mobile.otherPhone.title': 'This browser is not linked to your registered phone',
   'attendance.mobile.otherPhone.body':
     'If this is your registered phone, confirm it with your fingerprint and go on recording your attendance from it.',
@@ -12822,6 +12832,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'Operations',
   'systemAdmin.roles.module.administration': 'Administrative Affairs',
   'systemAdmin.roles.module.compliance': 'Compliance and Risks',
+  'systemAdmin.roles.module.marketing': 'Marketing and Contracts',
   'systemAdmin.roles.module.security': 'Security Administration',
   'systemAdmin.roles.module.executive': 'Senior management',
   'systemAdmin.roles.module.unknown': 'Unknown module',
@@ -19724,6 +19735,222 @@ const en: Record<string, string> = {
   'employeeFiles.folder.open': 'Open',
   'employeeFiles.folder.download': 'Download',
   'employeeFiles.folder.fullFile': 'Full file',
+  // Marketing and Contracts «إدارة التسويق والتعاقدات» — M1's screens (EN).
+  'marketing.module.title': 'Marketing and Contracts',
+  'marketing.nav.clients': 'Clients',
+  'marketing.nav.branchAreas': 'Branch areas',
+  'marketing.nav.setup': 'Reference lists',
+  'marketing.status.active': 'Active',
+  'marketing.status.inactive': 'Retired',
+  'marketing.status.filterActive': 'Active',
+  'marketing.status.filterInactive': 'Retired',
+  'marketing.status.filterAll': 'All statuses',
+  'marketing.fields.nameAr': 'Name in Arabic',
+  'marketing.fields.nameEn': 'Name in English',
+  'marketing.sources.operationsBank': 'Operations’ banks',
+  'marketing.sources.atmBank': 'ATM’s banks',
+  'marketing.sources.goldCompany': 'Gold’s companies',
+  'marketing.kinds.bank': 'Bank',
+  'marketing.kinds.company': 'Company',
+  'marketing.kinds.fund': 'Fund',
+  'marketing.kinds.government': 'Government body',
+  'marketing.kinds.other': 'Other',
+  'marketing.lines.cashTransport': 'Cash transport',
+  'marketing.lines.atm': 'ATMs',
+  'marketing.lines.gold': 'Gold and metals',
+  'marketing.lines.valuables': 'Precious documents',
+  'marketing.errors.nameTaken': 'This name is already used.',
+  'marketing.errors.email': 'This is not an email address — such as name@example.com.',
+  'marketing.errors.stale':
+    'This was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'marketing.setup.tab.services': 'Services',
+  'marketing.setup.tab.areas': 'Pricing areas',
+  'marketing.setup.tab.paperKinds': 'Document kinds',
+  'marketing.setup.searchPlaceholder': 'Search by name',
+  'marketing.setup.retireHint':
+    'A row is retired, never deleted, and keeps its name wherever it is already used.',
+  'marketing.setup.fields.line': 'Line of business',
+  'marketing.setup.fields.lineHint':
+    'Decides what the service’s price is worked out from. It cannot be changed after saving.',
+  'marketing.setup.fields.lineFixed': 'Chosen when the service was added; it does not change.',
+  'marketing.setup.fields.sortOrder': 'Display order',
+  'marketing.setup.fields.sortOrderHint': 'Smaller numbers come first in the lists.',
+  'marketing.setup.fields.isActive': 'Active',
+  'marketing.setup.errors.sortOrder': 'A whole number from 0 to 100000.',
+  'marketing.setup.services.add': 'Add service',
+  'marketing.setup.services.edit': 'Edit service',
+  'marketing.setup.services.created': 'Service added',
+  'marketing.setup.services.updated': 'Service saved',
+  'marketing.setup.services.empty': 'No services to show.',
+  'marketing.setup.areas.add': 'Add area',
+  'marketing.setup.areas.edit': 'Edit area',
+  'marketing.setup.areas.created': 'Area added',
+  'marketing.setup.areas.updated': 'Area saved',
+  'marketing.setup.areas.empty': 'No areas to show.',
+  'marketing.setup.paperKinds.add': 'Add document kind',
+  'marketing.setup.paperKinds.edit': 'Edit document kind',
+  'marketing.setup.paperKinds.created': 'Document kind added',
+  'marketing.setup.paperKinds.updated': 'Document kind saved',
+  'marketing.setup.paperKinds.empty': 'No document kinds to show.',
+  'marketing.clients.tab.register': 'Client register',
+  'marketing.clients.tab.linking': 'Link clients',
+  'marketing.clients.create': 'Add client',
+  'marketing.clients.edit': 'Edit client',
+  'marketing.clients.created': 'Client added',
+  'marketing.clients.updated': 'Client saved',
+  'marketing.clients.empty': 'No active clients yet',
+  'marketing.clients.emptyHint':
+    'Start from “Link clients”: the banks and companies other departments already keep are waiting there.',
+  'marketing.clients.emptyFiltered': 'No clients match these filters.',
+  'marketing.clients.searchPlaceholder': 'Search by code, name or number',
+  'marketing.clients.allKinds': 'All kinds',
+  'marketing.clients.fields.code': 'Code',
+  'marketing.clients.fields.name': 'Name',
+  'marketing.clients.fields.kind': 'Kind',
+  'marketing.clients.fields.links': 'Listed in',
+  'marketing.clients.fields.address': 'Address',
+  'marketing.clients.fields.taxNumber': 'Tax registration number',
+  'marketing.clients.fields.commercialRegistry': 'Commercial registry number',
+  'marketing.clients.fields.notes': 'Notes',
+  'marketing.clients.fields.isActive':
+    'Active — a retired client keeps its code and is offered nowhere new',
+  'marketing.clients.sections.identity': 'Client',
+  'marketing.clients.contacts.title': 'Contact people',
+  'marketing.clients.contacts.add': 'Add contact person',
+  'marketing.clients.contacts.none': 'No contact people recorded.',
+  'marketing.clients.contacts.name': 'Name',
+  'marketing.clients.contacts.nameOf': 'Contact person {{n}} — name',
+  'marketing.clients.contacts.role': 'Role',
+  'marketing.clients.contacts.phone': 'Phone',
+  'marketing.clients.contacts.email': 'Email',
+  'marketing.clients.contacts.remove': 'Remove',
+  'marketing.clients.papers.title': 'Client documents',
+  'marketing.clients.papers.caption':
+    'PDF or a photo, up to {{size}} MB each. Everyone who sees the client opens its documents, so do not file one that shows prices here.',
+  'marketing.clients.papers.add': 'Add document',
+  'marketing.clients.papers.added': 'Document filed',
+  'marketing.clients.papers.empty': 'No documents filed yet.',
+  'marketing.clients.papers.full':
+    'The list holds 20 documents, as many as it takes — remove one to add another.',
+  'marketing.clients.papers.kind': 'Document kind',
+  'marketing.clients.papers.noKinds':
+    'There are no active document kinds yet — add them in “Reference lists” first.',
+  'marketing.clients.papers.kindsFailed':
+    'The document kinds could not be read — close this window and open it again.',
+  'marketing.clients.papers.label': 'Document name',
+  'marketing.clients.papers.labelHint':
+    'What this document is — such as “Commercial registry 2026”.',
+  'marketing.clients.papers.file': 'File',
+  'marketing.clients.papers.fileHint': 'A PDF or a photo (JPEG, PNG or WebP).',
+  'marketing.clients.papers.wrongType': 'Only a PDF or a photo (JPEG, PNG or WebP) can be filed.',
+  'marketing.clients.papers.open': 'Open document',
+  'marketing.clients.papers.openNewTab': 'Open in a new window',
+  'marketing.clients.papers.remove': 'Remove document',
+  'marketing.clients.papers.removeBody':
+    'The document leaves this client’s list. Its file stays in the system’s records.',
+  'marketing.clients.papers.removed': 'Document removed',
+  'marketing.clients.papers.stillScanning':
+    'This file is still being scanned for viruses — it opens once the scan is done.',
+  'marketing.clients.papers.loadFailed': 'The file could not be opened.',
+  'marketing.clients.papers.scan.pending': 'Being scanned',
+  'marketing.clients.papers.scan.blocked': 'Blocked',
+  'marketing.clients.papers.scan.unavailable': 'File not available',
+  'marketing.clients.papers.size.kb': '{{size}} KB',
+  'marketing.clients.papers.size.mb': '{{size}} MB',
+  'marketing.clients.links.title': 'In other departments’ lists',
+  'marketing.clients.links.add': 'Add link',
+  'marketing.clients.links.row': 'Name in the list',
+  'marketing.clients.links.rowHint': 'Only names not linked to a client yet are shown.',
+  'marketing.clients.links.none': 'Not linked to any list yet.',
+  'marketing.clients.links.full':
+    'The client holds 20 links, as many as it takes — remove one to add another.',
+  'marketing.clients.links.remove': 'Remove link',
+  'marketing.clients.links.removeBody':
+    'The name goes back to “Link clients”, and nothing changes in its own list.',
+  'marketing.clients.links.removed': 'Link removed',
+  'marketing.clients.links.state.unavailable': 'Not available now',
+  'marketing.clients.links.state.missing': 'Deleted from its list',
+  'marketing.linking.columns.name': 'Name',
+  'marketing.linking.columns.source': 'List',
+  'marketing.linking.columns.status': 'Status in its list',
+  'marketing.linking.toSuggested': 'Link to “{{client}}”',
+  'marketing.linking.toOther': 'Link to a registered client',
+  'marketing.linking.asNew': 'Add as a new client',
+  'marketing.linking.link': 'Link',
+  'marketing.linking.linked': 'Linked',
+  'marketing.linking.fromRow': '{{name}} — from {{source}}',
+  'marketing.linking.client': 'Client',
+  'marketing.linking.clientHint': 'Type the client’s code, name or registration number.',
+  'marketing.linking.noClient': 'No active client matches this.',
+  'marketing.linking.unavailable':
+    'These lists are not answering now, so their names are not shown here: {{names}}.',
+  'marketing.linking.empty': 'Every name in the lists is linked to a client.',
+  'marketing.linking.emptyPart': 'No names are waiting in the lists that answered.',
+  'marketing.branchAreas.bank': 'Bank',
+  'marketing.branchAreas.chooseBank': 'Choose a bank',
+  'marketing.branchAreas.chooseBankTitle': 'Choose a bank to see its branches',
+  'marketing.branchAreas.chooseBankHint':
+    'Set the pricing area of each branch, then save them all together.',
+  'marketing.branchAreas.searchPlaceholder': 'Search by branch, code or area',
+  'marketing.branchAreas.state': 'Area set or not',
+  'marketing.branchAreas.states.all': 'All branches',
+  'marketing.branchAreas.states.unset': 'Without an area',
+  'marketing.branchAreas.states.set': 'With an area',
+  'marketing.branchAreas.allAreas': 'All areas',
+  'marketing.branchAreas.columns.code': 'Code',
+  'marketing.branchAreas.columns.branch': 'Branch',
+  'marketing.branchAreas.columns.areaText': 'Area in Operations',
+  'marketing.branchAreas.columns.area': 'Pricing area',
+  'marketing.branchAreas.none': 'No area',
+  'marketing.branchAreas.retiredArea': '{{area}} (retired)',
+  'marketing.branchAreas.unsavedRow': 'Not saved',
+  'marketing.branchAreas.suggested': 'Suggested: {{area}}',
+  'marketing.branchAreas.allSet': 'Every branch has an area',
+  'marketing.branchAreas.unset.one': 'One branch without an area',
+  'marketing.branchAreas.unset.two': '{{count}} branches without an area',
+  'marketing.branchAreas.unset.few': '{{count}} branches without an area',
+  'marketing.branchAreas.unset.many': '{{count}} branches without an area',
+  'marketing.branchAreas.unset.other': '{{count}} branches without an area',
+  'marketing.branchAreas.unsaved.one': 'One change not saved',
+  'marketing.branchAreas.unsaved.two': '{{count}} changes not saved',
+  'marketing.branchAreas.unsaved.few': '{{count}} changes not saved',
+  'marketing.branchAreas.unsaved.many': '{{count}} changes not saved',
+  'marketing.branchAreas.unsaved.other': '{{count}} changes not saved',
+  'marketing.branchAreas.saved.one': 'One branch’s area saved',
+  'marketing.branchAreas.saved.two': 'Areas saved for {{count}} branches',
+  'marketing.branchAreas.saved.few': 'Areas saved for {{count}} branches',
+  'marketing.branchAreas.saved.many': 'Areas saved for {{count}} branches',
+  'marketing.branchAreas.saved.other': 'Areas saved for {{count}} branches',
+  'marketing.branchAreas.discard': 'Discard changes',
+  'marketing.branchAreas.full':
+    'One save takes {{max}} branches at most — save what you have chosen, then go on.',
+  'marketing.branchAreas.fullTitle': 'No area was set',
+  'marketing.branchAreas.noAreas':
+    'There are no active pricing areas yet — add them in “Reference lists” first.',
+  'marketing.branchAreas.chooseArea': 'Choose an area',
+  'marketing.branchAreas.setTicked': 'Set for the ticked branches',
+  'marketing.branchAreas.takeSuggested': 'Accept the suggested areas',
+  'marketing.branchAreas.empty': 'No branches match these filters.',
+  'marketing.branchAreas.refused.moved':
+    'Someone else changed the area of some of these branches meanwhile, so nothing was saved.',
+  'marketing.branchAreas.refused.gone':
+    'Some of these branches are no longer in the bank’s list, so nothing was saved.',
+  'marketing.branchAreas.refused.retired':
+    'An area you chose has been retired, so nothing was saved.',
+  'marketing.branchAreas.dropped': 'Choices dropped: {{count}}.',
+  'marketing.branchAreas.saveRest': 'Check the rest, then save again.',
+  'marketing.branchAreas.replaceBody':
+    'One save carries one bank’s branches, so choosing here drops them.',
+  'marketing.branchAreas.discardKeep': 'Keep them',
+  'marketing.branchAreas.discardBody': 'Every branch goes back to the area it has now.',
+  'marketing.branchAreas.leaveTitle': 'Unsaved changes',
+  'marketing.branchAreas.leaveBody.one': 'One change is not saved. Leave without saving?',
+  'marketing.branchAreas.leaveBody.two': '{{count}} changes are not saved. Leave without saving?',
+  'marketing.branchAreas.leaveBody.few': '{{count}} changes are not saved. Leave without saving?',
+  'marketing.branchAreas.leaveBody.many': '{{count}} changes are not saved. Leave without saving?',
+  'marketing.branchAreas.leaveBody.other': '{{count}} changes are not saved. Leave without saving?',
+  'marketing.branchAreas.leaveConfirm': 'Leave without saving',
+  'marketing.branchAreas.leaveStay': 'Stay',
   // Administrative Affairs «الشئون الإدارية» — the Phase 1 screens (P1a.W): the module's home, its
   // warehouses, items, and units and categories (administration-module-design-integration.md §13).
   'administration.module.title': 'Administrative Affairs',
@@ -20065,6 +20292,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'Decide',
   'administration.purchaseRequests.acts.return': 'Return for amendment',
   'administration.purchaseRequests.acts.cancel': 'Cancel request',
+  'administration.purchaseRequests.acts.cancelRemainder': 'Cancel what is left to buy',
   'administration.purchaseRequests.acts.withdraw': 'Withdraw request',
   'administration.purchaseRequests.reasons.notRequester':
     'Only the request’s requester can do this.',
@@ -20116,11 +20344,16 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'A cancelled request stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'Withdraw the request',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'This cancellation is recorded in your name — check the request on this page.',
   'administration.purchaseRequests.outcomes.submitted': 'Request sent for approval',
   'administration.purchaseRequests.outcomes.decided': 'Your decision is recorded.',
   'administration.purchaseRequests.outcomes.returned': 'Request returned for amendment.',
   'administration.purchaseRequests.outcomes.cancelled': 'Request cancelled',
   'administration.purchaseRequests.outcomes.withdrawn': 'Request withdrawn',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'Chosen quantities cancelled',
   'administration.purchaseRequests.outcomes.gone': 'You can no longer open this request.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'Your login is linked to no employee, so it cannot raise a request — ask HR.',
@@ -20151,6 +20384,13 @@ const en: Record<string, string> = {
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'What you chose is wholly or partly on request for quotation {{number}} — clear those quantities, or wait for its award or cancellation.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'What you chose is wholly or partly on a draft request for quotation — clear those quantities, or take them off the draft first.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'Nothing on this request is on a purchase order now — cancel the request itself.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'Nothing on this request is left to buy.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -20225,7 +20465,8 @@ const en: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'Purchase requests the departments raise, their approval and their outcome.',
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
-  'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
+  'administration.home.awaitingDecision': 'Requests within your reach to decide',
+  'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -20693,8 +20934,9 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'Total (EGP)',
   'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
   'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
-  // The purchase orders (P4.W1, P4.W2): the register, the record with what it was written from, the
-  // editor, a draft's submission and cancel, and the orders a request or an RFQ names
+  // The purchase orders (P4.W1 to P4.W3): the register, the record with what it was written from, the
+  // editor, the submission, the decision and the return, those awaiting a decision, the cancel of an
+  // order and of a part of one, and the orders a request or an RFQ names
   // (administration-module-phase-4.md §9.4). The words of the amounts, the supplier, the buyer and the
   // delivery are those of the register's file (P4.7).
   'administration.nav.purchaseOrders': 'Purchase orders',
@@ -20715,6 +20957,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'Order total',
   'administration.purchaseOrders.columns.delivery': 'Delivery date',
   'administration.purchaseOrders.columns.buyer': 'Buyer',
+  'administration.purchaseOrders.columns.waiting': 'Waiting since',
   'administration.purchaseOrders.columns.created': 'Created',
   'administration.purchaseOrders.status.draft': 'Draft',
   'administration.purchaseOrders.status.pendingApproval': 'Awaiting approval',
@@ -20812,12 +21055,23 @@ const en: Record<string, string> = {
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.purchaseOrders.awaiting.empty':
+    'No purchase order within your reach awaits a decision.',
   'administration.purchaseOrders.acts.write': 'Write a purchase order',
   'administration.purchaseOrders.acts.edit': 'Edit purchase order',
   'administration.purchaseOrders.acts.submit': 'Submit purchase order',
+  'administration.purchaseOrders.acts.decide': 'Decide on purchase order',
+  'administration.purchaseOrders.acts.return': 'Return for amendment',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
+  'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'You wrote or submitted this purchase order, chose the offer it was written from, or already decided another of its steps in this round.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'You stand on no approval step this purchase order waits on.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'One unit is left on this order — cancel the order itself.',
   'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
   'administration.purchaseOrders.dialogs.submit.body':
     'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
@@ -20826,12 +21080,36 @@ const en: Record<string, string> = {
     'This submission is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.submit.overtaken':
     'The server did not confirm your submission. Another user submitted this order.',
+  'administration.purchaseOrders.dialogs.decide.title': 'Decide on the purchase order',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'A rejected purchase order cannot be reopened; its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'A decision is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.return.title': 'Return for amendment',
+  'administration.purchaseOrders.dialogs.return.body':
+    'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'This return is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack':
+    'Its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'This order was issued to the supplier — tell them what is cancelled.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived':
+    'Nothing of what is cancelled has arrived from the supplier.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel it all, cancel the order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
   'administration.purchaseOrders.updated': 'Purchase order saved',
   'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
@@ -20848,6 +21126,11 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.refusals.notOfAward': 'This is not part of the award.',
   'administration.purchaseOrders.refusals.unknownLine':
     'This line is no longer on the purchase order.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'Only {{qty}} is left on this line.',
+  'administration.purchaseOrders.refusals.leftOnLineNone':
+    'Nothing is left on this line to cancel.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'This leaves nothing on the order — cancel the order itself.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'This line is on the purchase order twice — keep it once.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -20871,7 +21154,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.refusals.expiredNote':
     'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
   'administration.purchaseOrders.refusals.copyMoved':
-    'This order’s department no longer lies in its branch, so it cannot be submitted — ask an administrator.',
+    'This order’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
   'administration.purchaseOrders.refusals.chain.noChain':
     'No active approval chain covers this order’s department for the value band of the order — ask an administrator to set one on the “Approval chains” page, for the kind of request “Purchase orders, chain {{n}}”.',
   'administration.purchaseOrders.refusals.chain.unstaffed':
@@ -24904,6 +25187,15 @@ const ar: Record<string, string> = {
   'attendance.mobile.register.action': 'تسجيل هذا الموبايل',
   'attendance.mobile.register.phoneTaken':
     'هذا الموبايل مسجّل باسم موظف آخر. لتسجيله باسمك تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherBrowser.title': 'لا يمكن تسجيل الحضور من هذا المتصفح',
+  'attendance.mobile.otherBrowser.android':
+    'افتح النظام من متصفح Chrome على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.otherBrowser.ios':
+    'افتح النظام من متصفح Safari على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.tryBrowser.android':
+    'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Chrome على هذا الموبايل نفسه.',
+  'attendance.mobile.tryBrowser.ios':
+    'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Safari على هذا الموبايل نفسه.',
   'attendance.mobile.otherPhone.title': 'هذا المتصفح غير مرتبط بموبايلك المسجّل',
   'attendance.mobile.otherPhone.body':
     'إن كان هذا موبايلك المسجّل، فأكّده ببصمتك وتابع تسجيل حضورك منه.',
@@ -34152,6 +34444,7 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.module.operations': 'العمليات',
   'systemAdmin.roles.module.administration': 'الشئون الإدارية',
   'systemAdmin.roles.module.compliance': 'الالتزام والمخاطر',
+  'systemAdmin.roles.module.marketing': 'إدارة التسويق والتعاقدات',
   'systemAdmin.roles.module.security': 'إدارة الأمن',
   'systemAdmin.roles.module.executive': 'الإدارة العليا',
   'systemAdmin.roles.module.unknown': 'موديول غير معروف',
@@ -40833,6 +41126,218 @@ const ar: Record<string, string> = {
   'employeeFiles.folder.open': 'فتح',
   'employeeFiles.folder.download': 'تنزيل',
   'employeeFiles.folder.fullFile': 'الملف الكامل',
+  // Marketing and Contracts «إدارة التسويق والتعاقدات» — M1's screens (AR).
+  'marketing.module.title': 'إدارة التسويق والتعاقدات',
+  'marketing.nav.clients': 'العملاء',
+  'marketing.nav.branchAreas': 'تعيين المناطق',
+  'marketing.nav.setup': 'البيانات المرجعية',
+  'marketing.status.active': 'نشط',
+  'marketing.status.inactive': 'موقوف',
+  'marketing.status.filterActive': 'النشطة',
+  'marketing.status.filterInactive': 'الموقوفة',
+  'marketing.status.filterAll': 'كل الحالات',
+  'marketing.fields.nameAr': 'الاسم بالعربية',
+  'marketing.fields.nameEn': 'الاسم بالإنجليزية',
+  'marketing.sources.operationsBank': 'بنوك العمليات',
+  'marketing.sources.atmBank': 'بنوك الصراف الآلي',
+  'marketing.sources.goldCompany': 'شركات الذهب',
+  'marketing.kinds.bank': 'بنك',
+  'marketing.kinds.company': 'شركة',
+  'marketing.kinds.fund': 'صندوق',
+  'marketing.kinds.government': 'جهة حكومية',
+  'marketing.kinds.other': 'أخرى',
+  'marketing.lines.cashTransport': 'نقل الأموال',
+  'marketing.lines.atm': 'ماكينات الصراف الآلي',
+  'marketing.lines.gold': 'الذهب والمعادن',
+  'marketing.lines.valuables': 'المستندات الثمينة',
+  'marketing.errors.nameTaken': 'هذا الاسم مسجَّل من قبل.',
+  'marketing.errors.email': 'هذا ليس عنوان بريد إلكتروني — مثل name@example.com.',
+  'marketing.errors.stale':
+    'حُفظت هذه البيانات في مكان آخر بعد فتحها هنا — يعرض النموذج الآن أحدث نسخة مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'marketing.setup.tab.services': 'الخدمات',
+  'marketing.setup.tab.areas': 'مناطق التسعير',
+  'marketing.setup.tab.paperKinds': 'أنواع المستندات',
+  'marketing.setup.searchPlaceholder': 'ابحث بالاسم',
+  'marketing.setup.retireHint':
+    'لا تُحذف البيانات بل تُوقف، ويبقى الاسم الموقوف على ما سُجّل به من قبل.',
+  'marketing.setup.fields.line': 'مجال الخدمة',
+  'marketing.setup.fields.lineHint': 'يحدد ما يُحسب عليه سعر الخدمة، ولا يمكن تغييره بعد الحفظ.',
+  'marketing.setup.fields.lineFixed': 'اختير عند إضافة الخدمة، ولا يتغير.',
+  'marketing.setup.fields.sortOrder': 'ترتيب العرض',
+  'marketing.setup.fields.sortOrderHint': 'تظهر الأرقام الأصغر أولًا في القوائم.',
+  'marketing.setup.fields.isActive': 'نشط',
+  'marketing.setup.errors.sortOrder': 'عدد صحيح من 0 إلى 100000.',
+  'marketing.setup.services.add': 'إضافة خدمة',
+  'marketing.setup.services.edit': 'تعديل الخدمة',
+  'marketing.setup.services.created': 'تمت إضافة الخدمة',
+  'marketing.setup.services.updated': 'تم حفظ الخدمة',
+  'marketing.setup.services.empty': 'لا توجد خدمات لعرضها.',
+  'marketing.setup.areas.add': 'إضافة منطقة',
+  'marketing.setup.areas.edit': 'تعديل المنطقة',
+  'marketing.setup.areas.created': 'تمت إضافة المنطقة',
+  'marketing.setup.areas.updated': 'تم حفظ المنطقة',
+  'marketing.setup.areas.empty': 'لا توجد مناطق لعرضها.',
+  'marketing.setup.paperKinds.add': 'إضافة نوع مستند',
+  'marketing.setup.paperKinds.edit': 'تعديل نوع المستند',
+  'marketing.setup.paperKinds.created': 'تمت إضافة نوع المستند',
+  'marketing.setup.paperKinds.updated': 'تم حفظ نوع المستند',
+  'marketing.setup.paperKinds.empty': 'لا توجد أنواع مستندات لعرضها.',
+  'marketing.clients.tab.register': 'سجل العملاء',
+  'marketing.clients.tab.linking': 'ربط العملاء',
+  'marketing.clients.create': 'إضافة عميل',
+  'marketing.clients.edit': 'تعديل العميل',
+  'marketing.clients.created': 'تمت إضافة العميل',
+  'marketing.clients.updated': 'تم حفظ العميل',
+  'marketing.clients.empty': 'لا يوجد عملاء نشطون بعد',
+  'marketing.clients.emptyHint':
+    'ابدأ من «ربط العملاء»، ففيه البنوك والشركات المسجَّلة لدى الإدارات الأخرى.',
+  'marketing.clients.emptyFiltered': 'لا يوجد عملاء مطابقون لهذه الفلاتر.',
+  'marketing.clients.searchPlaceholder': 'ابحث بالكود أو الاسم أو رقم التسجيل',
+  'marketing.clients.allKinds': 'كل الأنواع',
+  'marketing.clients.fields.code': 'الكود',
+  'marketing.clients.fields.name': 'الاسم',
+  'marketing.clients.fields.kind': 'النوع',
+  'marketing.clients.fields.links': 'مسجَّل في',
+  'marketing.clients.fields.address': 'العنوان',
+  'marketing.clients.fields.taxNumber': 'رقم التسجيل الضريبي',
+  'marketing.clients.fields.commercialRegistry': 'رقم السجل التجاري',
+  'marketing.clients.fields.notes': 'ملاحظات',
+  'marketing.clients.fields.isActive':
+    'نشط — العميل الموقوف يحتفظ بكوده ولا يُعرض في أي اختيار جديد',
+  'marketing.clients.sections.identity': 'العميل',
+  'marketing.clients.contacts.title': 'جهات الاتصال',
+  'marketing.clients.contacts.add': 'إضافة جهة اتصال',
+  'marketing.clients.contacts.none': 'لا توجد جهات اتصال مسجَّلة.',
+  'marketing.clients.contacts.name': 'الاسم',
+  'marketing.clients.contacts.nameOf': 'اسم جهة الاتصال {{n}}',
+  'marketing.clients.contacts.role': 'الصفة',
+  'marketing.clients.contacts.phone': 'الهاتف',
+  'marketing.clients.contacts.email': 'البريد الإلكتروني',
+  'marketing.clients.contacts.remove': 'إزالة',
+  'marketing.clients.papers.title': 'مستندات العميل',
+  'marketing.clients.papers.caption':
+    'ملف PDF أو صورة، حتى {{size}} ميجابايت لكل مستند. يستطيع كل من يرى العميل فتح مستنداته، فلا تحفظ هنا مستندًا به أسعار.',
+  'marketing.clients.papers.add': 'إضافة مستند',
+  'marketing.clients.papers.added': 'تم حفظ المستند',
+  'marketing.clients.papers.empty': 'لم يُحفظ أي مستند بعد.',
+  'marketing.clients.papers.full':
+    'تضم القائمة عشرين مستندًا، وهو أقصى ما تتسع له — أزِل أحدها لإضافة غيره.',
+  'marketing.clients.papers.kind': 'نوع المستند',
+  'marketing.clients.papers.noKinds':
+    'لا توجد أنواع مستندات نشطة بعد — أضفها أولًا من «البيانات المرجعية».',
+  'marketing.clients.papers.kindsFailed':
+    'تعذّر تحميل أنواع المستندات — أغلق هذه النافذة وافتحها من جديد.',
+  'marketing.clients.papers.label': 'اسم المستند',
+  'marketing.clients.papers.labelHint': 'ما يميز هذا المستند — مثل «السجل التجاري لعام 2026».',
+  'marketing.clients.papers.file': 'الملف',
+  'marketing.clients.papers.fileHint': 'ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'marketing.clients.papers.wrongType': 'لا يُقبل إلا ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'marketing.clients.papers.open': 'فتح المستند',
+  'marketing.clients.papers.openNewTab': 'فتح في نافذة جديدة',
+  'marketing.clients.papers.remove': 'إزالة المستند',
+  'marketing.clients.papers.removeBody':
+    'يُزال المستند من قائمة هذا العميل، ويبقى ملفه محفوظًا في سجلات النظام.',
+  'marketing.clients.papers.removed': 'تمت إزالة المستند',
+  'marketing.clients.papers.stillScanning':
+    'ما زال هذا الملف قيد فحص الفيروسات — يمكن فتحه بعد انتهاء الفحص.',
+  'marketing.clients.papers.loadFailed': 'تعذّر فتح الملف.',
+  'marketing.clients.papers.scan.pending': 'قيد الفحص',
+  'marketing.clients.papers.scan.blocked': 'محظور',
+  'marketing.clients.papers.scan.unavailable': 'الملف غير متاح',
+  'marketing.clients.papers.size.kb': '{{size}} كيلوبايت',
+  'marketing.clients.papers.size.mb': '{{size}} ميجابايت',
+  'marketing.clients.links.title': 'في قوائم الإدارات الأخرى',
+  'marketing.clients.links.add': 'إضافة ربط',
+  'marketing.clients.links.row': 'الاسم في القائمة',
+  'marketing.clients.links.rowHint': 'تظهر الأسماء التي لم تُربط بأي عميل بعد.',
+  'marketing.clients.links.none': 'غير مربوط بأي قائمة بعد.',
+  'marketing.clients.links.full':
+    'للعميل عشرون ربطًا، وهو أقصى ما يتسع له — أزِل أحدها لإضافة غيره.',
+  'marketing.clients.links.remove': 'إزالة الربط',
+  'marketing.clients.links.removeBody':
+    'يعود الاسم إلى «ربط العملاء»، ولا يتغير شيء في قائمته الأصلية.',
+  'marketing.clients.links.removed': 'تمت إزالة الربط',
+  'marketing.clients.links.state.unavailable': 'غير متاح الآن',
+  'marketing.clients.links.state.missing': 'محذوف من قائمته',
+  'marketing.linking.columns.name': 'الاسم',
+  'marketing.linking.columns.source': 'القائمة',
+  'marketing.linking.columns.status': 'الحالة في قائمته',
+  'marketing.linking.toSuggested': 'ربط بالعميل «{{client}}»',
+  'marketing.linking.toOther': 'ربط بعميل مسجَّل',
+  'marketing.linking.asNew': 'إضافة كعميل جديد',
+  'marketing.linking.link': 'ربط',
+  'marketing.linking.linked': 'تم الربط',
+  'marketing.linking.fromRow': '{{name}} — من {{source}}',
+  'marketing.linking.client': 'العميل',
+  'marketing.linking.clientHint': 'اكتب كود العميل أو اسمه أو رقم تسجيله.',
+  'marketing.linking.noClient': 'لا يوجد عميل نشط مطابق.',
+  'marketing.linking.unavailable': 'هذه القوائم لا تستجيب الآن، فلا تظهر أسماؤها هنا: {{names}}.',
+  'marketing.linking.empty': 'كل الأسماء المسجَّلة في القوائم مربوطة بعملاء.',
+  'marketing.linking.emptyPart': 'لا توجد أسماء تنتظر الربط في القوائم التي استجابت.',
+  'marketing.branchAreas.bank': 'البنك',
+  'marketing.branchAreas.chooseBank': 'اختر البنك',
+  'marketing.branchAreas.chooseBankTitle': 'اختر بنكًا لعرض فروعه',
+  'marketing.branchAreas.chooseBankHint': 'حدِّد منطقة التسعير لكل فرع، ثم احفظها كلها معًا.',
+  'marketing.branchAreas.searchPlaceholder': 'ابحث بالفرع أو الكود أو المنطقة',
+  'marketing.branchAreas.state': 'حالة التعيين',
+  'marketing.branchAreas.states.all': 'كل الفروع',
+  'marketing.branchAreas.states.unset': 'بلا منطقة',
+  'marketing.branchAreas.states.set': 'لها منطقة',
+  'marketing.branchAreas.allAreas': 'كل المناطق',
+  'marketing.branchAreas.columns.code': 'الكود',
+  'marketing.branchAreas.columns.branch': 'الفرع',
+  'marketing.branchAreas.columns.areaText': 'المنطقة لدى العمليات',
+  'marketing.branchAreas.columns.area': 'منطقة التسعير',
+  'marketing.branchAreas.none': 'بلا منطقة',
+  'marketing.branchAreas.retiredArea': '{{area}} (موقوفة)',
+  'marketing.branchAreas.unsavedRow': 'لم يُحفظ',
+  'marketing.branchAreas.suggested': 'المقترح: {{area}}',
+  'marketing.branchAreas.allSet': 'كل الفروع لها منطقة',
+  'marketing.branchAreas.unset.one': 'فرع واحد بلا منطقة',
+  'marketing.branchAreas.unset.two': 'فرعان بلا منطقة',
+  'marketing.branchAreas.unset.few': '{{count}} فروع بلا منطقة',
+  'marketing.branchAreas.unset.many': '{{count}} فرعًا بلا منطقة',
+  'marketing.branchAreas.unset.other': '{{count}} فرع بلا منطقة',
+  'marketing.branchAreas.unsaved.one': 'تغيير واحد لم يُحفظ',
+  'marketing.branchAreas.unsaved.two': 'تغييران لم يُحفظا',
+  'marketing.branchAreas.unsaved.few': '{{count}} تغييرات لم تُحفظ',
+  'marketing.branchAreas.unsaved.many': '{{count}} تغييرًا لم يُحفظ',
+  'marketing.branchAreas.unsaved.other': '{{count}} تغيير لم يُحفظ',
+  'marketing.branchAreas.saved.one': 'تم حفظ منطقة فرع واحد',
+  'marketing.branchAreas.saved.two': 'تم حفظ منطقة فرعين',
+  'marketing.branchAreas.saved.few': 'تم حفظ مناطق {{count}} فروع',
+  'marketing.branchAreas.saved.many': 'تم حفظ مناطق {{count}} فرعًا',
+  'marketing.branchAreas.saved.other': 'تم حفظ مناطق {{count}} فرع',
+  'marketing.branchAreas.discard': 'إلغاء التغييرات',
+  'marketing.branchAreas.full':
+    'الحد الأقصى للحفظ في المرة الواحدة هو {{max}} فرع — احفظ ما اخترته ثم أكمل.',
+  'marketing.branchAreas.fullTitle': 'لم تُعيَّن أي منطقة',
+  'marketing.branchAreas.noAreas':
+    'لا توجد مناطق تسعير نشطة بعد — أضفها أولًا من «البيانات المرجعية».',
+  'marketing.branchAreas.chooseArea': 'اختر المنطقة',
+  'marketing.branchAreas.setTicked': 'تعيين للفروع المحددة',
+  'marketing.branchAreas.takeSuggested': 'قبول المناطق المقترحة',
+  'marketing.branchAreas.empty': 'لا توجد فروع مطابقة لهذه الفلاتر.',
+  'marketing.branchAreas.refused.moved':
+    'غيَّر مستخدم آخر منطقة بعض هذه الفروع في الوقت نفسه، فلم يُحفظ شيء.',
+  'marketing.branchAreas.refused.gone': 'بعض هذه الفروع لم يعد في قائمة البنك، فلم يُحفظ شيء.',
+  'marketing.branchAreas.refused.retired': 'أُوقفت منطقة اخترتها، فلم يُحفظ شيء.',
+  'marketing.branchAreas.dropped': 'عدد الفروع التي أُلغي اختيارها: {{count}}.',
+  'marketing.branchAreas.saveRest': 'راجع الباقي ثم احفظ مجددًا.',
+  'marketing.branchAreas.replaceBody': 'يحفظ النظام فروع بنك واحد في المرة، فالاختيار هنا يلغيها.',
+  'marketing.branchAreas.discardKeep': 'الاحتفاظ بها',
+  'marketing.branchAreas.discardBody': 'يعود كل فرع إلى منطقته المسجَّلة الآن.',
+  'marketing.branchAreas.leaveTitle': 'تغييرات غير محفوظة',
+  'marketing.branchAreas.leaveBody.one': 'يوجد تغيير واحد لم يُحفظ. هل تريد المغادرة دون حفظ؟',
+  'marketing.branchAreas.leaveBody.two': 'يوجد تغييران لم يُحفظا. هل تريد المغادرة دون حفظ؟',
+  'marketing.branchAreas.leaveBody.few':
+    'توجد {{count}} تغييرات لم تُحفظ. هل تريد المغادرة دون حفظ؟',
+  'marketing.branchAreas.leaveBody.many':
+    'يوجد {{count}} تغييرًا لم يُحفظ. هل تريد المغادرة دون حفظ؟',
+  'marketing.branchAreas.leaveBody.other':
+    'يوجد {{count}} تغيير لم يُحفظ. هل تريد المغادرة دون حفظ؟',
+  'marketing.branchAreas.leaveConfirm': 'المغادرة دون حفظ',
+  'marketing.branchAreas.leaveStay': 'البقاء',
   // Administrative Affairs «الشئون الإدارية» — the Phase 1 screens (P1a.W).
   'administration.module.title': 'الشئون الإدارية',
   'administration.nav.home': 'الرئيسية',
@@ -41162,6 +41667,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'البت في الطلب',
   'administration.purchaseRequests.acts.return': 'إعادة للتعديل',
   'administration.purchaseRequests.acts.cancel': 'إلغاء الطلب',
+  'administration.purchaseRequests.acts.cancelRemainder': 'إلغاء المتبقي للشراء',
   'administration.purchaseRequests.acts.withdraw': 'سحب الطلب',
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
   'administration.purchaseRequests.reasons.notYourStep': 'لست على مستوى اعتماد ينتظره هذا الطلب.',
@@ -41211,11 +41717,16 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'يبقى الطلب الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'سحب الطلب',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع الطلب في هذه الصفحة.',
   'administration.purchaseRequests.outcomes.submitted': 'أُرسل الطلب للاعتماد',
   'administration.purchaseRequests.outcomes.decided': 'سُجّل قرارك.',
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'أُلغيت الكميات المختارة',
   'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
@@ -41246,6 +41757,13 @@ const ar: Record<string, string> = {
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'ما اخترته مدرج كله أو بعضه في طلب عروض الأسعار {{number}} — امسح كميات بنوده، أو انتظر ترسيته أو إلغاءه.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'ما اخترته مدرج كله أو بعضه في مسودة طلب عروض أسعار — امسح كميات بنوده، أو احذفها من المسودة أولًا.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'لم يعد شيء من هذا الطلب مدرجًا في أمر شراء — ألغِ الطلب نفسه.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'لم يتبقَّ في هذا الطلب ما يُشترى.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',
@@ -41318,6 +41836,7 @@ const ar: Record<string, string> = {
     'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
+  'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -41766,8 +42285,9 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'الإجمالي (بالجنيه)',
   'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
-  // أوامر الشراء (P4.W1 وP4.W2): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته وتعديله،
-  // وتقديم المسودة وإلغاؤها، والأوامر التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
+  // أوامر الشراء (من P4.W1 إلى P4.W3): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته
+  // وتعديله، والتقديم، والبت والإعادة للتعديل، وما ينتظر القرار، وإلغاء الأمر أو جزء منه، والأوامر
+  // التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
   // والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
   'administration.nav.purchaseOrders': 'أوامر الشراء',
   'administration.home.cards.purchaseOrders': 'ما يُشترى من كل مورد، وقيمته، وموعد تسليمه.',
@@ -41786,6 +42306,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'إجمالي الأمر',
   'administration.purchaseOrders.columns.delivery': 'موعد التسليم',
   'administration.purchaseOrders.columns.buyer': 'المشتري',
+  'administration.purchaseOrders.columns.waiting': 'بدء الانتظار',
   'administration.purchaseOrders.columns.created': 'تاريخ الإنشاء',
   'administration.purchaseOrders.status.draft': 'مسودة',
   'administration.purchaseOrders.status.pendingApproval': 'بانتظار الاعتماد',
@@ -41881,12 +42402,22 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
   'administration.purchaseOrders.acts.write': 'كتابة أمر شراء',
   'administration.purchaseOrders.acts.edit': 'تعديل أمر الشراء',
   'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
+  'administration.purchaseOrders.acts.decide': 'البت في أمر الشراء',
+  'administration.purchaseOrders.acts.return': 'إعادة للتعديل',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
+  'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'أنت من كتب أمر الشراء هذا أو قدّمه، أو من اختار عرض السعر الذي كُتب على أساسه، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
   'administration.purchaseOrders.dialogs.submit.body':
     'يُقدَّم أمر الشراء للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
@@ -41895,12 +42426,34 @@ const ar: Record<string, string> = {
     'هذا التقديم مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.submit.overtaken':
     'لم يؤكد الخادم تقديمك أمر الشراء هذا، وقد قدّمه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.decide.title': 'البت في أمر الشراء',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح أمر الشراء المرفوض، وتعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.return.title': 'إعادة أمر الشراء للتعديل',
+  'administration.purchaseOrders.dialogs.return.body':
+    'يعود أمر الشراء إلى المشتري مسودةً ويحتفظ برقمه، وتعود كمياته إلى طلبات الشراء، ثم تبدأ الموافقة عليه من جديد عند إعادة تقديمه.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack': 'تعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'صدر أمر الشراء هذا للمورد — أبلِغه بما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived': 'لم يصل من المورد شيء مما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
   'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
   'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
@@ -41916,6 +42469,10 @@ const ar: Record<string, string> = {
     'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء أمر شراء.',
   'administration.purchaseOrders.refusals.notOfAward': 'لا يدخل هذا ضمن الترسية.',
   'administration.purchaseOrders.refusals.unknownLine': 'لم يعد هذا البند في أمر الشراء.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'لم يتبقَّ في هذا البند إلا {{qty}}.',
+  'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -41937,13 +42494,13 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.expiredNote':
     'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
   'administration.purchaseOrders.refusals.copyMoved':
-    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه — راجع مسؤول النظام.',
+    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
   'administration.purchaseOrders.refusals.chain.noChain':
     'لا يوجد مسار موافقة مفعَّل يشمل إدارة هذا الأمر في شريحة القيمة التي يقع فيها — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
   'administration.purchaseOrders.refusals.chain.unstaffed':
     'لا يشغل أحد أي خطوة في مسار الموافقة «أوامر الشراء، مسار {{n}}» — اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لمن يتولى البت فيها.',
   'administration.purchaseOrders.refusals.chain.noEligibleApprover':
-    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرضه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
+    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرض السعر الذي كُتب على أساسه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
   'administration.purchaseOrders.toOrder.title': 'موردون بقي من بنودهم ما يُشترى',
   'administration.purchaseOrders.toOrder.unread':
     'تعذّرت قراءة الموردين الذين بقي من بنودهم ما يُشترى.',

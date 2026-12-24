@@ -5,6 +5,6 @@ export {
   toPunchDto,
   PUNCH_MAX_FUTURE_MS,
 } from './punch.service';
-export { punchRepository } from './punch.repository';
+export { punchRepository, type ReplacedPunch } from './punch.repository';
 export { buildAttendancePunchesRouter } from './punch.routes';
 export { AttendancePunchModel, type AttendancePunchDoc } from './punch.model';

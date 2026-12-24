@@ -105,7 +105,8 @@ describe('the assembled page registry', () => {
     // `attendanceFingerprint.register`.
     // The 102nd is «استعلام عن أشخاص» (`hr.inquiry`, /inquiry), WITH its own key, `inquiry.view`.
     // The 103rd is «البديل في الإجازات» (`hr.leave-substitutes`), WITH its own key.
-    expect(pages).toHaveLength(103);
+    // The 104th is «الحسابات والبصمة» (`hr.attendance-accounts`), WITH its own key.
+    expect(pages).toHaveLength(104);
     // 359: `applicant.importPast` («رفع المتقدمين السابقين») — a button on the applicants page.
     // 360: `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة») — a button on the
     // violations page.
@@ -116,7 +117,8 @@ describe('the assembled page registry', () => {
     // 365: `employee.export` («تصدير Excel») — a button on the employees page.
     // 366: `jobTitle.manageReporting` («تحديد تبعية المسميات الوظيفية») — a button on the org chart.
     // 367: `leave.manageSubstitutes`, WITH its page.
-    expect(permissions).toHaveLength(367);
+    // 368: `attendanceAccount.view`, WITH its page.
+    expect(permissions).toHaveLength(368);
   });
 
   /**
@@ -274,7 +276,8 @@ describe('the assembled page registry', () => {
     // 336: `employee.export`, on the employees page its resource already belongs to.
     // 337: `jobTitle.manageReporting`, on the job titles page its resource already has.
     // 338: `leave.manageSubstitutes`, WITH its page.
-    expect(assigned).toHaveLength(338);
+    // 339: `attendanceAccount.view`, WITH its page.
+    expect(assigned).toHaveLength(339);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -319,13 +322,14 @@ describe('the assembled page registry', () => {
     // «تحديد موقف الموظفين» (`hr.attendance-status-decisions`).
     // HR's 47th is «تسجيل البصمات» (`hr.fingerprint-registration`).
     // Its 48th is «استعلام عن أشخاص» (`hr.inquiry`), and its 49th «البديل في الإجازات»
-    // (`hr.leave-substitutes`), a tab of «الإعدادات».
+    // (`hr.leave-substitutes`), a tab of «الإعدادات». Its 50th is «الحسابات والبصمة»
+    // (`hr.attendance-accounts`).
     // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`), and its fourteenth
     // the employee tasks (`it.employee-tasks`).
     // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`), its twenty-first
     // «الرئيسية» (`fleet.dashboard`).
     // The platform's nineteenth is «البرمجيات والإصدارات» (`platform.stack`, /system/stack).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 19, hr: 49, fleet: 21, it: 14 });
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 19, hr: 50, fleet: 21, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

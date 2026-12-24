@@ -40,6 +40,7 @@ const SOURCES = [
   'mobile/components/AttemptDetailDialog.tsx',
   'mobile/components/PhonePosition.tsx',
   'mobile/components/PunchPlaceDialog.tsx',
+  'accounts/pages/EmployeeAccountsPage.tsx',
   'fingerprint/pages/FingerprintRegistrationPage.tsx',
   'fingerprint/components/BranchTiles.tsx',
   'fingerprint/components/FingerStep.tsx',
@@ -65,9 +66,11 @@ describe('Attendance routes', () => {
     // `attendanceDevice.manage` had been waiting for since AT-D1, where they were declared
     // deliberately page-less rather than parked on an unrelated screen. `areas`, `mobile-devices`
     // and `punch-attempts` are the phone check-in's three HR screens (D13). `status-decisions` is
-    // the status officer's worklist (attendance-status-officers-design.md §4.9).
+    // the status officer's worklist (attendance-status-officers-design.md §4.9). `accounts` is
+    // «الحسابات والبصمة».
     expect(paths.sort()).toEqual(
       [
+        'accounts',
         'areas',
         'assignments',
         'daily',
@@ -89,7 +92,7 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so ten guards cover eleven admin routes.
+    // daily + employees/:id share one guard (an Outlet), so eleven guards cover twelve admin routes.
     // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
@@ -98,6 +101,7 @@ describe('Attendance routes', () => {
         'attendance.decideRegularization',
         'attendance.manageShifts',
         'attendance.view',
+        'attendanceAccount.view',
         'attendanceArea.view',
         'attendanceAttempt.view',
         'attendanceDevice.view',
@@ -197,7 +201,7 @@ describe('Attendance navigation matches the routes that exist', () => {
     }
   });
 
-  it('carries a row for each of the eight administrative screens', () => {
+  it('carries a row for each of the ten administrative screens', () => {
     // «ساعات العمل» is not one of them: it is a tab of «الإعدادات» (`HR_SETTINGS_HUB`).
     expect(navRows.sort()).toEqual(
       [
@@ -212,6 +216,7 @@ describe('Attendance navigation matches the routes that exist', () => {
         '/attendance/mobile-devices',
         '/attendance/punch-attempts',
         '/attendance/fingerprint-registration',
+        '/attendance/accounts',
       ].sort(),
     );
   });
@@ -228,6 +233,7 @@ describe('Attendance navigation matches the routes that exist', () => {
       ['mobile-devices', 'attendanceMobileDevice.view'],
       ['punch-attempts', 'attendanceAttempt.view'],
       ['fingerprint-registration', 'attendanceFingerprint.register'],
+      ['accounts', 'attendanceAccount.view'],
       // The owner: «هو بس اللى يظهرله صفحة تحديد موقف موظفين» — the row and the page, one key.
       ['status-decisions', 'attendance.decideAsStatusOfficer'],
     ] as const) {

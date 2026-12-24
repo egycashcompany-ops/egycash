@@ -53,6 +53,7 @@ export const EmployeeStory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
         <EmploymentView
           employment={employee.employment}
           placement={employee.placement}
+          reporting={employee.reporting}
           compensationVisible={employee.compensationVisible}
         />
       </div>

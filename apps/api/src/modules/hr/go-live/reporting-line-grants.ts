@@ -8,7 +8,9 @@
 // ROLES ONLY, AND NOT THE «الموارد البشرية فقط» DERIVATIVES, unlike `status-officer-grants.ts`:
 //   · the key works at organization scope only, and a delegated grant is a branch's;
 //   · it is a PLATFORM key — the chart is the platform's — and an account confined to HR holds HR's
-//     keys and nothing else (`hrPermissionKeysOf`). It cannot open the chart either.
+//     keys and nothing else (`hrPermissionKeysOf`). A confined account that sits on an ordinary role
+//     of HR keys alone has the new one until the next start of the api, which moves it to a derivative
+//     without it, as it does for any role that gains a key from outside HR (`hr-only-access.ts`).
 // `super-admin` and `platform-admin` are not written here: the registry sync gives both every
 // platform key.
 //

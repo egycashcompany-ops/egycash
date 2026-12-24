@@ -11,28 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
-- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
-  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
-  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
-  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
-  that none is set, and then that its orders will be refused. The chains are set on «مسارات
-  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
-  purchase order is there already, held by the affairs manager's ready-made role; the orders
-  themselves come next.
-- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
-  was deleted since read as the chain for everybody else, though it no longer decides anybody's
-  request.
-- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
-  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
-  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
-  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
-  exported list move to the module's shared code before any order is built, so that the order uses
-  the same code and not a copy of it.
-- **Reporting lines by job, on the org chart: what the screens will stand on** (owner, 2026-12-23: «أنا
+- **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
+  below; the owner approved a drawn sample on 2026-12-23).
+  - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
+    box sets it: one choice for the whole company, exceptions per branch, or «أعلى الهيكل».
+  - Before saving, the window names who the job's people would answer to, by branch, and says when the
+    job above is vacant. A choice that would be refused says why there.
+  - Whoever may set the lines sees the jobs still without one in amber, how many are left in the
+    department and in the company, and that the lines do not affect any request yet.
+  - A profile, one's own included, names the direct manager with their job and branch, «شاغر» when
+    nobody holds the job above, or the reason there is nobody to name.
+- **Reporting lines by job, on the org chart: what the screens stand on** (owner, 2026-12-23: «أنا
   عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
   [design](docs/12-planning/reporting-lines-design.md),
   [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
-  server only, with no button on the chart yet.
+  server.
   - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
     is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
     would make whoever saves it somebody's manager.
@@ -65,6 +58,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
+  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
+  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
+  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
+  exported list move to the module's shared code before any order is built, so that the order uses
+  the same code and not a copy of it.
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
 - **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
   purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
   audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة

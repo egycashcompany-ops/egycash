@@ -223,12 +223,16 @@ describe('refuseLine', () => {
     expect(judge('tech', to(ID.head), input)).toEqual({
       code: ErrorCodes.REPORTING_LOOP,
       message: expect.any(String),
-      details: [
-        { code: 'job', message: 'أخصائي' },
-        { code: 'job', message: 'رئيس القسم' },
-        { code: 'job', message: 'المدير' },
-      ],
+      details: expect.any(Array),
     });
+    // Once in each language: the screen shows the reader's.
+    const details = judge('tech', to(ID.head), input)?.details ?? [];
+    expect(details.filter((job) => job.code === 'job.ar').map((job) => job.message)).toEqual([
+      'أخصائي',
+      'رئيس القسم',
+      'المدير',
+    ]);
+    expect(details.filter((job) => job.code === 'job.en')).toHaveLength(3);
   });
 });
 

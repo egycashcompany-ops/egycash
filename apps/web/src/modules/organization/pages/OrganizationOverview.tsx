@@ -3,6 +3,7 @@
 // (Applications, Application Categories). A placeholder KPI row and recent-activity panel show the
 // dashboard's shape; cards the user cannot access are hidden.
 import { type ComponentType, type SVGProps } from 'react';
+import { ORG_CHART_PAGE_KEYS } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
@@ -17,13 +18,20 @@ import {
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
-const SHORTCUTS: { to: string; titleKey: string; descKey: string; icon: Icon; permission: string }[] = [
+/** A card opens with any one of its keys, as its page does. */
+const SHORTCUTS: {
+  to: string;
+  titleKey: string;
+  descKey: string;
+  icon: Icon;
+  permission: string | readonly string[];
+}[] = [
   { to: '/organization/company', titleKey: 'organization.nav.company', descKey: 'organization.cards.company', icon: BuildingIcon, permission: 'organization.view' },
   { to: '/organization/branches', titleKey: 'organization.nav.branches', descKey: 'organization.cards.branches', icon: BuildingIcon, permission: 'branch.view' },
   { to: '/organization/departments', titleKey: 'organization.nav.departments', descKey: 'organization.cards.departments', icon: SitemapIcon, permission: 'department.view' },
   { to: '/organization/sections', titleKey: 'organization.nav.sections', descKey: 'organization.cards.sections', icon: LayersIcon, permission: 'section.view' },
   { to: '/organization/job-titles', titleKey: 'organization.nav.jobTitles', descKey: 'organization.cards.jobTitles', icon: TagIcon, permission: 'jobTitle.view' },
-  { to: '/organization/chart', titleKey: 'organization.nav.chart', descKey: 'organization.cards.chart', icon: SitemapIcon, permission: 'department.view' },
+  { to: '/organization/chart', titleKey: 'organization.nav.chart', descKey: 'organization.cards.chart', icon: SitemapIcon, permission: ORG_CHART_PAGE_KEYS },
   { to: '/organization/applications', titleKey: 'organization.nav.applications', descKey: 'organization.cards.applications', icon: FolderIcon, permission: 'application.view' },
   { to: '/organization/application-categories', titleKey: 'organization.nav.applicationCategories', descKey: 'organization.cards.applicationCategories', icon: TagIcon, permission: 'applicationCategory.view' },
 ];
@@ -38,7 +46,7 @@ export const OrganizationOverview = (): JSX.Element => {
   const t = useT();
   const can = useCan();
 
-  const shortcuts = SHORTCUTS.filter((c) => can(c.permission)).map((c) => ({
+  const shortcuts = SHORTCUTS.filter((c) => [c.permission].flat().some(can)).map((c) => ({
     to: c.to,
     title: t(c.titleKey),
     description: t(c.descKey),

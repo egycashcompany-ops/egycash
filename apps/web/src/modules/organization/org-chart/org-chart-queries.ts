@@ -3,16 +3,26 @@
 // chart straight into its key and refreshes the sections and departments lists; a job write patches
 // the job's version and places into the chart (so the next gesture carries the current version) and
 // refreshes the chart, the job pages and the job pickers.
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   type AddChartSection,
   type JobPlaceInput,
   type OrderChartColumn,
   type JobTitleDto,
   type OrgChartDto,
+  type PreviewReportingLine,
   type RenameChartSection,
+  type SetReportingLine,
   type StopChartSection,
 } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { retryRead } from '../../../shared/lib/query-client';
 import { featureKey } from '../../../shared/lib/query-keys';
 import { ORG_MODULE } from '../shared/org-unit-resource';
 import { updateJobTitle } from '../job-titles/job-title-api';
@@ -118,5 +128,58 @@ export const useOrderChartColumn = () => {
   return useMutation({
     mutationFn: (body: OrderChartColumn) => api.orderChartColumn(body),
     onSuccess: (chart) => qc.setQueryData(ORG_CHART_KEY, chart),
+  });
+};
+
+/**
+ * How far the lines are from complete, for whoever sets them. Under the chart's key, so whatever
+ * refreshes the chart — a line, a job moved, somebody else's save — refreshes the count with it.
+ */
+export const useReportingState = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...ORG_CHART_KEY, 'reporting-state'],
+    queryFn: api.getReportingState,
+    enabled,
+  });
+
+/**
+ * Did the server judge the line and refuse it? Not when it could not answer: too many requests, a time
+ * limit or a failure of its own say nothing about the line, and must not stop the save.
+ */
+export const isRefusal = (error: unknown): error is ApiError =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![408, 429].includes(error.status);
+
+/** Who the box's people would answer to; the last answer stays while the next is worked out. */
+export const useReportingPreview = (draft: PreviewReportingLine | null) =>
+  useQuery({
+    queryKey: [...ORG_CHART_KEY, 'reporting-preview', draft],
+    queryFn: () => {
+      if (draft === null) throw new Error('nothing to preview');
+      return api.previewReportingLine(draft);
+    },
+    enabled: draft !== null,
+    placeholderData: keepPreviousData,
+    // A refusal is the answer: asking again would not change it.
+    retry: (failures, error) => !isRefusal(error) && retryRead(failures, error),
+    // The window says it where the managers are named; a toast would say it twice.
+    meta: { pageShows: () => true },
+  });
+
+/** One box's line. Every profile under it now names another manager. */
+export const useSetReportingLine = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ placeId, body }: { placeId: string; body: SetReportingLine }) =>
+      api.setReportingLine(placeId, body),
+    onSuccess: (chart) => {
+      qc.setQueryData(ORG_CHART_KEY, chart);
+      // Another box's managers are worked out through this line too.
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-state'] });
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-preview'] });
+      void qc.invalidateQueries({ queryKey: featureKey('hr', 'employees') });
+    },
   });
 };

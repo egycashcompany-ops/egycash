@@ -37,6 +37,7 @@ import {
   sectionCatalogService,
   SectionModel,
 } from '../../src/platform/organization';
+import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import {
@@ -209,6 +210,10 @@ const profile = async (name: Name): Promise<EmployeeDto['reporting']> => {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<EmployeeDto>(res).reporting;
 };
+const namesIn = (res: request.Response, locale: 'ar' | 'en'): string[] =>
+  (res.body as { error: { details: { code: string; message: string }[] } }).error.details
+    .filter((detail) => detail.code === `job.${locale}`)
+    .map((detail) => detail.message);
 const placeIn = (chart: OrgChartDto, job: Job): OrgChartJobPlaceDto | undefined =>
   chart.jobs.flatMap((entry) => entry.places).find((place) => place.id === box[job]);
 
@@ -360,6 +365,8 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
       .sort({ _id: -1 })
       .lean();
     expect(audit?.changes).toMatchObject([
+      // Which of the job's boxes: a title in two sections has two lines.
+      { field: 'place', new: 'تكنولوجيا المعلومات › الدعم الفني' },
       {
         field: 'reportsTo',
         old: [],
@@ -389,12 +396,13 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
     const loop = await setLine('manager', line(box.tech));
     expect(loop.status).toBe(422);
     expect(errorCode(loop)).toBe('REPORTING_LOOP');
-    const jobs = (loop.body as { error: { details: { message: string }[] } }).error.details;
-    expect(jobs.map((job) => job.message)).toEqual([
+    // Each job in both languages: the screen shows the reader's.
+    expect(namesIn(loop, 'ar')).toEqual([
       'مدير تكنولوجيا المعلومات',
       'فني دعم',
       'رئيس قسم الدعم الفني',
     ]);
+    expect(namesIn(loop, 'en')).toEqual(['manager', 'tech', 'head']);
     const inAlex = await setLine(
       'manager',
       line(null, { exceptions: [{ branchId: alex, toPlaceId: box.tech }] }),
@@ -483,10 +491,89 @@ describe('a box and the save of its job', () => {
     const removed = await saveJob('head', []);
     expect(removed.status).toBe(422);
     expect(errorCode(removed)).toBe('JOB_PLACE_HAS_REPORTS');
+    expect(namesIn(removed, 'ar')).toEqual(['فني دعم']);
+    // A stopped job is not on the chart, and its line still holds: it is named, and marked.
+    await JobTitleModel.updateOne({ _id: jobId.tech }, { $set: { status: 'inactive' } }).exec();
+    expect(namesIn(await saveJob('head', []), 'en')).toEqual(['tech (stopped)']);
+    await JobTitleModel.updateOne({ _id: jobId.tech }, { $set: { status: 'active' } }).exec();
     expect(await JobPlaceModel.countDocuments({ _id: box.head, isDeleted: false })).toBe(1);
 
     await setLine('tech', line(box.manager, { basedOn: 1 }));
     expect((await saveJob('head', [])).status).toBe(200);
+  });
+});
+
+describe('changes made in the same instant', () => {
+  it('cannot close a circle between them', async () => {
+    const [down, up] = await Promise.all([
+      setLine('tech', line(box.head)),
+      setLine('head', line(box.tech)),
+    ]);
+    expect([down.status, up.status].sort()).toEqual([200, 422]);
+    expect(errorCode(down.status === 422 ? down : up)).toBe('REPORTING_LOOP');
+  });
+
+  it('cannot leave a line to a box that is being removed', async () => {
+    const job = data<JobTitleDto>(
+      await call('get', `/platform/job-titles/${jobId.head}`, adminToken),
+    );
+    const [set, removed] = await Promise.all([
+      setLine('tech', line(box.head)),
+      call('patch', `/platform/job-titles/${jobId.head}`, adminToken).send({
+        version: job.version,
+        places: [],
+      }),
+    ]);
+    expect([set.status, removed.status].sort()).toEqual([200, 422]);
+    const live = await JobPlaceModel.countDocuments({ _id: box.head, isDeleted: false });
+    const named = await JobPlaceModel.countDocuments({
+      isDeleted: false,
+      'reporting.toPlaceId': new Types.ObjectId(box.head),
+    });
+    expect(live).toBe(named);
+  });
+});
+
+describe('making oneself a manager without setting a line', () => {
+  it('is refused when a job is dragged to the section its editor holds it in', async () => {
+    // The head's job is placed under Network; its editor holds it, and works in Support.
+    const editor = await withRole('lines-editor@ecms.local', ['jobTitle.view', 'jobTitle.edit']);
+    await JobPlaceModel.updateOne(
+      { _id: box.head },
+      { $set: { sectionCatalogId: new Types.ObjectId(networkEntry) } },
+    ).exec();
+    await mkEmployee('المدير', 'head', cairo, { userId: editor.userId });
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    const job = data<JobTitleDto>(
+      await call('get', `/platform/job-titles/${jobId.head}`, adminToken),
+    );
+    const drag = (token: string) =>
+      call('patch', `/platform/job-titles/${jobId.head}`, token).send({
+        version: job.version,
+        places: [{ departmentCatalogId: itEntry, sectionCatalogId: supportEntry }],
+      });
+    const own = await drag(editor.token);
+    expect(own.status, JSON.stringify(own.body)).toBe(403);
+    expect(errorCode(own)).toBe('REPORTING_SELF_APPOINTMENT');
+    // Somebody else may.
+    expect((await drag(adminToken)).status).toBe(200);
+  });
+});
+
+describe('an employee in a section the company list does not know', () => {
+  it('is not taken for the holder of another section’s box', async () => {
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    // A second head in Alexandria, whose own section row was removed since.
+    await mkEmployee('المدير', 'head', alex);
+    await EmployeeModel.updateOne(
+      { _id: person['المدير'] },
+      { $set: { sectionId: new Types.ObjectId() } },
+    ).exec();
+    expect(await profile('المدير')).toMatchObject({ source: 'none', gap: 'notOnChart' });
+    // The technician in Alexandria answers to the one head there is.
+    expect((await profile('فني ٣'))?.managers.named.map((manager) => manager.name)).toEqual([
+      'الرئيس',
+    ]);
   });
 });
 

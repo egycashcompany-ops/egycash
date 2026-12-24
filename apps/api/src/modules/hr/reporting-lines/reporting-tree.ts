@@ -43,6 +43,11 @@ export interface ReportingPerson {
   /** The company department and section their own rows stand for; null when none does. */
   departmentCatalogId: string | null;
   sectionCatalogId: string | null;
+  /**
+   * Whether they are in a section at all. One the company list does not know has no
+   * `sectionCatalogId` either, and is still not somebody without a section.
+   */
+  hasSection: boolean;
   /** Where they work: the operating branch, else the appointment branch. */
   branchId: string;
   /** At work, on probation or on leave, with an active login of their own. */
@@ -102,9 +107,10 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
   }
 
   /**
-   * Design §4.2: the box in their own section; with no section, the title's only box in the
-   * department. A title that sits elsewhere in the department is not theirs: taking it would also
-   * make them the manager of the people under it.
+   * Design §4.2: the box in their own section (directly under the department, for a section the
+   * company list does not know); with no section, the title's only box in the department. A title
+   * that sits elsewhere in the department is not theirs: taking it would also make them the manager
+   * of the people under it.
    */
   const ownBox = (person: ReportingPerson): OwnBox => {
     if (person.jobTitleId === null || person.departmentCatalogId === null) {
@@ -114,7 +120,7 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     const exact = boxes.find((box) => box.sectionCatalogId === person.sectionCatalogId);
     const [only] = boxes;
     if (exact !== undefined) return { box: exact };
-    if (only === undefined || person.sectionCatalogId !== null) return { gap: 'notOnChart' };
+    if (only === undefined || person.hasSection) return { gap: 'notOnChart' };
     return boxes.length === 1 ? { box: only } : { gap: 'ambiguous' };
   };
 

@@ -41,6 +41,7 @@ import { confirmedAs, readTheRest } from './inquiry-people';
 import { photosOf } from './inquiry-photos';
 import { holds, reachOf } from './inquiry-reach';
 import { stepsOf, toStepDtos } from './inquiry-steps';
+import { reportingLinesService } from '../reporting-lines/reporting-lines.service';
 
 const sum = (counts: readonly number[]): number => counts.reduce((total, n) => total + n, 0);
 
@@ -376,6 +377,9 @@ class InquiryService {
               },
       };
     });
+    const reporting = await reportingLinesService.profilesOf(
+      employees.map((doc) => String(doc._id)),
+    );
     const visible = {
       compensationVisible: holds(ctx, 'employee.viewCompensation'),
       insuranceVisible: holds(ctx, 'employee.viewInsurance'),
@@ -383,7 +387,9 @@ class InquiryService {
     };
     return {
       photo,
-      employees: employees.map((doc) => toEmployeeDto(doc, visible, placement.for(doc))),
+      employees: employees.map((doc) =>
+        toEmployeeDto(doc, visible, placement.for(doc), reporting.get(String(doc._id)) ?? null),
+      ),
       applications,
       past: [...past.values()].map(toPastApplicationDto),
       unconfirmedPast,

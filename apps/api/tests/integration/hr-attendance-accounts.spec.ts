@@ -482,10 +482,8 @@ describe('who may read it, and what they may do', () => {
       ['patch', `/${id}`],
       ['delete', `/${id}`],
     ] as const) {
-      const res = await request(app)
-        [method](`/api/v1/hr/attendance/accounts${path}`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({});
+      const send = request(app)[method](`/api/v1/hr/attendance/accounts${path}`);
+      const res = await send.set('Authorization', `Bearer ${adminToken}`).send({});
       expect(res.status, `${method} ${path}`).toBe(404);
     }
   });

@@ -17,7 +17,8 @@ its entry here in the same PR.
     punched, did not punch. Pressing one of the last four shows those people.
   - Each account shows its state, the username and phone, when it was made, activated and last used, and the
     day's punches with where they came from. The page changes nothing.
-  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch.
+  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch; a scan
+    that was later corrected still is.
   - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
     on the roles page.
 - **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن

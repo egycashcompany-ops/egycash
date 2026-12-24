@@ -234,7 +234,10 @@ export const EmployeeAccountsPage = (): JSX.Element => {
                 </span>
                 {job !== '' && (
                   <>
-                    <span aria-hidden="true">·</span>
+                    {/* On a phone the job is on a line of its own, with nothing to divide. */}
+                    <span aria-hidden="true" className="hidden sm:inline">
+                      ·
+                    </span>
                     <bdi>{job}</bdi>
                   </>
                 )}

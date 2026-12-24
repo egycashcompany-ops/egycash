@@ -254,8 +254,8 @@ export const RosterImportDialog = ({
           {report !== null && !applied && !nothingToDo && (
             <Button
               onClick={() => {
-                // Only groups with somebody in them: agreeing to any kind of adding lets the upload
-                // create the departments the file names, and an empty group's card may not be shown.
+                // Only groups with somebody in them: an empty group's card may not be shown at all, so
+                // nobody has agreed to it.
                 const apply = selected.filter((action) => sizeOf(action) > 0);
                 if (file !== null) run.mutate({ f: file, apply });
               }}

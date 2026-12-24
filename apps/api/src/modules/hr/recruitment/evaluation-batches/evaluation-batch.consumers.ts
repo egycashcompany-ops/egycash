@@ -91,7 +91,7 @@ const HIRED_REASON = 'تم التعيين';
  * Somebody hired while still on an open list comes off it. The hire cancels their waiting check, and
  * a batch item whose check is cancelled can be neither decided nor closed around — so an issued batch
  * could never close, and a draft would go out naming an employee. The roster upload hires people from
- * any stage, which is what made this common. Same steps as a return to an earlier stage.
+ * any stage, which is what made this common.
  */
 export const registerBatchHireFollow = (): void => {
   if (hireRegistered) return;

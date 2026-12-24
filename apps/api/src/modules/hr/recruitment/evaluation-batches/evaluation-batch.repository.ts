@@ -138,21 +138,17 @@ class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
       .exec();
   }
 
-  /** SYSTEM: the evaluations this applicant is still waiting on in an open batch. */
-  async pendingEvaluationIdsSystem(applicantId: string): Promise<string[]> {
-    const id = new Types.ObjectId(applicantId);
-    const batches = await this.model
+  /** SYSTEM: every still-open batch in which this applicant is still waiting. */
+  async openHoldingApplicantSystem(applicantId: string): Promise<EvaluationBatchDoc[]> {
+    return this.model
       .find({
         status: { $in: OPEN_BATCH_STATUSES },
-        items: { $elemMatch: { applicantId: id, result: 'pending' } },
+        items: {
+          $elemMatch: { applicantId: new Types.ObjectId(applicantId), result: 'pending' },
+        },
       })
       .lean<EvaluationBatchDoc[]>()
       .exec();
-    return batches.flatMap((batch) =>
-      batch.items
-        .filter((item) => String(item.applicantId) === applicantId && item.result === 'pending')
-        .map((item) => String(item.evaluationId)),
-    );
   }
 
   /**

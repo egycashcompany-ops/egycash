@@ -29,7 +29,7 @@ import {
 } from './plan';
 import { personReasons, refusalReasons } from './reasons';
 import { fileWeaponLicences, type WeaponLicenceOutcome } from './weapon-licences';
-import { OrgResolver, deriveBranchCodes, type OrgProblem } from './org';
+import { OrgResolver, deriveBranchCodes, type OrgProblem, type OrgResolution } from './org';
 import { maritalStatus } from './vocabulary';
 import {
   diffPerson,
@@ -201,11 +201,15 @@ export const runImport = async (opts: {
 
   const plan = buildPlan(read.rows);
   const { codes, ambiguous } = deriveBranchCodes(read.rows);
-  // The org structure is only created for real when somebody is actually being added — a preview,
-  // or a run that only records exits, has no business minting a department.
+  // The org structure is only created for real for somebody this run writes. Everybody is placed by a
+  // resolver that creates nothing, and `real` places again whoever was agreed to: one resolver for
+  // the whole run either created departments for people left out, or gave a leaver in a new section
+  // an id that could not be written.
   const adding =
     opts.apply.has('added') || opts.apply.has('fromRecruitment') || opts.apply.has('addedExited');
-  const resolver = new OrgResolver(codes, opts.actorId, !adding);
+  const preview = new OrgResolver(codes, opts.actorId, true);
+  const real = new OrgResolver(codes, opts.actorId, false);
+  const { created } = opts.apply.size === 0 ? preview : real;
 
   const rejected: ImportReport['rejected'] = [...plan.rejected];
   const updates: PersonUpdate[] = [];
@@ -230,7 +234,7 @@ export const runImport = async (opts: {
 
   for (const person of plan.people) {
     try {
-      const outcome = await importPerson(person, resolver, opts);
+      const outcome = await importPerson(person, { preview, real }, opts);
       for (const r of outcome.refused ?? []) refusedChanges.push({ code: person.code, ...r });
 
       switch (outcome.kind) {
@@ -336,10 +340,10 @@ export const runImport = async (opts: {
       updated,
       exits: exitCount,
       failed,
-      branchesCreated: resolver.created.branches,
-      departmentsCreated: resolver.created.departments,
-      sectionsCreated: resolver.created.sections,
-      jobTitlesCreated: resolver.created.jobTitles,
+      branchesCreated: created.branches,
+      departmentsCreated: created.departments,
+      sectionsCreated: created.sections,
+      jobTitlesCreated: created.jobTitles,
     },
     rejected,
     updates,
@@ -347,7 +351,7 @@ export const runImport = async (opts: {
     recruitmentHires,
     exits,
     refused: refusedChanges,
-    orgProblems: resolver.problems,
+    orgProblems: preview.problems,
     ambiguousSites: ambiguous,
     disagreeing: plan.disagreeing,
     weaponLicences,
@@ -471,7 +475,7 @@ const newcomerStanding = async (person: PersonPlan): Promise<NewcomerStanding> =
  */
 const importPerson = async (
   person: PersonPlan,
-  resolver: OrgResolver,
+  resolvers: { preview: OrgResolver; real: OrgResolver },
   opts: { apply: ReadonlySet<ImportAction>; actorId: string },
 ): Promise<Outcome> => {
   // Idempotence: the code is the identity, and a re-run must not create a second copy of anybody.
@@ -494,8 +498,8 @@ const importPerson = async (
     return { kind: 'failed', reason: standing.refused };
   }
 
-  const org = await resolver.resolve(person.current);
-  if (org === null) {
+  const previewed = await resolvers.preview.resolve(person.current);
+  if (previewed === null) {
     return {
       kind: 'failed',
       reason: personReasons.couldNotPlace(),
@@ -508,7 +512,8 @@ const importPerson = async (
     return updatePerson(
       existing as unknown as ExistingEmployee & { _id: unknown },
       person,
-      org,
+      previewed,
+      resolvers.real,
       opts,
     );
   }
@@ -521,6 +526,8 @@ const importPerson = async (
   if (!opts.apply.has(kind)) return outcome;
 
   const row = person.current;
+  const org = await resolvers.real.resolve(row);
+  if (org === null) return { kind: 'failed', reason: personReasons.couldNotPlace() };
   const { doc } = await employeeService.registerDirect(
     importContext(opts.actorId),
     {
@@ -612,10 +619,17 @@ const closedPeriodsOf = (person: PersonPlan): ImportedPeriod[] =>
 const updatePerson = async (
   existing: ExistingEmployee & { _id: unknown },
   person: PersonPlan,
-  org: { branchId: string; departmentId: string; sectionId: string | null; jobTitleId: string },
+  previewed: OrgResolution,
+  real: OrgResolver,
   opts: { apply: ReadonlySet<ImportAction>; actorId: string },
 ): Promise<Outcome> => {
-  const diff = diffPerson(existing, person.current, org);
+  const diff = diffPerson(existing, person.current, previewed);
+  /** The same changes with the real ids, once writing them was agreed to. */
+  const toWrite = async (): Promise<FieldChange[]> => {
+    if (diff.changes.length === 0) return [];
+    const org = await real.resolve(person.current);
+    return org === null ? [] : diffPerson(existing, person.current, org).changes;
+  };
   const leaving = pendingExit(existing, person);
 
   // A REHIRE — exited here, serving in the file. Reported and not applied: bringing somebody back
@@ -638,7 +652,8 @@ const updatePerson = async (
 
   if (leaving !== null) {
     if (opts.apply.has('exited')) {
-      await writeChanges(existing, person, diff.changes, opts.actorId);
+      const changes = await toWrite();
+      await writeChanges(existing, person, changes, opts.actorId);
       await applyImportedExit(String(existing._id), leaving, opts.actorId);
       await auditImportedUpdate(
         String(existing._id),
@@ -650,7 +665,7 @@ const updatePerson = async (
             to: 'exited',
             value: 'exited',
           },
-          ...diff.changes,
+          ...changes,
         ],
         opts.actorId,
       );
@@ -659,11 +674,13 @@ const updatePerson = async (
   }
 
   if (diff.changes.length === 0) return { kind: 'unchanged', refused: diff.refused };
-  if (opts.apply.has('updated')) {
-    await writeChanges(existing, person, diff.changes, opts.actorId);
-    await auditImportedUpdate(String(existing._id), person.code, diff.changes, opts.actorId);
+  if (!opts.apply.has('updated')) {
+    return { kind: 'updated', changes: diff.changes, refused: diff.refused, existing };
   }
-  return { kind: 'updated', changes: diff.changes, refused: diff.refused, existing };
+  const changes = await toWrite();
+  await writeChanges(existing, person, changes, opts.actorId);
+  await auditImportedUpdate(String(existing._id), person.code, changes, opts.actorId);
+  return { kind: 'updated', changes, refused: diff.refused, existing };
 };
 
 /**

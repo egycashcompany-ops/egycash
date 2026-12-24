@@ -73,7 +73,7 @@ describe('people still in recruitment are hired under a number of their own', ()
     expect(translate('en', 'employees.roster.recruitmentHint')).toContain('closed as hired');
   });
 
-  /** Left on under a card nobody saw, it let an exits-only upload create departments. */
+  /** The recruitment card is hidden when it is empty, so its switch was not agreed to either. */
   it('agrees only to groups with somebody in them', () => {
     expect(ROSTER).toContain('selected.filter((action) => sizeOf(action) > 0)');
     expect(ROSTER).not.toContain('apply: selected');

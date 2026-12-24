@@ -1067,7 +1067,7 @@ class EvaluationBatchService {
   async voidItemsForReturnSystem(
     evaluationIds: readonly string[],
     reason: string,
-    actorUserId: string | null,
+    actorUserId: string,
     session: ClientSession,
   ): Promise<{ id: string; code: string; issued: boolean }[]> {
     const wanted = new Set(evaluationIds.map(String));
@@ -1084,7 +1084,7 @@ class EvaluationBatchService {
               ...i,
               result: 'voided' as const,
               reason,
-              decidedBy: actorUserId === null ? null : new Types.ObjectId(actorUserId),
+              decidedBy: new Types.ObjectId(actorUserId),
               decidedAt: now,
             }
           : i,
@@ -1116,29 +1116,67 @@ class EvaluationBatchService {
    */
   async requeueIssuedPackagesSystem(
     batches: readonly { id: string; code: string; issued: boolean }[],
-    actorUserId: string | null,
+    actorUserId: string,
   ): Promise<void> {
     for (const batch of batches.filter((b) => b.issued)) {
       await emit(
         HrEvaluationBatchEvents.BatchGenerated,
         { batchId: batch.id, code: batch.code },
-        { reliable: true, ...(actorUserId === null ? {} : { actorId: actorUserId }) },
+        { reliable: true, actorId: actorUserId },
       );
     }
   }
 
-  /** SYSTEM: take somebody just hired off every open batch they were still waiting on. */
+  /**
+   * SYSTEM: void what somebody just hired was still waiting on, in every open batch. As when HR voids
+   * an item by hand, the list that went out stays as it is: twenty hires from one upload would
+   * otherwise print it twenty times.
+   *
+   * A batch edited meanwhile is read again, because nothing re-delivers the event that calls this.
+   */
   async voidItemsForHireSystem(
     applicantId: string,
     reason: string,
     actorUserId: string | null,
   ): Promise<void> {
-    const evaluationIds = await evaluationBatchRepository.pendingEvaluationIdsSystem(applicantId);
-    if (evaluationIds.length === 0) return;
-    const touched = await unitOfWork((session) =>
-      this.voidItemsForReturnSystem(evaluationIds, reason, actorUserId, session),
-    );
-    await this.requeueIssuedPackagesSystem(touched, actorUserId);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const batches = await evaluationBatchRepository.openHoldingApplicantSystem(applicantId);
+      if (batches.length === 0) return;
+      for (const batch of batches) {
+        const items = batch.items.map((i) =>
+          String(i.applicantId) === applicantId && i.result === 'pending'
+            ? {
+                ...i,
+                result: 'voided' as const,
+                reason,
+                decidedBy: actorUserId === null ? null : new Types.ObjectId(actorUserId),
+                decidedAt: new Date(),
+              }
+            : i,
+        );
+        const id = String(batch._id);
+        const written = await unitOfWork((session) =>
+          evaluationBatchRepository.replaceItemsSystem(
+            id,
+            batch.__v,
+            items,
+            countsOf(items),
+            session,
+            false,
+          ),
+        );
+        if (!written) continue;
+        await auditService.record({
+          entityRef: entityRef(id),
+          action: 'update',
+          actor: { userId: actorUserId, ip: null, userAgent: null },
+          changes: [
+            { field: 'itemResult', old: applicantId, new: 'voided' },
+            { field: 'reason', old: null, new: reason },
+          ],
+        });
+      }
+    }
   }
 
   /** Retire an item without deleting it (candidate withdrew, sent in error…). */

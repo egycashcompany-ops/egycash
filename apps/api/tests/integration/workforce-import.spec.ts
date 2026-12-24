@@ -717,6 +717,24 @@ describe('recording that a leaver has left, and only what was agreed to', () => 
     expect(after?.hiredAt.toISOString().slice(0, 10)).toBe('2019-04-01');
   }, 240_000);
 
+  /**
+   * A leaver's last row can name a section the system never had. Only the people being written have
+   * their units created: the leaver gets a real section, the newcomer nobody agreed to gets none.
+   */
+  it('records an exit whose row names a new section, and creates nothing for people left out', async () => {
+    const { person, leaver } = await seedServing('exit-new-section');
+    const newcomer = freshPerson({ القسم: 'قسم لم يُوافَق عليه' });
+    const gone = { ...leaver, over: { القسم: 'قسم الخزائن الجديد' } };
+
+    const report = await run('exit-new-section.xlsx', [newcomer], [gone], ['exited']);
+    expect(report.rejected).toEqual([]);
+    expect(report.counts).toMatchObject({ exits: 1, failed: 0, sectionsCreated: 1 });
+
+    const after = await employeeRepository.findByCodeSystem(person.code);
+    expect(after?.status).toBe('exited');
+    expect(String(after?.employment.sectionId)).toMatch(/^[0-9a-f]{24}$/);
+  }, 240_000);
+
   /** THE POINT OF THE TOGGLES: a group nobody selected is reported and not written. */
   it('leaves the exit alone when only additions were agreed to', async () => {
     const { person, leaver } = await seedServing('exit-unpicked');

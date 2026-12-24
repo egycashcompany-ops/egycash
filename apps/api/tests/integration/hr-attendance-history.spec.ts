@@ -1190,9 +1190,8 @@ describe('the read paths — what the owner was actually looking at', () => {
     expect(days).toHaveLength(31);
     expect(days[0]?.date).toBe('2025-01-01');
     expect(days[30]?.date).toBe('2025-01-31');
-    // Nothing concluded and nothing scanned: the honest answer, not an absence and not a rest day.
-    const workingDay = days.find((d) => d.status === 'noRecord' || d.status === 'noSchedule');
-    expect(workingDay, 'a January day with an honest status').toBeDefined();
+    // Nothing scanned on a working day: absent (the owner, 24 December), and not a rest day.
+    expect(days.some((d) => d.status === 'absent')).toBe(true);
     expect(days.every((d) => d.status !== 'dayOff')).toBe(true);
   });
 

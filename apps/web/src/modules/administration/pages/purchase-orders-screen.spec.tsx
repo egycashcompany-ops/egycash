@@ -89,6 +89,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseOrdersPage.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseOrder.view';
+const APPROVE = 'administrationPurchaseOrder.approve';
 const SUPPLIERS = 'administrationSupplier.view';
 const RFQS = 'administrationRfq.view';
 const REQUESTS = 'administrationPurchaseRequest.view';
@@ -176,7 +177,16 @@ describe('the register of purchase orders', () => {
     expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL_LOW}>');
     expect(SOURCE).toContain('stickyHead');
     // An order starts from an award, on the RFQ's record.
-    expect(SOURCE).not.toMatch(/actions=|purchase-orders\/new/u);
+    expect(SOURCE).not.toContain('purchase-orders/new');
+  });
+
+  it('opens what awaits a decision, for whoever may decide it (P4.W3)', () => {
+    const words = `${ar('administration.purchaseRequests.awaiting.title')}</`;
+    expect(render()).not.toContain(words);
+    expect(render(undefined, undefined, [VIEW, APPROVE])).toContain(words);
+    expect(SOURCE).toMatch(
+      /<Can permission="administrationPurchaseOrder\.approve">\s*<Button[^]*?onClick=\{\(\) => navigate\('\/administration\/purchase-orders\/awaiting-decision'\)\}/u,
+    );
   });
 
   it('says of one branch’s orders no branch, and names it to whoever reads several', () => {
@@ -495,6 +505,24 @@ describe('a row, an empty register and a failed read', () => {
       expect(text(html), at).toContain(ar(`${P}.empty.filtered`));
       expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters, at).toBe(true);
     }
+  });
+
+  it('tells who may write one where to start, when they may read the RFQs it starts from (P4.W2)', () => {
+    const empty = [[purchaseOrderListKey(FIRST_PAGE), pageOf([])]] as const;
+    const [create, rfqs] = ['administrationPurchaseOrder.create', 'administrationRfq.view'];
+    const said = (keys: string[]): string => text(render(PATH, empty, [VIEW, ...keys]));
+    expect(said([create, rfqs])).toContain(ar(`${P}.empty.noneCreate`));
+    for (const keys of [[create], [rfqs]]) {
+      expect(said(keys)).toContain(ar(`${P}.empty.none`));
+      expect(said(keys)).not.toContain(ar(`${P}.empty.noneCreate`));
+    }
+    // What was asked matches nothing, whoever asked it.
+    const none = render(
+      `${PATH}?q=PO`,
+      [[purchaseOrderListKey({ ...FIRST_PAGE, search: 'PO' }), pageOf([])]],
+      [VIEW, create, rfqs],
+    );
+    expect(text(none)).toContain(ar(`${P}.empty.filtered`));
   });
 
   it('says a failed read in the table, with a retry, and never that the register is empty', () => {

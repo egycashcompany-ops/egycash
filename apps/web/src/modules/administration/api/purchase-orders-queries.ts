@@ -4,19 +4,47 @@
 // whose record lists its award's orders. The branch signal of `administration.purchaseOrder` re-reads
 // the same three for every other reader.
 //
-// An act refused because the order moved on — a stale version (409 `STALE_DOCUMENT`), or a status that
-// no longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record
-// behind its dialog shows the order as it now is.
-import { useQuery } from '@tanstack/react-query';
-import { ErrorCodes, type CancelAdministrationPurchaseOrder } from '@ecms/contracts';
+// An act refused because the order moved on — a stale version (409 `STALE_DOCUMENT`), a status that no
+// longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`), or a decision already settled (422
+// `ADMINISTRATION_APPROVAL_NOT_PENDING`) — re-reads them too, so the record behind its dialog shows the
+// order as it now is. So does a save, a submission or a cancel of a part refused for what the order
+// asks or holds: another act may have taken it since. And so does an act no answer came to, which may
+// have landed.
+//
+// WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P4 plan §10.1), so no signal reaches them: what awaits
+// their decision and the record they decide on are read again on the return to the tab.
+import {
+  isCancelledError,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import {
+  ErrorCodes,
+  type AdministrationPurchaseOrderDetailDto,
+  type CancelAdministrationPurchaseOrder,
+  type CancelAdministrationPurchaseOrderRemainder,
+  type CreateAdministrationPurchaseOrder,
+  type DecideAdministrationPurchaseOrder,
+  type ReturnAdministrationPurchaseOrder,
+  type SubmitAdministrationPurchaseOrder,
+  type UpdateAdministrationPurchaseOrder,
+} from '@ecms/contracts';
 import {
   administrationKeys,
   purchaseOrderAwardKey,
   purchaseOrderKey,
   purchaseOrderListKey,
+  purchaseOrdersAwaitingDecisionKey,
 } from './administration-keys';
 import { draftMoved } from '../lib/refusals';
-import { useAdministrationWrite } from './catalog-queries';
+import {
+  orMaybeStored,
+  useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import * as api from './purchase-orders-api';
 
@@ -27,25 +55,76 @@ export const usePurchaseOrders = (params: AdministrationListParams) =>
     placeholderData: (prev) => prev,
   });
 
+/** What awaits a decision within the reader's `.approve` reach — paging only (P4.W3). */
+export const usePurchaseOrdersAwaitingDecision = (
+  params: AdministrationListParams,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: purchaseOrdersAwaitingDecisionKey(params),
+    queryFn: () => api.listPurchaseOrdersAwaitingDecision(params),
+    placeholderData: (prev) => prev,
+    enabled,
+    refetchOnWindowFocus: true,
+  });
+
 export const usePurchaseOrder = (id: string) =>
   useQuery({
     queryKey: purchaseOrderKey(id),
     queryFn: () => api.getPurchaseOrder(id),
     enabled: id !== '',
     retry: false,
+    refetchOnWindowFocus: true,
   });
 
 /**
- * What a draft may still take of its award. The API finds the draft for whoever may edit it: it refuses
+ * The order as it now is — what the editor rebases on after a stale save. The save's refusal has already
+ * begun a re-read of the subtree, which the app's client cancels for this one, for the order is held
+ * (`EcmsQueryClient.fetchQuery`). A re-read of the subtree that lands meanwhile (the branch signal)
+ * replaces this one, which its answer settles; a read dropped with none in its place is asked again,
+ * rather than call the order unread. Only a read that failed rejects.
+ */
+export const rereadPurchaseOrder = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationPurchaseOrderDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: purchaseOrderKey(id),
+      queryFn: () => api.getPurchaseOrder(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadPurchaseOrder(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadPurchaseOrder = (): ((
+  id: string,
+) => Promise<AdministrationPurchaseOrderDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadPurchaseOrder(qc, id);
+};
+
+/**
+ * What may still be ordered of an award: for a new order (`purchaseOrderId` null), of every supplier it
+ * chose; for a draft, of its own quotation alone. The API finds the draft for whoever may edit it: it refuses
  * an account with neither the create nor the edit, answers a 404 where the edit does not reach the
  * draft, and a 422 for an order that is no longer one. So the record asks only of a draft it lists the
  * edit on. It is asked again with the order after every write and signal, so the reader who cancels a
  * draft is refused here in the same moment: the page reads the order instead, and nothing is toasted.
  */
-export const usePurchaseOrderAward = (rfqId: string, purchaseOrderId: string, enabled: boolean) =>
+export const usePurchaseOrderAward = (
+  rfqId: string,
+  purchaseOrderId: string | null,
+  enabled: boolean,
+) =>
   useQuery({
     queryKey: purchaseOrderAwardKey(rfqId, purchaseOrderId),
-    queryFn: () => api.getPurchaseOrderAward({ rfqId, purchaseOrderId }),
+    queryFn: () =>
+      api.getPurchaseOrderAward({
+        rfqId,
+        ...(purchaseOrderId === null ? {} : { purchaseOrderId }),
+      }),
     enabled,
     retry: false,
     meta: { pageShows: draftMoved },
@@ -61,13 +140,88 @@ export const PURCHASE_ORDER_SUBTREES = [
 /** The refusals of an act that mean the order moved on, so it is re-read. */
 export const PURCHASE_ORDER_ACT_REREADS = [
   ErrorCodes.STALE_DOCUMENT,
+  ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
   ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
 ] as const;
 
-export const useCancelPurchaseOrder = () =>
+/** The same, and what can refuse an order for what it asks or holds: what is left was taken. */
+export const PURCHASE_ORDER_JUDGED_REREADS = [
+  ...PURCHASE_ORDER_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+] as const;
+
+/** What a create does once it is answered; one that may have saved its draft re-reads as if it had. */
+export const createPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_JUDGED_REREADS));
+
+/** The same of a submission. */
+export const submitPurchaseOrderCallbacks = createPurchaseOrderCallbacks;
+
+/** The same of the cancel of a part, which its lines' quantities can refuse. */
+export const cancelPurchaseOrderRemainderCallbacks = createPurchaseOrderCallbacks;
+
+/** What a decision, a return and a cancel do once answered; one that may have landed re-reads too. */
+export const actPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_ACT_REREADS));
+
+export const useCreatePurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAdministrationPurchaseOrder) => api.createPurchaseOrder(body),
+    ...createPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useUpdatePurchaseOrder = () =>
   useAdministrationWrite(
-    ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrder }) =>
-      api.cancelPurchaseOrder(id, body),
+    ({ id, body }: { id: string; body: UpdateAdministrationPurchaseOrder }) =>
+      api.updatePurchaseOrder(id, body),
     PURCHASE_ORDER_SUBTREES,
-    PURCHASE_ORDER_ACT_REREADS,
+    PURCHASE_ORDER_JUDGED_REREADS,
   );
+
+export const useSubmitPurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: SubmitAdministrationPurchaseOrder }) =>
+      api.submitPurchaseOrder(id, body),
+    ...submitPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useDecidePurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: DecideAdministrationPurchaseOrder }) =>
+      api.decidePurchaseOrder(id, body),
+    ...actPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useReturnPurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ReturnAdministrationPurchaseOrder }) =>
+      api.returnPurchaseOrder(id, body),
+    ...actPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useCancelPurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrder }) =>
+      api.cancelPurchaseOrder(id, body),
+    ...actPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useCancelPurchaseOrderRemainder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrderRemainder }) =>
+      api.cancelPurchaseOrderRemainder(id, body),
+    ...cancelPurchaseOrderRemainderCallbacks(qc),
+  });
+};

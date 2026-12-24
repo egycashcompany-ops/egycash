@@ -14,6 +14,7 @@ import {
   awaitingDecisionKey,
   awaitingSourcingKey,
   procurementPolicyKey,
+  purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
@@ -25,7 +26,11 @@ import {
   supplierListKey,
 } from './api/administration-keys';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
-import { PURCHASE_ORDER_ACT_REREADS, PURCHASE_ORDER_SUBTREES } from './api/purchase-orders-queries';
+import {
+  PURCHASE_ORDER_ACT_REREADS,
+  PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_SUBTREES,
+} from './api/purchase-orders-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
@@ -250,13 +255,42 @@ describe('the purchase order’s realtime row', () => {
     // A press refused because the order moved, or no longer allows it, shows where it stands.
     expect(PURCHASE_ORDER_ACT_REREADS).toEqual([
       ErrorCodes.STALE_DOCUMENT,
+      // A decision somebody else settled first (P4.W3).
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
       ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
     ]);
     const hooks = ORDER_QUERIES.match(/export const use\w+ = \(\) =>\s*useAdministrationWrite\(/gu);
     expect(hooks).toHaveLength(1);
     expect(
-      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_ACT_REREADS,/gu),
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_ACT_REREADS\)/gu),
     ).toHaveLength(1);
+    // What is judged again at every save is refused with no version moved, too: what is left was taken,
+    // or a warehouse, an item or the supplier retired. The edit goes by it, and so do the create and
+    // the submission, whose own callbacks re-read when no answer came as well (P4.W2).
+    expect(PURCHASE_ORDER_JUDGED_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_JUDGED_REREADS/gu),
+    ).toHaveLength(2);
+    expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
+    expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
+    // The decision, the return and the cancel, then the cancel of a part (P4.W3).
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    expect(purchaseOrdersAwaitingDecisionKey({ page: 1 }).slice(0, 2)).toEqual(orders);
+    for (const read of ['usePurchaseOrdersAwaitingDecision', 'usePurchaseOrder']) {
+      const at = ORDER_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(ORDER_QUERIES.slice(at, ORDER_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
   });
 
   it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
@@ -316,10 +350,15 @@ describe('the purchase-request screens’ realtime row', () => {
       'useDecidePurchaseRequest',
       'useReturnPurchaseRequest',
       'useCancelPurchaseRequest',
+      'useCancelPurchaseRequestRemainder',
       'useAddPurchaseRequestAttachment',
       'useRemovePurchaseRequestAttachment',
     ]);
-    for (const hook of hooks) {
+    // The cancel of what is left re-reads by callbacks of its own, for one no answer came to may have
+    // landed (P4.W3); what they re-read is the keys' spec's.
+    const ofItsOwn = 'useCancelPurchaseRequestRemainder';
+    expect(REQUEST_QUERIES).toContain('...cancelPurchaseRequestRemainderCallbacks(qc),');
+    for (const hook of hooks.filter((one) => one !== ofItsOwn)) {
       const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
       const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
       expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');

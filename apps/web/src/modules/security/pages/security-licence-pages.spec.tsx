@@ -77,6 +77,7 @@ const WEAPON_LICENCE: SecurityWeaponLicenseDto = {
   employeeId: 'e-1',
   employeeCode: '9900001',
   employeeNameAr: 'حامل تجريبي',
+  licenseNumber: '493/2',
   ownership: 'company',
   weaponRef: 'TEST-9001',
   notes: null,
@@ -96,6 +97,7 @@ const WEAPON_LICENCE: SecurityWeaponLicenseDto = {
 const UNNAMED: SecurityWeaponLicenseDto = {
   ...WEAPON_LICENCE,
   id: 'wl-2',
+  licenseNumber: null,
   employeeId: 'e-2',
   employeeCode: '9900002',
   employeeNameAr: null,
@@ -107,6 +109,7 @@ const PROFESSIONAL_LICENCE: SecurityProfessionalLicenceDto = {
   employeeId: 'e-1',
   employeeCode: '9900001',
   employeeNameAr: 'حامل تجريبي',
+  licenceNumber: '605/1',
   branchId: 'moh',
   status: 'issued',
   kind: 'secured',
@@ -207,6 +210,20 @@ const headerFollows = (html: string, name: string, code: string): boolean => {
 };
 
 describe('«رخص السلاح»', () => {
+  it('prints the licence number in its own column, after the holder’s code', () => {
+    // «اهم حاجه ان اي حاجه محطوطه فالملف اللي هبعتو تكون موجوده علي سيستم» (2026-12-24): 200 of
+    // the owner's 251 weapon rows carry one, and the register had nowhere to put them.
+    const html = renderWeaponLicences();
+    expect(
+      headerFollows(
+        html,
+        ar('security.weaponLicenses.columns.code'),
+        ar('security.weaponLicenses.columns.licenseNumber'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('493/2');
+  });
+
   it('puts «الكود» in its own column immediately after «صاحب الرخصة»', () => {
     // It used to be the FIRST column, four away from the name it belongs to.
     const html = renderWeaponLicences();
@@ -230,6 +247,19 @@ describe('«رخص السلاح»', () => {
 });
 
 describe('«رخص مزاولة المهنة»', () => {
+  it('prints the licence number in its own column, after the holder’s code', () => {
+    // 772 of the owner's 774 practice rows carry one. A STRING: «605/1» is not a number.
+    const html = renderProfessionalLicences();
+    expect(
+      headerFollows(
+        html,
+        ar('security.professionalLicences.columns.holderCode'),
+        ar('security.professionalLicences.columns.licenceNumber'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('605/1');
+  });
+
   it('puts the code in its own column immediately after «الموظف»', () => {
     // It used to sit UNDER the name in small grey type — a caption, not a field.
     const html = renderProfessionalLicences();

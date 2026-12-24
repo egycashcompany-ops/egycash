@@ -20,6 +20,9 @@ import {
   attendanceSheetSummary,
   myAttendanceSummary,
   exportAttendance,
+  exportAttendanceEmployeeReport,
+  exportAttendancePeriodReport,
+  exportAttendanceSheetReport,
   listAttendanceDays,
   listAttendanceSheet,
   listMyAttendanceDays,
@@ -117,6 +120,27 @@ export const buildAttendanceExportRouter = (): Router => {
     authorize('attendance.export'),
     validate({ query: ExportAttendanceQuerySchema }),
     asyncHandler(exportAttendance),
+  );
+  router.get(
+    '/sheet',
+    authenticate,
+    authorize('attendance.export'),
+    validate({ query: ExportAttendanceQuerySchema }),
+    asyncHandler(exportAttendanceSheetReport),
+  );
+  router.get(
+    '/period',
+    authenticate,
+    authorize('attendance.export'),
+    validate({ query: ExportAttendanceQuerySchema }),
+    asyncHandler(exportAttendancePeriodReport),
+  );
+  router.get(
+    '/employee',
+    authenticate,
+    authorize('attendance.export'),
+    validate({ query: ExportAttendanceQuerySchema }),
+    asyncHandler(exportAttendanceEmployeeReport),
   );
   return router;
 };

@@ -15,5 +15,6 @@ export {
   buildAttendanceWorkingTimesRouter,
 } from './working-hours/working-hours.routes';
 export * from './mobile';
+export * from './accounts';
 export { registerHrAttendanceSettings } from './attendance.settings';
 export { migrateAttendance } from './attendance.migration';

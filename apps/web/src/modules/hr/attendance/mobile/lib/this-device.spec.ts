@@ -3,7 +3,7 @@
 // Real user-agent strings, as the phones in the field send them. Chrome's reduced string hides the
 // model («Android 10; K»), which is why the client hints' model is a parameter.
 import { describe, expect, it } from 'vitest';
-import { describeUserAgent, isPhone } from './this-device';
+import { describeUserAgent, desktopSitePhone, isPhone, phoneSystem } from './this-device';
 
 const UA = {
   chromeAndroidReduced:
@@ -30,11 +30,31 @@ const UA = {
   ipad: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   ipadDesktopMode:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  iphoneChromeDesktopSite:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/149 Version/11.1.1 Safari/605.1.15',
+  androidDesktopSite:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+  samsungDesktopSite:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Safari/537.36',
   windowsChrome:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   windowsEdge:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
 };
+
+describe('phoneSystem: whose settings the person is told to open', () => {
+  it.each([
+    ['Safari on an iPhone', UA.iphoneSafari, 'ios'],
+    ['Chrome on an iPhone', UA.iphoneChrome, 'ios'],
+    ['an iPhone home-screen app', UA.iphoneHomeScreen, 'ios'],
+    ['Chrome on an Android phone', UA.chromeAndroidReduced, 'android'],
+    ['Samsung Internet', UA.samsungInternet, 'android'],
+    ['Firefox on Android', UA.firefoxAndroid, 'android'],
+    ['a phone that does not say what it is', '', 'android'],
+  ])('%s', (_name, userAgent, system) => {
+    expect(phoneSystem({ userAgent })).toBe(system);
+  });
+});
 
 describe('isPhone: only a phone may punch', () => {
   it.each([
@@ -65,6 +85,56 @@ describe('isPhone: only a phone may punch', () => {
 
   it('no navigator at all (the server render) is not a phone', () => {
     expect(isPhone()).toBe(false);
+  });
+});
+
+describe('a phone whose browser asks for the desktop site is still a phone', () => {
+  const IPHONE = { maxTouchPoints: 5, screen: { width: 393, height: 852 } };
+  const ANDROID = { maxTouchPoints: 5, screen: { width: 412, height: 915 } };
+
+  it.each([
+    // Safari sends an iPhone and an iPad the same string: the screen tells them apart.
+    ['an iPhone in Safari', UA.ipadDesktopMode, IPHONE, 'ios'],
+    ['an iPhone in Chrome', UA.iphoneChromeDesktopSite, IPHONE, 'ios'],
+    ['an Android phone in Chrome', UA.androidDesktopSite, ANDROID, 'android'],
+    ['an Android phone in Samsung Internet', UA.samsungDesktopSite, ANDROID, 'android'],
+  ])('%s', (_name, userAgent, device, kind) => {
+    const probe = { userAgent, userAgentData: { mobile: false }, ...device };
+    expect(desktopSitePhone(probe)).toBe(kind);
+    expect(isPhone(probe)).toBe(true);
+    const { width, height } = device.screen;
+    expect(isPhone({ ...probe, screen: { width: height, height: width } })).toBe(true);
+    // The steps to a precise location are its own system's, not those of the computer it names.
+    expect(phoneSystem(probe)).toBe(kind);
+  });
+
+  it.each([
+    ['an iPad mini', UA.ipadDesktopMode, 5, 744, 1133],
+    ['an Android tablet', UA.androidDesktopSite, 5, 800, 1280],
+    ['a Mac', UA.ipadDesktopMode, 0, 1440, 900],
+    ['a Mac with a small screen', UA.ipadDesktopMode, 0, 400, 800],
+    ['a Linux computer', UA.androidDesktopSite, 0, 1920, 1080],
+    ['a small Windows computer with a touch screen', UA.windowsChrome, 10, 853, 480],
+  ])('%s is not', (_name, userAgent, maxTouchPoints, width, height) => {
+    const probe = { userAgent, maxTouchPoints, screen: { width, height } };
+    expect(desktopSitePhone(probe)).toBeNull();
+    expect(isPhone(probe)).toBe(false);
+  });
+
+  it('a phone that names itself needs no such word', () => {
+    expect(desktopSitePhone({ userAgent: UA.iphoneSafari, ...IPHONE })).toBeNull();
+    expect(desktopSitePhone({ userAgent: UA.chromeAndroidReduced, ...ANDROID })).toBeNull();
+  });
+
+  it('is named to HR as the phone it is, not as a computer', () => {
+    expect(describeUserAgent(UA.ipadDesktopMode, undefined, 'ios')).toEqual({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    expect(describeUserAgent(UA.androidDesktopSite, undefined, 'android')).toEqual({
+      label: 'Android · Chrome 159',
+      platform: 'android',
+    });
   });
 });
 

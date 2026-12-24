@@ -12,6 +12,8 @@
 //   · §20 — no role recorded on «القادة والأخصائيون» (`recorded` false): the save refuses him in any
 //     slot he does not hold (`NO_ROLE`; D7's specialist is only for a seat already held), so every
 //     other slot, of his row or another, refuses him (`noRole`);
+//   · seated here and no longer of the crew — HR moved him, or «ليس ضمن التشغيلة» (§26): the same, in
+//     words of its own (`notCrew`), as the save refuses him (`NOT_CREW`);
 //   · a chip dragged from a seat and dropped on a pool frees THAT seat; a chip from a pool stays.
 import { atmCrewSlotFits, type AtmCrewRole } from '@ecms/contracts';
 import { type DropDecision, type DropTarget } from '../../operations/lib/crew-drag';
@@ -34,6 +36,7 @@ export const atmRowDropSlots = (role: AtmCrewRole): readonly CrewSlot[] =>
 /**
  * The drop's decision — the drag's, a pick from a slot's list, and «ضع هنا» alike (§10.10):
  *   · a pool → `free` when the chip came from a seat (`from`), else `stay`;
+ *   · no longer of the crew → `refuse 'notCrew'` anywhere but a slot he holds (`stay`);
  *   · away → `refuse` (absent / on leave), unless he moves within a row he sits on;
  *   · §20, no role recorded → `refuse 'noRole'` anywhere but a slot he holds (`stay`);
  *   · a slot → `stay` where he already is, `refuse 'notSpecialist'` for a leader or (§21) a reserve
@@ -48,6 +51,7 @@ export const atmResolveDrop = (
   away: CrewAway | null,
   from: AtmSeat | null,
   recorded = true,
+  ofCrew = true,
 ): DropDecision => {
   const seats = atmSeatsOf(rows, employeeId);
   if (target.kind === 'pool') {
@@ -55,6 +59,17 @@ export const atmResolveDrop = (
     return seated ? { kind: 'free' } : { kind: 'stay' };
   }
   const onRow = seats.some((seat) => seat.key === target.key);
+  const stays = seats.some(
+    (seat) => seat.key === target.key && (target.kind === 'row' || seat.slot === target.slot),
+  );
+  if (!ofCrew && !stays) {
+    return {
+      kind: 'refuse',
+      key: target.key,
+      slots: target.kind === 'slot' ? [target.slot] : atmRowDropSlots(role),
+      reason: 'notCrew',
+    };
+  }
   if (away !== null && !onRow) {
     return {
       kind: 'refuse',

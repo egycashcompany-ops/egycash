@@ -10,10 +10,14 @@
 // field by the dialog.
 //
 // AN ACT'S DIALOG says its own word on the confirm button («إرسال», «اعتماد», «رفض»), in the danger
-// colour for an act that ends something. A confirm is disabled only for a state no value fills in,
-// which the dialog explains beside it; a missing value still leaves the button enabled and names
-// itself. Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands
-// twice.
+// colour for an act that ends something. A confirm is disabled only for what no missing value
+// explains, and the dialog says why beside it; a missing value still leaves the button enabled and
+// names itself. Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never
+// stands twice.
+//
+// ONE PRESS AT A TIME (`usePress`): the confirm waits from the click until the press has been answered
+// and the dialog has said so, not only while `busy`. The request is out a moment after the click, and
+// answered a moment before the dialog knows: pressed again in either, the act was sent twice.
 //
 // A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll, so a
 // refusal drawn at the top would otherwise be said out of sight, as the missing-fields banner
@@ -26,7 +30,7 @@
 // one Enter would send. On close it goes back to whatever held it when the dialog opened, if that is
 // still on the page (`useOpenerFocus`, which a dialog drawn on the shared `Dialog` itself — a file's
 // viewer and its removal — calls too).
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../platform/localization/useT';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
@@ -38,12 +42,13 @@ const CONTROLS =
 
 /**
  * Where the focus goes when a dialog opens: its body's first control the reader can see (a hidden
- * file input has no `offsetParent`), else its heading, made focusable for it — never the footer.
+ * file input has no `offsetParent`), else its heading, made focusable for it — never the footer. A
+ * link in the last opening's alert is no such control: the alert goes as the dialog opens again.
  */
 export const openingFocus = (body: HTMLElement | null): HTMLElement | null => {
   if (body === null) return null;
   const control = Array.from(body.querySelectorAll<HTMLElement>(CONTROLS)).find(
-    (element) => element.offsetParent !== null,
+    (element) => element.offsetParent !== null && element.closest('[role="alert"]') === null,
   );
   if (control !== undefined) return control;
   const heading = body.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2') ?? null;
@@ -92,6 +97,30 @@ export const useOpenerFocus = (
       leaves.current = true;
     },
   };
+};
+
+/**
+ * A press, out until what it does has ended: whether one is, and the way to make it, which sends nothing
+ * while one is. A mutation's own `isPending` ends before the code that awaits it goes on, and a drawing may
+ * come between the two, over a record that shows the act already.
+ */
+export const usePress = (): [boolean, (send: () => unknown) => Promise<void>] => {
+  const [out, setOut] = useState(false);
+  const pressing = useRef(false);
+  return [
+    out,
+    async (send) => {
+      if (pressing.current) return;
+      pressing.current = true;
+      setOut(true);
+      try {
+        await send();
+      } finally {
+        pressing.current = false;
+        setOut(false);
+      }
+    },
+  ];
 };
 
 export interface FormDialogProps {
@@ -163,6 +192,7 @@ export const FormDialog = ({
     const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
+  const [pressed, press] = usePress();
   return (
     <Dialog
       open={open}
@@ -179,9 +209,9 @@ export const FormDialog = ({
           </Button>
           <Button
             variant={saveVariant}
-            loading={busy}
+            loading={busy || pressed}
             disabled={saveDisabled}
-            onClick={required.guard(onSave)}
+            onClick={required.guard(() => press(onSave))}
             {...{ [`data-${mark}-save`]: '' }}
           >
             {saveLabel ?? t('common.save')}
@@ -196,7 +226,7 @@ export const FormDialog = ({
             ref={alertRef}
             role="alert"
             {...{ [`data-${mark}-refusal`]: '' }}
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            className="whitespace-pre-line rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
             {errorContent ?? error}
           </p>

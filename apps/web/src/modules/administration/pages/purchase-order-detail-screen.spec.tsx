@@ -1,7 +1,8 @@
 // One purchase order's record, proven against what it renders (P4 plan §9.4): its number, or the words
-// of an order without one, as the title under the module and the register; the one act drawn, a draft's
-// cancel, whatever else the server lists; the facts, the totals in the order they add up with what was
-// cancelled and what is still on order under them, and each step it went through; the award it came
+// of an order without one, as the title under the module and the register; the acts drawn, as the
+// server listed them, the decision and the return in the approval panel while it offers them; the
+// facts, the totals in the order they add up with what was cancelled and what is still on order under
+// them, and each step it went through; the award it came
 // from, with the mark of an order above its quotation and the award's other orders; each line, closed
 // and opened, with what each request behind it holds; what of a draft was taken since, asked only of
 // a draft its reader may edit; a returned draft's notice; and a record that outlives a re-read which
@@ -17,7 +18,9 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
+import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ErrorCodes,
@@ -31,7 +34,13 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney } from '../../../shared/lib/format';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
-import { CancelPurchaseOrderDialog } from '../components/PurchaseOrderActionDialogs';
+import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
+import {
+  CancelPurchaseOrderDialog,
+  DecidePurchaseOrderDialog,
+  ReturnPurchaseOrderDialog,
+} from '../components/PurchaseOrderActionDialogs';
+import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act, pendingTrail } from '../purchase-request-fixtures';
 import {
@@ -66,6 +75,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
 }));
 const page = vi.hoisted(() => ({
+  navigate: vi.fn(),
   /** The buttons as the last drawing drew them. */
   buttons: [] as Record<string, unknown>[],
 }));
@@ -96,9 +106,29 @@ vi.mock('../components/PurchaseOrderActionDialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogsModule>();
   return {
     ...actual,
+    DecidePurchaseOrderDialog: vi.fn(actual.DecidePurchaseOrderDialog),
+    ReturnPurchaseOrderDialog: vi.fn(actual.ReturnPurchaseOrderDialog),
     CancelPurchaseOrderDialog: vi.fn(actual.CancelPurchaseOrderDialog),
   };
 });
+vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof RemainderDialogModule>();
+  return {
+    ...actual,
+    CancelPurchaseOrderRemainderDialog: vi.fn(actual.CancelPurchaseOrderRemainderDialog),
+  };
+});
+vi.mock('../components/SubmitPurchaseOrderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof SubmitDialogModule>();
+  return {
+    ...actual,
+    SubmitPurchaseOrderDialog: vi.fn(actual.SubmitPurchaseOrderDialog),
+  };
+});
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
+}));
 vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
@@ -268,10 +298,12 @@ describe('the order’s record', () => {
     expect(html).toMatch(/<div role="alert" data-order-unread=""/u);
     expect(html).toContain(ar(`${P}.unread`));
     expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
+    render(orderDraft(), [VIEW], { failure: offline });
+    expect(vi.mocked(SubmitPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
-    // The dialog is told so too, and while the order is being read again, which no drawing here holds.
-    expect(SOURCE).toMatch(/unread=\{unread\}\s+rereading=\{isFetching\}/u);
+    // Each dialog is told so too, and while the order is being read again, which no drawing here holds.
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
     expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
     const read = render();
     expect(read).not.toContain('data-order-unread');
@@ -283,31 +315,95 @@ describe('its acts', () => {
   const ALL = [
     'edit',
     'submit',
-    'withdraw',
-    'approve',
+    'decide',
+    'return',
     'issue',
     'print',
     'cancel',
     'cancelRemainder',
   ].map((key) => act(key, CANCEL));
+  const DRAWN = ['edit', 'submit', 'decide', 'return', 'cancel', 'cancelRemainder'];
+  /** The acts drawn in the approval panel, by the key each button carries. */
+  const inPanel = (html: string): string[] => {
+    const title = html.indexOf(`>${ar('approvals.title')}<`);
+    const row = title === -1 ? '' : html.slice(title, html.indexOf('</ol>', title) + 1500);
+    return [...row.matchAll(/data-order-act="(\w+)"/gu)].map((m) => m[1] as string);
+  };
 
-  it('are the cancel of a draft alone, whatever the server lists and whatever the status', () => {
+  it('are what the server listed of those the screen can run, whatever the status', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
       const html = render(orderDetail({ status, availableActions: ALL }), [VIEW, CANCEL]);
-      expect(actsDrawn(html), status).toEqual(status === 'draft' ? ['cancel:on'] : []);
+      expect(actsDrawn(html), status).toEqual(DRAWN.map((key) => `${key}:on`));
+      expect(actsDrawn(render(orderDetail({ status }), [VIEW, CANCEL])), status).toEqual([]);
     }
-    expect(actsDrawn(render(orderDraft()))).toEqual([]);
+    // What the page is for stands out: the submission, then the decision; the rest stand beside it.
+    render(orderDraft({ availableActions: ALL }));
+    const look = (key: string): unknown =>
+      page.buttons.find((props) => props['data-order-act'] === key)?.variant ?? 'primary';
+    expect(DRAWN.filter((key) => look(key) === 'primary')).toEqual(['submit', 'decide']);
+    expect(DRAWN.filter((key) => look(key) !== 'primary').map(look)).toEqual(
+      Array.from({ length: 4 }, () => 'secondary'),
+    );
+  });
+
+  it('stand in the approval panel for the decision and the return, while it offers them (P4.W3)', () => {
+    const waiting = (over: Parameters<typeof pendingTrail>[0], reason: string | null = null) =>
+      orderDetail({
+        status: 'pendingApproval',
+        approvalTrail: pendingTrail(over),
+        availableActions: [
+          act('decide', APPROVE, reason),
+          act('return', APPROVE, reason),
+          act('cancel', CANCEL),
+        ],
+      });
+    const offered = render(waiting({}), [VIEW, APPROVE, CANCEL]);
+    expect(inPanel(offered)).toEqual(['decide', 'return']);
+    // Each once: the header keeps the cancel alone.
+    expect(actsDrawn(offered).sort()).toEqual(['cancel:on', 'decide:on', 'return:on']);
+    expect(offered).not.toContain('data-chain-reason');
+    // On the step and barred from it: the panel says why under its buttons, as no phone shows a title.
+    const held = render(waiting({}, 'separationOfDuties'), [VIEW, APPROVE]);
+    expect(inPanel(held)).toEqual(['decide', 'return']);
+    expect(held.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.separationOfDuties`)),
+    ]);
+    // The panel takes no decision from this reader: the header says so, and why.
+    const barred = render(waiting({ viewerMayDecide: false }, 'notYourStep'), [VIEW, APPROVE]);
+    expect(inPanel(barred)).toEqual([]);
+    expect(actsDrawn(barred)).toEqual(['decide:off', 'return:off', 'cancel:on']);
+    expect(barred).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+    expect(barred.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.notYourStep`)),
+    ]);
   });
 
   it('open their dialog on the live record, and close it', () => {
-    const order = orderDraft({ availableActions: [act('cancel', CANCEL)] });
-    const dialog = vi.mocked(CancelPurchaseOrderDialog);
-    render(order);
-    expect(dialog.mock.lastCall?.[0].open).toBe(false);
-    press('data-order-act', 'cancel');
-    expect(render(order)).toContain(ar(`${P}.dialogs.cancel.title`));
-    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, order });
-    dialog.mock.lastCall?.[0].onClose();
+    const order = orderDetail({ availableActions: ALL });
+    for (const [key, watched] of [
+      ['submit', SubmitPurchaseOrderDialog],
+      ['decide', DecidePurchaseOrderDialog],
+      ['return', ReturnPurchaseOrderDialog],
+      ['cancel', CancelPurchaseOrderDialog],
+      ['cancelRemainder', CancelPurchaseOrderRemainderDialog],
+    ] as const) {
+      const dialog = vi.mocked(watched);
+      render(order);
+      expect(dialog.mock.lastCall?.[0].open, key).toBe(false);
+      press('data-order-act', key);
+      expect(render(order), key).toContain('role="dialog"');
+      expect(dialog.mock.lastCall?.[0], key).toMatchObject({ open: true, order, unread: false });
+      dialog.mock.lastCall?.[0].onClose();
+      expect(state.open, key).toBeNull();
+    }
+  });
+
+  it('take the reader to the editor’s own page for the edit, and open no dialog', () => {
+    render(orderDraft({ availableActions: [act('edit', EDIT)] }));
+    press('data-order-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/purchase-orders/po-1/edit',
+    );
     expect(state.open).toBeNull();
   });
 
@@ -317,7 +413,13 @@ describe('its acts', () => {
       CANCEL,
     ]);
     expect(actsDrawn(html)).toEqual(['cancel:off']);
+    const held = act('submit', EDIT, 'outOfReach');
+    expect(actsDrawn(render(orderDraft({ availableActions: [held] })))).toEqual(['submit:off']);
     expect(html).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+    // The edit's opens a page and no dialog, and is held back as they are.
+    const edit = render(orderDraft({ availableActions: [act('edit', EDIT, 'outOfReach')] }));
+    expect(actsDrawn(edit)).toEqual(['edit:off']);
+    expect(edit).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
     expect(translate('en', `${P}.reasons.outOfReach`)).not.toBe(`${P}.reasons.outOfReach`);
   });
 });
@@ -526,8 +628,6 @@ describe('what it says of the order', () => {
     expect(back).toContain('data-approval-round="1"');
     expect(back).not.toContain(ar('approvals.title'));
     for (const one of [first, back]) expect(one.match(/lg:col-span-2/gu)).toHaveLength(2);
-    // Its decisions come with their own slice: the chain is read here, never decided.
-    expect(SOURCE).toContain('<ApprovalChainPanel trail={order.approvalTrail} />');
   });
 
   it('says of a returned draft who returned it, why, and that its quantities went back', () => {

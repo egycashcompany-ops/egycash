@@ -4,13 +4,14 @@
 // B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». Every ATM person of the branch
 // (crew/crew-people.ts: the holders of the ATM crew's ticked job titles, or none ticked, the leader
 // list's departments — each in their branch, §21 RT-4) — with «قائد», «أخصائي» or, since
-// 2026-12-08 («وانا احدد قائد ولا اخصائى ولا احتياطى»), «احتياطي». A press saves at once, one
+// 2026-12-08 («وانا احدد قائد ولا اخصائى ولا احتياطى»), «احتياطي»; or, since 2026-12-24 («اوبشن رابع
+// انه ليس ضمن التشغيله», §26), «ليس ضمن التشغيلة»: still listed here, of the crew nowhere else. A press saves at once, one
 // person at a time, last write wins, as «متطلبات الطاقم» does on the CIT board; audited; then every
 // desk of the branch is told (`atm.crewBoard`). Since §20
 // (RM-5) the board offers only those whose role is recorded here: a person with none reads
 // «أخصائي» here (D7), a specialist only on a seat he already holds — the save refuses him newly
 // placed (`NO_ROLE`). A role change never edits a saved crew row: a leader (or a reserve) already in a
-// specialist slot keeps his seat, and the board marks it.
+// specialist slot, or somebody no longer of the crew, keeps his seat, and the board marks it.
 import {
   ErrorCodes,
   type AtmCrewRolePersonDto,
@@ -23,7 +24,7 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { type AuthContext } from '../../../shared/types';
 import { auditService } from '../../../platform/audit';
 import { atmCrewPlans, requireAtmCrewPlannable, requireAtmCrewReadable } from '../crew/crew-branch';
-import { atmCrewPeople, type AtmCrewPersonFacts } from '../crew/crew-people';
+import { atmCrewRolePeople } from '../crew/crew-people';
 import { signalCrewBoard } from '../crew/crew-signals';
 import { atmCrewRoleRepository } from './crew-role.repository';
 
@@ -33,26 +34,17 @@ const entityRef = (id: string) => ({
   entityId: id,
 });
 
-const toRolePerson = (person: AtmCrewPersonFacts): AtmCrewRolePersonDto => ({
-  employeeId: person.employeeId,
-  code: person.code,
-  fullNameAr: person.fullNameAr,
-  jobTitle: person.jobTitle,
-  role: person.role,
-  roleRecorded: person.roleRecorded,
-});
-
 class AtmCrewRolesService {
   /** `GET /atm/crew-roles?branchId=` — every ATM person of the branch, with his role. */
   async list(query: AtmCrewRolesQuery, ctx: AuthContext): Promise<AtmCrewRolesDto> {
     const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
-    const { people, source } = await atmCrewPeople(branch.branchId, []);
+    const { people, source } = await atmCrewRolePeople(branch.branchId);
     return {
       branch: { id: branch.branchId, name: branch.name },
       // DA-23 without the past-day term: a role is no day's.
       canPlan: atmCrewPlans(ctx, branch.branchId),
       peopleSource: source,
-      people: people.filter((person) => person.inCrew).map(toRolePerson),
+      people,
     };
   }
 
@@ -68,8 +60,8 @@ class AtmCrewRolesService {
   ): Promise<AtmCrewRolePersonDto> {
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
     const id = employeeId.toLowerCase();
-    const { people } = await atmCrewPeople(branch.branchId, []);
-    const person = people.find((candidate) => candidate.employeeId === id && candidate.inCrew);
+    const { people } = await atmCrewRolePeople(branch.branchId);
+    const person = people.find((candidate) => candidate.employeeId === id);
     if (person === undefined) {
       throw new AppError(
         ErrorCodes.ATM_CREW_PERSON_REFUSED,
@@ -78,7 +70,7 @@ class AtmCrewRolesService {
         { details: [{ field: 'params.employeeId', code: 'NOT_CREW', message: id }] },
       );
     }
-    if (person.roleRecorded && person.role === input.role) return toRolePerson(person);
+    if (person.roleRecorded && person.role === input.role) return person;
 
     const { before, after } = await atmCrewRoleRepository.upsert(
       id,
@@ -98,7 +90,7 @@ class AtmCrewRolesService {
       });
     }
     await signalCrewBoard(branch.branchId, null);
-    return toRolePerson({ ...person, role: after.role, roleRecorded: true });
+    return { ...person, role: after.role, roleRecorded: true };
   }
 }
 

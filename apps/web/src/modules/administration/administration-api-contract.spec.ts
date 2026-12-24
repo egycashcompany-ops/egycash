@@ -14,6 +14,7 @@ import { ADMINISTRATION_PURCHASE_REQUEST_SORTS } from '@ecms/contracts';
 import { ITEM_PICKER_GRANTS } from './components/ItemPicker';
 import { CATEGORY_READ_KEYS } from './components/CatalogSelect';
 import { SUPPLIER_PICKER_GRANT } from './components/SupplierPicker';
+import { WAREHOUSE_PICKER_GRANT } from './components/WarehousePicker';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API = resolve(HERE, '../../../../api/src/modules/administration');
@@ -203,6 +204,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/decide',
       'post /:id/return',
       'post /:id/cancel',
+      'post /:id/cancel-remainder',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -224,7 +226,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     // Each act's verb with its path, as the create and the edit are pinned whole: a wrong verb
     // is the API's 404.
-    for (const act of ['submit', 'decide', 'return', 'cancel']) {
+    for (const act of ['submit', 'decide', 'return', 'cancel', 'cancel-remainder']) {
       expect(REQUEST_CLIENT, act).toMatch(
         new RegExp(
           `post<[^>]+>\\(\\s*\`/administration/purchase-requests/\\$\\{id\\}/${act}\``,
@@ -238,7 +240,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(
       REQUEST_CLIENT.match(/AdministrationPurchaseRequestDetailDto \| undefined/gu),
-    ).toHaveLength(4);
+    ).toHaveLength(6);
     // P2.W2: the grouped counts and what awaits a decision, each with its query.
     expect(REQUEST_CLIENT).toContain(
       '`/administration/purchase-requests/summary${buildQuery(params)}`',
@@ -393,27 +395,50 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
-  it('the purchase orders: list, one, what a draft may take, and the cancel — each act’s call with its screen (P4.W1)', () => {
+  it('the purchase orders: list, what awaits a decision, one, what a draft may take, the create, the edit and each act its screens draw (P4.W1 to P4.W3)', () => {
     const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
     const served = declared(routes);
-    for (const route of ['get /', 'get /award', 'get /:id', 'post /:id/cancel']) {
+    for (const route of [
+      'get /',
+      'get /awaiting-decision',
+      'get /award',
+      'get /:id',
+      'post /',
+      'patch /:id',
+      'post /:id/submit',
+      'post /:id/decide',
+      'post /:id/return',
+      'post /:id/cancel',
+      'post /:id/cancel-remainder',
+    ]) {
       expect(served.has(route), route).toBe(true);
     }
-    // `/award` registered after '/:id' would be read as an order's id — and 400.
+    // A literal registered after '/:id' would be read as an order's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/award')).toBeGreaterThan(-1);
-    expect(registered('/award')).toBeLessThan(registered('/:id'));
+    for (const literal of ['/awaiting-decision', '/award']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       'getPage<AdministrationPurchaseOrderDto>(`/administration/purchase-orders${buildQuery(params)}`)',
       'get<AdministrationPurchaseOrderDetailDto>(`/administration/purchase-orders/${id}`)',
+      '`/administration/purchase-orders/awaiting-decision${buildQuery(params)}`',
       '`/administration/purchase-orders/award${buildQuery(query)}`',
-      '`/administration/purchase-orders/${id}/cancel`',
+      "post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body)",
+      ...['submit', 'decide', 'return', 'cancel', 'cancel-remainder'].map(
+        (act) => `\`/administration/purchase-orders/\${id}/${act}\``,
+      ),
     ]) {
       expect(ORDER_CLIENT, call).toContain(call);
     }
+    expect(ORDER_CLIENT).toMatch(
+      /patch<AdministrationPurchaseOrderDetailDto \| undefined>\(\s*`\/administration\/purchase-orders\/\$\{id\}`,/u,
+    );
     // A write answers 204 to who may write and not read.
-    expect(ORDER_CLIENT).toMatch(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/u);
+    expect(
+      ORDER_CLIENT.match(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/gu),
+    ).toHaveLength(6);
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
@@ -455,6 +480,13 @@ describe('every gate a screen copies from the API is the one the API holds', () 
     const route = read('procurement/suppliers/supplier.routes.ts');
     expect(/router\.get\(\s*'\/',\s*authenticate,\s*authorize\('([^']+)'\)/u.exec(route)?.[1]).toBe(
       SUPPLIER_PICKER_GRANT,
+    );
+  });
+
+  it('the warehouse picker: the one key the warehouse list takes (P4 plan §9.4)', () => {
+    const route = read('warehouses/warehouses/warehouse.routes.ts');
+    expect(/router\.get\(\s*'\/',\s*authenticate,\s*authorize\('([^']+)'\)/u.exec(route)?.[1]).toBe(
+      WAREHOUSE_PICKER_GRANT,
     );
   });
 });

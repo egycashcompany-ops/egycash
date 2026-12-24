@@ -22,12 +22,12 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { BoardIcon, NUM, PATH } from '../../../fleet/components/FuelCardBoard';
-import { PLAN_ICON } from '../../../operations/components/crew-plan-icons';
 import { ShiftTypeDot, shiftTypeName } from '../../../operations/components/shift-type-look';
 import { NO_SHIFT_TYPE, type ShiftTypeFilter } from '../../../operations/lib/crew-plan';
 import { AtmCrewTouchCard } from './AtmCrewTouchCard';
 import { TouchPeople, TouchSearch, TouchSheets } from './AtmCrewTouchSheets';
 import { type AtmCrewTouchModel, type TouchSheet } from './atm-crew-touch-model';
+import { StandingLoad } from './StandingOrdinal';
 
 /** The page the view is drawn for: its tab, its name for a screen reader, its line of explanation. */
 export interface AtmCrewTouchPage {
@@ -78,7 +78,7 @@ export const AtmCrewTouch = ({
   page: AtmCrewTouchPage;
   /** «الفرع». */
   branch: ReactNode;
-  /** The day's stepper; nothing on the standing crew, which has no day. */
+  /** The day's stepper; on the standing crew, which has no day, its two crews (§26). */
   day: ReactNode;
   /** The page's marks and the board's notices. */
   notes: ReactNode;
@@ -257,25 +257,12 @@ export const AtmCrewTouch = ({
                 />
               </div>
               {m.loadStanding !== null && (
-                <button
-                  type="button"
-                  data-standing-load="true"
+                <StandingLoad
+                  touch
                   disabled={m.saving || m.loadingStanding}
-                  aria-busy={m.loadingStanding}
-                  onClick={m.loadStanding}
-                  className={cn(
-                    'order-last flex min-h-12 basis-full items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-bold text-brand-700 disabled:opacity-60 [@container(min-width:38rem)]:order-none [@container(min-width:38rem)]:basis-auto dark:text-brand-200',
-                    SURFACE,
-                    FOCUS,
-                  )}
-                >
-                  {m.loadingStanding ? (
-                    <Spinner className="h-5 w-5" />
-                  ) : (
-                    <BoardIcon d={PLAN_ICON.layers} className="h-5 w-5" />
-                  )}
-                  {t('atm.crew.standing.load.act')}
-                </button>
+                  busy={m.loadingStanding}
+                  onLoad={m.loadStanding}
+                />
               )}
               <button
                 type="button"

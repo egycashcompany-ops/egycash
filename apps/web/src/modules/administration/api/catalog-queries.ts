@@ -16,7 +16,11 @@ import {
   type UpdateAdministrationItem,
   type UpdateAdministrationItemCategory,
 } from '@ecms/contracts';
-import { useRecordWrite as useAdministrationWrite } from '../../../shared/lib/record-write';
+import {
+  useRecordWrite as useAdministrationWrite,
+  type WriteCallbacks,
+} from '../../../shared/lib/record-write';
+import { maybeStored } from '../lib/refusals';
 import {
   administrationKeys,
   catalogListKey,
@@ -27,10 +31,23 @@ import {
 import * as api from './catalog-api';
 import { type AdministrationListParams } from './catalog-api';
 
+/**
+ * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
+ * was lost, or the server broke while it answered.
+ */
+export const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
+  onSuccess,
+  onError: (error) => {
+    if (maybeStored(error)) onSuccess();
+    else onError(error);
+  },
+});
+
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
 export {
   useRecordWrite as useAdministrationWrite,
   writeCallbacks,
+  type WriteCallbacks,
 } from '../../../shared/lib/record-write';
 
 // ── The catalogs screen's lists ─────────────────────────────────────────────

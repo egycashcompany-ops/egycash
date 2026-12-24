@@ -28,6 +28,25 @@ export const useAdministrationWarehouses = (params: AdministrationListParams, en
   });
 
 /**
+ * The warehouse picker's search (ADR-019 rule 5; P4 plan §9.4): the active warehouses the reader reaches
+ * for what was typed, a page of eight, asked only once something is typed and the reader may open the
+ * box. Keyed under `warehouses`, so every warehouse write and the topic's realtime row refresh it.
+ */
+export const useWarehouseSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: warehouseListKey({ picker: search, isActive: true }),
+    queryFn: () =>
+      api.listWarehouses({
+        search,
+        isActive: true,
+        page: 1,
+        pageSize: api.WAREHOUSE_PICKER_ROWS,
+      }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/**
  * What the reader may do per branch. It follows the top bar's choice (`canView`, `canCreate`), so
  * it is read again when the screen mounts rather than kept for the session.
  */

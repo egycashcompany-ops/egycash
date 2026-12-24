@@ -2934,7 +2934,6 @@ const en: Record<string, string> = {
   'attendance.daily.card.pending': 'Not yet in',
   'attendance.daily.card.absent': 'Absent',
   'attendance.daily.branch': 'Branch',
-  'attendance.daily.section': 'Section',
   'attendance.daily.export': 'Export CSV',
   'attendance.daily.empty': 'No attendance rows for this day',
   'attendance.daily.previousDay': 'Previous day',
@@ -2979,13 +2978,10 @@ const en: Record<string, string> = {
   'attendanceView.inToday': 'In today',
   'attendanceView.usualDay': 'usual',
   'attendanceView.attendance': 'Attendance',
-  'attendanceView.of': 'of',
   'attendanceView.showAll': 'Show all',
-  'attendanceView.arrivalsTitle': 'When people arrived today',
   'attendanceView.arrivalsNote': 'Busiest quarter hour {{busy}}; {{p}}% arrived on time.',
-  'attendanceView.arrivalsEmpty': 'Nobody has arrived yet on this day.',
-  'attendanceView.arrivalsNoteNoRoster': 'Busiest quarter hour {{busy}}. No working hours are set for this sheet, so nothing here is counted as late.',
-  'attendanceView.dayStarts': 'Day starts',
+  'attendanceView.arrivalsNoteNoRoster':
+    'Busiest quarter hour {{busy}}. No working hours are set for this sheet, so nothing here is counted as late.',
   'attendanceView.now': 'Now',
   'attendanceView.people': '{{n}} people',
   'attendanceView.onTimeRate': 'On time',
@@ -3009,7 +3005,6 @@ const en: Record<string, string> = {
   'attendanceView.onLeave': 'On leave',
   'attendanceView.ofEmployees': 'of {{n}} employees',
   'attendanceView.rate': '{{p}}% of employees',
-  'attendanceView.allToday': 'everyone expected today',
   'attendanceView.expected': 'Expected',
   'attendanceView.inOut': 'In → out',
   'attendanceView.day': 'Day',
@@ -3052,7 +3047,6 @@ const en: Record<string, string> = {
   'attendanceView.left': 'Left',
   'attendanceView.worked': 'Worked',
   'attendanceView.lastPunch': 'Last punch',
-  'attendanceView.firstArrival': 'First arrival',
   'attendanceView.exportCsv': 'Export CSV',
   'attendanceView.noDays': 'No days in this period.',
   'attendanceView.hours': 'h',
@@ -3381,6 +3375,22 @@ const en: Record<string, string> = {
     'Your location is too rough (±{{meters}} m). Turn on precise location.',
   'attendance.mobile.location.ok': 'Location found, accurate to {{meters}} m',
   'attendance.mobile.location.retry': 'Try again',
+  'attendance.mobile.precise.show': 'How to turn on precise location',
+  'attendance.mobile.precise.android.appInfo':
+    'Press and hold the icon of your browser (such as Chrome), even if you open the system from its own icon. Then choose “App info”.',
+  'attendance.mobile.precise.android.permission':
+    'Open “Permissions”, then “Location”. Allow it while using the app, and turn on “Use precise location”.',
+  'attendance.mobile.precise.android.site':
+    'Open the browser, then “Settings”, “Site settings” and “Location”. Choose this system’s address. If you can choose between “Precise” and “Approximate”, choose “Precise”.',
+  'attendance.mobile.precise.ios.services':
+    'Open “Settings”, then “Privacy & Security”, then “Location Services”.',
+  'attendance.mobile.precise.ios.browser':
+    'Choose the browser you open the system in: “Safari Websites” or “Chrome”.',
+  'attendance.mobile.precise.ios.turnOn':
+    'Allow it while using the app, and turn on “Precise Location”.',
+  'attendance.mobile.precise.reopen': 'Close the system and open it again.',
+  'attendance.mobile.precise.still':
+    'If your location is still too rough, turn off power saving and stand near a window or in the open. The names of these settings can differ from one phone to another.',
   'attendance.mobile.refusal.outsideAreas':
     'You are outside the permitted attendance areas. The attempt was recorded.',
   'attendance.mobile.refusal.lowAccuracy':
@@ -3520,6 +3530,34 @@ const en: Record<string, string> = {
   'attendance.areas.toast.paused': '«{{name}}» paused.',
   'attendance.areas.toast.activated': '«{{name}}» activated.',
   'attendance.areas.toast.deleted': '«{{name}}» deleted.',
+  'attendance.accounts.title': 'Accounts and punches',
+  'attendance.accounts.search': 'Search by employee name or code',
+  'attendance.accounts.day': 'Punch day',
+  'attendance.accounts.totals.accounts': 'All accounts',
+  'attendance.accounts.totals.notActivated': 'Not activated yet',
+  'attendance.accounts.totals.activated': 'Activated',
+  'attendance.accounts.totals.punched': 'Punched that day',
+  'attendance.accounts.totals.punchedToday': 'Punched today',
+  'attendance.accounts.totals.notPunched': 'Did not punch that day',
+  'attendance.accounts.totals.notPunchedToday': 'Did not punch today',
+  'attendance.accounts.col.employee': 'Employee',
+  'attendance.accounts.col.branch': 'Branch',
+  'attendance.accounts.col.login': 'Username and phone',
+  'attendance.accounts.col.account': 'Account status',
+  'attendance.accounts.col.createdAt': 'Account created',
+  'attendance.accounts.col.activatedAt': 'Activated on',
+  'attendance.accounts.col.lastLoginAt': 'Last login',
+  'attendance.accounts.col.punch': 'Punch',
+  'attendance.accounts.state.activated': 'Activated',
+  'attendance.accounts.state.notActivated': 'Not activated yet',
+  'attendance.accounts.punch.punched': 'Punched',
+  'attendance.accounts.punch.notPunched': 'Did not punch',
+  'attendance.accounts.punch.between': 'From {{first}} to {{last}}',
+  'attendance.accounts.origin.web': 'From the web',
+  'attendance.accounts.empty.none': 'No employee has an account yet',
+  'attendance.accounts.empty.noneHint':
+    'Once somebody employed is given an account, it appears here.',
+  'attendance.accounts.empty.filtered': 'No accounts match these filters',
   'attendance.mobileDevices.title': 'Attendance phones',
   'attendance.mobileDevices.tab.active': 'Registered',
   'attendance.mobileDevices.tab.revoked': 'Removed',
@@ -14637,6 +14675,8 @@ const en: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
   'operations.crewPlan.wrongSlot.over.noRole': 'No role set yet',
+  // The ATM board's alone (docs/12-planning/atm-crew-board.md §26): seated, and no longer of the crew.
+  'operations.crewPlan.wrongSlot.over.notCrew': "Not of this branch's crew",
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'Not a captain',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'Not a specialist',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -14896,6 +14936,7 @@ const en: Record<string, string> = {
   'operations.crewPlan.swap.reason.notSpecialist':
     'not a specialist — the specialists’ slots take specialists only',
   'operations.crewPlan.swap.reason.noRole': 'no role set yet — takes no new slot until one is set',
+  'operations.crewPlan.swap.reason.notCrew': "not of this branch's crew — takes no new slot",
   'operations.crewPlan.swap.reason.captainFull': 'the captain’s slot on {{row}} is full',
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
@@ -19032,6 +19073,8 @@ const en: Record<string, string> = {
   'atm.crew.roster.link': 'ATM settings',
   'atm.crew.roster.emptyBranch':
     'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.roster.allLeftOut':
+    'Every ATM employee of this branch is set as "Not in the crew", so there is nobody to offer.',
   'atm.crew.roster.emptyTitles':
     'No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings.',
   'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
@@ -19091,11 +19134,11 @@ const en: Record<string, string> = {
     'This branch is outside your access — refresh the page and choose a branch',
   'atm.crew.fileStem': 'atm-crew-board',
   // ── «الطاقم الثابت» on the ATM crew board (docs/12-planning/atm-crew-board.md §22.9, §22.11, S14.5) ──
-  'atm.crew.standing.mark': 'Standing crew',
+  'atm.crew.standing.mark': 'Standing crew {{which}}',
   'atm.crew.standing.markHint':
-    "This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
+    "This day's crews are not saved yet: what you see is standing crew {{which}} as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
   'atm.crew.standing.markHintPast':
-    'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
+    'No crews were saved for this day: what you see is standing crew {{which}} as it is now, not a record of the day.',
   'atm.crew.standing.leftOff': '{{count}} not carried',
   'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
@@ -19106,20 +19149,23 @@ const en: Record<string, string> = {
   'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
   'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
   'atm.crew.standing.load.act': 'Load the standing crew',
+  'atm.crew.standing.load.one': 'Load standing crew {{which}}',
   'atm.crew.standing.load.hint':
-    'Fills only the vehicles with nothing on them on this day. Review, then save.',
-  'atm.crew.standing.load.done': 'Standing crew loaded',
+    'Fills the vehicles with nothing on them, and takes the place of the other standing crew where it is as it was. What you planned yourself stays. Review, then save.',
+  'atm.crew.standing.load.done': 'Standing crew {{which}} loaded',
   'atm.crew.standing.load.filled': 'Vehicles filled: {{count}}.',
+  'atm.crew.standing.load.cleared':
+    'Vehicles cleared of the other standing crew and left with no crew: {{count}}.',
   'atm.crew.standing.load.kept':
     'Vehicles that already hold something, left as they are: {{count}}.',
   'atm.crew.standing.load.left': 'Not carried: {{count}} — see the top of the page.',
   'atm.crew.standing.load.seated': '{{name}} is already on another row in the same shift',
   'atm.crew.standing.load.review': 'Review, then save.',
-  'atm.crew.standing.load.nothing': 'Nothing was loaded from the standing crew',
-  'atm.crew.standing.load.same': 'The standing crew is already on this day',
-  'atm.crew.standing.load.none': 'This branch has no standing crew yet',
+  'atm.crew.standing.load.nothing': 'Nothing was loaded from standing crew {{which}}',
+  'atm.crew.standing.load.same': 'Standing crew {{which}} is already on this day',
+  'atm.crew.standing.load.none': 'This branch has no standing crew {{which}} yet',
   'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
-  'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  'atm.crew.standing.load.markHint': 'Not all of standing crew {{which}} was carried to this day.',
   // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'When the plan goes out',
   'atm.crew.release.hint': 'when it reaches the leaders and specialists',
@@ -19168,16 +19214,23 @@ const en: Record<string, string> = {
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
   'atm.nav.standingCrew': 'ATM standing crew',
   'atm.cards.standingCrew':
-    "Each ATM vehicle's usual morning and evening crew; the crew board starts every day not yet saved from it.",
+    "Each ATM vehicle's two usual crews, morning and evening; the crew board starts every day not yet saved from the first, and loads either at a press.",
   'atm.standingCrew.title': 'ATM standing crew',
-  'atm.standingCrew.rule':
+  // The branch's two (§26): the word a sentence takes, and the tab's own name.
+  'atm.standingCrew.ordinal.first': '1',
+  'atm.standingCrew.ordinal.second': '2',
+  'atm.standingCrew.tab.first': 'Crew 1',
+  'atm.standingCrew.tab.second': 'Crew 2',
+  'atm.standingCrew.rule.first':
     'This crew shows on the ATM crew board on every day not yet saved, and changes no saved day.',
+  'atm.standingCrew.rule.second':
+    'This crew shows on no day by itself: it is loaded onto a day on the ATM crew board, by "Load the standing crew", then 2.',
   'atm.standingCrew.saved': 'Standing crew saved ({{count}})',
   'atm.standingCrew.noVans': 'This branch has no active ATM vehicles in Fleet.',
   'atm.standingCrew.noListedVans': 'No vehicle to show here.',
   'atm.standingCrew.branchNone': 'Your account reaches no branch on the ATM standing crew.',
   'atm.standingCrew.workshopToday': 'In the workshop today',
-  'atm.standingCrew.sheet': 'Standing crew',
+  'atm.standingCrew.sheet': 'Standing crew {{which}}',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── The ATM crew screens on a phone and a tablet (docs/12-planning/atm-crew-board.md §23) ──
   'atm.crew.touch.tab.board': 'Day plan',
@@ -19277,12 +19330,13 @@ const en: Record<string, string> = {
   'atm.crewRoles.role.leader': 'Leader',
   'atm.crewRoles.role.specialist': 'Specialist',
   'atm.crewRoles.role.reserve': 'Reserve',
+  'atm.crewRoles.role.notInCrew': 'Not in the crew',
   'atm.crewRoles.unset': 'Not set yet',
   'atm.crewRoles.search': 'Search by name or code',
   'atm.crewRoles.counts':
-    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
   'atm.crewRoles.rule':
-    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot',
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they hold on a saved day until taken off it',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
@@ -19290,6 +19344,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
   'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
   'atm.crewRoles.saved.reserve': 'Done: {{name}} is a reserve',
+  'atm.crewRoles.saved.notInCrew': 'Done: {{name}} is not in the crew',
   'atm.crewRoles.failed': 'Could not save the role of {{name}}',
   'atm.crewRoles.empty': "No employees in this branch's ATM crew",
   'atm.crewRoles.noMatch': 'No results for "{{term}}"',
@@ -19444,22 +19499,91 @@ const en: Record<string, string> = {
   'attendanceView.required': 'Required',
   'attendanceView.openProfile': 'Open profile',
   'attendanceView.sortBy': 'Sort by',
-  'attendanceView.moreStatuses': 'More',
   'attendanceView.reverseOrder': 'Reverse order',
   'attendanceView.position': '{{i}} of {{n}}',
   'attendanceView.prevPerson': 'Previous employee',
   'attendanceView.nextPerson': 'Next employee',
   'attendanceView.last7': 'Last {{n}} days',
   'attendanceView.last14': 'Last {{n}} days',
-  'attendanceView.employeeAttendance': 'Employee attendance',
+  'attendanceView.otherDates': 'Other dates',
   'attendanceView.jobTitle': 'Job title',
-  'attendanceView.checkInOut': 'Check in – out',
-  'attendanceView.duration': 'Duration',
-  'attendanceView.filter': 'Filter',
-  'attendanceView.attendanceRate': 'Attendance today',
-  'attendanceView.arrivedWord': 'have arrived',
-  'attendanceView.peakArrivals': 'Busiest',
-  'attendanceView.onTimeShare': 'Arrived on time',
+  'attendanceView.today': 'Today',
+  'attendanceView.department': 'Department',
+  'attendanceView.allBranches': 'All branches',
+  'attendanceView.allDepartments': 'All departments',
+  'attendanceView.allSections': 'All sections',
+  'attendanceView.everyone': 'Everyone',
+  'attendanceView.clearFilters': 'Clear filters',
+  'attendanceView.nobodyToday': 'There is nobody on the sheet for this day.',
+  'attendanceView.cameIn': 'of {{total}} came to work',
+  'attendanceView.arrivalsGraph': 'When people arrived',
+  'attendanceView.startOfWork': 'Work starts',
+  'attendanceView.someBranches': 'some branches',
+  'attendanceView.cameBetween': 'Arrived {{time}}',
+  'attendanceView.noArrivals': 'Nobody has checked in on this day.',
+  'attendanceView.nobodyInState': 'Nobody on this day.',
+  'attendanceView.otherPlaces': 'and {{n}} in other places',
+  'attendanceView.attendanceRecord': 'Attendance record',
+  'attendanceView.periodFrom': 'From',
+  'attendanceView.periodTo': 'To',
+  'attendanceView.overBy': '{{time}} over',
+  'attendanceView.byFingerprint': 'Fingerprint',
+  'attendanceView.byPhone': 'Phone',
+  'attendanceView.cameByFingerprint': 'checked in by fingerprint',
+  'attendanceView.cameByPhone': 'checked in by phone',
+  'attendanceView.method': 'Checked in by',
+  'attendanceView.layout': 'Layout',
+  'attendanceView.rows': 'Rows',
+  'attendanceView.cards': 'Cards',
+  'attendanceView.lateBy': '{{time}} late',
+  'attendanceView.earlyBy': '{{time}} early',
+  'attendanceView.shortBy': '{{time}} short',
+  'attendanceView.overApproved': '{{time}} overtime approved',
+  'attendanceView.dueAt': 'Due {{time}}',
+  'attendanceView.dueHours': 'Working hours {{hours}}',
+  'attendanceView.noCheckOut': 'No check-out',
+  'attendanceView.noCheckIn': 'No check-in',
+  'attendanceView.soFar': 'so far',
+  'attendanceView.hoursSoFar': 'Hours so far',
+  'attendanceView.balance': 'Over / short',
+  'attendanceView.approved': 'approved',
+  'attendanceView.ofDays': 'of {{n}} working days',
+  'attendanceView.inAll': '{{time}} in all',
+  'attendanceView.shiftDone': 'Left at {{time}} instead of {{due}}',
+  'attendanceView.shiftDoneWord': 'Completed the shift.',
+  'attendanceView.lateDone': 'Late, shift completed',
+  'attendanceView.lateDoneOne': 'Late, shift completed',
+  'attendanceView.lateDoneBy': '{{time}} late, completed the shift',
+  'attendanceView.lateDoneOf': '{{n}} with the shift completed',
+  'attendanceView.sectionHours': 'Working hours settings',
+  'attendanceView.hoursWorked': 'Hours worked',
+  'attendanceView.missingHours': 'Missing hours',
+  'attendanceView.missingScanDays': 'Days with no check-out',
+  'attendanceView.recentDays': 'Recent days',
+  'attendanceView.totalHours': 'Total hours',
+  'attendanceView.searchLabel': 'Search',
+  'attendanceView.section': 'Section',
+  'attendanceView.export': 'Export',
+  'attendanceView.exportPdf': 'PDF report',
+  'attendanceView.exportPdfNote': 'With the EgyCash logo, ready to print or send',
+  'attendanceView.exportCsvNote': 'The same people as a table, for Excel',
+  'attendanceView.exportPeriod': 'Week or month report',
+  'attendanceView.exportPeriodNote': 'For any branch or section, a line for each person',
+  'attendanceView.reportTitle': 'Daily attendance report',
+  'attendanceView.periodReportTitle': 'Attendance report',
+  'attendanceView.reportPeriod': 'from {{from}} to {{to}}',
+  'attendanceView.reportDays': 'Which days',
+  'attendanceView.reportWhere': 'Which people',
+  'attendanceView.reportPdfNote': 'Each person’s days added up',
+  'attendanceView.reportCsvNote': 'Every day of every person, for Excel',
+  'attendanceView.reportTooLong': 'A report holds three months at most.',
+  'attendanceView.reportMade': 'Made on {{date}}',
+  'attendanceView.reportWaiting': 'Preparing the report…',
+  'attendanceView.reportBlocked':
+    'The browser blocked the report. Allow pop-ups for this site and try again.',
+  'attendanceView.reportSaveHint': 'To keep it as a file, choose «Save as PDF» as the printer.',
+  'attendanceView.reportPrint': 'Save as PDF or print',
+  'attendanceView.reportClose': 'Close',
   'attendance.workingHours.title': 'Working hours',
   'attendance.workingTimes.off': 'Working times are switched off for now: attendance records the check-in and the check-out only. What is set here is kept, and applies when they are switched on in the system settings.',
   'attendance.workingHours.lead': 'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
@@ -19487,7 +19611,8 @@ const en: Record<string, string> = {
   'attendance.workingHours.reset': 'Back to default',
   'attendance.workingHours.search': 'Search departments',
   'attendance.workingHours.applyAll': 'Apply to this department in every branch',
-  'attendance.workingHours.rule': 'Arriving late is only counted when the day’s hours are not completed. A 24-hour shift ends at the same time the next day; leaving before it ends is a short day.',
+  'attendance.workingHours.elsewhere': 'This changes {{branch}} only. «{{name}}» keeps other hours in: {{others}}.',
+  'attendance.workingHours.rule': 'Attendance measures lateness from the start set here. Someone late who completes the hours is shown as «late, shift completed», and payroll does not count that lateness. A 24-hour shift ends at the same time the next day; leaving before it ends is a short day.',
   'attendance.workingHours.presets': 'Quick set',
   'attendance.workingHours.changed': '{{n}} unsaved changes',
   'employeeFiles.folder.empty': 'No employee files yet.',
@@ -19823,6 +19948,12 @@ const en: Record<string, string> = {
   'administration.warehouses.columns.type': 'Kind',
   'administration.warehouses.columns.keeper': 'Keeper',
   'administration.warehouses.columns.actions': 'Actions',
+  'administration.warehouses.picker.placeholder': 'Search warehouses by code or name',
+  'administration.warehouses.picker.noResults':
+    'No active warehouse matches within your reach and the branch chosen in the top bar.',
+  'administration.warehouses.picker.noAccess':
+    'Choosing a warehouse needs the right to view warehouses.',
+  'administration.warehouses.picker.clearPick': 'Clear the warehouse',
   'administration.warehouses.type.main': 'Main warehouse',
   'administration.warehouses.type.branch': 'Branch warehouse',
   'administration.warehouses.type.sub': 'Sub-warehouse',
@@ -20053,6 +20184,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'Decide',
   'administration.purchaseRequests.acts.return': 'Return for amendment',
   'administration.purchaseRequests.acts.cancel': 'Cancel request',
+  'administration.purchaseRequests.acts.cancelRemainder': 'Cancel what is left to buy',
   'administration.purchaseRequests.acts.withdraw': 'Withdraw request',
   'administration.purchaseRequests.reasons.notRequester':
     'Only the request’s requester can do this.',
@@ -20104,11 +20236,16 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'A cancelled request stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'Withdraw the request',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'This cancellation is recorded in your name — check the request on this page.',
   'administration.purchaseRequests.outcomes.submitted': 'Request sent for approval',
   'administration.purchaseRequests.outcomes.decided': 'Your decision is recorded.',
   'administration.purchaseRequests.outcomes.returned': 'Request returned for amendment.',
   'administration.purchaseRequests.outcomes.cancelled': 'Request cancelled',
   'administration.purchaseRequests.outcomes.withdrawn': 'Request withdrawn',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'Chosen quantities cancelled',
   'administration.purchaseRequests.outcomes.gone': 'You can no longer open this request.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'Your login is linked to no employee, so it cannot raise a request — ask HR.',
@@ -20139,6 +20276,13 @@ const en: Record<string, string> = {
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'What you chose is wholly or partly on request for quotation {{number}} — clear those quantities, or wait for its award or cancellation.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'What you chose is wholly or partly on a draft request for quotation — clear those quantities, or take them off the draft first.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'Nothing on this request is on a purchase order now — cancel the request itself.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'Nothing on this request is left to buy.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -20213,7 +20357,8 @@ const en: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'Purchase requests the departments raise, their approval and their outcome.',
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
-  'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
+  'administration.home.awaitingDecision': 'Requests within your reach to decide',
+  'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -20681,9 +20826,11 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'Total (EGP)',
   'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
   'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
-  // The purchase orders (P4.W1): the register, the record with what it was written from, a draft's
-  // cancel, and the orders a request or an RFQ names (administration-module-phase-4.md §9.4). The words
-  // of the amounts, the supplier, the buyer and the delivery are those of the register's file (P4.7).
+  // The purchase orders (P4.W1 to P4.W3): the register, the record with what it was written from, the
+  // editor, the submission, the decision and the return, those awaiting a decision, the cancel of an
+  // order and of a part of one, and the orders a request or an RFQ names
+  // (administration-module-phase-4.md §9.4). The words of the amounts, the supplier, the buyer and the
+  // delivery are those of the register's file (P4.7).
   'administration.nav.purchaseOrders': 'Purchase orders',
   'administration.home.cards.purchaseOrders':
     'What is bought from each supplier, its value, and when it is due.',
@@ -20692,6 +20839,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.searchPlaceholder': 'Number or supplier',
   'administration.purchaseOrders.empty.filtered': 'No purchase orders match these filters.',
   'administration.purchaseOrders.empty.none': 'No purchase orders yet.',
+  'administration.purchaseOrders.empty.noneCreate':
+    'No purchase orders yet — write one from an awarded request for quotation.',
   'administration.purchaseOrders.columns.number': 'Number',
   'administration.purchaseOrders.columns.status': 'Status',
   'administration.purchaseOrders.columns.supplier': 'Supplier',
@@ -20700,6 +20849,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'Order total',
   'administration.purchaseOrders.columns.delivery': 'Delivery date',
   'administration.purchaseOrders.columns.buyer': 'Buyer',
+  'administration.purchaseOrders.columns.waiting': 'Waiting since',
   'administration.purchaseOrders.columns.created': 'Created',
   'administration.purchaseOrders.status.draft': 'Draft',
   'administration.purchaseOrders.status.pendingApproval': 'Awaiting approval',
@@ -20797,13 +20947,61 @@ const en: Record<string, string> = {
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.purchaseOrders.awaiting.empty':
+    'No purchase order within your reach awaits a decision.',
+  'administration.purchaseOrders.acts.write': 'Write a purchase order',
+  'administration.purchaseOrders.acts.edit': 'Edit purchase order',
+  'administration.purchaseOrders.acts.submit': 'Submit purchase order',
+  'administration.purchaseOrders.acts.decide': 'Decide on purchase order',
+  'administration.purchaseOrders.acts.return': 'Return for amendment',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
+  'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'You wrote or submitted this purchase order, chose the offer it was written from, or already decided another of its steps in this round.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'You stand on no approval step this purchase order waits on.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'One unit is left on this order — cancel the order itself.',
+  'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
+  'administration.purchaseOrders.dialogs.submit.body':
+    'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
+  'administration.purchaseOrders.dialogs.submit.confirm': 'Submit',
+  'administration.purchaseOrders.dialogs.submit.landed':
+    'This submission is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.submit.overtaken':
+    'The server did not confirm your submission. Another user submitted this order.',
+  'administration.purchaseOrders.dialogs.decide.title': 'Decide on the purchase order',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'A rejected purchase order cannot be reopened; its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'A decision is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.return.title': 'Return for amendment',
+  'administration.purchaseOrders.dialogs.return.body':
+    'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'This return is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack':
+    'Its quantities go back to their purchase requests.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'This order was issued to the supplier — tell them what is cancelled.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived':
+    'Nothing of what is cancelled has arrived from the supplier.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel it all, cancel the order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
+  'administration.purchaseOrders.updated': 'Purchase order saved',
+  'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
@@ -20811,6 +21009,94 @@ const en: Record<string, string> = {
     'This purchase order changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.purchaseOrders.refusals.moved':
     'This purchase order changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.purchaseOrders.refusals.requester.noEmployee':
+    'Your login is linked to no employee, so it cannot create a purchase order — ask HR.',
+  'administration.purchaseOrders.refusals.requester.exited':
+    'HR records you as having left the company, so you cannot create a purchase order — ask HR.',
+  'administration.purchaseOrders.refusals.branchOutOfReach':
+    'Your branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), to create a purchase order.',
+  'administration.purchaseOrders.refusals.notOfAward': 'This is not part of the award.',
+  'administration.purchaseOrders.refusals.unknownLine':
+    'This line is no longer on the purchase order.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'Only {{qty}} is left on this line.',
+  'administration.purchaseOrders.refusals.leftOnLineNone':
+    'Nothing is left on this line to cancel.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'This leaves nothing on the order — cancel the order itself.',
+  'administration.purchaseOrders.refusals.duplicateLine':
+    'This line is on the purchase order twice — keep it once.',
+  'administration.purchaseOrders.refusals.duplicateSource':
+    'This purchase request line is here twice — keep it once.',
+  'administration.purchaseOrders.refusals.totalNegative':
+    'The discount is more than the order and its tax.',
+  'administration.purchaseOrders.refusals.warehouseInactive':
+    'This warehouse is retired — choose an active one.',
+  'administration.purchaseOrders.refusals.itemInactive':
+    'This item is retired — leave the line out.',
+  'administration.purchaseOrders.refusals.supplierInactive':
+    'This supplier is retired, so it takes no order.',
+  'administration.purchaseOrders.refusals.noLines':
+    'Enter a quantity on at least one line before submitting.',
+  'administration.purchaseOrders.refusals.warehouseMissing':
+    'Choose the delivery warehouse before submitting.',
+  'administration.purchaseOrders.refusals.deliveryMissing':
+    'Set the delivery date before submitting.',
+  'administration.purchaseOrders.refusals.deliveryPast':
+    'The delivery date has passed — set a later one before submitting.',
+  'administration.purchaseOrders.refusals.expiredNote':
+    'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
+  'administration.purchaseOrders.refusals.copyMoved':
+    'This order’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
+  'administration.purchaseOrders.refusals.chain.noChain':
+    'No active approval chain covers this order’s department for the value band of the order — ask an administrator to set one on the “Approval chains” page, for the kind of request “Purchase orders, chain {{n}}”.',
+  'administration.purchaseOrders.refusals.chain.unstaffed':
+    'Nobody holds any step of “Purchase orders, chain {{n}}” — ask an administrator to give the permission “Approve purchase orders” to whoever is to decide them.',
+  'administration.purchaseOrders.refusals.chain.noEligibleApprover':
+    'Nobody can decide the step this order would wait on: whoever wrote it, submitted it or chose its offer may not. Ask an administrator to give the permission “Approve purchase orders” to another person at that step of “Purchase orders, chain {{n}}”.',
+  'administration.purchaseOrders.toOrder.title': 'Suppliers with items still to buy',
+  'administration.purchaseOrders.toOrder.unread':
+    'The suppliers with items still to buy could not be read.',
+  'administration.purchaseOrders.editor.newTitle': 'New purchase order',
+  'administration.purchaseOrders.editor.editTitle': 'Edit purchase order',
+  'administration.purchaseOrders.editor.startsFromAward':
+    'A purchase order starts from an awarded request for quotation',
+  'administration.purchaseOrders.editor.notAwarded':
+    'This request for quotation has not been awarded',
+  'administration.purchaseOrders.editor.winners': 'Awarded suppliers',
+  'administration.purchaseOrders.editor.quotationExpired': 'Quotation expired',
+  'administration.purchaseOrders.editor.nothingLeft': 'Nothing is left to buy from this supplier.',
+  'administration.purchaseOrders.editor.notEditable': 'This purchase order cannot be edited now',
+  'administration.purchaseOrders.editor.stale':
+    'This purchase order was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.purchaseOrders.editor.staleUnread':
+    'This purchase order was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.purchaseOrders.editor.unread':
+    'This purchase order could not be read again — the form stays as it is, with your changes, and the order may have changed since.',
+  'administration.purchaseOrders.editor.leftUnread':
+    'What is left to order could not be read again — the figures on the lines below are from the last read, and may have changed since.',
+  'administration.purchaseOrders.editor.recordUnknown':
+    'The server did not confirm the save, so this purchase order may have been saved. Look at the purchase orders before saving again.',
+  'administration.purchaseOrders.editor.expired': 'The supplier’s quotation expired on {{date}}.',
+  'administration.purchaseOrders.editor.expiredHint':
+    'Say that the supplier still holds its prices — needed before submitting.',
+  'administration.purchaseOrders.editor.dayInvalid': 'This is not a valid date — check the year.',
+  'administration.purchaseOrders.editor.neededToSubmit': 'Needed before submitting.',
+  'administration.purchaseOrders.editor.oneWarehouse': 'One warehouse for all lines',
+  'administration.purchaseOrders.editor.oneWarehouseHint':
+    'What you choose here goes to every line; a line’s own can be changed below.',
+  'administration.purchaseOrders.editor.orderable': 'May still be ordered',
+  'administration.purchaseOrders.editor.notOrdered': 'Not on this order',
+  'administration.purchaseOrders.editor.leaveOut': 'Leave out of the order',
+  'administration.purchaseOrders.editor.split': 'Split to another warehouse',
+  'administration.purchaseOrders.editor.sourcesOver':
+    'A purchase order takes at most 100 filled quantity boxes. Boxes to empty before saving: {{over}}.',
+  'administration.purchaseOrders.editor.adjustment': 'Order adjustment before tax (EGP)',
+  'administration.purchaseOrders.editor.adjustmentHint': 'On the whole quotation — {{words}}',
+  'administration.purchaseOrders.editor.tax': 'Order tax (EGP)',
+  'administration.purchaseOrders.editor.taxHint':
+    'On the whole quotation: {{amount}} — enter this order’s own tax, or 0.',
+  'administration.purchaseOrders.editor.draftKept':
+    'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -21234,7 +21520,7 @@ const en: Record<string, string> = {
   'security.professionalLicences.reason': 'Why',
   'security.professionalLicences.reasonRejectedHint': 'Say what the station gave as the reason.',
   'security.professionalLicences.reasonBackHint': 'Say why the licence is going back a step.',
-  'security.professionalLicences.searchHint': 'Employee code',
+  'security.professionalLicences.searchHint': 'Employee code or licence number',
   'security.professionalLicences.allStatuses': 'Every stage',
   'security.professionalLicences.allKinds': 'Both licences',
   'security.professionalLicences.noKind': 'Not issued yet',
@@ -21247,6 +21533,8 @@ const en: Record<string, string> = {
   'security.professionalLicences.policeStationHint': 'Where the packet was filed',
   'security.professionalLicences.columns.holder': 'Holder',
   'security.professionalLicences.columns.holderCode': 'Employee code',
+  'security.professionalLicences.columns.licenceNumber': 'Licence number',
+  'security.professionalLicences.licenceNumberHint': 'As the station wrote it, «605/1» and all.',
   'security.professionalLicences.columns.status': 'Stage',
   'security.professionalLicences.columns.kind': 'Licence',
   'security.professionalLicences.columns.issuedAt': 'Issued',
@@ -21483,7 +21771,7 @@ const en: Record<string, string> = {
   'security.weaponLicenses.deleteHint':
     'It leaves the register and the trail of it being filed and withdrawn stays. Withdraw a licence that was filed in error, not one that has expired — an expired licence is a fact the register records.',
   'security.weaponLicenses.empty': 'No licence matches these filters',
-  'security.weaponLicenses.searchPlaceholder': 'Employee code or weapon reference',
+  'security.weaponLicenses.searchPlaceholder': 'Employee code, licence number or weapon',
   'security.weaponLicenses.expiringBefore': 'Expiring on or before',
   'security.weaponLicenses.expired': 'Expired',
   'security.weaponLicenses.allOwnerships': 'Company and personal',
@@ -21507,6 +21795,8 @@ const en: Record<string, string> = {
   'security.weaponLicenses.columns.issuedAt': 'Issued',
   'security.weaponLicenses.columns.renewedAt': 'Renewed on',
   'security.weaponLicenses.columns.personalHalf': 'Personal licence',
+  'security.weaponLicenses.columns.licenseNumber': 'Licence number',
+  'security.weaponLicenses.licenseNumberHint': 'The number on the licence, not the weapon’s serial.',
   'security.weaponLicenses.columns.weaponRef': 'Weapon',
   'security.weaponLicenses.columns.notes': 'Notes',
   'security.weaponLicenses.columns.branch': 'Branch',
@@ -24413,7 +24703,6 @@ const ar: Record<string, string> = {
   'attendance.daily.card.pending': 'لم يحضروا بعد',
   'attendance.daily.card.absent': 'الغائبون',
   'attendance.daily.branch': 'الفرع',
-  'attendance.daily.section': 'القسم',
   'attendance.daily.export': 'تصدير CSV',
   'attendance.daily.empty': 'لا توجد سجلات حضور لهذا اليوم',
   'attendance.daily.previousDay': 'اليوم السابق',
@@ -24458,13 +24747,10 @@ const ar: Record<string, string> = {
   'attendanceView.inToday': 'حضروا حتى الآن',
   'attendanceView.usualDay': 'المعتاد',
   'attendanceView.attendance': 'الحضور',
-  'attendanceView.of': 'من',
   'attendanceView.showAll': 'عرض الكل',
-  'attendanceView.arrivalsTitle': 'متى وصلوا اليوم',
   'attendanceView.arrivalsNote': 'أكثر ربع ساعة ازدحامًا {{busy}}، ووصل ⁦{{p}}%⁩ في الموعد.',
-  'attendanceView.arrivalsEmpty': 'لم يصل أحد بعد في هذا اليوم.',
-  'attendanceView.arrivalsNoteNoRoster': 'أكثر ربع ساعة ازدحامًا {{busy}}. لا توجد ساعات عمل محددة لهذه القائمة، فلا يُحتسب أي تأخير.',
-  'attendanceView.dayStarts': 'بداية الدوام',
+  'attendanceView.arrivalsNoteNoRoster':
+    'أكثر ربع ساعة ازدحامًا {{busy}}. لا توجد ساعات عمل محددة لهذه القائمة، فلا يُحتسب أي تأخير.',
   'attendanceView.now': 'الآن',
   'attendanceView.people': '{{n}} موظف',
   'attendanceView.onTimeRate': 'الالتزام بالموعد',
@@ -24488,7 +24774,6 @@ const ar: Record<string, string> = {
   'attendanceView.onLeave': 'في إجازة',
   'attendanceView.ofEmployees': 'من {{n}} موظف',
   'attendanceView.rate': '⁦{{p}}%⁩ من الموظفين',
-  'attendanceView.allToday': 'كل الموظفين المطلوبين اليوم',
   'attendanceView.expected': 'المقرَّر',
   'attendanceView.inOut': 'الحضور ← الانصراف',
   'attendanceView.day': 'اليوم',
@@ -24531,7 +24816,6 @@ const ar: Record<string, string> = {
   'attendanceView.left': 'الانصراف',
   'attendanceView.worked': 'الساعات',
   'attendanceView.lastPunch': 'آخر بصمة',
-  'attendanceView.firstArrival': 'أول حضور',
   'attendanceView.exportCsv': 'تصدير CSV',
   'attendanceView.noDays': 'لا توجد أيام في هذه الفترة.',
   'attendanceView.hours': 'س',
@@ -24850,6 +25134,21 @@ const ar: Record<string, string> = {
     'موقعك غير دقيق بما يكفي (±{{meters}} م). فعّل الموقع الدقيق.',
   'attendance.mobile.location.ok': 'تم تحديد موقعك بدقة {{meters}} م',
   'attendance.mobile.location.retry': 'إعادة المحاولة',
+  'attendance.mobile.precise.show': 'كيف أفعّل الموقع الدقيق؟',
+  'attendance.mobile.precise.android.appInfo':
+    'اضغط مطوّلًا على أيقونة المتصفح (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة، ثم اختر «معلومات عن التطبيق».',
+  'attendance.mobile.precise.android.permission':
+    'افتح «الأذونات» ثم «الموقع الجغرافي»، واسمح به أثناء استخدام التطبيق، وشغّل «استخدام الموقع الجغرافي الدقيق».',
+  'attendance.mobile.precise.android.site':
+    'افتح المتصفح، ثم «الإعدادات»، ثم «إعدادات الموقع الإلكتروني»، ثم «الموقع الجغرافي»، واختر عنوان هذا النظام. إذا ظهر لك الاختيار بين «دقيق» و«تقريبي»، فاختر «دقيق».',
+  'attendance.mobile.precise.ios.services':
+    'افتح «الإعدادات»، ثم «الخصوصية والأمن»، ثم «خدمات الموقع».',
+  'attendance.mobile.precise.ios.browser':
+    'اختر المتصفح الذي تفتح منه النظام: «مواقع Safari» أو «Chrome».',
+  'attendance.mobile.precise.ios.turnOn': 'اسمح به أثناء استخدام التطبيق، وشغّل «الموقع الدقيق».',
+  'attendance.mobile.precise.reopen': 'أغلق النظام ثم افتحه من جديد.',
+  'attendance.mobile.precise.still':
+    'إذا ظل موقعك غير دقيق، فأوقف وضع توفير الطاقة، وقف بالقرب من نافذة أو في مكان مفتوح. قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر.',
   'attendance.mobile.refusal.outsideAreas': 'أنت خارج مناطق الحضور المسموح بها. تم تسجيل المحاولة.',
   'attendance.mobile.refusal.lowAccuracy':
     'لم يكن موقعك دقيقًا بما يكفي. فعّل الموقع الدقيق ثم أعد المحاولة.',
@@ -24982,6 +25281,34 @@ const ar: Record<string, string> = {
   'attendance.areas.toast.paused': 'أُوقفت المنطقة «{{name}}».',
   'attendance.areas.toast.activated': 'فُعّلت المنطقة «{{name}}».',
   'attendance.areas.toast.deleted': 'حُذفت المنطقة «{{name}}».',
+  'attendance.accounts.title': 'الحسابات والبصمة',
+  'attendance.accounts.search': 'ابحث باسم الموظف أو كوده',
+  'attendance.accounts.day': 'يوم البصمة',
+  'attendance.accounts.totals.accounts': 'إجمالي الحسابات',
+  'attendance.accounts.totals.notActivated': 'لم تُفعَّل بعد',
+  'attendance.accounts.totals.activated': 'مُفعّلة',
+  'attendance.accounts.totals.punched': 'بصموا في هذا اليوم',
+  'attendance.accounts.totals.punchedToday': 'بصموا اليوم',
+  'attendance.accounts.totals.notPunched': 'لم يبصموا في هذا اليوم',
+  'attendance.accounts.totals.notPunchedToday': 'لم يبصموا اليوم',
+  'attendance.accounts.col.employee': 'الموظف',
+  'attendance.accounts.col.branch': 'الفرع',
+  'attendance.accounts.col.login': 'اسم المستخدم والموبايل',
+  'attendance.accounts.col.account': 'حالة الحساب',
+  'attendance.accounts.col.createdAt': 'تاريخ إنشاء الحساب',
+  'attendance.accounts.col.activatedAt': 'تاريخ التفعيل',
+  'attendance.accounts.col.lastLoginAt': 'آخر تسجيل دخول',
+  'attendance.accounts.col.punch': 'البصمة',
+  'attendance.accounts.state.activated': 'مُفعّل',
+  'attendance.accounts.state.notActivated': 'لم يُفعَّل بعد',
+  'attendance.accounts.punch.punched': 'بصم',
+  'attendance.accounts.punch.notPunched': 'لم يبصم',
+  'attendance.accounts.punch.between': 'من {{first}} إلى {{last}}',
+  'attendance.accounts.origin.web': 'من الويب',
+  'attendance.accounts.empty.none': 'لا يوجد موظف له حساب بعد',
+  'attendance.accounts.empty.noneHint':
+    'عندما يُنشأ حساب لموظف على رأس العمل، يظهر هنا.',
+  'attendance.accounts.empty.filtered': 'لا توجد حسابات مطابقة لهذه التصفية',
   'attendance.mobileDevices.title': 'موبايلات الحضور',
   'attendance.mobileDevices.tab.active': 'المسجّلة',
   'attendance.mobileDevices.tab.revoked': 'المحذوفة',
@@ -35794,6 +36121,8 @@ const ar: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
   'operations.crewPlan.wrongSlot.over.noRole': 'لم يُحدَّد دوره بعد',
+  // للوحة الصراف الآلي وحدها (docs/12-planning/atm-crew-board.md §26): معيَّن ولم يعد من الطاقم.
+  'operations.crewPlan.wrongSlot.over.notCrew': 'ليس من طاقم هذا الفرع',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'ليس قائدًا',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'ليس أخصائيًا',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -36043,6 +36372,7 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.notCaptain': 'ليس قائدًا — خانة القائد للقادة فقط',
   'operations.crewPlan.swap.reason.notSpecialist': 'ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط',
   'operations.crewPlan.swap.reason.noRole': 'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+  'operations.crewPlan.swap.reason.notCrew': 'ليس من طاقم هذا الفرع — لا يأخذ خانة جديدة',
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
@@ -40055,6 +40385,8 @@ const ar: Record<string, string> = {
   'atm.crew.roster.link': 'إعدادات الصراف الآلي',
   'atm.crew.roster.emptyBranch':
     'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.roster.allLeftOut':
+    'كل موظفي الصراف الآلي في هذا الفرع محدَّدون «ليس ضمن التشغيلة»، فلا أحد يُعرَض للتعيين.',
   'atm.crew.roster.emptyTitles':
     'لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي».',
   'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
@@ -40107,11 +40439,11 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
   'atm.crew.fileStem': 'atm-crew-board',
   // ── «الطاقم الثابت» على لوحة تشغيلة الصراف الآلي (docs/12-planning/atm-crew-board.md §22.9، §22.11، S14.5) ──
-  'atm.crew.standing.mark': 'الطاقم الثابت',
+  'atm.crew.standing.mark': 'الطاقم الثابت {{which}}',
   'atm.crew.standing.markHint':
-    'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
+    'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت {{which}} كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
   'atm.crew.standing.markHintPast':
-    'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
+    'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت {{which}} كما هو الآن، وليس سجلًّا لما جرى فيه.',
   'atm.crew.standing.leftOff': 'لم يُنقل {{count}}',
   'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
@@ -40122,19 +40454,22 @@ const ar: Record<string, string> = {
   'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
   'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
   'atm.crew.standing.load.act': 'تحميل الطاقم الثابت',
+  'atm.crew.standing.load.one': 'تحميل الطاقم الثابت {{which}}',
   'atm.crew.standing.load.hint':
-    'يملأ السيارات الخالية من أي بيانات في هذا اليوم فقط. راجِع ثم احفظ.',
-  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت',
+    'يملأ السيارات الخالية، ويحلّ محل الطاقم الثابت الآخر حيث بقي كما هو. ما عدّلته بنفسك يبقى. راجِع ثم احفظ.',
+  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت {{which}}',
   'atm.crew.standing.load.filled': 'السيارات التي حُمِّل طاقمها: {{count}}.',
+  'atm.crew.standing.load.cleared':
+    'سيارات أُخليت من الطاقم الآخر وبقيت بلا طاقم: {{count}}.',
   'atm.crew.standing.load.kept': 'سيارات عليها بيانات بالفعل وبقيت كما هي: {{count}}.',
   'atm.crew.standing.load.left': 'لم يُنقل: {{count}} — التفاصيل أعلى الصفحة.',
   'atm.crew.standing.load.seated': '{{name}} معيَّن بالفعل على صف آخر في الوردية نفسها',
   'atm.crew.standing.load.review': 'راجِع ثم احفظ.',
-  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت',
-  'atm.crew.standing.load.same': 'الطاقم الثابت معروض بالفعل في هذا اليوم',
-  'atm.crew.standing.load.none': 'لا يوجد طاقم ثابت لهذا الفرع بعد',
+  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت {{which}}',
+  'atm.crew.standing.load.same': 'الطاقم الثابت {{which}} معروض بالفعل في هذا اليوم',
+  'atm.crew.standing.load.none': 'لم يُسجَّل الطاقم الثابت {{which}} لهذا الفرع بعد',
   'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
-  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت {{which}} كاملًا إلى هذا اليوم.',
   // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'وقت نزول التشغيلة',
   'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
@@ -40181,16 +40516,23 @@ const ar: Record<string, string> = {
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──
   'atm.nav.standingCrew': 'الطاقم الثابت للصراف الآلي',
   'atm.cards.standingCrew':
-    'طاقم كل سيارة صراف آلي المعتاد صباحًا ومساءً؛ تبدأ منه لوحة التشغيلة كل يوم لم تُحفظ تشغيلته.',
+    'الطاقمان المعتادان لكل سيارة صراف آلي صباحًا ومساءً؛ تبدأ لوحة التشغيلة من الأول كل يوم لم تُحفظ تشغيلته، ويُحمَّل أيٌّ منهما بضغطة.',
   'atm.standingCrew.title': 'الطاقم الثابت للصراف الآلي',
-  'atm.standingCrew.rule':
+  // طاقما الفرع (§26): الكلمة داخل الجملة، واسم التبويب.
+  'atm.standingCrew.ordinal.first': 'الأول',
+  'atm.standingCrew.ordinal.second': 'الثاني',
+  'atm.standingCrew.tab.first': 'الطاقم الأول',
+  'atm.standingCrew.tab.second': 'الطاقم الثاني',
+  'atm.standingCrew.rule.first':
     'يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.',
+  'atm.standingCrew.rule.second':
+    'لا يظهر هذا الطاقم في أي يوم من تلقاء نفسه: يُحمَّل إلى اليوم من «لوحة تشغيلة الصراف الآلي» بزر «تحميل الطاقم الثابت» ثم «الثاني».',
   'atm.standingCrew.saved': 'تم حفظ الطاقم الثابت ({{count}})',
   'atm.standingCrew.noVans': 'لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».',
   'atm.standingCrew.noListedVans': 'لا توجد سيارة تُعرض هنا.',
   'atm.standingCrew.branchNone': 'لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي.',
   'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
-  'atm.standingCrew.sheet': 'الطاقم الثابت',
+  'atm.standingCrew.sheet': 'الطاقم الثابت {{which}}',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── شاشتا تشغيلة الصراف الآلي على الهاتف والجهاز اللوحي (docs/12-planning/atm-crew-board.md §23) ──
   'atm.crew.touch.tab.board': 'التشغيلة',
@@ -40284,11 +40626,13 @@ const ar: Record<string, string> = {
   'atm.crewRoles.role.leader': 'قائد',
   'atm.crewRoles.role.specialist': 'أخصائي',
   'atm.crewRoles.role.reserve': 'احتياطي',
+  'atm.crewRoles.role.notInCrew': 'ليس ضمن التشغيلة',
   'atm.crewRoles.unset': 'لم يُحدَّد بعد',
   'atm.crewRoles.search': 'بحث بالاسم أو الكود',
   'atm.crewRoles.counts':
-    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
-  'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
+    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule':
+    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في خانته في الأيام المحفوظة حتى يُخرَج منها',
   'atm.crewRoles.source.jobTitles':
     'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
   'atm.crewRoles.source.departments':
@@ -40296,6 +40640,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
   'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
   'atm.crewRoles.saved.reserve': 'تم: {{name}} احتياطيًا',
+  'atm.crewRoles.saved.notInCrew': 'تم: {{name}} ليس ضمن التشغيلة',
   'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
   'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
   'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
@@ -40438,22 +40783,91 @@ const ar: Record<string, string> = {
   'attendanceView.required': 'المطلوب',
   'attendanceView.openProfile': 'فتح الملف',
   'attendanceView.sortBy': 'ترتيب حسب',
-  'attendanceView.moreStatuses': 'المزيد',
   'attendanceView.reverseOrder': 'عكس الترتيب',
   'attendanceView.position': '{{i}} من {{n}}',
   'attendanceView.prevPerson': 'الموظف السابق',
   'attendanceView.nextPerson': 'الموظف التالي',
   'attendanceView.last7': 'آخر {{n}} أيام',
   'attendanceView.last14': 'آخر {{n}} يومًا',
-  'attendanceView.employeeAttendance': 'حضور الموظفين',
+  'attendanceView.otherDates': 'تواريخ أخرى',
   'attendanceView.jobTitle': 'الوظيفة',
-  'attendanceView.checkInOut': 'الحضور – الانصراف',
-  'attendanceView.duration': 'المدة',
-  'attendanceView.filter': 'تصفية',
-  'attendanceView.attendanceRate': 'نسبة الحضور اليوم',
-  'attendanceView.arrivedWord': 'حضروا',
-  'attendanceView.peakArrivals': 'وقت الذروة',
-  'attendanceView.onTimeShare': 'وصلوا في الموعد',
+  'attendanceView.today': 'اليوم',
+  'attendanceView.department': 'الإدارة',
+  'attendanceView.allBranches': 'كل الفروع',
+  'attendanceView.allDepartments': 'كل الإدارات',
+  'attendanceView.allSections': 'كل الأقسام',
+  'attendanceView.everyone': 'الجميع',
+  'attendanceView.clearFilters': 'مسح الفلاتر',
+  'attendanceView.nobodyToday': 'لا يوجد موظفون في كشف هذا اليوم.',
+  'attendanceView.cameIn': 'من {{total}} حضروا إلى العمل',
+  'attendanceView.arrivalsGraph': 'أوقات الحضور',
+  'attendanceView.startOfWork': 'بداية العمل',
+  'attendanceView.someBranches': 'بعض الفروع',
+  'attendanceView.cameBetween': 'حضروا {{time}}',
+  'attendanceView.noArrivals': 'لم يسجل أحد الحضور في هذا اليوم.',
+  'attendanceView.nobodyInState': 'لا يوجد أحد في هذا اليوم.',
+  'attendanceView.otherPlaces': 'و{{n}} في أماكن أخرى',
+  'attendanceView.attendanceRecord': 'سجل الحضور',
+  'attendanceView.periodFrom': 'من',
+  'attendanceView.periodTo': 'إلى',
+  'attendanceView.overBy': 'زيادة {{time}}',
+  'attendanceView.byFingerprint': 'بصمة',
+  'attendanceView.byPhone': 'موبايل',
+  'attendanceView.cameByFingerprint': 'سجلوا الحضور بالبصمة',
+  'attendanceView.cameByPhone': 'سجلوا الحضور بالموبايل',
+  'attendanceView.method': 'طريقة التسجيل',
+  'attendanceView.layout': 'طريقة العرض',
+  'attendanceView.rows': 'صفوف',
+  'attendanceView.cards': 'بطاقات',
+  'attendanceView.lateBy': 'تأخير {{time}}',
+  'attendanceView.earlyBy': 'مبكر {{time}}',
+  'attendanceView.shortBy': 'نقص {{time}}',
+  'attendanceView.overApproved': 'إضافي معتمد {{time}}',
+  'attendanceView.dueAt': 'الموعد {{time}}',
+  'attendanceView.dueHours': 'مواعيد العمل {{hours}}',
+  'attendanceView.noCheckOut': 'بدون تسجيل انصراف',
+  'attendanceView.noCheckIn': 'بدون تسجيل حضور',
+  'attendanceView.soFar': 'حتى الآن',
+  'attendanceView.hoursSoFar': 'الساعات حتى الآن',
+  'attendanceView.balance': 'الزيادة / النقص',
+  'attendanceView.approved': 'معتمد',
+  'attendanceView.ofDays': 'من {{n}} أيام عمل',
+  'attendanceView.inAll': '{{time}} إجمالًا',
+  'attendanceView.shiftDone': 'انصرف {{time}} بدلًا من {{due}}',
+  'attendanceView.shiftDoneWord': 'أكمل الوردية،',
+  'attendanceView.lateDone': 'تأخروا وأكملوا الوردية',
+  'attendanceView.lateDoneOne': 'تأخر وأكمل الوردية',
+  'attendanceView.lateDoneBy': 'تأخير {{time}} وأكمل الوردية',
+  'attendanceView.lateDoneOf': 'منها {{n}} مع إكمال الوردية',
+  'attendanceView.sectionHours': 'إعدادات ساعات العمل',
+  'attendanceView.hoursWorked': 'ساعات العمل',
+  'attendanceView.missingHours': 'ساعات ناقصة',
+  'attendanceView.missingScanDays': 'أيام بدون تسجيل انصراف',
+  'attendanceView.recentDays': 'الأيام الأخيرة',
+  'attendanceView.totalHours': 'إجمالي الساعات',
+  'attendanceView.searchLabel': 'بحث',
+  'attendanceView.section': 'القسم',
+  'attendanceView.export': 'تصدير',
+  'attendanceView.exportPdf': 'تقرير PDF',
+  'attendanceView.exportPdfNote': 'بشعار إيجي كاش، جاهز للطباعة أو الإرسال',
+  'attendanceView.exportCsvNote': 'الموظفون أنفسهم في جدول لبرنامج Excel',
+  'attendanceView.exportPeriod': 'تقرير أسبوع أو شهر',
+  'attendanceView.exportPeriodNote': 'لأي فرع أو قسم، وسطر لكل موظف',
+  'attendanceView.reportTitle': 'تقرير الحضور اليومي',
+  'attendanceView.periodReportTitle': 'تقرير الحضور',
+  'attendanceView.reportPeriod': 'من {{from}} إلى {{to}}',
+  'attendanceView.reportDays': 'الأيام',
+  'attendanceView.reportWhere': 'الموظفون',
+  'attendanceView.reportPdfNote': 'مجموع أيام كل موظف',
+  'attendanceView.reportCsvNote': 'كل يوم لكل موظف، لبرنامج Excel',
+  'attendanceView.reportTooLong': 'يشمل التقرير ثلاثة أشهر على الأكثر.',
+  'attendanceView.reportMade': 'أُعد في {{date}}',
+  'attendanceView.reportWaiting': 'جارٍ إعداد التقرير…',
+  'attendanceView.reportBlocked':
+    'منع المتصفح فتح التقرير. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.',
+  'attendanceView.reportSaveHint': 'لحفظ التقرير كملف، اختر «حفظ بتنسيق PDF» من قائمة الطابعات.',
+  'attendanceView.reportPrint': 'حفظ PDF أو طباعة',
+  'attendanceView.reportClose': 'إغلاق',
   'attendance.workingHours.title': 'ساعات العمل',
   'attendance.workingTimes.off': 'مواعيد العمل غير مفعّلة حاليًا، ويقتصر الحضور على تسجيل بصمة الحضور وبصمة الانصراف. ما تحدده هنا محفوظ، ويسري عند تفعيل المواعيد من إعدادات النظام.',
   'attendance.workingHours.lead': 'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
@@ -40481,7 +40895,8 @@ const ar: Record<string, string> = {
   'attendance.workingHours.reset': 'العودة للافتراضي',
   'attendance.workingHours.search': 'البحث في الإدارات',
   'attendance.workingHours.applyAll': 'تطبيق على هذه الإدارة في كل الفروع',
-  'attendance.workingHours.rule': 'لا يُحتسب التأخير إلا إذا لم تكتمل ساعات اليوم. وردية الـ 24 ساعة تنتهي في نفس الوقت من اليوم التالي، والانصراف قبل انتهائها يُعد نقصًا.',
+  'attendance.workingHours.elsewhere': 'هذا التغيير يخص {{branch}} فقط. مواعيد «{{name}}» مختلفة في: {{others}}.',
+  'attendance.workingHours.rule': 'يُقاس التأخير في الحضور من موعد البداية المحدد هنا. من يتأخر ثم يكمل ساعاته يظهر «تأخر وأكمل الوردية»، ولا يُحتسب تأخيره في المرتبات. وردية الـ 24 ساعة تنتهي في نفس الوقت من اليوم التالي، والانصراف قبل انتهائها يُعد نقصًا.',
   'attendance.workingHours.presets': 'اختيار سريع',
   'attendance.workingHours.changed': '{{n}} تغيير غير محفوظ',
   'employeeFiles.folder.empty': 'لا توجد ملفات موظفين بعد.',
@@ -40809,6 +41224,11 @@ const ar: Record<string, string> = {
   'administration.warehouses.columns.type': 'النوع',
   'administration.warehouses.columns.keeper': 'أمين المخزن',
   'administration.warehouses.columns.actions': 'الإجراءات',
+  'administration.warehouses.picker.placeholder': 'ابحث عن مخزن بالكود أو الاسم',
+  'administration.warehouses.picker.noResults':
+    'لا يوجد مخزن نشط مطابق ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+  'administration.warehouses.picker.noAccess': 'يتطلب اختيار المخزن صلاحية عرض المخازن.',
+  'administration.warehouses.picker.clearPick': 'إزالة المخزن المختار',
   'administration.warehouses.type.main': 'مخزن رئيسي',
   'administration.warehouses.type.branch': 'مخزن فرع',
   'administration.warehouses.type.sub': 'مخزن فرعي',
@@ -41032,6 +41452,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.acts.decide': 'البت في الطلب',
   'administration.purchaseRequests.acts.return': 'إعادة للتعديل',
   'administration.purchaseRequests.acts.cancel': 'إلغاء الطلب',
+  'administration.purchaseRequests.acts.cancelRemainder': 'إلغاء المتبقي للشراء',
   'administration.purchaseRequests.acts.withdraw': 'سحب الطلب',
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
   'administration.purchaseRequests.reasons.notYourStep': 'لست على مستوى اعتماد ينتظره هذا الطلب.',
@@ -41081,11 +41502,16 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.dialogs.cancel.body':
     'يبقى الطلب الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'سحب الطلب',
+  'administration.purchaseRequests.dialogs.cancelRemainder.body':
+    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله.',
+  'administration.purchaseRequests.dialogs.cancelRemainder.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع الطلب في هذه الصفحة.',
   'administration.purchaseRequests.outcomes.submitted': 'أُرسل الطلب للاعتماد',
   'administration.purchaseRequests.outcomes.decided': 'سُجّل قرارك.',
   'administration.purchaseRequests.outcomes.returned': 'أُعيد الطلب للتعديل.',
   'administration.purchaseRequests.outcomes.cancelled': 'أُلغي الطلب',
   'administration.purchaseRequests.outcomes.withdrawn': 'سُحب الطلب',
+  'administration.purchaseRequests.outcomes.remainderCancelled': 'أُلغيت الكميات المختارة',
   'administration.purchaseRequests.outcomes.gone': 'لم يعد بإمكانك فتح هذا الطلب.',
   'administration.purchaseRequests.refusals.requester.noEmployee':
     'حسابك غير مرتبط بموظف، فلا يمكنه تقديم طلب — راجع الموارد البشرية.',
@@ -41116,6 +41542,13 @@ const ar: Record<string, string> = {
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
   'administration.purchaseRequests.refusals.citedDrafts.other':
     'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.remainderCited':
+    'ما اخترته مدرج كله أو بعضه في طلب عروض الأسعار {{number}} — امسح كميات بنوده، أو انتظر ترسيته أو إلغاءه.',
+  'administration.purchaseRequests.refusals.remainderCitedDraft':
+    'ما اخترته مدرج كله أو بعضه في مسودة طلب عروض أسعار — امسح كميات بنوده، أو احذفها من المسودة أولًا.',
+  'administration.purchaseRequests.refusals.nothingOrdered':
+    'لم يعد شيء من هذا الطلب مدرجًا في أمر شراء — ألغِ الطلب نفسه.',
+  'administration.purchaseRequests.refusals.nothingOpen': 'لم يتبقَّ في هذا الطلب ما يُشترى.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',
@@ -41188,6 +41621,7 @@ const ar: Record<string, string> = {
     'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
+  'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -41636,8 +42070,10 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'الإجمالي (بالجنيه)',
   'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
-  // أوامر الشراء (P4.W1): السجل، وصفحة أمر الشراء وما كُتب على أساسه، وإلغاء المسودة، والأوامر التي
-  // يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
+  // أوامر الشراء (من P4.W1 إلى P4.W3): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته
+  // وتعديله، والتقديم، والبت والإعادة للتعديل، وما ينتظر القرار، وإلغاء الأمر أو جزء منه، والأوامر
+  // التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
+  // والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
   'administration.nav.purchaseOrders': 'أوامر الشراء',
   'administration.home.cards.purchaseOrders': 'ما يُشترى من كل مورد، وقيمته، وموعد تسليمه.',
   'administration.purchaseOrders.unnumbered': 'مسودة',
@@ -41645,6 +42081,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.searchPlaceholder': 'الرقم أو المورد',
   'administration.purchaseOrders.empty.filtered': 'لا توجد أوامر شراء مطابقة لعوامل التصفية.',
   'administration.purchaseOrders.empty.none': 'لا توجد أوامر شراء بعد.',
+  'administration.purchaseOrders.empty.noneCreate':
+    'لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته.',
   'administration.purchaseOrders.columns.number': 'الرقم',
   'administration.purchaseOrders.columns.status': 'الحالة',
   'administration.purchaseOrders.columns.supplier': 'المورد',
@@ -41653,6 +42091,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.columns.finalTotal': 'إجمالي الأمر',
   'administration.purchaseOrders.columns.delivery': 'موعد التسليم',
   'administration.purchaseOrders.columns.buyer': 'المشتري',
+  'administration.purchaseOrders.columns.waiting': 'بدء الانتظار',
   'administration.purchaseOrders.columns.created': 'تاريخ الإنشاء',
   'administration.purchaseOrders.status.draft': 'مسودة',
   'administration.purchaseOrders.status.pendingApproval': 'بانتظار الاعتماد',
@@ -41748,13 +42187,58 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
+  'administration.purchaseOrders.acts.write': 'كتابة أمر شراء',
+  'administration.purchaseOrders.acts.edit': 'تعديل أمر الشراء',
+  'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
+  'administration.purchaseOrders.acts.decide': 'البت في أمر الشراء',
+  'administration.purchaseOrders.acts.return': 'إعادة للتعديل',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
+  'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.purchaseOrders.reasons.separationOfDuties':
+    'أنت من كتب أمر الشراء هذا أو قدّمه، أو من اختار عرض السعر الذي كُتب على أساسه، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
+  'administration.purchaseOrders.reasons.notYourStep':
+    'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
+  'administration.purchaseOrders.reasons.nothingLeft':
+    'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
+  'administration.purchaseOrders.dialogs.submit.body':
+    'يُقدَّم أمر الشراء للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
+  'administration.purchaseOrders.dialogs.submit.confirm': 'تقديم',
+  'administration.purchaseOrders.dialogs.submit.landed':
+    'هذا التقديم مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.submit.overtaken':
+    'لم يؤكد الخادم تقديمك أمر الشراء هذا، وقد قدّمه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.decide.title': 'البت في أمر الشراء',
+  'administration.purchaseOrders.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح أمر الشراء المرفوض، وتعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.return.title': 'إعادة أمر الشراء للتعديل',
+  'administration.purchaseOrders.dialogs.return.body':
+    'يعود أمر الشراء إلى المشتري مسودةً ويحتفظ برقمه، وتعود كمياته إلى طلبات الشراء، ثم تبدأ الموافقة عليه من جديد عند إعادة تقديمه.',
+  'administration.purchaseOrders.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.dialogs.cancel.goesBack': 'تعود كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.dialogs.cancel.issued':
+    'صدر أمر الشراء هذا للمورد — أبلِغه بما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.notArrived': 'لم يصل من المورد شيء مما سيُلغى.',
+  'administration.purchaseOrders.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.body':
+    'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
+  'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
+  'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
+  'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
@@ -41762,6 +42246,89 @@ const ar: Record<string, string> = {
     'تغيّر أمر الشراء بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.purchaseOrders.refusals.moved':
     'تغيّر أمر الشراء بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.purchaseOrders.refusals.requester.noEmployee':
+    'حسابك غير مرتبط بموظف، فلا يمكنه إنشاء أمر شراء — راجع الموارد البشرية.',
+  'administration.purchaseOrders.refusals.requester.exited':
+    'تُسجّلك الموارد البشرية ضمن من تركوا العمل، فلا يمكنك إنشاء أمر شراء — راجع الموارد البشرية.',
+  'administration.purchaseOrders.refusals.branchOutOfReach':
+    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، لإنشاء أمر شراء.',
+  'administration.purchaseOrders.refusals.notOfAward': 'لا يدخل هذا ضمن الترسية.',
+  'administration.purchaseOrders.refusals.unknownLine': 'لم يعد هذا البند في أمر الشراء.',
+  'administration.purchaseOrders.refusals.leftOnLine': 'لم يتبقَّ في هذا البند إلا {{qty}}.',
+  'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
+  'administration.purchaseOrders.refusals.nothingLeft':
+    'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.refusals.duplicateLine':
+    'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
+  'administration.purchaseOrders.refusals.duplicateSource':
+    'بند طلب الشراء هذا مكرر هنا — أبقِه مرة واحدة.',
+  'administration.purchaseOrders.refusals.totalNegative': 'الخصم أكبر من قيمة الأمر وضريبته.',
+  'administration.purchaseOrders.refusals.warehouseInactive':
+    'هذا المخزن موقوف — اختر مخزنًا نشطًا.',
+  'administration.purchaseOrders.refusals.itemInactive': 'هذا الصنف موقوف — استبعد البند من الأمر.',
+  'administration.purchaseOrders.refusals.supplierInactive':
+    'هذا المورد موقوف، فلا يُكتب له أمر شراء.',
+  'administration.purchaseOrders.refusals.noLines':
+    'أدخل كمية لبند واحد على الأقل قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.warehouseMissing':
+    'حدد مخزن التسليم قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.deliveryMissing':
+    'حدد موعد التسليم قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.deliveryPast':
+    'انقضى موعد التسليم — حدد موعدًا لاحقًا قبل تقديم أمر الشراء.',
+  'administration.purchaseOrders.refusals.expiredNote':
+    'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
+  'administration.purchaseOrders.refusals.copyMoved':
+    'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
+  'administration.purchaseOrders.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل إدارة هذا الأمر في شريحة القيمة التي يقع فيها — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
+  'administration.purchaseOrders.refusals.chain.unstaffed':
+    'لا يشغل أحد أي خطوة في مسار الموافقة «أوامر الشراء، مسار {{n}}» — اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لمن يتولى البت فيها.',
+  'administration.purchaseOrders.refusals.chain.noEligibleApprover':
+    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرض السعر الذي كُتب على أساسه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
+  'administration.purchaseOrders.toOrder.title': 'موردون بقي من بنودهم ما يُشترى',
+  'administration.purchaseOrders.toOrder.unread':
+    'تعذّرت قراءة الموردين الذين بقي من بنودهم ما يُشترى.',
+  'administration.purchaseOrders.editor.newTitle': 'أمر شراء جديد',
+  'administration.purchaseOrders.editor.editTitle': 'تعديل أمر الشراء',
+  'administration.purchaseOrders.editor.startsFromAward':
+    'يبدأ أمر الشراء من طلب عروض أسعار تمت ترسيته',
+  'administration.purchaseOrders.editor.notAwarded': 'لم تتم ترسية طلب عروض الأسعار هذا',
+  'administration.purchaseOrders.editor.winners': 'الموردون الذين تمت الترسية عليهم',
+  'administration.purchaseOrders.editor.quotationExpired': 'عرضه منتهي الصلاحية',
+  'administration.purchaseOrders.editor.nothingLeft': 'لم يتبقَّ من بنود هذا المورد ما يُشترى.',
+  'administration.purchaseOrders.editor.notEditable': 'لا يمكن تعديل أمر الشراء هذا الآن',
+  'administration.purchaseOrders.editor.stale':
+    'حُفظ أمر الشراء هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.purchaseOrders.editor.staleUnread':
+    'حُفظ أمر الشراء هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.purchaseOrders.editor.unread':
+    'تعذّرت قراءة أمر الشراء من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الأمر منذ آخر قراءة.',
+  'administration.purchaseOrders.editor.leftUnread':
+    'تعذّرت قراءة ما بقي متاحًا للشراء من جديد — الأرقام الظاهرة في البنود أدناه من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.purchaseOrders.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ أمر الشراء هذا. راجع أوامر الشراء قبل الحفظ مجددًا.',
+  'administration.purchaseOrders.editor.expired': 'انتهت صلاحية عرض المورد في {{date}}.',
+  'administration.purchaseOrders.editor.expiredHint':
+    'اذكر أن المورد ما زال ملتزمًا بأسعاره — يلزم ذلك قبل التقديم.',
+  'administration.purchaseOrders.editor.dayInvalid': 'هذا التاريخ غير صحيح — راجع السنة.',
+  'administration.purchaseOrders.editor.neededToSubmit': 'يلزم قبل تقديم الأمر.',
+  'administration.purchaseOrders.editor.oneWarehouse': 'مخزن واحد لكل البنود',
+  'administration.purchaseOrders.editor.oneWarehouseHint':
+    'يسري ما تختاره هنا على كل البنود، ويمكن تغييره في أي بند أدناه.',
+  'administration.purchaseOrders.editor.orderable': 'المتاح للشراء',
+  'administration.purchaseOrders.editor.notOrdered': 'غير مدرج في الأمر',
+  'administration.purchaseOrders.editor.leaveOut': 'استبعاد من الأمر',
+  'administration.purchaseOrders.editor.split': 'تسليم جزء منه إلى مخزن آخر',
+  'administration.purchaseOrders.editor.sourcesOver':
+    'لا يتسع أمر الشراء لأكثر من 100 خانة كمية مملوءة. عدد الخانات التي يلزم إفراغها قبل الحفظ: {{over}}.',
+  'administration.purchaseOrders.editor.adjustment': 'خصم أو إضافة على الأمر قبل الضريبة (بالجنيه)',
+  'administration.purchaseOrders.editor.adjustmentHint': 'على العرض كله — {{words}}',
+  'administration.purchaseOrders.editor.tax': 'ضريبة الأمر (بالجنيه)',
+  'administration.purchaseOrders.editor.taxHint':
+    'على العرض كله: {{amount}} — أدخل ضريبة هذا الأمر وحده، أو 0.',
+  'administration.purchaseOrders.editor.draftKept':
+    'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':
@@ -42180,7 +42747,7 @@ const ar: Record<string, string> = {
   'security.professionalLicences.reason': 'السبب',
   'security.professionalLicences.reasonRejectedHint': 'اكتب السبب الذي أبداه القسم.',
   'security.professionalLicences.reasonBackHint': 'اكتب سبب رجوع الرخصة خطوة إلى الوراء.',
-  'security.professionalLicences.searchHint': 'كود الموظف',
+  'security.professionalLicences.searchHint': 'كود الموظف أو رقم الرخصة',
   'security.professionalLicences.allStatuses': 'كل المراحل',
   'security.professionalLicences.allKinds': 'الرخصتان',
   'security.professionalLicences.noKind': 'لم تُصدر بعد',
@@ -42193,6 +42760,8 @@ const ar: Record<string, string> = {
   'security.professionalLicences.policeStationHint': 'القسم الذي قُدِّمت إليه الأوراق',
   'security.professionalLicences.columns.holder': 'الموظف',
   'security.professionalLicences.columns.holderCode': 'كود الموظف',
+  'security.professionalLicences.columns.licenceNumber': 'رقم الرخصة',
+  'security.professionalLicences.licenceNumberHint': 'كما كتبه القسم، بالشرطة المائلة إن وُجدت.',
   'security.professionalLicences.columns.status': 'المرحلة',
   'security.professionalLicences.columns.kind': 'الرخصة',
   'security.professionalLicences.columns.issuedAt': 'تاريخ الإصدار',
@@ -42428,7 +42997,7 @@ const ar: Record<string, string> = {
   'security.weaponLicenses.deleteHint':
     'تخرج من السجل ويبقى أثر تسجيلها وسحبها. والسحب لرخصة سُجِّلت بالخطأ، لا لرخصة انتهت؛ فالرخصة المنتهية حقيقة يحفظها السجل.',
   'security.weaponLicenses.empty': 'لا توجد رخصة تطابق هذه المرشّحات',
-  'security.weaponLicenses.searchPlaceholder': 'كود الموظف أو رقم السلاح',
+  'security.weaponLicenses.searchPlaceholder': 'كود الموظف أو رقم الرخصة أو رقم السلاح',
   'security.weaponLicenses.expiringBefore': 'تنتهى في هذا التاريخ أو قبله',
   'security.weaponLicenses.expired': 'منتهية',
   'security.weaponLicenses.allOwnerships': 'عهدة الشركة والشخصى',
@@ -42452,6 +43021,8 @@ const ar: Record<string, string> = {
   'security.weaponLicenses.columns.issuedAt': 'تاريخ الإصدار',
   'security.weaponLicenses.columns.renewedAt': 'تاريخ التجديد',
   'security.weaponLicenses.columns.personalHalf': 'الرخصة الشخصية',
+  'security.weaponLicenses.columns.licenseNumber': 'رقم الرخصة',
+  'security.weaponLicenses.licenseNumberHint': 'الرقم المدوَّن على الرخصة، لا رقم السلاح.',
   'security.weaponLicenses.columns.weaponRef': 'السلاح',
   'security.weaponLicenses.columns.notes': 'ملاحظات',
   'security.weaponLicenses.columns.branch': 'الفرع',

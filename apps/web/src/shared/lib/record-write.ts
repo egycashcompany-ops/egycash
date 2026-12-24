@@ -27,6 +27,8 @@ export const writeCallbacks = (
   };
 };
 
+export type WriteCallbacks = ReturnType<typeof writeCallbacks>;
+
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
 export const useRecordWrite = <TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,

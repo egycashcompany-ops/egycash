@@ -3,12 +3,26 @@
 // only for a reader who may open it; the six columns in order, each cell as the register writes
 // it; the list asked with a page and nothing else, in the server's order — no filter, no sort, no
 // search; a row opening its record, never a decision here; the plain empty sentence; a failed read.
+// The purchase orders' (P4 plan §9.4; P4.W3) is the same page of the other document, with its own
+// columns: the supplier, the total, the buyer, and since when it waits, in Cairo's days.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
-import { awaitingDecisionKey } from '../api/administration-keys';
-import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type MeDto } from '@ecms/contracts';
+import { directoryKey } from '../../../platform/directory';
+import { formatMoney, formatRelativeTime } from '../../../shared/lib/format';
+import { awaitingDecisionKey, purchaseOrdersAwaitingDecisionKey } from '../api/administration-keys';
+import {
+  ar,
+  headings,
+  pageOf,
+  renderScreen,
+  rowOf,
+  text,
+  withBranchChosen,
+} from '../screen-fixtures';
+import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import { AwaitingDecisionPage } from './AwaitingDecisionPage';
 
@@ -39,7 +53,7 @@ const render = (
   failing: readonly (readonly unknown[])[] = [],
 ): string =>
   renderScreen({
-    element: <AwaitingDecisionPage />,
+    element: <AwaitingDecisionPage of="request" />,
     route: '/administration/purchase-requests/awaiting-decision',
     path,
     keys,
@@ -127,9 +141,9 @@ describe('what awaits a decision', () => {
   });
 
   it('opens a row’s record, where the reader decides — never a decision on the row', () => {
-    expect(SOURCE).toContain(
-      'onRowClick={(request) => navigate(`/administration/purchase-requests/${request.id}`)}',
-    );
+    expect(SOURCE).toContain('onRowClick={(row) => navigate(`${register.path}/${row.id}`)}');
+    expect(SOURCE).toContain("path: '/administration/purchase-requests',");
+    expect(SOURCE).toContain("path: '/administration/purchase-orders',");
     expect(SOURCE).not.toContain('RowActions');
     expect(SOURCE).not.toContain('Dialog');
   });
@@ -146,5 +160,160 @@ describe('what awaits a decision', () => {
     expect(SOURCE).toContain('onRetry={() => void refetch()}');
     expect(html).toContain(ar('common.error.title'));
     expect(html).toContain(ar('common.retry'));
+  });
+});
+
+describe('the purchase orders that await a decision (P4.W3)', () => {
+  const O = 'administration.purchaseOrders';
+  const O_VIEW = 'administrationPurchaseOrder.view';
+  const O_APPROVE = 'administrationPurchaseOrder.approve';
+  const PATH = '/administration/purchase-orders/awaiting-decision';
+  const NOW = new Date('2026-12-20T09:00:00.000Z');
+  const BUYER = [
+    directoryKey('u-buyer'),
+    {
+      userId: 'u-buyer',
+      displayName: { ar: 'هبة سالم', en: 'Heba Salem' },
+      avatarFileId: null,
+      jobTitle: null,
+      department: null,
+      branch: null,
+      active: true,
+      workEmail: null,
+    },
+  ] as const;
+  /** The first submitted waits on a later step since yesterday, longer than the one after it waits. */
+  const FIRST = orderAwaiting({ waitingSince: '2026-12-19T10:00:00.000Z' });
+  const SECOND = orderAwaiting({
+    id: 'po-2',
+    number: 'PO-2026-000008',
+    createdByUserId: null,
+    finalTotal: 98_000,
+    lineCount: 12,
+    waitingSince: '2026-12-17T10:00:00.000Z',
+  });
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterAll(() => void vi.useRealTimers());
+
+  const orders = (
+    rows = [FIRST, SECOND],
+    {
+      keys = [O_APPROVE],
+      me = {},
+      path = PATH,
+      failing = [],
+    }: {
+      keys?: string[];
+      me?: Partial<MeDto>;
+      path?: string;
+      failing?: readonly (readonly unknown[])[];
+    } = {},
+  ): string =>
+    renderScreen({
+      element: <AwaitingDecisionPage of="order" />,
+      route: PATH,
+      path,
+      keys,
+      seed:
+        failing.length > 0
+          ? []
+          : [[purchaseOrdersAwaitingDecisionKey(FIRST_PAGE), pageOf(rows)], BUYER],
+      failing,
+      me,
+    });
+  const column = (key: string): string => ar(`${O}.columns.${key}`);
+
+  it('is titled as the requests’, under its own register — that crumb a link only for a `.view` holder', () => {
+    const html = orders();
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.awaiting.title`)}</h1>`, 'u'));
+    expect(html).toContain(ar('administration.nav.purchaseOrders'));
+    expect(html).not.toContain(ar('administration.nav.purchaseRequests'));
+    expect(html).not.toContain('href="/administration/purchase-orders"');
+    // The requests' key opens the other register, never this one.
+    expect(orders(undefined, { keys: [O_APPROVE, VIEW] })).not.toContain(
+      'href="/administration/purchase-orders"',
+    );
+    expect(orders(undefined, { keys: [O_APPROVE, O_VIEW] })).toContain(
+      'href="/administration/purchase-orders"',
+    );
+  });
+
+  it('shows its columns in order, and the branch to whoever approves more than one branch’s', () => {
+    const six = [
+      column('number'),
+      column('supplier'),
+      column('finalTotal'),
+      column('buyer'),
+      ar(`${P}.columns.lines`),
+      column('waiting'),
+    ];
+    const seven = [...six.slice(0, 2), column('branch'), ...six.slice(2)];
+    // The company's approver, who holds no `.view` of the orders.
+    expect(headings(orders())).toEqual(seven);
+    expect(withBranchChosen(() => headings(orders()))).toEqual(six);
+    const oneBranch = {
+      permissions: { [O_APPROVE]: 'branch', [O_VIEW]: 'organization' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as Partial<MeDto>;
+    expect(headings(orders(undefined, { me: oneBranch }))).toEqual(six);
+  });
+
+  it('shows in each cell what it is, in its own direction', () => {
+    const html = orders();
+    const first = rowOf(html, 'PO-2026-000007');
+    expect(first[0]).toMatch(/<span class="[^"]*font-mono[^"]*" dir="ltr">PO-2026-000007<\/span>/u);
+    expect(first[1]).toBe('<span dir="auto">المورد الأول</span>');
+    expect(text(first[2] ?? '')).toBe('فرع القاهرة');
+    expect(text(first[3] ?? '')).toBe(formatMoney(FIRST.finalTotal, 'EGP', 'ar'));
+    expect(first[4]).toBe('<span dir="auto">هبة سالم</span>');
+    expect(text(first[5] ?? '')).toBe('2');
+    const second = rowOf(html, 'PO-2026-000008');
+    expect(text(second[3] ?? '')).toBe(formatMoney(98_000, 'EGP', 'ar'));
+    expect(text(second[4] ?? '')).toBe('—');
+    expect(text(second[5] ?? '')).toBe('12');
+    expect(text(rowOf(orders([orderAwaiting({ number: null })]), 'المورد الأول')[0] ?? '')).toBe(
+      '—',
+    );
+  });
+
+  it('says since when each waits in Cairo’s days, and keeps the server’s order whatever that says', () => {
+    const waits = (html: string, number: string): string => text(rowOf(html, number)[6] ?? '');
+    const days = (count: number): string => formatRelativeTime(-count, 'day', 'ar');
+    const html = orders();
+    expect(waits(html, 'PO-2026-000007')).toBe(days(1));
+    expect(waits(html, 'PO-2026-000008')).toBe(days(3));
+    expect(html.indexOf('PO-2026-000007')).toBeLessThan(html.indexOf('PO-2026-000008'));
+    const today = orders([
+      orderAwaiting({ waitingSince: '2026-12-20T00:30:00.000Z' }),
+      orderAwaiting({ id: 'po-3', number: 'PO-2026-000009', waitingSince: null }),
+    ]);
+    expect(waits(today, 'PO-2026-000007')).toBe(days(0));
+    expect(waits(today, 'PO-2026-000009')).toBe('—');
+    expect(new Set([days(0), days(1), days(3)]).size).toBe(3);
+  });
+
+  it('pages by its address, and says when there is none, or when it could not be read', () => {
+    const second = renderScreen({
+      element: <AwaitingDecisionPage of="order" />,
+      route: PATH,
+      path: `${PATH}?page=2`,
+      keys: [O_APPROVE],
+      seed: [
+        [purchaseOrdersAwaitingDecisionKey({ page: 2, pageSize: 25 }), pageOf([SECOND], 30)],
+        [purchaseOrdersAwaitingDecisionKey(FIRST_PAGE), pageOf([FIRST], 30)],
+      ],
+    });
+    expect(second).toContain('PO-2026-000008');
+    expect(second).not.toContain('PO-2026-000007');
+    expect(text(orders([]))).toContain(ar(`${O}.awaiting.empty`));
+    expect(text(orders([]))).not.toContain(ar(`${P}.awaiting.empty`));
+    const failed = orders([], { failing: [purchaseOrdersAwaitingDecisionKey(FIRST_PAGE)] });
+    expect(failed).toContain(ar('common.error.title'));
+    expect(failed).toContain(ar('common.retry'));
   });
 });

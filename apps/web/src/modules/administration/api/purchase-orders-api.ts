@@ -1,20 +1,29 @@
 // The purchase orders' calls (ADR-013; P4 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/purchase-orders/purchase-order.routes.ts` serves
-// for the register, the record, what a draft may still take of its award, and its cancel (P4.W1). The
-// other acts' calls come with their screens. No order is deleted: each ends in a terminal status.
+// for the register, the record, what may still be ordered of an award and the cancel (P4.W1), for
+// writing a draft, editing it and submitting it (P4.W2), and for what awaits a decision, the decision,
+// the return and the cancel of a part (P4.W3). The other acts' calls come with their screens. No order
+// is deleted: each ends in a terminal status.
 //
 // A write answers the order it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which
 // these calls hand back as `undefined`.
 import {
   type AdministrationPurchaseOrderAwardDto,
+  type AdministrationPurchaseOrderAwaitingDecisionDto,
   type AdministrationPurchaseOrderAwardQuery,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderDto,
   type CancelAdministrationPurchaseOrder,
+  type CancelAdministrationPurchaseOrderRemainder,
+  type CreateAdministrationPurchaseOrder,
+  type DecideAdministrationPurchaseOrder,
   type Paginated,
+  type ReturnAdministrationPurchaseOrder,
+  type SubmitAdministrationPurchaseOrder,
+  type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
-import { buildQuery, get, getPage, post } from '../../../shared/lib/api-client';
+import { buildQuery, get, getPage, patch, post } from '../../../shared/lib/api-client';
 import { type AdministrationListParams } from './catalog-api';
 
 /** One page of the register, newest first: the server's one order. */
@@ -23,16 +32,73 @@ export const listPurchaseOrders = (
 ): Promise<Paginated<AdministrationPurchaseOrderDto>> =>
   getPage<AdministrationPurchaseOrderDto>(`/administration/purchase-orders${buildQuery(params)}`);
 
+/**
+ * What awaits a decision within the reader's `.approve` reach, oldest submission first: `page` and
+ * `pageSize` only, as the list takes nothing else.
+ */
+export const listPurchaseOrdersAwaitingDecision = (
+  params: AdministrationListParams,
+): Promise<Paginated<AdministrationPurchaseOrderAwaitingDecisionDto>> =>
+  getPage<AdministrationPurchaseOrderAwaitingDecisionDto>(
+    `/administration/purchase-orders/awaiting-decision${buildQuery(params)}`,
+  );
+
 /** One order's record, with the acts this reader sees on it. */
 export const getPurchaseOrder = (id: string): Promise<AdministrationPurchaseOrderDetailDto> =>
   get<AdministrationPurchaseOrderDetailDto>(`/administration/purchase-orders/${id}`);
 
-/** What may be ordered of an award now; for a draft, of its own quotation alone. */
+/** What may be ordered of an award now, a supplier at a time; for a draft, of its own quotation alone. */
 export const getPurchaseOrderAward = (
   query: AdministrationPurchaseOrderAwardQuery,
 ): Promise<AdministrationPurchaseOrderAwardDto> =>
   get<AdministrationPurchaseOrderAwardDto>(
     `/administration/purchase-orders/award${buildQuery(query)}`,
+  );
+
+/** A new draft, written from an award; `undefined` for a caller who may write and not read (204). */
+export const createPurchaseOrder = (
+  body: CreateAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body);
+
+/** A draft's edit: what changed since it was read, and the version it was read at. */
+export const updatePurchaseOrder = (
+  id: string,
+  body: UpdateAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  patch<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}`,
+    body,
+  );
+
+/** A draft sent to its approval chain, which takes its quantities of the requests behind it. */
+export const submitPurchaseOrder = (
+  id: string,
+  body: SubmitAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/submit`,
+    body,
+  );
+
+/** A decision on a step; `undefined` for a caller who may decide and not read the order (204). */
+export const decidePurchaseOrder = (
+  id: string,
+  body: DecideAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/decide`,
+    body,
+  );
+
+/** A return for amendment: a draft again under its number; `undefined` as the decision's. */
+export const returnPurchaseOrder = (
+  id: string,
+  body: ReturnAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/return`,
+    body,
   );
 
 /** The cancel, from a draft on; `undefined` for a caller who may cancel and not read (204). */
@@ -42,5 +108,15 @@ export const cancelPurchaseOrder = (
 ): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
   post<AdministrationPurchaseOrderDetailDto | undefined>(
     `/administration/purchase-orders/${id}/cancel`,
+    body,
+  );
+
+/** The cancel of a part of what is still to come: the order stays, and so do its approved totals. */
+export const cancelPurchaseOrderRemainder = (
+  id: string,
+  body: CancelAdministrationPurchaseOrderRemainder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/cancel-remainder`,
     body,
   );

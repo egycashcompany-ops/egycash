@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
   ADMINISTRATION_POLICY_MAX_BANDS,
+  ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
@@ -30,8 +31,10 @@ import { translate } from '../../platform/localization/i18n';
 import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
 import {
   AWARD_REFUSAL_KEYS,
+  ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
+  REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
   RFQ_REFUSAL_KEYS,
 } from './lib/refusals';
@@ -75,6 +78,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   { name: 'a purchase request refusal’s detail', keys: REQUEST_REFUSAL_KEYS },
+  { name: 'a refused cancel of a part’s detail', keys: REMAINDER_REFUSAL_KEYS },
+  {
+    name: 'why a request lists no cancel of what is left',
+    keys: ['nothingOrdered', 'nothingOpen', 'moved'].map(
+      (why) => `administration.purchaseRequests.refusals.${why}`,
+    ),
+  },
   // How far a request is bought (P4.W1), and what became of a line an RFQ awarded.
   {
     name: 'purchase request order state',
@@ -88,8 +98,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (state) => `administration.purchaseRequests.sourcing.order.${state}`,
     ),
   },
-  // A purchase order's pill, the acts its record draws, and the one reason the API gives for a listed
-  // cancel (P4.W1); the other reasons come with the acts they refuse.
+  // A purchase order's pill, the acts its record draws, and the reasons the API gives for one it lists
+  // and does not enable (P4.W1, P4.W3).
   {
     name: 'purchase order status',
     keys: ADMINISTRATION_PURCHASE_ORDER_STATUSES.map(
@@ -101,8 +111,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: PURCHASE_ORDER_RECORD_ACTS.map((act) => `administration.purchaseOrders.acts.${act}`),
   },
   {
-    name: 'why a draft order is not cancelled',
-    keys: ['administration.purchaseOrders.reasons.outOfReach'],
+    name: 'purchase order act reason',
+    keys: ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS.map(
+      (reason) => `administration.purchaseOrders.reasons.${reason}`,
+    ),
   },
   {
     name: 'what was taken of a draft order’s line',
@@ -136,6 +148,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'a refused order’s re-read',
     keys: ['stale', 'staleUnread'].map((word) => `administration.purchaseOrders.refusals.${word}`),
+  },
+  { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
+  {
+    name: 'what became of an order’s submission or cancel that no answer came to',
+    keys: ['submit', 'cancel'].flatMap((act) =>
+      ['landed', 'overtaken'].map((word) => `administration.purchaseOrders.dialogs.${act}.${word}`),
+    ),
   },
   // The same of a request for quotation (P3.W1); its acts are those the screens draw.
   {
@@ -304,10 +323,15 @@ describe('a toast’s title is read whole on a phone', () => {
         'signedCopy.removed',
         'comparison.exportFailed',
       ].map((key) => `rfqs.${key}`),
-      ...['submitted', 'decided', 'returned', 'cancelled', 'withdrawn'].map(
+      ...['submitted', 'decided', 'returned', 'cancelled', 'remainderCancelled', 'withdrawn'].map(
         (key) => `purchaseRequests.outcomes.${key}`,
       ),
+      'purchaseOrders.updated',
+      'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
+      'purchaseOrders.outcomes.remainderCancelled',
+      // The return's outcome is the notice its order then wears.
+      'purchaseOrders.returnedNotice',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -324,6 +348,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
   it.each([
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
+    { key: 'administration.purchaseOrders.refusals.branchOutOfReach' },
     { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {

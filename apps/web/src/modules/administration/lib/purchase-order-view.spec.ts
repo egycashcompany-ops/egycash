@@ -1,15 +1,17 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4), proven by its rules: the
 // pill each status wears, the words of an order without a number, whose cancel asks a reason, when a
-// register says the branch; the one act drawn here, on a draft alone, whatever the server lists; what
-// each request behind a line still holds, the newest losing first; what is still on order; and what of
-// a draft was taken since, over the whole order and by the submission's own two rules.
+// list says the branch and how long an order has waited; the acts drawn here, as the server listed
+// them, and which of them stand in the approval panel; which decision or return on the record is this
+// reader's; what each request behind a line still holds, the newest losing first; what is still on
+// order; and what of a draft was taken since, over the whole order and by the submission's own two
+// rules.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_COUNTS_AS_ORDERED,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
-import { act } from '../purchase-request-fixtures';
+import { act, pendingTrail } from '../purchase-request-fixtures';
 import {
   awardLine,
   awardSource,
@@ -19,18 +21,23 @@ import {
 } from '../purchase-order-fixtures';
 import {
   PURCHASE_ORDER_STATUS_TONE,
+  decidedByReader,
   heldBySource,
   purchaseOrderActs,
   purchaseOrderCancelNeedsReason,
   purchaseOrderUnnumberedKey,
   remainingTotal,
+  returnedByReaderSince,
   seesSeveralBranches,
   stillOrdered,
+  stillToOrder,
   takenSince,
+  waitedDays,
   type BranchReader,
 } from './purchase-order-view';
 
 const V = 'administrationPurchaseOrder.view';
+const APPROVE = 'administrationPurchaseOrder.approve';
 const EDIT = 'administrationPurchaseOrder.edit';
 const CANCEL = 'administrationPurchaseOrder.cancel';
 
@@ -88,29 +95,122 @@ describe('the branch of a row', () => {
       expect(seesSeveralBranches(nobody, null)).toBe(false);
     }
   });
+
+  it('is judged by the key its list is read under: whoever approves the company’s orders may read none', () => {
+    const approver = {
+      permissions: { [APPROVE]: 'organization' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as unknown as BranchReader;
+    expect(seesSeveralBranches(approver, null, APPROVE)).toBe(true);
+    expect(seesSeveralBranches(approver, 'b-1', APPROVE)).toBe(false);
+    expect(seesSeveralBranches(approver, null)).toBe(false);
+    expect(seesSeveralBranches(reader('organization', 'b-1'), null, APPROVE)).toBe(false);
+  });
+});
+
+describe('how long an order has waited', () => {
+  // Cairo's clock is two hours ahead of UTC in December.
+  it('is counted in Cairo’s days, never in hours', () => {
+    const now = new Date('2026-12-20T09:00:00.000Z');
+    expect(waitedDays('2026-12-20T00:10:00.000Z', now)).toBe(0);
+    // Half past eleven last night.
+    expect(waitedDays('2026-12-19T21:30:00.000Z', now)).toBe(1);
+    // Half past midnight in Cairo, while it is still yesterday by UTC.
+    expect(waitedDays('2026-12-19T22:30:00.000Z', now)).toBe(0);
+    // Thirty-seven hours over one midnight are a day, not two.
+    expect(waitedDays('2026-12-18T22:30:00.000Z', new Date('2026-12-20T11:30:00.000Z'))).toBe(1);
+    expect(waitedDays('2026-12-10T09:00:00.000Z', now)).toBe(10);
+  });
+
+  it('is nothing for a clock behind the server’s', () => {
+    expect(waitedDays('2026-12-21T09:00:00.000Z', new Date('2026-12-20T09:00:00.000Z'))).toBe(0);
+  });
 });
 
 describe('the acts drawn on a record', () => {
   const listed = [
     act('edit', EDIT),
     act('submit', EDIT),
+    act('decide', APPROVE),
+    act('return', APPROVE, 'separationOfDuties'),
     act('cancel', CANCEL, 'outOfReach'),
     act('cancelRemainder', CANCEL),
   ];
+  const acts = (approvalTrail: ReturnType<typeof pendingTrail> | null, availableActions = listed) =>
+    purchaseOrderActs({ approvalTrail, availableActions });
 
-  it('are the cancel of a draft alone, as the server listed it, its reason with it', () => {
-    expect(purchaseOrderActs({ status: 'draft', availableActions: listed })).toEqual([listed[2]]);
-    expect(purchaseOrderActs({ status: 'draft', availableActions: listed.slice(0, 2) })).toEqual(
-      [],
-    );
+  it('are those the server listed, in its order, each with its reason, and no other', () => {
+    expect(acts(null)).toEqual({ header: listed, panel: [] });
+    expect(acts(null, [...listed].reverse())).toEqual({ header: listed, panel: [] });
+    expect(acts(null, [])).toEqual({ header: [], panel: [] });
+    // Those whose screen has not come yet draw nothing.
+    const later = ['issue', 'print', 'attachSignedCopy', 'removeSignedCopy', 'withdraw'];
+    expect(
+      acts(
+        null,
+        later.map((key) => act(key, CANCEL)),
+      ),
+    ).toEqual({ header: [], panel: [] });
   });
 
-  it('are none from the submission on, though the server lists a cancel there too', () => {
-    const later = ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => status !== 'draft');
-    expect(later).toHaveLength(6);
-    for (const status of later) {
-      expect(purchaseOrderActs({ status, availableActions: listed }), status).toEqual([]);
+  it('stand in the approval panel for the decision and the return, while it offers them', () => {
+    const [edit, submit, decide, back, cancel, part] = listed;
+    for (const trail of [
+      pendingTrail(),
+      pendingTrail({ viewerMayDecide: false, viewerMayOverride: true }),
+    ]) {
+      expect(acts(trail)).toEqual({ header: [edit, submit, cancel, part], panel: [decide, back] });
     }
+    // The panel draws nothing for a reader it takes no decision from: the header says why.
+    expect(acts(pendingTrail({ viewerMayDecide: false }))).toEqual({ header: listed, panel: [] });
+  });
+});
+
+describe('an act no answer came to', () => {
+  const step = (id: string | null) => {
+    const trail = pendingTrail();
+    const [first, ...rest] = trail.steps;
+    if (first === undefined) throw new Error('the fixture has no step');
+    return {
+      ...trail,
+      steps: [...rest, { ...first, decidedBy: id === null ? null : { id, name: 'سارة نبيل' } }],
+    };
+  };
+
+  it('is this reader’s decision once a step of the round is in their name', () => {
+    expect(decidedByReader({ approvalTrail: step('u-1') }, 'u-1')).toBe(true);
+    expect(decidedByReader({ approvalTrail: step('u-2') }, 'u-1')).toBe(false);
+    expect(decidedByReader({ approvalTrail: step(null) }, 'u-1')).toBe(false);
+    expect(decidedByReader({ approvalTrail: null }, 'u-1')).toBe(false);
+    expect(decidedByReader({ approvalTrail: step(null) }, undefined)).toBe(false);
+  });
+
+  it('is this reader’s return once the order came back in their name since the press', () => {
+    const at = (returnedAt: string | null, returnedByUserId: string | null) => ({
+      returnedAt,
+      returnedByUserId,
+    });
+    const before = at(null, null);
+    const now = at('2026-12-20T09:00:00.000Z', 'u-1');
+    expect(returnedByReaderSince(now, before, 'u-1')).toBe(true);
+    expect(returnedByReaderSince(now, before, 'u-2')).toBe(false);
+    // The one that stood when they pressed is an older round's.
+    expect(returnedByReaderSince(now, now, 'u-1')).toBe(false);
+    expect(returnedByReaderSince(now, at('2026-12-19T09:00:00.000Z', 'u-1'), 'u-1')).toBe(true);
+    expect(returnedByReaderSince(before, now, undefined)).toBe(false);
+    expect(returnedByReaderSince(at('2026-12-20T09:00:00.000Z', null), before, undefined)).toBe(
+      false,
+    );
+  });
+});
+
+describe('whether a supplier has something left to order', () => {
+  it('is whether any line the award gave it has', () => {
+    const none = { ...awardLine(), orderableQty: 0 };
+    expect(stillToOrder({ lines: [none, awardLine()] })).toBe(true);
+    expect(stillToOrder({ lines: [none] })).toBe(false);
+    expect(stillToOrder({ lines: [] })).toBe(false);
   });
 });
 

@@ -496,7 +496,7 @@ contract the client will not sign is reopened and deleted, or kept as a draft.
 - Approval runs on the platform engine under two request types, `marketing.contract` and
   `marketing.annex`. With no chain set, or nobody on it, submission is refused with a message that says
   so. Whoever submitted a document does not decide it, and the engine does not stop one person from
-  deciding both steps, so the second step's key is in no seeded role (§8). A rejection's comment stays on
+  deciding both steps, so no seeded role holds both steps' keys (§8). A rejection's comment stays on
   the document.
 - A chain can hold **two steps**, «اعتماد» and «اعتماد نهائي», each with its own key (§8): these records
   belong to the whole company, and the engine takes one key once at one level
@@ -550,7 +550,7 @@ their own keys with the operations they guard.
 
 Seeded roles: «مدير التسويق والتعاقدات» (marketing and contracts manager: every key but `register` and
 `approveFinal`) and «أخصائي التسويق والتعاقدات» (specialist: no `approve`, `approveFinal`, `sign` or
-`register`). `approveFinal` waits for the owner's answer to D1, which says who holds it. Both are managed
+`register`). M2 gives `approveFinal` to the general manager's role alone (§13, D1). Both are managed
 roles: the code owns their keys, and each deploy brings them up to date.
 
 ## 9. API of M1 and M2
@@ -634,7 +634,7 @@ since the signed scan shows the prices.
 | Phase | Delivers | Needs |
 |---|---|---|
 | **M1** Clients and lists | §5.1–§5.4 without areas inside areas, the seam, their pages | this review |
-| **M2** Contracts and prices | §5.5–§5.7, areas inside areas (§5.3), §6 with the trial box, §7, approvals, end-of-contract notices, the currency seam, the ADR of §3.1 | M1; D1 before it is used |
+| **M2** Contracts and prices | §5.5–§5.7, areas inside areas (§5.3), §6 with the trial box, §7, approvals, end-of-contract notices, the currency seam, the ADR of §3.1 | M1 |
 | **M3** Drafting | §5.8, a printed contract | a full contract text |
 | **M4** Cost of cash transport | shipment facts through a seam, coin cartons on a daily shipment, §5.9, §5.10 | M2 |
 | **M5** ATM, gold, valuable documents | their measures and facts | their contracts |
@@ -740,11 +740,12 @@ out again is reverting the merge; the collections it leaves are read by nothing.
 Settled by the owner's words: every value is entered (§4), and the module is one central office (§8).
 On 2026-12-24 the owner was sent D2–D5 as proposals, with D7 stated in the same message, and answered
 «موافق، بس ارسملي شاشة الأسعار الأول». After the drawing they answered D6: «ايوه بسعر الشراء يوم الاستلام،
-وابدأ مراجعة التصميم والتنفيذ». D1 is still open.
+وابدأ مراجعة التصميم والتنفيذ». Asked for D1 with the recommendation of two steps, the marketing manager and
+then the general manager, they answered: «ايوه نزّل المرحلة الأولى، والاعتماد خطوتين زي ما رشّحت».
 
 | # | Question | Answer |
 |---|---|---|
-| D1 | Who approves a contract and an annex, in one step or two? | set on the approval chains screen; needed before M2 is used, not before it is built |
+| D1 | Who approves a contract and an annex, in one step or two? | two steps: the marketing and contracts manager, then the general manager; set on the approval chains screen in M2 |
 | D2 | Who outside the department sees prices? | nobody until the owner names them; naming an approver lets that person see the documents put to them (§8) |
 | D3 | Is the minimum per shipment, and per local and foreign money apart? | yes to both |
 | D4 | Coins on a daily shipment: may the Operations desk type the number of cartons? | yes, an optional box, in M4 |

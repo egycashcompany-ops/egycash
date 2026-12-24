@@ -5,7 +5,7 @@
 //
 // The suite runs in node with no DOM, so nothing can be clicked or typed: React's `useState` is
 // replaced by one that starts the first state seeded for a given starting value at that value —
-// the decision at «approve», the cuts as typed — as the reference picker's own spec does for its
+// the decision at «approve» on this version, the cuts as typed — as the reference picker's own spec does for its
 // search. A seed that lands on the wrong state draws no cut rows, which the cases see.
 import { describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
@@ -49,7 +49,10 @@ const LIVE = purchaseRequestDetail({ lines: [PAPER, PENS] });
 /** The dialog as it renders with «approve» chosen and the cuts typed. */
 const approvingWith = (cuts: Record<string, string>): string => {
   seeds.list = [
-    { when: (initial) => initial === null, value: 'approved' },
+    {
+      when: (initial) => initial === null,
+      value: { choice: 'approved', version: LIVE.version },
+    },
     {
       when: (initial) =>
         typeof initial === 'object' &&

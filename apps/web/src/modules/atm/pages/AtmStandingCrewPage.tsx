@@ -12,13 +12,19 @@
 //   · «يظهر لوحده زي الحركة» — what is saved here shows by itself on every day of the branch's board
 //     not yet saved, and changes no saved day (the rule line under the title says so).
 //
+// TWO CREWS (§26) — the owner, 2026-12-24: «يبقى فى اتنين طقم ثابت مش واحد». «الطاقم الأول» and «الطاقم
+// الثاني» are two tabs of this page (`?crew=second`), each its own rows, version and «حفظ»; going from
+// one to the other is leaving a draft, as another branch is. The first is the one that shows by itself;
+// the second reaches a day by the board's button. The crew is not remembered: the page opens on the first.
+//
 // ONE BRANCH, NO DATE. «الفرع» is the bar's first control and is remembered (`?branch=`); the page
-// reads no other parameter, is never a record, and asks no day: nobody fades as away, the workshop
+// reads no other parameter but the crew, is never a record, and asks no day: nobody fades as away, the workshop
 // is said on a van's card and never enforced (SC-20, SC-27). Every active ATM van of the branch is a
 // row (SC-4); there is no van-less row (`vanless={null}`, SC-2). The server decides which branches
 // this caller reads and plans; a branch sent from here only selects inside that reach.
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { type AtmStandingOrdinal } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { PageHeader } from '../../../platform/layout/PageContainer';
 import { useCan } from '../../../platform/rbac/Can';
@@ -29,7 +35,8 @@ import { cairoToday } from '../../operations/lib/shipment-history';
 import { useAtmCrewContext, useAtmStandingCrew, useSaveAtmStandingCrew } from '../api/crew-queries';
 import { type AtmPlanRow } from '../lib/atm-crew-plan';
 import { toAtmStandingPlan, toAtmStandingRows } from '../lib/atm-standing-plan';
-import { AtmCrewPlanBody } from '../components/crew/AtmCrewPlanBody';
+import { AtmCrewPlanBody, type AtmCrewPlanBodyApi } from '../components/crew/AtmCrewPlanBody';
+import { StandingTabs } from '../components/crew/StandingOrdinal';
 
 /** Remembered across visits: «الفرع» — and nothing else; the standing crew is no day's. */
 const REMEMBERED_FILTERS = ['branch'] as const;
@@ -68,12 +75,13 @@ const AtmStandingCrew = (): JSX.Element => {
   // The board's grants (SC-5): `atmCrew.plan` on the branch shown. No day, so no record.
   const canPlan = can('atmCrew.plan') && branchCanPlan;
 
-  const standing = useAtmStandingCrew(branch);
+  const ordinal: AtmStandingOrdinal = sp.get('crew') === 'second' ? 'second' : 'first';
+  const standing = useAtmStandingCrew(branch, ordinal);
   const saveStanding = useSaveAtmStandingCrew();
   const data = standing.data;
   const serverRows = useMemo(() => toAtmStandingRows(data), [data]);
-  /** The draft's key: another branch answered starts a new draft, the same one rebases. */
-  const identity = data === undefined ? null : data.branch.id;
+  /** The draft's key: another branch or crew answered starts a new draft, the same one rebases. */
+  const identity = data === undefined ? null : `${data.branch.id}|${data.ordinal}`;
 
   /**
    * «حفظ» (§22.7.3): the whole page of the branch, as the draft holds it, with the version, the
@@ -90,15 +98,32 @@ const AtmStandingCrew = (): JSX.Element => {
     return { rows: toAtmStandingRows(answer), changedCount: answer.changedCount };
   };
 
-  /** Above the frame: the title (no subtitle) and the one line that says what the page does. */
-  const head = (
+  /** The other crew is another draft: through the body's leave dialog, as another branch. */
+  const tabs = (api: AtmCrewPlanBodyApi): JSX.Element => (
+    <StandingTabs
+      ordinal={ordinal}
+      touch={api.touch}
+      onChange={(next) =>
+        api.confirmLeave(() => {
+          const address = new URLSearchParams(sp);
+          if (next === 'first') address.delete('crew');
+          else address.set('crew', next);
+          setSp(address);
+        })
+      }
+    />
+  );
+  /** What this crew does on the days: the first shows by itself, the second when it is loaded. */
+  const rule = t(`atm.standingCrew.rule.${ordinal}`);
+  /** Above the frame: the title (no subtitle), the two crews and the one line that says what it does. */
+  const head = (api: AtmCrewPlanBodyApi): JSX.Element => (
     <>
-      <PageHeader title={t('atm.standingCrew.title')} />
+      <PageHeader title={t('atm.standingCrew.title')} toolbar={tabs(api)} />
       <p
-        data-atm-standing-rule="true"
-        className="-mt-3 mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400"
+        data-atm-standing-rule={ordinal}
+        className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400"
       >
-        {t('atm.standingCrew.rule')}
+        {rule}
       </p>
     </>
   );
@@ -109,6 +134,7 @@ const AtmStandingCrew = (): JSX.Element => {
       serverRows={serverRows}
       frozen={false}
       projected={false}
+      unsaved={false}
       canPlan={canPlan}
       loading={standing.isPending}
       error={standing.error}
@@ -137,6 +163,7 @@ const AtmStandingCrew = (): JSX.Element => {
       }}
       people={data?.people ?? NONE}
       peopleSource={data?.peopleSource ?? null}
+      notInCrew={data?.notInCrew ?? 0}
       sectors={data?.sectors ?? NONE}
       directions={data?.directions ?? NONE}
       shiftTypes={data?.shiftTypes ?? NONE}
@@ -148,15 +175,17 @@ const AtmStandingCrew = (): JSX.Element => {
       touchPage={{
         tab: 'standing',
         title: t('atm.standingCrew.title'),
-        note: t('atm.standingCrew.rule'),
+        note: rule,
       }}
+      // On the cards the two crews stand where the board has its day; the table has them in its head.
+      slots={{ bar: (api) => (api.touch ? tabs(api) : null) }}
       save={save}
       savedKey="atm.standingCrew.saved"
       // The day it was exported, as cash transfer's standing page names its file.
       excel={{
-        stem: t('atm.standingCrew.fileStem'),
+        stem: `${t('atm.standingCrew.fileStem')}-${ordinal === 'first' ? '1' : '2'}`,
         day: cairoToday(),
-        name: t('atm.standingCrew.sheet'),
+        name: t('atm.standingCrew.sheet', { which: t(`atm.standingCrew.ordinal.${ordinal}`) }),
       }}
     />
   );

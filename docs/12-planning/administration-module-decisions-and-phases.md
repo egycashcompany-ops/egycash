@@ -6036,6 +6036,78 @@ Repository-wide findings outside this module are listed for the owner in
   - *Lifted:* `DocumentFacts.tsx` and `EarlierRounds.tsx`, from the records of a request and an RFQ, whose drawing does
     not change.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P4.W2 built** (2026-12-24). A purchase order is written from its award, edited while it is a draft and submitted, as
+  the P4 re-detail's §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *Submit stands on the draft's record,* not in the editor: every act of an order comes from its record, and what is
+    submitted is the stored draft. The dialog checks nothing before the press; the server answers in turn: first all that
+    the draft lacks, in one answer, then what it names that is retired, then that somebody can decide it. The dialog
+    names each line by its item.
+  - *"Write the order" is drawn from the award's reading* (§7.8), once for each supplier with something left. A supplier
+    who already has a draft keeps the button, since a draft holds nothing (P4Q-8).
+  - *A draft may be saved with no line, no date and no warehouse,* as the API allows; the form says beside the date, and
+    at each line that has no warehouse yet, that the submission asks for them. A quantity above what is left stops the
+    save of a new order, and of a draft whose lines changed; on a draft whose lines stand as they were it is marked and
+    lets the save through, as the API judges it (§7.3).
+  - *A line is never taken off the form, but left out of the order:* its row stays, marked «غير مدرج في الأمر», so that
+    it can be put back. While a line has two rows or more, any of them can be taken off.
+  - *One warehouse for every line* is a box over the lines: a pick there goes to them all at once, and it shows the
+    warehouse they share. Splitting a line and this box are offered to whoever may search warehouses.
+  - *After a stale save* the form is laid over the order as it now is, box by box and source by source, so neither
+    buyer's work is undone. A line the other one removed stays removed, and the alert says so; one that the reader's
+    own save took off, whose answer was lost, stays when they have ordered it again.
+  - *A new order whose save was never answered* may be stored already, and the API has no key to tell the second press
+    from the first: the alert says so and links to the orders of that request for quotation. The link opens a tab of its
+    own, so that what was typed waits; the quotation's editor, which has the same alert since P3, now does so too.
+  - *The picker of a warehouse finds one by code and name,* since `GET /warehouses` searches nothing else, and shows the
+    branch. It offers what the reader reaches under the branch chosen in the top bar; the store of a stored line stays
+    said to whoever may not search.
+  - *Lifted:* `Figure`, from the quotation's editor into `DocumentFacts.tsx`; the quotation form's readers of a typed
+    amount are shared with this form. The module's dialogs can now write each thing they were refused for on a line of
+    its own; the order's submission does.
+  - *Review:* read by others, in the code and on the running app, it had no defect above a minor one. What they found is
+    fixed, but for three things: the empty table of the shared `DataTable` (row 24 of the cross-module findings); the
+    one refused read of what is left that follows each submission, which the read's own comment explains; and «في مكان
+    آخر», the words the five editors share, said of a reader's own save whose answer was lost.
+  - *Rollback* (RK-30): revert the change. Drafts written meanwhile stay, readable and cancellable from P4.W1's pages.
+- **P4.W3 built** (2026-12-24). An order is decided on, returned, and cancelled whole or in part from its record; the
+  orders that await a decision have their page; and a request offers the cancel of what is left to buy, as the P4
+  re-detail's §7.7, §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *An act asks what the order's status asks,* and by the order as it now stands: a draft submitted while its cancel is
+    open keeps the dialog, which then asks for a reason and says that the quantities go back.
+  - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
+    order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
+    as done and points to the page. The cancel of a part can be done twice, so there the reading must also show the
+    quantities that were sent, and only after a press that no answer came to. On the order as read again a press would
+    cancel as much once more, so the dialog closes as that reading shows the cancel, and never offers its confirm over
+    it. Before the reading answers, the confirm waits: a press then carries the old version, which the API refuses.
+  - *A decision is made on the order as the page shows it.* Its dialog reads the live order, and its press carries the
+    version on the page: an order returned, changed and submitted again under the open dialog would have been approved
+    as it had become. The dialog now says that the order changed and asks for the choice again. The purchase request's
+    decision (P2) had the same gap, and has the same answer.
+  - *One press at a time,* in every dialog on the module's frame: the confirm waits from the click until the press has
+    been answered and told. A double click sent the act twice, and the API refused the second. A click after the answer
+    and before its telling carried the version just read, and could have cancelled a part twice.
+  - *Why a decision is held is written under its buttons,* in the approval panel or the page's header, on the order and
+    on the request, beside the button's title, which a phone never shows.
+  - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
+    rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
+    since" counts Cairo days from when the current step began to wait; the order of the list is that of submission, so
+    the column need not descend.
+  - *Read anew on returning to the tab:* the awaiting list and the order's record. An approver without `.view` gets no
+    signal of a change (§10.1). The request's own approvers are left as P2 made them: no list of theirs is read so.
+  - *A part's cancel of an order needs something left on it,* as the API asks (§4.4): the dialog holds the confirm and
+    points to the order's own cancel; with one unit left the act is listed, disabled, with that reason.
+  - *The act that cancels part of an order* is «إلغاء جزء من أمر الشراء»; a request's is «إلغاء المتبقي للشراء», since
+    what the orders hold of it stays.
+  - *Lifted:* the decision's choice and the reason, from the request's dialogs into `DecideFields.tsx`; the refusals of
+    both cancels of a part are worded in one place. `lib/remainder-form.ts`, which holds the rules of the boxes, is not
+    in §13.2's list.
+  - *The home's* count of requests says in English that it counts requests, beside the orders' count; the Arabic did
+    already.
+  - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
+    read it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

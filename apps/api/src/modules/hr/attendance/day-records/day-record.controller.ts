@@ -16,7 +16,12 @@ import { scopeSelector } from '../../../../shared/types';
 import { employeeLabelMap, labelFields } from '../../shared/employee-labels';
 import { BusinessRuleError } from '../../../../shared/errors';
 import { dayRecordService, toAttendanceDayDto } from './day-record.service';
-import { streamAttendanceExport } from './attendance-export';
+import {
+  attendanceEmployeeReport,
+  attendancePeriodReport,
+  attendanceSheetReport,
+  streamAttendanceExport,
+} from './attendance-export';
 
 export const listAttendanceDays = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
@@ -135,6 +140,30 @@ export const exportAttendance = async (req: Request, res: Response): Promise<voi
   const ctx = authContext(req);
   const { query } = validated<never, ExportAttendanceQuery, never>(req);
   await streamAttendanceExport(res, ctx, query, scopeSelector(ctx, 'attendance.export'));
+};
+
+/** The same question as the CSV, answered as rows for the PDF report. */
+export const exportAttendanceSheetReport = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { query } = validated<never, ExportAttendanceQuery, never>(req);
+  ok(res, await attendanceSheetReport(ctx, query, scopeSelector(ctx, 'attendance.export')));
+};
+
+/** One employee's period, answered as rows for their PDF report. */
+export const exportAttendanceEmployeeReport = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const ctx = authContext(req);
+  const { query } = validated<never, ExportAttendanceQuery, never>(req);
+  ok(res, await attendanceEmployeeReport(query, scopeSelector(ctx, 'attendance.export')));
+};
+
+/** A week or a month of a branch or a section, a line to each person. */
+export const exportAttendancePeriodReport = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { query } = validated<never, ExportAttendanceQuery, never>(req);
+  ok(res, await attendancePeriodReport(ctx, query, scopeSelector(ctx, 'attendance.export')));
 };
 
 export const recomputeAttendanceDays = async (req: Request, res: Response): Promise<void> => {

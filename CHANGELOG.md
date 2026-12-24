@@ -23,6 +23,88 @@ its entry here in the same PR.
   - «البيانات المرجعية»: the services, the areas and the kinds of document, all entered on the screen.
   - Two new roles, «مدير التسويق والتعاقدات» and «أخصائي التسويق والتعاقدات», hold its permissions. Nobody is given
     either by the update.
+- **«رقم الرخصة» on both licence registers** (owner, 2026-12-24: «اهم حاجه ان اي حاجه محطوطه فالملف
+  اللي هبعتو تكون موجوده علي سيستم»). His eleven sheets — seven practice, four weapon — all carry
+  the same seven columns, and six of them already had a home. The seventh had none: 772 of 774
+  practice rows and 200 of 251 weapon rows carry a number the station wrote on the paper, and an
+  import would have dropped every one of them.
+  - **A string, not a number**, on «رخص مزاولة المهنة» and «رخص السلاح» alike: the station writes
+    `605/1` and `5/2`, the slash is part of it, and a leading zero would be lost to a numeric
+    column. Null for most of a practice cycle's life, because the number arrives with the licence —
+    so it is on the edit shape, not on the one that opens a cycle.
+  - **Not unique, deliberately.** The authority reuses and re-issues numbers; a register that
+    refused a duplicate would be refusing to record what the paper says. The row is still keyed on
+    the person.
+  - **Both registers find by it.** `search` was the employee code (plus the weapon reference on the
+    weapon register) — «فين رخصة رقم ٦٠٥؟» is the question a number is written down to answer. It
+    is in both audit snapshots too: the one field a clerk copies off paper deserves a trail.
+  - On screen it is its own column, immediately after the holder's code, and a box in each
+    register's dialog. Nothing stored moves: no other field, index or row changes.
+
+- **«الحسابات والبصمة»: who activated their account, and who punched** (owner, 2026-12-24: «عايز شاشة للـ HR
+  تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد بصم وكام واحد مبصمش … بدون أى Action عليهم»).
+  - A new HR page under «الحضور والإجازات» with five figures: all accounts, not activated yet, activated,
+    punched, did not punch. Pressing one of the last four shows those people.
+  - Each account shows its state, the username and phone, when it was made, activated and last used, and the
+    day's punches with where they came from. The page changes nothing.
+  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch; a scan
+    that was later corrected still is.
+  - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
+    on the roles page.
+
+- **«الحضور اليومي» is redesigned: when people came, as a wave** (owner, 2026-12-23).
+  - Time runs along the bottom and how many came up the side, counted every few minutes: green on time, orange
+    late, with a line where work starts. Pressing a time lists who came then, and the CSV and the
+    PDF follow it (`cameFrom` and `cameTo`, minutes after midnight).
+  - Under it, each status is a button. Pressing one redraws the graph for those people alone: when they
+    came, or for people who never came, a column for each branch (each department inside one branch).
+    The summary takes the same `status` and `arrival` for this and answers `places`; its counts stay whole.
+    On time and late are drawn from what the page already holds, and the lines move to their new place.
+  - In dark mode the page wears ECMS's own greys and brand button, and the dialogs over it do too.
+    The summary's `arrivals` are now per five minutes, not a quarter hour, and say how many were late.
+  - Fingerprint and phone are told apart: each time says how it was recorded, a phone's with the name of
+    the approved area it was in. `method=fingerprint|phone` narrows the sheet, its summary and the export;
+    the person's way in counts, or their way out where there is no way in. A time HR typed is neither. The
+    CSV and the PDF carry it, and so does the exported employee period.
+  - The people are rows: the two times, the hours, the state, and the button for what waits on somebody (an
+    overtime to approve, an absence or a scan to decide). A switch shows them as punch cards instead, and is
+    remembered on the device.
+  - Late shows on the day itself. A day with no check-out yet had no lateness, so «المتأخرون» read zero
+    until the evening. The sheet now answers `arrivedLateMinutes` for such a day and its summary
+    `cameLate` and `cameLateDone`; `arrival=onTime|late|lateDone` narrows by it. The day's own figures and payroll are unchanged.
+  - Somebody who arrives late and stays on until their hours are done (in at 9:20, out at 5:20) is «تأخر
+    وأكمل الوردية»: a count, a button and a colour of the graph of their own, apart from «المتأخرون», with
+    when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
+    say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
+    and still forgive it, so no pay changes.
+  - The times under the graph name every hour people are due to start at, with the department, from «ساعات
+    العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
+    A department whose branches start at different hours is written with the branch.
+  - «ساعات العمل»: changing a department in one branch says which of its other branches keep other hours,
+    with a button that gives them all the same.
+  - On time and late count by arrival, whatever came after. «انصراف مبكر» and «بدون تسجيل انصراف» are asked
+    of the same people, so somebody late with no check-out is in both.
+  - Search, branch, department and section stand in one row (`departmentId` on the sheet, its summary and the
+    export). The departments follow the branches and the sections follow the departments. One department or
+    section over several branches is one choice, so each takes up to 200.
+  - The export offers a PDF beside the CSV: the logo, the filters, how many came and every line. Both hold
+    the people on screen. `GET /hr/attendance/export/sheet` (`attendance.export`, audited) feeds it.
+    Browsers no longer print the date and the file's name on its pages.
+  - A person's pop-up puts the day and its decisions first, then their last 7, 14 or 30 days or any two
+    dates: how many days they came, were late and were absent, and a line for each day that says how it
+    went. The hours of every day are in its PDF and CSV (`GET /hr/attendance/export/employee`).
+  - «تقرير أسبوع أو شهر» under the export: any days up to three months, of any branches, departments and sections. The PDF
+    adds up each person's days (`GET /hr/attendance/export/period`); the CSV holds every day.
+  - A branch remembered from before the command bar's «المعروض الآن» changed no longer empties the page,
+    and a day that could not be read says so instead of looking empty.
+  - Somebody with no scan is «غائب» (owner, 2026-12-24), from the hour they were due or, with no hours in force,
+    from the start of the day, on the sheet, in a person's record and in the files. A scan, a leave or a
+    manager's decision changes it. Payroll is untouched: whether such a day is deducted is still
+    `hr.attendance.countAbsence`.
+  - It follows `hr.attendance.workingTimesEnabled`. While working times are off, the graph is of who came
+    and when, «في الموعد» reads «الحاضرون», and the late tiles, orders and report columns are not drawn,
+    except where a day still carries a lateness. A phone's place still opens on the map, from the
+    person's window.
 - **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
   المسمي الوظيفي يتبع أكثر من مسمي أخر»).
   - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's
@@ -49,6 +131,14 @@ its entry here in the same PR.
 - **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
   group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
   section was new.
+- **«كيف أفعّل الموقع الدقيق؟» on the attendance card** (owner, 2026-12-24: «ضيف الخطوات للكارت»). The card said «موقعك غير
+  دقيق بما يكفي (±2,000 م). فعّل الموقع الدقيق.» and not how. A press now opens the steps in place.
+  - They are the phone's own: Android's or the iPhone's.
+  - An Android phone has two switches: the phone's permission for the browser, and the browser's choice of
+    «دقيق» or «تقريبي» for this site. The steps cover both.
+  - On Android they start from the browser's icon even where the system has one of its own, since the
+    permission is the browser's.
+  - The limit on how rough a location may be stays 100 m.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job
@@ -160,6 +250,38 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
+  it come with the next screens.
+  - Whoever stands on an approval step has a page of the orders awaiting a decision, with the
+    supplier, the final total, the buyer and since when each has waited. The register of orders has a
+    button to it, and the module's home shows how many there are.
+  - The order's page offers the decision, with a reason when it is a rejection, and the return to the
+    buyer for amendment. An approver who may not decide an order is told why, beside the button.
+  - If an order changes while an approver has its decision open, the page says so and asks for the
+    choice again. A purchase request's decision does the same now.
+  - An order can be cancelled after it was submitted, and once it is approved a part of it can be
+    cancelled instead. A part is chosen line by line, and the page says that the quantities go back
+    to their purchase requests. For an order already issued to the supplier, one ticks first that
+    nothing of what is cancelled has arrived.
+  - A purchase request with something already ordered offers «إلغاء المتبقي للشراء»: what no order
+    holds is cancelled, all of it or as much as one chooses.
+- **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
+  printing it come with the next screens.
+  - An awarded request for quotation lists the suppliers there is still something to buy from, each
+    with «كتابة أمر شراء». The order opens filled in: what is left of each line, shared over the
+    purchase requests that asked for it, and the supplier's own terms. When it takes the whole
+    quotation, its tax and its discount or charge too.
+  - A quantity may be lowered, a line left out, or a line split between two warehouses. One
+    warehouse can be given to every line at once. The form says beside each quantity what is left to
+    buy, and adds the totals up as they are typed.
+  - A draft may be saved unfinished. Two people who edit one draft do not undo each other's work:
+    whoever saves second sees the other's changes with their own kept.
+  - «تقديم أمر الشراء», on the draft's page, sends it for approval. If the draft is not ready, it says
+    at once all that it lacks: the date, a warehouse, a quantity another order took since, or a word
+    on a quotation that has expired. If nobody is set to approve such an order, it says that next, and
+    whom to ask.
 - **Administrative Affairs: the purchase orders have their register and their record.** P4.W1 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). An order is read here and a
   draft is cancelled; writing one, deciding one and printing one come with the next screens.
@@ -330,6 +452,22 @@ its entry here in the same PR.
     Three seeded roles carry them — المدير العام, السكرتارية, الاطلاع على مبالغ الشركة — and are given
     to nobody. السكرتارية does not see the vault's amounts or the gold's weights; the third role
     opens them.
+
+- **Two ATM standing crews a branch, and the board loads either** (the owner, 2026-12-24: «يبقى فى اتنين طقم
+  ثابت مش واحد و برضو فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين»;
+  [atm-crew-board.md §26](docs/12-planning/atm-crew-board.md)).
+  - `/atm/standing-crew` is two tabs, «الطاقم الأول» and «الطاقم الثاني», each its own page with its own
+    «حفظ». What was saved before is the first. The same van and the same person may be in both.
+  - The first still shows by itself on a day never saved. «تحميل الطاقم الثابت» on the board is now a press
+    for each, «الأول» and «الثاني», on the table and on the phone's cards.
+  - A van that shows the other crew untouched changes to the one loaded; a van somebody planned keeps what it
+    has. «تراجع» takes a load back, and nothing is written until «حفظ».
+  - `ordinal` (`first` | `second`, the first when absent) on `GET` and `POST /atm/standing-crew` and on
+    `GET /atm/crew-board/standing`. Two unique indexes are replaced at boot; no row is rewritten.
+- **«ليس ضمن التشغيلة», a fourth option on «القادة والأخصائيون»** (the owner, the same day: «عاوز يبقى فيه اوبشن
+  رابع انه ليس ضمن التشغيله»). Its person is on neither list of the ATM board nor of the standing crew, and
+  cannot be newly placed. They stay on this page, counted apart, to be brought back by a press. A place they
+  already hold on a saved day stays, marked.
 
 - **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
   2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
@@ -1145,6 +1283,13 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
+  كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  With Safari's «Request Desktop Website» or Chrome's «Desktop site» on, the browser says it is a
+  computer, and the card told people holding their phone to open the page from their phone. It now
+  knows the phone by its touch screen and size, and HR reads «iPhone», not «Mac». An iPad, a tablet
+  and a computer are refused as before.
 
 - **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
   بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).

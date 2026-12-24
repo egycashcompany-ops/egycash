@@ -1,9 +1,9 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4): pure, so a spec proves each
 // rule without a browser, after `lib/rfq-view.ts`.
 //
-//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run.
-//     The cancel of a draft is the one that ships here (P4.W1); the cancel of an order submitted since
-//     says more to whoever presses it, so its dialog comes with the decisions'.
+//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run:
+//     the edit, the submission, the decisions and the two cancels (P4.W1 to P4.W3). A decision and a
+//     return stand in the approval panel while it offers them, as a purchase request's do.
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
 //     cancelled is taken off the newest request first. No figure of the record gives it.
 //   • WHETHER A DRAFT CAN STILL BE SUBMITTED AS IT STANDS is two rules, the submission's own: an offer
@@ -13,20 +13,23 @@
 //   • THE BRANCH IS SHOWN to whoever reads more than one, by the reach of the key the register asks for
 //     and the branch chosen in the top bar, as Fleet's boards do (`modules/fleet/lib/reader-branches.ts`).
 import {
-  PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
+  cairoYmd,
+  daysBetweenYmd,
   fromMinorUnits,
   sumMinorUnits,
   toMinorUnits,
   type AdministrationAvailableActionDto,
   type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderAwardLineDto,
+  type AdministrationPurchaseOrderAwardOfferDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
   type AdministrationPurchaseOrderStatus,
   type MeDto,
 } from '@ecms/contracts';
 import { type Tone } from '../../../shared/ui/Badge';
+import { panelOffers } from './purchase-request-view';
 
 // ── Words and tones ─────────────────────────────────────────────────────────
 
@@ -58,44 +61,100 @@ export const purchaseOrderCancelNeedsReason = ({ number }: { number: string | nu
 /** What the register needs of an account to say whose branches it reads. */
 export type BranchReader = Pick<MeDto, 'permissions' | 'branchId' | 'branchIds'>;
 
-/** Whether the register may hold the orders of more than one branch, so a row says which. */
+/**
+ * Whether a list may hold the orders of more than one branch, so a row says which: the register, which
+ * the `.view` grant scopes, or what awaits a decision, which `.approve` does.
+ */
 export const seesSeveralBranches = (
   me: BranchReader | null | undefined,
   activeBranch: string | null,
+  key:
+    | 'administrationPurchaseOrder.approve'
+    | 'administrationPurchaseOrder.view' = 'administrationPurchaseOrder.view',
 ): boolean => {
   if (me == null) return false;
-  if (me.permissions['administrationPurchaseOrder.view'] === 'organization') {
+  if (me.permissions[key] === 'organization') {
     return activeBranch === null;
   }
   const branches = new Set([...(me.branchId === null ? [] : [me.branchId]), ...me.branchIds]);
   return branches.size > 1 && !(activeBranch !== null && branches.has(activeBranch));
 };
 
+/**
+ * How many days an order has waited, by the calendar in Cairo: one submitted last night has waited since
+ * yesterday, whatever the hours between.
+ */
+export const waitedDays = (since: string, now: Date): number =>
+  Math.max(0, daysBetweenYmd(cairoYmd(new Date(since)), cairoYmd(now)));
+
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/** The acts the record's header draws, in the order the server lists them. */
+/** The acts the record draws, in the order the server lists them. */
 export const PURCHASE_ORDER_RECORD_ACTS = [
+  'edit',
+  'submit',
+  'decide',
+  'return',
   'cancel',
+  'cancelRemainder',
 ] as const satisfies readonly AdministrationPurchaseOrderAction[];
 
-/** A listed act the header has a button for. */
+/** A listed act the record has a button for. */
 export type PurchaseOrderAct = AdministrationAvailableActionDto & {
   key: (typeof PURCHASE_ORDER_RECORD_ACTS)[number];
 };
 
-/** The record's buttons: what the server listed on a draft, of the acts drawn here. */
+/** Where the record draws each listed act. */
+export interface PurchaseOrderActs {
+  header: PurchaseOrderAct[];
+  /** The decision and the return, while the approval panel offers them. */
+  panel: PurchaseOrderAct[];
+}
+
+/**
+ * The record's buttons: what the server listed, of the acts drawn here. A decision or a return listed
+ * while the panel offers none comes up to the header, so each is drawn once.
+ */
 export const purchaseOrderActs = ({
-  status,
   availableActions,
+  approvalTrail,
 }: Pick<
   AdministrationPurchaseOrderDetailDto,
-  'availableActions' | 'status'
->): PurchaseOrderAct[] =>
-  PO_CONTENT_EDITABLE[status]
-    ? PURCHASE_ORDER_RECORD_ACTS.flatMap((key) =>
-        availableActions.flatMap((act) => (act.key === key ? [{ ...act, key }] : [])),
-      )
-    : [];
+  'approvalTrail' | 'availableActions'
+>): PurchaseOrderActs => {
+  const acts = PURCHASE_ORDER_RECORD_ACTS.flatMap((key) =>
+    availableActions.flatMap((act): PurchaseOrderAct[] =>
+      act.key === key ? [{ ...act, key }] : [],
+    ),
+  );
+  const offers = panelOffers(approvalTrail);
+  const inPanel = ({ key }: PurchaseOrderAct): boolean =>
+    offers && (key === 'decide' || key === 'return');
+  return { header: acts.filter((act) => !inPanel(act)), panel: acts.filter(inPanel) };
+};
+
+// ── An act no answer came to ────────────────────────────────────────────────
+
+/**
+ * Whether this reader decided a step of the round on the page. Nobody decides twice in a round
+ * (rule B1), so a step in their name is the decision they pressed. One still waiting names nobody.
+ */
+export const decidedByReader = (
+  { approvalTrail }: Pick<AdministrationPurchaseOrderDetailDto, 'approvalTrail'>,
+  readerId: string | undefined,
+): boolean =>
+  readerId !== undefined &&
+  (approvalTrail?.steps ?? []).some(({ decidedBy }) => decidedBy?.id === readerId);
+
+/** Whether this reader returned the order since the press made on `pressed`. */
+export const returnedByReaderSince = (
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'returnedAt' | 'returnedByUserId'>,
+  pressed: Pick<AdministrationPurchaseOrderDetailDto, 'returnedAt'>,
+  readerId: string | undefined,
+): boolean =>
+  readerId !== undefined &&
+  order.returnedByUserId === readerId &&
+  order.returnedAt !== pressed.returnedAt;
 
 // ── What an order holds ─────────────────────────────────────────────────────
 
@@ -129,7 +188,13 @@ export const remainingTotal = ({
 }: Pick<AdministrationPurchaseOrderDetailDto, 'cancelledTotal' | 'netTotal'>): number =>
   fromMinorUnits(sumMinorUnits([toMinorUnits(netTotal), -toMinorUnits(cancelledTotal)]));
 
-// ── What a draft can no longer take ─────────────────────────────────────────
+// ── What may still be ordered, and what a draft can no longer take ──────────
+
+/** Whether something of what the award gave a supplier is left to order. */
+export const stillToOrder = ({
+  lines,
+}: Pick<AdministrationPurchaseOrderAwardOfferDto, 'lines'>): boolean =>
+  lines.some(({ orderableQty }) => orderableQty > 0);
 
 /** What is left of what a draft asks too much of; a key absent has enough. */
 export interface TakenSince {
@@ -152,9 +217,14 @@ const totalsBy = <T extends { qty: number }>(
   return totals;
 };
 
-/** What of a draft's lines was taken since it was saved, by the submission's own two rules. */
+/**
+ * What lines ask for beyond what is left, by the submission's own two rules: a draft's as it was saved
+ * (what was taken of it since), or the editor's as they are typed (P4.W2).
+ */
 export const takenSince = (
-  lines: readonly Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId' | 'sources'>[],
+  lines: readonly (Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId'> & {
+    sources: readonly { prLineId: string; qty: number }[];
+  })[],
   offered: readonly Pick<
     AdministrationPurchaseOrderAwardLineDto,
     'offeredQty' | 'orderedQty' | 'quotationLineId' | 'sources'

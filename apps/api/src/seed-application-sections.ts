@@ -142,6 +142,7 @@ export const APPLICATION_SECTION_DEFAULTS: Record<string, SectionDef[]> = {
         '/attendance/mobile-devices',
         '/attendance/punch-attempts',
         '/attendance/fingerprint-registration',
+        '/attendance/accounts',
       ],
     },
     {

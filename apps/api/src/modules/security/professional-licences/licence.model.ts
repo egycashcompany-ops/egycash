@@ -40,6 +40,7 @@ export interface SecurityProfessionalLicenceDoc extends BaseDocFields {
   employeeId: Types.ObjectId;
   employeeCode: string;
   branchId: Types.ObjectId | null;
+  licenceNumber: string | null;
   status: ProfessionalLicenceStatus;
   kind: ProfessionalLicenceKind | null;
   issuedAt: Date | null;
@@ -66,6 +67,9 @@ const licenceSchema = new Schema<SecurityProfessionalLicenceDoc>(
     employeeId: { type: Schema.Types.ObjectId, required: true, index: true },
     employeeCode: { type: String, required: true },
     branchId: { type: Schema.Types.ObjectId, default: null, index: true },
+    // «رقم الرخصة» — a string because the station writes `605/1`, and null for most of a cycle's
+    // life: the number arrives with the licence. Searched, so it is indexed with the code.
+    licenceNumber: { type: String, default: null },
     status: {
       type: String,
       enum: [...PROFESSIONAL_LICENCE_STATUSES],

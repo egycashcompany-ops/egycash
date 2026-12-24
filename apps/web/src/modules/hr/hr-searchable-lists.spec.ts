@@ -75,7 +75,7 @@ describe('HR lists are typed into', () => {
       'employee-management/employees/pages/EmployeesListPage.tsx',
       'contracts/pages/ContractsListPage.tsx',
       'leave-management/pages/AllRequestsPage.tsx',
-      'attendance/pages/DailySheetPage.tsx',
+      'attendance/components/PlacePickers.tsx',
     ];
     for (const file of filterBars) {
       const src = HR.find((s) => s.file === file)?.src;

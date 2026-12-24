@@ -2,7 +2,12 @@
 // `FormDialog`, which was written here and moved when Marketing needed it, with the module's marks.
 import { FormDialog, type FormDialogProps } from '../../../shared/ui/FormDialog';
 
-export { closingFocus, openingFocus, useOpenerFocus } from '../../../shared/ui/FormDialog';
+export {
+  closingFocus,
+  openingFocus,
+  useOpenerFocus,
+  usePress,
+} from '../../../shared/ui/FormDialog';
 
 export const AdministrationDialogFrame = (props: Omit<FormDialogProps, 'mark'>): JSX.Element => (
   <FormDialog mark="administration" {...props} />

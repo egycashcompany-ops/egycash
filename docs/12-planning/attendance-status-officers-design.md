@@ -144,7 +144,7 @@ All paths are from the repository root.
     derived `absent` with no stored row, or with a legacy `dayOff`, is shown as `noRecord`.
   - A day can have no stored row. The nightly compute acts only in the Cairo hour that
     `hr.attendance.autoComputeHour` names (default 2) and does not catch up, so a deploy or crash in that
-    hour leaves the previous day's no-shows without rows. The sheet still shows them «لا يوجد تسجيل».
+    hour leaves the previous day's no-shows without rows. The sheet still shows them, as «غائب».
   - The live inputs come from `loadDayInputs` (`day-records/day-inputs.ts`). It loads one date range in
     one batch, takes only `applied` decisions, and keeps only the types `markPresent`, `markAbsent` and
     `editTimes` (a runtime filter on a `string` field, so the compiler does not see it).
@@ -837,7 +837,7 @@ number after a colon agrees with nothing, in either language.
   which officers, are behind. A zero figure is left out, as `NotificationRulesPage` leaves it out; the
   member count is always shown, a zero in words of its own («لا تشمل أي موظف الآن»), as that page says
   «لم تُنفَّذ ولا مرة».
-- On the daily sheet an unsettled day shows «لا يوجد تسجيل», as before (D-SO-4), and HR can still decide
+- On the daily sheet an unsettled day shows «غائب» (owner, 2026-12-24; the officers' own list keeps «لا يوجد تسجيل», D-SO-4), and HR can still decide
   it.
 - Officer decisions appear in HR's decisions list with the new type labels; HR revokes them there.
   Officer leaves appear among leave requests, with the step «مسؤول المواقف» (§4.6).

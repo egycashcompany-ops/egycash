@@ -18,7 +18,7 @@ import {
 } from '@ecms/contracts';
 import { branchRepository } from '../../../platform/organization/branches';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
-import { type ItFpServerDoc } from './fleet.model';
+import { ItFpCommandModel, type ItFpCommandDoc, type ItFpServerDoc } from './fleet.model';
 
 /** A branch server is online while its last report is this recent. */
 export const ONLINE_MS = IT_FP_SERVER_ONLINE_SECONDS * 1000;
@@ -27,6 +27,30 @@ export const ONLINE_MS = IT_FP_SERVER_ONLINE_SECONDS * 1000;
 export const OPEN_STATUSES: ItFpCommandStatus[] = ['waiting', 'sent', 'queued', 'running'];
 
 export const isFinal = (s: string): boolean => (IT_FP_FINAL_STATUSES as readonly string[]).includes(s);
+
+/** A command ended this long ago has told what it was made for, or never will. */
+const UNHEARD_MS = 5 * 60_000;
+
+/**
+ * Of the commands something is still waiting on, the ones that ended some minutes ago.
+ *
+ * Whoever ends a command tells its move, its removal or its restore right after, so an ended
+ * command somebody still waits on was never heard: the process stopped between the two writes, or
+ * the command was ended before 2026-12-24, when taking a machine off the dashboard and an expired
+ * restore told nobody. However it ended, no outcome will come, and the sweep lets the waiting go.
+ */
+export const endedUnheard = (
+  waitedOn: readonly (Types.ObjectId | null)[],
+  now: Date,
+): Promise<Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>[]> =>
+  ItFpCommandModel.find({
+    _id: { $in: waitedOn.filter((id) => id !== null) },
+    status: { $nin: OPEN_STATUSES },
+    finishedAt: { $lt: new Date(now.getTime() - UNHEARD_MS) },
+  })
+    .select({ kind: 1, removalId: 1 })
+    .lean<Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>[]>()
+    .exec();
 
 export const oid = (id: string | null): Types.ObjectId | null =>
   id !== null && Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;

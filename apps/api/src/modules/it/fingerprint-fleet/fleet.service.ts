@@ -54,6 +54,7 @@ import {
   branchRef,
   canSee,
   commandRef,
+  endedUnheard,
   isFinal,
   isOnline,
   mostCommonBranch,
@@ -840,7 +841,19 @@ class ItFingerprintFleetService {
     for (const t of overdue) await this.failTransfer(t, 'The move did not finish within 24 hours, so it was ended. Start it again.', now);
     if (serverId === undefined) {
       await ItFpRecordsModel.deleteMany({ receivedAt: { $lt: new Date(now.getTime() - RECORDS_KEEP_MS) } }).exec();
+      await this.endLostMoves(now);
       await itFpLeaversService.releaseLost(now);
+    }
+  }
+
+  /** End the moves still waiting on a command that ended without telling them (`endedUnheard`). */
+  private async endLostMoves(now: Date): Promise<void> {
+    const open = await ItFpTransferModel.find({ status: { $in: ['exporting', 'importing'] } }).select({ payload: 0 }).lean<ItFpTransferDoc[]>().exec();
+    if (open.length === 0) return;
+    const waitedOn = (t: ItFpTransferDoc) => (t.status === 'exporting' ? t.exportCommandId : t.importCommandId);
+    const lost = new Set((await endedUnheard(open.map(waitedOn), now)).map((c) => String(c._id)));
+    for (const t of open) {
+      if (lost.has(String(waitedOn(t)))) await this.failTransfer(t, 'The move stopped without an outcome, so it was ended. Check the new machine, then start it again.', now);
     }
   }
 

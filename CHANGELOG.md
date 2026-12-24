@@ -928,12 +928,17 @@ its entry here in the same PR.
   - «إعادته إلى الجهاز» that the branch server never answered was refused for good afterwards («already being
     put back»). It can now be asked again once that command has expired.
   - Taking a machine off the dashboard cancelled its commands without telling what they were for. A
-    leaver's removal then stayed «in progress», could be neither skipped nor asked again, and the
-    person stayed on the machine if it came back; it now waits, and is made again when the branch
-    server reports the machine. A move between branches ends at once, and can be started again,
-    instead of after 24 hours.
-  - What is already stuck is released by the ten-minute sweep after the deployment. A removal goes
-    through every check again before anything is asked of the machine.
+    leaver's removal then stayed open, could be neither skipped nor asked again, and the person
+    stayed on the machine if it came back; it now waits, and is made again when the branch server
+    reports the machine (it fails, with the reason, when the server reports without it). A move
+    between branches that was waiting on that machine ends at once, instead of after 24 hours, and
+    can be started again.
+  - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
+    ago, so what is stuck already is released after the deployment. A removal goes through every
+    check again before anything is asked of the machine.
+  - One of those checks was missing, for a removal that waits: somebody nobody knew when it was asked
+    for («unknown») was deleted from the machine even if HR had registered them as an employee since.
+    The id is now looked up again, and the removal is cancelled if its owner works here.
 
 - **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
   2026-12-23). When two reports of one branch server overlapped, the older word could be written over

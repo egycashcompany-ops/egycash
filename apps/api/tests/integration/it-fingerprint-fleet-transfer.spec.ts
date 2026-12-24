@@ -212,7 +212,7 @@ describe('moving a person between branches', () => {
 });
 
 describe('a machine taken off the dashboard in the middle of a move', () => {
-  /** «Remove from dashboard» is offered only while the branch server is offline. */
+  /** «Delete machine» takes it off the dashboard alone only while its branch server is offline. */
   const forget = async (serverId: string): Promise<void> => {
     await ItFpServerModel.collection.updateOne(
       { serverId },
@@ -271,6 +271,34 @@ describe('the expiry sweep', () => {
     expect((await ItFpCommandModel.findById(exportId).lean().exec())?.status).toBe('expired');
     expect((await transferOf(transferId))?.status).toBe('failed');
   });
+
+  it.each(['exporting', 'importing'] as const)(
+    'ends a move left «%s» by a command that ended long ago without telling it',
+    async (status) => {
+      const { transferId, exportId } = await startMove();
+      if (status === 'importing') {
+        await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+      }
+      const t = await transferOf(transferId);
+      expect(t?.status).toBe(status);
+      const ended = (at: Date) =>
+        ItFpCommandModel.updateOne(
+          { _id: String(status === 'importing' ? t?.importCommandId : exportId) },
+          { $set: { status: 'cancelled', finishedAt: at } },
+        ).exec();
+
+      // Ended this moment: whoever ended it is still telling the move.
+      await ended(new Date());
+      await fleet.expire();
+      expect((await transferOf(transferId))?.status).toBe(status);
+
+      await ended(new Date(Date.now() - 3_600_000));
+      await fleet.expire();
+      const after = await transferOf(transferId);
+      expect(after).toMatchObject({ status: 'failed', payload: null, payloadExpiresAt: null });
+      expect(after?.message).toMatch(/start it again/iu);
+    },
+  );
 
   it('ends a move still open after 24 hours, with nothing held', async () => {
     const { transferId, exportId } = await startMove();

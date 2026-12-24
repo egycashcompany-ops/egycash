@@ -908,6 +908,90 @@ describe('a removal outlives its commands', () => {
     expect(await removalOf(lostId)).toMatchObject({ status: 'waiting', attempts: 1 });
     expect(await removalOf(openId)).toMatchObject({ status: 'backingUp', attempts: 0 });
   });
+
+  it('the sweep releases one whose deletion was recorded as done and never told it', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [exp] = await commandsFor(id, 'export_person');
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE, [exported(String(exp?._id), '1009030')]));
+    // The process stopped here: the command and the people list say it, the removal does not.
+    const [del] = await commandsFor(id, 'delete_person');
+    await ItFpCommandModel.updateOne(
+      { _id: String(del?._id) },
+      { $set: { status: 'succeeded', finishedAt: new Date(Date.now() - 3_600_000) } },
+    ).exec();
+    await sendPeople(farAgent, FAR, [], 'h-empty');
+    expect(await removalOf(id)).toMatchObject({ status: 'commanded' });
+
+    await fleet.expire();
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    expect(await removalOf(id)).toMatchObject({ status: 'done', backupFingers: 1 });
+    expect(await commandsFor(id, 'delete_person')).toHaveLength(1);
+  });
+
+  it('an older command that is lost does not move a removal waiting on a newer one', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [first] = await commandsFor(id, 'export_person');
+    await askedAgo(first?._id, 16 * 60_000);
+    await fleet.expire();
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    const again = await removalOf(id);
+    expect(again).toMatchObject({ status: 'backingUp', attempts: 1 });
+    expect(String(again?.exportCommandId)).not.toBe(String(first?._id));
+
+    await ItFpCommandModel.updateOne(
+      { _id: String(first?._id) },
+      { $set: { status: 'sent' } },
+    ).exec();
+    await fleet.expire();
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp', attempts: 1 });
+  });
+
+  describe('somebody nobody knew when their removal was asked for', () => {
+    const askUnknown = async (personId: string): Promise<string> => {
+      await sendPeople(farAgent, FAR, [{ id: personId, name: 'اسم غير معروف' }]);
+      await goesQuiet(FAR);
+      const [out] = await leavers.remove(
+        owner,
+        {
+          items: [{ machineKey: FAR_KEY, userId: personId }],
+          confirmCount: 1,
+          queueOffline: true,
+          confirmUnknown: true,
+        },
+        everywhere,
+      );
+      expect(out).toMatchObject({ outcome: 'queued' });
+      const id = String(out?.removal?.id);
+      expect(await removalOf(id)).toMatchObject({ status: 'waiting', employeeCode: null });
+      return id;
+    };
+
+    it.each([
+      ['by the code rule', '1009034', false],
+      ['by an enrolment on that machine', '4830', true],
+    ])('is not deleted once the id is an employee’s, %s', async (_how, personId, enrolled) => {
+      const id = await askUnknown(personId);
+      const e = await mkEmployee({ code: '1009034', nameAr: 'حسام لطفي', status: 'active' });
+      if (enrolled) await enrol(e, personId, FAR_DEVICE);
+
+      await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+      const r = await removalOf(id);
+      expect(r).toMatchObject({ status: 'cancelled' });
+      expect(r?.message).toMatch(/1009034 \(active\), who works here/u);
+      expect(await commandsFor(id, 'export_person')).toHaveLength(0);
+      expect(await commandsFor(id, 'delete_person')).toHaveLength(0);
+    });
+
+    it('is still removed while nobody has claimed the id', async () => {
+      const id = await askUnknown('1009034');
+      await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+      expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
+    });
+  });
 });
 
 describe('putting somebody back, and the fingerprints we keep for it', () => {
@@ -1004,15 +1088,29 @@ describe('putting somebody back, and the fingerprints we keep for it', () => {
     await askRestore(id);
   });
 
-  it('the sweep releases a restore whose command ended long ago without telling it', async () => {
+  it.each(['expired', 'succeeded'] as const)(
+    'the sweep releases a restore whose command ended «%s» long ago without telling it',
+    async (status) => {
+      const id = await removed();
+      const first = await askRestore(id);
+      await ItFpCommandModel.updateOne(
+        { _id: first },
+        { $set: { status, finishedAt: new Date(Date.now() - 3_600_000) } },
+      ).exec();
+      await fleet.expire();
+      await expectAskable(id);
+    },
+  );
+
+  it('a lost restore whose fingerprints were deleted meanwhile does not offer another', async () => {
     const id = await removed();
     const first = await askRestore(id);
-    await ItFpCommandModel.updateOne(
-      { _id: first },
-      { $set: { status: 'expired', finishedAt: new Date(Date.now() - 3_600_000) } },
-    ).exec();
+    await leavers.deleteBackup(owner, id, everywhere);
+    await askedAgo(first, 16 * 60_000);
     await fleet.expire();
-    await expectAskable(id);
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.message).toMatch(/can no longer be put back/u);
   });
 
   it('an older restore that is lost does not take back the one asked after it', async () => {

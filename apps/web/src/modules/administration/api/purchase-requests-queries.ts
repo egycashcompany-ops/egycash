@@ -7,7 +7,8 @@
 // `ADMINISTRATION_APPROVAL_NOT_PENDING`, P2 plan §8.3), or a submission or cancel after another
 // act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
 // and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
-// that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
+// that would. So does an act that no answer came to, which may have landed (`useAdministrationAct`).
+// The branch signal of `administration.purchaseRequest` refetches the same subtree for
 // every reader in the branch room: the register, its grouped counts, the awaiting-decision list,
 // the awaiting-sourcing list (P3.W1) and every record (P2.W2).
 //
@@ -43,6 +44,7 @@ import {
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
 import {
   orMaybeStored,
+  useAdministrationAct,
   useAdministrationWrite,
   writeCallbacks,
   type WriteCallbacks,
@@ -166,7 +168,7 @@ export const useUpdatePurchaseRequest = () =>
   );
 
 export const useSubmitPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: SubmitAdministrationPurchaseRequest }) =>
       api.submitPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -174,7 +176,7 @@ export const useSubmitPurchaseRequest = () =>
   );
 
 export const useDecidePurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: DecideAdministrationPurchaseRequest }) =>
       api.decidePurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -182,7 +184,7 @@ export const useDecidePurchaseRequest = () =>
   );
 
 export const useReturnPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: ReturnAdministrationPurchaseRequest }) =>
       api.returnPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -190,7 +192,7 @@ export const useReturnPurchaseRequest = () =>
   );
 
 export const useCancelPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
       api.cancelPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -230,14 +232,14 @@ export const useCancelPurchaseRequestRemainder = () => {
  * the card stops offering what the request no longer takes.
  */
 export const useAddPurchaseRequestAttachment = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     (input: api.AddPurchaseRequestAttachmentInput) => api.addPurchaseRequestAttachment(input),
     PURCHASE_REQUEST_SUBTREES,
     PURCHASE_REQUEST_ACT_REREADS,
   );
 
 export const useRemovePurchaseRequestAttachment = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     (input: { id: string; attachmentId: string; version: number }) =>
       api.removePurchaseRequestAttachment(input),
     PURCHASE_REQUEST_SUBTREES,

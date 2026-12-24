@@ -6184,20 +6184,55 @@ Repository-wide findings outside this module are listed for the owner in
     in. It shows on an issued order, with a copy or without, and later while the order holds one. A filing that no
     answer came to is told by the new file's size, since its name does not come back as it was sent. If the reader
     presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
-    that the copy was filed. The award sheet's copy is read again after a lost answer too, and its removal is sent once
-    by a double click, as every other act's is since P4.W3.
+    that the copy was filed (until the change below). The award sheet's copy is read again after a lost answer too, and
+    its removal is sent once by a double click, as every other act's is since P4.W3.
   - *A refusal that comes after its dialog was closed is told,* by a message that names the act and the document and
     says why, for every act on an order or a request, and both signed copies. A dialog can be closed while its press is
     out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
     it may have been done; one refused for a moved version says only that the document changed, since the reader may be
     on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
-    its quotations, the award, and a request's files keep what they did.
+    its quotations, the award, and a request's files kept what they did until the change below.
   - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
     `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
   - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
     sheet.
   - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
     P4.W1's pages read the order.
+- **The same of P3's dialogs and a request's files** (2026-12-24), after P4.W4. An RFQ's issue, close and cancel, its
+  award, a quotation's withdrawal and its new file, and a request's file added or removed told nothing of a refusal
+  that came after the dialog was closed, and a late answer on the RFQ's page or a quotation's row closed whichever
+  dialog was open. Each now does as P4.W4's do. The message names a draft RFQ by its subject, a quotation by its RFQ's
+  number and its supplier, and a file to remove by its label; a draft request has nothing yet to be named by.
+  - *Each opening of a dialog is its own.* A refusal that finds the dialog open again is told by the message too, and is
+    not shown in it: whoever opened it again has pressed nothing there yet. The orders' dialogs now do the same. One
+    file's refusal is not shown over the question about the next. And an act that can be done again (a file added, a
+    quotation's new file, a signed copy, the cancel of a part) no longer closes, as it lands, its own dialog opened
+    again meanwhile for the next one.
+  - *What was entered* is let go as the dialog closes, not as it opens again. A moved version alone keeps it, since its
+    words ask the reader to try again: refused before the dialog was closed, or after, the reason, the comment, the file
+    and the award's choices are there at the next opening. A decision's own answer and the quantities it cuts, and those
+    of the cancel of a part, are entered anew over the document as it then is. Nothing is put back under a dialog that
+    is open by then.
+  - *A file no answer came to is told by the request,* once it is read again: the new file of that label and size is
+    attached, or the file to remove is gone. The dialog closes and says so, where it asked for the same press again. Any
+    other act on a request, an RFQ or a quotation that is offered no more after a lost answer is not called refused: it
+    may be what took it away. A press made again before the record was read is refused for what the first one changed,
+    the version or the status. The dialog still remembers that the first may have landed: without that, a request's file
+    could be attached twice, and a signed copy that was filed was not said to be.
+  - *What the second reading of P4.W4 found*, in the running app. An act on a purchase request or an RFQ that no answer
+    came to did not read the document again, so that the page the reader was sent to look at could still show it as it
+    was, where the live signals did not reach it either. It does now, as an order's acts do. After a print that may have
+    been counted, the question before the next one no longer gives the day of an earlier print, and once a later print
+    has its number the count is in no doubt.
+  - *Accepted.* What the page knows of a print that its record does not say yet is kept while the page is open. Left
+    while the record cannot be read, and opened again, it goes by the record. A quotation's new file whose answer was
+    lost may be sent once more: the same file takes its own place. A request's file whose answer was lost, and whose
+    label the reader then changed before pressing again, is not recognised as attached, and may be attached under both.
+    After a lost answer, a second press refused for a reason of its own once the dialog was closed is told as not
+    confirmed, without that reason. And a dialog opened while another act of the same
+    document is still out stays open once that act lands, though its own is offered no more, as it does when someone else
+    has acted: its press is refused, changes nothing, and closes it saying so.
+  - *Rollback* (RK-30): revert the change. P4.W4 stands without it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

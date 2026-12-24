@@ -977,23 +977,26 @@ describe('the act dialogs', () => {
       ACT_DIALOGS.indexOf('const useClosedWhenActGone'),
       ACT_DIALOGS.indexOf('}, [open, failure, record, key]);'),
     );
-    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, record, key)) return;');
+    expect(hook).toContain(
+      'if (failure === null || !actGoneAfterRefusal(open, failure, record, key)) return;',
+    );
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
-    expect(hook).toMatch(
-      /toast\.error\(t\(`\$\{REFUSALS\}\.movedTitle`\), moved\);\n\s+onClose\(\);/u,
-    );
+    expect(hook).toMatch(/say\(t, failure, moved\);\n\s+onClose\(\);/u);
+    expect(ACT_DIALOGS).toContain('toast.error(t(`${REFUSALS}.movedTitle`), moved);');
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
     }
     // Watched by each of the four, for the act its button named.
     expect(
-      DIALOGS.match(
-        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', t\(`\$\{P\}\.refusals\.moved`\), onClose\);/gu,
+      DIALOGS.replace(/\s+/gu, '').match(
+        /useClosedWhenActGone\(open,failure,request,'(submit|decide|return)',t\(`\$\{P\}\.refusals\.moved`\),onClose,sayGoneOrDone,?\);/gu,
       ),
     ).toHaveLength(3);
     // A cancel says an order holds it, where that is why (`cancelGoneFor`; P4.3).
-    expect(DIALOGS).toContain('useClosedWhenActGone(open, failure, request, act, gone, onClose);');
+    expect(DIALOGS).toContain(
+      'useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);',
+    );
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
     // The frame's one disabled confirm stays the decision's «nothing left».
@@ -1230,7 +1233,7 @@ describe('the request’s files', () => {
       /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+request=\{request\}/u,
     );
     expect(FILES).toMatch(
-      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(\) => setRemoving\(null\)\}/u,
+      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(asked\) =>/u,
     );
     // A refused press re-read the record (422 INVALID_TRANSITION, 409 STALE_DOCUMENT); once that
     // record lists no edit and no submit enabled — or, for a removal, no longer lists the file —
@@ -1268,13 +1271,13 @@ describe('the request’s files', () => {
     // No refusal, or no dialog open: nothing to close.
     expect(fileWriteGoneAfterRefusal(true, null, sent)).toBe(false);
     expect(fileWriteGoneAfterRefusal(false, refused, sent)).toBe(false);
-    expect(FILES).toContain(
-      'useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);',
+    // What each then says, and of a press no answer came to, is `purchase-request-file-dialogs.spec.tsx`'s.
+    expect(FILES).toMatch(
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(open, failure, request\),\s*failure,\s*onClose,\s*\);/u,
     );
     expect(FILES).toMatch(
-      /useClosedWhenWriteGone\(\s*fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*onClose,\s*\);/u,
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*failure,\s*close,\s*\);/u,
     );
-    expect(FILES).toContain('toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));');
     // Only what opens them is the record's to offer.
     expect(FILES).toContain('const offersAdd = mayChange && !full;');
     expect(FILES).toContain('{...(offersAdd');
@@ -1285,9 +1288,9 @@ describe('the request’s files', () => {
     // to the button that opened them as they close; a removed file's row takes its button with
     // it, so the removal then hands the focus to «إرفاق ملف». The add dialog is drawn by the
     // module's frame, which moves it in and back itself (P2.W1).
-    expect(
-      FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
-    ).toHaveLength(1);
+    expect(FILES.match(/<Button variant="secondary" autoFocus onClick=\{close\}>/gu)).toHaveLength(
+      1,
+    );
     expect(VIEWER).toContain(
       '<Button variant="secondary" autoFocus={movesFocus} onClick={onClose}>',
     );
@@ -1298,7 +1301,7 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
-      /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
+      /toast\.success\(t\(`\$\{P\}\.removed`\)\);[^;]*if \(asked\.current === file\.attachmentId\) focus\.openerLeaves\(\);\s*close\(\);/u,
     );
     expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
     expect(FILES).toContain('<div ref={cardRef}>');
@@ -1354,7 +1357,8 @@ describe('the request’s files', () => {
     for (const unread of [false, true]) {
       expect(fileRefusal(full, unread, 'ar', t)).toBe(errorMessage(full, 'ar'));
     }
-    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(1);
+    // And so, of the page or not, is one that comes after its dialog was closed.
+    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(3);
   });
 
   it('titles the viewer by its act, the label wrapping beneath it and the file’s name above the file', () => {
@@ -1450,7 +1454,7 @@ describe('the request’s files', () => {
     expect(QUERIES).toContain(
       'return scanRecheckDelay(query.state.data?.attachments, now - wait.since);',
     );
-    expect(FILES.match(/version: request\.version,/gu)).toHaveLength(2);
+    expect(FILES.match(/version: request\.version\b/gu)).toHaveLength(2);
     // A file of another type is refused before it is sent: the picker checks only its size.
     expect(requestFileAllowed({ type: 'application/pdf' })).toBe(true);
     expect(requestFileAllowed({ type: 'image/webp' })).toBe(true);

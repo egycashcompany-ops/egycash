@@ -5,6 +5,7 @@ import {
   cairoYmd,
   fromMinorUnits,
   sumMinorUnits,
+  type AdministrationApprovalRoundDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
@@ -12,6 +13,7 @@ import {
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
+  type AdministrationPurchaseOrderAwaitingDecisionDto,
   type AdministrationPurchaseOrderAwardDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderDto,
@@ -81,7 +83,11 @@ import {
   type SupplierDetailFacts,
   type SupplierLabels,
 } from './procurement/suppliers/supplier.service';
-import { toApprovalEntryDto } from './shared/approval-trail';
+import {
+  toApprovalEntryDto,
+  waitBeganAt,
+  type AdministrationApprovalRoundSub,
+} from './shared/approval-trail';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
 
@@ -363,6 +369,19 @@ const toPurchaseRequestAttachmentDto = (
   scanStatus: scanStates.get(String(entry.fileId)) ?? null,
 });
 
+/** The rounds a return archived, as stored. */
+const approvalRoundsOf = ({
+  approvalRounds,
+}: {
+  approvalRounds: readonly AdministrationApprovalRoundSub[];
+}): AdministrationApprovalRoundDto[] =>
+  approvalRounds.map(({ round, endedBy, at, steps }) => ({
+    round,
+    endedBy,
+    at: iso(at),
+    steps: steps.map(toApprovalEntryDto),
+  }));
+
 /**
  * The record (P2 plan §6.5): the row, the request's texts, the requester's snapshot, the lines
  * with their snapshots and counters, its files with their scan states (P2.6), the current round's
@@ -402,12 +421,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   })),
   attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
   approvalTrail: trail,
-  approvalRounds: doc.approvalRounds.map((round) => ({
-    round: round.round,
-    endedBy: round.endedBy,
-    at: iso(round.at),
-    steps: round.steps.map(toApprovalEntryDto),
-  })),
+  approvalRounds: approvalRoundsOf(doc),
   submittedBy: idOrNull(doc.submittedBy),
   approvedAt: isoOrNull(doc.approvedAt),
   approvedByUserId: idOrNull(doc.approvedByUserId),
@@ -720,6 +734,15 @@ export const toAdministrationPurchaseOrderDto = (
   version: doc.__v,
 });
 
+/** A row of what awaits a decision: the register's, with how much it buys and since when it waits. */
+export const toAdministrationPurchaseOrderAwaitingDecisionDto = (
+  doc: AdministrationPurchaseOrderDoc,
+): AdministrationPurchaseOrderAwaitingDecisionDto => ({
+  ...toAdministrationPurchaseOrderDto(doc),
+  lineCount: doc.lines.length,
+  waitingSince: isoOrNull(waitBeganAt(doc)),
+});
+
 const purchaseOrderLineOf = (
   line: AdministrationPurchaseOrderLineSub,
 ): AdministrationPurchaseOrderLineDto => ({
@@ -759,11 +782,13 @@ const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
 
 /**
  * The order's record (P4 plan §6.7), one for whoever views orders and whoever decides them: what
- * `record` says beside it, as the service read it for this reader, and their `actions`.
+ * `record` says beside it and the current round's `trail`, as the service read them for this reader,
+ * and their `actions`.
  */
 export const toAdministrationPurchaseOrderDetailDto = (
   doc: AdministrationPurchaseOrderDoc,
   { award, aboveQuotation, otherOrders }: PurchaseOrderRecord,
+  trail: ApprovalTrailDto | null,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationPurchaseOrderDetailDto => ({
   ...toAdministrationPurchaseOrderDto(doc),
@@ -810,6 +835,17 @@ export const toAdministrationPurchaseOrderDetailDto = (
     rejectionReason:
       order.approvalSteps.find(({ outcome }) => outcome === 'rejected')?.comment ?? null,
   })),
+  approvalTrail: trail,
+  approvalRounds: approvalRoundsOf(doc),
+  submittedAt: isoOrNull(doc.submittedAt),
+  submittedBy: idOrNull(doc.submittedBy),
+  approvedAt: isoOrNull(doc.approvedAt),
+  approvedByUserId: idOrNull(doc.approvedByUserId),
+  rejectedAt: isoOrNull(doc.rejectedAt),
+  rejectedByUserId: idOrNull(doc.rejectedByUserId),
+  returnedAt: isoOrNull(doc.returnedAt),
+  returnedByUserId: idOrNull(doc.returnedByUserId),
+  returnReason: doc.returnReason,
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,

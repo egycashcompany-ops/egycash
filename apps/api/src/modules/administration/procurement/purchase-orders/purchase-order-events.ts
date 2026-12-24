@@ -1,0 +1,58 @@
+// What a purchase order tells the rest of the system (P4 plan §10.3): one emitting helper per event,
+// each an in-process emit after the act's commit, its payload written as an object literal, one key
+// per line — the form the platform's publisher scan reads its keys in (design §8.1). Ids, the number
+// and a count: no name, no word and no amount. Nothing that happens to a draft is an event, nor is a
+// return, nor a decision that does not settle the chain.
+import { AdministrationEvents } from '@ecms/contracts';
+import { emit } from '../../../../platform/kernel/event-bus';
+import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
+
+/** Its chain approved the order (design §5.6 row 3). */
+export const announcePurchaseOrderApproved = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderApproved, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    status: doc.status,
+  });
+};
+
+/** Its chain rejected the order (row 4), whose quantities went back to its requests. */
+export const announcePurchaseOrderRejected = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderRejected, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    status: doc.status,
+  });
+};
+
+/** An order cancelled once it had been submitted (rows 10 to 12), and where its goods were to go. */
+export const announcePurchaseOrderCancelled = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const deliveryBranchIds = new Set(
+    doc.lines.flatMap(({ deliveryBranchId }) =>
+      deliveryBranchId === null ? [] : [String(deliveryBranchId)],
+    ),
+  );
+  await emit(AdministrationEvents.PurchaseOrderCancelled, {
+    purchaseOrderId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    supplierId: String(doc.supplierId),
+    deliveryBranchIds: [...deliveryBranchIds],
+    receiptStatus: doc.receiptStatus,
+    // An order closed short is `closed`, from P5, and never cancelled.
+    shortClosed: false,
+  });
+};

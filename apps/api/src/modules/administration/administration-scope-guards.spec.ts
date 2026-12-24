@@ -345,11 +345,13 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       // P3.6).
       moves: 3,
     },
-    // The record under each key that reads one, and the draft whose award its editor reads (P4.4).
+    // The record under each key that reads one, and the draft whose award its editor reads (P4.4);
+    // from P4.5a what a decision or a return is asked of, under `.approve`, then the override's.
     [ORDER]: {
       loads: [
         'id, scopeSelector(ctx, key)',
         'purchaseOrderId, scopeSelector(ctx, EDIT)',
+        'id, scope',
         'id, scope',
         'id, scope',
       ],
@@ -399,13 +401,13 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
-      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,6}\);/g)].map(
+      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,8}\)[;,]/g)].map(
         (m) => m[0],
       );
       expect(moves).toHaveLength(expected.moves);
       for (const move of moves) {
         expect(move).toMatch(
-          /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\);$/,
+          /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\)[;,]$/,
         );
       }
       // The create files under the top bar's choice, or not at all.

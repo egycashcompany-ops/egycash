@@ -12,10 +12,13 @@
 // Three rows wait for P5's receipts: the close of what fully arrived, the short-close, and the
 // reopening a receipt entered in error needs. No route reaches them and nothing writes `closed`.
 import {
+  PO_APPROVAL_PENDING,
+  PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { statusesWhere, type ActDef, type TransitionTable } from '../../shared/lifecycle';
 
 /** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
@@ -35,8 +38,6 @@ const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const CLOSE = 'administrationPurchaseOrder.close';
-/** Stands in for `.approve` within its own reach (ADR-041 decision 6). */
-const APPROVAL_OVERRIDE = 'approval.override';
 
 /** Design §5.6's rows, in its order. */
 export const PURCHASE_ORDER_TRANSITIONS: TransitionTable<
@@ -125,13 +126,16 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   AdministrationPurchaseOrderAction
 >[] = [
   { key: 'edit', from: statusesWhere(PO_CONTENT_EDITABLE) },
-  // P4.5a widens it to every order not ended, with the give-back those need.
-  { key: 'cancel', from: statusesWhere(PO_CONTENT_EDITABLE) },
+  { key: 'decide', from: statusesWhere(PO_APPROVAL_PENDING) },
+  { key: 'return', from: statusesWhere(PO_APPROVAL_PENDING) },
+  { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
 ];
 
 /** The key each act of the record runs under. */
 export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrderAction, string>> =
   {
     edit: EDIT,
+    decide: APPROVE,
+    return: APPROVE,
     cancel: CLOSE,
   };

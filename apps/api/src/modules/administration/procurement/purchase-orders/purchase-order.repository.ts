@@ -1,13 +1,18 @@
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
+  PO_APPROVAL_PENDING,
   PO_CONTENT_EDITABLE,
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
   type AdministrationPurchaseOrderGuardSet,
 } from '@ecms/contracts';
-import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
@@ -36,7 +41,9 @@ export const ofRfqFilter = (rfqId: string): Record<string, unknown> => ({
   $type: 'objectId',
 });
 
-class AdministrationPurchaseOrderRepository extends BaseRepository<AdministrationPurchaseOrderDoc> {
+class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<AdministrationPurchaseOrderDoc> {
+  protected readonly awaitingDecision = statusesWhere(PO_APPROVAL_PENDING);
+
   /** Awaited before every write: `ux_number` is what two submissions taking one number would meet. */
   readonly ensureCollection = collectionReady(AdministrationPurchaseOrderModel);
 
@@ -82,7 +89,7 @@ class AdministrationPurchaseOrderRepository extends BaseRepository<Administratio
     set: Partial<AdministrationPurchaseOrderDoc>,
     by: string,
     scope: ScopeSelector,
-    session?: ClientSession,
+    session: ClientSession,
   ): Promise<AdministrationPurchaseOrderDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -92,10 +99,40 @@ class AdministrationPurchaseOrderRepository extends BaseRepository<Administratio
           status: { $in: statusesWhere(read.from) },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after', session: session ?? null },
+        { returnDocument: 'after', session },
       )
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
+  }
+
+  /** A decision's entries, and what the rung that settles sets (P4 plan §4.2). */
+  async appendDecision(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationPurchaseOrderDoc>;
+      entries: readonly AdministrationApprovalEntrySub[];
+    },
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.appendToRound(id, read, change, by, scope, session);
+  }
+
+  /** A return's write: the round archived, and the draft it leaves. */
+  async archiveRound(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationPurchaseOrderDoc>;
+      round: AdministrationApprovalRoundSub;
+    },
+    by: string,
+    scope: ScopeSelector,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.archiveAndSet(id, read, change, by, scope, session);
   }
 
   /**

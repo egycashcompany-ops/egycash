@@ -210,6 +210,10 @@ describe('coverage', () => {
       'administration.rfq.issued',
       'administration.rfq.awarded',
       'administration.rfq.cancelled',
+      // P4.5a: an order's chain settled, and its cancel once submitted.
+      'administration.purchaseOrder.approved',
+      'administration.purchaseOrder.rejected',
+      'administration.purchaseOrder.cancelled',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

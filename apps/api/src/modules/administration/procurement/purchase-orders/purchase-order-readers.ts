@@ -9,11 +9,18 @@ export const PURCHASE_ORDER_READ_KEYS = [
   'administrationPurchaseOrder.approve',
 ] as const;
 
+/** Whether `key`, as the reader holds it now, finds an order of a branch: what its route loads by. */
+export const findsOrdersOf = (
+  reader: AuthContext,
+  key: string,
+): ((branchId: unknown) => boolean) => {
+  if (!hasPermission(reader, key)) return () => false;
+  const branches = branchScopeBranches(scopeSelector(reader, key));
+  return (branchId) => branches === 'all' || branches.includes(String(branchId));
+};
+
 /** Whether `reader` may open an order of a branch, as the record's own read would find it. */
 export const opensOrdersOf = (reader: AuthContext): ((branchId: unknown) => boolean) => {
-  const reaches = PURCHASE_ORDER_READ_KEYS.filter((key) => hasPermission(reader, key)).map((key) =>
-    branchScopeBranches(scopeSelector(reader, key)),
-  );
-  return (branchId) =>
-    reaches.some((branches) => branches === 'all' || branches.includes(String(branchId)));
+  const reads = PURCHASE_ORDER_READ_KEYS.map((key) => findsOrdersOf(reader, key));
+  return (branchId) => reads.some((finds) => finds(branchId));
 };

@@ -7,13 +7,19 @@
 import { ErrorCodes, type AdministrationSeparationOfDutiesPair } from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
 
-/** What the pairs read of a document: the three roles of pair A1, and the current round. */
+/** What the pairs read of a document: its people, whichever it has, and the current round. */
 export interface PairFacts {
-  requesterUserId: unknown;
+  requesterUserId?: unknown;
   createdBy: unknown;
   submittedBy: unknown;
+  /** Who chose the offer a purchase order buys. */
+  awardedByUserId?: unknown;
   approvalSteps: readonly { deciderUserId: unknown }[];
 }
+
+const idsOf = (people: readonly unknown[]): string[] => [
+  ...new Set(people.flatMap((id) => (id === null || id === undefined ? [] : [String(id)]))),
+];
 
 /**
  * Pair A1's set (design §6.6): the document's requester, creator and submitter, each once — whom
@@ -22,46 +28,61 @@ export interface PairFacts {
  */
 export const pairA1Of = (
   document: Pick<PairFacts, 'requesterUserId' | 'createdBy' | 'submittedBy'>,
-): string[] => [
-  ...new Set(
-    [document.requesterUserId, document.createdBy, document.submittedBy].flatMap((id) =>
-      id === null || id === undefined ? [] : [String(id)],
-    ),
-  ),
-];
+): string[] => idsOf([document.requesterUserId, document.createdBy, document.submittedBy]);
 
-/** Pair A1 (design §6.6): the document's requester, creator or submitter never decides or returns it. */
-export const inPairA1 = (document: PairFacts, userId: string): boolean =>
+export const inPairA1 = (document: Parameters<typeof pairA1Of>[0], userId: string): boolean =>
   pairA1Of(document).includes(userId);
 
-/** Pair B1 (design §6.6): one person decides one rung per round — the current round only. */
-export const inPairB1 = (document: PairFacts, userId: string): boolean =>
-  document.approvalSteps.some(
-    (entry) => entry.deciderUserId !== null && String(entry.deciderUserId) === userId,
-  );
+/** Whom each pair names on a document (design §6.6). */
+const NAMED_BY: Readonly<
+  Record<AdministrationSeparationOfDutiesPair, (document: PairFacts) => string[]>
+> = {
+  A1: pairA1Of,
+  // One person decides one rung per round: the current round alone, since a return archives it and
+  // the next one starts with nobody barred by it.
+  B1: ({ approvalSteps }) => idsOf(approvalSteps.map(({ deciderUserId }) => deciderUserId)),
+  B3: ({ awardedByUserId }) => idsOf([awardedByUserId]),
+};
+
+/** What a person is asked to do on a document's chain. */
+export type ChainAct = 'decide' | 'return';
 
 /**
- * 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair, or null (design §6.6, OD-21 B):
- * A1 on every decision and every return, B1 on a decision only — a return decides no rung. Asked
- * of the caller's login id, whatever key, override or delegation they act under, so the pairs bind
- * override holders and delegates too. B1 reads the current round alone: a return archives the
- * round, and the next one starts with nobody barred by it.
+ * Which pairs bind each act, in the order they are named to whoever two of them bar. A return decides
+ * no rung and approves nobody's choice, so A1 alone binds it.
  */
+const BINDING: Readonly<Record<ChainAct, readonly AdministrationSeparationOfDutiesPair[]>> = {
+  decide: ['A1', 'B1', 'B3'],
+  return: ['A1'],
+};
+
+const SAID: Readonly<Record<AdministrationSeparationOfDutiesPair, string>> = {
+  A1: 'the requester, creator or submitter of a document never decides or returns it',
+  B1: 'one person decides one rung of a round',
+  B3: 'whoever chose the offer an order buys never decides it',
+};
+
+/**
+ * The pair that keeps `userId` off the act, or null (design §6.6, OD-21 B). Asked of the caller's
+ * login id, whatever key, override or delegation they act under, so the pairs bind override holders
+ * and delegates too.
+ */
+export const pairBarring = (
+  document: PairFacts,
+  userId: string,
+  act: ChainAct,
+): AdministrationSeparationOfDutiesPair | null =>
+  BINDING[act].find((pair) => NAMED_BY[pair](document).includes(userId)) ?? null;
+
+/** 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair, or null. */
 export const separationOfDutiesRefusal = (
   document: PairFacts,
   userId: string,
-  act: { pairB1: boolean },
+  act: ChainAct,
 ): AppError | null => {
-  const pair: AdministrationSeparationOfDutiesPair | null = inPairA1(document, userId)
-    ? 'A1'
-    : act.pairB1 && inPairB1(document, userId)
-      ? 'B1'
-      : null;
+  const pair = pairBarring(document, userId, act);
   if (pair === null) return null;
-  const message =
-    pair === 'A1'
-      ? 'the requester, creator or submitter of a request never decides or returns it'
-      : 'one person decides one rung of a round';
+  const message = SAID[pair];
   return new AppError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 403, message, {
     details: [{ field: 'actor', code: pair, message }],
   });

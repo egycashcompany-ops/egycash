@@ -118,11 +118,16 @@ import {
   AdministrationPurchaseOrderAwardQuerySchema,
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
+  DecideAdministrationPurchaseOrderSchema,
+  ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
+  PO_APPROVAL_PENDING,
+  PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
+  ReturnAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
   orderTotals,
   type AdministrationPurchaseOrderGuardSet,
@@ -1796,7 +1801,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
   const edits = (body: object): boolean =>
     UpdateAdministrationPurchaseOrderSchema.safeParse({ version: 3, ...body }).success;
 
-  it('names its statuses, its acts and their reason, and each refusal of a draft', () => {
+  it('names its statuses, its acts and their reasons, and each refusal of a draft', () => {
     expect([...ADMINISTRATION_PURCHASE_ORDER_STATUSES]).toEqual([
       'draft',
       'pendingApproval',
@@ -1811,8 +1816,18 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'partiallyReceived',
       'fullyReceived',
     ]);
-    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTIONS]).toEqual(['edit', 'cancel']);
-    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual(['outOfReach']);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTIONS]).toEqual([
+      'edit',
+      'decide',
+      'return',
+      'cancel',
+    ]);
+    // A purchase request's own three.
+    expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual([
+      'outOfReach',
+      'separationOfDuties',
+      'notYourStep',
+    ]);
     expect([...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS]).toEqual([
       'notAwarded',
       'notSelected',
@@ -1831,6 +1846,12 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
 
   it.each<[string, AdministrationPurchaseOrderGuardSet, AdministrationPurchaseOrderStatus[]]>([
     ['whose content changes', PO_CONTENT_EDITABLE, ['draft']],
+    ['what a decision or a return is asked of', PO_APPROVAL_PENDING, ['pendingApproval']],
+    [
+      'what a cancel may end: every order not ended',
+      PO_CANCELLABLE,
+      ['draft', 'pendingApproval', 'approved', 'issued'],
+    ],
     [
       'whose quantities are ordered: a draft holds none, and an order that ended without buying gave its own back',
       PO_COUNTS_AS_ORDERED,
@@ -1985,6 +2006,55 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
         CancelAdministrationPurchaseOrderSchema.safeParse(body).success,
         JSON.stringify(body),
       ).toBe(false);
+    }
+  });
+
+  it('a decision is the platform’s with the version read, and changes no quantity', () => {
+    const decision = { version: 2, decision: 'rejected', comment: 'السعر أعلى من السوق' };
+    expect(DecideAdministrationPurchaseOrderSchema.parse(decision)).toEqual(decision);
+    expect(
+      DecideAdministrationPurchaseOrderSchema.parse({ version: 0, decision: 'approved' }),
+    ).toEqual({ version: 0, decision: 'approved', comment: null });
+    for (const body of [
+      { decision: 'approved' },
+      { version: 2 },
+      { version: 2, decision: 'returned' },
+      { ...decision, comment: 'x'.repeat(1001) },
+      // An approver who wants another order returns this one.
+      { ...decision, cuts: [] },
+      { ...decision, lines: [] },
+    ]) {
+      expect(
+        DecideAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('a return always says why', () => {
+    expect(
+      ReturnAdministrationPurchaseOrderSchema.parse({ version: 2, reason: ' راجع الكميات ' }),
+    ).toEqual({ version: 2, reason: 'راجع الكميات' });
+    for (const body of [
+      { version: 2 },
+      { reason: 'راجع الكميات' },
+      { version: 2, reason: ' ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+      { version: 2, reason: 'راجع الكميات', status: 'draft' },
+    ]) {
+      expect(
+        ReturnAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('what awaits a decision is paged, and takes no filter and no sort', () => {
+    const schema = ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema;
+    expect(schema.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(schema.parse({ page: '2', pageSize: '5' })).toEqual({ page: 2, pageSize: 5 });
+    for (const bad of [{ status: 'draft' }, { sortBy: 'submittedAt' }, { branchId: oid(1) }]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });
 

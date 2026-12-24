@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import {
   ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES as STATUSES,
+  PO_APPROVAL_PENDING,
+  PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
@@ -180,29 +182,39 @@ describe('the table (design §5.6)', () => {
 });
 
 describe('the acts the record offers (P4 plan §4.4)', () => {
-  it('are the contract’s, each from the statuses its write starts from, a draft’s alone so far', () => {
+  it('are the contract’s, each from the statuses its write starts from', () => {
     expect(PURCHASE_ORDER_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
     ]);
-    for (const act of PURCHASE_ORDER_ACTS) {
-      expect([...act.from], act.key).toEqual(statusesWhere(PO_CONTENT_EDITABLE));
+    const from = Object.fromEntries(PURCHASE_ORDER_ACTS.map((act) => [act.key, [...act.from]]));
+    expect(from).toEqual({
+      edit: statusesWhere(PO_CONTENT_EDITABLE),
+      decide: statusesWhere(PO_APPROVAL_PENDING),
+      return: statusesWhere(PO_APPROVAL_PENDING),
+      cancel: statusesWhere(PO_CANCELLABLE),
+    });
+    // An edit moves no status; each other act starts where its rows of the table do.
+    for (const action of ['decide', 'return', 'cancel'] as const) {
+      const rows = TABLE.filter((row) => row.action === action).map((row) => row.from);
+      expect([...new Set(rows)], action).toEqual(from[action]);
     }
-    // The cancel's statuses are among its rows of the table, which P4.5a's reach the rest of.
-    expect(moves((row) => row.action === 'cancel')).toContain('draft→cancelled');
   });
 
   it('run under the keys the plan gives them: the buyer edits, and only who closes cancels (OD-28 A)', () => {
     expect(PURCHASE_ORDER_ACT_KEYS).toEqual({
       edit: 'administrationPurchaseOrder.edit',
+      decide: 'administrationPurchaseOrder.approve',
+      return: 'administrationPurchaseOrder.approve',
       cancel: 'administrationPurchaseOrder.close',
     });
     const declared = declaredKeys();
     for (const key of Object.values(PURCHASE_ORDER_ACT_KEYS)) expect(declared).toContain(key);
     const all = () => ({ permission: 'x', enabled: true, reason: null });
-    expect(availableActions(PURCHASE_ORDER_ACTS, 'draft', all).map(({ key }) => key)).toEqual([
-      'edit',
-      'cancel',
-    ]);
-    expect(availableActions(PURCHASE_ORDER_ACTS, 'issued', all)).toEqual([]);
+    const listed = (status: AdministrationPurchaseOrderStatus) =>
+      availableActions(PURCHASE_ORDER_ACTS, status, all).map(({ key }) => key);
+    expect(listed('draft')).toEqual(['edit', 'cancel']);
+    expect(listed('pendingApproval')).toEqual(['decide', 'return', 'cancel']);
+    expect([listed('approved'), listed('issued')]).toEqual([['cancel'], ['cancel']]);
+    for (const status of ['closed', ...TERMINAL] as const) expect(listed(status)).toEqual([]);
   });
 });

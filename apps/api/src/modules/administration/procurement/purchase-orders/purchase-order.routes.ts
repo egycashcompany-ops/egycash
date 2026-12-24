@@ -1,14 +1,18 @@
 // Purchase orders (P4 plan §4.1): `administrationPurchaseOrder.view` reads the register; `.view` or
 // `.approve` opens one order, since whoever decides it sees all of it; `.create` drafts one from an
 // RFQ's award, on the caller's own branch, `.edit` changes a draft, and either reads what may still be
-// ordered of an award; `.close` cancels. No order is deleted: it ends in a terminal status.
+// ordered of an award; `.approve`, or the platform's override, decides and returns; `.close` cancels.
+// No order is deleted: it ends in a terminal status.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   AdministrationPurchaseOrderAwardQuerySchema,
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
+  DecideAdministrationPurchaseOrderSchema,
+  ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
+  ReturnAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
   objectId,
 } from '@ecms/contracts';
@@ -18,9 +22,12 @@ import { asyncHandler, validate } from '../../../../platform/web';
 import {
   cancelAdministrationPurchaseOrder,
   createAdministrationPurchaseOrder,
+  decideAdministrationPurchaseOrder,
   getAdministrationPurchaseOrder,
   getAdministrationPurchaseOrderAward,
   listAdministrationPurchaseOrders,
+  listAdministrationPurchaseOrdersAwaitingDecision,
+  returnAdministrationPurchaseOrder,
   updateAdministrationPurchaseOrder,
 } from './purchase-order.controller';
 
@@ -35,7 +42,14 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     validate({ query: ListAdministrationPurchaseOrdersQuerySchema }),
     asyncHandler(listAdministrationPurchaseOrders),
   );
-  // Before `/:id`, which would read it as an id.
+  // This one and the next before `/:id`, which would read each as an id.
+  router.get(
+    '/awaiting-decision',
+    authenticate,
+    authorize('administrationPurchaseOrder.approve'),
+    validate({ query: ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema }),
+    asyncHandler(listAdministrationPurchaseOrdersAwaitingDecision),
+  );
   router.get(
     '/award',
     authenticate,
@@ -63,6 +77,20 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     authorize('administrationPurchaseOrder.edit'),
     validate({ params: IdParamSchema, body: UpdateAdministrationPurchaseOrderSchema }),
     asyncHandler(updateAdministrationPurchaseOrder),
+  );
+  router.post(
+    '/:id/decide',
+    authenticate,
+    authorizeAny('administrationPurchaseOrder.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: DecideAdministrationPurchaseOrderSchema }),
+    asyncHandler(decideAdministrationPurchaseOrder),
+  );
+  router.post(
+    '/:id/return',
+    authenticate,
+    authorizeAny('administrationPurchaseOrder.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: ReturnAdministrationPurchaseOrderSchema }),
+    asyncHandler(returnAdministrationPurchaseOrder),
   );
   router.post(
     '/:id/cancel',

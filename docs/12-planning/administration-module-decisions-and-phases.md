@@ -5898,6 +5898,33 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
     its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
     a request and stays unread in its collection. The next start takes the keys off the ready-made roles.
+- **P4.5a built** (2026-12-24). The ways out of a submitted order: its decisions rung by rung on its band's chain, its
+  return for amendment, and its cancel, each giving back what it held in the act's own transaction; the current round
+  and the archived ones on the record; the list of what awaits a decision; pair B3; and three events, as the P4
+  re-detail's §4, §7.5, §7.6 and §10.3 say. No order can be submitted yet, so nothing in use reaches them: the tests
+  submit theirs through the claim and the chain themselves. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *An act names itself to the pairs.* The request's two calls said whether B1 binds; each now names the act, and one
+    table says which pairs bind it: a decision A1, B1 and B3, a return A1 alone. Whoever two pairs bar is told the first
+    of them in that order.
+  - *One judgement of a decision's button and a return's* (`shared/chain-acts.ts`), moved from the request's rules, so
+    the two documents show one reason for one situation: out of reach, then the pairs, then the rung.
+  - *An override stands in for `.approve` on a decision and a return,* the load inside them included, and opens no
+    record: whoever holds it and may not open orders decides, and is answered 204.
+  - *A cancel gives back what each source still holds,* not what the order bought: the remainder's cancel (P4.7) will
+    have given back part already, from the newest need first, and `heldSourcesOf` counts it.
+  - *The trail names what was given back:* the request, its line, the item and the quantity, once for each source, on
+    the rejection's row, the return's and the cancel's alike. A request's own trail says nothing of it; its record shows
+    the quantity open again, and the order still listed under its new status.
+  - *What moved is said to both screens.* Each act that gives back signals the orders and, for each request written,
+    that request's branch.
+  - *An order whose department left its branch* opens with no trail, and its decision and return answer 422 `copyMoved`,
+    which is typed now for both documents. Its cancel is not asked about the department, so it always has a way out.
+  - *Files §13 does not give this slice:* `shared/chain-acts.ts`, above; the request's rules, lifecycle and service,
+    which ask it now and name the act to the pairs; and `purchase-order-readers.ts`, whether one key finds an order.
+  - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration, and no order can have used it.
+    Once P4.5b is in use, a revert of this one takes P4.5b with it, and what live orders hold stays held; P4.5b alone
+    may be reverted (§15 of the re-detail).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -106,6 +106,7 @@ import {
 } from '../../shared/approvals';
 import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
@@ -129,7 +130,6 @@ import {
   announcePurchaseRequestSubmitted,
 } from './purchase-request-events';
 import {
-  APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_TRANSITIONS,
   cancelProblem,
   decisionTransition,
@@ -699,7 +699,7 @@ class AdministrationPurchaseRequestService {
     const { doc: before, scope } = await this.loadOnChain(id, ctx);
     if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
     assertCurrentVersion(before, input.version);
-    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: true }));
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
     const cuts = input.cuts ?? [];
     refuseIf(rejectionReasonRefusal(input));
     refuseIf(cutsRefusal(before.lines, cuts));
@@ -773,7 +773,7 @@ class AdministrationPurchaseRequestService {
     const { doc: before, scope } = await this.loadOnChain(id, ctx);
     if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
     assertCurrentVersion(before, input.version);
-    refuseIf(separationOfDutiesRefusal(before, ctx.userId, { pairB1: false }));
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
     const unit = await approvalUnitOf(before);
     const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(before), unit, before), ctx);
     if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();

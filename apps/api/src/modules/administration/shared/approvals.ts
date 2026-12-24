@@ -25,7 +25,7 @@ import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ErrorCodes,
   type AdministrationApprovalChainProblem,
-  type AdministrationPurchaseRequestSubmitProblem,
+  type AdministrationApprovalUnitProblem,
   type ApprovalDecision,
   type ApprovalTrailDto,
   type AuditChange,
@@ -93,7 +93,7 @@ for (const band of APPROVAL_BANDS) {
 /** Where a document is filed: its branch, and the department copy it was raised in. */
 export interface FiledOn {
   branchId: Types.ObjectId;
-  departmentId: Types.ObjectId;
+  departmentId: Types.ObjectId | null;
 }
 
 /**
@@ -109,7 +109,7 @@ const copyMoved = (): AppError => {
     details: [
       {
         field: 'departmentId',
-        code: 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem,
+        code: 'copyMoved' satisfies AdministrationApprovalUnitProblem,
         message,
       },
     ],

@@ -2,7 +2,7 @@
 // `.approve`, each over its own reach, narrowed by the top bar as the record's read is.
 import { describe, expect, it } from 'vitest';
 import type { AuthContext } from '../../../../shared/types';
-import { PURCHASE_ORDER_READ_KEYS, opensOrdersOf } from './purchase-order-readers';
+import { PURCHASE_ORDER_READ_KEYS, findsOrdersOf, opensOrdersOf } from './purchase-order-readers';
 
 const [VIEW, APPROVE] = PURCHASE_ORDER_READ_KEYS;
 const [HERE, THERE] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
@@ -51,5 +51,16 @@ describe('who opens an order', () => {
 
   it('is nobody by a grant that names their own documents', () => {
     expect(opensOrdersOf(caller({ [VIEW]: 'own' }))(HERE)).toBe(false);
+  });
+
+  it('is asked of one key alone where an act loads under that key', () => {
+    const reader = caller({ [VIEW]: 'organization', [APPROVE]: 'branch' });
+    const by = (key: string) => [
+      findsOrdersOf(reader, key)(HERE),
+      findsOrdersOf(reader, key)(THERE),
+    ];
+    expect(by(APPROVE)).toEqual([true, false]);
+    expect(by(VIEW)).toEqual([true, true]);
+    expect(by('approval.override')).toEqual([false, false]);
   });
 });

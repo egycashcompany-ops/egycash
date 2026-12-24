@@ -38,6 +38,7 @@ import {
 } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import {
+  ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_SIGNATORY_ROLES,
   type AdministrationAvailableActionDto,
@@ -432,7 +433,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS = [
   'notPositive',
   'itemMissing',
   'itemInactive',
-  'copyMoved',
+  ...ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
 ] as const;
 export type AdministrationPurchaseRequestSubmitProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS)[number];
@@ -905,8 +906,8 @@ export interface AdministrationApprovalEntryDto {
   stepLabel: LocalizedString | null;
 }
 
-/** A round a return archived (design §5.2, Rounds). */
-export interface AdministrationPurchaseRequestRoundDto {
+/** A round a return archived (design §5.2, Rounds), of a purchase request or an order. */
+export interface AdministrationApprovalRoundDto {
   /** 1 for the first round a return archived, one more for each later one. */
   round: number;
   endedBy: 'returned';
@@ -941,7 +942,7 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
    * decision.
    */
   approvalTrail: ApprovalTrailDto | null;
-  approvalRounds: AdministrationPurchaseRequestRoundDto[];
+  approvalRounds: AdministrationApprovalRoundDto[];
   submittedBy: string | null;
   approvedAt: string | null;
   approvedByUserId: string | null;
@@ -2121,6 +2122,28 @@ export const PO_CONTENT_EDITABLE: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/** What waits on a decision: the decision and the return, and the list of what awaits one. */
+export const PO_APPROVAL_PENDING: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  approved: false,
+  issued: false,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What a cancel may end (design §5.6 rows 9 to 12): every order that has not ended. */
+export const PO_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /**
  * The live orders: what they name of a purchase request's line, or of an offer's, is ordered, less
  * what was cancelled of it. A draft names it and holds nothing; a rejected or cancelled one gave it
@@ -2159,12 +2182,25 @@ export const PO_LOCKS_ITEM_UNIT: AdministrationPurchaseOrderGuardSet = {
 };
 
 /** The acts an order's record may offer (phase-4 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = ['edit', 'cancel'] as const;
+export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
+  'edit',
+  'decide',
+  'return',
+  'cancel',
+] as const;
 export type AdministrationPurchaseOrderAction =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTIONS)[number];
 
-/** Why a listed act is not enabled: the act's key does not reach the order's branch. */
-export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = ['outOfReach'] as const;
+/**
+ * Why a listed act is not enabled: the act's key does not reach the order's branch; a
+ * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the order
+ * waits on, and no override of theirs reaches it.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
+  'outOfReach',
+  'separationOfDuties',
+  'notYourStep',
+] as const;
 export type AdministrationPurchaseOrderActionReason =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];
 
@@ -2338,6 +2374,26 @@ export type UpdateAdministrationPurchaseOrder = z.infer<
   typeof UpdateAdministrationPurchaseOrderSchema
 >;
 
+/**
+ * A decision on the rung the caller decides (phase-4 §4.2): the platform's own, whose comment the
+ * service requires on a rejection, and the version the approver read. It changes no quantity: an
+ * approver who wants another order returns this one.
+ */
+export const DecideAdministrationPurchaseOrderSchema = DecideApprovalSchema.extend({
+  version: zod3Number().check(integer()).min(0),
+}).strict();
+export type DecideAdministrationPurchaseOrder = z.infer<
+  typeof DecideAdministrationPurchaseOrderSchema
+>;
+
+/** A return for amendment (OD-72 B): a draft again under its number, with why. */
+export const ReturnAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason })
+  .strict();
+export type ReturnAdministrationPurchaseOrder = z.infer<
+  typeof ReturnAdministrationPurchaseOrderSchema
+>;
+
 /** A cancel: the version it was read at and, once the order carries a number, its reason. */
 export const CancelAdministrationPurchaseOrderSchema = z
   .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
@@ -2367,6 +2423,13 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
   .strict();
 export type ListAdministrationPurchaseOrdersQuery = z.infer<
   typeof ListAdministrationPurchaseOrdersQuerySchema
+>;
+
+/** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
+export const ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema =
+  PaginationQuerySchema.pick({ page: true, pageSize: true }).strict();
+export type ListAdministrationPurchaseOrdersAwaitingDecisionQuery = z.infer<
+  typeof ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema
 >;
 
 /** What may be ordered of an award, and for which draft: the one being edited, or a new one. */
@@ -2404,6 +2467,13 @@ export interface AdministrationPurchaseOrderDto extends AdministrationPurchaseOr
   createdAt: string;
   issuedAt: string | null;
   version: number;
+}
+
+/** A row of what awaits a decision: the register's, with how much it buys and since when it waits. */
+export interface AdministrationPurchaseOrderAwaitingDecisionDto extends AdministrationPurchaseOrderDto {
+  lineCount: number;
+  /** Since its current rung began to wait: the round's latest decision, else the submission. */
+  waitingSince: string | null;
 }
 
 /** Where a line's quantity came from. */
@@ -2491,6 +2561,24 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   aboveQuotation: { adjustment: boolean; tax: boolean };
   /** Those this reader may open. */
   otherOrders: AdministrationPurchaseOrderSiblingDto[];
+  /**
+   * The current round on the chain the order was submitted on, as the engine reads it for this
+   * reader. Null while the order holds no pin, as every draft, and once its department left its
+   * branch; off `pendingApproval` it marks no rung and offers nobody a decision. A rejection's reason
+   * is its entry's `comment`.
+   */
+  approvalTrail: ApprovalTrailDto | null;
+  approvalRounds: AdministrationApprovalRoundDto[];
+  submittedAt: string | null;
+  submittedBy: string | null;
+  approvedAt: string | null;
+  approvedByUserId: string | null;
+  rejectedAt: string | null;
+  rejectedByUserId: string | null;
+  /** The latest return; the audit trail holds each one. */
+  returnedAt: string | null;
+  returnedByUserId: string | null;
+  returnReason: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;

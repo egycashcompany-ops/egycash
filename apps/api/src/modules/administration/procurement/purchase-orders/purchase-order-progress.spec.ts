@@ -1,10 +1,11 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
-// cancelled newest first, the live orders of an award counted by offer and by request, the order needs
+// cancelled newest first, what an order gives back as it ends, the live orders of an award counted by offer and by request, the order needs
 // are met in, and how a new draft is shared out. Pure: no database.
 import { describe, expect, it } from 'vitest';
 import {
   defaultSplit,
   heldBySource,
+  heldSourcesOf,
   holdingsOf,
   oldestFirst,
   type OrderOfAward,
@@ -24,6 +25,52 @@ describe('what each source of a line still holds (OD-25)', () => {
   ])('of %i cancelled, the newest need loses first', (cancelledQty, expected) => {
     expect(held(cancelledQty)).toEqual(expected);
     expect(held(cancelledQty).reduce((sum, qty) => sum + qty, 0)).toBe(10 - cancelledQty);
+  });
+});
+
+describe('what an order gives back as it ends (P4 plan §7.5)', () => {
+  const source = (n: number, qty: number, number: string | null = `PR-2026-00000${n}`) => ({
+    purchaseRequestId: { toString: () => `request-${n}` },
+    purchaseRequestNumber: number,
+    prLineId: { toString: () => `need-${n}` },
+    qty,
+  });
+  const lines = [
+    { itemCode: 'ITM-00001', cancelledQty: 4, sources: [source(1, 5), source(2, 3)] },
+    { itemCode: 'ITM-00002', cancelledQty: 0, sources: [source(3, 2, null)] },
+  ];
+  const given = (status: Parameters<typeof heldSourcesOf>[0]['status']) =>
+    heldSourcesOf({ status, lines }).map(({ prLineId, qty }) => [prLineId, qty]);
+
+  it('is what each source still holds, and nothing for one that lost it all', () => {
+    expect(heldSourcesOf({ status: 'issued', lines })).toEqual([
+      {
+        purchaseRequestId: 'request-1',
+        purchaseRequestNumber: 'PR-2026-000001',
+        prLineId: 'need-1',
+        itemCode: 'ITM-00001',
+        qty: 4,
+      },
+      {
+        purchaseRequestId: 'request-3',
+        purchaseRequestNumber: null,
+        prLineId: 'need-3',
+        itemCode: 'ITM-00002',
+        qty: 2,
+      },
+    ]);
+  });
+
+  it('is nothing of a draft, which holds none, nor of an order that already gave its own back', () => {
+    for (const status of ['pendingApproval', 'approved', 'issued'] as const) {
+      expect(given(status), status).toEqual([
+        ['need-1', 4],
+        ['need-3', 2],
+      ]);
+    }
+    for (const status of ['draft', 'rejected', 'cancelled'] as const) {
+      expect(given(status), status).toEqual([]);
+    }
   });
 });
 

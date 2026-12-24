@@ -430,6 +430,36 @@ describe('a band’s approval number', () => {
     expect(numbers(readBands(own, moved, true))).toEqual([2, null, 3, 1]);
   });
 
+  it('stays with the row a lost save stored it for, though another row was typed over with its limit since', () => {
+    // 70,000 added and saved, and the answer lost; then each limit is raised by one step.
+    const added = losing(
+      typing(typing(withBand(opened()), 2, { upTo: '70000' }), 2, { minimum: '2' }),
+    );
+    const raised = pressedBands(typing(typing(added, 1, { upTo: '70000' }), 2, { upTo: '100000' }));
+    expect(numbers(raised)).toEqual([2, 3, null, 1]);
+    const theirs = stored(2, [
+      ...THREE.slice(0, 2),
+      { ...band(70_000, 2), approvalBand: 4 },
+      band(null, 3),
+    ]);
+    expect(isOwnSave(raised, theirs)).toBe(true);
+    expect(numbers(readBands(raised, theirs, true))).toEqual([2, 3, 4, 1]);
+
+    // The same where that save took the 50,000 out, and the new row now says 50,000: the number the
+    // page shows it with is of a band the save removed.
+    const base = opened();
+    const swapped = losing(
+      typing(typing(withBand(withoutBand(base, keys(base)[1] ?? '')), 1, { upTo: '20000' }), 1, {
+        minimum: '2',
+      }),
+    );
+    const again = pressedBands(typing(typing(swapped, 0, { upTo: '20000' }), 1, { upTo: '50000' }));
+    expect(numbers(again)).toEqual([2, 3, 1]);
+    const left = stored(2, [band(5000, 1), { ...band(20_000, 2), approvalBand: 4 }, band(null, 3)]);
+    expect(isOwnSave(again, left)).toBe(true);
+    expect(numbers(readBands(again, left, true))).toEqual([2, 4, 1]);
+  });
+
   it('is not taken by a limit on its way through a stored one', () => {
     const base = opened(stored(1, [band(5000, 1), band(null, 3)]));
     const fresh = withBand(withoutBand(base, keys(base)[0] ?? ''));

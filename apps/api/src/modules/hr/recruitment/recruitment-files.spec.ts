@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   size: 0,
   opening: vi.fn(),
   logged: vi.fn(),
+  /** What the file belongs to; a hand-added person's card is a batch's, and its reading is audited. */
+  owner: 'applicant',
+  audit: vi.fn(),
 }));
 
 vi.mock('../../../infrastructure/logging/logger', () => ({ logger: { error: h.logged, warn: vi.fn(), info: vi.fn() } }));
@@ -22,7 +25,10 @@ vi.mock('../../../platform/auth', () => ({
 }));
 vi.mock('../../../platform/files', () => ({
   fileService: {
-    getById: async () => ({ entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: 'a' }, tags: [] }),
+    getById: async () => ({
+      entityRef: { moduleId: 'hr', entityType: h.owner, entityId: 'a' },
+      tags: h.owner === 'applicant' ? [] : ['manual-card'],
+    }),
     openStream: async () => {
       await h.opening();
       return {
@@ -33,8 +39,14 @@ vi.mock('../../../platform/files', () => ({
   },
 }));
 vi.mock('./applicants', () => ({ applicantService: { getById: async () => ({}) } }));
-vi.mock('./evaluation-batches', () => ({ evaluationBatchService: {}, MANUAL_CARD_TAG: 'manual-card' }));
-vi.mock('./evaluation-batches/evaluation-batch.access', () => ({ batchViewScope: vi.fn(), canViewManualIdCard: vi.fn() }));
+vi.mock('./evaluation-batches', () => ({
+  evaluationBatchService: {
+    getById: async () => ({ manualEntries: [] }),
+    recordManualCardViewed: () => h.audit(),
+  },
+  MANUAL_CARD_TAG: 'manual-card',
+}));
+vi.mock('./evaluation-batches/evaluation-batch.access', () => ({ batchViewScope: vi.fn(), canViewManualIdCard: () => true }));
 
 const { buildRecruitmentFilesRouter } = await import('./recruitment-files');
 
@@ -47,7 +59,10 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${'a'.repeat(24)}/content`;
 });
 afterAll(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => h.logged.mockClear());
+beforeEach(() => {
+  h.logged.mockClear();
+  h.owner = 'applicant';
+});
 
 describe('reading a recruitment file', () => {
   it('gives every byte, whatever size its record claims', async () => {
@@ -108,5 +123,19 @@ describe('reading a recruitment file', () => {
     await expect(fetch(url, { signal: reader.signal })).rejects.toThrow();
     await vi.waitFor(() => expect(photo.destroyed).toBe(true));
     expect(h.logged).not.toHaveBeenCalled();
+  });
+
+  it('closes a hand-added person’s card, and shows none of it, when its audit row fails', async () => {
+    h.owner = 'evaluationBatch';
+    h.audit.mockRejectedValueOnce(new Error('no audit'));
+    const card = Readable.from([randomBytes(1000)]);
+    h.stream = card;
+    const response = await fetch(url);
+    expect(response.status).toBe(500);
+    expect(card.destroyed).toBe(true);
+
+    h.audit.mockResolvedValueOnce(undefined);
+    h.stream = Readable.from([randomBytes(1000)]);
+    expect((await fetch(url)).status).toBe(200);
   });
 });

@@ -53,7 +53,7 @@ const job = (
   code: id,
   name: { ar: name, en: name },
   version: 1,
-  places: [{ departmentCatalogId, sectionCatalogId, shown: true, position }],
+  places: [{ id: 'place', reporting: null, departmentCatalogId, sectionCatalogId, shown: true, position }],
 });
 
 const labels: ChartPrintLabels = {

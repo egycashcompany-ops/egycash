@@ -1,0 +1,696 @@
+// Reporting lines on the org chart, against a real database and over HTTP (P-ORG-4 PR 1, ADR-047):
+// setting a line, what it refuses, what the preview says, the manager on a profile, and the one-time
+// grant. The rule of who answers to whom is proved case by case in `reporting-tree.spec.ts`; here it
+// is that the chart, the employees and the logins reach it, and that the write keeps its promises.
+//
+// Every person, job and department below is invented.
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { Types } from 'mongoose';
+import { type Express } from 'express';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  SettingKeys,
+  platformPermissions,
+  type EmployeeDto,
+  type JobTitleDto,
+  type OrgChartDto,
+  type OrgChartJobPlaceDto,
+  type ReportingPreviewDto,
+  type ReportingStateDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { buildApp } from '../../src/app';
+import { moduleManifests } from '../../src/modules';
+import { hrPermissions } from '../../src/modules/hr/hr.module';
+import { rbacService } from '../../src/platform/rbac';
+import { RoleModel, type RoleDoc } from '../../src/platform/rbac/role.model';
+import { userService } from '../../src/platform/users';
+import { UserModel } from '../../src/platform/users/user.model';
+import { settingsService } from '../../src/platform/settings';
+import {
+  branchService,
+  departmentCatalogService,
+  DepartmentModel,
+  JobPlaceModel,
+  jobTitleService,
+  sectionCatalogService,
+  SectionModel,
+} from '../../src/platform/organization';
+import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  HR_REPORTING_LINE_GRANTS_MARK,
+  copyHrReportingLineGrants,
+} from '../../src/modules/hr/go-live/reporting-line-grants';
+import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { type AuthContext } from '../../src/shared/types';
+
+const PASSWORD = 'Str0ng#Pass!';
+const KEY = 'jobTitle.manageReporting';
+let replSet: MongoMemoryReplSet | null = null;
+let app: Express;
+let adminId: string;
+let adminToken: string;
+/** Holds the new key and nothing else, on an employee file: the HR head of the company below. */
+let hrHeadToken: string;
+let hrHeadUserId: string;
+let branchHolderToken: string; // the key, at branch scope
+let chartReaderToken: string; // department.view only
+
+let cairo: string;
+let alex: string;
+type Job = 'manager' | 'head' | 'tech';
+type Name = 'المدير' | 'الرئيس' | 'فني ١' | 'فني ٢' | 'فني ٣';
+/** job → its box (place id) */
+const box = {} as Record<Job, string>;
+const jobId = {} as Record<Job, string>;
+/** person → employee id */
+const person = {} as Record<Name, string>;
+let itEntry: string;
+let supportEntry: string;
+let networkEntry: string;
+/** branch → its own row of the department, and of the support section */
+const itRow = new Map<string, Types.ObjectId>();
+const supportRow = new Map<string, Types.ObjectId>();
+const rowIn = (rows: ReadonlyMap<string, Types.ObjectId>, branchId: string): Types.ObjectId => {
+  const row = rows.get(branchId);
+  if (row === undefined) throw new Error(`no row in ${branchId}`);
+  return row;
+};
+
+const resolveMongoUri = async (): Promise<string> => {
+  const external = process.env.MONGO_TEST_URI;
+  const dbName = `ecms-hr-reporting-lines-test-${Date.now()}`;
+  if (external !== undefined && external !== '') {
+    const url = new URL(external);
+    url.pathname = `/${dbName}`;
+    return url.toString();
+  }
+  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  return replSet.getUri(dbName);
+};
+
+const mkUser = async (email: string): Promise<string> => {
+  const { user } = await userService.create(
+    {
+      email,
+      firstName: { ar: 'م', en: 'T' },
+      lastName: { ar: 'م', en: 'T' },
+      locale: 'en',
+      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+    },
+    null,
+  );
+  await userService.setPassword(String(user._id), PASSWORD, 'passwordReset');
+  await userService.forceActivate(String(user._id));
+  return String(user._id);
+};
+
+const login = async (email: string): Promise<string> => {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+  expect(res.status).toBe(200);
+  return (res.body as { data: { accessToken: string } }).data.accessToken;
+};
+
+const withRole = async (
+  email: string,
+  keys: string[],
+  scope: 'organization' | 'branch' = 'organization',
+): Promise<{ userId: string; token: string }> => {
+  const role = await rbacService.createRole(
+    { name: { en: `Role ${email}`, ar: `دور ${email}` }, permissionKeys: keys },
+    adminId,
+  );
+  const userId = await mkUser(email);
+  if (scope === 'branch') {
+    await UserModel.updateOne(
+      { _id: userId },
+      { $set: { 'organization.branchId': new Types.ObjectId(cairo) } },
+    ).exec();
+  }
+  await rbacService.ensureAssignment(userId, String(role._id), scope);
+  return { userId, token: await login(email) };
+};
+
+const call = (method: 'get' | 'post' | 'put' | 'patch', path: string, token: string) =>
+  request(app)[method](`/api/v1${path}`).set('Authorization', `Bearer ${token}`);
+const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
+const errorCode = (res: request.Response): string =>
+  (res.body as { error?: { code?: string } }).error?.code ?? '';
+
+let seq = 0;
+const nextCode = (prefix: string): string => `${prefix}${String(++seq).padStart(4, '0')}`;
+
+const mkEmployee = async (
+  name: Name,
+  job: Job,
+  branchId: string,
+  options: { section?: boolean; userId?: string } = {},
+): Promise<void> => {
+  const code = nextCode('RL');
+  const departmentId = rowIn(itRow, branchId);
+  const sectionId = options.section === false ? null : rowIn(supportRow, branchId);
+  const hiredAt = new Date('2024-01-01T00:00:00.000Z');
+  const [doc] = await EmployeeModel.create([
+    {
+      employeeNumber: code,
+      code,
+      status: 'active',
+      personal: {
+        fullNameAr: name,
+        searchName: name,
+        nationality: 'Egyptian',
+        nationalId: null,
+        contact: { primaryPhone: '01000000000', email: null },
+      },
+      employment: {
+        jobTitleId: new Types.ObjectId(jobId[job]),
+        departmentId,
+        sectionId,
+        branchId: new Types.ObjectId(branchId),
+        startDate: hiredAt,
+        salary: null,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+      },
+      officer: null,
+      branchId: new Types.ObjectId(branchId),
+      departmentId,
+      sectionId,
+      userId: options.userId === undefined ? null : new Types.ObjectId(options.userId),
+      exit: null,
+      hiredAt,
+      employmentPeriods: [{ hiredAt, exitedAt: null, exitType: null }],
+    },
+  ]);
+  const id = String((doc as { _id: Types.ObjectId })._id);
+  if (options.userId !== undefined) {
+    await UserModel.updateOne(
+      { _id: options.userId },
+      { $set: { employeeId: new Types.ObjectId(id) } },
+    ).exec();
+  }
+  person[name] = id;
+};
+
+const line = (
+  toPlaceId: string | null | undefined,
+  over: { isTop?: boolean; exceptions?: object[]; basedOn?: number } = {},
+) => ({ toPlaceId: toPlaceId ?? null, isTop: false, exceptions: [], basedOn: 0, ...over });
+
+const setLine = (job: Job, body: object, token = adminToken) =>
+  call('put', `/hr/reporting-lines/${box[job]}`, token).send(body);
+const preview = (job: Job, body: object, token = adminToken) =>
+  call('post', '/hr/reporting-lines/preview', token).send({ placeId: box[job], ...body });
+const profile = async (name: Name): Promise<EmployeeDto['reporting']> => {
+  const res = await call('get', `/hr/employees/${person[name]}`, adminToken);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return data<EmployeeDto>(res).reporting;
+};
+const namesIn = (res: request.Response, locale: 'ar' | 'en'): string[] =>
+  (res.body as { error: { details: { code: string; message: string }[] } }).error.details
+    .filter((detail) => detail.code === `job.${locale}`)
+    .map((detail) => detail.message);
+const placeIn = (chart: OrgChartDto, job: Job): OrgChartJobPlaceDto | undefined =>
+  chart.jobs.flatMap((entry) => entry.places).find((place) => place.id === box[job]);
+
+beforeAll(async () => {
+  await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  app = buildApp();
+  const superAdmin = await rbacService.ensureSystemRole(
+    'super-admin',
+    { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
+    [...platformPermissions, ...hrPermissions].map((permission) => permission.key),
+  );
+  adminId = await mkUser('lines-admin@ecms.local');
+  await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
+  const adminCtx: AuthContext = {
+    userId: adminId,
+    sessionId: 'seed',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'en',
+    permissions: { 'setting.edit': 'organization' },
+    permissionVersion: 1,
+    isPrivileged: true,
+  };
+  await settingsService.set(adminCtx, {
+    key: SettingKeys.TotpEnforcedForPrivileged,
+    scope: 'organization',
+    value: false,
+  });
+  adminToken = await login('lines-admin@ecms.local');
+
+  const mkBranch = async (ar: string, en: string): Promise<string> =>
+    String((await branchService.create({ code: nextCode('B'), name: { ar, en } }, adminId))._id);
+  cairo = await mkBranch('القاهرة', 'Cairo');
+  alex = await mkBranch('الإسكندرية', 'Alexandria');
+
+  // One company department in both branches, with two sections; support has a row in each branch.
+  const it = await departmentCatalogService.create(
+    { code: nextCode('DC-'), name: { ar: 'تكنولوجيا المعلومات', en: 'IT' } },
+    adminId,
+  );
+  itEntry = String(it._id);
+  const mkSection = async (ar: string, en: string): Promise<Types.ObjectId> =>
+    (
+      await sectionCatalogService.create(
+        { code: nextCode('SC-'), name: { ar, en }, departmentCatalogId: itEntry },
+        adminId,
+      )
+    )._id as Types.ObjectId;
+  const support = await mkSection('الدعم الفني', 'Support');
+  const network = await mkSection('الشبكات', 'Network');
+  supportEntry = String(support);
+  networkEntry = String(network);
+  for (const branchId of [cairo, alex]) {
+    const departmentRow = new Types.ObjectId();
+    itRow.set(branchId, departmentRow);
+    await DepartmentModel.create({
+      _id: departmentRow,
+      branchId: new Types.ObjectId(branchId),
+      code: nextCode('D-'),
+      name: { ar: 'تكنولوجيا المعلومات', en: 'IT' },
+      catalogId: it._id,
+      status: 'active',
+      path: `${branchId}/${String(departmentRow)}`,
+    });
+    for (const [entry, name] of [
+      [support, { ar: 'الدعم الفني', en: 'Support' }],
+      [network, { ar: 'الشبكات', en: 'Network' }],
+    ] as const) {
+      const _id = new Types.ObjectId();
+      if (entry === support) supportRow.set(branchId, _id);
+      await SectionModel.create({
+        _id,
+        branchId: new Types.ObjectId(branchId),
+        departmentId: departmentRow,
+        code: nextCode('S-'),
+        name,
+        catalogId: entry,
+        status: 'active',
+        path: `${branchId}/${String(departmentRow)}/${String(_id)}`,
+      });
+    }
+  }
+
+  const holder = await withRole('lines-head@ecms.local', [KEY]);
+  hrHeadToken = holder.token;
+  hrHeadUserId = holder.userId;
+  branchHolderToken = (await withRole('lines-branch@ecms.local', [KEY], 'branch')).token;
+  chartReaderToken = (await withRole('lines-reader@ecms.local', ['department.view'])).token;
+}, 180_000);
+
+afterAll(async () => {
+  await disconnectMongo();
+  await replSet?.stop();
+});
+
+/**
+ * Three boxes and five people, fresh for each test: the IT manager (Cairo, no account), the support
+ * head (Cairo, an account — and the key), two technicians in Cairo and one in Alexandria.
+ */
+beforeEach(async () => {
+  await Promise.all([JobPlaceModel.deleteMany({}), EmployeeModel.collection.deleteMany({})]);
+  const mkJob = async (key: Job, ar: string, sectionCatalogId: string | null): Promise<void> => {
+    const job = await jobTitleService.create(
+      {
+        code: nextCode('J-'),
+        name: { ar, en: key },
+        jobGrade: 'G1',
+        places: [{ departmentCatalogId: itEntry, sectionCatalogId }],
+      },
+      adminId,
+    );
+    jobId[key] = String(job._id);
+    const place = await JobPlaceModel.findOne({ jobTitleId: job._id, isDeleted: false }).lean();
+    box[key] = String(place?._id);
+  };
+  await mkJob('manager', 'مدير تكنولوجيا المعلومات', null);
+  await mkJob('head', 'رئيس قسم الدعم الفني', supportEntry);
+  await mkJob('tech', 'فني دعم', supportEntry);
+  await mkEmployee('المدير', 'manager', cairo, { section: false });
+  await mkEmployee('الرئيس', 'head', cairo, { userId: hrHeadUserId });
+  await mkEmployee('فني ١', 'tech', cairo);
+  await mkEmployee('فني ٢', 'tech', cairo);
+  await mkEmployee('فني ٣', 'tech', alex);
+});
+
+describe('PUT /hr/reporting-lines/:placeId', () => {
+  it('sets a line, answers the fresh chart with it named, and audits the job', async () => {
+    const res = await setLine(
+      'tech',
+      line(box.head, { exceptions: [{ branchId: alex, toPlaceId: box.manager }] }),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const saved = placeIn(data<OrgChartDto>(res), 'tech')?.reporting;
+    expect(saved).toMatchObject({
+      isTop: false,
+      version: 1,
+      to: { placeId: box.head, job: { en: 'head' }, section: { en: 'Support' }, shown: true },
+      exceptions: [{ branchId: alex, branch: { en: 'Alexandria' }, to: { placeId: box.manager } }],
+    });
+    // Everybody who reads the chart reads the line.
+    const read = await call('get', '/platform/org-chart', chartReaderToken);
+    expect(placeIn(data<OrgChartDto>(read), 'tech')?.reporting).toEqual(saved);
+
+    const audit = await AuditLogModel.findOne({
+      'entityRef.entityId': jobId.tech,
+      action: 'update',
+    })
+      .sort({ _id: -1 })
+      .lean();
+    expect(audit?.changes).toMatchObject([
+      // Which of the job's boxes: a title in two sections has two lines.
+      { field: 'place', new: 'تكنولوجيا المعلومات › الدعم الفني' },
+      {
+        field: 'reportsTo',
+        old: [],
+        new: [
+          'رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني',
+          'الإسكندرية: مدير تكنولوجيا المعلومات — تكنولوجيا المعلومات',
+        ],
+      },
+    ]);
+  });
+
+  it('refuses a form opened before somebody else’s save, and saves the same line without a trace', async () => {
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    const stale = await setLine('tech', line(box.manager));
+    expect(stale.status).toBe(409);
+    expect(errorCode(stale)).toBe('STALE_DOCUMENT');
+
+    const audits = await AuditLogModel.countDocuments({ 'entityRef.entityId': jobId.tech });
+    const same = await setLine('tech', line(box.head, { basedOn: 1 }));
+    expect(placeIn(data<OrgChartDto>(same), 'tech')?.reporting?.version).toBe(1);
+    expect(await AuditLogModel.countDocuments({ 'entityRef.entityId': jobId.tech })).toBe(audits);
+  });
+
+  it('refuses a circle, one closed in a single branch included, and names the jobs on it', async () => {
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    expect((await setLine('head', line(box.manager))).status).toBe(200);
+    const loop = await setLine('manager', line(box.tech));
+    expect(loop.status).toBe(422);
+    expect(errorCode(loop)).toBe('REPORTING_LOOP');
+    // Each job in both languages: the screen shows the reader's.
+    expect(namesIn(loop, 'ar')).toEqual([
+      'مدير تكنولوجيا المعلومات',
+      'فني دعم',
+      'رئيس قسم الدعم الفني',
+    ]);
+    expect(namesIn(loop, 'en')).toEqual(['manager', 'tech', 'head']);
+    const inAlex = await setLine(
+      'manager',
+      line(null, { exceptions: [{ branchId: alex, toPlaceId: box.tech }] }),
+    );
+    expect(errorCode(inAlex)).toBe('REPORTING_LOOP');
+  });
+
+  it('refuses the box itself, a box that is gone, and a branch named twice', async () => {
+    for (const body of [
+      line(box.tech),
+      line(String(new Types.ObjectId())),
+      line(null, {
+        exceptions: [
+          { branchId: alex, toPlaceId: box.head },
+          { branchId: alex, toPlaceId: box.manager },
+        ],
+      }),
+      line(box.head, { isTop: true }),
+    ]) {
+      const res = await setLine('tech', body);
+      expect(res.status).toBe(422);
+      expect(errorCode(res)).toBe('REPORTING_TARGET_INVALID');
+    }
+  });
+
+  it('needs the key, at organization scope', async () => {
+    for (const token of [chartReaderToken, branchHolderToken]) {
+      expect((await setLine('tech', line(box.head), token)).status).toBe(403);
+      expect((await preview('tech', line(box.head), token)).status).toBe(403);
+      expect((await call('get', '/hr/reporting-lines/state', token)).status).toBe(403);
+    }
+    // The key opens the chart by itself, and lets its holder set a line between other people.
+    expect((await call('get', '/platform/org-chart', hrHeadToken)).status).toBe(200);
+    expect((await setLine('tech', line(box.manager), hrHeadToken)).status).toBe(200);
+  });
+
+  it('does not let its holder make themselves a manager, directly or through a vacant job', async () => {
+    const own = await setLine('tech', line(box.head), hrHeadToken);
+    expect(own.status).toBe(403);
+    expect(errorCode(own)).toBe('REPORTING_SELF_APPOINTMENT');
+    expect(errorCode(await preview('tech', line(box.head), hrHeadToken))).toBe(
+      'REPORTING_SELF_APPOINTMENT',
+    );
+
+    // The manager has no account, so what reaches that job goes up — to the head, if it answered to
+    // them. Somebody else sets that line; the holder then may not put people under it.
+    expect((await setLine('manager', line(box.head))).status).toBe(200);
+    const through = await setLine('tech', line(box.manager), hrHeadToken);
+    expect(errorCode(through)).toBe('REPORTING_SELF_APPOINTMENT');
+    expect(await JobPlaceModel.findById(box.tech).lean()).toMatchObject({ reporting: null });
+  });
+});
+
+describe('a box and the save of its job', () => {
+  const saveJob = async (key: Job, places: object[]) => {
+    const job = data<JobTitleDto>(
+      await call('get', `/platform/job-titles/${jobId[key]}`, adminToken),
+    );
+    return call('patch', `/platform/job-titles/${jobId[key]}`, adminToken).send({
+      version: job.version,
+      places,
+    });
+  };
+  const at = (sectionCatalogId: string | null) => ({
+    departmentCatalogId: itEntry,
+    sectionCatalogId,
+  });
+
+  it('keeps its line, and the lines to it, when the job moves inside the department', async () => {
+    await setLine('tech', line(box.head));
+    await setLine('head', line(box.manager));
+    expect((await saveJob('head', [at(networkEntry)])).status).toBe(200);
+    const chart = data<OrgChartDto>(await call('get', '/platform/org-chart', adminToken));
+    expect(placeIn(chart, 'head')).toMatchObject({
+      sectionCatalogId: networkEntry,
+      reporting: { to: { placeId: box.manager } },
+    });
+    expect(placeIn(chart, 'tech')?.reporting?.to).toMatchObject({
+      placeId: box.head,
+      section: { en: 'Network' },
+    });
+  });
+
+  it('is not removed while other jobs answer to it', async () => {
+    await setLine('tech', line(box.head));
+    const removed = await saveJob('head', []);
+    expect(removed.status).toBe(422);
+    expect(errorCode(removed)).toBe('JOB_PLACE_HAS_REPORTS');
+    expect(namesIn(removed, 'ar')).toEqual(['فني دعم']);
+    // A stopped job is not on the chart, and its line still holds: it is named, and marked.
+    await JobTitleModel.updateOne({ _id: jobId.tech }, { $set: { status: 'inactive' } }).exec();
+    expect(namesIn(await saveJob('head', []), 'en')).toEqual(['tech (stopped)']);
+    await JobTitleModel.updateOne({ _id: jobId.tech }, { $set: { status: 'active' } }).exec();
+    expect(await JobPlaceModel.countDocuments({ _id: box.head, isDeleted: false })).toBe(1);
+
+    await setLine('tech', line(box.manager, { basedOn: 1 }));
+    expect((await saveJob('head', [])).status).toBe(200);
+  });
+});
+
+describe('changes made in the same instant', () => {
+  it('cannot close a circle between them', async () => {
+    const [down, up] = await Promise.all([
+      setLine('tech', line(box.head)),
+      setLine('head', line(box.tech)),
+    ]);
+    expect([down.status, up.status].sort()).toEqual([200, 422]);
+    expect(errorCode(down.status === 422 ? down : up)).toBe('REPORTING_LOOP');
+  });
+
+  it('cannot leave a line to a box that is being removed', async () => {
+    const job = data<JobTitleDto>(
+      await call('get', `/platform/job-titles/${jobId.head}`, adminToken),
+    );
+    const [set, removed] = await Promise.all([
+      setLine('tech', line(box.head)),
+      call('patch', `/platform/job-titles/${jobId.head}`, adminToken).send({
+        version: job.version,
+        places: [],
+      }),
+    ]);
+    expect([set.status, removed.status].sort()).toEqual([200, 422]);
+    const live = await JobPlaceModel.countDocuments({ _id: box.head, isDeleted: false });
+    const named = await JobPlaceModel.countDocuments({
+      isDeleted: false,
+      'reporting.toPlaceId': new Types.ObjectId(box.head),
+    });
+    expect(live).toBe(named);
+  });
+});
+
+describe('making oneself a manager without setting a line', () => {
+  it('is refused when a job is dragged to the section its editor holds it in', async () => {
+    // The head's job is placed under Network; its editor holds it, and works in Support.
+    const editor = await withRole('lines-editor@ecms.local', ['jobTitle.view', 'jobTitle.edit']);
+    await JobPlaceModel.updateOne(
+      { _id: box.head },
+      { $set: { sectionCatalogId: new Types.ObjectId(networkEntry) } },
+    ).exec();
+    await mkEmployee('المدير', 'head', cairo, { userId: editor.userId });
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    const job = data<JobTitleDto>(
+      await call('get', `/platform/job-titles/${jobId.head}`, adminToken),
+    );
+    const drag = (token: string) =>
+      call('patch', `/platform/job-titles/${jobId.head}`, token).send({
+        version: job.version,
+        places: [{ departmentCatalogId: itEntry, sectionCatalogId: supportEntry }],
+      });
+    const own = await drag(editor.token);
+    expect(own.status, JSON.stringify(own.body)).toBe(403);
+    expect(errorCode(own)).toBe('REPORTING_SELF_APPOINTMENT');
+    // Somebody else may.
+    expect((await drag(adminToken)).status).toBe(200);
+  });
+});
+
+describe('an employee in a section the company list does not know', () => {
+  it('is not taken for the holder of another section’s box', async () => {
+    expect((await setLine('tech', line(box.head))).status).toBe(200);
+    // A second head in Alexandria, whose own section row was removed since.
+    await mkEmployee('المدير', 'head', alex);
+    await EmployeeModel.updateOne(
+      { _id: person['المدير'] },
+      { $set: { sectionId: new Types.ObjectId() } },
+    ).exec();
+    expect(await profile('المدير')).toMatchObject({ source: 'none', gap: 'notOnChart' });
+    // The technician in Alexandria answers to the one head there is.
+    expect((await profile('فني ٣'))?.managers.named.map((manager) => manager.name)).toEqual([
+      'الرئيس',
+    ]);
+  });
+});
+
+describe('POST /hr/reporting-lines/preview', () => {
+  it('groups the box’s people by branch and manager, and says who receives the requests', async () => {
+    await setLine('head', line(box.manager));
+    const res = await preview(
+      'tech',
+      line(box.head, { exceptions: [{ branchId: alex, toPlaceId: box.manager }] }),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const dto = data<ReportingPreviewDto>(res);
+    expect(dto).toMatchObject({ employeeCount: 3, personalCount: 0 });
+    expect(dto.groups).toMatchObject([
+      {
+        branch: { en: 'Alexandria' },
+        employeeCount: 1,
+        gap: null,
+        managers: { count: 1, named: [{ name: 'المدير', branch: { en: 'Cairo' } }] },
+        // Nobody above can sign in: HR.
+        handledBy: { count: 0, named: [] },
+      },
+      {
+        branch: { en: 'Cairo' },
+        employeeCount: 2,
+        gap: null,
+        managers: { count: 1, named: [{ name: 'الرئيس', jobTitle: { en: 'head' } }] },
+        handledBy: null,
+      },
+    ]);
+    // Nothing was saved.
+    expect(await JobPlaceModel.findById(box.tech).lean()).toMatchObject({ reporting: null });
+  });
+
+  it('says the job above is vacant', async () => {
+    await EmployeeModel.updateOne({ _id: person['الرئيس'] }, { $set: { status: 'exited' } }).exec();
+    const dto = data<ReportingPreviewDto>(await preview('tech', line(box.head)));
+    expect(dto.groups.map((group) => [group.gap, group.managers.count])).toEqual([
+      ['vacant', 0],
+      ['vacant', 0],
+    ]);
+  });
+
+  it('refuses what the save refuses', async () => {
+    expect(errorCode(await preview('tech', line(box.tech)))).toBe('REPORTING_TARGET_INVALID');
+    expect(errorCode(await preview('tech', line(box.head, { basedOn: 4 })))).toBe('STALE_DOCUMENT');
+  });
+});
+
+describe('the manager on a profile', () => {
+  it('is empty until a line is set, then names the people in the job above', async () => {
+    expect(await profile('فني ١')).toEqual({
+      source: 'none',
+      gap: 'noLine',
+      superiorJob: null,
+      managers: { count: 0, named: [] },
+    });
+    await setLine('tech', line(box.head));
+    // The head of the only branch that has one serves Alexandria too.
+    for (const name of ['فني ١', 'فني ٣'] as const) {
+      expect(await profile(name)).toMatchObject({
+        source: 'chart',
+        gap: null,
+        superiorJob: { placeId: box.head, job: { ar: 'رئيس قسم الدعم الفني' } },
+        managers: { count: 1, named: [{ employeeId: person['الرئيس'], name: 'الرئيس' }] },
+      });
+    }
+  });
+
+  it('is on the employee’s own profile, and null once they have left', async () => {
+    await setLine('head', line(box.manager));
+    const mine = await call('get', '/hr/employees/me', hrHeadToken);
+    expect(mine.status).toBe(200);
+    expect(data<EmployeeDto>(mine).reporting?.managers.named[0]?.name).toBe('المدير');
+    await EmployeeModel.updateOne({ _id: person['فني ١'] }, { $set: { status: 'exited' } }).exec();
+    expect(await profile('فني ١')).toBeNull();
+  });
+});
+
+describe('GET /hr/reporting-lines/state', () => {
+  it('counts the boxes with no line and the people with no manager, the top aside', async () => {
+    const state = async (): Promise<ReportingStateDto> =>
+      data(await call('get', '/hr/reporting-lines/state', adminToken));
+    expect(await state()).toEqual({
+      boxesWithoutLine: 3,
+      employeesWithoutManager: 5,
+    });
+    await setLine('tech', line(box.head));
+    await setLine('manager', line(null, { isTop: true }));
+    expect(await state()).toEqual({
+      boxesWithoutLine: 1,
+      employeesWithoutManager: 1,
+    });
+  });
+});
+
+describe('the one-time grant', () => {
+  it('gives the key to every role that names the status officers, once', async () => {
+    const role = async (en: string, permissionKeys: string[]): Promise<string> =>
+      String(
+        (await rbacService.createRole({ name: { en, ar: `دور ${en}` }, permissionKeys }, adminId))
+          ._id,
+      );
+    const officers = await role('Officers', ['attendance.manageStatusOfficers']);
+    const arranger = await role('Arranger', ['jobTitle.edit']);
+    const keysOf = async (id: string): Promise<string[]> =>
+      [...((await RoleModel.findById(id).lean<RoleDoc>().exec())?.permissionKeys ?? [])].sort();
+
+    const run = await copyHrReportingLineGrants();
+    expect(run).toMatchObject({ status: 'done', roles: [{ id: officers, added: [KEY] }] });
+    expect(await keysOf(officers)).toEqual(['attendance.manageStatusOfficers', KEY]);
+    expect(await keysOf(arranger)).toEqual(['jobTitle.edit']);
+    expect(await HrGoLiveRunModel.countDocuments({ key: HR_REPORTING_LINE_GRANTS_MARK })).toBe(1);
+
+    // A key an administrator removes afterwards stays removed.
+    await RoleModel.updateOne({ _id: officers }, { $pull: { permissionKeys: KEY } }).exec();
+    expect(await copyHrReportingLineGrants()).toEqual({ status: 'alreadyDone' });
+    expect(await keysOf(officers)).toEqual(['attendance.manageStatusOfficers']);
+  });
+});

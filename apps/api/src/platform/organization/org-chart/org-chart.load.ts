@@ -1,4 +1,4 @@
-// The org chart's one read (P-ORG-3 §4.3): every row, both catalogs, the branches, the active jobs and
+// The org chart's one read (P-ORG-3 §4.3): every row, both catalogs, the branches, the jobs and
 // the live places — the whole company, whatever the reader's data scope, as `/options` reads.
 //
 // One `find` per collection, lean, then handed to the pure fold in `org-chart.groups.ts`. Writes call
@@ -47,7 +47,7 @@ export const readAll = async <T extends readonly (() => Promise<unknown>)[]>(
 
 export interface LoadOptions {
   session?: ClientSession | undefined;
-  /** Load these jobs whatever their status (a job page's DTOs name inactive jobs too). */
+  /** Load these jobs only (a job page's DTOs). Without it, every job, stopped ones included. */
   jobIds?: readonly string[];
 }
 
@@ -56,7 +56,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
   const live = { isDeleted: false };
   const jobFilter =
     options.jobIds === undefined
-      ? { ...live, status: 'active' as const }
+      ? live
       : { ...live, _id: { $in: options.jobIds.map((id) => new Types.ObjectId(id)) } };
 
   const [departments, sections, departmentEntries, sectionEntries, branches, jobs, places] =
@@ -114,6 +114,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
           departmentCatalogId: 1,
           sectionCatalogId: 1,
           position: 1,
+          reporting: 1,
         })
           .session(session)
           .lean()
@@ -171,6 +172,18 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
       departmentCatalogId: String(place.departmentCatalogId),
       sectionCatalogId: str(place.sectionCatalogId),
       position: typeof place.position === 'number' ? place.position : null,
+      reporting:
+        place.reporting == null
+          ? null
+          : {
+              toPlaceId: str(place.reporting.toPlaceId),
+              isTop: place.reporting.isTop,
+              exceptions: place.reporting.exceptions.map((exception) => ({
+                branchId: String(exception.branchId),
+                toPlaceId: String(exception.toPlaceId),
+              })),
+              version: place.reporting.version,
+            },
     })),
   };
 };

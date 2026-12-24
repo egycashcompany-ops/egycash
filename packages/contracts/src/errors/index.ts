@@ -23,9 +23,8 @@ export const ErrorCodes = {
   AUTH_PASSWORD_POLICY: 'AUTH_PASSWORD_POLICY',
   AUTH_ACTIVATION_TOKEN_INVALID: 'AUTH_ACTIVATION_TOKEN_INVALID',
   /**
-   * «تفعيل الحساب» refused. ONE code for every reason but the phone: no such employee code, a
-   * national ID that does not match, somebody who has left, and an account that is already
-   * activated all answer this — so none of them can be told apart by trying.
+   * «تفعيل الحساب» refused. ONE code for no such employee code, a national ID that does not match
+   * and somebody who has left, so none of them can be told apart by trying.
    */
   AUTH_SELF_ACTIVATION_REFUSED: 'AUTH_SELF_ACTIVATION_REFUSED',
   /**
@@ -35,9 +34,15 @@ export const ErrorCodes = {
    * It is its own code BECAUSE it says more than the one above, which is the whole point and also
    * the cost: it confirms that this code and national ID belong to a real employee. That is why
    * the attempt budget per employee code is spent before it is shown, and why it stops being
-   * shown once that budget is gone (`AUTH_SELF_ACTIVATION_REFUSED` takes over).
+   * shown once that budget is gone (`RATE_LIMITED` takes over).
    */
   AUTH_SELF_ACTIVATION_PHONE_MISMATCH: 'AUTH_SELF_ACTIVATION_PHONE_MISMATCH',
+  /**
+   * All three matched and the account already has a password: sign in with it. Said only to somebody
+   * who gave all three, and it tells them nothing the sign-in page does not say to anybody holding
+   * the code alone (`AUTH_ACCOUNT_NOT_ACTIVATED` against `AUTH_INVALID_CREDENTIALS`).
+   */
+  AUTH_SELF_ACTIVATION_ALREADY_ACTIVE: 'AUTH_SELF_ACTIVATION_ALREADY_ACTIVE',
   /** ADR-035 — passkey sign-in is switched off (`auth.passkeys.enabled`). */
   AUTH_PASSKEYS_DISABLED: 'AUTH_PASSKEYS_DISABLED',
   /**
@@ -100,6 +105,15 @@ export const ErrorCodes = {
   ORG_SECTION_NAME_TAKEN: 'ORG_SECTION_NAME_TAKEN',
   /** 422 — a ticked branch has no active row of the department linked to its company entry. */
   BRANCH_WITHOUT_DEPARTMENT: 'BRANCH_WITHOUT_DEPARTMENT',
+  // ── Reporting lines (P-ORG-4, ADR-047) ───────────────────────────────────────────────────────
+  /** 422 — a line names a box that is not on the chart, the box itself, or a branch twice. */
+  REPORTING_TARGET_INVALID: 'REPORTING_TARGET_INVALID',
+  /** 422 — the line would make a job answer to itself in some branch; the details name the jobs. */
+  REPORTING_LOOP: 'REPORTING_LOOP',
+  /** 403 — the caller would become somebody's manager: another holder of the key must do it. */
+  REPORTING_SELF_APPOINTMENT: 'REPORTING_SELF_APPOINTMENT',
+  /** 422 — other jobs answer to this job's place, so it cannot be removed until their lines change. */
+  JOB_PLACE_HAS_REPORTS: 'JOB_PLACE_HAS_REPORTS',
   /** 422 — a new job place in a group that is not editable, for an inactive job, or with a section
    *  outside its department. Places already stored are kept regardless. */
   JOB_PLACE_NOT_ALLOWED: 'JOB_PLACE_NOT_ALLOWED',

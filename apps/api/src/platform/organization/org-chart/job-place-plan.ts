@@ -49,6 +49,12 @@ export const refusePlace = (place: PlaceKeyed, index: ChartIndex): string | null
 export interface PlacePlan {
   toAdd: PlaceKeyed[];
   toRemove: StoredPlace[];
+  /**
+   * Places that change section inside their department (P-ORG-4 §4.1): one of the job's places there
+   * goes and one comes. The row stays, with its reporting line and the lines that name it. Any other
+   * mix is removals and additions — with two of each there is no saying which became which.
+   */
+  toMove: { place: StoredPlace; to: PlaceKeyed }[];
   /** The set as it will stand after the write. */
   after: PlaceKeyed[];
 }
@@ -75,9 +81,22 @@ export const planPlaces = (
     .map((place) => ({ place, reason: jobActiveAfter ? refusePlace(place, index) : 'the job is not active' }))
     .filter((r): r is { place: PlaceKeyed; reason: string } => r.reason !== null);
   if (refused.length > 0) return { refused };
+  const toRemove = stored.filter((place) => !wantedKeys.has(keyOf(place)));
+
+  const inDepartment = <P extends PlaceKeyed>(places: readonly P[], department: string): P[] =>
+    places.filter((place) => place.departmentCatalogId.toLowerCase() === department);
+  const toMove = [...new Set(toRemove.map((place) => place.departmentCatalogId.toLowerCase()))].flatMap(
+    (department) => {
+      const [place, ...otherGone] = inDepartment(toRemove, department);
+      const [to, ...otherNew] = inDepartment(toAdd, department);
+      const one = otherGone.length === 0 && otherNew.length === 0;
+      return place === undefined || to === undefined || !one ? [] : [{ place, to }];
+    },
+  );
   return {
-    toAdd,
-    toRemove: stored.filter((place) => !wantedKeys.has(keyOf(place))),
+    toAdd: toAdd.filter((place) => !toMove.some((move) => move.to === place)),
+    toRemove: toRemove.filter((place) => !toMove.some((move) => move.place === place)),
+    toMove,
     after: wanted,
   };
 };

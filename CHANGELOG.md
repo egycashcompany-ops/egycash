@@ -673,6 +673,11 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الوحدات» puts five modules on a row, and takes more of a wide screen** (the owner, 2026-12-24: «خلى دا
+  يقبل أعرض من كدا يبقي 5 مش 4 بس»). From a window 1280 pixels wide the cards sit five to a row where they
+  sat four, and the list grows to 1600 pixels where it stopped at 1300, so a card keeps its size on a
+  large screen. Smaller windows, tablets and phones keep four, three and two.
+
 - **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
   «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
   with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security

@@ -8,6 +8,7 @@ import {
   HrReportingSettingKeys,
   type ClearPersonalLinesDto,
   type EmployeeReportingDto,
+  type OrgChartBoxDto,
   type OrgChartDto,
   type PreviewReportingLine,
   type ReportingPreviewDto,
@@ -27,10 +28,13 @@ import { type AuthContext } from '../../../shared/types';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { namingPeople } from './reporting-people';
 import { endPersonalLines } from './personal-lines';
-import { loadReportingCompany } from './reporting-snapshot';
+import { loadReportingCompany, type ReportingCompany } from './reporting-snapshot';
 import { resolveReporting } from './reporting-tree';
 import { linesActive } from './reporting.settings';
 import { judgeAuthor } from './self-appointment';
+
+const boxesNamed = ({ boxes }: ReportingCompany, ids: readonly string[]): OrgChartBoxDto[] =>
+  ids.flatMap((id) => boxes.get(id) ?? []);
 
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
@@ -72,6 +76,12 @@ class ReportingLinesService {
         employeeCount: 1,
         gap: answer.gap,
         managers: names.people(answer.direct),
+        vacantJobs: boxesNamed(
+          company,
+          answer.superiorBoxIds.filter(
+            (box) => !after.holdersOf(box).some((holder) => answer.direct.includes(holder)),
+          ),
+        ),
         handledBy: names.handledBy(answer),
       });
     }
@@ -103,7 +113,7 @@ class ReportingLinesService {
         ({ id, reporting }) =>
           company.boxes.get(id)?.shown === true &&
           reporting?.isTop !== true &&
-          !company.boxes.has(reporting?.toPlaceId ?? ''),
+          !(reporting?.toPlaceIds ?? []).some((box) => company.boxes.has(box)),
       ).length,
       employeesWithoutManager: company.snapshot.people.filter(({ id }) => {
         const answer = tree.answerFor(id);
@@ -139,15 +149,13 @@ class ReportingLinesService {
       employeeIds.flatMap((id) => {
         const answer = tree.answerFor(id);
         if (answer === null) return [];
-        const superiorJob =
-          answer.superiorBoxId === null ? null : (company.boxes.get(answer.superiorBoxId) ?? null);
         return [
           [
             id,
             {
               source: answer.source,
               gap: answer.gap,
-              superiorJob,
+              superiorJobs: boxesNamed(company, answer.superiorBoxIds),
               managers: names.people(answer.direct),
               handledBy: active ? names.handledBy(answer) : null,
             },

@@ -22,7 +22,7 @@ const box = {
 const named: EmployeeReportingDto = {
   source: 'chart',
   gap: null,
-  superiorJob: box,
+  superiorJobs: [box],
   managers: {
     count: 1,
     named: [
@@ -58,13 +58,18 @@ describe('the direct manager', () => {
     expect(text(named)).toBe('سالم رئيس قسم الدعم الفني · القاهرة');
   });
 
-  it('is «شاغر», with the job, when nobody holds the job above', () => {
-    expect(text({ ...named, gap: 'vacant', managers: NOBODY })).toBe('شاغر رئيس قسم الدعم الفني');
+  it('is «شاغر», with the jobs, when nobody holds a job above', () => {
+    const vacant = { ...named, gap: 'vacant' as const, managers: NOBODY };
+    expect(text(vacant)).toBe('شاغر رئيس قسم الدعم الفني');
+    const branch = { ...box, placeId: 'q', job: { ar: 'مدير الفرع', en: 'Branch manager' } };
+    expect(text({ ...vacant, superiorJobs: [box, branch, { ...box, placeId: 'r' }] })).toBe(
+      'شاغر رئيس قسم الدعم الفني مدير الفرع',
+    );
   });
 
   it('gives the reason when there is nobody to name', () => {
     const none = (gap: EmployeeReportingDto['gap']): string =>
-      text({ source: 'none', gap, superiorJob: null, managers: NOBODY, handledBy: null });
+      text({ source: 'none', gap, superiorJobs: [], managers: NOBODY, handledBy: null });
     expect(none('noLine')).toBe('— لم تُحدَّد تبعية هذه الوظيفة بعد');
     expect(none('notOnChart')).toContain('غير موضوعة في هذا المكان');
     expect(none('ambiguous')).toContain('أكثر من قسم');

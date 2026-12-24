@@ -9,7 +9,7 @@
 // branch server stays with the link account that reports for it, until that account can no longer
 // report: then a link account that reports for no other server may take it over («run Setup again»
 // with a new account), audited.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import { IT_FP_AGENT, ItFpAgentReportSchema, type ItFpAgentResult } from '@ecms/contracts';
@@ -211,6 +211,52 @@ describe('moving a person between branches', () => {
   });
 });
 
+describe('a machine taken off the dashboard in the middle of a move', () => {
+  /** «Delete machine» takes it off the dashboard alone only while its branch server is offline. */
+  const forget = async (serverId: string): Promise<void> => {
+    await ItFpServerModel.collection.updateOne(
+      { serverId },
+      { $set: { lastReportAt: new Date(Date.now() - 3_600_000) } },
+    );
+    await fleet.forgetMachine(itUser, `${serverId}:1`, everywhere);
+  };
+
+  // Both machines are back, and nothing is open, for the cases after this one.
+  afterEach(async () => {
+    await fleet.report(oldAgent, report(OLD, 'Old branch'));
+    await fleet.report(newAgent, report(NEW, 'New branch'));
+    await fleet.expire(new Date(Date.now() + 3 * 3_600_000));
+  });
+
+  it('ends the move with the old machine, and the person can be moved again once it is back', async () => {
+    const { transferId, exportId } = await startMove();
+    await forget(OLD);
+    expect((await ItFpCommandModel.findById(exportId).lean().exec())?.status).toBe('cancelled');
+    const t = await transferOf(transferId);
+    expect(t).toMatchObject({ status: 'failed', payload: null });
+    expect(t?.message).toMatch(/taken off the dashboard/u);
+
+    await fleet.report(oldAgent, report(OLD, 'Old branch'));
+    const again = await startMove();
+    expect(again.transferId).not.toBe(transferId);
+  });
+
+  it('ends the move with the new machine, and holds the person’s fingerprints no longer', async () => {
+    const { transferId, exportId } = await startMove();
+    await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+    const importing = await transferOf(transferId);
+    expect(importing).toMatchObject({ status: 'importing' });
+    expect(importing?.payload).not.toBeNull();
+
+    await forget(NEW);
+    expect(await transferOf(transferId)).toMatchObject({
+      status: 'failed',
+      payload: null,
+      payloadExpiresAt: null,
+    });
+  });
+});
+
 describe('the expiry sweep', () => {
   it('closes a command a branch server took and never finished, so the machine can be asked again', async () => {
     const { transferId, exportId } = await startMove();
@@ -225,6 +271,56 @@ describe('the expiry sweep', () => {
     expect((await ItFpCommandModel.findById(exportId).lean().exec())?.status).toBe('expired');
     expect((await transferOf(transferId))?.status).toBe('failed');
   });
+
+  it.each(['exporting', 'importing'] as const)(
+    'ends a move left «%s» by a command that ended long ago without telling it',
+    async (status) => {
+      const { transferId, exportId } = await startMove();
+      if (status === 'importing') {
+        await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+      }
+      const t = await transferOf(transferId);
+      expect(t?.status).toBe(status);
+      const ended = (at: Date) =>
+        ItFpCommandModel.updateOne(
+          { _id: String(status === 'importing' ? t?.importCommandId : exportId) },
+          { $set: { status: 'cancelled', finishedAt: at } },
+        ).exec();
+
+      // Ended this moment: whoever ended it is still telling the move.
+      await ended(new Date());
+      await fleet.expire();
+      expect((await transferOf(transferId))?.status).toBe(status);
+
+      await ended(new Date(Date.now() - 3_600_000));
+      await fleet.expire();
+      const after = await transferOf(transferId);
+      expect(after).toMatchObject({ status: 'failed', payload: null, payloadExpiresAt: null });
+      expect(after?.message).toMatch(/start it again/iu);
+    },
+  );
+
+  it.each([
+    ['succeeded', null, 'done', /Copied/u],
+    ['failed', 'The machine is full', 'failed', /The machine is full/u],
+  ] as const)(
+    'gives a move the outcome «%s» its copy ended with and never told it',
+    async (status, message, becomes, says) => {
+      const { transferId, exportId } = await startMove();
+      await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+      const t = await transferOf(transferId);
+      expect(t?.status).toBe('importing');
+      await ItFpCommandModel.updateOne(
+        { _id: String(t?.importCommandId) },
+        { $set: { status, message, finishedAt: new Date(Date.now() - 3_600_000) } },
+      ).exec();
+
+      await fleet.expire();
+      const after = await transferOf(transferId);
+      expect(after).toMatchObject({ status: becomes, payload: null, payloadExpiresAt: null });
+      expect(after?.message).toMatch(says);
+    },
+  );
 
   it('ends a move still open after 24 hours, with nothing held', async () => {
     const { transferId, exportId } = await startMove();

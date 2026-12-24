@@ -22,6 +22,7 @@ import {
   type StatusOfficerGroupDto,
   type StatusOfficerGroupFilter,
   type StatusOfficerJobHoldingDto,
+  type StatusOfficerJobTitleDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -42,11 +43,17 @@ import {
 } from '../../employee-management/employees/lib/placement-filters';
 import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
 import { departmentChoicesAt, jobTitlesAt, sectionChoicesAt } from '../lib/branch-lists';
-import { EmployeesPicker, OfficersPicker, PeoplePicker, personLabel } from './PeoplePicker';
+import { OfficerTitles } from './OfficerTitles';
+import { EmployeesPicker, NamedOfficers, PeoplePicker, personLabel } from './PeoplePicker';
 
 export interface GroupDraft {
   name: string;
+  /** The officers, as the job titles named. */
+  officerTitles: StatusOfficerJobTitleDto[];
+  /** The ones named one by one before: a save may remove them and add none. */
   officers: StatusOfficerOfficerDto[];
+  /** «تشمل طلبات الإجازة». */
+  coversLeave: boolean;
   branchIds: string[];
   /** Stored unit ids; the lists show them folded to one choice per company unit. */
   departmentIds: string[];
@@ -60,7 +67,10 @@ export interface GroupDraft {
 
 export const emptyDraft = (): GroupDraft => ({
   name: '',
+  officerTitles: [],
   officers: [],
+  // A new group stands for the manager in both, unless HR unticks it; one made before stays as it is.
+  coversLeave: true,
   branchIds: [],
   departmentIds: [],
   sectionIds: [],
@@ -73,7 +83,9 @@ export const emptyDraft = (): GroupDraft => ({
 
 export const draftFrom = (group: StatusOfficerGroupDto): GroupDraft => ({
   name: group.name,
+  officerTitles: group.officerJobTitles,
   officers: group.officers,
+  coversLeave: group.coversLeave,
   branchIds: group.filter.branchIds,
   departmentIds: group.filter.departmentIds,
   sectionIds: group.filter.sectionIds,
@@ -98,7 +110,7 @@ const hasCriteria = (filter: StatusOfficerGroupFilter): boolean =>
 /** A group that can be saved: a name, an officer, and somebody it could select. */
 export const draftIsComplete = (draft: GroupDraft): boolean =>
   draft.name.trim().length >= 2 &&
-  draft.officers.length > 0 &&
+  draft.officerTitles.length + draft.officers.length > 0 &&
   (hasCriteria(filterOf(draft)) || draft.include.length > 0);
 
 export interface UnitOptions {
@@ -106,6 +118,8 @@ export interface UnitOptions {
   departments: OrgUnitOptionDto[];
   sections: OrgUnitOptionDto[];
   jobTitles: JobTitleOptionDto[];
+  /** The titles an officer may be named by, with who holds each. */
+  officerTitles: StatusOfficerJobTitleDto[];
   /**
    * Where employed people hold each job: a branch's jobs include the ones held there. `null` until
    * read (loading, or the read failed): the job list is then not narrowed by branch.
@@ -126,6 +140,7 @@ const idsOf = (groups: readonly UnitGroup[], keys: readonly string[]): string[] 
 export interface GroupFieldErrors {
   name?: string;
   officers?: string;
+  coversLeave?: string;
 }
 
 export const GroupEditor = ({
@@ -233,11 +248,28 @@ export const GroupEditor = ({
         hint={t('hr.statusOfficers.field.officersHint')}
         error={errors?.officers}
       >
-        <OfficersPicker
-          value={draft.officers}
-          onChange={(next) => set('officers', next)}
-          emptyText={t('hr.statusOfficers.field.officersNone')}
+        <OfficerTitles
+          value={draft.officerTitles}
+          offered={options.officerTitles}
           max={STATUS_OFFICER_GROUP_LIMITS.officers}
+          onChange={(next) => set('officerTitles', next)}
+        />
+      </Field>
+
+      {draft.officers.length > 0 && (
+        <Field
+          label={t('hr.statusOfficers.field.named')}
+          hint={t('hr.statusOfficers.field.namedHint')}
+        >
+          <NamedOfficers value={draft.officers} onChange={(next) => set('officers', next)} />
+        </Field>
+      )}
+
+      <Field hint={t('hr.statusOfficers.field.coversLeaveHint')} error={errors?.coversLeave}>
+        <Checkbox
+          label={t('hr.statusOfficers.field.coversLeave')}
+          checked={draft.coversLeave}
+          onChange={(e) => set('coversLeave', e.target.checked)}
         />
       </Field>
 

@@ -467,6 +467,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.holiday': [['hr', 'leave'], ...attendanceDaySweep],
   'hr.leaveRequest': [['hr', 'leave']],
   'hr.leaveType': [['hr', 'leave']],
+  'hr.leaveSubstituteDepartment': [['hr', 'leave']],
   'hr.payItem': [
     ['hr', 'payItems'],
     ['hr', 'compensation'],

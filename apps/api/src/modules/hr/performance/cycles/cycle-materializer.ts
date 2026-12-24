@@ -13,11 +13,12 @@
 // IT DECIDES NOTHING. The cycle's scope already said who is in the round (D3); this opens the rows
 // that statement implies. Its only judgement is the evaluator DEFAULT, which is a starting point a
 // human may change (D4) rather than a rule.
-import { type Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { type PerformanceCycleOpenResultDto } from '@ecms/contracts';
 import { departmentRepository } from '../../../../platform/organization/departments/department.repository';
 import { employeeRepository } from '../../employee-management/employees/employee.repository';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
+import { loadManagerFinder, type ManagerFinder } from '../../reporting-lines';
 import { employeeLabelMap } from '../../shared/employee-labels';
 import { performanceReviewRepository } from '../performance.repository';
 import { type PerformanceCycleDoc } from './performance-cycle.model';
@@ -61,16 +62,23 @@ const departmentManagersOf = async (
  * for. Whichever is found is written down ONCE and then belongs to the review — neither source is
  * consulted again after the round opens, which is the whole of D4.
  *
+ * AN EMPLOYEE, never a login: the review is submitted by the employee it names. Both sources name
+ * logins, so each is read as the employee it belongs to, and a department's manager is not their own
+ * evaluator (D5).
+ *
  * Null when neither exists. That is a real state and not an error: the round still opens, the
  * result says how many rows came out unassigned, and somebody assigns them.
  */
 const defaultEvaluatorOf = (
   employee: EmployeeDoc,
   departmentManagers: Map<string, Types.ObjectId | null>,
-): Types.ObjectId | null =>
-  employee.employment.managerId ??
-  departmentManagers.get(String(employee.employment.departmentId)) ??
-  null;
+  { managerOf, employeeOfLogin }: ManagerFinder,
+): Types.ObjectId | null => {
+  const id = String(employee._id);
+  const login = departmentManagers.get(String(employee.employment.departmentId)) ?? null;
+  const found = managerOf(id) ?? (login === null ? null : employeeOfLogin(String(login)));
+  return found === null || found === id ? null : new Types.ObjectId(found);
+};
 
 /**
  * Write one review per employee in scope, and report what that came to.
@@ -86,11 +94,14 @@ export const materializeReviews = async (
   by: string,
 ): Promise<PerformanceCycleOpenResultDto> => {
   const employees = await employeesInScope(cycle);
-  const departmentManagers = await departmentManagersOf(employees);
+  const [departmentManagers, finder] = await Promise.all([
+    departmentManagersOf(employees),
+    loadManagerFinder(),
+  ]);
 
   const assignments = employees.map((employee) => ({
     employee,
-    evaluatorId: defaultEvaluatorOf(employee, departmentManagers),
+    evaluatorId: defaultEvaluatorOf(employee, departmentManagers, finder),
   }));
   // The evaluators' names, batched — the review stores the name beside the id (D7), and reading
   // them one at a time would be a query per row on the one act that touches every row.

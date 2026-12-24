@@ -77,10 +77,11 @@ import { isOnApprovedLeave } from '../../src/platform/directory';
 import {
   STATUS_OFFICER_ROLE,
   listingFromOf,
-  reconcileOfficerGrants,
   resetOfficerRoleCache,
+  syncOfficerGrants,
 } from '../../src/modules/hr/attendance/status-officers';
 import { type AuthContext } from '../../src/shared/types';
+import { createNamedGroup, nameOfficers } from './helpers/named-officers';
 
 const PASSWORD = 'Str0ng#Pass!';
 const KEY = 'attendance.decideAsStatusOfficer';
@@ -274,31 +275,26 @@ const groupBody = (
   version: group.version,
 });
 
-const createGroup = async (body: {
-  name: string;
-  officerEmployeeIds: string[];
-  branchIds?: string[];
-  includeEmployeeIds?: string[];
-}): Promise<StatusOfficerGroupDto> => {
+const readGroup = async (id: string): Promise<StatusOfficerGroupDto> => {
   const res = await request(app)
-    .post(`${BASE}/groups`)
-    .set('Authorization', `Bearer ${adminToken}`)
-    .send({
-      name: body.name,
-      officerEmployeeIds: body.officerEmployeeIds,
-      filter: { branchIds: body.branchIds ?? [] },
-      includeEmployeeIds: body.includeEmployeeIds ?? [],
-      excludeEmployeeIds: [],
-      isActive: true,
-    });
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
+    .get(`${BASE}/groups/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
   return (res.body as { data: StatusOfficerGroupDto }).data;
 };
+
+const createGroup = async (
+  group: Parameters<typeof createNamedGroup>[0],
+): Promise<StatusOfficerGroupDto> => readGroup(await createNamedGroup(group));
 
 const updateGroup = async (
   group: StatusOfficerGroupDto,
   changes: Partial<{ officerEmployeeIds: string[]; isActive: boolean }>,
 ): Promise<StatusOfficerGroupDto> => {
+  if (changes.officerEmployeeIds !== undefined) {
+    await nameOfficers(group.id, changes.officerEmployeeIds);
+    return readGroup(group.id);
+  }
   const res = await request(app)
     .patch(`${BASE}/groups/${group.id}`)
     .set('Authorization', `Bearer ${adminToken}`)
@@ -669,7 +665,7 @@ describe('the officer key follows the groups and the employee file', () => {
 
     // A fresh process: the role id and the key reset are cached per process.
     resetOfficerRoleCache();
-    await reconcileOfficerGrants();
+    await syncOfficerGrants();
 
     expect(await holdsGrant(gamma.userId)).toBe(true);
     expect(await holdsGrant(delta.userId)).toBe(false);
@@ -751,8 +747,8 @@ describe('the officer’s groups and unsettled days', () => {
     const groups = (res.body as { data: StatusOfficerMyGroupDto[] }).data;
     expect([...groups].sort((x, y) => x.name.localeCompare(y.name))).toEqual(
       [
-        // a1–a6 by the filter; c1, d1 and alpha's own file by name.
-        { id: group1.id, name: 'مواقف الفرع أ', memberCount: 9 },
+        // a1–a6 by the filter; c1 and d1 by name. Alpha is a member too, and settles no day of their own.
+        { id: group1.id, name: 'مواقف الفرع أ', memberCount: 8 },
         { id: group2.id, name: 'مواقف الفرع ب', memberCount: 1 },
       ].sort((x, y) => x.name.localeCompare(y.name)),
     );
@@ -799,6 +795,7 @@ describe('the officer’s groups and unsettled days', () => {
         'expectedStartAt',
         'expectedEndAt',
         'landsPendingHr',
+        'leaveNeedsHr',
       ].sort(),
     );
     expect(row).toEqual({
@@ -815,6 +812,7 @@ describe('the officer’s groups and unsettled days', () => {
       expectedStartAt: cairoInstant(PROBE, '09:00').toISOString(),
       expectedEndAt: cairoInstant(PROBE, '17:00').toISOString(),
       landsPendingHr: true,
+      leaveNeedsHr: false, // a group's officer has the last word on a leave
     });
 
     // With absence counted, the same day concluded again reads «غائب» — and is still unsettled.
@@ -1353,8 +1351,8 @@ describe('recording «إجازة»', () => {
   ): Promise<void> => {
     const { emp } = person;
     const ended = day.getTime() < TODAY.getTime();
-    expect(Object.keys(result).sort()).toEqual(['leaveRequestId', 'outcome']);
-    expect(result.outcome).toBe('leave');
+    expect(Object.keys(result).sort()).toEqual(['awaitsHr', 'leaveRequestId', 'outcome']);
+    expect(result).toMatchObject({ outcome: 'leave', awaitsHr: false });
     const id = result.leaveRequestId;
 
     const leave = await leaveRequest(id);
@@ -1363,6 +1361,7 @@ describe('recording «إجازة»', () => {
       typeCode: 'REGULAR',
       status: ended ? 'completed' : 'active',
       recordedBy: 'statusOfficer',
+      substitute: null,
       startDate: iso(day),
       endDate: iso(day),
       days: 1,
@@ -1572,7 +1571,9 @@ describe('recording «إجازة»', () => {
       const ownRules = (own.body as { error: { details?: { code: string }[] } }).error.details;
       expect((ownRules ?? []).map((rule) => rule.code)).toContain('overlap');
       expect(
-        await LeaveRequestModel.countDocuments({ employeeId: new Types.ObjectId(l2.emp.id) }).exec(),
+        await LeaveRequestModel.countDocuments({
+          employeeId: new Types.ObjectId(l2.emp.id),
+        }).exec(),
       ).toBe(1);
       const teamCalendar = await request(app)
         .get('/api/v1/hr/leave-calendar')
@@ -1606,11 +1607,7 @@ describe('recording «إجازة»', () => {
       name: { ar: regular.name.ar, en: regular.name.en },
     });
     // A woman is offered the type kept for women as well.
-    expect(await offeredCodes(token, l4, DIRECT)).toEqual([
-      'CASUAL',
-      'REGULAR',
-      'SO-FEMALE',
-    ]);
+    expect(await offeredCodes(token, l4, DIRECT)).toEqual(['CASUAL', 'REGULAR', 'SO-FEMALE']);
 
     // None outside the direct window, none tomorrow and none before the listing range.
     for (const day of [OLD, addDays(TODAY, 1), addDays(LISTING_FROM, -1)]) {

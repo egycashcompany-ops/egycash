@@ -19,7 +19,9 @@ import {
   refreshAtBootstrap,
   setAccessToken,
   setIdleMinutes,
+  unansweredAs,
 } from '../../shared/lib/api-client';
+import { askApi } from '../offline/connectivity';
 import { hasPendingSignOut, signInTurn } from './pending-sign-out';
 
 // Every answer that opens a session sets the refresh cookie, so each sign-in below is sent in its
@@ -46,10 +48,35 @@ export const dropBootstrapToken = (): void => {
   if (sessionsOpened === openedAtBootstrap) setAccessToken(null);
 };
 
+/**
+ * Send a sign-in, and once more if it met no answer and the api then answers its probe.
+ *
+ * A sign-in page is left open: opened at home and used at work, or behind another app. The phone has
+ * changed network meanwhile, so the first request goes out on a connection that no longer exists
+ * and fails at once, while the next one opens its own and goes through. Seen in the
+ * morning rush of 2026-12-24: the page said the server could not be reached, and a second tap,
+ * seconds later, signed in.
+ *
+ * Only for a sign-in whose repeat harms nothing if the first did arrive and only its answer was
+ * lost: a password opens another session, a passkey's spent challenge is refused as expired. Never
+ * for the steps that take a code (`totpChallengeRequest`, `completePortalChallenge`): a backup code
+ * or the portal's is spent by the first, and its repeat would tell the person the code was wrong. A
+ * refusal is an answer, and is never sent again. With the api silent the first failure stands
+ * (ADR-044, decision 5).
+ */
+const resendUnanswered = async <R>(send: () => Promise<R>): Promise<R> => {
+  try {
+    return await send();
+  } catch (error) {
+    if (unansweredAs(error) === null || !(await askApi())) throw error;
+    return await send();
+  }
+};
+
 /** Login by ANY enabled identifier — username, employee code, or email (auth design 4.3). */
 export const loginRequest = async (identifier: string, password: string): Promise<LoginResponse> => {
   const response = await signInTurn(() =>
-    post<LoginResponse>('/auth/login', { identifier, password }),
+    resendUnanswered(() => post<LoginResponse>('/auth/login', { identifier, password })),
   );
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
@@ -126,7 +153,9 @@ export const passkeyAuthenticationOptionsRequest = (): Promise<PasskeyAuthentica
 /** The device's signed answer → a session, exactly as a password sign-in gives one. */
 export const passkeyAuthenticationVerifyRequest = async (response: unknown): Promise<LoginResponse> => {
   const result = await signInTurn(() =>
-    post<LoginResponse>('/auth/passkeys/authentication/verify', { response }),
+    resendUnanswered(() =>
+      post<LoginResponse>('/auth/passkeys/authentication/verify', { response }),
+    ),
   );
   if (!result.totpRequired) {
     setAccessToken(result.accessToken);

@@ -13,11 +13,15 @@
 //     becomes "every driver, and everybody in Maadi", which for one branch's message is the whole
 //     company.
 import { describe, expect, it } from 'vitest';
-import { EMPLOYED_STATUSES, type AnnouncementAudience } from '@ecms/contracts';
+import {
+  EMPLOYED_STATUSES,
+  type AnnouncementAudience,
+  type EmployeeAudienceFilter,
+} from '@ecms/contracts';
 import { Types } from 'mongoose';
 import {
-  audienceCriteria,
-  filterCriteria,
+  audienceCriteria as criteriaBy,
+  filterCriteria as filterBy,
   recipientUserIds,
   splitReachable,
   statusCriterion,
@@ -27,6 +31,11 @@ import {
 const id = (n: number): string => n.toString(16).padStart(24, '0');
 const BRANCH = id(0xb1);
 const DEPT = id(0xd1);
+
+/** Who answers to a manager is the reporting lines' to say: here, whoever is under them. */
+const managedBy = (userIds: readonly string[]) => ({ under: userIds }) as Record<string, unknown>;
+const filterCriteria = (filter: EmployeeAudienceFilter) => filterBy(filter, managedBy);
+const audienceCriteria = (audience: AnnouncementAudience) => criteriaBy(audience, managedBy);
 
 /** The `$and` clauses of a criteria object, whatever shape it came out as. */
 const clauses = (criteria: Record<string, unknown>): Record<string, unknown>[] =>
@@ -92,6 +101,13 @@ describe('criteria narrow each other rather than widening', () => {
     expect(fields.sort()).toEqual(
       ['branchId', 'employment.jobTitleId', 'personal.gender', 'personal.religion', 'status'].sort(),
     );
+  });
+
+  it('asks the reporting lines who answers to a manager, and only when one is named', () => {
+    expect(clauses(filterCriteria({ managerIds: [id(0xc1)] }))).toContainEqual({
+      under: [id(0xc1)],
+    });
+    expect(clauses(filterCriteria({ managerIds: [] }))).toHaveLength(1);
   });
 
   it('ignores a criterion present but empty rather than matching nothing', () => {

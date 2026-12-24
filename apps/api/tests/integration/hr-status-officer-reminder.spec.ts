@@ -46,6 +46,7 @@ import { AttendanceDayModel } from '../../src/modules/hr/attendance';
 import { LeaveRequestModel } from '../../src/modules/hr/leave-management/leave-requests';
 import { listingFromOf } from '../../src/modules/hr/attendance/status-officers';
 import { type AuthContext } from '../../src/shared/types';
+import { createNamedGroup } from './helpers/named-officers';
 
 const PASSWORD = 'Str0ng#Pass!';
 const BASE = '/api/v1/hr/attendance/status-officers';
@@ -178,26 +179,17 @@ const settingsCtx = (): AuthContext => ({
   isPrivileged: true,
 });
 
-const createGroup = async (body: {
-  name: string;
-  officerEmployeeIds: string[];
-  branchIds?: string[];
-  includeEmployeeIds?: string[];
-}): Promise<StatusOfficerGroupDto> => {
+const readGroup = async (id: string): Promise<StatusOfficerGroupDto> => {
   const res = await request(app)
-    .post(`${BASE}/groups`)
-    .set('Authorization', `Bearer ${adminToken}`)
-    .send({
-      name: body.name,
-      officerEmployeeIds: body.officerEmployeeIds,
-      filter: { branchIds: body.branchIds ?? [] },
-      includeEmployeeIds: body.includeEmployeeIds ?? [],
-      excludeEmployeeIds: [],
-      isActive: true,
-    });
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
+    .get(`${BASE}/groups/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
   return (res.body as { data: StatusOfficerGroupDto }).data;
 };
+
+const createGroup = async (
+  group: Parameters<typeof createNamedGroup>[0],
+): Promise<StatusOfficerGroupDto> => readGroup(await createNamedGroup(group));
 
 const switchOff = async (group: StatusOfficerGroupDto): Promise<void> => {
   const res = await request(app)

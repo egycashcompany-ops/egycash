@@ -11,7 +11,8 @@
 // Latin by default and always in English, Arabic-Indic for an Arabic reader who chose them.
 // Both name lists — the card's officers and the preview's sample — write each person with their
 // job title, «الاسم (المسمى)», and the name alone with none on file («عايز أزود المسمي الوظيفى لكل
-// أسم بيظهر»).
+// أسم بيظهر»). The card names the officers' job titles before anybody named one by one, and says when
+// none of them can act now.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -22,6 +23,7 @@ import {
   type Locale,
   type MeDto,
   type StatusOfficerGroupDto,
+  type StatusOfficerJobTitleDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
 } from '@ecms/contracts';
@@ -31,7 +33,7 @@ import { uiSlice } from '../../../store/uiSlice';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { statusOfficerKeys } from './api/status-officer-api';
 import { GroupEditor, emptyDraft, filterOf, type GroupDraft } from './components/GroupEditor';
-import { StatusOfficersPage } from './pages/StatusOfficersPage';
+import { StatusOfficersPage, refusalOf } from './pages/StatusOfficersPage';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -47,8 +49,10 @@ const MONA: StatusOfficerOfficerDto = {
 const group = (over: Partial<StatusOfficerGroupDto> = {}): StatusOfficerGroupDto => ({
   id: 'g00000000000000000000001',
   name: 'عمليات فرع المعادي',
+  officerJobTitles: [],
   officerEmployeeIds: ['e-2'],
   officers: [MONA],
+  coversLeave: false,
   filter: {
     branchIds: ['b-1'],
     departmentIds: [],
@@ -250,6 +254,69 @@ describe('the group card’s officers line', () => {
   });
 });
 
+describe('the group card’s job titles', () => {
+  const title = (over: Partial<StatusOfficerJobTitleDto> = {}): StatusOfficerJobTitleDto => ({
+    jobTitleId: 't-1',
+    name: { ar: 'مشرف حضور', en: 'Attendance supervisor' },
+    isActive: true,
+    holderCount: 1,
+    ableCount: 1,
+    holders: [],
+    ...over,
+  });
+  const byTitle = (over: Partial<StatusOfficerGroupDto> = {}): StatusOfficerGroupDto =>
+    group({ officerEmployeeIds: [], officers: [], officerJobTitles: [title()], ...over });
+  const page = (item: StatusOfficerGroupDto): string =>
+    render(<StatusOfficersPage />, {
+      build: (qc) => qc.setQueryData(statusOfficerKeys.groups, [item]),
+    });
+  const NOBODY = 'لا يوجد مسؤول لديه حساب مفعل الآن';
+
+  it('names the titles, then the people named before them', () => {
+    const second = title({ jobTitleId: 't-2', name: { ar: 'مدير عمليات', en: 'Operations' } });
+    expect(officersLine([byTitle({ officerJobTitles: [title(), second] })])).toBe(
+      'المسؤولون: مشرف حضور، مدير عمليات',
+    );
+    expect(officersLine([byTitle({ officers: [MONA] })])).toBe(
+      'المسؤولون: مشرف حضور، منى حسن (مشرفة عمليات)',
+    );
+  });
+
+  it('says when none of them can act now, on an active group alone', () => {
+    const vacant = [title({ holderCount: 0, ableCount: 0 })];
+    expect(page(byTitle())).not.toContain(NOBODY);
+    expect(page(byTitle({ officerJobTitles: vacant }))).toContain(NOBODY);
+    // Somebody named before still can.
+    expect(page(byTitle({ officerJobTitles: vacant, officers: [MONA] }))).not.toContain(NOBODY);
+    const suspended = { ...MONA, isServing: false };
+    expect(page(byTitle({ officerJobTitles: vacant, officers: [suspended] }))).toContain(NOBODY);
+    expect(page(byTitle({ officerJobTitles: vacant, isActive: false }))).not.toContain(NOBODY);
+  });
+
+  it('says which groups take the leave requests too', () => {
+    expect(page(byTitle())).not.toContain('تشمل طلبات الإجازة');
+    expect(page(byTitle({ coversLeave: true }))).toContain('تشمل طلبات الإجازة');
+  });
+});
+
+describe('a refused save', () => {
+  it('says each reason on the field it is about', () => {
+    const of = (code: string, field = 'officerJobTitleIds') => refusalOf({ code, field });
+    expect(of('STATUS_OFFICER_SELF_APPOINTMENT')).toEqual({
+      field: 'officers',
+      key: 'hr.statusOfficers.error.self',
+    });
+    // An officer of the group already: only the tick refused them.
+    expect(of('STATUS_OFFICER_SELF_APPOINTMENT', 'coversLeave')).toEqual({
+      field: 'coversLeave',
+      key: 'hr.statusOfficers.error.selfLeave',
+    });
+    expect(of('STATUS_OFFICER_GROUP_NAME_TAKEN', 'name')?.field).toBe('name');
+    expect(of('SOMETHING_ELSE')).toBeNull();
+    expect(refusalOf({})).toBeNull();
+  });
+});
+
 // ── The editor's preview ────────────────────────────────────────────────────
 
 describe('the editor’s preview', () => {
@@ -264,7 +331,14 @@ describe('the editor’s preview', () => {
     render(
       <GroupEditor
         draft={draft}
-        options={{ branches: [], departments: [], sections: [], jobTitles: [], jobHoldings: [] }}
+        options={{
+          branches: [],
+          departments: [],
+          sections: [],
+          jobTitles: [],
+          jobHoldings: [],
+          officerTitles: [],
+        }}
         onChange={() => undefined}
       />,
       {

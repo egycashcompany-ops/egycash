@@ -25,6 +25,7 @@ import {
   departureDay,
   fieldsFor,
   formProblems,
+  hrNoteOf,
   outcomeBody,
   outcomesFor,
   refusalText,
@@ -279,6 +280,25 @@ describe('the refusal’s words', () => {
     );
     expect(refusalText(notOffered, 'ar')).toBe('لا يمكن تسجيل هذا النوع من الإجازات من هنا.');
     expect(refusalText(notOffered, 'en')).toBe('This leave type cannot be recorded here.');
+  });
+});
+
+describe('what waits for HR', () => {
+  const row = (landsPendingHr: boolean, leaveNeedsHr: boolean) => ({
+    landsPendingHr,
+    leaveNeedsHr,
+  });
+
+  it('says so of any outcome on an older day, before one is chosen', () => {
+    expect(hrNoteOf(null, row(true, false))).toBe('attendance.statusDecisions.oldDay');
+    expect(hrNoteOf('absent', row(true, true))).toBe('attendance.statusDecisions.oldDay');
+  });
+
+  it('says so of a «إجازة» recorded by the manager, and of nothing else inside the window', () => {
+    expect(hrNoteOf('leave', row(false, true))).toBe('attendance.statusDecisions.leaveForHr');
+    expect(hrNoteOf('leave', row(false, false))).toBeNull();
+    expect(hrNoteOf('absent', row(false, true))).toBeNull();
+    expect(hrNoteOf(null, row(false, true))).toBeNull();
   });
 });
 

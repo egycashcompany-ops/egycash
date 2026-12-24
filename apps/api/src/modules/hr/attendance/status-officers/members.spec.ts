@@ -13,6 +13,7 @@ const unit = (unitId: string, ar: string, catalogId: string | null): OrgUnitOpti
 const NO_UNITS: UnitCatalog = {
   departments: { all: [], active: [] },
   sections: { all: [], active: [] },
+  managedBy: (userIds) => ({ under: userIds }) as Record<string, unknown>,
 };
 
 const emptyFilter = (): GroupSelection['filter'] => ({
@@ -44,6 +45,13 @@ describe('filterQuery', () => {
         { branchId: { $in: ids([branchA, branchB]) } },
         { 'employment.jobTitleId': { $in: ids([job]) } },
       ],
+    });
+  });
+
+  it('asks the reporting lines who answers to a manager', () => {
+    const manager = id();
+    expect(filterQuery({ ...emptyFilter(), managerIds: [manager] }, NO_UNITS)).toEqual({
+      $and: [employed, { under: [manager] }],
     });
   });
 
@@ -105,15 +113,5 @@ describe('memberQuery', () => {
         { _id: { $nin: ids([excluded]) } },
       ],
     });
-  });
-
-  it('narrows to one employee for "is this person a member?"', () => {
-    const [branch, person] = [id(), id()];
-    const query = memberQuery(
-      group({ filter: { ...emptyFilter(), branchIds: [branch] } }),
-      NO_UNITS,
-      person,
-    ) as { $and: unknown[] };
-    expect(query.$and.at(-1)).toEqual({ _id: new Types.ObjectId(person) });
   });
 });

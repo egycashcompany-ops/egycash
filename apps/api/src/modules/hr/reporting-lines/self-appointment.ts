@@ -9,7 +9,7 @@ import { ErrorCodes } from '@ecms/contracts';
 import { setChartGuard, type ChartChange, type ChartInput } from '../../../platform/organization';
 import { AppError } from '../../../shared/errors';
 import { loadReportingCompany, reportingBoxes, type ReportingCompany } from './reporting-snapshot';
-import { resolveReporting, type ReportingTree } from './reporting-tree';
+import { resolveReporting, type ReportingSnapshot, type ReportingTree } from './reporting-tree';
 
 /**
  * The people `after` puts under this employee who were not under them `before`: as their direct
@@ -28,13 +28,13 @@ export const newlyUnder = (
   return [...new Set(under(after))].filter((id) => !had.has(id));
 };
 
-/** Judge a change of the chart; answers with the company as the change would leave it. */
-export const judgeAuthor = (
+/** Judge a change of the company's lines; answers with the company as the change would leave it. */
+export const judgeAuthorOf = (
   company: ReportingCompany,
-  after: ChartInput,
+  after: ReportingSnapshot,
   by: string,
 ): ReportingTree => {
-  const tree = resolveReporting({ ...company.snapshot, boxes: reportingBoxes(after) });
+  const tree = resolveReporting(after);
   const author = company.employeeOfLogin(by);
   if (author !== null && newlyUnder(author, resolveReporting(company.snapshot), tree).length > 0) {
     throw new AppError(
@@ -45,6 +45,14 @@ export const judgeAuthor = (
   }
   return tree;
 };
+
+/** The same, for a change of the chart. */
+export const judgeAuthor = (
+  company: ReportingCompany,
+  after: ChartInput,
+  by: string,
+): ReportingTree =>
+  judgeAuthorOf(company, { ...company.snapshot, boxes: reportingBoxes(after) }, by);
 
 /** Registered at module load (`hr.module.ts`). */
 export const registerReportingGuard = (): void => {

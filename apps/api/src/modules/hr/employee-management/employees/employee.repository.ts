@@ -19,6 +19,7 @@ import {
   byLinkedUserId,
   type EmployeeDoc,
   type EmployeeEntity,
+  type ManagerLeftFrom,
 } from './employee.model';
 import {
   codeNumberExpression,
@@ -60,7 +61,8 @@ export interface EmployeeListFilter {
    */
   hiredFrom?: string | undefined;
   hiredTo?: string | undefined;
-  managerId?: string | undefined;
+  /** The people under the manager asked for (`ReportingRoutes.managedBy`). */
+  managed?: QueryFilter<EmployeeDoc> | undefined;
   employmentType?: string | undefined;
   search?: string | undefined;
   governorate?: string | undefined;
@@ -76,7 +78,15 @@ export type ReportingEmployeeFacts = Pick<
   '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
-  employment: Pick<EmployeeDoc['employment'], 'jobTitleId' | 'managerId'>;
+  employment: Pick<
+    EmployeeDoc['employment'],
+    'jobTitleId' | 'managerId' | 'personalManagerId' | 'personalManagerFrom'
+  >;
+};
+
+const EMPLOYED_NOW: QueryFilter<EmployeeDoc> = {
+  status: { $in: [...EMPLOYED_STATUSES] },
+  isDeleted: false,
 };
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -177,17 +187,25 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return this.model.findOne({ 'personal.nationalId': nationalId, isDeleted: false }).exec();
   }
 
-  /** Employed direct reports of a manager (exit direct-reports decision + subordinates view). */
-  async findDirectReports(managerId: string, scope?: ScopeSelector): Promise<EmployeeDoc[]> {
-    const filter: QueryFilter<EmployeeDoc> = {
-      'employment.managerId': new Types.ObjectId(managerId),
-      status: { $in: [...EMPLOYED_STATUSES] },
-      isDeleted: false,
-    };
+  /** The employed people a clause names (`hr/reporting-lines` `ReportingRoutes`), within the scope. */
+  async findEmployedWhere(
+    clause: QueryFilter<EmployeeDoc>,
+    scope: ScopeSelector,
+  ): Promise<EmployeeDoc[]> {
     return this.model
-      .find(scope === undefined ? filter : { $and: [filter, this.scopeFilter(scope)] })
+      .find({ $and: [clause, EMPLOYED_NOW, this.scopeFilter(scope)] })
       .sort({ code: 1 })
       .exec();
+  }
+
+  /** The same people by id alone, whatever the caller's scope: whose requests somebody decides. */
+  async employedIdsWhere(clause: QueryFilter<EmployeeDoc>): Promise<string[]> {
+    const docs = await this.model
+      .find({ $and: [clause, EMPLOYED_NOW] })
+      .select('_id')
+      .lean<Pick<EmployeeDoc, '_id'>[]>()
+      .exec();
+    return docs.map((doc) => String(doc._id));
   }
 
   /**
@@ -209,9 +227,21 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         'personal.fullNameAr': 1,
         'employment.jobTitleId': 1,
         'employment.managerId': 1,
+        'employment.personalManagerId': 1,
+        'employment.personalManagerFrom': 1,
       })
       .lean<ReportingEmployeeFacts[]>()
       .exec();
+  }
+
+  /** Is anybody employed waiting to be asked back to a job that was left? Mostly not. */
+  async anyGivenAway(): Promise<boolean> {
+    const found = await this.model.exists({
+      ...EMPLOYED_NOW,
+      'employment.personalManagerId': { $type: 'objectId' },
+      'employment.personalManagerFrom': { $type: 'object' },
+    });
+    return found !== null;
   }
 
   /** Hydrated (save-able) doc for the Personnel Actions engine's apply path. Unscoped. */
@@ -232,17 +262,40 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return doc === null ? null : doc.actionSeq;
   }
 
-  /** Repoint every direct report of `fromUserId` to `toUserId` (or clear). Returns matched count. */
-  async reassignDirectReports(fromUserId: string, toUserId: string | null): Promise<number> {
-    const res = await this.model
-      .updateMany(
-        { 'employment.managerId': new Types.ObjectId(fromUserId), isDeleted: false },
-        {
-          $set: { 'employment.managerId': toUserId === null ? null : new Types.ObjectId(toUserId) },
+  /**
+   * Who each of these employees answers to by name, in one write (P-ORG-4 §4.5): the personal line,
+   * the job they were given away from when that is why, and the manager on the file where the caller
+   * moves that too.
+   */
+  async setManagerLines(
+    lines: readonly {
+      employeeId: string;
+      personalManagerId: string | null;
+      /** None unless said: a line that ends, or is named anew, has nowhere to go back to. */
+      from?: ManagerLeftFrom | null;
+      /** The file's manager, a login; left as it is when undefined. */
+      managerId?: string | null;
+    }[],
+    by: string,
+  ): Promise<void> {
+    if (lines.length === 0) return;
+    const oid = (id: string | null): Types.ObjectId | null =>
+      id === null ? null : new Types.ObjectId(id);
+    await this.model.bulkWrite(
+      lines.map((line) => ({
+        updateOne: {
+          filter: { _id: new Types.ObjectId(line.employeeId), isDeleted: false },
+          update: {
+            $set: {
+              'employment.personalManagerId': oid(line.personalManagerId),
+              'employment.personalManagerFrom': line.from ?? null,
+              ...(line.managerId === undefined ? {} : { 'employment.managerId': oid(line.managerId) }),
+              updatedBy: new Types.ObjectId(by),
+            },
+          },
         },
-      )
-      .exec();
-    return res.modifiedCount;
+      })),
+    );
   }
 
   /**
@@ -986,10 +1039,13 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * Both lists empty is «everybody employed», which is the caller stating it and never a filter
    * that lost its last criterion: `PerformanceCycleScopeSchema` refuses an empty filter, so the
    * only way to reach here with neither is the explicit `everyone` branch of its union.
+   *
+   * `fields` narrows what is read, for a caller that only names people.
    */
   async listEmployedByPlacementSystem(
     branchIds: readonly string[],
     departmentIds: readonly string[],
+    fields?: string,
   ): Promise<EmployeeDoc[]> {
     const filter: QueryFilter<EmployeeDoc> = {
       status: { $in: [...EMPLOYED_STATUSES] },
@@ -1001,7 +1057,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (departmentIds.length > 0) {
       filter.departmentId = { $in: departmentIds.map((id) => new Types.ObjectId(id)) };
     }
-    return this.model.find(filter).sort({ code: 1 }).lean<EmployeeDoc[]>().exec();
+    const found = this.model.find(filter).sort({ code: 1 });
+    if (fields !== undefined) void found.select(fields);
+    return found.lean<EmployeeDoc[]>().exec();
   }
 
   /** Employees whose probation deadline falls inside the window (the reminder task). */
@@ -1069,8 +1127,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
           ...(hiredTo === null ? {} : { $lt: ymdToUtcDate(addDaysYmd(hiredTo, 1)) }),
         },
       });
-    if (f.managerId !== undefined)
-      clauses.push({ 'employment.managerId': new Types.ObjectId(f.managerId) });
+    if (f.managed !== undefined) clauses.push(f.managed);
     if (f.employmentType !== undefined)
       clauses.push({ 'employment.employmentType': f.employmentType } as QueryFilter<EmployeeDoc>);
     if (f.governorate !== undefined && f.governorate.trim() !== '') {

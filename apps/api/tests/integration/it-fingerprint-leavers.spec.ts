@@ -38,6 +38,7 @@ import {
   ItFpLeaverPolicyModel,
   ItFpMachineModel,
   ItFpRemovalModel,
+  ItFpServerModel,
 } from '../../src/modules/it/fingerprint-fleet/fleet.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import {
@@ -278,6 +279,24 @@ const commandsFor = async (removalId: string, kind: string) =>
   ItFpCommandModel.find({ removalId: new Types.ObjectId(removalId), kind }).lean().exec();
 
 const removalOf = (id: string) => ItFpRemovalModel.findById(id).lean().exec();
+
+/** Make a branch look offline: its last report older than the online window. */
+const goesQuiet = async (serverId: string): Promise<void> => {
+  const long = { $set: { lastReportAt: new Date(Date.now() - 3_600_000) } };
+  await ItFpMachineModel.collection.updateOne({ key: `${serverId}:1` }, long);
+  await ItFpServerModel.collection.updateOne({ serverId }, long);
+};
+
+/**
+ * A command asked this long ago. `createdAt` is immutable through mongoose under
+ * `timestamps: true`, so this writes through the driver.
+ */
+const askedAgo = async (commandId: unknown, ms: number): Promise<void> => {
+  await ItFpCommandModel.collection.updateOne(
+    { _id: new Types.ObjectId(String(commandId)) },
+    { $set: { createdAt: new Date(Date.now() - ms) } },
+  );
+};
 
 /** Both branch servers report, so the fleet knows their machines; then their people lists. */
 const bothOnline = async (): Promise<void> => {
@@ -719,19 +738,6 @@ describe('a removal outlives its commands', () => {
     return e;
   };
 
-  /** Make the far branch look offline: its last report older than the online window. */
-  const farGoesQuiet = async (): Promise<void> => {
-    await ItFpMachineModel.collection.updateOne(
-      { key: FAR_KEY },
-      { $set: { lastReportAt: new Date(Date.now() - 3_600_000) } },
-    );
-    const { ItFpServerModel } = await import('../../src/modules/it/fingerprint-fleet/fleet.model');
-    await ItFpServerModel.collection.updateOne(
-      { serverId: FAR },
-      { $set: { lastReportAt: new Date(Date.now() - 3_600_000) } },
-    );
-  };
-
   const pressFar = async (userId: string, queueOffline = true) =>
     leavers.remove(
       owner,
@@ -741,7 +747,7 @@ describe('a removal outlives its commands', () => {
 
   it('keeps waiting while the branch is offline, and asks the machine when it reports again', async () => {
     await farLeaver();
-    await farGoesQuiet();
+    await goesQuiet(FAR);
 
     const [out] = await pressFar('1009030');
     expect(out).toMatchObject({ outcome: 'queued' });
@@ -757,7 +763,7 @@ describe('a removal outlives its commands', () => {
 
   it('refuses the offline rows instead when the press was meant for right now', async () => {
     await farLeaver();
-    await farGoesQuiet();
+    await goesQuiet(FAR);
 
     const [out] = await pressFar('1009030', false);
     expect(out).toMatchObject({ outcome: 'refused', removal: null });
@@ -779,7 +785,7 @@ describe('a removal outlives its commands', () => {
     });
     await enrol(e, '1009031', FAR_DEVICE);
     await sendPeople(farAgent, FAR, [{ id: '1009031', name: 'أيمن سرور' }]);
-    await farGoesQuiet();
+    await goesQuiet(FAR);
 
     const [out] = await pressFar('1009031');
     const id = String(out?.removal?.id);
@@ -816,6 +822,239 @@ describe('a removal outlives its commands', () => {
     const r = await removalOf(id);
     expect(r?.status).toBe('waiting');
     expect(r?.attempts).toBeGreaterThan(0);
+  });
+
+  it('waits again when its machine is taken off the dashboard, and is made again if that comes back', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
+
+    await goesQuiet(FAR);
+    await fleet.forgetMachine(owner, FAR_KEY, everywhere);
+    const [cancelled] = await commandsFor(id, 'export_person');
+    expect(cancelled?.status).toBe('cancelled');
+    expect(await removalOf(id)).toMatchObject({ status: 'waiting', attempts: 1 });
+
+    // Its branch server reports the machine again: the fingerprints are asked for again.
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
+    const exports = await commandsFor(id, 'export_person');
+    expect(exports.map((c) => c.status).sort()).toEqual(['cancelled', 'sent']);
+  });
+
+  it('keeps the fingerprints it had read when the machine goes before the deletion is done', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [exp] = await commandsFor(id, 'export_person');
+    await fleet.report(
+      farAgent,
+      report(FAR, FAR_DEVICE, [exported(String(exp?._id), '1009030', 2)]),
+    );
+    expect(await removalOf(id)).toMatchObject({ status: 'commanded', backupFingers: 2 });
+
+    await goesQuiet(FAR);
+    await fleet.forgetMachine(owner, FAR_KEY, everywhere);
+    expect(await removalOf(id)).toMatchObject({ status: 'waiting', backupFingers: 2 });
+
+    // Only the deletion is made again: what was read off the machine is still held.
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    expect(await removalOf(id)).toMatchObject({ status: 'commanded' });
+    expect(await commandsFor(id, 'export_person')).toHaveLength(1);
+    expect(await commandsFor(id, 'delete_person')).toHaveLength(2);
+  });
+
+  it('fails when the branch server comes back without the machine that was taken off', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    await goesQuiet(FAR);
+    await fleet.forgetMachine(owner, FAR_KEY, everywhere);
+
+    await fleet.report(farAgent, { ...report(FAR, FAR_DEVICE), machines: [] });
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'failed' });
+    expect(r?.message).toMatch(/no longer reported/u);
+  });
+
+  it('the sweep releases one whose command ended long ago without telling it, and no other', async () => {
+    const e = await mkEmployee({ code: '1009033', nameAr: 'رامي فؤاد', status: 'exited', exitDays: 95 });
+    await enrol(e, '1009033');
+    await sendPeople(agent, SRV, [{ id: '1009033', name: 'رامي فؤاد' }]);
+    await farLeaver();
+    const [lost] = await pressFar('1009030');
+    const [open] = await leavers.remove(
+      owner,
+      { items: [{ machineKey: KEY, userId: '1009033' }], confirmCount: 1, queueOffline: true, confirmUnknown: false },
+      everywhere,
+    );
+    const lostId = String(lost?.removal?.id);
+    const openId = String(open?.removal?.id);
+    const [cmd] = await commandsFor(lostId, 'export_person');
+    const ended = (at: Date) =>
+      ItFpCommandModel.updateOne(
+        { _id: String(cmd?._id) },
+        { $set: { status: 'cancelled', finishedAt: at } },
+      ).exec();
+
+    // Ended this moment: whoever ended it is still telling the removal.
+    await ended(new Date());
+    await fleet.expire();
+    expect(await removalOf(lostId)).toMatchObject({ status: 'backingUp', attempts: 0 });
+
+    await ended(new Date(Date.now() - 3_600_000));
+    await fleet.expire();
+    expect(await removalOf(lostId)).toMatchObject({ status: 'waiting', attempts: 1 });
+    expect(await removalOf(openId)).toMatchObject({ status: 'backingUp', attempts: 0 });
+  });
+
+  it.each([
+    ['succeeded', null, 'done', /Removed from the machine/u],
+    ['failed', 'The machine refused', 'failed', /The machine refused/u],
+  ] as const)(
+    'the sweep gives a removal the outcome «%s» its deletion ended with and never told it',
+    async (status, message, becomes, says) => {
+      await farLeaver();
+      const [out] = await pressFar('1009030');
+      const id = String(out?.removal?.id);
+      const [exp] = await commandsFor(id, 'export_person');
+      await fleet.report(
+        farAgent,
+        report(FAR, FAR_DEVICE, [exported(String(exp?._id), '1009030')]),
+      );
+      // The process stopped here: the command says how it ended, the removal does not.
+      const [del] = await commandsFor(id, 'delete_person');
+      await ItFpCommandModel.updateOne(
+        { _id: String(del?._id) },
+        { $set: { status, message, finishedAt: new Date(Date.now() - 3_600_000) } },
+      ).exec();
+      expect(await removalOf(id)).toMatchObject({ status: 'commanded' });
+
+      await fleet.expire();
+      const r = await removalOf(id);
+      expect(r).toMatchObject({ status: becomes, backupFingers: 1 });
+      expect(r?.message).toMatch(says);
+    },
+  );
+
+  it('the sweep asks for the fingerprints again when they arrived and were never kept', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [exp] = await commandsFor(id, 'export_person');
+    await ItFpCommandModel.updateOne(
+      { _id: String(exp?._id) },
+      { $set: { status: 'succeeded', finishedAt: new Date(Date.now() - 3_600_000) } },
+    ).exec();
+    await fleet.expire();
+    expect(await removalOf(id)).toMatchObject({ status: 'waiting', backup: null });
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    expect(await commandsFor(id, 'export_person')).toHaveLength(2);
+    expect(await commandsFor(id, 'delete_person')).toHaveLength(0);
+  });
+
+  it('an older command that is lost does not move a removal waiting on a newer one', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [first] = await commandsFor(id, 'export_person');
+    await askedAgo(first?._id, 16 * 60_000);
+    await fleet.expire();
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    const again = await removalOf(id);
+    expect(again).toMatchObject({ status: 'backingUp', attempts: 1 });
+    expect(String(again?.exportCommandId)).not.toBe(String(first?._id));
+
+    await ItFpCommandModel.updateOne(
+      { _id: String(first?._id) },
+      { $set: { status: 'sent' } },
+    ).exec();
+    await fleet.expire();
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp', attempts: 1 });
+  });
+
+  describe('when the id belongs to somebody else by the time the removal is carried out', () => {
+    /** A removal asked while the branch is offline, so it waits. */
+    const askOffline = async (personId: string, confirmUnknown: boolean): Promise<string> => {
+      await sendPeople(farAgent, FAR, [{ id: personId, name: 'صاحب الرقم' }]);
+      await goesQuiet(FAR);
+      const [out] = await leavers.remove(
+        owner,
+        {
+          items: [{ machineKey: FAR_KEY, userId: personId }],
+          confirmCount: 1,
+          queueOffline: true,
+          confirmUnknown,
+        },
+        everywhere,
+      );
+      expect(out).toMatchObject({ outcome: 'queued' });
+      return String(out?.removal?.id);
+    };
+    /** Its branch server is back: nothing is asked of the machine, and the row says whose id it is. */
+    const expectCancelled = async (id: string, nowBelongsTo: string): Promise<void> => {
+      await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+      const r = await removalOf(id);
+      expect(r).toMatchObject({ status: 'cancelled' });
+      expect(r?.message).toContain(`now belongs to ${nowBelongsTo}`);
+      expect(await commandsFor(id, 'export_person')).toHaveLength(0);
+      expect(await commandsFor(id, 'delete_person')).toHaveLength(0);
+    };
+    /** HR takes a wrong link off, as its service does: the row stays, soft-deleted. */
+    const unlink = async (employeeId: Types.ObjectId): Promise<void> => {
+      await AttendanceEnrollmentModel.updateOne(
+        { employeeId },
+        { $set: { isDeleted: true } },
+      ).exec();
+    };
+
+    it.each([
+      ['an employee, by the code rule', '1009034', 'active', false],
+      ['an employee, by an enrolment on that machine', '4830', 'active', true],
+      ['somebody who left, by the code rule', '1009034', 'exited', false],
+    ] as const)('an unknown id that is now %s', async (_whose, personId, status, enrolled) => {
+      const id = await askOffline(personId, true);
+      const e = await mkEmployee({ code: '1009034', nameAr: 'حسام لطفي', status });
+      if (enrolled) await enrol(e, personId, FAR_DEVICE);
+      await expectCancelled(id, '1009034');
+    });
+
+    it('an unknown id HR linked to the wrong person first, then to the right one', async () => {
+      const id = await askOffline('4830', true);
+      const wrong = await mkEmployee({ code: '1009035', nameAr: 'موظف سابق', status: 'exited' });
+      await enrol(wrong, '4830', FAR_DEVICE);
+      await unlink(wrong);
+      const right = await mkEmployee({ code: '1009036', nameAr: 'موظف حالي', status: 'active' });
+      await enrol(right, '4830', FAR_DEVICE);
+      await expectCancelled(id, '1009036');
+    });
+
+    it('a leaver’s id HR has since linked to somebody who works here', async () => {
+      const left = await mkEmployee({ code: '1009037', nameAr: 'موظف سابق', status: 'exited' });
+      await enrol(left, '4831', FAR_DEVICE);
+      const id = await askOffline('4831', false);
+      expect(await removalOf(id)).toMatchObject({ employeeCode: '1009037' });
+      await unlink(left);
+      const right = await mkEmployee({ code: '1009038', nameAr: 'موظف حالي', status: 'active' });
+      await enrol(right, '4831', FAR_DEVICE);
+      await expectCancelled(id, '1009038');
+    });
+
+    it.each([
+      ['an unknown id nobody has claimed', false],
+      ['a leaver’s id whose link was only taken off', true],
+    ])('goes on for %s', async (_whose, known) => {
+      let left: Types.ObjectId | null = null;
+      if (known) {
+        left = await mkEmployee({ code: '1009037', nameAr: 'موظف سابق', status: 'exited' });
+        await enrol(left, '4831', FAR_DEVICE);
+      }
+      const id = await askOffline('4831', !known);
+      if (left !== null) await unlink(left);
+      await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+      expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
+    });
   });
 });
 
@@ -855,6 +1094,141 @@ describe('putting somebody back, and the fingerprints we keep for it', () => {
     const r = await removalOf(id);
     expect(r?.restoredAt).not.toBeNull();
     expect(r?.backup).not.toBeNull(); // kept, not consumed
+  });
+
+  /** The restore's own command, just asked. */
+  const askRestore = async (id: string) => {
+    await leavers.restore(owner, id, everywhere);
+    const asked = (await removalOf(id))?.restoreCommandId;
+    expect(asked).not.toBeNull();
+    return String(asked);
+  };
+  /** Not put back, not being put back, and the fingerprints still here: it can be asked again. */
+  const expectAskable = async (id: string): Promise<void> => {
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.backup).not.toBeNull();
+    expect(r?.message).toMatch(/ask again/iu);
+  };
+
+  it.each([
+    ['nobody picked up', null, 16 * 60_000],
+    ['the branch server took and never finished', 'running' as const, 121 * 60_000],
+  ])('a restore %s can be asked again', async (_what, word, age) => {
+    const id = await removed();
+    const first = await askRestore(id);
+    if (word !== null) {
+      await fleet.report(
+        agent,
+        report(SRV, DEVICE, [{ commandId: first, status: word, message: null }]),
+      );
+    }
+    await expect(leavers.restore(owner, id, everywhere)).rejects.toThrow(/already being put back/u);
+
+    await askedAgo(first, age);
+    await fleet.expire();
+    await expectAskable(id);
+    const audit = await AuditLogModel.find({ 'entityRef.entityId': id, action: 'restore' })
+      .lean()
+      .exec();
+    expect(audit.flatMap((a) => a.changes).filter((c) => c.field === 'restored')).toEqual([
+      expect.objectContaining({ new: 'not confirmed' }),
+    ]);
+
+    const second = await askRestore(id);
+    expect(second).not.toBe(first);
+    await fleet.report(agent, report(SRV, DEVICE, [succeeded(second)]));
+    expect((await removalOf(id))?.restoredAt).not.toBeNull();
+  });
+
+  it('a restore can be asked again after its machine was taken off the dashboard and came back', async () => {
+    const id = await removed();
+    await askRestore(id);
+    await goesQuiet(SRV);
+    await fleet.forgetMachine(owner, KEY, everywhere);
+    await expectAskable(id);
+
+    await fleet.report(agent, report(SRV, DEVICE));
+    await askRestore(id);
+  });
+
+  it('the sweep releases a restore whose command ended long ago without telling it', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    await ItFpCommandModel.updateOne(
+      { _id: first },
+      { $set: { status: 'expired', finishedAt: new Date(Date.now() - 3_600_000) } },
+    ).exec();
+    await fleet.expire();
+    await expectAskable(id);
+  });
+
+  it('the sweep records a restore that went through and never said so', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    const at = new Date(Date.now() - 3_600_000);
+    await ItFpCommandModel.updateOne(
+      { _id: first },
+      { $set: { status: 'succeeded', finishedAt: at } },
+    ).exec();
+    await fleet.expire();
+    const r = await removalOf(id);
+    expect(r?.restoredAt).toEqual(at);
+    expect(r?.message).toMatch(/Put back on the machine/u);
+  });
+
+  it('a lost restore whose fingerprints were deleted meanwhile does not offer another', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    await leavers.deleteBackup(owner, id, everywhere);
+    await askedAgo(first, 16 * 60_000);
+    await fleet.expire();
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.message).toMatch(/can no longer be put back/u);
+  });
+
+  it('a restore that failed unheard, its fingerprints deleted since, keeps saying they are gone', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    await leavers.deleteBackup(owner, id, everywhere);
+    await ItFpCommandModel.updateOne(
+      { _id: first },
+      {
+        $set: {
+          status: 'failed',
+          message: 'Could not reach the machine',
+          finishedAt: new Date(Date.now() - 3_600_000),
+        },
+      },
+    ).exec();
+    await fleet.expire();
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.message).toMatch(/can no longer be put back/u);
+  });
+
+  it('a restore whose fingerprints were deleted before it was picked up ends there', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    await leavers.deleteBackup(owner, id, everywhere);
+    const handed = await fleet.report(agent, report(SRV, DEVICE));
+    expect(handed.commands.some((c) => c.id === first)).toBe(false);
+    const r = await removalOf(id);
+    expect(r).toMatchObject({ status: 'done', restoreCommandId: null, restoredAt: null });
+    expect(r?.message).toMatch(/can no longer be put back/u);
+  });
+
+  it('an older restore that is lost does not take back the one asked after it', async () => {
+    const id = await removed();
+    const first = await askRestore(id);
+    // The first one's outcome is a failure, so a second is asked; the first is then lost again.
+    await fleet.report(agent, report(SRV, DEVICE, [failed(first, 'Could not reach the machine')]));
+    const second = await askRestore(id);
+    await ItFpCommandModel.updateOne({ _id: first }, { $set: { status: 'sent' } }).exec();
+    await askedAgo(first, 16 * 60_000);
+    await fleet.expire();
+    expect(String((await removalOf(id))?.restoreCommandId)).toBe(second);
   });
 
   it('deletes the kept fingerprints only when somebody asks, and records who', async () => {

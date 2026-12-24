@@ -1,17 +1,21 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2): whether its creator has a place to draft
 // it from, which award it may be written from, what its lines may take of that award and of the
 // requests behind it, which warehouse, item and supplier it may name, what its money may be and when
-// it stands above the quotation's, what it must hold to be submitted and who signs it, when its cancel
-// needs a reason, and what its record offers each reader. No database and no clock: the service reads
-// the facts, and these decide.
+// it stands above the quotation's, what it must hold to be submitted and who signs it, what prints of
+// it, when its cancel needs a reason, and what its record offers each reader. No database and no clock:
+// the service reads the facts, and these decide.
 import {
   ErrorCodes,
+  PO_APPROVAL_PENDING,
+  PO_CONTENT_EDITABLE,
+  PO_PRINTS_RECORD,
   orderTotals,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationAvailableActionDto,
   type AdministrationPurchaseOrderActionReason,
   type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationSignatoryRole,
@@ -50,7 +54,10 @@ export const creatorRefusal = (problem: PlacementProblem): AppError =>
 /** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
 export interface OrderProblem {
   field: string;
-  code: AdministrationPurchaseOrderDraftProblem | AdministrationPurchaseOrderSubmitProblem;
+  code:
+    | AdministrationPurchaseOrderDraftProblem
+    | AdministrationPurchaseOrderSubmitProblem
+    | AdministrationPurchaseOrderPrintProblem;
   /** What is left to the whole order, on a limit it passes; the act's own message elsewhere. */
   left?: number;
 }
@@ -378,6 +385,27 @@ export const aboveQuotation = (
   };
 };
 
+/** What says whether an order prints, and as what. */
+interface PrintFacts {
+  status: AdministrationPurchaseOrderStatus;
+  approvedAt: Date | null;
+}
+
+/**
+ * What prints of an order now (P4 plan §8.3): a preview, which nothing counts, until its chain settles;
+ * the paper of record from its approval on, whatever became of it since, a cancelled one's as the
+ * notice to its supplier; and nothing of one rejected, or cancelled before it was approved, which no
+ * supplier ever held.
+ */
+export const printsAs = ({ status, approvedAt }: PrintFacts): 'preview' | 'record' | null => {
+  if (PO_CONTENT_EDITABLE[status] || PO_APPROVAL_PENDING[status]) return 'preview';
+  return PO_PRINTS_RECORD[status] && approvedAt !== null ? 'record' : null;
+};
+
+/** The order has no paper. */
+export const printRefusal = (): AppError =>
+  blocked('this purchase order has no paper', [{ field: 'status', code: 'notAvailable' }]);
+
 /**
  * 422 `ADMINISTRATION_REASON_REQUIRED`, or null: an order that took a number is ended with its reason,
  * a draft among them once it was returned; one that never did tells nobody.
@@ -397,10 +425,11 @@ export const cancelReasonRefusal = (
 /**
  * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
  * they hold, disabled with `outOfReach` when that key does not write to the order's branch. A decision
- * and a return ask instead that the key read the order, since a rung may be held below the branch.
+ * and a return ask instead that the key read the order, since a rung may be held below the branch. A
+ * print is offered only of an order that has a paper.
  */
 export const purchaseOrderActions = (
-  document: PairFacts & { status: AdministrationPurchaseOrderStatus },
+  document: PairFacts & PrintFacts,
   facts: {
     userId: string;
     holds: (key: string) => boolean;
@@ -415,7 +444,7 @@ export const purchaseOrderActions = (
     if (act === 'decide' || act === 'return') {
       return judgeChainAct(act, { document, approve: key, ...facts });
     }
-    if (!facts.holds(key)) return null;
+    if (!facts.holds(key) || (act === 'print' && printsAs(document) === null)) return null;
     const reason: AdministrationPurchaseOrderActionReason | null = facts.reaches(key)
       ? null
       : 'outOfReach';

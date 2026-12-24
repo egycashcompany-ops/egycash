@@ -19,6 +19,7 @@ import {
   type AdministrationPurchaseOrderDto,
   type AdministrationPurchaseOrderLineDto,
   type AdministrationPurchaseOrderRefDto,
+  type AdministrationPurchaseOrderWarehouseDto,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
@@ -27,6 +28,7 @@ import {
   type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
+  type AdministrationQuotationSupplierDto,
   type AdministrationRfqAwardDto,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqComparisonDto,
@@ -42,6 +44,7 @@ import {
   type ApprovalWorkflowDto,
   type ScanStatus,
 } from '@ecms/contracts';
+import { type Types } from 'mongoose';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
 import { type AdministrationCatalogItemDoc } from './catalog/catalog-items/catalog-item.model';
 import { type AdministrationItemCategoryDoc } from './catalog/item-categories/item-category.model';
@@ -83,6 +86,7 @@ import {
   type SupplierDetailFacts,
   type SupplierLabels,
 } from './procurement/suppliers/supplier.service';
+import type { AdministrationSupplierPartySnap } from './procurement/suppliers/supplier-snapshots';
 import {
   toApprovalEntryDto,
   waitBeganAt,
@@ -90,6 +94,7 @@ import {
 } from './shared/approval-trail';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
+import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
 
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
@@ -506,6 +511,20 @@ const supplierOf = ({
   name,
 });
 
+/** The supplier of a quotation or of an order, with what its paper says of them. */
+export const toAdministrationSupplierPartyDto = ({
+  supplierId,
+  supplier,
+}: {
+  supplierId: Types.ObjectId;
+  supplier: AdministrationSupplierPartySnap;
+}): AdministrationQuotationSupplierDto => ({
+  ...supplierOf({ supplierId, ...supplier }),
+  taxNumber: supplier.taxNumber,
+  commercialRegistry: supplier.commercialRegistry,
+  address: supplier.address,
+});
+
 /** A stored file as its document links it, with its scan state as the caller read it. */
 const fileOf = (
   file: AdministrationQuotationFileSub,
@@ -611,12 +630,7 @@ export const toAdministrationQuotationDto = (
   rfqNumber: doc.rfqNumber,
   branchId: String(doc.branchId),
   status: doc.status,
-  supplier: {
-    ...supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
-    taxNumber: doc.supplier.taxNumber,
-    commercialRegistry: doc.supplier.commercialRegistry,
-    address: doc.supplier.address,
-  },
+  supplier: toAdministrationSupplierPartyDto(doc),
   supplierQuoteRef: doc.supplierQuoteRef,
   validUntil: iso(doc.validUntil).slice(0, 10),
   expired: isExpired(doc.validUntil, cairoYmd(doc.settledAt ?? now)),
@@ -743,34 +757,45 @@ export const toAdministrationPurchaseOrderAwaitingDecisionDto = (
   waitingSince: isoOrNull(waitBeganAt(doc)),
 });
 
+/** Where a line is delivered, as the order copied it; null while a draft has not said. */
+export const toAdministrationPurchaseOrderWarehouseDto = (
+  warehouse: AdministrationWarehouseSnap | null,
+): AdministrationPurchaseOrderWarehouseDto | null =>
+  warehouse === null
+    ? null
+    : { code: warehouse.code, name: warehouse.name, branchName: warehouse.branchName ?? null };
+
 const purchaseOrderLineOf = (
   line: AdministrationPurchaseOrderLineSub,
-): AdministrationPurchaseOrderLineDto => ({
-  lineId: String(line._id),
-  quotationLineId: String(line.quotationLineId),
-  itemId: String(line.itemId),
-  itemCode: line.itemCode,
-  itemName: line.itemName,
-  unitId: String(line.unitId),
-  unitName: line.unitName ?? null,
-  stockTracked: line.stockTracked,
-  qty: line.qty,
-  receivedQty: line.receivedQty,
-  cancelledQty: line.cancelledQty,
-  unitPrice: fromMinorUnits(line.unitPriceMinor),
-  lineTotal: fromMinorUnits(line.lineTotalMinor),
-  deliveryWarehouse:
-    line.deliveryWarehouseId === null || line.deliveryWarehouse === null
-      ? null
-      : { warehouseId: String(line.deliveryWarehouseId), ...line.deliveryWarehouse },
-  notes: line.notes,
-  sources: line.sources.map((source) => ({
-    purchaseRequestId: String(source.purchaseRequestId),
-    purchaseRequestNumber: source.purchaseRequestNumber,
-    prLineId: String(source.prLineId),
-    qty: source.qty,
-  })),
-});
+): AdministrationPurchaseOrderLineDto => {
+  const warehouse = toAdministrationPurchaseOrderWarehouseDto(line.deliveryWarehouse);
+  return {
+    lineId: String(line._id),
+    quotationLineId: String(line.quotationLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    stockTracked: line.stockTracked,
+    qty: line.qty,
+    receivedQty: line.receivedQty,
+    cancelledQty: line.cancelledQty,
+    unitPrice: fromMinorUnits(line.unitPriceMinor),
+    lineTotal: fromMinorUnits(line.lineTotalMinor),
+    deliveryWarehouse:
+      line.deliveryWarehouseId === null || warehouse === null
+        ? null
+        : { warehouseId: String(line.deliveryWarehouseId), ...warehouse },
+    notes: line.notes,
+    sources: line.sources.map((source) => ({
+      purchaseRequestId: String(source.purchaseRequestId),
+      purchaseRequestNumber: source.purchaseRequestNumber,
+      prLineId: String(source.prLineId),
+      qty: source.qty,
+    })),
+  };
+};
 
 /** The four amounts of an award's quotation, in pounds. */
 const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
@@ -782,23 +807,18 @@ const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
 
 /**
  * The order's record (P4 plan §6.7), one for whoever views orders and whoever decides them: what
- * `record` says beside it and the current round's `trail`, as the service read them for this reader,
- * and their `actions`.
+ * `record` says beside it, the scan of its signed copy among it, and the current round's `trail`, as
+ * they were read for this reader, and their `actions`.
  */
 export const toAdministrationPurchaseOrderDetailDto = (
   doc: AdministrationPurchaseOrderDoc,
-  { award, aboveQuotation, otherOrders }: PurchaseOrderRecord,
+  { award, aboveQuotation, otherOrders, scan }: PurchaseOrderRecord & { scan: ScanStatus | null },
   trail: ApprovalTrailDto | null,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationPurchaseOrderDetailDto => ({
   ...toAdministrationPurchaseOrderDto(doc),
   businessDate: dayOrNull(doc.businessDate),
-  supplier: {
-    ...supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
-    taxNumber: doc.supplier.taxNumber,
-    commercialRegistry: doc.supplier.commercialRegistry,
-    address: doc.supplier.address,
-  },
+  supplier: toAdministrationSupplierPartyDto(doc),
   deliveryTerms: doc.deliveryTerms,
   paymentTerms: doc.paymentTerms,
   notes: doc.notes,
@@ -847,6 +867,10 @@ export const toAdministrationPurchaseOrderDetailDto = (
   returnedAt: isoOrNull(doc.returnedAt),
   returnedByUserId: idOrNull(doc.returnedByUserId),
   returnReason: doc.returnReason,
+  issuedByUserId: idOrNull(doc.issuedByUserId),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, scan),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,

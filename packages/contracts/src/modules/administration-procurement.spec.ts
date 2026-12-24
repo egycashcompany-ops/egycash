@@ -120,6 +120,10 @@ import {
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
   DecideAdministrationPurchaseOrderSchema,
+  ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
+  AdministrationPurchaseOrderSignedCopyVersionSchema,
+  IssueAdministrationPurchaseOrderSchema,
+  PrintAdministrationPurchaseOrderSchema,
   ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
   PO_APPROVAL_PENDING,
@@ -127,7 +131,11 @@ import {
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
+  PO_ISSUABLE,
   PO_LOCKS_ITEM_UNIT,
+  PO_PRINTS_RECORD,
+  PO_SIGNED_COPY_WITHDRAWABLE,
+  PO_TAKES_SIGNED_COPY,
   ReturnAdministrationPurchaseOrderSchema,
   SubmitAdministrationPurchaseOrderSchema,
   UpdateAdministrationPurchaseOrderSchema,
@@ -1823,6 +1831,9 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'submit',
       'decide',
       'return',
+      'print',
+      'issue',
+      'signedCopy',
       'cancel',
     ]);
     // A purchase request's own three.
@@ -1856,6 +1867,14 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
   it.each<[string, AdministrationPurchaseOrderGuardSet, AdministrationPurchaseOrderStatus[]]>([
     ['whose content changes', PO_CONTENT_EDITABLE, ['draft']],
     ['what a decision or a return is asked of', PO_APPROVAL_PENDING, ['pendingApproval']],
+    ['what may be sent to its supplier', PO_ISSUABLE, ['approved']],
+    [
+      'whose print is counted: every order approved, whatever it became',
+      PO_PRINTS_RECORD,
+      ['approved', 'issued', 'closed', 'cancelled'],
+    ],
+    ['what takes the copy its supplier signed', PO_TAKES_SIGNED_COPY, ['issued', 'closed']],
+    ['whose copy may be withdrawn (OD-59 (iii))', PO_SIGNED_COPY_WITHDRAWABLE, ['issued']],
     [
       'what a cancel may end: every order not ended',
       PO_CANCELLABLE,
@@ -2026,6 +2045,30 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
         JSON.stringify(body),
       ).toBe(false);
     }
+  });
+
+  it('an issue takes the version alone, and a print nothing: it raises none (P4.6)', () => {
+    expect(IssueAdministrationPurchaseOrderSchema.parse({ version: 3 })).toEqual({ version: 3 });
+    for (const body of [{}, { version: -1 }, { version: 3, issuedAt: '2026-12-20' }]) {
+      expect(
+        IssueAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+    expect(PrintAdministrationPurchaseOrderSchema.parse({})).toEqual({});
+    for (const body of [{ version: 3 }, { paper: 'purchaseOrder' }, { copies: 2 }]) {
+      expect(
+        PrintAdministrationPurchaseOrderSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+    expect([...ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS]).toEqual(['notAvailable']);
+  });
+
+  it('its signed copy goes up and is withdrawn as the RFQ’s does', () => {
+    expect(AdministrationPurchaseOrderSignedCopyVersionSchema).toBe(
+      AdministrationRfqSignedCopyVersionSchema,
+    );
   });
 
   it('a decision is the platform’s with the version read, and changes no quantity', () => {

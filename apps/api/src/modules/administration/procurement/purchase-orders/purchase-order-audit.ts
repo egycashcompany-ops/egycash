@@ -124,12 +124,12 @@ const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities):
         },
       ];
 
-/** One row of an act that moves quantities, then its signal and each written request's. */
+/** One row of an act, what it moved included, then its signal and each written request's. */
 const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
-  action: 'approvalDecision' | 'statusChange' | 'cancel',
+  action: 'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel',
   changes: AuditChange[],
-  moved: MovedQuantities,
+  moved: MovedQuantities = { held: [], requests: [] },
   as: 'claimed' | 'givenBack' = 'givenBack',
 ): Promise<void> => {
   const id = String(after._id);
@@ -216,6 +216,46 @@ export const auditPurchaseOrderReturned = async (
     ],
     given,
   );
+};
+
+/** An order sent to its supplier: one `statusChange` row — the status's move, and when. */
+export const auditPurchaseOrderIssued = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    diffChanges(
+      { status: before.status, issuedAt: null },
+      { status: after.status, issuedAt: after.issuedAt?.toISOString() ?? null },
+    ),
+  );
+};
+
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which
+ * print of it. A preview writes none.
+ */
+export const auditPurchaseOrderPrinted = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'purchaseOrder' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditPurchaseOrderSignedCopy = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationPurchaseOrderDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
 };
 
 /** An order cancelled: one `cancel` row — the status's move and the reason. */

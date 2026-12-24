@@ -5,5 +5,6 @@ import './purchase-order-citations';
 import './purchase-order-item-lock';
 import './purchase-order-warehouse-hold';
 
+export { purchaseOrderFileAuthorizer } from './purchase-order-files';
 export { buildAdministrationPurchaseOrdersRouter } from './purchase-order.routes';
 export { ensurePurchaseOrderNumberCounter } from './purchase-order.service';

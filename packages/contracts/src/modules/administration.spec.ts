@@ -35,6 +35,7 @@ import {
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
@@ -333,7 +334,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events, an RFQ’s three and an order’s four — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events, an RFQ’s three and an order’s five — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -349,6 +350,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
       PurchaseOrderApproved: 'administration.purchaseOrder.approved',
       PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+      // P4.6.
+      PurchaseOrderIssued: 'administration.purchaseOrder.issued',
       PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
     });
   });
@@ -546,7 +549,7 @@ describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3
   });
 });
 
-describe('a purchase order’s submission, approval, rejection and cancel (P4.5; phase-4 §10.3)', () => {
+describe('a purchase order’s submission, approval, rejection, issue and cancel (P4.5, P4.6; phase-4 §10.3)', () => {
   const oid = (n: number): string => n.toString(16).padStart(24, '0');
   const facts = {
     purchaseOrderId: oid(1),
@@ -577,6 +580,24 @@ describe('a purchase order’s submission, approval, rejection and cancel (P4.5;
       }
     },
   );
+
+  it('the issued event says which warehouses the goods go to, and their branches', () => {
+    const payload = {
+      ...facts,
+      deliveryWarehouseIds: [oid(5), oid(6)],
+      deliveryBranchIds: [oid(2)],
+    };
+    const schema = AdministrationPurchaseOrderIssuedPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, number: null },
+      { ...payload, deliveryWarehouseIds: ['المخزن الرئيسي'] },
+      { ...payload, deliveryBranchIds: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
 
   it('the cancelled event says where the goods were to go, what had arrived and whether it closed short', () => {
     const payload = {

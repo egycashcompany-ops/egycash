@@ -1040,8 +1040,9 @@ export const ErrorCodes = {
    * `ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS`, the same way; the award it may order from also
    * answers 'rfqId' with 'notAwarded'. Its submission answers those again, and one of
    * `ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS`; it, a decision and a return also answer
-   * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. Later
-   * acts add theirs as they ship.
+   * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. On
+   * its print, 'status' with 'notAvailable' (a paper the order does not have). Later acts add theirs as
+   * they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**

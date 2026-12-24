@@ -174,11 +174,14 @@ describe('the seed', () => {
         'administrationPurchaseRequest.view',
       ],
       // P3.2: the RFQ's keys, three to the buyers and `.view` to the manager and the auditor (§9.3).
-      // P4.4: the purchase order's the same way, its cancel the manager's alone (OD-28 A).
+      // P4.4: the purchase order's the same way, its cancel the manager's alone (OD-28 A); P4.6: its
+      // print and its issue, the buyers'.
       'administration-procurement-officer': [
         'administrationItem.view',
         'administrationPurchaseOrder.create',
         'administrationPurchaseOrder.edit',
+        'administrationPurchaseOrder.issue',
+        'administrationPurchaseOrder.print',
         'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.view',
         'administrationRfq.create',
@@ -194,6 +197,8 @@ describe('the seed', () => {
         'administrationPurchaseOrder.close',
         'administrationPurchaseOrder.create',
         'administrationPurchaseOrder.edit',
+        'administrationPurchaseOrder.issue',
+        'administrationPurchaseOrder.print',
         'administrationPurchaseOrder.view',
         'administrationPurchaseRequest.cancel',
         'administrationPurchaseRequest.view',

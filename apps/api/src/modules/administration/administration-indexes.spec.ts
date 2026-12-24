@@ -497,14 +497,18 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
   });
 
   // Those services, and the files' links, which write a supplier, a purchase request or an RFQ
-  // outside its service.
-  const writers = [...writingServices(), ...files('-files.ts')];
+  // outside its service. The order's files write its signed copy alone, whose wait is asked below.
+  const orderFiles = join('procurement', 'purchase-orders', 'purchase-order-files.ts');
+  const writers = [
+    ...writingServices(),
+    ...files('-files.ts').filter((file) => file !== orderFiles),
+  ];
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|moveStatus|touch|settle)\(/g,
+        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|moveStatus|recordPrint|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);
@@ -563,10 +567,14 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const hosts = files('.ts').filter(
       (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
     );
-    expect(hosts).toEqual(['procurement/rfqs/rfq-files.ts']);
+    expect(hosts).toEqual([orderFiles, 'procurement/rfqs/rfq-files.ts']);
     for (const host of hosts) {
       expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
+    // The order's files read it, wait for it and link the copy, and write nothing else.
+    expect(
+      [...read(orderFiles).matchAll(/\brepository\.(\w+)\(/g)].map(([, call]) => call),
+    ).toEqual(['findById', 'ensureCollection', 'linkSignedCopy']);
   });
 
   it('a supplier paper waits for its collection before a byte is stored', () => {

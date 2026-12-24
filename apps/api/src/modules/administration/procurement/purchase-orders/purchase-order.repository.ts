@@ -4,6 +4,7 @@ import {
   PO_CONTENT_EDITABLE,
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
+  PO_PRINTS_RECORD,
   type AdministrationPurchaseOrderGuardSet,
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
@@ -19,6 +20,7 @@ import {
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { invalidTransition } from './purchase-order-rules';
 import {
@@ -89,7 +91,7 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
     set: Partial<AdministrationPurchaseOrderDoc>,
     by: string,
     scope: ScopeSelector,
-    session: ClientSession,
+    session?: ClientSession,
   ): Promise<AdministrationPurchaseOrderDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -99,7 +101,45 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
           status: { $in: statusesWhere(read.from) },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after', session },
+        { returnDocument: 'after', session: session ?? null },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * The signed copy's link, set or cleared (P4 plan §4.2, C): the same one conditional write, which
+   * moves no status and raises the version, so whoever has the order open reads it again.
+   */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationPurchaseOrderGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
+  }
+
+  /**
+   * One more print of record (P4 plan §8.3): one `$inc`, on an order that was approved, which answers
+   * with the number it is, so two prints at once are never both the original. The version stays, since a
+   * print changes nothing another act is judged on. Null when it matched nothing.
+   */
+  async recordPrint(
+    id: string,
+    at: Date,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(PO_PRINTS_RECORD) },
+          approvedAt: { $ne: null },
+        }),
+        { $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },
+        { returnDocument: 'after' },
       )
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();

@@ -356,8 +356,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scope',
       ],
       // A submission reads its order again when it lost to another act (P4.5b).
-      acts: ['EDIT', 'CREATE', 'CREATE', 'CLOSE'],
-      moves: 2,
+      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE'],
+      moves: 3,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
@@ -431,6 +431,20 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     // Of what an order cites, the one without a scope (P4 plan §7.8).
     const reader = read('procurement/rfqs/rfq-award-reader.ts');
     expect(reader).toContain('repository.touch(rfqId, [AWARDED], undefined, session)');
+  });
+
+  it('an order’s print and its signed copy are held to the act’s scope too (P4.6)', () => {
+    const service = read(ORDER.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
+    expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
+    expect(read(ORDER)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+    const files = read(ORDER.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(ISSUE, STARTS_FROM[act], id, input, ctx);');
+    expect(files).toContain('repository.linkSignedCopy(String(order._id), read, link, by, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, ISSUE))');
+    expect(files).toContain('keyReachesBranch(ctx, ISSUE, String(order.branchId))');
   });
 
   it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {

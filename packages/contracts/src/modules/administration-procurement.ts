@@ -2133,6 +2133,53 @@ export const PO_APPROVAL_PENDING: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/** What may be sent to its supplier (design §5.6 row 6): an approved order, once. */
+export const PO_ISSUABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  issued: false,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/**
+ * Whose print is the paper of record, counted (phase-4 §8.3): every order that was approved. A
+ * cancelled one is asked for its approval too, since the status alone does not tell.
+ */
+export const PO_PRINTS_RECORD: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  issued: true,
+  closed: true,
+  rejected: false,
+  cancelled: true,
+};
+
+/** Whose copy signed by the supplier may be filed, or replaced (OD-31 A; phase-4 §8.2). */
+export const PO_TAKES_SIGNED_COPY: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: false,
+  issued: true,
+  closed: true,
+  rejected: false,
+  cancelled: false,
+};
+
+/** Whose filed copy may be withdrawn, for a wrong file: never a closed order's (OD-59 (iii)). */
+export const PO_SIGNED_COPY_WITHDRAWABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: false,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /** What a cancel may end (design §5.6 rows 9 to 12): every order that has not ended. */
 export const PO_CANCELLABLE: AdministrationPurchaseOrderGuardSet = {
   draft: true,
@@ -2187,6 +2234,9 @@ export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
   'submit',
   'decide',
   'return',
+  'print',
+  'issue',
+  'signedCopy',
   'cancel',
 ] as const;
 export type AdministrationPurchaseOrderAction =
@@ -2248,6 +2298,14 @@ export const ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseOrderSubmitProblem =
   (typeof ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS)[number];
+
+/**
+ * Why an order does not print (phase-4 §4.4, §8.3): 'status' with 'notAvailable', on one rejected, or
+ * cancelled before it was approved, which the supplier never held.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS = ['notAvailable'] as const;
+export type AdministrationPurchaseOrderPrintProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS)[number];
 
 /** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
 export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
@@ -2422,6 +2480,24 @@ export type ReturnAdministrationPurchaseOrder = z.infer<
   typeof ReturnAdministrationPurchaseOrderSchema
 >;
 
+/** The issue to the supplier (phase-4 §4.2): the version it was read at, and nothing else. */
+export const IssueAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type IssueAdministrationPurchaseOrder = z.infer<
+  typeof IssueAdministrationPurchaseOrderSchema
+>;
+
+/** A print: the order has one paper, and its version does not move, so nothing is sent. */
+export const PrintAdministrationPurchaseOrderSchema = z.object({}).strict();
+
+/** The order's version, beside the signed copy's file or on its withdrawal, as an RFQ's. */
+export const AdministrationPurchaseOrderSignedCopyVersionSchema =
+  AdministrationRfqSignedCopyVersionSchema;
+export type AdministrationPurchaseOrderSignedCopyVersion = z.infer<
+  typeof AdministrationPurchaseOrderSignedCopyVersionSchema
+>;
+
 /** A cancel: the version it was read at and, once the order carries a number, its reason. */
 export const CancelAdministrationPurchaseOrderSchema = z
   .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
@@ -2512,6 +2588,14 @@ export interface AdministrationPurchaseOrderSourceDto {
   qty: number;
 }
 
+/** Where a line is delivered, as the order named it when it was last saved or submitted. */
+export interface AdministrationPurchaseOrderWarehouseDto {
+  code: string;
+  name: LocalizedString;
+  /** The branch the warehouse is in; null on an order that kept only the warehouse's own name. */
+  branchName: LocalizedString | null;
+}
+
 export interface AdministrationPurchaseOrderLineDto {
   lineId: string;
   quotationLineId: string | null;
@@ -2528,7 +2612,7 @@ export interface AdministrationPurchaseOrderLineDto {
   unitPrice: number;
   lineTotal: number;
   /** Where it is delivered; null on a draft that has not said. */
-  deliveryWarehouse: { warehouseId: string; code: string; name: LocalizedString } | null;
+  deliveryWarehouse: ({ warehouseId: string } & AdministrationPurchaseOrderWarehouseDto) | null;
   notes: string | null;
   /** The oldest request first, by when each was approved (OD-25). */
   sources: AdministrationPurchaseOrderSourceDto[];
@@ -2609,10 +2693,76 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   returnedAt: string | null;
   returnedByUserId: string | null;
   returnReason: string | null;
+  issuedByUserId: string | null;
+  /** What came back from the supplier, signed; null until it is filed. */
+  signedCopy: AdministrationQuotationFileDto | null;
+  /** How many papers of record were printed, and when the last one was; a preview is not counted. */
+  printCount: number;
+  lastPrintedAt: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it, with what was cancelled of it since it was approved. */
+export interface AdministrationPurchaseOrderPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  cancelledQty: number;
+  /** Null only on a draft's preview. */
+  warehouse: AdministrationPurchaseOrderWarehouseDto | null;
+}
+
+/** A rung of the chain that somebody approved, as the paper names it. */
+export interface AdministrationPurchaseOrderPaperApprovalDto {
+  /** The rung's own caption; null when the chain gave it none. */
+  stepLabel: LocalizedString | null;
+  deciderName: string | null;
+  decidedAt: string;
+}
+
+/**
+ * «أمر شراء», the paper the supplier is handed (phase-4 §8.3), as the order stood when it was printed.
+ * `status` and `printNumber` give its mark: with no number it is a preview of an order not yet
+ * approved; the first is the original and each later one a numbered copy; and an order cancelled after
+ * it was approved prints as the notice of that. The totals stay as approved, with `cancelledTotal`
+ * beside them.
+ */
+export interface AdministrationPurchaseOrderPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  status: AdministrationPurchaseOrderStatus;
+  /** Which print of record this is, from 1; null on a preview. */
+  printNumber: number | null;
+  rfqNumber: string | null;
+  supplierQuoteRef: string | null;
+  supplier: AdministrationQuotationSupplierDto;
+  lines: AdministrationPurchaseOrderPaperLineDto[];
+  currency: string;
+  netTotal: number;
+  /** Signed: a charge, or a discount. */
+  adjustment: number;
+  adjustmentNote: string | null;
+  tax: number;
+  finalTotal: number;
+  /** What the cancelled quantities came to, at the order's prices; 0 when nothing was cancelled. */
+  cancelledTotal: number;
+  /** A Cairo day, YYYY-MM-DD; null only on a draft's preview. */
+  expectedDeliveryAt: string | null;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  /** The current round's approvals, in the chain's order. */
+  approvals: AdministrationPurchaseOrderPaperApprovalDto[];
+  /** Who signs for the company, in the order of their blocks; the supplier's block follows them. */
+  signatories: AdministrationSignatoryDto[];
+  cancelledAt: string | null;
 }
 
 /** One request line behind a won line, as it may be ordered now. */

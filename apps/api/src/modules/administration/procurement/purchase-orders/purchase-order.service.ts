@@ -1,6 +1,6 @@
 // The purchase order's service (P4 plan §4.2, §7.8): a draft written from an RFQ's award and changed;
-// the register, the record, and what may be ordered of an award now; its submission; and the ways out
-// of a submitted order, its decisions, its return and its cancel. A draft holds no quantity and
+// the register, the record, and what may be ordered of an award now; its submission; its decisions and
+// its return; its paper and its issue to the supplier; and its cancel. A draft holds no quantity and
 // promises nothing: it is judged on what is read at that moment, and its submission judges it again,
 // for good, and claims.
 //
@@ -18,6 +18,7 @@ import {
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
+  PO_ISSUABLE,
   cairoYmd,
   formatAdministrationNumber,
   toMinorUnits,
@@ -26,11 +27,13 @@ import {
   type AdministrationPurchaseOrderAwardQuery,
   type AdministrationPurchaseOrderGuardSet,
   type AdministrationPurchaseOrderLineEdit,
+  type AdministrationPurchaseOrderPaperDto,
   type AdministrationPurchaseOrderStatus,
   type ApprovalTrailDto,
   type CancelAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
+  type IssueAdministrationPurchaseOrder,
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
   type Paginated,
@@ -105,6 +108,8 @@ import {
   auditPurchaseOrderCreated,
   auditPurchaseOrderDecided,
   auditPurchaseOrderEdited,
+  auditPurchaseOrderIssued,
+  auditPurchaseOrderPrinted,
   auditPurchaseOrderReturned,
   auditPurchaseOrderSubmitted,
   type MovedQuantities,
@@ -113,9 +118,11 @@ import { orderableOffers, type OrderableOffer } from './purchase-order-award';
 import {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderIssued,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } from './purchase-order-events';
+import { purchaseOrderPaper } from './purchase-order-paper';
 import {
   heldSourcesOf,
   holdingsOf,
@@ -135,6 +142,8 @@ import {
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
+  printRefusal,
+  printsAs,
   purchaseOrderActions,
   submissionProblems,
   type OrderCharges,
@@ -154,6 +163,8 @@ const VIEW = 'administrationPurchaseOrder.view';
 const CREATE = 'administrationPurchaseOrder.create';
 const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
+const PRINT = 'administrationPurchaseOrder.print';
+const ISSUE = 'administrationPurchaseOrder.issue';
 const CLOSE = 'administrationPurchaseOrder.close';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
@@ -687,6 +698,57 @@ class AdministrationPurchaseOrderService {
   }
 
   /**
+   * The order's paper (P4 plan §8.3). Until its chain settles it is a preview, which writes nothing: a
+   * draft's under the signatories in force, since its submission stores them anew. From its approval
+   * on, each print is counted, and THE WHOLE PAPER IS READ FROM THE ORDER THAT WRITE ANSWERED WITH: its
+   * number is that print's own, and an order cancelled a moment earlier prints as cancelled.
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationPurchaseOrderPaperDto> {
+    const { before, scope } = await this.reached(PRINT, id, ctx);
+    const kind = printsAs(before);
+    if (kind === null) throw printRefusal();
+    if (kind === 'preview') {
+      const signatories = PO_CONTENT_EDITABLE[before.status]
+        ? await signatoriesInForce(PURCHASE_ORDER_SIGNATORIES)
+        : before.signatories;
+      return purchaseOrderPaper(before, signatories, null);
+    }
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseOrder.print.beforeWrite');
+    const printed = await repository.recordPrint(id, new Date(), scope);
+    // Nothing an approved order becomes takes its paper away, so a miss is an order no longer there.
+    if (printed === null) throw new NotFoundError('purchase order not found');
+    await auditPurchaseOrderPrinted(printed);
+    return purchaseOrderPaper(printed, printed.signatories, printed.printCount);
+  }
+
+  /**
+   * The issue to its supplier (PO6). Nothing is judged again but the status: a supplier or an item
+   * retired since, or an offer whose last day has passed, stops no order that was approved (design
+   * §5.6).
+   */
+  async issue(
+    id: string,
+    input: IssueAdministrationPurchaseOrder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderDoc> {
+    const { before, scope } = await this.loadFor(ISSUE, PO_ISSUABLE, id, input, ctx);
+    await repository.ensureCollection();
+    await runAdministrationHook('purchaseOrder.issue.beforeWrite');
+    const after = await repository.moveStatus(
+      id,
+      { version: input.version, from: PO_ISSUABLE },
+      { status: 'issued', issuedAt: new Date(), issuedByUserId: new Types.ObjectId(ctx.userId) },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.moveMiss(id, PO_ISSUABLE, scope);
+    await auditPurchaseOrderIssued(before, after);
+    await announcePurchaseOrderIssued(after);
+    return after;
+  }
+
+  /**
    * A cancel (PO9 to PO12): of a draft, which held nothing, or of an order submitted, approved or
    * sent, which gives back all that it still held. One that took a number says why. A draft's is no
    * event.
@@ -768,15 +830,10 @@ class AdministrationPurchaseOrderService {
     throw new NotFoundError('purchase order not found');
   }
 
-  /**
-   * The order an act of `key` writes, from one of the statuses in `from`, held to the order of P4
-   * plan §4.2: 404, 403, 422, 409.
-   */
-  private async loadFor(
+  /** The order `key` writes to, and the scope that found it: 404, then 403 (P4 plan §4.2, step 2). */
+  private async reached(
     key: string,
-    from: AdministrationPurchaseOrderGuardSet,
     id: string,
-    { version }: { version: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationPurchaseOrderDoc; scope: ScopeSelector }> {
     const scope = scopeSelector(ctx, key);
@@ -785,6 +842,21 @@ class AdministrationPurchaseOrderService {
     if (!keyReachesBranch(ctx, key, String(before.branchId))) {
       throw new ForbiddenError(`${key} does not reach this purchase order's branch`);
     }
+    return { before, scope };
+  }
+
+  /**
+   * The order an act of `key` writes, from one of the statuses in `from`, held to the order of P4
+   * plan §4.2: 404, 403, 422, 409. The signed copy is judged by it too (`purchase-order-files.ts`).
+   */
+  async loadFor(
+    key: string,
+    from: AdministrationPurchaseOrderGuardSet,
+    id: string,
+    { version }: { version: number },
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationPurchaseOrderDoc; scope: ScopeSelector }> {
+    const { before, scope } = await this.reached(key, id, ctx);
     if (!from[before.status]) throw invalidTransition(before.status);
     assertCurrentVersion(before, version);
     return { before, scope };

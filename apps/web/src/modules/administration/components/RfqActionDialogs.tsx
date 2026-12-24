@@ -46,6 +46,7 @@ import {
   alertOf,
   awaitsReread,
   rereadFailed,
+  sayGoneOrDone,
   useClosedWhenActGone,
   useRefusedPress,
 } from './act-dialogs';
@@ -163,6 +164,13 @@ const PolicyFigures = ({
   );
 };
 
+/** What names the RFQ in a toast: its number, or a draft's subject; null for a draft with neither. */
+const nameOf = ({
+  number,
+  subject,
+}: Pick<AdministrationRfqDetailDto, 'number' | 'subject'>): string | null =>
+  number ?? (subject === null ? null : isolatedLabel(subject));
+
 // ── The issue (P3 plan §4.2, §9.4) ──────────────────────────────────────────
 
 export const IssueRfqDialog = ({
@@ -178,11 +186,19 @@ export const IssueRfqDialog = ({
   const title = t(`${P}.dialogs.issue.title`);
   const [failure, setFailure] = useRefusedPress<RefusedPress>(
     open,
-    { act: title, of: rfq.number },
+    { act: title, of: nameOf(rfq) },
     (refused) => rfqAlert(refused, false, locale, t),
   );
   const required = useRequiredFields([], open);
-  useClosedWhenActGone(open, failure, rfq, 'issue', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    rfq,
+    'issue',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
@@ -236,7 +252,15 @@ export const CloseRfqBiddingDialog = ({
     (refused) => rfqAlert(refused, false, locale, t),
   );
   const required = useRequiredFields([], open);
-  useClosedWhenActGone(open, failure, rfq, 'closeBidding', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    rfq,
+    'closeBidding',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {
@@ -289,8 +313,9 @@ export const CancelRfqDialog = ({
   const title = t(`${P}.dialogs.cancel.title`);
   const [failure, setFailure] = useRefusedPress<RefusedPress>(
     open,
-    { act: title, of: rfq.number },
+    { act: title, of: nameOf(rfq) },
     (refused) => rfqAlert(refused, false, locale, t),
+    () => setReason(reason),
   );
   useEffect(() => {
     if (open) return;
@@ -306,7 +331,15 @@ export const CancelRfqDialog = ({
       : [],
     open,
   );
-  useClosedWhenActGone(open, failure, rfq, 'cancel', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    rfq,
+    'cancel',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
 
   const save = async (): Promise<void> => {

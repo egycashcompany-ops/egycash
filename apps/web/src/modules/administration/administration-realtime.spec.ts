@@ -401,6 +401,8 @@ describe('the purchase-request screens’ realtime row', () => {
       // sent meanwhile); a draft's save re-reads on a stale one alone, which the editor rebases on.
       if (/Submit|Decide|Return|Cancel|Attachment/u.test(hook)) {
         expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+        // And on an answer that never came (`act-rereads.spec.ts`).
+        expect(body, hook).toContain('useAdministrationAct(');
       } else {
         expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
       }

@@ -1,8 +1,8 @@
 // What a dialog of a document's acts holds from one drawing to the next (P4.W3): a refused press, which goes
-// as the dialog closes and is not taken in once it has closed, so that the next opening is not drawn over
-// it; a press, which is out until all that it does has ended; and a choice, which stands on the version it
-// was made on alone, but while it is being sent. And the way to a box that keeps a press from being sent;
-// and an order's prints so far, which a page knows before its record says them (P4.W4).
+// as the dialog closes and is not taken in once it has closed, nor by the next opening, which is not drawn
+// over it; a press, which is out until all that it does has ended; and a choice, which stands on the
+// version it was made on alone, but while it is being sent. And the way to a box that keeps a press from
+// being sent; and an order's prints so far, which a page knows before its record says them (P4.W4).
 //
 // The suite runs in node with no DOM. The hooks are called as a component would call them, over a React
 // whose `useState` and `useRef` keep what they hold in `kept` from one drawing to the next, and whose
@@ -16,7 +16,14 @@ import { ar } from '../screen-fixtures';
 import { orderDetail, orderPaper } from '../purchase-order-fixtures';
 import { usePress } from './AdministrationDialogFrame';
 import { usePrintsSoFar } from './PrintOrderDialog';
-import { goToBox, useChoiceOn, useRefusedPress } from './act-dialogs';
+import {
+  goToBox,
+  mayHaveLanded,
+  sayGoneOrDone,
+  useChoiceOn,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const kept = vi.hoisted(() => ({
   cells: [] as unknown[],
@@ -32,6 +39,7 @@ vi.mock('../../../platform/localization/useT', async () => {
   };
 });
 const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
 vi.mock('react', async (importOriginal) => {
   const cell = (initial: unknown): number => {
     const at = kept.at++;
@@ -63,6 +71,7 @@ beforeEach(() => {
   kept.deps = [];
   kept.undo = [];
   said.mockClear();
+  told.mockClear();
 });
 const drawing = <T>(hook: () => T): T => {
   kept.at = 0;
@@ -74,9 +83,18 @@ describe('a refused press', () => {
   const refused = { error: new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403) };
   const stale = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
   const lost = { error: new ApiError(ErrorCodes.INTERNAL, 'server english', 503) };
-  const drawn = (open: boolean, of: string | null = 'PO-2026-000412') =>
+  const drawn = (
+    open: boolean,
+    of: string | null = 'PO-2026-000412',
+    putBack: () => void = () => undefined,
+  ) =>
     drawing(() =>
-      useRefusedPress<{ error: unknown }>(open, { act: 'إصدار', of }, () => 'لا تملك هذا الإجراء'),
+      useRefusedPress<{ error: unknown }>(
+        open,
+        { act: 'إصدار', of },
+        () => 'لا تملك هذا الإجراء',
+        putBack,
+      ),
     );
 
   it('is held while the dialog is open, and gone before it opens again', () => {
@@ -102,10 +120,90 @@ describe('a refused press', () => {
       'PO-2026-000412: لا تملك هذا الإجراء',
     );
     expect(drawn(true)[0]).toBeNull();
-    // The press that was still out when they opened it again is the one this dialog now waits for.
+  });
+
+  it('is told too, and not held, when its answer finds the dialog closed and opened again', () => {
+    const [, refuse, stillThere] = drawn(true);
+    expect(stillThere()).toBe(true);
+    drawn(false);
+    expect(stillThere()).toBe(false);
+    const [, refuseNow, stillHere] = drawn(true);
+    // It is open on the same document, and its reader has pressed nothing in it.
+    expect([stillThere(), stillHere()]).toEqual([false, true]);
     refuse(refused);
+    expect(said).toHaveBeenCalledOnce();
+    expect(drawn(true)[0]).toBeNull();
+    refuseNow(refused);
     expect(drawn(true)[0]).toBe(refused);
     expect(said).toHaveBeenCalledOnce();
+  });
+
+  it('puts back what was entered, after a moved version alone and for the next opening alone', () => {
+    for (const [answer, reopened, times] of [
+      [stale, false, 1],
+      [refused, false, 0],
+      [lost, false, 0],
+      // The dialog open by then is the reader's own again: nothing is written over what they do in it.
+      [stale, true, 0],
+    ] as const) {
+      kept.cells = [];
+      kept.deps = [];
+      kept.undo = [];
+      const putBack = vi.fn();
+      const [, refuse] = drawn(true, null, putBack);
+      // Of the drawing they pressed in, whatever a later one would put back.
+      drawn(true, null, () => expect.unreachable());
+      drawn(false);
+      if (reopened) drawn(true);
+      refuse(answer);
+      expect(putBack).toHaveBeenCalledTimes(times);
+    }
+    // Refused while the dialog was open, it is all still in it.
+    const putBack = vi.fn();
+    drawn(true, null, putBack)[1](stale);
+    expect(putBack).not.toHaveBeenCalled();
+  });
+
+  it('knows in its opening of a press before it that no answer came to', () => {
+    /** Pressed again over a press refused with `first`: what the dialog then holds of `second`. */
+    const again = (first: typeof lost, second: typeof lost) => {
+      drawn(true)[1](first);
+      const [, answer] = drawn(true);
+      // As a dialog presses: the last refusal is taken back first.
+      answer(null);
+      answer(second);
+      return drawn(true)[0];
+    };
+    // Refused for the version that the first one moved.
+    const held = again(lost, stale);
+    expect(held).toMatchObject(stale);
+    expect(held !== null && mayHaveLanded(held)).toBe(true);
+    // And of the next one after that.
+    const [, answer] = drawn(true);
+    answer(refused);
+    expect(mayHaveLanded(drawn(true)[0] ?? refused)).toBe(true);
+    // Every press answered: none landed. Nor does one made in an opening before this one count.
+    drawn(false);
+    expect(again(refused, stale)).toBe(stale);
+    expect(mayHaveLanded(stale)).toBe(false);
+    drawn(true)[1](lost);
+    drawn(false);
+    drawn(true)[1](stale);
+    expect(drawn(true)[0]).toBe(stale);
+  });
+
+  it('is not called refused, nor what was entered put back, where one before it may have landed', () => {
+    const putBack = vi.fn();
+    drawn(true, null, putBack)[1](lost);
+    const [, answer] = drawn(true, null, putBack);
+    answer(null);
+    drawn(false);
+    answer(stale);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.unconfirmedTitle`, { act: 'إصدار' }),
+      ar(`${R}.unconfirmed`),
+    );
+    expect(putBack).not.toHaveBeenCalled();
   });
 
   it('is told too to a reader who left the page with the dialog open', () => {
@@ -148,6 +246,11 @@ describe('a refused press', () => {
       ar(`${R}.notDoneTitle`, { act: 'إزالة' }),
       'الأول: تعذّر',
     );
+    // Nor one it was showing, where the dialog went from one thing to the next without closing.
+    asking('الثاني')[1](refused);
+    expect(asking('الثاني')[0]).toBe(refused);
+    asking('الثالث');
+    expect(asking('الثالث')[0]).toBeNull();
     expect(asking('الثاني')[0]).toBeNull();
     asking('الثاني')[1](refused);
     expect(asking('الثاني')[0]).toBe(refused);
@@ -162,6 +265,54 @@ describe('a refused press', () => {
       ar(`${R}.movedBefore`),
       ar(`${R}.unconfirmed`),
     ]);
+  });
+});
+
+describe('a dialog whose act is gone after its refused press', () => {
+  const R = 'administration.purchaseRequests.refusals';
+  const lost = { error: new ApiError(ErrorCodes.INTERNAL, 'server english', 503) };
+  const refused = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
+  const closes = (
+    failure: { error: unknown; unanswered?: boolean } | null,
+    ...say: [] | [typeof sayGoneOrDone]
+  ) => {
+    const onClose = vi.fn();
+    drawing(() =>
+      useClosedWhenActGone(
+        true,
+        failure,
+        { availableActions: [] },
+        'issue',
+        'تغيّر المستند',
+        onClose,
+        ...say,
+      ),
+    );
+    return onClose.mock.calls.length;
+  };
+  const gone = ar(`${R}.movedTitle`);
+
+  it('closes with the document’s own words, and without a refusal stays', () => {
+    expect(closes(null)).toBe(0);
+    expect(closes(refused)).toBe(1);
+    expect(closes(lost)).toBe(1);
+    expect(said.mock.calls).toEqual([
+      [gone, 'تغيّر المستند'],
+      [gone, 'تغيّر المستند'],
+    ]);
+  });
+
+  it('does not call refused a press that may have landed, where the record does not tell', () => {
+    expect(closes(lost, sayGoneOrDone)).toBe(1);
+    expect(said).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledExactlyOnceWith(gone, ar(`${R}.unconfirmed`));
+    // Nor one refused for the version it moved.
+    expect(closes({ ...refused, unanswered: true }, sayGoneOrDone)).toBe(1);
+    expect(said).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(closes(refused, sayGoneOrDone)).toBe(1);
+    expect(said).toHaveBeenCalledExactlyOnceWith(gone, 'تغيّر المستند');
+    expect(told).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -244,6 +395,18 @@ describe('the prints of an order so far', () => {
     expect(drawn()).toMatchObject({ count: 2, unsure: true });
     // Read again, it says how many there are, though it be as many as before.
     expect(drawn(order, 200)).toMatchObject({ count: 2, unsure: false });
+  });
+
+  it('show no day while in doubt, and are in none once a later print has its number', async () => {
+    await expect(drawn().counting(failing(lost))).rejects.toBe(lost);
+    // The record's day may not be the last print's.
+    expect(drawn()).toMatchObject({ count: 1, lastAt: null, unsure: true });
+    // A preview has no number, and settles nothing.
+    await drawn().counting(printed(null));
+    expect(drawn().unsure).toBe(true);
+    // The third counts the one in doubt, though the record was not read since.
+    await drawn().counting(printed(3));
+    expect(drawn()).toMatchObject({ count: 3, lastAt: null, unsure: false });
   });
 
   it('are in no doubt after a refusal, nor after a preview, which is not counted', async () => {

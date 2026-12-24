@@ -482,6 +482,25 @@ describe('the filing', () => {
     expect(told).not.toHaveBeenCalled();
   });
 
+  it('refused late for an order that moved, leaves the file for the next opening', async () => {
+    for (const [error, kept] of [
+      [stale, [PAPER]],
+      [refusal(ErrorCodes.FORBIDDEN, 403), []],
+    ] as const) {
+      chosen();
+      let refuse: (why: Error) => void = () => undefined;
+      file.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      const pressing = save();
+      press('common.cancel');
+      refuse(error);
+      await pressing;
+      drawn();
+      press(`${P}.add`);
+      expect(page.picker?.initialFiles).toEqual(kept);
+      press('common.cancel');
+    }
+  });
+
   it('is done too on an order cancelled since, which kept the copy', async () => {
     chosen();
     file.mockRejectedValue(lost);
@@ -503,12 +522,29 @@ describe('the filing', () => {
     const html = drawn();
     expect(isOpen(html)).toBe(true);
     expect(alertOf(html)).toBe(errorMessage(lost, 'ar'));
+    press('common.cancel');
     // A refusal stored nothing, so what the order holds is another's.
+    chosen(FILED);
     file.mockRejectedValue(stale);
     await save();
     record({ version: 9, signedCopy: { ...FILED, fileId: 'f-10' } });
     expect(isOpen(drawn())).toBe(true);
     expect(told).not.toHaveBeenCalled();
+  });
+
+  it('is known by the press no answer came to, though the next one was refused for the version it moved', async () => {
+    chosen();
+    file.mockRejectedValueOnce(lost).mockRejectedValueOnce(stale);
+    await save();
+    await save();
+    expect(file).toHaveBeenCalledTimes(2);
+    record({ version: 7, signedCopy: FILED });
+    expect(isOpen(drawn())).toBe(false);
+    expect(told).toHaveBeenCalledExactlyOnceWith(ar(`${P}.saved`), ar(`${P}.unconfirmed`));
+    expect(failed).not.toHaveBeenCalled();
+    // And the file is not there to be filed once more.
+    press(`${P}.replace`);
+    expect(page.picker?.initialFiles ?? []).toEqual([]);
   });
 });
 
@@ -540,6 +576,19 @@ describe('an answer that comes after its dialog was closed', () => {
         );
       press('common.cancel');
     }
+  });
+
+  it('taken, leaves open the same dialog opened again meanwhile: it is for another file', async () => {
+    chosen(COPY);
+    let land: () => void = () => undefined;
+    file.mockReturnValue(new Promise((done) => (land = () => done(orderDetail()))));
+    const pressing = save();
+    press('common.cancel');
+    press(`${P}.replace`);
+    land();
+    await pressing;
+    expect(success).toHaveBeenCalledWith(ar(`${P}.saved`));
+    expect(isOpen(drawn())).toBe(true);
   });
 });
 
@@ -605,6 +654,9 @@ describe('the removal', () => {
     expect(alertOf(html)).toBe(errorMessage(lost, 'ar'));
     record({ ...HELD, version: 10 });
     expect(isOpen(drawn())).toBe(true);
+    // Pressed again, it is refused for the version it moved: still the one that may have landed.
+    remove.mockRejectedValue(stale);
+    await confirmRemoval();
     record({ version: 11 });
     expect(isOpen(drawn())).toBe(false);
     expect(waited('common.remove')).toEqual([true]);

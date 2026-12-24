@@ -612,8 +612,8 @@ describe('a refused press', () => {
 
   it('closes each dialog once the re-read RFQ no longer lists its act', () => {
     for (const act of ['issue', 'closeBidding', 'cancel']) {
-      expect(SOURCE).toContain(
-        `useClosedWhenActGone(open, failure, rfq, '${act}', t(\`\${P}.refusals.moved\`), onClose);`,
+      expect(SOURCE.replace(/\s+/gu, '')).toContain(
+        `useClosedWhenActGone(open,failure,rfq,'${act}',t(\`\${P}.refusals.moved\`),onClose,`,
       );
     }
     // The reason is cleared on closing only, never by a re-read underneath.

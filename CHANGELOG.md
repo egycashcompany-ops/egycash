@@ -923,6 +923,12 @@ its entry here in the same PR.
   and that press is answered with the first. The same holds for «Set clock» and for the actions on a
   person.
 
+- **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
+  2026-12-23). When two reports of one branch server overlapped, the older word could be written over
+  the outcome, and the command showed as running for up to two hours. For every action but «Machine
+  settings», a new press was answered with that one, and if somebody had pressed again in between,
+  the branch server's whole report failed.
+
 - **A download given up halfway no longer leaves its file open on the server.** A signed download
   whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
   until the api restarted, and a process may hold only so many. The recruitment pictures were fixed

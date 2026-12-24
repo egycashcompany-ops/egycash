@@ -643,7 +643,9 @@ class ItFingerprintFleetService {
     const { payload, ...rest } = r.result ?? {};
     const result = cmd.kind === 'delete_finger' ? deleteFingerResult(rest) : rest;
     await ItFpCommandModel.updateOne(
-      { _id: cmd._id },
+      // Two reports can overlap: a word of progress that lands behind the outcome never opens the
+      // command again. By then another press may hold its place (`ux_open_command`).
+      { _id: cmd._id, ...(final ? {} : { status: { $in: OPEN_STATUSES } }) },
       {
         $set: {
           status: r.status,

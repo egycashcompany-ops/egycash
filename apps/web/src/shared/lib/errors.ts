@@ -304,6 +304,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
     // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
     // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    // The attendance card's fingerprint was answered too late, or twice.
+    MOBILE_PUNCH_CHALLENGE_EXPIRED: 'The time to confirm has passed. Please try again.',
     AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
     AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
     AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
@@ -505,6 +507,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    MOBILE_PUNCH_CHALLENGE_EXPIRED: 'انتهت مهلة التأكيد. حاول مرة أخرى.',
     AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
     AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
     AUTH_OFFLINE_CREDENTIAL_UNKNOWN:

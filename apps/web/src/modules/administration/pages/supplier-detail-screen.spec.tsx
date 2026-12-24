@@ -13,7 +13,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { supplierKey } from '../api/administration-keys';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { paper, supplierDetail } from '../supplier-fixtures';
-import { SUPPLIER_PAPER_ACCEPT, paperFileAllowed } from '../components/SupplierDocuments';
+import { paperTypeAllowed } from '../../../shared/ui/RecordPapers';
+import { SUPPLIER_PAPER_RULES } from '../components/SupplierDocuments';
 import { SupplierDetailPage } from './SupplierDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -24,9 +25,11 @@ vi.mock('react-dom', async () => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'SupplierDetailPage.tsx'), 'utf8');
-const CARD = readFileSync(join(HERE, '../components/SupplierDocuments.tsx'), 'utf8');
+const DOCUMENTS = readFileSync(join(HERE, '../components/SupplierDocuments.tsx'), 'utf8');
+// The card itself, shared since a client of Marketing's holds papers the same way.
+const CARD = readFileSync(join(HERE, '../../../shared/ui/RecordPapers.tsx'), 'utf8');
 // The dialog that shows a paper, one for the module's files since P3.W2.
-const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
+const VIEWER = readFileSync(join(HERE, '../../../shared/ui/StoredFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/suppliers-queries.ts'), 'utf8');
 
 const NOUR = supplierDetail();
@@ -251,15 +254,23 @@ describe('the documents card (OD-11 A)', () => {
   });
 
   it('shows the bytes through an object URL — a photo inline, a PDF in a frame — never a files listing', () => {
-    expect(CARD).toContain('<ModuleFileViewer');
+    expect(CARD).toContain('<StoredFileViewer');
     expect(VIEWER).toContain('URL.createObjectURL(blob)');
     expect(VIEWER).toContain("file.mime === 'application/pdf'");
     expect(VIEWER).toContain('<iframe');
     // The bytes come through the module's own paper route, never a `/platform/files` read (§11.4).
-    const code = `${CARD}\n${VIEWER}`.split('\n').filter((line) => !line.trim().startsWith('//'));
+    const code = `${DOCUMENTS}\n${CARD}\n${VIEWER}`
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//'));
     expect(code.join('\n')).not.toContain('/platform/files');
-    expect(CARD).toContain('fetchSupplierPaper(supplierId, attachmentId)');
-    expect(SUPPLIER_PAPER_ACCEPT).toBe('application/pdf,image/jpeg,image/png,image/webp');
+    expect(DOCUMENTS).toContain('fetchSupplierPaper(supplier.id, attachmentId)');
+    expect(CARD).toContain("accept={rules.mimes.join(',')}");
+    expect(SUPPLIER_PAPER_RULES.mimes).toEqual([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
   });
 
   it('offers filing and removing to the edit key alone', () => {
@@ -295,23 +306,21 @@ describe('the documents card (OD-11 A)', () => {
 
   it('refuses a file of another type before sending it — the shared picker checks only the size', () => {
     for (const type of ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']) {
-      expect(paperFileAllowed({ type }), type).toBe(true);
+      expect(paperTypeAllowed(SUPPLIER_PAPER_RULES.mimes, { type }), type).toBe(true);
     }
     for (const type of ['text/plain', 'application/msword', 'image/gif', '']) {
-      expect(paperFileAllowed({ type }), type).toBe(false);
+      expect(paperTypeAllowed(SUPPLIER_PAPER_RULES.mimes, { type }), type).toBe(false);
     }
     expect(CARD).toContain('onFiles={pick}');
-    expect(CARD).toContain(
-      "error={wrongType ? t('administration.suppliers.papers.wrongType') : undefined}",
-    );
+    expect(CARD).toContain('error={wrongType ? t(`${words}.wrongType`) : undefined}');
     // The size is said once, by the picker itself: the hint names the kinds only.
-    expect(CARD).toContain("hint={t('administration.suppliers.papers.fileHint')}");
+    expect(CARD).toContain('hint={t(`${words}.fileHint`)}');
   });
 
   it('files a paper with what it is and its version, and removes one with its version', () => {
     // Each call on its own: the object holds no brace, so neither match can reach the other call.
-    expect(CARD).toMatch(/add\.mutateAsync\(\{[^}]*version: supplier\.version,[^}]*\}\)/u);
-    expect(CARD).toMatch(/remove\.mutateAsync\(\{[^}]*version: supplier\.version,[^}]*\}\)/u);
+    expect(DOCUMENTS).toMatch(/add\.mutateAsync\(\{[^}]*version: supplier\.version[^}]*\}\)/u);
+    expect(DOCUMENTS).toMatch(/remove\.mutateAsync\(\{[^}]*version: supplier\.version[^}]*\}\)/u);
     expect(CARD).toContain("key: 'label'");
     expect(CARD).toContain("key: 'file'");
     expect(CARD).toContain('error={failure === null ? null : errorMessage(failure, locale)}');

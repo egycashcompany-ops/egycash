@@ -73,6 +73,7 @@ const MODULES = [
   'atm',
   'administration',
   'compliance',
+  'marketing',
   'security',
   'executive',
 ].map((id) => `apps/api/src/modules/${id}/${id}.module.ts`);

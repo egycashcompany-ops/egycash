@@ -888,6 +888,44 @@ by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its c
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
   award's.
 
+## 4E. Marketing and Contracts — clients, lists and the branches' areas
+
+Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.4,
+[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)). Its collections are
+prefixed `marketing_` and their indexes are built at boot (`modules/marketing/marketing-indexes.ts`), in
+every environment. Nothing in them is deleted: `isActive: false` retires a row.
+
+### marketing_clients
+```
+{ code: 'CL-NNNNN', name: { ar, en }, nameKey, kind: bank|company|fund, address|null, taxNumber|null,
+  commercialRegistry|null, contacts: [{ name, role|null, phone|null, email|null }],
+  links: [{ source: operationsBank|atmBank|goldCompany, sourceId }],
+  papers: [{ paperId, kindId, fileId, label, fileName, mime, size, addedByUserId, addedAt }],
+  notes|null, isActive, + base fields }
+```
+- `links` names a client's rows in the three older lists. Those rows belong to Operations, ATM and Gold,
+  and their names are asked for through `platform/clients`, never stored here.
+- `ux_code` — unique over every row: a code is never used again.
+- `ux_name_key` — unique on the folded Arabic name, partial on `{ isDeleted: false }`.
+- `ux_link` — unique on `{ 'links.source': 1, 'links.sourceId': 1 }`, so a row is one client's at most;
+  partial on an object id, so any number of clients has no link.
+
+### marketing_services / marketing_areas / marketing_paper_kinds
+```
+{ name: { ar, en }, nameKey, sortOrder, isActive, + base fields }   // a service also has its `line`
+```
+- `ux_name_key` in each, as above. The areas' fold also leaves out a leading «ال».
+
+### marketing_branch_areas
+```
+{ branchId (operations_bank_branches), areaId|null, + base fields }
+```
+- One row a branch, made when an area is first set; an area taken off leaves the row with none.
+- `ux_branch` — unique on `{ branchId: 1 }`.
+
+### marketing_counters
+- The client code's counter, on the shared shape (`shared/base/counter.ts`).
+
 ## 5. Data lifecycle & operations
 
 - **Backups:** managed MongoDB provider with point-in-time recovery; restore drills quarterly.

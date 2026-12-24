@@ -58,6 +58,19 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: part of a purchase order can be cancelled, and the orders can be
+  taken away as a file.** P4.7 of Phase 4 (`docs/12-planning/administration-module-phase-4.md`
+  §7.5, §8.5). There is no screen yet; those come later in Phase 4.
+  - The procurement manager cancels part of what is still to come of an approved or issued order,
+    line by line, and says why. It goes back to the purchase requests that needed it, the newest
+    first, and may be ordered again.
+  - The order stays open and keeps its totals as they were approved. Its record and its paper say
+    beside them what was cancelled. Cancelling everything that is left is the order's own cancel.
+  - The register of orders downloads as a CSV file, by the register's filters: a row for each
+    line, and the order's own amounts on its first row alone, so that a sum counts each order
+    once. Each download is kept in the audit trail.
+  - One new permission, «تصدير أوامر الشراء», comes with the ready-made role of the internal
+    auditor.
 - **Administrative Affairs: an approved purchase order is printed, sent to its supplier, and keeps the
   copy the supplier signed.** P4.6 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8.2,
   §8.3). There is no screen yet; those come later in Phase 4.

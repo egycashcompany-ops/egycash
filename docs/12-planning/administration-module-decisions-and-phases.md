@@ -5986,6 +5986,29 @@ Repository-wide findings outside this module are listed for the owner in
     it is reverted keeps no such name, and its paper prints the warehouse without its branch from then on. Orders issued
     meanwhile stay issued, and P4.5a, which stays, still cancels them. Their signed copies stay in Files, where only its
     own keys guard them until this is back, since the order's authorizer went with the change.
+- **P4.7 built** (2026-12-24). The cancel of what is left of an order (OD-26 A), and the register as a CSV file (OD-60
+  A), as the P4 re-detail's §4.2, §4.4, §7.5, §8.5 and §9 say, with the key `.export`. Their screens come in P4.W3 and
+  P4.W4. Where the code had to choose, or shows more than the re-detail says:
+  - *The act is offered while it could do something:* the order is approved or issued, something is still to come of a
+    line, and one unit less would still leave something on order. An order of one unit is offered its cancel alone.
+  - *A cancel of a remainder that another one overtook is judged again on what is left now:* it is told the quantity
+    left, or a newer version where its own lines would still fit. It never lands on figures that its sender did not see.
+  - *A line's room is asked in the write too,* received quantities included, though nothing receives before P5.
+  - *An issue's event and a cancel's name no warehouse or branch whose lines were all cancelled before them,* since
+    nothing goes there any more. `lineCount` still counts every line of the order.
+  - *The record and the paper both say what was cancelled, in money, as `cancelledTotal`.* One function works it out, in
+    `administration.mappers.ts`. The record names the last cancel of a remainder, as a purchase request's does, and the
+    trail has each.
+  - *In the file, a draft with no line yet has one row,* its line's cells empty, since the register shows it. Its
+    status, its headings and its names are in the language of the reader's account, and its buyers are named by the
+    platform's directory. A file is named by the Cairo day it was taken on.
+  - *Files §13 does not give this slice:* `shared/line-moves.ts`, which moves a line's counter within its room, taken
+    from the purchase request's repository and its claim; `shared/csv-cells.ts` and `procurement/rfqs/rfq-export.ts`,
+    since both files now build their columns with the same few lines; `administration.mappers.ts`; and the comment of
+    `apps/api/src/shared/utils/stream-rows.ts`, which names who shares it.
+  - *Rollback* (RK-30): revert the change. It adds one key, which the boot takes back out of the auditor's ready-made
+    role, and no field, event, index or migration. Quantities cancelled meanwhile stay cancelled, since P4.5a's cancel
+    and P4.6's paper already count them.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

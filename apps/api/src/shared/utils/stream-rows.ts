@@ -1,5 +1,5 @@
-// Streaming a cursor into a CSV download — the loop the audit, ATM register and purchase order
-// exports share, written once so it is tested once.
+// Streaming a cursor into a CSV download — the loop the audit, attendance decisions, ATM register
+// and purchase order exports share, written once so it is tested once.
 //
 // Three ways it ends, and the export audits each of them:
 //   - every row written: `completed` is true;

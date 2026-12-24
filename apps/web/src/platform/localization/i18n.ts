@@ -3314,6 +3314,16 @@ const en: Record<string, string> = {
   'attendance.mobile.register.action': 'Register this phone',
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
+  // A browser that cannot ask for a fingerprint, and one whose fingerprint failed: by `PhoneSystem`.
+  'attendance.mobile.otherBrowser.title': 'Attendance cannot be recorded from this browser',
+  'attendance.mobile.otherBrowser.android':
+    'Open the system in Chrome on this same phone, then record your attendance from it.',
+  'attendance.mobile.otherBrowser.ios':
+    'Open the system in Safari on this same phone, then record your attendance from it.',
+  'attendance.mobile.tryBrowser.android':
+    'The fingerprint was not confirmed. Try again. If it happens again, open the system in Chrome on this same phone.',
+  'attendance.mobile.tryBrowser.ios':
+    'The fingerprint was not confirmed. Try again. If it happens again, open the system in Safari on this same phone.',
   'attendance.mobile.otherPhone.title': 'This browser is not linked to your registered phone',
   'attendance.mobile.otherPhone.body':
     'If this is your registered phone, confirm it with your fingerprint and go on recording your attendance from it.',
@@ -24862,6 +24872,15 @@ const ar: Record<string, string> = {
   'attendance.mobile.register.action': 'تسجيل هذا الموبايل',
   'attendance.mobile.register.phoneTaken':
     'هذا الموبايل مسجّل باسم موظف آخر. لتسجيله باسمك تواصل مع الموارد البشرية.',
+  'attendance.mobile.otherBrowser.title': 'لا يمكن تسجيل الحضور من هذا المتصفح',
+  'attendance.mobile.otherBrowser.android':
+    'افتح النظام من متصفح Chrome على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.otherBrowser.ios':
+    'افتح النظام من متصفح Safari على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.tryBrowser.android':
+    'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Chrome على هذا الموبايل نفسه.',
+  'attendance.mobile.tryBrowser.ios':
+    'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Safari على هذا الموبايل نفسه.',
   'attendance.mobile.otherPhone.title': 'هذا المتصفح غير مرتبط بموبايلك المسجّل',
   'attendance.mobile.otherPhone.body':
     'إن كان هذا موبايلك المسجّل، فأكّده ببصمتك وتابع تسجيل حضورك منه.',

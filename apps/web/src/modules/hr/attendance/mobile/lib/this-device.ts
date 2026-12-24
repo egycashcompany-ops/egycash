@@ -17,9 +17,9 @@
 // — so it names the model and the browser and nothing else. Chrome's reduced user agent hides the
 // model («Android 10; K»), so it is asked of the client hints first; the string is the fallback.
 //
-// `describeUserAgent` is pure (specced); `isPhone` and `describeThisDevice` read `navigator` and are
-// called from effects and handlers only. `phoneSystem` reads it too, and may be called in a render:
-// with no browser it answers «android».
+// `describeUserAgent` is pure (specced); `isPhone`, `canAskFingerprint`, `inMainBrowser` and
+// `describeThisDevice` read `navigator` and are called from effects and handlers only.
+// `phoneSystem` reads it too, and may be called in a render: with no browser it answers «android».
 
 export type DevicePlatform = 'android' | 'ios' | 'other';
 
@@ -38,12 +38,15 @@ export type PhoneProbe = Pick<Navigator, 'userAgent'> & {
   userAgentData?: { mobile?: boolean } | undefined;
   maxTouchPoints?: number;
   screen?: { width: number; height: number };
+  /** Safari's own: true in an app added to the iPhone's home screen. */
+  standalone?: boolean | undefined;
 };
 
 /** The shorter side of a screen, in CSS px, from which it is a tablet's: an iPad's is 744 or more. */
 const TABLET_SHORT_SIDE = 600;
 
-const currentNavigator = (): (Navigator & { userAgentData?: UserAgentData }) | undefined =>
+const currentNavigator = ():
+  (Navigator & { userAgentData?: UserAgentData; standalone?: boolean }) | undefined =>
   typeof navigator === 'undefined' ? undefined : navigator;
 
 const currentProbe = (): PhoneProbe | undefined => {
@@ -53,6 +56,7 @@ const currentProbe = (): PhoneProbe | undefined => {
     userAgent: nav.userAgent,
     userAgentData: nav.userAgentData,
     maxTouchPoints: nav.maxTouchPoints,
+    standalone: nav.standalone,
     ...(typeof screen === 'undefined'
       ? {}
       : { screen: { width: screen.width, height: screen.height } }),
@@ -179,11 +183,15 @@ const BROWSERS: readonly BrowserRule[] = [
   { name: 'Firefox', match: /(?:FxiOS|Firefox)\/(\d+)/ },
   { name: 'Mi Browser', match: /MiuiBrowser\/(\d+)/ },
   { name: 'Huawei Browser', match: /HuaweiBrowser\/(\d+)/ },
+  { name: 'HeyTap Browser', match: /HeyTapBrowser\/(\d+)/ }, // OPPO, realme
+  { name: 'vivo Browser', match: /VivoBrowser\/(\d+)/ },
   { name: 'Yandex', match: /YaBrowser\/(\d+)/ },
   // In-app browsers: a link opened inside Facebook or Instagram, where the fingerprint may not work.
   { name: 'Facebook', match: /\b(?:FBAN|FBAV|FB_IAB)\b/, version: /FBAV\/(\d+)/ },
   { name: 'Instagram', match: /\bInstagram\b/, version: /Instagram (\d+)/ },
-  { name: 'WebView', match: /; wv\)/, version: /Chrome\/(\d+)/ },
+  { name: 'Google app', match: /\bGSA\/(\d+)/ },
+  // A page opened inside another app. Not every one says «wv»; Chrome itself never says «Version/».
+  { name: 'WebView', match: /; wv\)|\bVersion\/[\d.]+ Chrome\//i, version: /Chrome\/(\d+)/ },
   { name: 'Chrome', match: /(?:CriOS|Chrome)\/(\d+)/ },
   // Android's stock browser of old also says «Version/… Safari»; it is not Safari.
   { name: 'Android Browser', match: /Android.*Version\/\d+.*\bSafari\// },
@@ -203,6 +211,33 @@ const browserOf = (ua: string): string | undefined => {
   const ios = /\bOS (\d+)_\d/.exec(ua)?.[1];
   if (ios !== undefined && /iPhone|iPad|iPod/.test(ua)) return `iOS ${ios}`;
   return undefined;
+};
+
+// ── Whether the browser can do it ───────────────────────────────────────────
+
+/**
+ * This browser can ask the phone for a fingerprint at all. Some makers' browsers and most pages
+ * opened inside another app cannot, so nothing on the card can work there: another browser on the
+ * same phone can. A «yes» is the browser's word only (OPPO's says so and then fails at once), which
+ * is what `inMainBrowser` is for.
+ */
+export const canAskFingerprint = (): boolean =>
+  typeof PublicKeyCredential === 'function' &&
+  typeof currentNavigator()?.credentials?.create === 'function';
+
+/**
+ * This is a browser the system is known to work in: Chrome, or Safari, which an iPhone's home-screen
+ * app is too. From any other, a fingerprint that failed may be the browser's doing, and the person is
+ * told which browser to open instead. The home-screen app names the system alone («iOS 17»), as does
+ * a page inside another app: `standalone` tells them apart.
+ */
+export const inMainBrowser = (given?: PhoneProbe): boolean => {
+  const probe = given ?? currentProbe();
+  const browser = browserOf(probe?.userAgent ?? '') ?? '';
+  return (
+    /^(?:Chrome|Safari)\b/.test(browser) ||
+    (browser.startsWith('iOS ') && probe?.standalone === true)
+  );
 };
 
 const deviceOf = (

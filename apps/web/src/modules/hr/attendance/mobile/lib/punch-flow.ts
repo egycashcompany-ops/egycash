@@ -181,12 +181,19 @@ const assertionWire = (response: AuthenticationResponseJSON): MobilePunch['asser
  *                       phone or tab since the card last read the day): nothing was bound here, and
  *                       the card reads the day again to say which phone it is;
  *   phoneTaken        — this phone is another employee's registered phone: nothing was bound, and
- *                       HR has to remove that registration before it can be this person's.
+ *                       HR has to remove that registration before it can be this person's;
+ *   noStorage         — this browser cannot keep a key, so no try here can help: another browser
+ *                       on the phone can. No fingerprint was asked for, and nothing was sent;
+ *   notConfirmed      — the phone or its browser gave no fingerprint: the prompt was closed, or
+ *                       this browser cannot open one. Nothing was sent; `error` is what it failed
+ *                       with.
  */
 export type RegisterOutcome =
   | { outcome: 'registered'; day: MyMobileAttendanceDto }
   | { outcome: 'alreadyRegistered' }
-  | { outcome: 'phoneTaken' };
+  | { outcome: 'phoneTaken' }
+  | { outcome: 'noStorage' }
+  | { outcome: 'notConfirmed'; error: unknown };
 
 /** The server's «this person already has a registered phone», at either step of the ceremony. */
 export const isAlreadyRegistered = (error: unknown): boolean =>
@@ -200,14 +207,24 @@ export const isPhoneTaken = (error: unknown): boolean =>
  * «Register this phone»: this phone's key (made the first time, the same one after), a fingerprint
  * credential made against the server's challenge, and the registration itself — active at once, no
  * approval. A person who already has a phone, or a phone that is already somebody else's, is told
- * so by the server, which is an outcome, not a failure; anything else (a closed fingerprint prompt,
- * the network) is thrown.
+ * so by the server, which is an outcome, not a failure; so is a phone that gave no answer. What a
+ * request failed with (the network, another refusal of the server's) is thrown.
  */
 export const registerThisPhone = async (): Promise<RegisterOutcome> => {
   try {
     const options = await mobileDeviceOptions();
-    const key = await ensureDeviceKey();
-    const response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
+    let key: DeviceKeyInfo;
+    try {
+      key = await ensureDeviceKey();
+    } catch {
+      return { outcome: 'noStorage' };
+    }
+    let response: RegistrationResponseJSON;
+    try {
+      response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
+    } catch (error) {
+      return { outcome: 'notConfirmed', error };
+    }
     const { label, platform } = await describeThisDevice();
     const day = await registerMobileDevice({
       keyId: key.keyId,

@@ -1272,6 +1272,18 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
+  owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The
+  browsers of Xiaomi, OPPO/realme and vivo, and a page opened inside another app, could not register a
+  phone, and the card only said to try again.
+  - A browser that cannot ask for a fingerprint gets «لا يمكن تسجيل الحضور من هذا المتصفح» and the one to
+    open on the same phone: Chrome, or Safari on an iPhone. The button that could not work is gone.
+  - After a fingerprint that failed in any other browser than those two, the card says to try again and,
+    if it happens again, to open Chrome or Safari.
+  - Registering in a browser that cannot keep the phone's key, such as a private window, says so instead
+    of showing an English error.
+  - HR's list names OPPO's and vivo's browsers instead of calling them Chrome.
+
 - **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
   كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
   With Safari's «Request Desktop Website» or Chrome's «Desktop site» on, the browser says it is a

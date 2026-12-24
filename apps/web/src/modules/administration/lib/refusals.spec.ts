@@ -4,6 +4,7 @@
 // on the form's own box for that field, in words the catalog holds in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS,
   ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_QUOTATION_PROBLEMS,
@@ -154,13 +155,13 @@ describe('a refusal lands on the box it names', () => {
   });
 
   it('an item’s unit that a purchase request, an RFQ or a purchase order already names in it', () => {
-    expect(
-      refusalFieldKeys(
-        refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
-          { field: 'unitId', code: 'purchaseRequestLine' },
-        ]),
-      ),
-    ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    for (const code of ADMINISTRATION_ITEM_UNIT_LOCKS) {
+      expect(
+        refusalFieldKeys(
+          refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [{ field: 'unitId', code }]),
+        ),
+      ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    }
     // Beside the box and in the alert, in either language: all three documents hold the unit (P3.W1, P4.4).
     const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
     const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');

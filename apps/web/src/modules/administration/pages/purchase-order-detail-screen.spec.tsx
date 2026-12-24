@@ -1,6 +1,6 @@
 // One purchase order's record, proven against what it renders (P4 plan §9.4): its number, or the words
-// of an order without one, as the title under the module and the register; the one act drawn, a draft's
-// cancel, whatever else the server lists; the facts, the totals in the order they add up with what was
+// of an order without one, as the title under the module and the register; the acts drawn, a draft's
+// edit, submission and cancel, whatever else the server lists; the facts, the totals in the order they add up with what was
 // cancelled and what is still on order under them, and each step it went through; the award it came
 // from, with the mark of an order above its quotation and the award's other orders; each line, closed
 // and opened, with what each request behind it holds; what of a draft was taken since, asked only of
@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
+import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ErrorCodes,
@@ -32,6 +33,7 @@ import { formatDate, formatMoney } from '../../../shared/lib/format';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
 import { CancelPurchaseOrderDialog } from '../components/PurchaseOrderActionDialogs';
+import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act, pendingTrail } from '../purchase-request-fixtures';
 import {
@@ -66,6 +68,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
 }));
 const page = vi.hoisted(() => ({
+  navigate: vi.fn(),
   /** The buttons as the last drawing drew them. */
   buttons: [] as Record<string, unknown>[],
 }));
@@ -99,6 +102,17 @@ vi.mock('../components/PurchaseOrderActionDialogs', async (importOriginal) => {
     CancelPurchaseOrderDialog: vi.fn(actual.CancelPurchaseOrderDialog),
   };
 });
+vi.mock('../components/SubmitPurchaseOrderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof SubmitDialogModule>();
+  return {
+    ...actual,
+    SubmitPurchaseOrderDialog: vi.fn(actual.SubmitPurchaseOrderDialog),
+  };
+});
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
+}));
 vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
@@ -291,23 +305,44 @@ describe('its acts', () => {
     'cancelRemainder',
   ].map((key) => act(key, CANCEL));
 
-  it('are the cancel of a draft alone, whatever the server lists and whatever the status', () => {
+  it('are a draft’s edit, submission and cancel, whatever the server lists and whatever the status', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
       const html = render(orderDetail({ status, availableActions: ALL }), [VIEW, CANCEL]);
-      expect(actsDrawn(html), status).toEqual(status === 'draft' ? ['cancel:on'] : []);
+      expect(actsDrawn(html), status).toEqual(
+        status === 'draft' ? ['edit:on', 'submit:on', 'cancel:on'] : [],
+      );
     }
     expect(actsDrawn(render(orderDraft()))).toEqual([]);
+    // The submission is what the page is for; the other two stand beside it.
+    render(orderDraft({ availableActions: ALL }));
+    const look = (key: string): unknown =>
+      page.buttons.find((props) => props['data-order-act'] === key)?.variant ?? 'primary';
+    expect(['edit', 'submit', 'cancel'].map(look)).toEqual(['secondary', 'primary', 'secondary']);
   });
 
   it('open their dialog on the live record, and close it', () => {
-    const order = orderDraft({ availableActions: [act('cancel', CANCEL)] });
-    const dialog = vi.mocked(CancelPurchaseOrderDialog);
-    render(order);
-    expect(dialog.mock.lastCall?.[0].open).toBe(false);
-    press('data-order-act', 'cancel');
-    expect(render(order)).toContain(ar(`${P}.dialogs.cancel.title`));
-    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, order });
-    dialog.mock.lastCall?.[0].onClose();
+    const order = orderDraft({ availableActions: [act('submit', EDIT), act('cancel', CANCEL)] });
+    for (const [key, watched] of [
+      ['submit', SubmitPurchaseOrderDialog],
+      ['cancel', CancelPurchaseOrderDialog],
+    ] as const) {
+      const dialog = vi.mocked(watched);
+      render(order);
+      expect(dialog.mock.lastCall?.[0].open, key).toBe(false);
+      press('data-order-act', key);
+      expect(render(order), key).toContain(ar(`${P}.dialogs.${key}.title`));
+      expect(dialog.mock.lastCall?.[0], key).toMatchObject({ open: true, order, unread: false });
+      dialog.mock.lastCall?.[0].onClose();
+      expect(state.open, key).toBeNull();
+    }
+  });
+
+  it('take the reader to the editor’s own page for the edit, and open no dialog', () => {
+    render(orderDraft({ availableActions: [act('edit', EDIT)] }));
+    press('data-order-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/purchase-orders/po-1/edit',
+    );
     expect(state.open).toBeNull();
   });
 
@@ -317,6 +352,8 @@ describe('its acts', () => {
       CANCEL,
     ]);
     expect(actsDrawn(html)).toEqual(['cancel:off']);
+    const held = act('submit', EDIT, 'outOfReach');
+    expect(actsDrawn(render(orderDraft({ availableActions: [held] })))).toEqual(['submit:off']);
     expect(html).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
     expect(translate('en', `${P}.reasons.outOfReach`)).not.toBe(`${P}.reasons.outOfReach`);
   });

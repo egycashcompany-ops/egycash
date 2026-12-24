@@ -24,9 +24,9 @@
 // ONCE ISSUED THE RFQ TAKES QUOTATIONS (P3.W2), and they are compared, each read apart from the record:
 // the page holds both reads, so its one alert speaks for them all, and hands each to the card that draws
 // it. A draft has neither and asks for neither. Once awarded, whoever may write an order has what is left
-// of the award read too, for the card of the orders (P4.W2). The record's own dialogs are told of the record's read
-// alone: a list that could not be read again says nothing of whether the RFQ moved. The award's dialog
-// is told of none, since it reads the comparison itself at each opening.
+// of the award read too, for the card of the orders (P4.W2). The record's own dialogs are told of the
+// record's read alone: a list that could not be read again says nothing of whether the RFQ moved. The
+// award's dialog is told of none, since it reads the comparison itself at each opening.
 //
 // THE AWARD'S CARD SAYS WHAT THE AWARD STORED, never a figure worked out again from today's comparison:
 // its total, what the policy asked and how many counted, and who won each line and why.
@@ -362,14 +362,14 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const issued = rfq !== undefined && rfq.issuedAt !== null;
   const quotations = useRfqQuotations(id, issued);
   const comparison = useRfqComparison(id, issued);
-  // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
-  // place in the cache: that dialog says it, never this page.
   // The two keys the order's editor opens under, so no button here leads to a refusal.
   const mayOrder =
     rfq?.status === 'awarded' &&
     can('administrationPurchaseOrder.view') &&
     can('administrationPurchaseOrder.create');
   const toOrder = usePurchaseOrderAward(id, null, mayOrder);
+  // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
+  // place in the cache: that dialog says it, never this page.
   const listed = [...(issued ? [quotations, comparison] : []), ...(mayOrder ? [toOrder] : [])];
   // One refused is the record's own reach lost, or the RFQ gone: the record is asked, and says so.
   useEffect(() => {

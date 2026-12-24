@@ -52,7 +52,14 @@ import {
   CATEGORY_SUBTREES,
   ITEM_SUBTREES,
   writeCallbacks,
+  type WriteCallbacks,
 } from './catalog-queries';
+import {
+  PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_SUBTREES,
+  createPurchaseOrderCallbacks,
+  submitPurchaseOrderCallbacks,
+} from './purchase-orders-queries';
 import {
   PURCHASE_REQUEST_ACT_REREADS,
   PURCHASE_REQUEST_SUBTREES,
@@ -172,8 +179,10 @@ describe('the module’s query keys', () => {
       purchaseOrderKey('po-1'),
       purchaseOrderAwardKey('rfq-1', 'po-1'),
       purchaseOrderAwardKey('rfq-1', 'po-2'),
+      // Of a new order: every supplier the award chose (P4.W2).
+      purchaseOrderAwardKey('rfq-1', null),
     ];
-    expect(new Set(ofOrders.map((key) => JSON.stringify(key))).size).toBe(4);
+    expect(new Set(ofOrders.map((key) => JSON.stringify(key))).size).toBe(5);
     for (const key of ofOrders) {
       for (const topic of ['administration.purchaseOrder', 'administration.supplier']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
@@ -407,6 +416,58 @@ describe('an RFQ write’s refusal', () => {
     for (const list of [RFQ_JUDGED_REREADS, RFQ_SIGNED_COPY_REREADS]) {
       expect(list).toEqual(expect.arrayContaining([...RFQ_ACT_REREADS]));
     }
+  });
+});
+
+describe('a purchase order write’s refusal (P4.W2)', () => {
+  const all = [
+    administrationKeys.purchaseOrders,
+    administrationKeys.purchaseRequests,
+    administrationKeys.rfqs,
+  ];
+  const { INTERNAL, STALE_DOCUMENT, ADMINISTRATION_TRANSITION_BLOCKED } = ErrorCodes;
+  const rereads = (callbacks: WriteCallbacks, qc: QueryClient, error?: Error): unknown[] => {
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    if (error === undefined) callbacks.onSuccess();
+    else callbacks.onError(error);
+    return spy.mock.calls.map(([filters]) => filters?.queryKey);
+  };
+
+  it('re-reads what it was judged by, and what says that it may have been stored', () => {
+    for (const make of [createPurchaseOrderCallbacks, submitPurchaseOrderCallbacks]) {
+      const after = (error?: Error): unknown[] => {
+        const qc = new QueryClient();
+        return rereads(make(qc), qc, error);
+      };
+      expect(after()).toEqual(all);
+      for (const code of [
+        STALE_DOCUMENT,
+        ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+        ADMINISTRATION_TRANSITION_BLOCKED,
+        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        // The server broke, which it may do once the write is stored.
+        INTERNAL,
+      ]) {
+        expect(after(new ApiError(code, 'refused', code === INTERNAL ? 500 : 422)), code).toEqual(
+          all,
+        );
+      }
+      // A body refused, or a key not held, says nothing moved.
+      for (const code of [ErrorCodes.VALIDATION_FAILED, ErrorCodes.FORBIDDEN]) {
+        expect(after(new ApiError(code, 'refused', 422)), code).toEqual([]);
+      }
+    }
+  });
+
+  it('re-reads after an edit on what can refuse it, and on nothing lost: its next save is found stale', () => {
+    const after = (code: string, status = 422): unknown[] => {
+      const qc = new QueryClient();
+      const callbacks = writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_JUDGED_REREADS);
+      return rereads(callbacks, qc, new ApiError(code, 'refused', status));
+    };
+    expect(after(STALE_DOCUMENT)).toEqual(all);
+    expect(after(ADMINISTRATION_TRANSITION_BLOCKED)).toEqual(all);
+    expect(after(INTERNAL, 500)).toEqual([]);
   });
 });
 

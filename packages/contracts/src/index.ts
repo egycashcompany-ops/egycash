@@ -83,6 +83,7 @@ export * from './modules/fleet-driver-extras.js';
 export * from './modules/fleet-driver-licence.js';
 export * from './modules/it.js';
 export * from './modules/it-fingerprint-fleet.js';
+export * from './modules/it-fingerprint-removal-reason.js';
 export * from './modules/hr-fingerprint-registration.js';
 export * from './modules/it-employee-tasks.js';
 export * from './modules/operations.js';

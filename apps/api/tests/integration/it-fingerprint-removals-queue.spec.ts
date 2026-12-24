@@ -1,0 +1,1057 @@
+// IT › Fingerprint machines › Leavers check — the removal queue, against a slow fake branch server.
+//
+// SAMPLE DATA ONLY. Every person, code and name below is invented for this file.
+//
+// About 500 people were removed at once from two machines (2026-12-24) and most of them failed:
+// one command per person was made on the spot, and the branch program gave up on whatever had
+// waited more than two minutes. This file runs that day again, with a clock that is moved by hand:
+//   - 500 people on one machine all finish, never more than ten at once, and nothing expires
+//   - a 1.1.3 branch server that drops what waited two minutes finishes them three at a time
+//   - a branch, or a machine, that goes away half way loses nobody and removes nobody twice
+//   - rehired while waiting, a backup that fails, Retry all failed, Stop
+//   - remove → put back → remove → put back, and the automatic mode leaves a person put back alone
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
+import {
+  ItFpAgentReportSchema,
+  itFpRemovalReason,
+  type ItFpAgentCommandDto,
+  type ItFpAgentResult,
+  type ItFpMachineQueueDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { moduleManifests } from '../../src/modules';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { type AuthContext, type ScopeSelector } from '../../src/shared/types';
+import {
+  itFingerprintFleetService as fleet,
+  itFpLeaversService as leavers,
+} from '../../src/modules/it/fingerprint-fleet';
+import {
+  ItFpCommandModel,
+  ItFpLeaverPolicyModel,
+  ItFpMachineModel,
+  ItFpRemovalModel,
+  ItFpServerModel,
+} from '../../src/modules/it/fingerprint-fleet/fleet.model';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  AttendanceDeviceModel,
+  type AttendanceDeviceDoc,
+} from '../../src/modules/hr/attendance/devices';
+
+let replset: MongoMemoryReplSet | undefined;
+
+const resolveMongoUri = async (): Promise<string> => {
+  if (process.env['MONGO_TEST_URI'] !== undefined) return process.env['MONGO_TEST_URI'];
+  replset = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+  return replset.getUri();
+};
+
+const SRV = '5b0f2c71-3d84-4c19-9a67-1e8c4f7b2d90';
+const KEY = `${SRV}:1`;
+const DEVICE = 'SAMPLE-QUEUE-1';
+const BRANCH = new Types.ObjectId();
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+const ctxOf = (perms: Record<string, 'organization'>): AuthContext => ({
+  userId: String(new Types.ObjectId()),
+  sessionId: 'fp-removals-queue-spec',
+  branchId: null,
+  departmentId: null,
+  sectionId: null,
+  locale: 'en',
+  permissions: perms,
+  permissionVersion: 1,
+  isPrivileged: false,
+});
+const agent = ctxOf({ 'itFingerprint.agent': 'organization' });
+const owner = ctxOf({
+  'itFingerprint.view': 'organization',
+  'itFingerprint.manage': 'organization',
+});
+const everywhere: ScopeSelector = {
+  scope: 'organization',
+  userId: owner.userId,
+  branchId: null,
+  departmentId: null,
+  sectionId: null,
+};
+
+/** What the branch program up to 1.1.3 says about a request it dropped unread. */
+const DROPPED =
+  'The connector did not pick this up. Check that it is running (and updated to version 0.4 or later).';
+
+/**
+ * A branch server with one machine: one person at a time, a few seconds each, on the test's clock.
+ *
+ * It holds the people itself, so «deleted» means gone from here, and it counts what it was asked,
+ * so «nobody is removed twice» is a number rather than a hope.
+ */
+class FakeBranch {
+  readonly people = new Map<string, string>();
+  readonly deleted = new Map<string, number>();
+  readonly read = new Map<string, number>();
+  /** Read as «the machine refuses this one». */
+  readonly refuses = new Set<string>();
+  dropped = 0;
+  mostHeld = 0;
+  unreachable = false;
+  connectorOnline = true;
+  enabled = true;
+  private held: { command: ItFpAgentCommandDto; at: number }[] = [];
+  private readonly seen = new Set<string>();
+  private outbox: ItFpAgentResult[] = [];
+  private freeAt = 0;
+  private version_ = 0;
+
+  constructor(
+    readonly version: string,
+    private readonly stepMs: number,
+    /** Up to 1.1.3: whatever waited longer than this is dropped unread, and nothing is confirmed. */
+    private readonly dropAfterMs: number | null,
+  ) {}
+
+  hold(people: Map<string, string>): void {
+    for (const [id, name] of people) this.people.set(id, name);
+    this.version_ += 1;
+  }
+
+  /** The machine is busy with something else (a long sync) until then. */
+  busyFor(ms: number): void {
+    this.freeAt = Date.now() + ms;
+  }
+
+  /** Work through what it holds, up to now. */
+  work(): void {
+    const now = Date.now();
+    for (;;) {
+      const next = this.held[0];
+      if (next === undefined) return;
+      const start = Math.max(this.freeAt, next.at);
+      if (this.dropAfterMs !== null && start - next.at > this.dropAfterMs) {
+        if (next.at + this.dropAfterMs > now) return;
+        this.held.shift();
+        this.dropped += 1;
+        this.outbox.push({
+          commandId: next.command.id,
+          status: 'failed',
+          message: DROPPED,
+          result: null,
+        });
+        continue;
+      }
+      if (start + this.stepMs > now) return;
+      this.held.shift();
+      this.freeAt = start + this.stepMs;
+      this.outbox.push(this.answer(next.command));
+    }
+  }
+
+  private answer(c: ItFpAgentCommandDto): ItFpAgentResult {
+    const id = c.userId as string;
+    const fails = (message: string): ItFpAgentResult => ({
+      commandId: c.id,
+      status: 'failed',
+      message,
+      result: null,
+    });
+    if (this.unreachable) return fails('Could not reach 192.168.50.20:4370');
+    if (this.refuses.has(id)) return fails('The machine refused to give this person');
+    const name = this.people.get(id);
+    if (c.kind === 'export_person') {
+      this.read.set(id, (this.read.get(id) ?? 0) + 1);
+      return {
+        commandId: c.id,
+        status: 'succeeded',
+        message: null,
+        result: {
+          payload: {
+            fpVersion: 10,
+            person: { userId: id, name: name ?? null },
+            // Different every time it is read, so a second backup can be told from the first.
+            fingers: [{ fid: 0, valid: 1, template: `sample-${id}-read-${this.read.get(id)}` }],
+          },
+        },
+      };
+    }
+    if (c.kind === 'delete_person') {
+      if (name === undefined) return fails('Nobody with that ID on the machine');
+      this.people.delete(id);
+      this.version_ += 1;
+      this.deleted.set(id, (this.deleted.get(id) ?? 0) + 1);
+    }
+    if (c.kind === 'import_person') {
+      this.people.set(id, (c.payload as { person: { name: string } }).person.name);
+      this.version_ += 1;
+    }
+    return { commandId: c.id, status: 'succeeded', message: null, result: null };
+  }
+
+  async report(): Promise<void> {
+    this.work();
+    const results = this.outbox.splice(0, 50);
+    const answer = await fleet.report(
+      agent,
+      ItFpAgentReportSchema.parse({
+        serverId: SRV,
+        serverName: 'Sample queue branch',
+        version: this.version,
+        connectorOnline: this.connectorOnline,
+        reportedAt: new Date().toISOString(),
+        machines: [
+          {
+            key: KEY,
+            configId: 1,
+            name: 'K40 - sample queue',
+            ip: '192.168.50.20',
+            port: 4370,
+            role: 'attendance',
+            enabled: this.enabled,
+            serial: null,
+            deviceCode: DEVICE,
+            model: 'K40',
+            firmware: null,
+            fpVersion: 10,
+            lastSeenAt: null,
+            lastSync: null,
+            lastScanAt: null,
+            live: null,
+            capacity: null,
+            people: this.people.size,
+            admins: [],
+            peopleHash: `list-${this.version_}`,
+          },
+        ],
+        results,
+      }),
+    );
+    const confirms: ItFpAgentResult[] = [];
+    for (const command of answer.commands) {
+      if (this.seen.has(command.id)) continue;
+      this.seen.add(command.id);
+      this.held.push({ command, at: Date.now() });
+      if (this.dropAfterMs === null)
+        confirms.push({ commandId: command.id, status: 'queued', message: null, result: null });
+    }
+    // The new version confirms what it took, on its next report.
+    this.outbox.push(...confirms);
+    this.mostHeld = Math.max(this.mostHeld, this.held.length);
+    if (answer.wantPeople.includes(KEY)) await this.sendPeople();
+  }
+
+  async sendPeople(): Promise<void> {
+    await fleet.people(agent, {
+      serverId: SRV,
+      machineKey: KEY,
+      peopleHash: `list-${this.version_}`,
+      people: [...this.people].map(([id, name]) => ({ id, name, admin: false })),
+    });
+  }
+}
+
+const pass = (ms: number): void => {
+  vi.setSystemTime(Date.now() + ms);
+};
+
+/** `n` leavers with files of their own, and what the machine holds of them. */
+const mkLeavers = async (n: number): Promise<Map<string, string>> => {
+  const exitedAt = new Date(Date.now() - 120 * 86_400_000);
+  const hiredAt = new Date(Date.now() - 900 * 86_400_000);
+  const people = new Map<string, string>();
+  const docs = Array.from({ length: n }, (_, i) => {
+    const code = String(2_000_001 + i);
+    const nameAr = `موظف تجارب ${i + 1}`.replace('تجارب', 'نموذج');
+    people.set(code, nameAr);
+    return {
+      employeeNumber: String(20_000 + i),
+      code,
+      status: 'exited',
+      personal: {
+        fullNameAr: nameAr,
+        fullNameEn: null,
+        searchName: nameAr,
+        nationality: 'Egyptian',
+        nationalId: null,
+        birthDate: new Date('1990-01-01T00:00:00.000Z'),
+        contact: { primaryPhone: '01000000000', email: null },
+      },
+      employment: {
+        jobTitleId: new Types.ObjectId(),
+        departmentId: new Types.ObjectId(),
+        sectionId: null,
+        branchId: BRANCH,
+        startDate: hiredAt,
+        salary: null,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+      },
+      officer: null,
+      branchId: BRANCH,
+      departmentId: new Types.ObjectId(),
+      sectionId: null,
+      userId: null,
+      origin: 'recruitment',
+      exit: { type: 'resignation', reason: null, effectiveDate: exitedAt, eligibleForRehire: true },
+      hiredAt,
+      employmentPeriods: [{ hiredAt, exitedAt, exitType: 'resignation' }],
+    };
+  });
+  await EmployeeModel.insertMany(docs);
+  return people;
+};
+
+const rehire = (code: string): Promise<unknown> =>
+  EmployeeModel.updateOne({ code }, { $set: { status: 'active', exit: null } }).exec();
+
+/** A branch server reporting, its machine holding `n` leavers. */
+const branchWith = async (
+  n: number,
+  {
+    version = '1.1.4',
+    stepMs = 3 * SECOND,
+    dropAfterMs = null,
+  }: { version?: string; stepMs?: number; dropAfterMs?: number | null } = {},
+): Promise<FakeBranch> => {
+  const branch = new FakeBranch(version, stepMs, dropAfterMs);
+  branch.hold(await mkLeavers(n));
+  await branch.report();
+  await ItFpMachineModel.updateOne({ key: KEY }, { $set: { branchId: BRANCH } }).exec();
+  return branch;
+};
+
+const press = (ids: readonly string[]) =>
+  leavers.remove(
+    owner,
+    {
+      items: ids.map((userId) => ({ machineKey: KEY, userId })),
+      confirmCount: ids.length,
+      queueOffline: true,
+      confirmUnknown: false,
+    },
+    everywhere,
+  );
+
+const count = (status: string) => ItFpRemovalModel.countDocuments({ status }).exec();
+const onTheirWay = () =>
+  ItFpRemovalModel.countDocuments({
+    status: { $in: ['waiting', 'backingUp', 'commanded'] },
+  }).exec();
+/** People past ECMS's own queue: being read, being deleted, or between the two. */
+const inProgress = () =>
+  ItFpRemovalModel.countDocuments({
+    $or: [
+      { status: { $in: ['backingUp', 'commanded'] } },
+      { status: 'waiting', startedAt: { $ne: null } },
+    ],
+  }).exec();
+const queue = async (): Promise<ItFpMachineQueueDto | undefined> =>
+  (await leavers.live({}, everywhere)).machines.find((m) => m.machineKey === KEY);
+
+/** The branch server reports on its own beat until nothing is on its way; answers with the most at once. */
+const untilDone = async (
+  branch: FakeBranch,
+  { beat = 15 * SECOND, atMost = 600 } = {},
+): Promise<number> => {
+  let most = 0;
+  for (let i = 0; i < atMost; i += 1) {
+    most = Math.max(most, await inProgress());
+    if ((await onTheirWay()) === 0) return most;
+    pass(beat);
+    await branch.report();
+  }
+  throw new Error(`still on their way after ${atMost} reports: ${await onTheirWay()}`);
+};
+
+const removalsOf = (userId: string) =>
+  ItFpRemovalModel.find({ userId }).sort({ createdAt: 1 }).lean().exec();
+const rowOf = async (userId: string) =>
+  (await leavers.check(everywhere)).rows.find((r) => r.personId === userId);
+
+const START = Date.now();
+
+beforeAll(async () => {
+  await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  await AttendanceDeviceModel.create([
+    { code: DEVICE, name: 'Sample queue gate', branchId: BRANCH, active: true },
+  ] as unknown as Partial<AttendanceDeviceDoc>[]);
+});
+
+afterAll(async () => {
+  await disconnectMongo();
+  await replset?.stop();
+});
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: START });
+  await Promise.all([
+    EmployeeModel.deleteMany({}).exec(),
+    ItFpRemovalModel.deleteMany({}).exec(),
+    ItFpCommandModel.deleteMany({}).exec(),
+    ItFpMachineModel.deleteMany({}).exec(),
+    ItFpServerModel.deleteMany({}).exec(),
+    ItFpLeaverPolicyModel.deleteMany({}).exec(),
+    AuditLogModel.deleteMany({}).exec(),
+  ]);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  // Whatever a test left written on a removal, the page has a sentence for it in both languages.
+  const said = await ItFpRemovalModel.distinct('message', {}).exec();
+  expect(said.filter((m) => itFpRemovalReason(m) === null)).toEqual([]);
+});
+
+describe('a few people per machine at once, the rest wait in ECMS', () => {
+  it('500 people on one slow machine all finish, never more than ten at once, and none expires', async () => {
+    const branch = await branchWith(500);
+    const ids = [...branch.people.keys()];
+
+    const first = await press(ids);
+    expect(first.filter((o) => o.outcome === 'queued')).toHaveLength(500);
+    expect(await queue()).toMatchObject({
+      waiting: 490,
+      inProgress: 10,
+      removed: 0,
+      failed: 0,
+      atOnce: 10,
+    });
+    // Pressing again queues nobody again.
+    const again = await press(ids);
+    expect(new Set(again.map((o) => o.reason))).toEqual(
+      new Set(['This removal was already asked for.']),
+    );
+    expect(await ItFpRemovalModel.countDocuments({}).exec()).toBe(500);
+
+    const most = await untilDone(branch);
+
+    expect(Date.now() - START).toBeGreaterThan(45 * MINUTE); // far past every timeout there is
+    expect(most).toBe(10);
+    expect(branch.mostHeld).toBeLessThanOrEqual(10);
+    expect(await count('done')).toBe(500);
+    expect(branch.people.size).toBe(0);
+    expect([...branch.deleted.values()].every((n) => n === 1)).toBe(true);
+    expect(await ItFpCommandModel.countDocuments({ status: 'expired' }).exec()).toBe(0);
+    expect(await ItFpRemovalModel.countDocuments({ attempts: { $gt: 0 } }).exec()).toBe(0);
+    expect(await ItFpRemovalModel.countDocuments({ backup: null }).exec()).toBe(0);
+    expect(await queue()).toMatchObject({
+      waiting: 0,
+      inProgress: 0,
+      removed: 500,
+      failed: 0,
+      secondsLeft: null,
+    });
+  }, 240_000);
+
+  it('a 1.1.3 branch server that drops what waited two minutes finishes them three at a time', async () => {
+    const branch = await branchWith(40, {
+      version: '1.1.3',
+      stepMs: 9 * SECOND,
+      dropAfterMs: 2 * MINUTE,
+    });
+    await press([...branch.people.keys()]);
+    expect(await queue()).toMatchObject({
+      waiting: 37,
+      inProgress: 3,
+      atOnce: 3,
+      serverVersion: '1.1.3',
+    });
+
+    expect(await untilDone(branch)).toBe(3);
+    expect(branch.dropped).toBe(0);
+    expect(await count('done')).toBe(40);
+  });
+
+  it('what a busy 1.1.3 branch server drops all the same goes back in the queue, and finishes', async () => {
+    const branch = await branchWith(12, {
+      version: '1.1.3',
+      stepMs: 9 * SECOND,
+      dropAfterMs: 2 * MINUTE,
+    });
+    branch.busyFor(10 * MINUTE); // a long sync has the machine
+    await press([...branch.people.keys()]);
+
+    await untilDone(branch);
+    expect(branch.dropped).toBeGreaterThan(0);
+    expect(await count('failed')).toBe(0);
+    expect(await count('done')).toBe(12);
+    expect([...branch.deleted.values()].every((n) => n === 1)).toBe(true);
+  });
+
+  it('says how far each machine is, and how long is left, from what is stored', async () => {
+    const branch = await branchWith(40);
+    await press([...branch.people.keys()]);
+    expect((await queue())?.secondsLeft).toBeNull(); // nothing finished yet to judge by
+    for (let i = 0; i < 12; i += 1) {
+      pass(15 * SECOND);
+      await branch.report();
+    }
+    const q = await queue();
+    expect(q).toMatchObject({ failed: 0, paused: null, finishedAt: null });
+    expect((q?.waiting ?? 0) + (q?.inProgress ?? 0) + (q?.removed ?? 0)).toBe(40);
+    // Two steps of three seconds a person.
+    const each = (q?.secondsLeft ?? 0) / ((q?.waiting ?? 0) + (q?.inProgress ?? 0));
+    expect(each).toBeGreaterThan(3);
+    expect(each).toBeLessThan(12);
+  });
+
+  it('sends an open page only what changed since it last asked', async () => {
+    const branch = await branchWith(30);
+    await press([...branch.people.keys()]);
+    const { at } = await leavers.live({}, everywhere);
+    pass(MINUTE);
+    const quiet = await leavers.live({ since: new Date(Date.now()).toISOString() }, everywhere);
+    expect(quiet.changed).toHaveLength(0);
+    // Handed over, read, deleted.
+    for (let i = 0; i < 3; i += 1) {
+      await branch.report();
+      pass(MINUTE);
+    }
+    const { changed } = await leavers.live({ since: at }, everywhere);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.some((r) => r.status === 'done')).toBe(true);
+    expect(JSON.stringify(changed)).not.toContain('sample-'); // no fingerprint ever leaves
+  });
+});
+
+describe('a branch or a machine that goes away', () => {
+  it('a branch that goes offline half way goes on when it is back, and nobody is removed twice', async () => {
+    const branch = await branchWith(60);
+    await press([...branch.people.keys()]);
+    while ((await count('done')) < 25) {
+      pass(15 * SECOND);
+      await branch.report();
+    }
+
+    // The line is cut for three hours. The branch finishes what it had; ECMS's own sweep runs on.
+    for (let i = 0; i < 18; i += 1) {
+      pass(10 * MINUTE);
+      branch.work();
+      await fleet.expire();
+    }
+    const away = await queue();
+    expect(away?.paused).toMatchObject({ reason: 'branchOffline' });
+    expect(away).toMatchObject({ failed: 0, secondsLeft: null });
+    expect(await onTheirWay()).toBe(60 - (await count('done')));
+
+    await branch.report();
+    await untilDone(branch);
+    expect(await count('done')).toBe(60);
+    expect(await count('failed')).toBe(0);
+    expect(branch.people.size).toBe(0);
+    expect([...branch.deleted.values()].every((n) => n === 1)).toBe(true);
+  });
+
+  it('a branch PC that restarted and forgot what it had is asked again', async () => {
+    const branch = await branchWith(20);
+    await press([...branch.people.keys()]);
+    pass(3 * SECOND);
+    await branch.report(); // it has confirmed ten of them
+    const forgetful = new FakeBranch('1.1.4', 3 * SECOND, null);
+    forgetful.hold(branch.people);
+    pass(5 * MINUTE);
+    await forgetful.report();
+    await untilDone(forgetful);
+    expect(await count('done')).toBe(20);
+    expect(await count('failed')).toBe(0);
+  });
+
+  it('a machine that does not answer pauses its own queue, fails nobody, and goes on by itself', async () => {
+    const branch = await branchWith(30);
+    await press([...branch.people.keys()]);
+    while ((await count('done')) < 8) {
+      pass(15 * SECOND);
+      await branch.report();
+    }
+    branch.unreachable = true;
+    pass(MINUTE);
+    await branch.report();
+    const doneThen = await count('done');
+    let most = 0;
+    for (let i = 0; i < 80; i += 1) {
+      pass(15 * SECOND);
+      await branch.report();
+      most = Math.max(most, await inProgress());
+    }
+    expect((await queue())?.paused).toMatchObject({
+      reason: 'machineOffline',
+      detail: 'Could not reach 192.168.50.20:4370',
+    });
+    expect(most).toBeLessThanOrEqual(1); // one person is tried now and then, not everybody
+    expect(await count('failed')).toBe(0);
+    expect(await count('done')).toBe(doneThen);
+
+    branch.unreachable = false;
+    await untilDone(branch);
+    expect(await count('done')).toBe(30);
+    expect([...branch.deleted.values()].every((n) => n === 1)).toBe(true);
+  });
+
+  it('a machine turned off on its branch server waits, and goes on when it is turned on', async () => {
+    const branch = await branchWith(5);
+    branch.enabled = false;
+    const ids = [...branch.people.keys()];
+    await press(ids);
+    pass(15 * SECOND);
+    branch.unreachable = true;
+    await branch.report();
+    expect(await queue()).toMatchObject({ failed: 0, paused: { reason: 'machineOff' } });
+    branch.unreachable = false;
+    branch.enabled = true;
+    await untilDone(branch);
+    expect(await count('done')).toBe(5);
+  });
+
+  it('one person the machine never answers about fails alone, after a few tries', async () => {
+    const branch = await branchWith(15);
+    const [stuck, ...rest] = [...branch.people.keys()] as [string, ...string[]];
+    const answers = branch as unknown as { answer: (c: ItFpAgentCommandDto) => ItFpAgentResult };
+    const usual = answers.answer.bind(branch);
+    answers.answer = (c) =>
+      c.userId === stuck
+        ? { commandId: c.id, status: 'failed', message: 'timed out', result: null }
+        : usual(c);
+    await press([stuck, ...rest]);
+    // The others are answered while this one is not: it is the person, not the machine.
+    for (let i = 0; i < 40 && (await onTheirWay()) > 1; i += 1) {
+      pass(15 * SECOND);
+      await branch.report();
+    }
+    expect(await count('done')).toBe(14);
+    expect(branch.people.has(stuck)).toBe(true);
+    expect((await removalsOf(stuck))[0]).toMatchObject({ backup: null });
+  });
+});
+
+describe('every rule holds while they wait', () => {
+  it('somebody rehired while waiting is skipped, with the reason', async () => {
+    const branch = await branchWith(25);
+    const ids = [...branch.people.keys()];
+    await press(ids);
+    const back = ids[20] as string;
+    await rehire(back);
+    await untilDone(branch);
+    const [r] = await removalsOf(back);
+    expect(r).toMatchObject({ status: 'cancelled', backup: null });
+    expect(r?.message).toMatch(/works here now/u);
+    expect(branch.people.has(back)).toBe(true);
+    expect(branch.read.has(back)).toBe(false);
+    expect(await count('done')).toBe(24);
+    expect(await queue()).toMatchObject({ removed: 24, stopped: 1, failed: 0 });
+  });
+
+  it('somebody rehired after the backup and before the deletion is not deleted', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await branch.report();
+    pass(4 * SECOND);
+    branch.work(); // read, and the answer not sent yet
+    await rehire(id);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    expect(r).toMatchObject({ status: 'cancelled' });
+    expect(r?.backup).not.toBeNull();
+    expect(branch.people.has(id)).toBe(true);
+    expect(await ItFpCommandModel.countDocuments({ kind: 'delete_person' }).exec()).toBe(0);
+  });
+
+  it('a deletion already asked for when its person is rehired is not handed over', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]); // the read is asked for at once, and not handed over yet
+    const file = await EmployeeModel.findOne({ code: id }).select({ _id: 1 }).lean().exec();
+    await rehire(id);
+    await leavers.onEmployeeRehired({ employeeId: String(file?._id), code: id });
+    await branch.report();
+    pass(MINUTE);
+    await branch.report();
+    expect(branch.read.size).toBe(0);
+    expect((await ItFpCommandModel.find({}).lean().exec()).map((c) => c.status)).toEqual([
+      'cancelled',
+    ]);
+    expect(await count('cancelled')).toBe(1);
+  });
+
+  it('a deletion that went through after it was stopped is written down as it happened', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await branch.report();
+    pass(4 * SECOND);
+    await branch.report(); // read, and the deletion handed over
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'commanded' });
+    const file = await EmployeeModel.findOne({ code: id }).select({ _id: 1 }).lean().exec();
+    await leavers.onEmployeeRehired({ employeeId: String(file?._id), code: id });
+    pass(MINUTE);
+    await branch.report();
+    expect(branch.people.has(id)).toBe(false);
+    const [r] = await removalsOf(id);
+    expect(r).toMatchObject({ status: 'done' });
+    expect(r?.message).toMatch(/^This was stopped, but/u);
+    // So they can be put straight back.
+    await leavers.restore(owner, String(r?._id), everywhere);
+    await branch.report();
+    pass(MINUTE);
+    await branch.report();
+    expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('a backup that fails leaves that person on the machine, and the others go on', async () => {
+    const branch = await branchWith(30);
+    const ids = [...branch.people.keys()];
+    const bad = ids[4] as string;
+    branch.refuses.add(bad);
+    await press(ids);
+    await untilDone(branch);
+    expect(await count('done')).toBe(29);
+    expect(await count('failed')).toBe(1);
+    expect(branch.people.has(bad)).toBe(true);
+    expect(branch.deleted.has(bad)).toBe(false);
+    expect((await removalsOf(bad))[0]).toMatchObject({
+      status: 'failed',
+      detail: 'The machine refused to give this person',
+      backup: null,
+    });
+  });
+});
+
+describe('Retry all failed, and Stop', () => {
+  /** What production holds today: finished rows with the branch program's words, and no new field. */
+  const asOnTheDay = async (ids: readonly string[]): Promise<string[]> => {
+    await press(ids);
+    await ItFpCommandModel.deleteMany({}).exec();
+    await ItFpRemovalModel.collection.updateMany(
+      { userId: { $in: [...ids] } },
+      {
+        $set: {
+          status: 'failed',
+          message: `Reading the fingerprints off the machine failed, so nothing was deleted: ${DROPPED}.`,
+          finishedAt: new Date(),
+          exportCommandId: null,
+        },
+        $unset: {
+          queuedAt: '',
+          startedAt: '',
+          misses: '',
+          detail: '',
+          earlierRestores: '',
+          autoSkipClearedAt: '',
+        },
+      },
+    );
+    await ItFpMachineModel.collection.updateOne({ key: KEY }, { $unset: { removalsSince: '' } });
+    return (
+      await ItFpRemovalModel.find({ userId: { $in: [...ids] } })
+        .select({ _id: 1 })
+        .lean()
+        .exec()
+    ).map((r) => String(r._id));
+  };
+
+  it('says how many will go and why the others will not, then queues them through the same checks', async () => {
+    const branch = await branchWith(20);
+    const ids = [...branch.people.keys()];
+    const failed = await asOnTheDay(ids);
+    await rehire(ids[0] as string); // back at work: no longer on the check
+    branch.people.delete(ids[1] as string); // taken off at the branch meanwhile
+    branch.hold(new Map());
+    await branch.report();
+    await ItFpMachineModel.updateOne(
+      { key: KEY, 'people.id': String(ids[2]) },
+      { $set: { 'people.$.admin': true } },
+    ).exec();
+
+    const preview = await leavers.retryFailed(owner, { ids: failed, preview: true }, everywhere);
+    expect(preview.ids).toHaveLength(17);
+    expect(preview.skipped).toEqual([
+      { reason: 'notListed', count: 2 },
+      { reason: 'admin', count: 1 },
+    ]);
+    expect(await count('failed')).toBe(20); // nothing is written by asking
+
+    const started = await leavers.retryFailed(
+      owner,
+      { ids: preview.ids, preview: false },
+      everywhere,
+    );
+    expect(started.ids).toHaveLength(17);
+    expect(await queue()).toMatchObject({ waiting: 7, inProgress: 10, failed: 0 });
+    // Pressed twice, queued once.
+    const twice = await leavers.retryFailed(
+      owner,
+      { ids: preview.ids, preview: false },
+      everywhere,
+    );
+    expect(twice).toEqual({ ids: [], skipped: [{ reason: 'notFailed', count: 17 }] });
+
+    await untilDone(branch);
+    expect(await count('done')).toBe(17);
+    expect([...branch.deleted.values()].every((n) => n === 1)).toBe(true);
+    expect(branch.people.has(ids[2] as string)).toBe(true);
+  });
+
+  it('a failed removal is not tried again over a later one of the same person', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    const [old] = await asOnTheDay([id]);
+    pass(MINUTE);
+    await press([id]);
+    await untilDone(branch);
+    const [, later] = await removalsOf(id);
+    await leavers.restore(owner, String(later?._id), everywhere);
+    await branch.report();
+    pass(MINUTE);
+    await branch.report();
+    expect(
+      await leavers.retryFailed(owner, { ids: [String(old)], preview: false }, everywhere),
+    ).toEqual({
+      ids: [],
+      skipped: [{ reason: 'superseded', count: 1 }],
+    });
+    await expect(leavers.retry(owner, String(old), everywhere)).rejects.toThrow(/later removal/u);
+    expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('Stop leaves the ones not started on the machine, and the ones in progress finish', async () => {
+    const branch = await branchWith(50);
+    const ids = [...branch.people.keys()];
+    await press(ids);
+    pass(15 * SECOND);
+    await branch.report();
+    const going = await inProgress();
+    const stopped = await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    expect(stopped.finishing).toBe(going);
+    expect(stopped.stopped).toBe(50 - going - (await count('done')));
+
+    await untilDone(branch);
+    expect(await count('cancelled')).toBe(stopped.stopped);
+    expect(await count('done')).toBe(50 - stopped.stopped);
+    expect(branch.people.size).toBe(stopped.stopped);
+    expect(await queue()).toMatchObject({ stopped: stopped.stopped, waiting: 0, inProgress: 0 });
+
+    // Nothing is locked by it: the same people can be removed again.
+    await press([...branch.people.keys()]);
+    await untilDone(branch);
+    expect(branch.people.size).toBe(0);
+  });
+});
+
+describe('put back, and removed again', () => {
+  const putBack = async (branch: FakeBranch, removalId: string): Promise<void> => {
+    await leavers.restore(owner, removalId, everywhere);
+    await branch.report();
+    pass(MINUTE);
+    await branch.report();
+  };
+  const switchOn = () =>
+    leavers.setPolicy(owner, {
+      enabled: true,
+      graceDays: 3,
+      runLimit: 20,
+      dryRun: false,
+      branchIds: [String(BRANCH)],
+    });
+
+  it('remove, put back, remove, put back: two removals, two backups, four steps in the history', async () => {
+    const branch = await branchWith(3);
+    const [id] = [...branch.people.keys()] as [string];
+
+    await press([id]);
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    const [first] = await removalsOf(id);
+    await putBack(branch, String(first?._id));
+    expect(branch.people.has(id)).toBe(true);
+
+    // On the machine, whatever the history says: nothing on the row stops them being removed.
+    const row = await rowOf(id);
+    expect(row).toMatchObject({ blockers: [], removal: { status: 'done', restoring: false } });
+    expect(row?.removal?.restoredAt).not.toBeNull();
+
+    pass(MINUTE);
+    const [again] = await press([id]);
+    expect(again).toMatchObject({ outcome: 'queued', reason: null });
+    expect(again?.removal?.id).not.toBe(String(first?._id));
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    const [, second] = await removalsOf(id);
+    // The first one keeps its own backup, so only the later one can put them back.
+    await expect(leavers.restore(owner, String(first?._id), everywhere)).rejects.toThrow(
+      /removed again after this/u,
+    );
+    await putBack(branch, String(second?._id));
+    expect(branch.people.has(id)).toBe(true);
+
+    const { removals } = await leavers.removals({ phase: 'history', limit: 50 }, everywhere);
+    const steps = removals
+      .filter((r) => r.userId === id)
+      .flatMap((r) => [
+        { at: r.finishedAt, what: 'removed' },
+        { at: r.restoredAt, what: 'put back' },
+      ])
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    expect(steps.map((s) => s.what)).toEqual(['removed', 'put back', 'removed', 'put back']);
+    expect(steps.every((s) => s.at !== null)).toBe(true);
+    const [a, b] = await removalsOf(id);
+    expect(a?.backup).not.toBeNull();
+    expect(b?.backup).not.toBeNull();
+    expect(JSON.stringify(a?.backup)).not.toBe(JSON.stringify(b?.backup));
+    expect(branch.read.get(id)).toBe(2);
+    expect(branch.deleted.get(id)).toBe(2);
+  });
+
+  it('a second restore of the same removal keeps the first on record', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    await putBack(branch, String(r?._id));
+    const firstTime = (await removalsOf(id))[0]?.restoredAt;
+    branch.people.delete(id); // somebody took them off at the machine itself
+    await putBack(branch, String(r?._id));
+    const [after] = await removalsOf(id);
+    expect(after?.earlierRestores.map((x) => x.at)).toEqual([firstTime]);
+    expect(after?.restoredAt).not.toEqual(firstTime);
+  });
+
+  it('nobody is put back on a machine that is still taking them off', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [first] = await removalsOf(id);
+    await putBack(branch, String(first?._id));
+    pass(10 * SECOND);
+    await press([id]);
+    await expect(leavers.restore(owner, String(first?._id), everywhere)).rejects.toThrow(
+      /being removed/u,
+    );
+  });
+
+  it('a row put back before this version is free again, with no change to what is stored', async () => {
+    const branch = await branchWith(2);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    await putBack(branch, String(r?._id));
+    // As the live database holds it: none of the fields this version adds.
+    await ItFpRemovalModel.collection.updateMany(
+      {},
+      {
+        $unset: {
+          queuedAt: '',
+          startedAt: '',
+          misses: '',
+          detail: '',
+          earlierRestores: '',
+          autoSkipClearedAt: '',
+          autoSkipClearedByUserId: '',
+          autoSkipClearedByName: '',
+        },
+      },
+    );
+    const row = await rowOf(id);
+    expect(row).toMatchObject({
+      blockers: [],
+      removal: { status: 'done' },
+      autoHold: { removalId: String(r?._id) },
+    });
+    pass(MINUTE);
+    await press([id]);
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    expect(await removalsOf(id)).toHaveLength(2);
+  });
+
+  it('the automatic mode leaves a person put back alone until it is cleared, or they are removed by hand', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    await putBack(branch, String(r?._id));
+    await switchOn();
+
+    expect(await rowOf(id)).toMatchObject({ autoHold: { removalId: String(r?._id) } });
+    expect(await leavers.sweep(new Date())).toMatchObject({ considered: 0, queued: 0 });
+    // Nor does an exit recorded again schedule them.
+    const file = await EmployeeModel.findOne({ code: id }).select({ _id: 1 }).lean().exec();
+    await leavers.onEmployeeExited({
+      employeeId: String(file?._id),
+      code: id,
+      exitType: 'resignation',
+      effectiveDate: new Date().toISOString().slice(0, 10),
+    });
+    expect(await removalsOf(id)).toHaveLength(1);
+
+    // Cleared by an admin: looked at like anybody else, with a removal and a backup of its own.
+    await leavers.skip(owner, String(r?._id), false, everywhere);
+    expect(await rowOf(id)).toMatchObject({ autoHold: null });
+    pass(MINUTE);
+    expect(await leavers.sweep(new Date())).toMatchObject({ considered: 1, queued: 1 });
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    expect((await removalsOf(id)).map((x) => x.source)).toEqual(['manual', 'auto']);
+  });
+
+  it('a removal the automatic mode had planned ends when an admin has put the person back', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    await press([id]);
+    await untilDone(branch);
+    const [r] = await removalsOf(id);
+    await putBack(branch, String(r?._id));
+    await switchOn();
+    pass(MINUTE);
+    // Planned before this version knew about people put back.
+    await ItFpRemovalModel.create({
+      machineKey: KEY,
+      serverId: SRV,
+      branchId: BRANCH,
+      machineName: 'K40 - sample queue',
+      userId: id,
+      personName: null,
+      employeeCode: id,
+      matchedBy: 'code',
+      status: 'scheduled',
+      source: 'auto',
+      dueAt: new Date(Date.now() - MINUTE),
+    });
+    expect(await leavers.sweep(new Date())).toMatchObject({ queued: 0, cancelled: 1 });
+    const [, planned] = await removalsOf(id);
+    expect(planned?.message).toMatch(/An admin put this person back/u);
+    expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('a person skipped in the automatic mode is removed by hand all the same, and the skip stays on record', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    const planned = await ItFpRemovalModel.create({
+      machineKey: KEY,
+      serverId: SRV,
+      branchId: BRANCH,
+      machineName: 'K40 - sample queue',
+      userId: id,
+      personName: null,
+      employeeCode: id,
+      matchedBy: 'code',
+      status: 'skipped',
+      source: 'auto',
+      message: 'Skipped by hand: this person stays on the machine until the skip is undone.',
+    });
+    pass(MINUTE);
+    const [out] = await press([id]);
+    expect(out).toMatchObject({ outcome: 'queued', reason: null });
+    await untilDone(branch);
+    expect((await removalsOf(id)).map((x) => [x.status, x.message])).toEqual([
+      ['cancelled', 'Asked for by hand instead.'],
+      ['done', expect.stringMatching(/^Removed from the machine/u)],
+    ]);
+    expect(String((await removalsOf(id))[0]?._id)).toBe(String(planned._id));
+  });
+});

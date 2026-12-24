@@ -38,6 +38,8 @@ export interface ItFpServerDoc extends BaseDocFields {
   recordRequests: { machineKey: string; date: string; at: Date }[];
   /** Its automatic syncs as it last reported them; null until a branch server new enough reports them. */
   schedule: { times: string[]; onReconnect: boolean; live: boolean } | null;
+  /** Its removals are being handed out until this moment, so two reports never hand out the same slot. */
+  drainingUntil: Date | null;
 }
 
 const serverSchema = new Schema<ItFpServerDoc>(
@@ -54,6 +56,7 @@ const serverSchema = new Schema<ItFpServerDoc>(
     watchedUntil: { type: Date, default: null },
     recordRequests: { type: [{ machineKey: String, date: String, at: Date, _id: false }], default: [] },
     schedule: { type: Schema.Types.Mixed, default: null },
+    drainingUntil: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -117,6 +120,18 @@ export interface ItFpMachineDoc extends BaseDocFields {
   lastReportAt: Date;
   /** No longer in its server's report (removed from that server's Settings). */
   isGone: boolean;
+  /**
+   * Its removals (leavers check). `removalsSince`: when its queue last started from empty, which is
+   * what its progress counts from. `removalsPausedAt` with the branch's words: the machine did not
+   * answer, so the queue stands still and one person is tried at `removalsTryAt`.
+   * `removalsAnsweredAt`: the last removal it answered, which outweighs a live connection that
+   * reads as down.
+   */
+  removalsSince: Date | null;
+  removalsPausedAt: Date | null;
+  removalsPausedWhy: string | null;
+  removalsTryAt: Date | null;
+  removalsAnsweredAt: Date | null;
 }
 
 const personSchema = new Schema<ItFpPersonSub>(
@@ -153,6 +168,11 @@ const machineSchema = new Schema<ItFpMachineDoc>(
     peopleAt: { type: Date, default: null },
     lastReportAt: { type: Date, required: true },
     isGone: { type: Boolean, required: true, default: false },
+    removalsSince: { type: Date, default: null },
+    removalsPausedAt: { type: Date, default: null },
+    removalsPausedWhy: { type: String, default: null },
+    removalsTryAt: { type: Date, default: null },
+    removalsAnsweredAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -379,7 +399,15 @@ export interface ItFpRemovalDoc extends BaseDocFields {
   status: string;
   source: string;
   message: string | null;
+  /** The branch server's own words, when `message` says it in others. */
+  detail: string | null;
   attempts: number;
+  /** Its place in the machine's queue: when it last joined it. Null = not queued yet, or before this. */
+  queuedAt: Date | null;
+  /** When the machine was first asked in this attempt. Null while it waits its turn: «Stop» may take it. */
+  startedAt: Date | null;
+  /** Times in a row the branch server dropped it unread. A few are tried again, then it fails. */
+  misses: number;
   /** Automatic only: the moment the grace period ends — «will be removed on …». */
   dueAt: Date | null;
   /** The `export_person` reading the fingerprints, then the `delete_person` removing the person. */
@@ -394,6 +422,12 @@ export interface ItFpRemovalDoc extends BaseDocFields {
   restoredAt: Date | null;
   restoredByUserId: Types.ObjectId | null;
   restoredByName: string | null;
+  /** The times it was put back before the last one: a second restore never overwrites the first. */
+  earlierRestores: { at: Date; userId: Types.ObjectId | null; name: string | null }[];
+  /** Who let the automatic mode have this person again after they were put back. */
+  autoSkipClearedAt: Date | null;
+  autoSkipClearedByUserId: Types.ObjectId | null;
+  autoSkipClearedByName: string | null;
   requestedByName: string | null;
   finishedAt: Date | null;
 }
@@ -412,7 +446,11 @@ const removalSchema = new Schema<ItFpRemovalDoc>(
     status: { type: String, required: true, default: 'waiting' },
     source: { type: String, required: true, default: 'manual' },
     message: { type: String, default: null },
+    detail: { type: String, default: null },
     attempts: { type: Number, required: true, default: 0 },
+    queuedAt: { type: Date, default: null },
+    startedAt: { type: Date, default: null },
+    misses: { type: Number, required: true, default: 0 },
     dueAt: { type: Date, default: null },
     exportCommandId: { type: Schema.Types.ObjectId, default: null },
     deleteCommandId: { type: Schema.Types.ObjectId, default: null },
@@ -423,6 +461,13 @@ const removalSchema = new Schema<ItFpRemovalDoc>(
     restoredAt: { type: Date, default: null },
     restoredByUserId: { type: Schema.Types.ObjectId, default: null },
     restoredByName: { type: String, default: null },
+    earlierRestores: {
+      type: [{ at: Date, userId: { type: Schema.Types.ObjectId, default: null }, name: { type: String, default: null }, _id: false }],
+      default: [],
+    },
+    autoSkipClearedAt: { type: Date, default: null },
+    autoSkipClearedByUserId: { type: Schema.Types.ObjectId, default: null },
+    autoSkipClearedByName: { type: String, default: null },
     requestedByName: { type: String, default: null },
     finishedAt: { type: Date, default: null },
     ...baseFields,
@@ -444,6 +489,13 @@ removalSchema.index(
 );
 removalSchema.index({ status: 1, serverId: 1 }, { name: 'ix_status_server' });
 removalSchema.index({ status: 1, dueAt: 1 }, { name: 'ix_status_due' });
+// One machine's queue in order, and one person's removals on it, newest first.
+removalSchema.index({ machineKey: 1, status: 1, queuedAt: 1, _id: 1 }, { name: 'ix_machine_queue' });
+removalSchema.index({ machineKey: 1, userId: 1, createdAt: -1 }, { name: 'ix_person_newest' });
+// The last ones a machine finished, for its progress and its time left.
+removalSchema.index({ machineKey: 1, finishedAt: -1 }, { name: 'ix_machine_finished' });
+// What changed since the page last asked.
+removalSchema.index({ updatedAt: 1 }, { name: 'ix_updated' });
 removalSchema.index({ branchId: 1, createdAt: -1 }, { name: 'ix_branch_created' });
 removalSchema.index({ employeeId: 1, status: 1 }, { name: 'ix_employee_status' });
 // The backups kept, for the history's «a backup is held» column and for a restore.

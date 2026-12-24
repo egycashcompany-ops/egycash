@@ -28,6 +28,7 @@ import {
   zod3Record,
 } from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
+import { type ItFpRemovalReason } from './it-fingerprint-removal-reason.js';
 
 // ── Permissions (declared in apps/api/src/modules/it/it.module.ts) ───────────────────────────
 
@@ -763,8 +764,18 @@ export interface ItFpLeaverRowDto {
   nameGuesses: ItFpNameGuessDto[];
   /** When this machine's people list was last read; null = never. */
   peopleAt: string | null;
-  /** A removal already asked for this row — what came of it. Null = none. */
+  /**
+   * The newest removal asked for this row, one on its way before any other. Null = none.
+   *
+   * HISTORY, NOT WHERE THE PERSON IS. A row is here because the machine's own list holds them, so
+   * a removal that is over (put back, failed, or done and on the machine again) stops nothing.
+   */
   removal: ItFpRemovalDto | null;
+  /**
+   * An admin put this person back on purpose, so the automatic mode leaves them there until
+   * somebody removes them by hand or clears it («skip», off, on this removal). Null = it does not.
+   */
+  autoHold: { removalId: string; at: string | null; by: string | null } | null;
 }
 
 /** A machine the check could not look inside, and why — «skip machines … and say so». */
@@ -952,8 +963,38 @@ export const IT_FP_REMOVAL_OPEN_STATUSES: readonly ItFpRemovalStatus[] = [
   'backingUp',
   'commanded',
 ];
+/**
+ * The states that are really on their way to a machine, and the only ones that lock a person's row:
+ * asking for them again would ask the machine twice. A finished removal is history and locks
+ * nobody, and neither does one that is only planned or skipped.
+ */
+export const IT_FP_REMOVAL_ACTIVE_STATUSES: readonly ItFpRemovalStatus[] = ['waiting', 'backingUp', 'commanded'];
 /** The states that are over, one way or another. */
 export const IT_FP_REMOVAL_FINAL_STATUSES: readonly ItFpRemovalStatus[] = ['done', 'failed', 'cancelled'];
+
+/**
+ * People one machine works on at once, their fingerprints being read or the person being deleted.
+ * The rest wait in ECMS's own queue and start as these finish.
+ *
+ * A machine does one person at a time, several seconds each, and the branch program up to 1.1.3
+ * gave up on whatever had waited more than two minutes: 500 people sent at once came back as a few
+ * removed and hundreds failed (2026-12-24). Those servers are kept under what they finish in time.
+ */
+export const IT_FP_REMOVALS_AT_ONCE = 10;
+export const IT_FP_REMOVALS_AT_ONCE_OLD = 3;
+/** The last version of the branch program that drops what waited more than two minutes. */
+export const IT_FP_REMOVALS_OLD_VERSION = '1.1.3';
+
+/** How many people a branch server of this version is handed per machine at once. */
+export const itFpRemovalsAtOnce = (version: string | null | undefined): number => {
+  const parts = (v: string): number[] | null => /^v?(\d+)\.(\d+)(?:\.(\d+))?/u.exec(v.trim())?.slice(1).map((n) => Number(n ?? 0)) ?? null;
+  const is = parts(version ?? '');
+  const old = parts(IT_FP_REMOVALS_OLD_VERSION);
+  // A server that does not say its version is taken for an old one: slower, and never dropped.
+  if (is === null || old === null) return IT_FP_REMOVALS_AT_ONCE_OLD;
+  const at = is.findIndex((n, i) => n !== old[i]);
+  return at !== -1 && (is[at] ?? 0) > (old[at] ?? 0) ? IT_FP_REMOVALS_AT_ONCE : IT_FP_REMOVALS_AT_ONCE_OLD;
+};
 
 /** Who asked. `auto` is the automatic mode; `manual` is a person who ticked a row. */
 export const IT_FP_REMOVAL_SOURCES = ['manual', 'auto'] as const;
@@ -974,8 +1015,14 @@ export interface ItFpRemovalDto {
   source: ItFpRemovalSource;
   /** The branch server's own words when it failed, or what ECMS is waiting for. */
   message: string | null;
+  /** The same as a code, which the page says in the reader's language. Null = say `message` itself. */
+  reason: ItFpRemovalReason | null;
+  /** The branch server's own words, when `message` says it in others. Shown under «details». */
+  detail: string | null;
   /** How many times a command for this removal expired before one was picked up. */
   attempts: number;
+  /** When the machine was first asked, in this attempt. Null = still waiting for its turn. */
+  startedAt: string | null;
   /** Automatic only: the day the grace period ends — «will be removed on …». */
   dueAt: string | null;
   /**
@@ -992,9 +1039,36 @@ export interface ItFpRemovalDto {
   /** Who put the person back, and when. */
   restoredAt: string | null;
   restoredBy: { id: string; name: string | null } | null;
+  /** Being put back right now: asked of the branch server, no word yet. */
+  restoring: boolean;
+  /** The times this person was put back from this removal before the last one, oldest first. */
+  earlierRestores: ItFpRestoreDto[];
+  /** Who let the automatic mode have this person again after they were put back, and when. */
+  autoSkipClearedAt: string | null;
+  autoSkipClearedBy: { id: string; name: string | null } | null;
   createdAt: string;
   finishedAt: string | null;
 }
+
+export interface ItFpRestoreDto {
+  at: string;
+  by: { id: string; name: string | null };
+}
+
+/**
+ * Whether this removal's person was put back by an admin, which the automatic mode reads as
+ * «skipped by an admin»: it leaves them on the machine until somebody removes them by hand or
+ * clears the skip.
+ *
+ * To be asked of the NEWEST removal of that person on that machine that went through. An older one
+ * says nothing once they were removed again.
+ */
+export const itFpPutBackByAdmin = (
+  r: Pick<ItFpRemovalDto, 'status' | 'restoredAt' | 'restoring' | 'earlierRestores' | 'autoSkipClearedAt'>,
+): boolean =>
+  r.status === 'done' &&
+  r.autoSkipClearedAt === null &&
+  (r.restoredAt !== null || r.restoring || r.earlierRestores.length > 0);
 
 /** What one item of a bulk removal came to, in the same order the page sent them. */
 export interface ItFpRemovalOutcomeDto {
@@ -1008,6 +1082,95 @@ export interface ItFpRemovalOutcomeDto {
   removal: ItFpRemovalDto | null;
   reason: string | null;
   blocker: ItFpLeaverBlockerDto | null;
+}
+
+/** Why a machine's queue is standing still. It goes on by itself when the reason ends. */
+export const IT_FP_QUEUE_PAUSES = [
+  /** The branch server has stopped reporting. */
+  'branchOffline',
+  /** The branch server says its own connector to the machines is not running. */
+  'connectorOff',
+  /** The branch server cannot reach the machine. */
+  'machineOffline',
+  /** The machine is turned off on its branch server. */
+  'machineOff',
+] as const;
+export type ItFpQueuePause = (typeof IT_FP_QUEUE_PAUSES)[number];
+
+/** One machine's removals: how far they are, worked out on the server on every read. */
+export interface ItFpMachineQueueDto {
+  machineKey: string;
+  machineName: string;
+  branch: ItFpBranchRefDto;
+  serverName: string;
+  serverVersion: string | null;
+  /** The most people this machine is given at once (its branch server's version decides). */
+  atOnce: number;
+  waiting: number;
+  inProgress: number;
+  /** Of this run: since the queue last started from empty. */
+  removed: number;
+  failed: number;
+  /** Stopped by hand, or by a rule (rehired, made an admin, scanned again). */
+  stopped: number;
+  startedAt: string | null;
+  /** When the last one finished; null while anything is still on its way. */
+  finishedAt: string | null;
+  paused: { reason: ItFpQueuePause; since: string | null; detail: string | null } | null;
+  /** From how long the last ones took. Null = too few to say, or the queue is paused. */
+  secondsLeft: number | null;
+}
+
+/**
+ * What the page keeps asking while it is open: every machine's progress, and the removals that
+ * changed since it last asked, so five hundred of them are followed without sending them all again.
+ */
+export interface ItFpRemovalsLiveDto {
+  machines: ItFpMachineQueueDto[];
+  changed: ItFpRemovalDto[];
+  /** Pass back as `since` next time. */
+  at: string;
+}
+
+export const ItFpRemovalsLiveQuerySchema = z.object({ since: z.iso.datetime().optional() }).strict();
+export type ItFpRemovalsLiveQuery = z.infer<typeof ItFpRemovalsLiveQuerySchema>;
+
+/** «Stop»: people not started yet stay on the machine; the ones in progress finish. */
+export const StopItFpRemovalsSchema = z
+  .object({ machineKeys: z.array(machineKey).min(1, 'pick at least one machine').max(200) })
+  .strict();
+export type StopItFpRemovals = z.infer<typeof StopItFpRemovalsSchema>;
+export interface ItFpRemovalsStoppedDto {
+  stopped: number;
+  /** Already started, so they finish. */
+  finishing: number;
+}
+
+/**
+ * «Retry all failed»: the failed removals the page is showing, by id. `preview` answers how many
+ * would really be tried again, and why the others would not, and writes nothing.
+ */
+export const RetryItFpRemovalsSchema = z
+  .object({
+    ids: z.array(objectId()).min(1, 'there is nothing to try again').max(IT_FP_CHECK_ROWS_MAX),
+    preview: z.boolean(),
+  })
+  .strict();
+export type RetryItFpRemovals = z.infer<typeof RetryItFpRemovalsSchema>;
+
+/** Why a failed removal is left as it is by «Retry all failed». */
+export type ItFpRetrySkip =
+  | ItFpLeaverBlockerDto
+  /** No longer on the check: off the machine already, or back at work. */
+  | 'notListed'
+  /** A later removal of the same person on the same machine exists: that one counts. */
+  | 'superseded'
+  /** No longer failed: somebody else tried it again meanwhile. */
+  | 'notFailed';
+export interface ItFpRemovalsRetryDto {
+  /** The removals that will be (or, without `preview`, were) put back in the queue. */
+  ids: string[];
+  skipped: { reason: ItFpRetrySkip; count: number }[];
 }
 
 export interface ItFpRemovalsDto {
@@ -1071,7 +1234,10 @@ export type RemoveItFpLeavers = z.infer<typeof RemoveItFpLeaversSchema>;
 
 export const ItFpRemovalParamSchema = z.object({ id: objectId() }).strict();
 
-/** «Skip this person» and the undo of it. One body, so the page cannot press the wrong one twice. */
+/**
+ * «Skip this person» and the undo of it. One body, so the page cannot press the wrong one twice.
+ * On a person an admin put back, off lets the automatic mode have them again and on undoes that.
+ */
 export const SkipItFpRemovalSchema = z.object({ on: z.boolean() }).strict();
 export type SkipItFpRemoval = z.infer<typeof SkipItFpRemovalSchema>;
 
@@ -1092,7 +1258,7 @@ export const itFpRemovalStatusLabel: Record<ItFpRemovalStatus, { en: string; ar:
   scheduled: { en: 'Scheduled', ar: 'مُقرر' },
   pendingApproval: { en: 'Waiting for approval', ar: 'في انتظار الموافقة' },
   skipped: { en: 'Skipped', ar: 'مُستثنى' },
-  waiting: { en: 'Waiting for the branch', ar: 'في انتظار الفرع' },
+  waiting: { en: 'Waiting', ar: 'في الانتظار' },
   backingUp: { en: 'Saving the fingerprints', ar: 'جارٍ حفظ البصمات' },
   commanded: { en: 'Sent to the machine', ar: 'أُرسل إلى الجهاز' },
   done: { en: 'Removed', ar: 'تم الحذف' },

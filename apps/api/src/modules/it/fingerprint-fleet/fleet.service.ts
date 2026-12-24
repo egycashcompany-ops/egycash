@@ -82,6 +82,19 @@ const PAYLOAD_TTL_MS = IT_FP_PAYLOAD_TTL_HOURS * 3_600_000;
  * is closed after this, so the machine can be asked again; a real sync or export ends in minutes.
  */
 const STUCK_MS = 2 * 3_600_000;
+/**
+ * A REMOVAL's command is counted from when it was handed over, never from when it was made: it
+ * waits in ECMS for as long as it takes (`leavers.service.ts`). Handed over and not confirmed, it
+ * ends after `EXPIRE_MS`; confirmed, after this, which is longer than the six hours a branch
+ * server keeps a request itself, or sooner when that machine has answered nothing for
+ * `SILENT_MS` (its PC restarted and forgot what it had).
+ */
+const REMOVAL_STUCK_MS = 6.5 * 3_600_000;
+const SILENT_MS = 30 * 60_000;
+/** Made and still here after this, its branch server has gone quiet: it is taken back unasked. */
+const NOT_HANDED_MS = 2 * 60_000;
+/** The most commands one answer hands over. */
+const HAND_OVER_MAX = 20;
 /** How long one open dashboard keeps the servers it shows reporting quickly. */
 const WATCH_MS = 2 * 60_000;
 const RECORDS_FRESH_MS = IT_FP_RECORDS_FRESH_SECONDS * 1000;
@@ -437,7 +450,7 @@ class ItFingerprintFleetService {
     )
       .lean<ItFpServerDoc>()
       .exec();
-    void previous;
+    const wasAway = !isOnline(previous, now.getTime());
 
     // 1. The machines, each anchored to the branch HR's device registry gives its serial.
     const keys: string[] = [];
@@ -498,20 +511,21 @@ class ItFingerprintFleetService {
     // 3. Commands nobody picked up in time are dropped; a sealed payload never outlives its TTL.
     await this.expire(now, report.serverId);
 
-    // 3b. This server is up, so the removals waiting on it get the command they are owed next —
-    // the fingerprints read, or the person deleted. A removal OUTLIVES its commands (see
+    // 3b. This server is up, so its machines get the next people of their removal queues, a few at
+    // a time: the fingerprints read, or the person deleted. A removal OUTLIVES its commands (see
     // `leavers.service.ts`), which is the only way a branch that was off for the night does not
     // silently drop every deletion asked of it.
     await itFpLeaversService.drain(report.serverId, now);
 
-    // 4. What this server has to do next.
-    const pending = await ItFpCommandModel.find({ serverId: report.serverId, status: { $in: ['waiting', 'sent'] } })
-      .sort({ createdAt: 1 })
-      .limit(20)
-      .lean<ItFpCommandDoc[]>()
-      .exec();
+    // 4. What this server has to do next: what it has not seen first, then what it never confirmed.
+    const next = (status: string, limit: number): Promise<ItFpCommandDoc[]> =>
+      ItFpCommandModel.find({ serverId: report.serverId, status }).sort({ createdAt: 1 }).limit(limit).lean<ItFpCommandDoc[]>().exec();
+    const unseen = await next('waiting', HAND_OVER_MAX);
+    const pending = [...unseen, ...(unseen.length < HAND_OVER_MAX ? await next('sent', HAND_OVER_MAX - unseen.length) : [])];
+    const heldBack = await itFpLeaversService.notToHandOver(pending, now, wasAway);
     const commands: ItFpAgentCommandDto[] = [];
     for (const c of pending) {
+      if (heldBack.has(String(c._id))) continue;
       const dto: ItFpAgentCommandDto = {
         id: String(c._id),
         kind: c.kind as ItFpCommandKind,
@@ -604,8 +618,11 @@ class ItFingerprintFleetService {
         if (res.matchedCount === 0) await ItFpMachineModel.updateOne(key, { $pull: { admins: { id } } }).exec();
         return;
       }
+      // Put back, or copied from another branch: on the machine now, so on its list now. Its list
+      // can hash to what it was before they were taken off, and then it is never sent again.
+      case 'import_person':
       case 'add_person': {
-        const person = { id, name, admin: cmd.params?.admin === true };
+        const person = { id, name: name ?? cmd.personName, admin: cmd.params?.admin === true };
         const res = await ItFpMachineModel.updateOne(
           { ...key, 'people.id': { $ne: id } },
           { $push: { people: person }, $inc: { peopleCount: 1 } },
@@ -637,8 +654,12 @@ class ItFingerprintFleetService {
 
   private async applyResult(serverId: string, r: ItFpAgentResult, now: Date): Promise<void> {
     const cmd = await ItFpCommandModel.findOne({ _id: new Types.ObjectId(r.commandId), serverId }).lean<ItFpCommandDoc>().exec();
-    if (cmd === null || isFinal(cmd.status)) return;
+    if (cmd === null) return;
     const final = isFinal(r.status);
+    // ECMS gave up on this one, and the branch server did it all the same. For a removal that is a
+    // person taken off a machine, so it is written down; nothing else is changed by a late word.
+    const late = cmd.removalId !== null && ['expired', 'cancelled'].includes(cmd.status) && ['succeeded', 'failed'].includes(r.status);
+    if (isFinal(cmd.status) && !late) return;
     // Fingerprints are never stored on a command: an export's payload goes into its transfer, sealed,
     // and a deleted fingerprint's outcome keeps only which fingers went and which are left.
     const { payload, ...rest } = r.result ?? {};
@@ -653,6 +674,8 @@ class ItFingerprintFleetService {
           step: r.step ?? null,
           message: r.message ?? null,
           result: r.result == null ? cmd.result : result,
+          // Its server has it, so it was handed over: what times out is counted from there.
+          ...(cmd.sentAt === null ? { sentAt: now } : {}),
           ...(final ? { finishedAt: now } : {}),
         },
       },
@@ -801,23 +824,54 @@ class ItFingerprintFleetService {
   /**
    * Drop commands no server picked up, close the ones a server took and never finished, and end
    * every move past its TTL — its payload with it. Also run by the sweep.
+   *
+   * A person waiting in a removal queue is not a command and never ends here. Only what a branch
+   * server was handed can time out, and then the person goes back to waiting.
    */
   async expire(now = new Date(), serverId?: string): Promise<void> {
     const onServer = serverId === undefined ? {} : { serverId };
+    const before = (ms: number) => ({ $lt: new Date(now.getTime() - ms) });
+    const handed = { ...onServer, removalId: { $ne: null } };
+    const removal = { ...handed, kind: { $ne: 'import_person' } };
+    // A restore somebody is waiting for is not kept for a branch that may be back tomorrow.
+    const restore = { ...handed, kind: 'import_person' };
+    const taken = { $in: ['queued', 'running'] };
     const stale = await ItFpCommandModel.find({
       $or: [
-        { ...onServer, status: { $in: ['waiting', 'sent'] }, createdAt: { $lt: new Date(now.getTime() - EXPIRE_MS) } },
-        { ...onServer, status: { $in: ['queued', 'running'] }, createdAt: { $lt: new Date(now.getTime() - STUCK_MS) } },
+        { ...onServer, removalId: null, status: { $in: ['waiting', 'sent'] }, createdAt: before(EXPIRE_MS) },
+        { ...onServer, removalId: null, status: taken, createdAt: before(STUCK_MS) },
+        { ...handed, status: 'sent', sentAt: before(EXPIRE_MS) },
+        { ...removal, status: taken, sentAt: before(REMOVAL_STUCK_MS) },
+        { ...removal, status: taken, updatedAt: before(SILENT_MS) },
+        { ...removal, status: 'waiting', createdAt: before(NOT_HANDED_MS) },
+        { ...restore, status: 'waiting', createdAt: before(EXPIRE_MS) },
+        { ...restore, status: taken, sentAt: before(STUCK_MS) },
       ],
     })
       .lean<ItFpCommandDoc[]>()
       .exec();
+    // A machine still working through its queue has not forgotten the one it said nothing about.
+    const answering = new Set(
+      await ItFpMachineModel.distinct('key', {
+        key: { $in: [...new Set(stale.map((c) => c.machineKey))] },
+        removalsAnsweredAt: { $gte: new Date(now.getTime() - SILENT_MS) },
+      }).exec(),
+    );
     for (const c of stale) {
-      const message =
-        c.status === 'queued' || c.status === 'running'
+      const ofRemoval = c.removalId !== null && c.kind !== 'import_person';
+      const wasTaken = c.status === 'queued' || c.status === 'running';
+      const longAgo = c.sentAt !== null && now.getTime() - c.sentAt.getTime() > REMOVAL_STUCK_MS;
+      if (ofRemoval && wasTaken && !longAgo && answering.has(c.machineKey)) continue;
+      const neverHanded = ofRemoval && c.status === 'waiting';
+      const message = neverHanded
+        ? 'Taken back: the branch server went quiet before this was handed over. The person is still in the queue.'
+        : wasTaken
           ? 'The branch server took this but never reported the end (restarted?). Check the machine and ask again.'
           : 'The branch server did not pick this up (offline?). Nothing was changed.';
-      const closed = await ItFpCommandModel.updateOne({ _id: c._id, status: c.status }, { $set: { status: 'expired', message, finishedAt: now } }).exec();
+      const closed = await ItFpCommandModel.updateOne(
+        { _id: c._id, status: c.status },
+        { $set: { status: neverHanded ? 'cancelled' : 'expired', message, finishedAt: now } },
+      ).exec();
       // The branch server reported its end a moment ago: the command, and its move, are its own now.
       if (closed.modifiedCount === 0) continue;
       await this.commandLost(c, 'A branch server did not pick up its part of the move in time.', now);
@@ -872,7 +926,7 @@ class ItFingerprintFleetService {
       const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
       if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, moveMessage, now);
     }
-    if (c.removalId !== null) await itFpLeaversService.onCommandLost(c);
+    if (c.removalId !== null) await itFpLeaversService.onCommandLost(c, c.sentAt !== null);
   }
 
   // ── Dashboard: reads ──────────────────────────────────────────────────────────────────────

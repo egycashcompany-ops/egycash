@@ -576,8 +576,14 @@ class ItFingerprintFleetService {
   async people(ctx: AuthContext, body: ItFpAgentPeople): Promise<void> {
     const server = await this.claimServer(ctx, body.serverId);
     if (server === null || !body.machineKey.startsWith(`${body.serverId}:`)) throw new NotFoundError('unknown machine');
+    const at = { key: body.machineKey, serverId: body.serverId };
+    if (body.people.length === 0) {
+      const m = await ItFpMachineModel.findOne(at).lean<ItFpMachineDoc>().exec();
+      // Left as it was, and asked for again on the next report: its hash is still another one.
+      if (m !== null && !(await itFpLeaversService.nobodyLeft(m, new Date()))) return;
+    }
     const res = await ItFpMachineModel.updateOne(
-      { key: body.machineKey, serverId: body.serverId },
+      at,
       // `peopleAt` is this list's own timestamp. `updatedAt` cannot stand in for it: every report
       // touches the row, so it would say «seconds ago» about a list last read in March, and the
       // leavers check would trust a list that may name somebody no longer on the machine at all.

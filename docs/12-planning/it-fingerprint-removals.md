@@ -73,11 +73,16 @@ person fails, alone.
 **A deletion that worked and whose answer was lost** is asked for again after thirty seconds. By then
 the machine's new list, or its answer «nobody with that ID», says that the person is off it, and the
 removal ends as done with its fingerprints kept. When it was stopped, or failed, before that, the
-machine's next list settles it the same way (`settleStopped`), so they can still be put back.
+machine's next list settles it the same way (`settleStopped`), so they can still be put back. Every
+deletion a branch server was handed for that removal counts, not only the last one: a second try that
+was refused, dropped or never sent says nothing about the first (`deletionsOf`).
 
-**A list with nobody on it proves nothing.** A branch server that read nothing sends the same, so only
-somebody whose deletion was asked for is taken for gone by it. The others wait, and the page says that
-the list came empty (`emptyList`); the full list lets the queue go on.
+**A list with nobody on it proves nothing.** A branch server that read nothing sends the same. ECMS
+keeps the list it had, asks for a new one on every report, and the queue goes on: the machine itself
+is asked about each person, and answers «nobody with that ID» for one who is gone. The empty list is
+believed only when no removal is on its way and everybody on the last list was asked for since, with
+no answer that says they are still there (`nobodyLeft`). So a machine that was emptied by hand at the
+branch keeps its old list in ECMS, with its date, until somebody is registered on it.
 
 ## 5. Stop and «Retry all failed»
 
@@ -92,7 +97,8 @@ the list came empty (`emptyList`); the full list lets the queue go on.
 - **A failed removal whose fingerprints were saved more than a day ago** stays as it is, and the person
   gets a new removal with a new backup: they may have come back and registered other fingers since.
 - **Saved fingerprints cannot be deleted by hand** while nobody knows whether the deletion they were
-  saved for went through: until the machine's list has been read again after it, or for seven days.
+  saved for went through: until the machine itself has been read again after it, or for thirty days.
+  The branch server's reports do not count: it repeats the last list it read.
 
 ## 6. Put back, and removed again
 

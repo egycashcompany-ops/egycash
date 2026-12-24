@@ -127,7 +127,7 @@ import {
   type ItFpMachineFacts,
   type ItFpScanFacts,
 } from './leaver-match';
-import { isTheirOwn, MISSES_MAX, PACE_SAMPLE, PROBE_MS, queuePause, type QueuePause, REMOVAL_STUCK_MS, RETRY_MS, secondsLeft, standsStill } from './removal-queue';
+import { isTheirOwn, MISSES_MAX, PACE_SAMPLE, PROBE_MS, queuePause, REMOVAL_STUCK_MS, RETRY_MS, secondsLeft, standsStill } from './removal-queue';
 
 const STALE_MS = IT_FP_PEOPLE_STALE_HOURS * 3_600_000;
 const OPEN: readonly string[] = IT_FP_REMOVAL_OPEN_STATUSES;
@@ -139,14 +139,13 @@ const latest = (...at: (Date | null | undefined)[]): Date | null =>
   at.reduce<Date | null>((had, d) => (d != null && (had === null || d > had) ? d : had), null);
 /** An employee's code as a machine may send it: it stores a number, so a leading zero is dropped. */
 const badgeForms = (code: string | null): string[] => (code === null ? [] : [...new Set([code, code.replace(/^0+/, '')])]);
-/**
- * A list with nobody on it is not proof that everybody is gone: a branch server that read nothing
- * sends the same. It is believed only of somebody whose deletion was asked for.
- */
-const listIsEmpty = (m: Pick<ItFpMachineDoc, 'people'>): boolean => (m.people ?? []).length === 0;
-/** The machine was asked to delete somebody and said no: they are on it. */
-const refusedDeletion = (c: Pick<ItFpCommandDoc, 'status' | 'message'>): boolean =>
-  c.status === 'failed' && !itFpUnreachable(c.message) && !itFpNobodyThere(c.message);
+/** The branch server said how a command ended. One ECMS gave up on may still be carried out there. */
+const ANSWERED: readonly string[] = ['succeeded', 'failed'];
+/** Over without having taken anybody off, as far as ECMS was told. */
+const ENDED_HERE: readonly string[] = ['cancelled', 'failed', 'skipped'];
+/** Neither refused by the machine nor dropped before it was asked: this deletion may have been carried out. */
+const mayHaveDeleted = (c: Pick<ItFpCommandDoc, 'status' | 'message'>): boolean =>
+  c.status !== 'failed' || itFpUnreachable(c.message) || itFpNobodyThere(c.message);
 /** Two presses at the same moment: `ux_open_removal` let one through and refused the other. */
 const refusedAsSecond = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 11000;
 /** Handing out a server's removals takes well under this; a process that died half way lets go after it. */
@@ -160,7 +159,9 @@ const RUN_SHOWN_MS = 24 * 3_600_000;
 /** Fingerprints saved longer ago than this are not what a person is deleted on again. */
 const BACKUP_GOOD_MS = 24 * 3_600_000;
 /** How long after a removal ended the machine's list may still say that it went through. */
-const SETTLE_MS = 7 * 24 * 3_600_000;
+const SETTLE_MS = 30 * 24 * 3_600_000;
+/** A branch server writes its own local time, and its clock may be off: as much as this. */
+const BRANCH_CLOCK_MS = 4 * 3_600_000;
 /** Somebody in progress when «Stop» was pressed has this long to be asked for the rest. */
 const STOP_FINISH_MS = 15 * 60_000;
 const STOPPED = 'Stopped by hand before its turn: this person stays on the machine.';
@@ -978,9 +979,11 @@ class ItFpLeaversService {
       // Already on its way: the press is answered with the removal that exists, and the machine is
       // asked once. The same fold `command()` applies to an identical open command.
       if (row.removal !== null && ACTIVE.includes(row.removal.status)) {
-        await this.unstop(row.removal.id);
-        out.push({ ...at, outcome: 'queued', removal: row.removal, reason: 'This removal was already asked for.', blocker: null });
-        continue;
+        if (await this.unstop(row.removal.id)) {
+          out.push({ ...at, outcome: 'queued', removal: row.removal, reason: 'This removal was already asked for.', blocker: null });
+          continue;
+        }
+        // It ended while this press was reading: a new one, unless it took them off.
       }
       // `row.blockers` IS the re-check: it was computed moments ago, in this call, from this read.
       const blocker = row.blockers[0];
@@ -1044,12 +1047,15 @@ class ItFpLeaversService {
     return out.map((o) => (o.removal === null ? o : { ...o, removal: byId.get(o.removal.id) ?? o.removal }));
   }
 
-  /** Asked for again while the try «Stop» let finish is still out: the later press is the one that counts. */
-  private async unstop(id: string): Promise<void> {
-    await ItFpRemovalModel.updateOne(
-      { _id: new Types.ObjectId(id), status: { $in: [...ACTIVE] }, stopAskedAt: { $ne: null } },
-      { $set: { stopAskedAt: null } },
-    ).exec();
+  /**
+   * Asked for again while the try «Stop» let finish is still out: the later press is the one that
+   * counts. False when that removal was stopped or failed meanwhile, and so answers nobody.
+   */
+  private async unstop(id: string): Promise<boolean> {
+    const _id = new Types.ObjectId(id);
+    const kept = await ItFpRemovalModel.updateOne({ _id, status: { $in: [...ACTIVE] } }, { $set: { stopAskedAt: null } }).exec();
+    if (kept.matchedCount > 0) return true;
+    return (await ItFpRemovalModel.exists({ _id, status: 'done' }).exec()) !== null;
   }
 
   /** A planned or skipped removal ends because somebody asked for the person by hand. */
@@ -1236,7 +1242,6 @@ class ItFpLeaversService {
             machineKey: q._id,
             status: 'waiting',
             startedAt,
-            ...(m !== null && !m.isGone && listIsEmpty(m) ? { deleteCommandId: { $ne: null } } : {}),
             // Not at once: the machine may have done it all the same, and its new list says so.
             $or: [{ missedAt: null }, { missedAt: { $lte: new Date(now.getTime() - RETRY_MS) } }],
           })
@@ -1415,8 +1420,7 @@ class ItFpLeaversService {
       }
       if (wanted && r !== undefined && lookedAtBefore && c.kind !== 'import_person') {
         const m = await ItFpMachineModel.findOne({ key: r.machineKey }).lean<ItFpMachineDoc>().exec();
-        const unread = m !== null && !m.isGone && listIsEmpty(m) && !(c.kind === 'delete_person' && c.status === 'sent');
-        if (m !== null && (unread || standsStill(m, now))) {
+        if (m !== null && standsStill(m, now)) {
           if (again) {
             // Its branch server may well have it already: not said twice, and not taken back.
             held.add(String(c._id));
@@ -1690,6 +1694,10 @@ class ItFpLeaversService {
     if (cmd.kind === 'export_person') {
       if (result.status !== 'succeeded' || !isBackupPayload(payload)) {
         if (!current) return;
+        if (result.status !== 'succeeded' && itFpNobodyThere(said)) {
+          await this.close(r, 'done', 'Already off the machine: there was nothing to delete.', now, { detail: said });
+          return;
+        }
         await this.close(
           r,
           'failed',
@@ -1799,37 +1807,30 @@ class ItFpLeaversService {
   }
 
   /**
-   * A removal that ended here while its deletion was out and unanswered may have taken its person
-   * off all the same, and no answer will ever say so. The machine's own list does: they are not on
-   * it any more. Asked whenever that list is read again, and whenever somebody is stopped.
+   * A removal that ended here after its deletion was handed over may have taken its person off all
+   * the same, and no answer will ever say so. The machine's own list does: they are not on it any
+   * more. Asked whenever that list is read again, and whenever somebody is stopped or skipped.
    */
   async settleStopped(machineKeys: readonly string[], now: Date): Promise<void> {
     try {
       const ended = await ItFpRemovalModel.find({
         machineKey: { $in: [...machineKeys] },
-        status: { $in: ['cancelled', 'failed'] },
-        finishedAt: { $gte: new Date(now.getTime() - SETTLE_MS) },
-        deleteCommandId: { $ne: null },
+        status: { $in: [...ENDED_HERE] },
+        updatedAt: { $gte: new Date(now.getTime() - SETTLE_MS) },
         backupAt: { $ne: null },
       })
         .select({ backup: 0 })
         .lean<ItFpRemovalDoc[]>()
         .exec();
       if (ended.length === 0) return;
-      const [machines, asked] = await Promise.all([
+      const [machines, deletions] = await Promise.all([
         ItFpMachineModel.find({ key: { $in: [...new Set(ended.map((r) => r.machineKey))] } }).lean<ItFpMachineDoc[]>().exec(),
-        ItFpCommandModel.find({ _id: { $in: ended.map((r) => r.deleteCommandId) }, sentAt: { $ne: null } })
-          .select({ status: 1, message: 1 })
-          .lean<Pick<ItFpCommandDoc, '_id' | 'status' | 'message'>[]>()
-          .exec(),
+        this.deletionsOf(ended, now),
       ]);
       const listed = new Map(machines.map((m) => [m.key, new Set(machinePeople(m).map((p) => p.id))]));
-      const commands = new Map(asked.map((c) => [String(c._id), c]));
       for (const r of ended) {
-        const c = commands.get(String(r.deleteCommandId));
-        // Never handed over, or refused by the machine: this one took nobody off. «Nobody with that
-        // ID» is no refusal: an earlier try got through.
-        if (c === undefined || refusedDeletion(c)) continue;
+        // Never handed over, or refused every time: ECMS took nobody off.
+        if (deletions.get(String(r._id))?.maybe !== true) continue;
         if (listed.get(r.machineKey)?.has(r.userId) !== false) continue;
         const later = await ItFpRemovalModel.exists({ machineKey: r.machineKey, userId: r.userId, createdAt: { $gt: r.createdAt }, ...TOOK_SOMEBODY }).exec();
         if (later === null) await this.removedAnyway(r, now);
@@ -1838,6 +1839,76 @@ class ItFpLeaversService {
       // It is asked again with the next list. What called it must not fail for it.
       logger.error({ error: err instanceof Error ? err.name : 'unknown' }, 'fingerprint leavers: settling the stopped removals failed');
     }
+  }
+
+  /**
+   * What is known about the deletions a branch server was handed for these removals: ALL of them,
+   * because a second try that was refused, dropped or never sent says nothing about the first.
+   *
+   * `out`: one may still be carried out. `maybe`: one may have been, with no answer that says so.
+   */
+  private async deletionsOf(
+    removals: readonly Pick<ItFpRemovalDoc, '_id' | 'machineKey'>[],
+    now: Date,
+  ): Promise<Map<string, { out: boolean; maybe: boolean; lastAt: Date }>> {
+    const asked = await ItFpCommandModel.find({
+      machineKey: { $in: [...new Set(removals.map((r) => r.machineKey))] },
+      removalId: { $in: removals.map((r) => r._id) },
+      kind: 'delete_person',
+      sentAt: { $ne: null },
+    })
+      .select({ removalId: 1, status: 1, message: 1, sentAt: 1, finishedAt: 1 })
+      .lean<Pick<ItFpCommandDoc, 'removalId' | 'status' | 'message' | 'sentAt' | 'finishedAt'>[]>()
+      .exec();
+    const out = new Map<string, { out: boolean; maybe: boolean; lastAt: Date }>();
+    for (const c of asked) {
+      const sentAt = c.sentAt as Date;
+      const had = out.get(String(c.removalId));
+      out.set(String(c.removalId), {
+        out: had?.out === true || (!ANSWERED.includes(c.status) && now.getTime() - sentAt.getTime() < REMOVAL_STUCK_MS),
+        maybe: had?.maybe === true || mayHaveDeleted(c),
+        lastAt: latest(had?.lastAt, sentAt, c.finishedAt) as Date,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Whether a list that names nobody is to be believed of a machine that had people on it.
+   *
+   * A branch server that read nothing sends the same list, so it proves nothing by itself: taken at
+   * its word, it closes a whole queue as «already off the machine». It is believed when ECMS had asked
+   * for each one of them since the last list, and was told that they are gone or never told how their
+   * deletion ended. While removals are on their way the machine is asked about each person instead.
+   */
+  async nobodyLeft(m: ItFpMachineDoc, now: Date): Promise<boolean> {
+    const had = machinePeople(m);
+    if (had.length === 0) return true;
+    if ((await ItFpRemovalModel.exists({ machineKey: m.key, status: { $in: [...ACTIVE] } }).exec()) !== null) return false;
+    const listAt = peopleReadAt(m) ?? new Date(0);
+    const asked = await ItFpCommandModel.find({
+      machineKey: m.key,
+      kind: { $in: ['export_person', 'delete_person'] },
+      userId: { $in: had.map((p) => p.id) },
+      sentAt: { $ne: null },
+      $or: [{ sentAt: { $gt: listAt } }, { finishedAt: { $gt: listAt } }],
+    })
+      .select({ kind: 1, userId: 1, status: 1, message: 1, sentAt: 1 })
+      .lean<Pick<ItFpCommandDoc, 'kind' | 'userId' | 'status' | 'message' | 'sentAt'>[]>()
+      .exec();
+    const gone = new Set(
+      asked
+        .filter(
+          (c) =>
+            itFpNobodyThere(c.message) ||
+            (c.kind === 'delete_person' &&
+              mayHaveDeleted(c) &&
+              !itFpNoConnection(c.message) &&
+              (ANSWERED.includes(c.status) || now.getTime() - (c.sentAt as Date).getTime() >= REMOVAL_STUCK_MS)),
+        )
+        .map((c) => c.userId),
+    );
+    return had.every((p) => gone.has(p.id));
   }
 
   /** «Stop» was pressed while this one was in progress, and its try came to nothing. */
@@ -1902,8 +1973,6 @@ class ItFpLeaversService {
           message: handed
             ? 'The branch server did not confirm this (offline?). It is still waiting.'
             : why,
-          // Never handed over: this deletion was asked of nobody.
-          ...(cmd.kind === 'delete_person' && cmd.sentAt === null ? { deleteCommandId: null } : {}),
         },
         $inc: { attempts: handed ? 1 : 0 },
       },
@@ -2080,15 +2149,10 @@ class ItFpLeaversService {
       .lean<ItFpMachineDoc[]>()
       .exec();
     if (machines.length === 0) return [];
-    const [servers, names, unread] = await Promise.all([
+    const [servers, names] = await Promise.all([
       ItFpServerModel.find({ serverId: { $in: [...new Set(machines.map((m) => m.serverId))] } }).lean<ItFpServerDoc[]>().exec(),
       branchNames(),
-      ItFpMachineModel.find({ key: { $in: [...active.keys()] }, isGone: false, 'people.0': { $exists: false } })
-        .select({ key: 1, peopleAt: 1 })
-        .lean<Pick<ItFpMachineDoc, 'key' | 'peopleAt'>[]>()
-        .exec(),
     ]);
-    const emptySince = new Map(unread.map((m) => [m.key, m.peopleAt ?? null]));
     const serverById = new Map(servers.map((s) => [s.serverId, s]));
     const out: ItFpMachineQueueDto[] = [];
     for (const m of machines) {
@@ -2126,7 +2190,7 @@ class ItFpLeaversService {
       if (total === 0 && now.getTime() - (lastAt ?? since).getTime() > RUN_SHOWN_MS) continue;
       if (total === 0 && over.length === 0) continue;
       const server = serverById.get(m.serverId);
-      const stands =
+      const pause =
         total === 0
           ? null
           : queuePause(
@@ -2138,8 +2202,6 @@ class ItFpLeaversService {
               },
               now,
             );
-      const pause: Pick<QueuePause, 'reason' | 'since' | 'detail'> | null =
-        stands ?? (total > 0 && emptySince.has(m.key) ? { reason: 'emptyList', since: emptySince.get(m.key) ?? null, detail: null } : null);
       out.push({
         machineKey: m.key,
         machineName: m.name,
@@ -2362,6 +2424,8 @@ class ItFpLeaversService {
     ).exec();
     // Its turn came while the page was open: the branch server has it now, and it finishes.
     if (moved.modifiedCount === 0) throw new BusinessRuleError('Only a removal that has not started can be skipped.');
+    // An earlier try of it may have taken them off with nobody told.
+    if (on) await this.settleStopped([r.machineKey], now);
     await auditService.record({
       entityRef: removalRef(id),
       action: 'update',
@@ -2524,7 +2588,7 @@ class ItFpLeaversService {
     if (r.backupAt === null) throw new BusinessRuleError('There are no saved fingerprints on this removal.');
     // The deletion that needs them is on its way: nobody is deleted without a copy to go back to.
     if (ACTIVE.includes(r.status)) throw new BusinessRuleError('This removal is still on its way. Wait for it to finish, or stop it first.');
-    if (r.status !== 'done' && (await this.mayBeOff(r, new Date()))) {
+    if (await this.mayBeOff(r, new Date())) {
       throw new BusinessRuleError(
         'The branch server was asked to delete this person and nobody knows yet whether it did. Keep the fingerprints until the machine’s list has been read again, and try later.',
       );
@@ -2552,27 +2616,27 @@ class ItFpLeaversService {
   }
 
   /**
-   * Whether the deletion of a removal that ended here may have happened, or may still, with nobody
-   * knowing: these fingerprints are then the only copy there is.
+   * Whether this person may be off the machine, or may still be taken off it, with nobody knowing:
+   * these fingerprints are then the only copy there is.
    *
-   * It is known once its branch server has let go of the request and its machine's list is the one
-   * ECMS holds; `settleStopped` has then written down whoever is off it. A branch that never comes
-   * back does not keep them for good: `SETTLE_MS`.
+   * It is known once no deletion of theirs is with the branch server and the machine was read after
+   * the last one; `settleStopped` has then written down whoever is off it. The branch server's
+   * reports are no proof of that: it goes on repeating the last list it read. A machine that never
+   * comes back does not keep them for good: `SETTLE_MS`.
    */
   private async mayBeOff(r: ItFpRemovalDoc, now: Date): Promise<boolean> {
-    if (r.deleteCommandId === null) return false;
-    const c = await ItFpCommandModel.findOne({ _id: r.deleteCommandId, sentAt: { $ne: null } })
-      .select({ status: 1, message: 1, sentAt: 1 })
-      .lean<Pick<ItFpCommandDoc, 'status' | 'message' | 'sentAt'>>()
-      .exec();
-    if (c === null || c.sentAt === null || refusedDeletion(c)) return false;
-    if (now.getTime() - c.sentAt.getTime() > SETTLE_MS) return false;
+    const asked = (await this.deletionsOf([r], now)).get(String(r._id));
+    if (asked === undefined || now.getTime() - asked.lastAt.getTime() > SETTLE_MS) return false;
+    if (asked.out) return true;
+    if (r.status === 'done' || !asked.maybe) return false;
     const m = await ItFpMachineModel.findOne({ key: r.machineKey })
-      .select({ lastReportAt: 1, peopleHash: 1, storedPeopleHash: 1 })
-      .lean<Pick<ItFpMachineDoc, 'lastReportAt' | 'peopleHash' | 'storedPeopleHash'>>()
+      .select({ peopleAt: 1, lastSync: 1, peopleHash: 1, storedPeopleHash: 1 })
+      .lean<Pick<ItFpMachineDoc, 'peopleAt' | 'lastSync' | 'peopleHash' | 'storedPeopleHash'>>()
       .exec();
     if (m === null) return false;
-    return m.lastReportAt.getTime() - c.sentAt.getTime() < REMOVAL_STUCK_MS || m.peopleHash !== m.storedPeopleHash;
+    if (m.peopleHash !== m.storedPeopleHash) return true;
+    const synced = m.lastSync?.status === 'succeeded' && m.lastSync.at !== null ? new Date(m.lastSync.at).getTime() - BRANCH_CLOCK_MS : 0;
+    return Math.max(m.peopleAt?.getTime() ?? 0, synced || 0) <= asked.lastAt.getTime();
   }
 
   private async read(id: string): Promise<ItFpRemovalDto> {

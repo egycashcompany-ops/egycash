@@ -1782,29 +1782,159 @@ describe('a deletion nobody answered about, and Stop', () => {
     expect([...branch.people.keys()].sort()).toEqual([...waiting].sort());
   });
 
-  it('an empty list is not proof that everybody is gone', async () => {
+  /** A list with nobody on it, from a branch server that read nothing. */
+  const readNothing = (): Promise<void> =>
+    fleet.people(agent, { serverId: SRV, machineKey: KEY, peopleHash: 'read-nothing', people: [] });
+
+  it('an empty list closes nobody: the machine is asked about each one', async () => {
     const branch = await branchWith(12);
     await press([...branch.people.keys()]);
     await branch.report();
-    const list = vi.spyOn(branch, 'sendPeople').mockResolvedValue();
-    await fleet.people(agent, {
-      serverId: SRV,
-      machineKey: KEY,
-      peopleHash: 'read-nothing',
-      people: [],
-    });
-    for (let i = 0; i < 5; i += 1) {
+    pass(35 * SECOND);
+    await branch.report();
+    // Their deletions are out, and the machine goes away with its people on it.
+    branch.unreachable = true;
+    const list = vi.spyOn(branch, 'sendPeople').mockImplementation(readNothing);
+    await readNothing();
+    for (let i = 0; i < 20; i += 1) {
       pass(35 * SECOND);
       await branch.report();
     }
-    expect(await queue()).toMatchObject({ removed: 0, paused: { reason: 'emptyList' } });
+    expect(await queue()).toMatchObject({ removed: 0, failed: 0 });
     expect(await onTheirWay()).toBe(12);
-    expect(branch.people.size).toBe(12);
-    list.mockRestore();
+    branch.unreachable = false;
     await untilDone(branch);
     expect(branch.people.size).toBe(0);
-    expect(await queue()).toMatchObject({ removed: 12, failed: 0, paused: null });
+    expect(await queue()).toMatchObject({ removed: 12, failed: 0 });
     expect([...branch.deleted.values()]).toEqual(Array(12).fill(1));
+    list.mockRestore();
+  });
+
+  it('an empty list turns nobody who was stopped into «removed»', async () => {
+    const branch = await branchWith(2);
+    const [id] = [...branch.people.keys()] as [string];
+    branch.says = (c, did) => {
+      if (c.kind !== 'delete_person') return did;
+      branch.hold(new Map([[id, 'موظف نموذج']]));
+      return timedOut(c);
+    };
+    await press([id]);
+    for (let i = 0; i < 3; i += 1) {
+      await branch.report();
+      pass(4 * SECOND);
+    }
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    await readNothing();
+    expect((await removalsOf(id))[0]?.status).toBe('cancelled');
+    expect(await rowOf(id)).toMatchObject({ blockers: [] });
+  });
+
+  it('a second try that was dropped, refused or never sent does not hide a first one that worked', async () => {
+    const seconds: ((c: ItFpAgentCommandDto) => ItFpAgentResult)[] = [
+      (c) => ({ commandId: c.id, status: 'failed', message: DROPPED, result: null }),
+      (c) => ({ commandId: c.id, status: 'failed', message: 'The machine is busy', result: null }),
+    ];
+    const branch = await branchWith(3);
+    const ids = [...branch.people.keys()];
+    const list = vi.spyOn(branch, 'sendPeople').mockResolvedValue();
+    const tries = new Map<string, number>();
+    branch.says = (c, did) => {
+      if (c.kind !== 'delete_person') return did;
+      const n = (tries.get(c.userId as string) ?? 0) + 1;
+      tries.set(c.userId as string, n);
+      const second = seconds[ids.indexOf(c.userId as string)];
+      return n === 1 || second === undefined ? timedOut(c) : second(c);
+    };
+    await press(ids);
+    for (let i = 0; i < 8; i += 1) {
+      await branch.report();
+      pass(4 * SECOND);
+    }
+    expect(branch.people.size).toBe(0);
+    // Asked one at a time while the machine looks away.
+    const twice = (): boolean => ids.slice(0, 2).every((id) => (tries.get(id) ?? 0) > 1);
+    for (let i = 0; i < 60 && !twice(); i += 1) {
+      pass(20 * SECOND);
+      await branch.report();
+    }
+    expect(twice()).toBe(true);
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    for (let i = 0; i < 5; i += 1) {
+      pass(4 * SECOND);
+      await branch.report();
+    }
+    expect(await onTheirWay()).toBe(0);
+    for (const id of ids.slice(0, 2)) {
+      const [r] = await removalsOf(id);
+      expect(['cancelled', 'failed']).toContain(r?.status);
+      await expect(leavers.deleteBackup(owner, String(r?._id), everywhere)).rejects.toThrow(
+        /nobody knows yet whether it did/u,
+      );
+    }
+    // Somebody new is on it, so the next list is not an empty one.
+    list.mockRestore();
+    branch.hold(new Map([['7', 'زائر نموذج']]));
+    await branch.report();
+    for (const id of ids)
+      expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
+  });
+
+  it('skipped after it went through all the same: they can still be put back', async () => {
+    const [branch, id] = await offUnanswered();
+    const [r] = await removalsOf(id);
+    expect(r?.status).toBe('waiting');
+    await leavers.skip(owner, String(r?._id), true, everywhere);
+    vi.restoreAllMocks();
+    pass(15 * SECOND);
+    await branch.report();
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
+    await putBack(branch, String(r?._id));
+    expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('the reports of a branch that cannot read its machine do not free the only copy', async () => {
+    const [branch, id] = await offUnanswered();
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    const [r] = await removalsOf(id);
+    // It goes on repeating the last list it read, from before the deletion.
+    const m = await ItFpMachineModel.findOne({ key: KEY }).lean().exec();
+    for (let i = 0; i < 8; i += 1) {
+      pass(60 * MINUTE);
+      await branch.report();
+      await ItFpMachineModel.updateOne(
+        { key: KEY },
+        { $set: { peopleHash: m?.storedPeopleHash } },
+      ).exec();
+    }
+    await expect(leavers.deleteBackup(owner, String(r?._id), everywhere)).rejects.toThrow(
+      /nobody knows yet whether it did/u,
+    );
+    vi.restoreAllMocks();
+    await branch.report();
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
+  });
+
+  it('asked for again just as «Stop» ends them: a new removal, not an answer about the old one', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    branch.unreachable = true;
+    await press([id]);
+    await branch.report();
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    pass(5 * SECOND);
+    // The press has read the check when the report that ends the stopped one lands.
+    const inside = leavers as unknown as { unstop: (id: string) => Promise<boolean> };
+    const unstop = inside.unstop.bind(leavers);
+    vi.spyOn(inside, 'unstop').mockImplementationOnce(async (removal) => {
+      await branch.report();
+      return unstop(removal);
+    });
+    expect((await press([id]))[0]?.outcome).toBe('queued');
+    vi.restoreAllMocks();
+    branch.unreachable = false;
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    expect((await removalsOf(id)).map((r) => r.status)).toEqual(['cancelled', 'done']);
   });
 
   it('Stop reaches one whose branch server took it and never said how it ended', async () => {

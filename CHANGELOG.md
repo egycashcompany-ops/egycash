@@ -1297,7 +1297,10 @@ its entry here in the same PR.
     «إيقاف» (those not started stay, those in progress finish) and «إعادة محاولة كل ما فشل», which first
     says how many will go. A stop is remembered: somebody in progress whose request comes to nothing, or
     whose branch comes back more than fifteen minutes later, is not asked for again.
-  - A machine's list that arrives with nobody on it pauses its queue. It is not read as everybody gone.
+  - A machine's list that arrives with nobody on it is not read as everybody gone: ECMS keeps the last
+    list, asks for a new one, and goes on asking the machine about each person.
+  - Saved fingerprints cannot be deleted by hand while nobody knows whether the person is still on the
+    machine. Whoever was taken off with no answer can be put back, also after a skip or a second try.
   - Reasons are in the page's language, with the original text under «التفاصيل». «version 0.4 or later»
     is gone: the connector was running.
 - **A leaver who still scans is no longer offered for removal when HR has no link for their fingerprint**

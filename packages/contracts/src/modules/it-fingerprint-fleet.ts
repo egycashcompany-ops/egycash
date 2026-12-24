@@ -1127,8 +1127,6 @@ export const IT_FP_QUEUE_PAUSES = [
   'branchOffline',
   /** The branch server says its own connector to the machines is not running. */
   'connectorOff',
-  /** The branch server sent this machine's list with nobody on it, which proves nothing about anybody. */
-  'emptyList',
   /** The branch server cannot reach the machine. */
   'machineOffline',
   /** The machine is turned off on its branch server. */

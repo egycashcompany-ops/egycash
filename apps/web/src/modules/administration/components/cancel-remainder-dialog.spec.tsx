@@ -623,7 +623,8 @@ describe('a press the server never confirmed', () => {
     expect(told).toHaveBeenCalledOnce();
   });
 
-  it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', () => {
+  it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', async () => {
+    ofOrder.mockRejectedValue(stale);
     // One unit in their name, of the three sent; and three of another line.
     for (const other of [
       cancelledBy('u-1', {}, 1),
@@ -637,7 +638,9 @@ describe('a press the server never confirmed', () => {
         0,
       ),
     ]) {
-      state.held = [{ [PAPER]: '3' }, 'سبب', false, { ...refusedPress, error: stale }];
+      state.held = [{ [PAPER]: '3' }, 'سبب'];
+      drawn();
+      await press();
       const html = drawn(other);
       expect(settle()).toBe(0);
       expect(alertBox(html)).toBe(ar(`${P}.refusals.stale`));

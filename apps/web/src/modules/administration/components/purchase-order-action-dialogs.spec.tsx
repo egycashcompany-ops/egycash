@@ -339,6 +339,9 @@ describe('a cancel the server never confirmed (P4.W3)', () => {
     // A second press, found stale: the first is what landed.
     state.failure = { error: stale, order: standing('approved') };
     expect(closedOver(cancelled('u-1'))).toEqual(done);
+    // Until it has closed, it offers no third, and says no refusal.
+    expect(alertBox(drawn(cancelled('u-1')))).toBeNull();
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
   });
 
   it('says that another person cancelled it where they did, whatever became of this press', async () => {

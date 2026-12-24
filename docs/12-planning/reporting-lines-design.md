@@ -258,6 +258,7 @@ Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at o
 | `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
 | `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager }`: whether the switch (§4.8) is on, and how far the chart is from complete. `PUT { active }` turns it and answers the same (PR 5); it writes the setting under this key alone, without `setting.edit`. |
 | `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
+| `GET /employees/:id/returning`, `POST { back }` | The people a job left behind who may come back to its holder now, and whom they answer to meanwhile; and the answer. Behind `employee.manageActions`, within the caller's scope over the employee (PR 6). |
 | `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
 
 `GET /platform/org-chart` gains, on each of a job's places, `id` and `reporting`: §4.1's shape with ids as strings, and
@@ -320,10 +321,21 @@ to the caller.
 both; the question moves it for the reports whose file names the employee who moves or leaves; ending a personal line
 clears it where it names the same person. After PR 4 nothing reads it but §4.3 step 3.
 
-**When a job is filled again** (Q-RL-3, not built: the owner has not answered). A personal line written by `toEmployeeId`
-would also store the box and branch it came from, and whoever fills that box is asked whether the people return. Until then
-the line dialog shows how many of a box's people have a personal line, with «إعادتهم إلى الشجرة»
-(`POST /:placeId/clear-personal`).
+**When a job is filled again** (Q-RL-3, PR 6). A line written by `toEmployeeId` for somebody the **job** gave their manager
+also stores the box, the branch its holder worked in and when (`employment.personalManagerFrom`). It ends with the line: a
+manager named for any other reason clears it. Handed on again, by whoever they were given to, it stays. `follow` stores
+nothing: the people went with their manager, and that was the answer.
+
+- **Whoever holds that box in that branch is asked about**, on their profile: «كان {n} موظفًا يتبعون هذه الوظيفة. هل يعودون
+  إليها؟», with whom they answer to now. It is read from the state (`returning.ts`, pure), not raised by the action, so a
+  hire, a promotion, a rehire, a roster and an action dated ahead all ask it, and it stands until it is answered.
+- Only the people the chart would give to that holder are counted, since the lines may have changed meanwhile.
+- **«نعم»** ends their lines and the chart answers. **«لا»** forgets the job they came from: nobody is asked again. Each of
+  them has either in their own audit. Nobody answers «نعم» for themselves (E-2).
+- HR (`employee.manageActions` at organization scope) is told once for each hand-over, in the app, after an applied action, a
+  hire or a roster; the notice opens the profile.
+- A new holder who works in another branch is not asked. The line dialog still shows how many of a box's people have a
+  personal line, with «إعادتهم إلى الشجرة» (`POST /:placeId/clear-personal`), which covers that case and every other.
 
 **The roster import** asks nobody. It clears the personal line of somebody it moves, and, for somebody it marks as having
 left, the personal lines that named them; the chart answers for all of them, and each has it in their own audit.
@@ -482,7 +494,7 @@ does not exist.
 | 3 (built) | §4.5: personal lines, the question, «تغيير المدير», the import. |
 | 4 (built) | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
 | 5 (built) | §4.7: absences, the groups page, and the switch's button. Nothing is routed until the owner presses it. |
-| 6 | Q-RL-3: the question when a job is filled again. |
+| 6 (built) | Q-RL-3, §4.5: the question when a job is filled again. |
 
 **PR 1's files.** Contracts: `platform/org-chart.ts` (the line's schemas and DTO), `modules/hr-reporting-lines.ts` (new:
 preview, state, profile), `modules/hr-employee.ts` (`reporting`), `permissions/platform.ts`

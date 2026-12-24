@@ -7,6 +7,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  AnswerReturningReportsSchema,
   PreviewReportingLineSchema,
   SetReportingLineSchema,
   SetReportingStateSchema,
@@ -17,9 +18,11 @@ import { authorize, authorizeAny } from '../../../platform/rbac';
 import { asyncHandler, validate } from '../../../platform/web';
 import { assertOrganizationScope } from '../../../shared/base/org-authority';
 import {
+  answerReturningReports,
   clearPersonalLines,
   getManagerReports,
   getReportingState,
+  getReturningReports,
   previewReportingLine,
   setReportingLine,
   setReportingState,
@@ -65,6 +68,20 @@ export const buildReportingLinesRouter = (): Router => {
     authorizeAny('employee.manageActions', 'employee.exit'),
     validate({ params: EmployeeParamSchema }),
     asyncHandler(getManagerReports),
+  );
+  const RETURNING = '/employees/:id/returning';
+  const returning = [authenticate, authorize('employee.manageActions')];
+  router.get(
+    RETURNING,
+    ...returning,
+    validate({ params: EmployeeParamSchema }),
+    asyncHandler(getReturningReports),
+  );
+  router.post(
+    RETURNING,
+    ...returning,
+    validate({ params: EmployeeParamSchema, body: AnswerReturningReportsSchema }),
+    asyncHandler(answerReturningReports),
   );
   router.put(
     '/:placeId',

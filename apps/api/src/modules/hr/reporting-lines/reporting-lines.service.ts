@@ -21,17 +21,16 @@ import {
   orgChartService,
   withLine,
 } from '../../../platform/organization';
-import { auditService } from '../../../platform/audit';
 import { settingsService } from '../../../platform/settings';
 import { NotFoundError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
-import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { currentOperatingBranch } from '../shared/operating-branch';
 import { namingPeople } from './reporting-people';
-import { loadReportingCompany, withPeople } from './reporting-snapshot';
+import { endPersonalLines } from './personal-lines';
+import { loadReportingCompany } from './reporting-snapshot';
 import { resolveReporting } from './reporting-tree';
 import { linesActive } from './reporting.settings';
-import { judgeAuthor, judgeAuthorOf } from './self-appointment';
+import { judgeAuthor } from './self-appointment';
 
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
@@ -85,56 +84,13 @@ class ReportingLinesService {
     };
   }
 
-  /**
-   * «إعادتهم إلى الشجرة»: end the personal lines of the people in a box, so the chart answers for
-   * them again. The file's manager goes with a line that was written beside it.
-   */
+  /** «إعادتهم إلى الشجرة»: end the personal lines of the people in a box. */
   async clearPersonal(ctx: AuthContext, placeId: string): Promise<ClearPersonalLinesDto> {
     const company = await loadReportingCompany();
     const box = placeId.toLowerCase();
     if (!company.boxes.has(box)) throw new NotFoundError('this job is no longer in this place');
-    const named = resolveReporting(company.snapshot)
-      .holdersOf(box)
-      .flatMap((id) => {
-        const line = company.employees.get(id)?.employment.personalManagerId;
-        if (line == null) return [];
-        const managerId = String(line);
-        return [{ id, managerId, onFile: company.fileManagerOf(id) === managerId }];
-      });
-    const ending = new Map(named.map((line) => [line.id, line]));
-    // The line may be what kept the caller from managing somebody (E-2).
-    judgeAuthorOf(
-      company,
-      withPeople(company, ({ id }) => {
-        const line = ending.get(id);
-        if (line === undefined) return {};
-        return { personalManagerId: null, ...(line.onFile ? { fileManagerId: null } : {}) };
-      }),
-      ctx.userId,
-    );
-    await employeeRepository.setManagerLines(
-      named.map(({ id, onFile }) => ({
-        employeeId: id,
-        personalManagerId: null,
-        ...(onFile ? { managerId: null } : {}),
-      })),
-      ctx.userId,
-    );
-    await auditService.recordMany(
-      named.map(({ id, managerId, onFile }) => ({
-        entityRef: { moduleId: 'hr', entityType: 'employee', entityId: id },
-        action: 'update' as const,
-        changes: (onFile
-          ? ['employment.personalManagerId', 'employment.managerId']
-          : ['employment.personalManagerId']
-        ).map((field) => ({
-          field,
-          old: company.employees.get(managerId)?.code ?? null,
-          new: null,
-        })),
-      })),
-    );
-    return { cleared: named.length };
+    const people = resolveReporting(company.snapshot).holdersOf(box);
+    return { cleared: await endPersonalLines(company, people, ctx.userId) };
   }
 
   /** Whether requests go by the lines, and how far the chart is from complete. */

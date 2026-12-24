@@ -275,6 +275,7 @@ export const useEmployeeNationalIdCard = (id: string) =>
   });
 
 const MANAGER_REPORTS = [MODULE, FEATURE, 'manager-reports'] as const;
+const RETURNING_REPORTS = [MODULE, FEATURE, 'returning-reports'] as const;
 
 /**
  * Asked by a dialog that is about to move or lose this employee — '' asks nothing. Read afresh each
@@ -287,6 +288,25 @@ export const useManagerReports = (id: string) =>
     enabled: id !== '',
     staleTime: 0,
   });
+
+/** «هل يعودون إليها؟», for whoever may answer it; '' asks nothing. */
+export const useReturningReports = (id: string) =>
+  useQuery({
+    queryKey: [...RETURNING_REPORTS, id],
+    queryFn: () => api.getReturningReports(id),
+    enabled: id !== '',
+    // The question stands beside a profile that is whole without it.
+    meta: { pageShows: () => true },
+  });
+
+/** Either answer changes who manages somebody, or that they are asked about: every profile may name another. */
+export const useAnswerReturningReports = (id: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (back: boolean) => api.answerReturningReports(id, back),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [MODULE, FEATURE] }),
+  });
+};
 
 export const useEmployeeTimeline = (id: string) =>
   useQuery({
@@ -333,6 +353,7 @@ const useInvalidateAfterAction = (id: string) => {
     // Every profile, not this one alone: whoever they manage, or managed, answers to somebody else now.
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'detail'] });
     void qc.invalidateQueries({ queryKey: MANAGER_REPORTS });
+    void qc.invalidateQueries({ queryKey: RETURNING_REPORTS });
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'actions', id] });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });

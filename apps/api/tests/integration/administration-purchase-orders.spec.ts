@@ -4169,8 +4169,9 @@ describe('whom it tells (P4 plan §11.1, §11.2; P4.8)', () => {
   it('whoever may step in, once nobody on its chain can decide it: after the decision that left it there, and once that day', async () => {
     const from = await award();
     const order = await submitted(await drafted(from, orderLine(from)));
-    // Two rungs of the one desk: whoever settles the first cannot settle the second.
-    await plant(order, { approvalChainShape: [unit, unit] });
+    // The second rung asks a key that nobody holds.
+    const unheld = { ...unit, permissionKey: 'administrationPurchaseOrder.nobody' };
+    await plant(order, { approvalChainShape: [unit, unheld] });
     const stuck = () => told(AdministrationTemplates.PurchaseOrderStuck, order.id);
     const passed = answered<AdministrationPurchaseOrderDetailDto>(
       await decide(firstApprover, order, 'approved'),

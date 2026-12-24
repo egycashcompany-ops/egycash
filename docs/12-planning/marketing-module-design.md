@@ -1,6 +1,6 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** PROPOSED v0.5 (2026-12-24). The owner agreed to D2–D7 (§13) and to the drawing of the
+**Status:** PROPOSED v0.6 (2026-12-24). The owner agreed to D2–D7 (§13) and to the drawing of the
 price table, and asked for the review and the build to start. The review of
 [`design-review`](../../.claude/skills/design-review/SKILL.md) and what it changed are in §16.
 **Module id:** `marketing` (§3). No code uses it yet.
@@ -146,8 +146,8 @@ interpretation" to Finance. Here Marketing keeps the price list **and** the rule
 the exchange rates (§5.9) and the closed monthly statement (§5.10), because the owner asked for the
 terms to price the shipments, no Accounting module exists, and one rule must serve the trial box and
 the charge. Accounting, when it is built, takes closed statements as its input and makes the invoice
-from them; it does not price again. M4 is where this departs from the page, so M4's plan brings the ADR
-that says so and changes line 106. M1 and M2 stay inside what Client Agreements already owns.
+from them; it does not price again. The rule is built in M2, for the trial box, so M2's plan brings the
+ADR that says so and changes line 106. M1 stays inside what Client Agreements already owns.
 
 ## 4. Dynamic: what is entered, and what is code
 
@@ -156,7 +156,7 @@ that says so and changes line 106. M1 and M2 stay inside what Client Agreements 
 | Value | Kept on |
 |---|---|
 | Services offered, and their names | the services list (§5.3) |
-| Areas, which area sits inside another, and the area each bank branch is in | the areas list (§5.3) and «تعيين المناطق» (§5.4) |
+| Areas, and the area each bank branch is in | the areas list (§5.3) and «تعيين المناطق» (§5.4) |
 | The accounting unit: its size, its currency, whether part of a unit counts whole | the price table's units (§5.7) |
 | Which areas one price covers, and whether both directions; a fixed amount per shipment | the price table's row |
 | The price, its currency, the minimum units; a first block then each next unit | the row's line for one unit |
@@ -199,35 +199,61 @@ minor units, hundredths whatever the currency, with a currency code. Dates are C
 `code` («CL-00001», from the module's counter), `name {ar, en}`, `nameKey` (the name folded by
 `packages/contracts/src/common/fold-name.ts:9`, unique among live rows), `kind` (`bank` | `company` |
 `fund` | `government` | `other`), `address`, `taxNumber`, `commercialRegistry`,
-`contacts[] {name, role, phone, email}`, `papers[]`, `notes`, `isActive`. Never deleted: retired by an
-edit, as a supplier is.
+`contacts[] {name, role, phone, email}`, at most 20, `papers[]`, `notes`, `isActive`. Never deleted:
+retired by an edit, as a supplier is.
 
-`links[] {source, sourceId}` ties a client to its rows in the three existing lists. `source` is one of
-`operationsBank`, `atmBank`, `goldCompany`. A source row belongs to at most one client: a unique
+`links[] {source, sourceId}`, at most 20, ties a client to its rows in the three existing lists. `source`
+is one of `operationsBank`, `atmBank`, `goldCompany`. A source row belongs to at most one client: a unique
 multikey index on the pair, partial on `links.sourceId` being an id, since a client with no link would
 otherwise be indexed as an empty pair and only one such client could exist.
 
 `papers[] {paperId, kindId, fileId, label, fileName, mime, size, addedByUserId, addedAt}`, at most 20, is
-the supplier's papers list with a kind from the paper kinds. Whoever sees the client opens them, so the
-form says that a paper which shows prices belongs on its contract, where §11 guards it.
+the supplier's papers list with a kind from the paper kinds, under the supplier's limits: PDF, JPEG, PNG or
+WebP, 10 MB, kept for ever. Whoever sees the client opens them. The form therefore says that a paper which
+shows prices does not belong here; from M2 its place is its contract, where §11 guards it.
 
 ### 5.2 Reading the other lists
 
 `platform/clients` is a new seam ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)).
 Operations, ATM and Gold each register a **client source**, read only:
 
-| It answers | For |
+```ts
+interface ClientSourceRow {
+  id: string;
+  name: LocalizedString; // Gold keeps one name: it fills both
+  kind: MarketingClientKind; // a bank is `bank`; Gold's `institution` is `other`
+  isActive: boolean; // Gold's `status`
+}
+interface ClientSourceBranch {
+  id: string;
+  name: string;
+  code: string;
+  areaText: string | null; // the accounts area, or the operations area when that is empty
+  isActive: boolean;
+}
+interface ClientSource {
+  key: 'operationsBank' | 'atmBank' | 'goldCompany';
+  rows(): Promise<ClientSourceRow[]>; // every live row, retired ones too
+  branchesOf?(rowId: string): Promise<ClientSourceBranch[]>; // Operations only
+}
+```
+
+The seam asks a source and answers its rows, or `null` when the source failed or is not loaded, which it
+logs. A caller names a `null` source as unavailable and never shows it as an empty list. The lists are
+short (§1.2), so a client's page reads them whole too. No module imports another. No row of the three
+lists is copied, moved or edited.
+
+| When | The answer |
 |---|---|
-| all its rows: id, name, active | the rows waiting to be linked; the bank chosen on «تعيين المناطق» |
-| the names of a set of ids | a client's page |
-| one row's branches: id, name, code, area text, active | «تعيين المناطق»; Operations only |
+| a source is unavailable while the waiting rows are listed | 200: the others' rows, and the name of the one that did not answer |
+| a source is unavailable on a client's page | 200: the link is shown as «غير متاح الآن» (not available now) |
+| a linked row was deleted in its own list afterwards | the link is shown as «محذوف من قائمته» (deleted from its list), and can be removed |
+| Operations is unavailable on «تعيين المناطق» | 503: the page has nothing to show without it |
 
-A source that fails or is not loaded is reported by name as unavailable, never as an empty list. No
-module imports another. No row of the three lists is copied, moved or edited.
-
-«ربط العملاء» (linking clients) lists the rows no client holds. A row whose folded name equals a
-client's offers that client; any other offers a new client with the row's name filled in and the link
-made with it. Nothing is linked without a press.
+«ربط العملاء» (linking clients) lists the rows no client holds, a retired one marked. A row whose folded
+name equals a client's offers that client; any other offers a new client, its names and kind filled in from
+the row for the person to correct. `POST /clients` takes the link in its body, so the client and its link
+are one write. Nothing is linked without a press.
 
 **A new client**, from M1 on, is created here when the work starts in Marketing. A new bank that
 Operations or ATM must serve is still added by their own staff in their list, then appears in «ربط
@@ -240,19 +266,22 @@ which the seam turns into the code. M2's plan places it.
 ### 5.3 Lists
 
 - **Services** — `marketing_services`: `name {ar, en}`, `nameKey`, `line` (§4.2), `isActive`, `sortOrder`.
-- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `nameKey`, `insideAreaId` or null,
-  `isActive`, `sortOrder`. An area is the smallest place any contract names; a contract groups areas as
-  it likes.
+  The line is chosen when the service is added and never changes, since it decides what a price reads.
+- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `nameKey`, `isActive`, `sortOrder`. An area
+  is the smallest place any contract names; a contract groups areas as it likes.
 - **Paper kinds** — `marketing_paper_kinds`: `name {ar, en}`, `nameKey`, `isActive`, `sortOrder`.
 
-`nameKey` is the folded Arabic name, unique among live rows of its list. Nothing is deleted:
-`isActive: false` retires a row, which keeps its name and stays on what already names it, and cannot be
-chosen anew.
+`nameKey` is the folded Arabic name, unique among live rows of its list. An area's is folded by
+`foldOperationsAreaName` (`packages/contracts/src/modules/operations.ts:4270`), which also reads «المعادي» and
+«معادي» as one, so that the suggestion of §5.4 never meets two areas. Nothing is deleted: `isActive: false`
+retires a row, which keeps its name and stays on what already names it, and cannot be chosen anew.
 
-**An area may sit inside a larger one.** A later contract may name a smaller place than any before it.
-The new area is then entered *inside* the old one, and the branches there move to it. A table that does
-not name the new area prices it as the nearest area around it that the table names, so the contracts
-already approved go on as they were. A loop is refused.
+**From M2, an area may sit inside a larger one.** A later contract may name a smaller place than any
+before it. The new area is then entered *inside* the old one, and the branches there move to it. A service
+whose rows do not name the new area prices it as the nearest area around it that they name, so the
+contracts already approved go on as they were. The larger area is chosen when the smaller one is added and
+never changes, so no loop can be made and no table is repriced by moving an area. M1 has no contract to
+read it: M2 adds the field, `insideAreaId`, which is null on every area entered before.
 
 **Why not Operations' areas list?** It exists to suggest names and to match a van's direction, its desk
 renames and retires rows for that purpose, and nothing refers to a row by id. A price that followed it
@@ -266,15 +295,18 @@ bank, see its branches in one table, set many with one press, save together, wit
 set. **The page goes by bank, not by client**, because a route's other end may be a branch of a bank that
 is not a client (§2).
 
-The page suggests an area when the branch's own area text names one, compared with
-`foldOperationsAreaName` (`packages/contracts/src/modules/operations.ts:4270`), which reads «المعادي» and
-«معادي» as one. It sets nothing by itself. The text alone is not enough: Operations' import writes one
-area into both of a branch's texts
+The page suggests an area when the branch's area text (§5.2) names one, compared by the areas' own fold. It
+sets nothing by itself. The text alone is not enough: Operations' import writes one area into both of a
+branch's texts
 (`apps/api/src/modules/operations/bank-branches/import/plan-branch-import.ts:22`), and that area serves
 its vans, not the contracts.
 
-A save carries only the branches changed, at most 200: for each, the area the person saw and the one
-they chose. If any of them now has another area, nothing is saved and the page says so and reads again.
+The table is read 100 branches to a page. What the person chose stays while they move between a bank's
+pages, and leaving the bank asks first. A save carries only the branches changed, at most 200, and the page
+asks for a save when it holds that many: for each branch, the area the person saw and the one they chose,
+either of which may be none. If any of them now has another area, nothing is saved, and the page says so and
+reads again. Two first choices for one branch at the same moment meet the unique index and get the same
+answer.
 
 The assignment has no dates. Correcting a wrong area is meant to correct the months still open, and a
 closed statement keeps the areas it was closed with (§5.10).
@@ -310,7 +342,7 @@ an annex**, so every price has a document behind it. `correction` is for a table
 ### 5.7 Price tables — `marketing_price_tables`
 
 One per contract, and one per annex that changes prices. Each is **complete**, not a difference: a new
-one opens as a copy of the one in force, and the screen marks what changed.
+one opens as a copy of the one in force **on its own date**, and the screen marks what changed.
 
 - `contractId`, `annexId` or null, `basedOnTableId` or null. The table has no state or date of its own:
   it is edited while its document is a draft, and its date is the contract's `startsOn` or the annex's
@@ -336,10 +368,10 @@ Refused when the document is submitted, each naming the line:
 - a line whose unit, service or area is gone, or whose service is not the contract's;
 - a unit no line prices.
 
-A copy can miss what happened since it was taken. Submitting and activating are refused when another
-table came into force after `basedOnTableId` and before this one's date; the draft is then opened again
-from the newer one. If a **later-dated** table is already active, the screen names it and says that this
-change is not in it, so the person writes it into that one by a correction.
+A copy can miss what happened since it was taken. Submitting and activating are refused unless
+`basedOnTableId` is still the table in force on this one's date, a table of that same date included; the
+draft is then opened again from the one that is. If a **later-dated** table is already active, the screen
+names it and says that this change is not in it and ends on its date, until a correction writes it there.
 
 ### 5.8 Clauses and templates (phase M3)
 
@@ -399,8 +431,10 @@ on the same day, and activating the second is refused. Then the service whose ro
 shipment itself names no service, so when the rows of two services cover its route, it waits on the
 unpriced list for a person to choose.
 
-**Which rows.** Each end's area is the branch's own if the table names it, or else the nearest area
-around it that the table names. A row for everywhere covers any route, also one whose branch has no area.
+**Which rows.** For each service, an end's area is the branch's own if the service's rows name it, or else
+the nearest area around it that they name. It is decided service by service, so that a small area named by
+one service does not hide the larger one another service prices. A row for everywhere covers any route,
+also one whose branch has no area.
 
 Then, over the lines of the rows that cover the route:
 
@@ -459,7 +493,9 @@ contract the client will not sign is reopened and deleted, or kept as a draft.
 
 - Approval runs on the platform engine under two request types, `marketing.contract` and
   `marketing.annex`. With no chain set, or nobody on it, submission is refused with a message that says
-  so. Whoever submitted a document does not decide it. A rejection's comment stays on the document.
+  so. Whoever submitted a document does not decide it, and the engine does not stop one person from
+  deciding both steps, so the second step's key is in no seeded role (§8). A rejection's comment stays on
+  the document.
 - A chain can hold **two steps**, «اعتماد» and «اعتماد نهائي», each with its own key (§8): these records
   belong to the whole company, and the engine takes one key once at one level
   (`apps/api/src/platform/approvals/approval.service.ts:360`).
@@ -504,32 +540,46 @@ counts at organization scope only: each route refuses a narrower holder (§12.1,
 
 **Prices have their own key.** Without `marketingPrice.view` the server sends a contract with no
 amounts, none of the texts that may state one (§5.5), and no paper of the contract or its annexes;
-hiding them on the screen would not be enough. One exception: whoever the chain is now waiting for sees
-the prices of that one document, since nobody can approve what they cannot see. Putting a person on the
-chain is how the owner names them (§13, D2). Later phases add their own keys with the operations they
-guard.
+hiding them on the screen would not be enough. One exception, since nobody can approve what they cannot
+see: from its submission on, a document's prices and papers open to whoever holds the key of a step of the
+chain pinned to it, before and after they decide, and to whoever may decide in an approver's place
+(`approval.override`). Giving a person that key is how the owner names them (§13, D2). Later phases add
+their own keys with the operations they guard.
 
-Seeded roles: «مدير التسويق والتعاقدات» (marketing and contracts manager: every key but `register`) and
-«أخصائي التسويق والتعاقدات» (specialist: no `approve`, `approveFinal`, `sign` or `register`). Both are
-managed roles: the code owns their keys, and each deploy brings them up to date.
+Seeded roles: «مدير التسويق والتعاقدات» (marketing and contracts manager: every key but `register` and
+`approveFinal`) and «أخصائي التسويق والتعاقدات» (specialist: no `approve`, `approveFinal`, `sign` or
+`register`). `approveFinal` waits for the owner's answer to D1, which says who holds it. Both are managed
+roles: the code owns their keys, and each deploy brings them up to date.
 
 ## 9. API of M1 and M2
 
 All under `/api/v1/marketing`, lists paginated, Zod at every edge, writes held to `version`.
 
+**M1.** Every key counts at organization scope only.
+
+| Path | Methods | Key |
+|---|---|---|
+| `/clients` | GET | `marketingClient.view` |
+| | POST; may carry one link | `marketingClient.create` |
+| `/clients/:id` | GET | `marketingClient.view` |
+| | PATCH | `marketingClient.edit` |
+| `/clients/:id/papers` | POST | `marketingClient.edit` |
+| `/clients/:id/papers/:paperId` | GET the bytes | `marketingClient.view` |
+| | DELETE | `marketingClient.edit` |
+| `/clients/:id/links` | POST | `marketingClient.edit` |
+| `/clients/:id/links/:source/:sourceId` | DELETE | `marketingClient.edit` |
+| `/client-sources/unlinked` | GET: rows no client holds, with a suggestion, and the sources that did not answer | `marketingClient.view` |
+| `/services`, `/areas` | GET | `marketingCatalog.view` |
+| `/paper-kinds` | GET | `marketingCatalog.view` or `marketingClient.view` |
+| `/services`, `/areas`, `/paper-kinds`, and each with `/:id` | POST; PATCH | `marketingCatalog.manage` |
+| `/branch-areas/banks` | GET: the banks to choose from, retired ones marked | `marketingCatalog.view` |
+| `/branch-areas/banks/:bankId` | GET: its branches, their areas and a suggestion | `marketingCatalog.view` |
+| | PATCH `{changes: [{branchId, seenAreaId, areaId}]}` | `marketingCatalog.manage` |
+
+**M2.** Its plan puts §8's keys on each.
+
 | Path | Methods |
 |---|---|
-| `/clients` | GET, POST |
-| `/clients/:id` | GET, PATCH |
-| `/clients/:id/papers` | POST |
-| `/clients/:id/papers/:paperId` | GET the bytes, DELETE |
-| `/clients/:id/links` | POST |
-| `/clients/:id/links/:source/:sourceId` | DELETE |
-| `/client-sources/unlinked` | GET: rows no client holds, with a suggestion, and the sources that did not answer |
-| `/services`, `/areas`, `/paper-kinds` | GET, POST |
-| `/services/:id`, `/areas/:id`, `/paper-kinds/:id` | PATCH |
-| `/branch-areas/banks` | GET: the banks to choose from |
-| `/branch-areas/banks/:bankId` | GET: its branches, their areas and a suggestion; PATCH: many at once |
 | `/contracts` | GET, POST; with `/contracts/export` GET |
 | `/contracts/registration` | POST |
 | `/contracts/:id` | GET, PATCH and DELETE (a draft) |
@@ -562,8 +612,9 @@ built.
 
 ## 11. Audit, realtime, files
 
-Every write is audited: a client's papers and links on the client, a bank's branch areas as one entry per
-save on that bank's assignments, everything else on its own record. **The audit holds no amounts.** The
+Every write is audited: a client's papers and links on the client (`client`), a bank's branch areas as one
+entry per save on that bank's assignments (`branchAreas`, its id the Operations bank's), and everything else
+on its own record (`service`, `area`, `paperKind`; later phases add theirs). M1 emits no event. **The audit holds no amounts.** The
 platform's audit list, export and timeline hide only fixed field names and know no permission
 (`apps/api/src/platform/audit/audit.masking.ts:18`), so a price change is written as which line changed
 and by which document, and the figures stay in the two tables, which the contract's page shows side by
@@ -572,17 +623,18 @@ side to a holder of `marketingPrice.view`.
 Topics are registered for realtime with ids only. Papers are filed under `marketing/client`,
 `marketing/contract` and `marketing/annex` behind file authorizers
 ([ADR-023](../03-decisions/ADR-023-entity-derived-file-authorization.md)), so the platform's own file links open
-nothing the module would refuse. Every paper of a contract or an annex asks for `marketingPrice.view`,
+nothing the module would refuse: the authorizer asks for the key at organization scope on reading as on
+writing. Every paper of a contract or an annex asks for `marketingPrice.view`,
 since the signed scan shows the prices.
 
 ## 12. Phases
 
 | Phase | Delivers | Needs |
 |---|---|---|
-| **M1** Clients and lists | §5.1–§5.4, the seam, their pages | this review |
-| **M2** Contracts and prices | §5.5–§5.7, §6 with the trial box, §7, approvals, end-of-contract notices, the currency seam | M1; D1 before it is used |
+| **M1** Clients and lists | §5.1–§5.4 without areas inside areas, the seam, their pages | this review |
+| **M2** Contracts and prices | §5.5–§5.7, areas inside areas (§5.3), §6 with the trial box, §7, approvals, end-of-contract notices, the currency seam, the ADR of §3.1 | M1; D1 before it is used |
 | **M3** Drafting | §5.8, a printed contract | a full contract text |
-| **M4** Cost of cash transport | shipment facts through a seam, coin cartons on a daily shipment, §5.9, §5.10, the ADR of §3.1 | M2 |
+| **M4** Cost of cash transport | shipment facts through a seam, coin cartons on a daily shipment, §5.9, §5.10 | M2 |
 | **M5** ATM, gold, valuable documents | their measures and facts | their contracts |
 | **M6** Marketing | prospects, visits, offers that become contracts | its own design |
 
@@ -596,67 +648,89 @@ are built.
 
 ### 12.1 Delivery plan of M1
 
-Five slices, in this order, each with its tests and documents. Files are new unless marked *edit*. A
-path without `packages/` or `apps/` is under `apps/api/src/`.
+Five slices, in this order, each with its tests and documents and each leaving every check green. They
+reach `main` in one merge. Files are new unless marked *edit*. A path under `modules/`, `platform/` or
+`shared/`, and a bare `seed-….ts`, is in `apps/api/src/`; any other is from the repository root.
 
-**M1.0 Shared pieces.** A module may not import another, and code is not copied across modules
-([Module Structure](../02-architecture/module-structure.md), §6). What Marketing needs and a module holds
-privately moves to shared code first. Each old file stays and re-exports what left it, so no file that
-imports it changes and nothing behaves differently:
+**M1.0 Shared pieces.** A module may not import another
+([Module Structure](../02-architecture/module-structure.md), §4), and code is not copied across modules (§6).
+What Marketing needs and a module holds privately moves to shared code first. Each old file stays, so no
+file that imports it changes and nothing behaves differently; it re-exports what left it, or wraps it where
+the table says so.
 
 | Moves | From | To |
 |---|---|---|
-| `collectionReady` and its spec | three copies: `modules/it/mobile-lines/ensure-collection.ts`, `modules/administration/shared/collection-ready.ts`, `modules/compliance/shared/collection-ready.ts` | `shared/base/collection-ready.ts` |
-| the duplicate check, the stale check, the audit verbs and the search of a small register | `modules/administration/shared/master-data.ts`, whose own refusal and field names stay | `shared/base/master-data.ts` |
-| the multipart intake of one file | `modules/administration/shared/file-upload.ts` | `platform/files/multipart-intake.ts` |
-| a file category's ensured id, and storing under it | `modules/administration/shared/file-store.ts`, whose link helpers stay | `platform/files/category-store.ts` |
-| `companyWide` | `modules/executive/shared/company-wide.ts` | `platform/rbac/company-wide.ts` |
+| `collectionReady`, with its spec | three copies: `modules/it/mobile-lines/ensure-collection.ts`, `modules/administration/shared/collection-ready.ts`, `modules/compliance/shared/collection-ready.ts` | `shared/base/collection-ready.ts` |
+| `isDuplicateWrite`, `assertCurrentVersion`, the audit verbs; `assertNotTaken(taken, refusal)` and `explainDuplicate(error, taken, refusal)`, which now take the module's own refusal | `modules/administration/shared/master-data.ts`, which wraps those two with `duplicateRefusal` | `shared/base/master-data.ts` |
+| the counter's floor: `highestCodePipeline(prefix, digits)` and the number read back from its answer | `modules/administration/shared/document-number.ts`, which wraps them per series | `shared/base/code-floor.ts` |
+| the multipart intake of one file | `modules/administration/shared/file-upload.ts` | `platform/files/multipart-intake.ts`, exported by `platform/files/index.ts` (*edit*) |
+| `companyWide`, which now takes one key or several | `modules/executive/shared/company-wide.ts` | `platform/rbac/company-wide.ts`, exported by `platform/rbac/index.ts` (*edit*) |
+| the form dialog's frame, and where the focus goes as a dialog opens and closes | `AdministrationDialogFrame.tsx` in `apps/web/src/modules/administration/components/`, which wraps it with its own marks | `apps/web/src/shared/ui/FormDialog.tsx` |
+| the viewer of a stored file and the scan chip | `ModuleFileViewer.tsx`, beside it | `apps/web/src/shared/ui/StoredFileViewer.tsx` |
 
-Compliance's intake answers a malformed body differently, so it is left as it is.
+Four things stay where they are. Compliance's intake answers a malformed body differently.
+Administration's `file-store.ts` is reached by specs that mock Files and carries its link helpers, so
+Marketing asks `fileCategoryService` for its one category itself. The search of a register exists in shared
+code already (`shared/utils/register-search.ts:30`), and Marketing uses that one. Compliance's and
+Executive's dialog frames are theirs to replace.
 
 **M1.1 The module and its lists.**
 `packages/contracts/src/modules/marketing.ts` (schemas, DTOs, `MARKETING_*` constants; exported from
 `packages/contracts/src/index.ts`, *edit*). `modules/marketing/`: `marketing.module.ts`,
-`marketing-roles.ts`, `marketing.seed.ts` (indexes, then the file category, then the roles),
-`marketing-indexes.ts`, `marketing.mappers.ts`, `lists/` (one service, repository and router for the three
-lists, each with its own model and entity ref), `shared/`. *Edits:* `modules/index.ts`,
-`seed-navigation.ts` (a section with «العملاء», «تعيين المناطق» and «البيانات المرجعية»),
-`platform/realtime/realtime-registry.ts`, `scripts/check-page-registry.mjs`,
-`packages/contracts/src/errors/index.ts`.
+`marketing-roles.ts`, `marketing.seed.ts` (the indexes, the file category, the client code's counter, the
+roles), `marketing-indexes.ts`, `marketing.mappers.ts`, `lists/` (one service, repository and router for the
+three lists, each with its own model and literal entity ref), `shared/`. *Edits:* `modules/index.ts`,
+`platform/realtime/realtime-registry.ts` with `apps/web/src/platform/realtime/invalidation-registry.ts` (the
+lists' topics), `packages/contracts/src/errors/index.ts` with `apps/web/src/shared/lib/errors.ts` (each
+refusal in Arabic and English) and its spec, `scripts/check-page-registry.mjs`, and
+`apps/web/src/platform/localization/i18n.ts` (the module's name on the roles page).
+
+The new refusals; a contact past the 20th is refused by the schema, as a supplier's is:
 
 | Refusal | Status | When |
 |---|---|---|
 | `MARKETING_DUPLICATE` | 409, naming the field | a live row holds the name |
 | `MARKETING_LINK_TAKEN` | 409, naming the client | a source row is on another client |
-| `MARKETING_LIMIT_REACHED` | 422 | a 21st paper, contact or link on one client |
+| `MARKETING_LIMIT_REACHED` | 422 | a 21st paper or link on one client |
 | `MARKETING_RETIRED_REFERENCE` | 422 | a retired area or paper kind chosen anew |
-| `MARKETING_AREA_LOOP` | 422 | an area put inside itself or inside one it holds |
-| `MARKETING_SOURCE_UNAVAILABLE` | 503 | a link or an area is saved while its list does not answer |
+| `MARKETING_SOURCE_ROW_UNKNOWN` | 422 | the source answers and has no such row; a branch that is not the bank's |
+| `MARKETING_SOURCE_UNAVAILABLE` | 503 | a link or a branch's area is saved, or «تعيين المناطق» opened, while the source does not answer |
 
-**M1.2 Clients, papers and links.** `platform/clients/index.ts` (the seam). `client-source.ts` in
-`modules/operations/`, `modules/atm/` and `modules/gold/`, each registered from its module file (*edit*), as
-`company-figures.ts` is. `modules/marketing/clients/`: model, repository, service, papers, links, audit,
-routes, after `modules/administration/procurement/suppliers/`. The code «CL-00001» is taken inside the
-create's transaction from `marketing_counters`, built with `shared/base/counter.ts`. A link is saved only
-after its source has named the row, so a client never points at a row that does not exist.
+A branch whose area changed since the person looked is the platform's `STALE_DOCUMENT` (409), as a stale
+`version` is.
 
-**M1.3 Branches' areas.** `modules/marketing/branch-areas/`: model, repository, service, routes. The list
-merges one bank's branches, read through the seam, with their saved areas, then filters and pages in
-memory: the branches of one bank are read whole, and no query crosses modules. A save checks that every
-branch is the bank's, then writes in one transaction.
+**M1.2 Clients, papers and links.** `platform/clients/index.ts` (the seam of §5.2). `client-source.ts` in `modules/operations/`,
+`modules/atm/` and `modules/gold/`, each registered from its module file (*edit*), as `company-figures.ts`
+is, and each on a read its module has: `operationsBankBranchRepository.liveOfBank`, `atmBankService.list`.
+`modules/marketing/clients/`: model, repository, service, papers, links, audit, routes, after
+`modules/administration/procurement/suppliers/`. The code «CL-00001» is taken inside the create's transaction
+from `marketing_counters`, built with `shared/base/counter.ts`; the counter is ensured at boot and before
+each create, outside the transaction, at the highest code already used. A link is saved only after its
+source has named the row. The client's topic and its web mapping come here.
 
-**M1.4 Screens.** `apps/web/src/modules/marketing/`: the pages of §10 for M1, after the suppliers and
-catalogs pages of `apps/web/src/modules/administration/pages/`. *Edits:*
+**M1.3 Branches' areas.** `modules/marketing/branch-areas/`: model, repository, service, routes, and its
+topic. The list merges one bank's branches, read through the seam, with their saved areas, then filters and
+pages in memory: the branches of one bank are read whole, and no query crosses modules. A save checks that
+every branch is the bank's, then writes in one transaction.
+
+**M1.4 Screens and the menu.** `apps/web/src/modules/marketing/`: the pages of §10 for M1, after the
+suppliers and catalogs pages of `apps/web/src/modules/administration/pages/`. *Edits:*
 `apps/web/src/platform/app/App.tsx`, `apps/web/src/platform/localization/i18n.ts`,
-`apps/web/src/platform/realtime/invalidation-registry.ts`,
-`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`.
+`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`; and the menu, which comes with its pages: the
+category «إدارة التسويق والتعاقدات» / "Marketing and Contracts" (`seed-navigation.ts`, order 33, after the
+others) with the three rows of §10, its icon a new drawing, two hands shaking
+(`apps/web/src/shared/ui/icons.tsx`, `apps/web/src/platform/navigation/app-icon.tsx`). Five specs count or
+list the menu and change with it: `seed-navigation.spec.ts`, `seed-navigation-module-icons.spec.ts`,
+`apps/api/tests/integration/auth-seed-login.spec.ts`, `apps/web/src/platform/navigation/module-icons.spec.ts`,
+and one of the module's own.
 
-M1 declares only the keys it uses: `marketingClient.*` and `marketingCatalog.*`. The rest arrive with
-the phase whose screen asks for them, and the two managed roles gain them at that deploy. A person whose
-key is narrower than the organization is refused on every read and write (`companyWide`).
+M1 declares only the keys it uses: `marketingClient.*`, on the page «العملاء», and `marketingCatalog.*`, on
+«البيانات المرجعية», which «تعيين المناطق» shares. The rest arrive with the phase whose screen asks for them,
+and the two managed roles gain them at that deploy. A person whose key is narrower than the organization
+is refused on every read and write (`companyWide`).
 
-Nothing is migrated: the collections start empty, and turning the module off is removing its line from
-`modules/index.ts`; the three lists do not depend on it.
+Nothing is migrated: the collections start empty, and the three lists do not depend on the module. Taking it
+out again is reverting the merge; the collections it leaves are read by nothing.
 
 ## 13. Decisions
 
@@ -679,28 +753,30 @@ On 2026-12-24 the owner was sent D2–D5 as proposals, with D7 stated in the sam
 
 | Risk | Answer |
 |---|---|
-| A new branch has no area yet | it is listed as not set (§5.4), and its shipments as unpriced, never guessed |
-| A coin carton's value is also in the shipment's EGP amount, and is charged twice | settled with D4: M4 separates coins from the amount before the unit is counted |
-| Old tables entered with a wrong date reprice old work | closed statements are frozen; a document dated inside a closed month is refused |
-| Prices leak through a paper, an export or the audit | one key asked on the first two, no amount written in the third (§11), with a test for each |
+| A new branch has no area yet | it is listed as not set (§5.4); its shipments are unpriced, never guessed, unless a row for everywhere prices them |
+| A coin carton's value is also in the shipment's EGP amount, and is charged twice | **open, for M4's plan:** D4 gives the count, which does not say what the coins are worth, so M4 decides how that value leaves the amount before the unit is counted |
+| Old tables entered with a wrong date reprice old work | closed statements are frozen and a document dated inside a closed month is refused; an open month is put right by a `correction` annex |
+| Prices leak through a contract's paper, an export or the audit | one key asked on the first two, no amount written in the third (§11), with a test for each |
+| Somebody files a paper that shows prices on a client | accepted: the form says not to (§5.1), and a holder of `marketingClient.edit` can remove it |
 | Registration is used to skip approval | the last signing day, the required scan, and a key in no seeded role (§7.2) |
-| An annex made from an old copy undoes another | refused on submitting and activating (§5.7) |
+| An annex made from an old copy undoes another | refused on submitting and activating; a later-dated table is named on the screen, and needs a person's correction (§5.7) |
 | A client linked to the wrong row | a link is one press by a person, audited and undone the same way |
-| M1.0 touches four live modules | their files only re-export, and their own specs run unchanged |
+| M1.0 touches four live modules | their files keep their names and signatures, and their own specs run unchanged |
 
 ## 15. Tests
 
 M1:
 
-- Lists: the duplicate by folded name, two at the same moment included; retire and return; a retired row
-  cannot be chosen; an area inside itself, directly and through another, refused.
-- Clients: the code under two creates at once; papers up to the limit; a paper reached through the
-  platform's file links by someone without the key; a source row on one client only, two presses at once
-  included; two clients with no link.
+- Lists: the duplicate by folded name, two at the same moment included, and for an area with and without
+  «ال»; retire and return; a retired row cannot be chosen; a service's line cannot change.
+- Clients: the code under two creates at once, and after its counter is lost; a client created with its
+  link; papers and links up to the limit; a paper reached through the platform's file links by someone
+  without the key, and by a holder of it for one branch only; a source row on one client only, two presses
+  at once included; two clients with no link.
 - The seam: a source that throws, and one not registered, reported by name; a link and a save refused
-  while it does not answer.
-- Branches' areas: a bank with no client; a save against a changed area writes nothing; a branch of
-  another bank refused; the suggestion with and without «ال».
+  while it does not answer; a link to a row it does not have; a linked row deleted afterwards.
+- Branches' areas: a bank with no client; a save against a changed area writes nothing, two first saves at
+  once included; an area cleared; a branch of another bank refused; the suggestion with and without «ال».
 - Access: every route refuses a signed-out caller, one without the key, and one whose key is a branch's.
 - Web: every string in Arabic and English, RTL, the refusals, and a source that is unavailable.
 
@@ -712,17 +788,17 @@ Later phases:
   off, a carton count not recorded.
 - The states and their refusals; no chain; the submitter cannot decide; a table frozen once submitted; the
   table in force by day, with corrections, a future table, an ended and a terminated contract; an old
-  copy refused; registration past the last signing day refused.
+  copy refused, against a table of the same date too; registration past the last signing day refused.
 - A contract read without `marketingPrice.view` carries no amount in the body, the export, the audit or
-  the papers; the current approver sees that document's and no other's.
+  the papers; a holder of a step's key sees the documents submitted to that chain and no other's.
 
 ## 16. Review
 
 **2026-12-24, preset Full, stages A to C**, on v0.4. All five reviewers ran: scope (`egm-zoom-out`), a naive
 reader (`egm-comprehension`), design (`egm-design`), structure (`egm-structural`) and wording
-(`egm-style`). They returned 98 findings, many of them one point seen by several, and one Blocker (no
-rejected alternatives). The author checked the claims about the code that changed the design against the
-code; no separate verifier was used, since nearly every finding was accepted.
+(`egm-style`). They returned 98 findings before merging, many of them one point seen by several, and one
+Blocker (no rejected alternatives). All but the four below led to a change. The author checked against the
+code every claim about it that led to one; no separate verifier was used.
 
 Fixed, the ones that change what will be built:
 
@@ -746,12 +822,34 @@ Not changed:
   defined; "day of receipt is ambiguous" (§2 cites the field and its label).
 - *Accepted:* §12.1 names files, because the stage that follows checks a plan an engineer can build from.
 
-**Stages D and E** run on v0.5; their record goes here.
+**2026-12-24, stages D and E**, on v0.5. All four reviewers ran: scope again, readiness to build
+(`egm-implementation-readiness`), accuracy against the code (`egm-codebase-details`) and wording. They
+returned 53 findings before merging, one of them a Blocker: M1.0 moved a file from under the specs that
+mock it, so they could not have run unchanged. The author checked each against the code. Fixed, the ones that change what will
+be built:
+
+- the category store stays where it is, the duplicate check takes the module's refusal, the client code's
+  floor moves too, and the search and the organization check that shared code already has are used;
+- the seam has its types and its answers when a source fails, is unknown or has lost a row, and a client is
+  created with its link in one write;
+- areas inside areas wait for M2, their parent fixed when they are added and the nearest one found service by
+  service, so two services of one table no longer hide each other's rows; the areas list and the suggestion
+  compare names the same way;
+- a copy of a price table is checked against the one in force on its own date, which catches two documents of
+  one date;
+- one person could have decided both approval steps, and an approver lost sight of a document once they
+  decided;
+- the branch-area save has its body, its refusals and its paging; every path of M1 has its key; the menu
+  comes with its pages, and each slice names the specs and words it changes.
+
+The coins' value (§14) is the one finding left open, for M4's plan. None was dropped, contested or declined.
+The stage was not run again: its fixes made M1 smaller or wrote down what was left to guess.
 
 ## 17. Documents that change with the code
 
-With M1: [Module Hierarchy](../01-business/module-hierarchy.md) (already, with this design),
+With M1: [Module Hierarchy](../01-business/module-hierarchy.md) (its sub-modules),
 [Bounded Contexts](../01-domain/bounded-contexts.md) line 91 (the context's module id),
-[Ubiquitous Language](../01-domain/ubiquitous-language.md) (client, area, annex, accounting unit), the
-database design, the permission matrix, the event catalog and the CHANGELOG. With M4: Bounded Contexts
-line 106 and the ADR of §3.1.
+[Ubiquitous Language](../01-domain/ubiquitous-language.md) (area; client is there), the database design, the
+permission matrix and the CHANGELOG. With M2: Ubiquitous Language (annex, accounting unit), Bounded Contexts
+line 106 with the ADR of §3.1, the request types in the approvals guide, and the same three registers. Each
+later phase's plan lists its own.

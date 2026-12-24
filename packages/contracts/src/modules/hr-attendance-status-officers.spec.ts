@@ -1,13 +1,15 @@
-// The officer's side of «مسؤولو المواقف» (design §4.3, §4.5, §4.6): the outcome body with its time
-// bound and its leave type, the list query, the leave-types query, the two shapes of the answer,
+// «مسؤولو المواقف والإجازات»: what a group's save may leave out (reporting lines design §4.7), and the
+// officer's side (design §4.3, §4.5, §4.6): the outcome body with its time bound and its leave type, the list query, the leave-types query, the two shapes of the answer,
 // and the first day of the listing range.
 import { describe, expect, it } from 'vitest';
 import { type AttendanceDecisionDto } from './hr-attendance.js';
 import {
+  CreateStatusOfficerGroupSchema,
   ListStatusOfficerDaysQuerySchema,
   ListStatusOfficerLeaveTypesQuerySchema,
   RecordStatusOfficerOutcomeSchema,
   STATUS_OFFICER_OUTCOMES,
+  UpdateStatusOfficerGroupSchema,
   statusOfficerListingFrom,
   type StatusOfficerOutcomeResultDto,
 } from './hr-attendance-status-officers.js';
@@ -18,6 +20,37 @@ const LEAVE_TYPE = 'fedcba9876543210fedcba98';
 
 const issuesOf = (result: { success: boolean; error?: { issues: { path: unknown[] }[] } }) =>
   (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
+
+describe('a group’s officers', () => {
+  const TITLE = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const body = { name: 'مجموعة', filter: { branchIds: [GROUP] } };
+  const edit = { ...body, includeEmployeeIds: [], excludeEmployeeIds: [], isActive: true };
+
+  it('are job titles on a new group, which covers no leave unless it says so', () => {
+    const made = CreateStatusOfficerGroupSchema.parse({ ...body, officerJobTitleIds: [TITLE] });
+    expect(made).toMatchObject({
+      officerJobTitleIds: [TITLE],
+      officerEmployeeIds: [],
+      coversLeave: false,
+    });
+    expect(issuesOf(CreateStatusOfficerGroupSchema.safeParse(body))).toEqual([
+      'officerJobTitleIds',
+    ]);
+  });
+
+  it('keep what an edit does not send, and refuse one that empties them', () => {
+    // A page from before titles sends neither the titles nor the leave: absent, not empty.
+    const silent = UpdateStatusOfficerGroupSchema.parse({ ...edit, version: 1 });
+    expect(silent.officerJobTitleIds).toBeUndefined();
+    expect(silent.coversLeave).toBeUndefined();
+    const emptied = { ...edit, officerJobTitleIds: [], version: 1 };
+    expect(issuesOf(UpdateStatusOfficerGroupSchema.safeParse(emptied))).toEqual([
+      'officerJobTitleIds',
+    ]);
+    const named = { ...emptied, officerEmployeeIds: [EMPLOYEE] };
+    expect(UpdateStatusOfficerGroupSchema.safeParse(named).success).toBe(true);
+  });
+});
 
 describe('the outcome body', () => {
   // 10 December is winter in Cairo (UTC+2); 10 July is summer (UTC+3).
@@ -352,7 +385,7 @@ describe('what recording an outcome answers', () => {
     const decision = { id: 'decision-1', status: 'applied' } as AttendanceDecisionDto;
     const answers: StatusOfficerOutcomeResultDto[] = [
       { outcome: 'absent', decision },
-      { outcome: 'leave', leaveRequestId: 'leave-1' },
+      { outcome: 'leave', leaveRequestId: 'leave-1', awaitsHr: false },
     ];
     // The outcome tells the two apart, so the page reads either without a cast.
     expect(

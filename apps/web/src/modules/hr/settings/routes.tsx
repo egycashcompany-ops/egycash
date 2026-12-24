@@ -19,6 +19,7 @@ import { ComposeAnnouncementPage } from '../announcements/pages/ComposeAnnouncem
 import { NotificationRulesPage } from '../notification-rules/pages/NotificationRulesPage';
 import { WorkingHoursPage } from '../attendance/pages/WorkingHoursPage';
 import { StatusOfficersPage } from '../status-officers/pages/StatusOfficersPage';
+import { LeaveSubstitutesPage } from '../leave-management/pages/LeaveSubstitutesPage';
 import { HrSettingsLayout, useSettingsTabs } from './HrSettingsLayout';
 import { HiringRequirementsPage } from './HiringRequirementsPage';
 
@@ -28,6 +29,7 @@ type TabKey = (typeof HR_SETTINGS_HUB.tabs)[number]['key'];
 export const SETTINGS_SCREENS: Record<TabKey, ComponentType> = {
   'working-hours': WorkingHoursPage,
   'status-officers': StatusOfficersPage,
+  'leave-substitutes': LeaveSubstitutesPage,
   'recruitment-form': RecruitmentFormPage,
   'insurance-job-titles': InsuranceJobTitlesPage,
   'applicant-sources': ApplicantSourcesPage,

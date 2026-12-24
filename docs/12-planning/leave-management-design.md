@@ -23,6 +23,7 @@
 | **L11** | (owner, 2026-12-23) «تشيل إجازة سنوية لأن السنوية هما (الإعتيادي + العارضة) معاً»: annual leave is a balance and no longer a leave somebody files. Regular and casual leave are taken from it. New seeded types عمرة (`UMRAH`), امتحانات (`EXAMS`), زواج (`MARRIAGE`) and وفاة (`DEATH`): «الباقى ملهوش علاقة بالسنوية», so they draw on no balance; fully paid, manager approval |
 | **L12** | (owner, 2026-12-23) «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»: leave year N runs from 25 December N−1 to 24 December N. Supersedes the calendar year of L3 |
 | **L13** | (owner, 2026-12-23) The notice days, past days, yearly maximum and per-time maximum leave the types («مش محتاجينهم»): «يقدر يقدم على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)». A request filed after its first day is shown with a note that it is for a past period |
+| **L14** | (owner, 2026-12-23) «وهو بيقدم الأعتيادى والعارضة يختار من إدارته فى فرعه مين البديل ؟ بس دا خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد» and «واللى بيختار بديل لازم البديل يوافق (أو المدير ممكن يوافق عادي) أو المدير نفسه يعين أو يغير البديل»: a substitute on regular and casual leave, for the departments and jobs HR chooses (§17) |
 
 Guiding principle: **law and policy are data, not code**. Entitlements, chains, counting modes,
 pay tiers — all admin-editable configuration with seeded defaults.
@@ -30,7 +31,7 @@ pay tiers — all admin-editable configuration with seeded defaults.
 ## 1. Boundary & integration
 
 Placement: `apps/api/src/modules/hr/leave-management/` (features behind ADR-003 barrels:
-`leave-types`, `leave-requests`, `leave-balances`) plus a **sibling** shared feature
+`leave-types`, `leave-requests`, `leave-balances`, `leave-substitutes`) plus a **sibling** shared feature
 `apps/api/src/modules/hr/work-calendar/` (weekends + public holidays), deliberately outside
 leave-management because Attendance will consume it as-is. Web: `apps/web/src/modules/hr/leave-management/`.
 
@@ -38,7 +39,7 @@ Dependency direction: `leave-management → employee-management → recruitment 
 Integration points with existing modules — **exhaustive list**:
 
 1. **Reads** employee facts for eligibility (hire date, employment periods, probation, status,
-   gender + birthdate from the personal snapshot, `employment.managerId`).
+   gender + birthdate from the personal snapshot), and who manages them from `hr/reporting-lines`.
 2. **Drives** the Personnel Actions engine for status-affecting leaves through ONE new internal
    engine method `driveLeaveAction(byUserId, employeeId, 'leaveStart'|'leaveEnd', effectiveDate,
    requestRef)` — attributed to the approver, audited normally (the engine stays the only writer
@@ -50,7 +51,7 @@ Integration points with existing modules — **exhaustive list**:
    graceful degradation when absent).
 4. **Subscribes** to `hr.employee.exited`: complete active leave at exit date, release the unused
    reservation, expire remaining balances.
-5. Consumes Files (attachments), Notifications (8 templates), Audit (4 new actions),
+5. Consumes Files (attachments), Notifications (13 templates), Audit (4 new actions),
    Settings (2 keys), Scheduler (4 tasks). Recruitment/Hiring Documents/Employee File: no contact.
 
 The Employee module's manual `leaveStart`/`leaveEnd` dialogs disappear from the web Actions menu
@@ -95,7 +96,7 @@ HR path (§16).
 - **Submit** (self via ESS, or HR on-behalf with `leave.requestForOthers`): validates
   eligibility, not before the hire date, overlap (a completed leave counts, up to its early return:
   a past day can be filed, L13, and one already taken would be deducted twice),
-  attachment-at-submission when configured, probation rule, pending-exit rule (no leave crossing a scheduled exit), and — for
+  attachment-at-submission when configured, a substitute where HR asks for one (§17), probation rule, pending-exit rule (no leave crossing a scheduled exit), and — for
   banked sources — **reserves atomically** (R1, §4). Day count is computed from the work calendar
   and **frozen on the request** (R7); later calendar/type edits never recompute.
 - **Concurrency** (R1/R2/C6): reservation is a conditional `findOneAndUpdate` on the balance row
@@ -103,7 +104,12 @@ HR path (§16).
   check re-runs after insert; on conflict the newcomer with the larger `_id` self-rejects with a
   system comment and releases its reservation.
 - **Decide**: step 1 = the employee's **current** manager (dynamic binding, R9b — a manager
-  change re-routes the pending step; the daily reminder re-notifies the current holder); step 2
+  change re-routes the pending step; the daily reminder re-notifies the current holder). Who that is
+  comes from `hr/reporting-lines`: the manager on the file, or, once `hr.reporting.linesActive` is on,
+  everybody at the nearest level of the org chart who can act, any of whom decides
+  ([reporting lines §4.6](reporting-lines-design.md)). A group on «مسؤولو المواقف والإجازات» ticked
+  «تشمل طلبات الإجازة» stands before both: its officers take the manager's place for its members, in
+  every act and notice that asks for the manager (`leave-deciders.ts`); step 2
   (per type) = HR (`leave.approve`). HR may decide any pending step (override — prevents chain
   deadlock). A request on the chain is decided by the approvals engine; when a decision leaves
   nobody on the rungs that remain, it goes to HR's step (§16.2). Decisions are status-conditional atomic updates with a `version` guard (R3).
@@ -125,12 +131,15 @@ HR path (§16).
   for today stays `active` until the scheduler completes it, so the team calendar and the platform's
   leave seam, which count `active` and not `completed`, see the day as taken. Early return refuses it, so it cannot be undone. The request stores
   `recordedBy: 'statusOfficer'`.
+- **Recorded by the manager** (reporting lines Q-RL-2; `recordedBy: 'manager'`): from the same page and
+  by the same call, on a day no group covers. Their approval is the `manager` step alone; the request
+  stays `pendingHr`, HR is notified and decides it as any other. Early return refuses it too.
 - **Active/complete**: at start (scheduler or catch-up) the request activates; for
   `affectsEmployeeStatus` types the module drives `leaveStart` (§1.2). Day after end →
   `completed`; reservation → consumption; `leaveEnd` drives status back. **Early return**:
   an action on `active` (`POST /:id/return`, manager or HR) recording `actualReturnDate`;
-  resulting status `completed`; unused days released. Refused on a leave a status officer recorded
-  (above).
+  resulting status `completed`; unused days released. Refused on a leave recorded for an absence
+  (above), whoever recorded it.
 - **Cancel**: requester cancels any pending request; approved-not-started needs approver or
   `leave.cancelApproved`; active leave closes via early return, never cancel.
 - **Status-drive failure semantics** (R5): the absence is a fact, the status is a projection —
@@ -191,10 +200,10 @@ handed to HR after engine decisions carries both lists),
 on and its rungs, written at submission and never rewritten; null and empty otherwise, and missing
 on a request submitted before the pin shipped, which reads its chain live;
 [ADR-041](../03-decisions/ADR-041-money-approvals-on-the-platform-engine.md) decision 4),
-`actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` on a leave a status officer
-recorded, null otherwise), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
+`actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` or `manager` on a leave recorded
+for an absence, null otherwise), `substitute` (null where none is asked for, §17), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
 `(branchId, status, startDate)`, `(employeeUserId, startDate)` · `hr_leave_ledger` (§4) ·
-`hr_leave_balances` (§4) · `hr_holidays` (§5).
+`hr_leave_balances` (§4) · `hr_holidays` (§5) · `hr_leave_substitute_departments` (§17).
 
 ## 7. APIs (mounted under `/api/v1/hr`)
 
@@ -213,6 +222,11 @@ recorded, null otherwise), `version`, createdBy; indexes `(employeeId, status, s
   scanStatus) · `GET /leave-requests/:id/attachments/:fileId` (the bytes, `inline`, `no-store`;
   422 while the file is being scanned or after it is blocked). Both read the request by the R9
   visibility matrix and need no permission key of their own (L10).
+- Substitute (§17): `GET /leave-requests/substitute-asks` ·
+  `GET /leave-requests/:id/substitute-candidates` · `PUT /leave-requests/:id/substitute`
+  (employeeId, version) · `POST /leave-requests/:id/substitute/answer` (accept, comment) ·
+  `GET /leave-substitute-departments` · `PUT /leave-substitute-departments/:departmentCatalogId`
+  (`leave.manageTypes`).
 - Preflight: `GET /employees/:id/leave-eligibility?typeId&start&end&halfDayStart&halfDayEnd` —
   computed days, balance-after, violated rules (hard vs soft) — powers live wizard validation.
 - Calendar view: `GET /leave-calendar?from&to` (scoped approved+active leave).
@@ -222,7 +236,8 @@ All lists use the standard paginated envelope; all mutations carry `version`.
 ## 8. Permissions & security
 
 `leave.view` · `leave.request` · `leave.requestForOthers` · `leave.approve` · `leave.cancelApproved`
-· `leave.manageTypes` · `leave.adjustBalances` · `leave.viewLedger` · `workCalendar.manage` (C2).
+· `leave.manageTypes` · `leave.manageSubstitutes` (§17.1) · `leave.adjustBalances` ·
+`leave.viewLedger` · `workCalendar.manage` (C2).
 All scope-aware (own/section/department/branch/organization).
 
 - **ESS role** (L7): seeded "Employee Self-Service" role = `leave.view` + `leave.request` @ `own`;
@@ -241,7 +256,8 @@ All scope-aware (own/section/department/branch/organization).
   row to filter: the service enforces `employee.userId === ctx.userId` on the resolved target.
 - **Relationship-based approval (R9)**: approve/reject/pending-approvals routes authenticate
   only; the SERVICE authorizes: current manager of the subject **or** `leave.approve` in scope.
-  Denials audited. Visibility matrix: requester · current manager · `leave.view` in scope.
+  Denials audited. Visibility matrix: requester · current manager · `leave.view` in scope · the
+  substitute named on the request, who reads less of it (§17.3).
 - Self-decision prohibition binds the subject employee (C7). Managers need no broad permissions.
 - **Leave files (ADR-023, L10)**: HR registers a Files authorizer for `hr/leaveRequest`
   (`leave-request.file-access.ts`). *Read* = the R9 visibility matrix above, plus an approver whose
@@ -259,11 +275,12 @@ All scope-aware (own/section/department/branch/organization).
   `leave.requestApproved` / `leave.requestRejected` (→ employee) · `leave.requestCancelled`
   (→ pending approver) · `leave.approvalReminder` · `leave.returnDue` (→ manager+HR) ·
   `leave.longLeaveStarted` (→ HR; affecting types) · `leave.balanceAdjusted` (→ employee).
-  Employee/manager recipients user-directed; HR permission-scoped.
+  Employee/manager recipients user-directed; HR permission-scoped. The substitute's five are §17.4.
 - **Audit** (closed-enum additions): `leaveRequest`, `leaveDecision` (step + verdict in changes),
   `leaveCancellation`, `leaveBalanceAdjustment`; catalogs use existing create/update/delete.
   Requests immutable after decision; every ledger `adjust` pairs with an audit record. A
-  submission on a chain nobody staffs adds the change `unstaffedChain` to its `leaveRequest` row.
+  submission on a chain nobody staffs adds the change `unstaffedChain` to its `leaveRequest` row. The
+  colleague's answer and the manager's naming are updates of the request with a `substitute` change.
 - **Events**: `hr.leave.requested` · `hr.leave.decided` (step `manager`, `hr` or `officer`, the
   two-desk names; a decision on the approval chain carries the rung's index instead, outside the
   declared enum, §16.2 item 6) · `hr.leave.cancelled` ·
@@ -291,9 +308,10 @@ wizard: the file is uploaded once the request is filed, and a failed upload leav
 filed with a toast to attach it from the request page. The detail page lists the request's files
 (name, upload date, download; «قيد الفحص» / «محظور» with no download), keeps «إرفاق مستند» while
 the request is pending, and says the type needs a document before approval while none is attached · **Approvals inbox** (manager + HR queues; approve/reject with comment;
-balance context + team-overlap warning) · **Team calendar** (scoped month grid) ·
+balance context + team-overlap warning; above them, the requests waiting for the reader's answer as
+the substitute, §17) · **Team calendar** (scoped month grid) ·
 **HR administration** (all requests; balances with audited adjust dialog; Leave Types config;
-Holidays admin; year-end status; **unreconciled-leave panel** — §12 ③). Employee profile hub:
+Holidays admin; year-end status; **unreconciled-leave panel** — §12 ③; who names a substitute, §17). Employee profile hub:
 additive **Leave tab** (balances + history); leave rows (approved/active/completed) join the
 composed timeline; manual leave dialogs removed from the Actions menu. Full en/ar parity, RTL
 calendars, standard page kit.
@@ -1151,6 +1169,118 @@ Revert the pull request, API and web together (RK-30). Nothing is undone in the 
   buttons.
 - The `unstaffedChain` changes and `update` rows stay as history.
 - After the rollback, new requests on an `unstaffed` chain wait on it again, as PX-1 leaves them.
+
+## 17. The substitute («البديل») on regular and casual leave
+
+L14. While somebody is on regular or casual leave, a colleague of their department in their branch
+covers for them. HR chooses whose leave names one. The substitute is a record on the request: it
+gives the colleague no permission and moves no work.
+
+### 17.1 Who names a substitute
+
+- «الإعدادات» of HR has a tab «البديل في الإجازات» (`/hr-settings/leave-substitutes`), under
+  «الإجازات». It lists every active department of the company beside who in it names a substitute:
+  nobody, the whole department, or particular jobs.
+- The department is the catalogue's (`departmentCatalogId`), so one choice holds in every branch that
+  has it. The jobs offered are the active ones placed in that department and the ones its people hold,
+  in any branch, with the ones already chosen. A department or a job that is stopped leaves the
+  screen and names nobody any more.
+- A department with no choice, or a job not chosen, names nobody: the form asks for no substitute and
+  the request carries `substitute: null`. That is every department on the first day.
+- The tab has its own key, `leave.manageSubstitutes`, and its own page in the role matrix. The deploy
+  gives the key to the super admin alone, who grants it from the roles screen.
+- Only `REGULAR` and `CASUAL` ask for one (`SUBSTITUTE_LEAVE_CODES`). A leave a status officer
+  records names nobody: it is for a day already gone.
+- A change reaches new requests only. A request keeps what it was filed with.
+
+### 17.2 From the request to the approval
+
+`substitute.state` on the request, set on every request where one is asked for:
+
+| State | Meaning | Next |
+|---|---|---|
+| `missing` | Nobody was named: no colleague was available, or HR filed on behalf and left it empty | The manager names one |
+| `pending` | The employee chose a colleague, who has not answered | The colleague answers, or the manager names another |
+| `accepted` | The colleague agreed | The manager may still name another |
+| `declined` | The colleague declined, with an optional comment | The manager names one |
+| `assigned` | The manager named one, who has nothing to answer | The manager may still name another |
+
+- **Who the employee can choose**: an employed colleague in the same department and branch, not
+  suspended, with no leave of their own on those days, pending or approved. An external person
+  (`origin: external`) is never offered: the company does not employ them. The preflight
+  (`leave-eligibility`) returns the list with the days, so the form shows only who is free, and the
+  server checks again when the request is filed.
+- **Filing for oneself** requires a choice when at least one colleague is free
+  (`substituteRequired`), and refuses one who is not (`substituteUnavailable`). With nobody free the
+  request is filed as `missing`. **Filing on behalf** leaves the choice optional.
+- **The manager's approval is enough.** «أو المدير ممكن يوافق عادي»: no state holds the approval back.
+  A leave approved while the colleague had not answered keeps `pending`, shown as «دون رد», and one
+  approved with nobody named, or after a refusal, keeps `missing` or `declined`.
+- **Who the manager can name**: the same, from the employee's whole branch, their own department
+  first. A manager is asked for a name exactly when the department has nobody free, so the
+  department's list alone would be empty. With nobody free in the branch the dialog says so, and
+  that the leave can be approved without a substitute.
+- **Who names or changes one**, until the leave is decided: the employee's current manager, a holder
+  of `leave.approve` over the employee, or whoever may decide the rung the request waits on. Never the
+  employee. Naming carries the request's `version` and the substitute's `state` as the page showed
+  them, so a screen that is out of date is refused, one that never showed the colleague's answer
+  included.
+- **The colleague answers once**, while the request is pending and they are still the one named. The
+  answer does not move the request's `version`: it holds nothing back, so a manager with the request
+  open can still decide it from that page. An answer or a name that comes after the decision is
+  refused (`substituteClosed`).
+
+### 17.3 What the substitute sees
+
+The colleague opens the request by being named on it, with no permission. The answer is a reduced
+one: who, the type, the dates, the days, the status and their own answer. The reason, the files, the
+approvals, the chain and the cancellation reason are left out by the server
+(`toSubstituteLeaveRequestDto`). The files authorizer (§8) does not know them, so the files stay
+closed too. A colleague who may already read the request, a manager for example, reads it whole.
+
+`viewer` on `GET /leave-requests/:id`, and in the answers of the two substitute routes, says which of
+the two the reader is, and whether they may answer or name a substitute. It is null everywhere else.
+
+### 17.4 Notices
+
+In-app, seeded in Arabic and English. All but the last open the request:
+
+- `leave.substituteRequested` and `leave.substituteAssigned` → the colleague;
+- `leave.substituteDeclined` → whoever decides the request now, and the employee;
+- `leave.substituteConfirmed` → the colleague named, when the leave is approved, whether or not they
+  had answered; not one who declined;
+- `leave.substituteReleased` → the colleague who is no longer needed: another was named, or the
+  request was rejected or cancelled, by the employee's exit too.
+
+### 17.5 Screens
+
+- The request form shows «البديل» once the type and the dates are chosen, for whoever is asked for
+  one. With nobody free it says that the manager will name the substitute. When the list cannot be
+  read it says so, with a retry, and the request waits for it.
+- The request page shows the substitute, the state and the comment. While the request waits with
+  nobody named, or with a colleague who declined, it says that the manager names one. «تعيين بديل» /
+  «تغيير البديل» opens the list of free colleagues of the branch, under their departments.
+- «الاعتمادات» lists, above the approvals and only when there are any, the requests waiting for the
+  reader's answer («بانتظار ردك كبديل»).
+
+### 17.6 Limits, kept on purpose
+
+- A colleague who agreed can still ask for leave on the same days. Their manager decides that request.
+- A colleague who leaves the company, or moves, stays named on a request that is still open until the
+  manager changes them.
+- «مسح نهائي» of a colleague empties `substitute` on the requests that name them. The request stays,
+  as one on which nobody is asked for: no other is named on it, and the manager decides it as it is.
+- A colleague without a login is offered like any other. They cannot answer, so the manager's approval
+  is what settles it.
+- The branch is the one the employee is registered in. Somebody working in an operating branch
+  (ADR-046) is offered colleagues of the registered one, until leave reads the working placement
+  (`operating-branch-design.md` §8).
+
+### 17.7 Migration and rollback
+
+No request is written at start-up: one from before has no `substitute`, read as null. The five notice
+templates are seeded then, as every module's are. Rolling the code back leaves the field, the settings
+collection and the templates unread, and requests go on by the manager.
 
 ## Review trail
 

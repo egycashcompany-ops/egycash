@@ -15,7 +15,8 @@ import { type EventEnvelope, RULE_TEMPLATE_KEY, type RuleAudience } from '@ecms/
 import { logger } from '../../../infrastructure/logging/logger';
 import { rbacService } from '../../../platform/rbac';
 import { employeeRepository } from '../employee-management/employees';
-import { audienceCriteria, recipientUserIds, sendLocalisedMessage } from '../announcements';
+import { criteriaOf, recipientUserIds, sendLocalisedMessage } from '../announcements';
+import { loadReportingRoutes } from '../reporting-lines';
 import { notificationRuleRepository } from './notification-rule.repository';
 import { type NotificationRuleDoc } from './notification-rule.model';
 import {
@@ -51,25 +52,14 @@ export const resolveUserIds = async (
     if (employeeIds.length === 0) return [];
 
     const subjects = await employeeRepository.findByIdsSystem(employeeIds);
-    const wanted = [...subjects];
-    if (audience.includeManager) {
-      // A manager is another EMPLOYEE, so their login needs the same read — never assumed from
-      // the id on the subject's record.
-      const managerIds = subjects
-        .map((employee) => employee.employment.managerId)
-        .filter((value): value is NonNullable<typeof value> => value !== null)
-        .map(String);
-      if (managerIds.length > 0) {
-        wanted.push(...(await employeeRepository.findByIdsSystem(managerIds)));
-      }
-    }
-
+    // The managers are logins already: the file names one, and so do the reporting lines.
+    const routes = audience.includeManager ? await loadReportingRoutes() : null;
     return [
       ...new Set(
-        wanted
-          .map((employee) => employee.userId)
-          .filter((value) => value !== null && value !== undefined)
-          .map(String),
+        subjects.flatMap((employee) => [
+          ...(employee.userId == null ? [] : [String(employee.userId)]),
+          ...(routes === null ? [] : routes.managers(employee)),
+        ]),
       ),
     ];
   }
@@ -77,7 +67,9 @@ export const resolveUserIds = async (
   // `everyone` and a stage-2 audience both resolve out of the employee registry. A rule runs with
   // no caller, so there is no data scope to apply — which is exactly why authoring one requires an
   // organization-wide grant (see the routes).
-  const criteria = audienceCriteria(audience.kind === 'everyone' ? { kind: 'everyone' } : audience.audience);
+  const criteria = await criteriaOf(
+    audience.kind === 'everyone' ? { kind: 'everyone' } : audience.audience,
+  );
   const employees = await employeeRepository.listForAudience(criteria, {
     scope: 'organization',
     userId: '',

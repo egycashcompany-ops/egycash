@@ -9,6 +9,7 @@
 import { type Request, Router } from 'express';
 import { z } from 'zod';
 import {
+  ConfirmMobileDeviceSchema,
   MobilePunchOptionsSchema,
   MobilePunchSchema,
   RegisterMobileDeviceSchema,
@@ -18,7 +19,9 @@ import { authenticate, authContextOrNull } from '../../../../platform/auth';
 import { asyncHandler, validate } from '../../../../platform/web';
 import { rateLimit } from '../../../../infrastructure/redis/rate-limiter';
 import {
+  confirmMobileDevice,
   getMyMobileAttendance,
+  mobileDeviceConfirmOptions,
   mobileDeviceOptions,
   mobilePunch,
   mobilePunchOptions,
@@ -28,7 +31,7 @@ import {
 
 const perUser = (req: Request): string | null => authContextOrNull(req)?.userId ?? null;
 
-/** The registration challenge takes no input: the person and the session are the token's. */
+/** A challenge about the phone itself takes no input: the person and the session are the token's. */
 const NoBodySchema = z.object({}).strict();
 
 /**
@@ -40,6 +43,9 @@ const LIMITS = {
   me: { name: 'attendance-mobile-me', windowSeconds: 60, max: 60 },
   deviceOptions: { name: 'attendance-mobile-device-options', windowSeconds: 300, max: 10 },
   device: { name: 'attendance-mobile-device', windowSeconds: 300, max: 10 },
+  // Asked for ahead of the tap, as a punch's is.
+  confirmOptions: { name: 'attendance-mobile-confirm-options', windowSeconds: 60, max: 20 },
+  confirm: { name: 'attendance-mobile-confirm', windowSeconds: 300, max: 10 },
   punchOptions: { name: 'attendance-mobile-punch-options', windowSeconds: 60, max: 20 },
   punch: { name: 'attendance-mobile-punch', windowSeconds: 300, max: 20 },
   attempts: { name: 'attendance-mobile-attempts', windowSeconds: 60, max: 20 },
@@ -65,6 +71,20 @@ export const buildAttendanceMobileRouter = (): Router => {
     limit(LIMITS.device),
     validate({ body: RegisterMobileDeviceSchema }),
     asyncHandler(registerMobileDevice),
+  );
+  router.post(
+    '/me/device/confirm/options',
+    authenticate,
+    limit(LIMITS.confirmOptions),
+    validate({ body: NoBodySchema }),
+    asyncHandler(mobileDeviceConfirmOptions),
+  );
+  router.post(
+    '/me/device/confirm',
+    authenticate,
+    limit(LIMITS.confirm),
+    validate({ body: ConfirmMobileDeviceSchema }),
+    asyncHandler(confirmMobileDevice),
   );
   router.post(
     '/me/punch/options',

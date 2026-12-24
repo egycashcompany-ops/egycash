@@ -5,12 +5,11 @@
 // asks HR the one thing it cannot know, whether a change makes its author a manager
 // (`self-appointment.ts`). The preview asks the same, so it refuses what the save would.
 import {
-  REPORTING_PEOPLE_NAMED,
+  HrReportingSettingKeys,
+  type ClearPersonalLinesDto,
   type EmployeeReportingDto,
   type OrgChartDto,
   type PreviewReportingLine,
-  type ReportingPeopleDto,
-  type ReportingPersonDto,
   type ReportingPreviewDto,
   type ReportingPreviewGroupDto,
   type ReportingStateDto,
@@ -22,48 +21,16 @@ import {
   orgChartService,
   withLine,
 } from '../../../platform/organization';
+import { settingsService } from '../../../platform/settings';
+import { NotFoundError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { currentOperatingBranch } from '../shared/operating-branch';
-import { loadReportingCompany, type ReportingCompany } from './reporting-snapshot';
-import { resolveReporting, type ReportingAnswer } from './reporting-tree';
+import { namingPeople } from './reporting-people';
+import { endPersonalLines } from './personal-lines';
+import { loadReportingCompany } from './reporting-snapshot';
+import { resolveReporting } from './reporting-tree';
+import { linesActive } from './reporting.settings';
 import { judgeAuthor } from './self-appointment';
-
-const NAMELESS = { ar: '', en: '' };
-
-const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id) => b.includes(id));
-
-/** Names people out of a company already read. */
-const naming = ({ chart, employees }: ReportingCompany) => {
-  const jobs = new Map(chart.jobs.map((job) => [job.id, job.name]));
-  const branches = new Map(chart.branches.map((branch) => [branch.id, branch.name]));
-  const person = (id: string): ReportingPersonDto[] => {
-    const employee = employees.get(id);
-    if (employee === undefined) return [];
-    return [
-      {
-        employeeId: id,
-        code: employee.code,
-        name: employee.personal.fullNameAr,
-        jobTitle: jobs.get(String(employee.employment.jobTitleId)) ?? null,
-        branch: branches.get(currentOperatingBranch(employee)) ?? null,
-      },
-    ];
-  };
-  const people = (ids: readonly string[]): ReportingPeopleDto => ({
-    count: ids.length,
-    named: ids.slice(0, REPORTING_PEOPLE_NAMED).flatMap(person),
-  });
-  return {
-    people,
-    branch: (id: string) => branches.get(id) ?? NAMELESS,
-    /** Null when the managers themselves receive the requests. */
-    handledBy: (answer: ReportingAnswer): ReportingPeopleDto | null =>
-      answer.direct.length > 0 && sameIds(answer.direct, answer.deciders)
-        ? null
-        : people(answer.deciders),
-  };
-};
 
 class ReportingLinesService {
   /** Set a box's whole line; answers with the fresh chart, as the chart's other writes do. */
@@ -79,7 +46,7 @@ class ReportingLinesService {
     const judged = judgeReportingLine(company.chart, company.boxes, asked, line);
     const placeId = judged.place.id;
     const after = judgeAuthor(company, withLine(company.chart, placeId, judged.line), ctx.userId);
-    const names = naming(company);
+    const names = namingPeople(company);
     const holders = after.holdersOf(placeId);
 
     let personalCount = 0;
@@ -117,11 +84,21 @@ class ReportingLinesService {
     };
   }
 
-  /** How far the chart is from complete. */
-  async state(): Promise<ReportingStateDto> {
+  /** «إعادتهم إلى الشجرة»: end the personal lines of the people in a box. */
+  async clearPersonal(ctx: AuthContext, placeId: string): Promise<ClearPersonalLinesDto> {
     const company = await loadReportingCompany();
+    const box = placeId.toLowerCase();
+    if (!company.boxes.has(box)) throw new NotFoundError('this job is no longer in this place');
+    const people = resolveReporting(company.snapshot).holdersOf(box);
+    return { cleared: await endPersonalLines(company, people, ctx.userId) };
+  }
+
+  /** Whether requests go by the lines, and how far the chart is from complete. */
+  async state(): Promise<ReportingStateDto> {
+    const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
     const tree = resolveReporting(company.snapshot);
     return {
+      active,
       boxesWithoutLine: company.chart.places.filter(
         ({ id, reporting }) =>
           company.boxes.get(id)?.shown === true &&
@@ -135,6 +112,18 @@ class ReportingLinesService {
     };
   }
 
+  /**
+   * «بدء العمل بالتبعية», or stopping it: from the next request on. Under the chart's own key, which is
+   * who fills the chart in and knows when it is ready; `setting.edit` is not asked for this one setting.
+   */
+  async setState(ctx: AuthContext, active: boolean): Promise<ReportingStateDto> {
+    await settingsService.set(
+      { ...ctx, permissions: { ...ctx.permissions, 'setting.edit': 'organization' } },
+      { key: HrReportingSettingKeys.LinesActive, scope: 'organization', value: active },
+    );
+    return this.state();
+  }
+
   /** An employee's manager, for their profile: null once they have left. */
   async profileOf(employeeId: string): Promise<EmployeeReportingDto | null> {
     return (await this.profilesOf([employeeId])).get(employeeId) ?? null;
@@ -143,9 +132,9 @@ class ReportingLinesService {
   /** The same for several people, the company read once. Who has left is not in the answer. */
   async profilesOf(employeeIds: readonly string[]): Promise<Map<string, EmployeeReportingDto>> {
     if (employeeIds.length === 0) return new Map();
-    const company = await loadReportingCompany();
+    const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
     const tree = resolveReporting(company.snapshot);
-    const names = naming(company);
+    const names = namingPeople(company);
     return new Map(
       employeeIds.flatMap((id) => {
         const answer = tree.answerFor(id);
@@ -160,6 +149,7 @@ class ReportingLinesService {
               gap: answer.gap,
               superiorJob,
               managers: names.people(answer.direct),
+              handledBy: active ? names.handledBy(answer) : null,
             },
           ] as const,
         ];

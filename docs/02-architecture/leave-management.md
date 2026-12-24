@@ -1,7 +1,7 @@
 # Leave Management — Architecture
 
 > Companion to the frozen design (`docs/12-planning/leave-management-design.md`), which remains
-> the single source of truth for the business rules and the recorded decisions (L1–L8, R1–R15,
+> the single source of truth for the business rules and the recorded decisions (L1–L14, R1–R15,
 > C1–C8 + C1-R). This page maps the design onto the codebase.
 
 ## Placement
@@ -12,6 +12,7 @@
 | `hr/leave-management/leave-types` | The policy catalog — law as editable data (L4) — and the pure entitlement calculator | `hr_leave_types` |
 | `hr/leave-management/leave-balances` | The append-only ledger, the balance cache **and** the atomic reservation gate (R1), grants/carryover/expiry, year-end | `hr_leave_ledger`, `hr_leave_balances` |
 | `hr/leave-management/leave-requests` | The request lifecycle, approvals, attachments, eligibility preflight, subscribers and scheduler entries | `hr_leave_requests` |
+| `hr/leave-management/leave-substitutes` | Whose regular and casual leave names a substitute, per department (design §17) | `hr_leave_substitute_departments` |
 
 Dependency direction: `leave-management → employee-management → recruitment → platform` (acyclic).
 Changes to pre-existing code are three additive touchpoints plus one platform option: the

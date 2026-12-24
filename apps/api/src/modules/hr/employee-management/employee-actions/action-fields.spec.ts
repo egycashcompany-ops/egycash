@@ -74,19 +74,24 @@ describe('what overlaps what', () => {
     expect(overlappingFields('promotion', 'salaryChange')).toEqual(['employment.salary']);
   });
 
-  it('and a promotion does NOT meet a manager change — different fields entirely', () => {
-    expect(overlappingFields('promotion', 'managerChange')).toEqual([]);
-  });
-
-  // A transfer moves the manager too when asked to, so these two can genuinely collide.
-  it('a transfer meets a manager change on the manager', () => {
-    expect(overlappingFields('transfer', 'managerChange')).toEqual(['employment.managerId']);
+  // A move ends the manager named for the employee alone (P-ORG-4 E-8), so a «تغيير المدير» dated
+  // before it would be undone by it.
+  it('every move meets a manager change on the manager', () => {
+    for (const move of ['promotion', 'transfer', 'operatingBranchChange'] as const) {
+      expect([...overlappingFields(move, 'managerChange')].sort(), move).toEqual([
+        'employment.managerId',
+        'employment.personalManagerId',
+      ]);
+    }
   });
 
   // A transfer may name the job held in the new placement, and a promotion always names one.
-  it('a transfer meets a promotion on the job title and the salary that follows it', () => {
-    expect(overlappingFields('transfer', 'promotion')).toEqual([
+  it('a transfer meets a promotion on the job title, the salary that follows it, and the managers', () => {
+    expect([...overlappingFields('transfer', 'promotion')].sort()).toEqual([
+      'directReports',
       'employment.jobTitleId',
+      'employment.managerId',
+      'employment.personalManagerId',
       'employment.salary',
     ]);
   });

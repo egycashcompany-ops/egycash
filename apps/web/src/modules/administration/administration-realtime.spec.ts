@@ -25,7 +25,11 @@ import {
   supplierListKey,
 } from './api/administration-keys';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
-import { PURCHASE_ORDER_ACT_REREADS, PURCHASE_ORDER_SUBTREES } from './api/purchase-orders-queries';
+import {
+  PURCHASE_ORDER_ACT_REREADS,
+  PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_SUBTREES,
+} from './api/purchase-orders-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
@@ -253,10 +257,23 @@ describe('the purchase order’s realtime row', () => {
       ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
     ]);
     const hooks = ORDER_QUERIES.match(/export const use\w+ = \(\) =>\s*useAdministrationWrite\(/gu);
-    expect(hooks).toHaveLength(1);
+    expect(hooks).toHaveLength(2);
     expect(
       ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_ACT_REREADS,/gu),
     ).toHaveLength(1);
+    // What is judged again at every save is refused with no version moved, too: what is left was taken,
+    // or a warehouse, an item or the supplier retired. The edit goes by it, and so do the create and
+    // the submission, whose own callbacks re-read when no answer came as well (P4.W2).
+    expect(PURCHASE_ORDER_JUDGED_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_JUDGED_REREADS/gu),
+    ).toHaveLength(2);
+    expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
+    expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
   });
 
   it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {

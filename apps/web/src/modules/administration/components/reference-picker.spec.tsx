@@ -111,12 +111,14 @@ const picker = ({
   value = '',
   error = false,
   inBar,
+  searchLabel,
   answer = { isPending: true },
 }: {
   allowed?: boolean;
   value?: string;
   error?: boolean;
   inBar?: boolean;
+  searchLabel?: string;
   answer?: { isPending: boolean; data?: { items: Row[] } };
 } = {}): ReactElement => (
   <ReferencePicker
@@ -125,6 +127,7 @@ const picker = ({
     onChange={() => undefined}
     error={error}
     {...(inBar === undefined ? {} : { inBar })}
+    {...(searchLabel === undefined ? {} : { searchLabel })}
     allowed={allowed}
     useSearch={(search: string, enabled: boolean) => {
       asked.push([search, enabled]);
@@ -208,6 +211,9 @@ describe('the reference picker', () => {
     const chip = markup(picker({ value: 'r-1' }));
     expect(chip).toContain('<span class="text-brand-800 dark:text-brand-200">الأول (R-1)</span>');
     expect(chip).toContain(`aria-label="${ar(TEXTS.clearPick)}" title="${ar(TEXTS.clearPick)}"`);
+    // Repeated on a page, each is told apart by the box's own name.
+    const named = markup(picker({ value: 'r-1', searchLabel: 'البند 2 — الصنف' }));
+    expect(named).toContain(`aria-label="${ar(TEXTS.clearPick)} — البند 2 — الصنف"`);
     expect(chip).toContain('border-brand-200 bg-brand-50');
     expect(chip).not.toContain('border-red-300');
     const refused = markup(picker({ value: 'r-1', error: true }));

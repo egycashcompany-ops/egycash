@@ -6036,6 +6036,40 @@ Repository-wide findings outside this module are listed for the owner in
   - *Lifted:* `DocumentFacts.tsx` and `EarlierRounds.tsx`, from the records of a request and an RFQ, whose drawing does
     not change.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P4.W2 built** (2026-12-24). A purchase order is written from its award, edited while it is a draft and submitted, as
+  the P4 re-detail's §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *Submit stands on the draft's record,* not in the editor: every act of an order comes from its record, and what is
+    submitted is the stored draft. The dialog checks nothing before the press; the server answers in turn: first all that
+    the draft lacks, in one answer, then what it names that is retired, then that somebody can decide it. The dialog
+    names each line by its item.
+  - *"Write the order" is drawn from the award's reading* (§7.8), once for each supplier with something left. A supplier
+    who already has a draft keeps the button, since a draft holds nothing (P4Q-8).
+  - *A draft may be saved with no line, no date and no warehouse,* as the API allows; the form says beside the date, and
+    at each line that has no warehouse yet, that the submission asks for them. A quantity above what is left stops the
+    save of a new order, and of a draft whose lines changed; on a draft whose lines stand as they were it is marked and
+    lets the save through, as the API judges it (§7.3).
+  - *A line is never taken off the form, but left out of the order:* its row stays, marked «غير مدرج في الأمر», so that
+    it can be put back. While a line has two rows or more, any of them can be taken off.
+  - *One warehouse for every line* is a box over the lines: a pick there goes to them all at once, and it shows the
+    warehouse they share. Splitting a line and this box are offered to whoever may search warehouses.
+  - *After a stale save* the form is laid over the order as it now is, box by box and source by source, so neither
+    buyer's work is undone. A line the other one removed stays removed, and the alert says so; one that the reader's
+    own save took off, whose answer was lost, stays when they have ordered it again.
+  - *A new order whose save was never answered* may be stored already, and the API has no key to tell the second press
+    from the first: the alert says so and links to the orders of that request for quotation. The link opens a tab of its
+    own, so that what was typed waits; the quotation's editor, which has the same alert since P3, now does so too.
+  - *The picker of a warehouse finds one by code and name,* since `GET /warehouses` searches nothing else, and shows the
+    branch. It offers what the reader reaches under the branch chosen in the top bar; the store of a stored line stays
+    said to whoever may not search.
+  - *Lifted:* `Figure`, from the quotation's editor into `DocumentFacts.tsx`; the quotation form's readers of a typed
+    amount are shared with this form. The module's dialogs can now write each thing they were refused for on a line of
+    its own; the order's submission does.
+  - *Review:* read by others, in the code and on the running app, it had no defect above a minor one. What they found is
+    fixed, but for three things: the empty table of the shared `DataTable` (row 24 of the cross-module findings); the
+    one refused read of what is left that follows each submission, which the read's own comment explains; and «في مكان
+    آخر», the words the five editors share, said of a reader's own save whose answer was lost.
+  - *Rollback* (RK-30): revert the change. Drafts written meanwhile stay, readable and cancellable from P4.W1's pages.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

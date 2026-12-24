@@ -201,6 +201,22 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
+  printing it come with the next screens.
+  - An awarded request for quotation lists the suppliers there is still something to buy from, each
+    with «كتابة أمر شراء». The order opens filled in: what is left of each line, shared over the
+    purchase requests that asked for it, and the supplier's own terms. When it takes the whole
+    quotation, its tax and its discount or charge too.
+  - A quantity may be lowered, a line left out, or a line split between two warehouses. One
+    warehouse can be given to every line at once. The form says beside each quantity what is left to
+    buy, and adds the totals up as they are typed.
+  - A draft may be saved unfinished. Two people who edit one draft do not undo each other's work:
+    whoever saves second sees the other's changes with their own kept.
+  - «تقديم أمر الشراء», on the draft's page, sends it for approval. If the draft is not ready, it says
+    at once all that it lacks: the date, a warehouse, a quantity another order took since, or a word
+    on a quotation that has expired. If nobody is set to approve such an order, it says that next, and
+    whom to ask.
 - **Administrative Affairs: the purchase orders have their register and their record.** P4.W1 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). An order is read here and a
   draft is cancelled; writing one, deciding one and printing one come with the next screens.

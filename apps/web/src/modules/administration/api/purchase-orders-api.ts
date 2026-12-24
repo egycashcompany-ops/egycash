@@ -1,7 +1,8 @@
 // The purchase orders' calls (ADR-013; P4 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/procurement/purchase-orders/purchase-order.routes.ts` serves
-// for the register, the record, what a draft may still take of its award, and its cancel (P4.W1). The
-// other acts' calls come with their screens. No order is deleted: each ends in a terminal status.
+// for the register, the record, what may still be ordered of an award and a draft's cancel (P4.W1), and
+// for writing a draft, editing it and submitting it (P4.W2). The other acts' calls come with their
+// screens. No order is deleted: each ends in a terminal status.
 //
 // A write answers the order it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which
@@ -12,9 +13,12 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderDto,
   type CancelAdministrationPurchaseOrder,
+  type CreateAdministrationPurchaseOrder,
   type Paginated,
+  type SubmitAdministrationPurchaseOrder,
+  type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
-import { buildQuery, get, getPage, post } from '../../../shared/lib/api-client';
+import { buildQuery, get, getPage, patch, post } from '../../../shared/lib/api-client';
 import { type AdministrationListParams } from './catalog-api';
 
 /** One page of the register, newest first: the server's one order. */
@@ -27,12 +31,38 @@ export const listPurchaseOrders = (
 export const getPurchaseOrder = (id: string): Promise<AdministrationPurchaseOrderDetailDto> =>
   get<AdministrationPurchaseOrderDetailDto>(`/administration/purchase-orders/${id}`);
 
-/** What may be ordered of an award now; for a draft, of its own quotation alone. */
+/** What may be ordered of an award now, a supplier at a time; for a draft, of its own quotation alone. */
 export const getPurchaseOrderAward = (
   query: AdministrationPurchaseOrderAwardQuery,
 ): Promise<AdministrationPurchaseOrderAwardDto> =>
   get<AdministrationPurchaseOrderAwardDto>(
     `/administration/purchase-orders/award${buildQuery(query)}`,
+  );
+
+/** A new draft, written from an award; `undefined` for a caller who may write and not read (204). */
+export const createPurchaseOrder = (
+  body: CreateAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body);
+
+/** A draft's edit: what changed since it was read, and the version it was read at. */
+export const updatePurchaseOrder = (
+  id: string,
+  body: UpdateAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  patch<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}`,
+    body,
+  );
+
+/** A draft sent to its approval chain, which takes its quantities of the requests behind it. */
+export const submitPurchaseOrder = (
+  id: string,
+  body: SubmitAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/submit`,
+    body,
   );
 
 /** The cancel, from a draft on; `undefined` for a caller who may cancel and not read (204). */

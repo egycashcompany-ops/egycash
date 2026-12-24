@@ -75,7 +75,8 @@ export const ReferencePicker = <Row,>({
   texts: { placeholder: string; noResults: string; noAccess: string; clearPick: string };
   /**
    * The search box's accessible name, already worded, for a caller that repeats the picker — one
-   * per line — where the field's shared label cannot tell the boxes apart.
+   * per line — where the field's shared label cannot tell the boxes apart. The button that clears a
+   * pick is told apart by it too.
    */
   searchLabel?: string;
   /** Stands in a register's filter bar, on one line — see the note above. */
@@ -134,7 +135,11 @@ export const ReferencePicker = <Row,>({
           <button
             type="button"
             onClick={() => onChange('', '')}
-            aria-label={t(texts.clearPick)}
+            aria-label={
+              searchLabel === undefined
+                ? t(texts.clearPick)
+                : `${t(texts.clearPick)} — ${searchLabel}`
+            }
             title={t(texts.clearPick)}
             className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
           >

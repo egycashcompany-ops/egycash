@@ -5836,6 +5836,29 @@ Repository-wide findings outside this module are listed for the owner in
     back the bands are numbered by their places again, so the chains are then looked over beside them. A chain set for a
     band stays, and nothing asks for it. The next start takes `administrationPurchaseOrder.approve` off the affairs
     manager's ready-made role.
+- **P4.3 built** (2026-12-23). What orders take of a purchase request and give back, and the cancel of what is left of
+  one, as the P4 re-detail's §4.4, §7.5 and §7.7 say. No order calls either yet: P4.5a gives back and P4.5b claims.
+  Where the code had to choose, or shows more than the re-detail says:
+  - *A claim counts the lines that pass.* The database reads a comparison with a line that is not there as true, so the
+    claim's filter asks that exactly one line with that id has the quantity open.
+  - *One helper moves a line's counter.* An approver's cut, the claim, the give-back and this cancel each move a
+    counter through an array filter by line id, so the four are written once.
+  - *The claim does not say which line failed.* It throws one error, a stale document's, and the order that asked reads
+    its sources again to answer, as §7.5 has it.
+  - *A cancel of what is left that loses to an order* is judged again on the lines as they stand: it answers that more
+    was asked than is open, with what is open, or that nothing is. Only a change that leaves its quantities good answers
+    409.
+  - *The act with no button.* The record's answer lists it from this slice, and the screens draw no button before P4.W3,
+    which builds its dialog. The record draws the acts it names, as the RFQ's does.
+  - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
+    in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
+    lists the act, and it closes with these words, not with «the request changed», where an order is why.
+  - *Files §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too; and, brought forward
+    from P4.W3 so that no screen says a wrong thing meanwhile, the web's `PurchaseRequestActionDialogs.tsx`,
+    `PurchaseRequestDetailPage.tsx` and `lib/purchase-request-view.ts`.
+  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity.
+    The cancel of what is left refuses every request while nothing is ordered, so it has written nothing to keep or
+    clean.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

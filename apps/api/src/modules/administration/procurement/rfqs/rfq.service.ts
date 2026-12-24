@@ -326,9 +326,9 @@ class AdministrationRfqService {
   /**
    * The issue (RF2): the draft is numbered and sent to its suppliers, and its content is fixed from
    * here. The draft must be complete, and what it cites is judged as it is now, by the server and
-   * not under this caller's scope: a request may have ended, been cut or been ordered since. Then a
-   * retired item or supplier. The snapshots are taken once more, and the signatories with them, so
-   * the paper reads later as it reads today.
+   * not under this caller's scope: a request may have ended, or been cut, cancelled in part or
+   * ordered since. Then a retired item or supplier. The snapshots are taken once more, and the
+   * signatories with them, so the paper reads later as it reads today.
    */
   async issue(
     id: string,

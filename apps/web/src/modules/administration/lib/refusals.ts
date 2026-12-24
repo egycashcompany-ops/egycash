@@ -246,6 +246,7 @@ const NO_LINES = 'noLines' satisfies AdministrationPurchaseRequestSubmitProblem;
 const COPY_MOVED = 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem;
 const NOTHING_LEFT = 'nothingLeft' satisfies AdministrationPurchaseRequestDecisionProblem;
 const DECIDED = 'decided' satisfies AdministrationPurchaseRequestCancelProblem;
+const ORDERED = 'ordered' satisfies AdministrationPurchaseRequestCancelProblem;
 const CITED = 'cited' satisfies AdministrationPurchaseRequestCancelProblem;
 /** What a citing RFQ's detail says in place of a number it has none of yet. */
 const DRAFT = 'draft' satisfies AdministrationRfqStatus;
@@ -255,6 +256,7 @@ const CITED_DRAFT = `${CITED_DRAFTS}.one`;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
+const ORDERED_DETAIL = /^lines\.\d+\.orderedQty$/u;
 const RFQ_DETAIL = /^rfqs\.([0-9a-f]{24})$/u;
 
 const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
@@ -281,6 +283,11 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       // The requester's withdrawal once an approver has decided: the record's own reason.
       if (field === 'approvalSteps' && detail.code === DECIDED) {
         return { key: 'administration.purchaseRequests.reasons.decided', place: null };
+      }
+      // Something on it is ordered, one detail for each line (OD-28 A; P4 plan §7.7): the request
+      // cannot be cancelled whichever line it is, so it is said of the request, once.
+      if (ORDERED_DETAIL.test(field) && detail.code === ORDERED) {
+        return { key: `${REQUEST}.ordered`, place: null };
       }
       // An RFQ still holds the request, one detail each (OD-28.3; P3 plan §7.8).
       if (rfqId !== undefined && detail.code === CITED) {
@@ -412,6 +419,7 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.copyMoved`,
   `${REQUEST}.nothingLeft`,
   'administration.purchaseRequests.reasons.decided',
+  `${REQUEST}.ordered`,
   `${REQUEST}.cited`,
   ...PLURAL_FORMS.map((form) => `${CITED_DRAFTS}.${form}`),
   ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),

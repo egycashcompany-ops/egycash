@@ -1018,18 +1018,22 @@ export const ErrorCodes = {
    * `ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS`: 'cuts.<i>.qty' with 'cutTooLarge',
    * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. On a cancel, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' (the
-   * requester's withdrawal after the round's first entry), 'lines.<i>.orderedQty' with 'ordered'
-   * (from P4), or 'rfqs.<rfqId>' with 'cited' (an RFQ holds the request, OD-28.3), `message` its
-   * number, or 'draft'. On an RFQ's create or draft edit, one of
-   * `ADMINISTRATION_RFQ_SOURCE_PROBLEMS`: 'lines.<i>.sources.<j>' with 'notSourceable' or
-   * 'duplicateSource', 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge', or 'lines.<i>.sources' with
-   * 'mixedItems'. On its issue those, and one of `ADMINISTRATION_RFQ_ISSUE_PROBLEMS`: 'lines' with
-   * 'noLines', 'supplierIds' with 'noSuppliers', 'subject' or 'responseDueAt' with 'missing', or
-   * 'responseDueAt' with 'notFuture'. On the close of its bidding, 'responseDueAt' with 'notReached'.
-   * On its print, 'kind' with 'notAvailable' (a paper it does not have now) or 'supplierId' with
-   * 'notInvited'. On a quotation's recording, its edit and its file's replacement, one of
-   * `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its field as listed there; on an RFQ's award, one
-   * of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same way. Later acts add theirs as they ship.
+   * requester's withdrawal after the round's first entry), 'lines.<i>.orderedQty' with 'ordered',
+   * or 'rfqs.<rfqId>' with 'cited' (an RFQ holds the request, OD-28.3), `message` its number, or
+   * 'draft'. On the cancel of what is left of a request, one of
+   * `ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS`: 'lines' with 'nothingOrdered' or
+   * 'nothingOpen', 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with
+   * 'qtyTooLarge' (`message` what is open), or 'rfqs.<rfqId>' with 'cited'. On an RFQ's create or
+   * draft edit, one of `ADMINISTRATION_RFQ_SOURCE_PROBLEMS`: 'lines.<i>.sources.<j>' with
+   * 'notSourceable' or 'duplicateSource', 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge', or
+   * 'lines.<i>.sources' with 'mixedItems'. On its issue those, and one of
+   * `ADMINISTRATION_RFQ_ISSUE_PROBLEMS`: 'lines' with 'noLines', 'supplierIds' with 'noSuppliers',
+   * 'subject' or 'responseDueAt' with 'missing', or 'responseDueAt' with 'notFuture'. On the close
+   * of its bidding, 'responseDueAt' with 'notReached'. On its print, 'kind' with 'notAvailable' (a
+   * paper it does not have now) or 'supplierId' with 'notInvited'. On a quotation's recording, its
+   * edit and its file's replacement, one of `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its
+   * field as listed there; on an RFQ's award, one of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same
+   * way. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**

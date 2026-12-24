@@ -19806,7 +19806,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.lines.item': 'Item',
   'administration.purchaseRequests.lines.unit': 'Unit',
   'administration.purchaseRequests.lines.qty': 'Quantity',
-  'administration.purchaseRequests.lines.cut': 'Lowered by',
+  'administration.purchaseRequests.lines.cut': 'Lowered or cancelled',
   'administration.purchaseRequests.lines.remaining': 'Remaining',
   'administration.purchaseRequests.lines.notes': 'Notes',
   'administration.purchaseRequests.acts.edit': 'Edit request',
@@ -19884,6 +19884,8 @@ const en: Record<string, string> = {
     'This request’s department no longer lies in its branch, so it cannot be decided — ask an administrator.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'These reductions leave nothing on any line — reject the request instead.',
+  'administration.purchaseRequests.refusals.ordered':
+    'Some or all of this request is already ordered, so it cannot be cancelled — only what has not been ordered yet can be.',
   'administration.purchaseRequests.refusals.cited':
     'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
   'administration.purchaseRequests.refusals.citedDrafts.one':
@@ -40411,7 +40413,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.lines.item': 'الصنف',
   'administration.purchaseRequests.lines.unit': 'الوحدة',
   'administration.purchaseRequests.lines.qty': 'الكمية',
-  'administration.purchaseRequests.lines.cut': 'مقدار التخفيض',
+  'administration.purchaseRequests.lines.cut': 'المخفَّض أو الملغى',
   'administration.purchaseRequests.lines.remaining': 'المتبقي',
   'administration.purchaseRequests.lines.notes': 'ملاحظات',
   'administration.purchaseRequests.acts.edit': 'تعديل الطلب',
@@ -40487,6 +40489,8 @@ const ar: Record<string, string> = {
     'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن البت فيه — راجع مسؤول النظام.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
+  'administration.purchaseRequests.refusals.ordered':
+    'هذا الطلب مدرج كله أو بعضه في أمر شراء، فلا يمكن إلغاؤه — ولا يُلغى منه إلا ما لم يُطلب شراؤه بعد.',
   'administration.purchaseRequests.refusals.cited':
     'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
   'administration.purchaseRequests.refusals.citedDrafts.one':

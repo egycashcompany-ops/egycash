@@ -115,15 +115,24 @@ const supplierPermissions = declarePermissions(
 // scope; `create` raises a draft and submits it (P2.3), on the holder's own department copy (OD-16
 // A); `edit` edits a draft, the requester's own; `approve` decides a rung, and opens the record of
 // what it decides, at each rung's own scope (OD-69 (i)) — declared now so the chains of P2.3 can
-// name it (ADR-041 decision 9); `cancel` (P2.5) ends a request while nothing on it is ordered,
-// within the Unit it covers (OD-28 A) — the procurement manager's key. A requester's own withdrawal
+// name it (ADR-041 decision 9); `cancel` (P2.5) ends a request while nothing on it is ordered, and
+// what is left of one once something is (P4.3), within the Unit it covers (OD-28 A) — the
+// procurement manager's key. A requester's own withdrawal
 // needs no key of its own: it rides `.view` (OD-28.4 (i); P2 plan §7.4).
 const purchaseRequestPermissions = declarePermissions(
   'administration',
   'administrationPurchaseRequest',
   { en: 'Purchase requests', ar: 'طلبات الشراء' },
   ['view', 'create', 'edit', 'approve'],
-  [{ action: 'cancel', name: { en: 'Cancel purchase requests', ar: 'إلغاء طلبات الشراء' } }],
+  [
+    {
+      action: 'cancel',
+      name: {
+        en: 'Cancel purchase requests, or what is left of them',
+        ar: 'إلغاء طلبات الشراء أو المتبقي منها',
+      },
+    },
+  ],
   'administration.purchase-requests',
 );
 

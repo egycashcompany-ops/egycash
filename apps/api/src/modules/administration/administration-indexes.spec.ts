@@ -482,7 +482,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)\(/g,
+        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|moveStatus|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);
@@ -494,6 +494,21 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         `${service}: ${write[0]}`,
       ).toBe(true);
     }
+  });
+
+  it('what orders move of a purchase request waits in the order, through the service’s `ready` (P4.3; P4 plan §7.8)', () => {
+    // The one writer that waits for nothing itself: it runs inside its caller's transaction, where a
+    // first write may build no collection. So the caller waits before it opens one.
+    const feature = join('procurement', 'purchase-requests');
+    const progress = read(join(feature, 'purchase-request-progress.ts'));
+    expect([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)).toEqual([
+      'moveOrdered',
+      'storeOrderStatus',
+    ]);
+    expect(progress).not.toContain('ensureCollection');
+    expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
+      '\n  readonly ready = repository.ensureCollection;\n',
+    );
   });
 
   it('a signed copy waits for its document’s collection before a byte is stored (P3.6; P4.1)', () => {

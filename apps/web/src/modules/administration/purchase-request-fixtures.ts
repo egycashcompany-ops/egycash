@@ -147,6 +147,9 @@ export const purchaseRequestDetail = (
   cancelledAt: null,
   cancelledByUserId: null,
   cancelReason: null,
+  remainderCancelledAt: null,
+  remainderCancelledByUserId: null,
+  remainderCancelReason: null,
   availableActions: [],
   ...over,
 });

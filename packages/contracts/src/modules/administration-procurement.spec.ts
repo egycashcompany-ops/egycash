@@ -32,12 +32,14 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS,
+  ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_SUBMIT_PROBLEMS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
+  CancelAdministrationPurchaseRequestRemainderSchema,
   CancelAdministrationPurchaseRequestSchema,
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
@@ -661,6 +663,56 @@ describe('a purchase request’s cancel and withdrawal (P2.5)', () => {
   });
 });
 
+describe('the cancel of what is left of a purchase request (P4.3; phase-4 §4.2)', () => {
+  const schema = CancelAdministrationPurchaseRequestRemainderSchema;
+  const line = (n: number, qty: unknown = 1) => ({ lineId: oid(n), qty });
+
+  it('takes the version and a reason, for everything that is left', () => {
+    expect(schema.parse({ version: 4, reason: ' لم يعد مطلوبًا ' })).toEqual({
+      version: 4,
+      reason: 'لم يعد مطلوبًا',
+    });
+  });
+
+  it('or up to 100 lines, each with how much of it', () => {
+    expect(schema.parse({ version: 4, reason: 'x', lines: [line(1, 3)] }).lines).toEqual([
+      line(1, 3),
+    ]);
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => line(i + 1));
+    expect(schema.safeParse({ version: 4, reason: 'x', lines: lines(100) }).success).toBe(true);
+    expect(schema.safeParse({ version: 4, reason: 'x', lines: lines(101) }).success).toBe(false);
+  });
+
+  it('refuses no reason, no line, a quantity that is not one, and anything else', () => {
+    for (const body of [
+      { version: 4 },
+      { version: 4, reason: '   ' },
+      { version: 4, reason: 'x'.repeat(1001) },
+      { reason: 'x' },
+      { version: -1, reason: 'x' },
+      { version: 4, reason: 'x', lines: [] },
+      { version: 4, reason: 'x', lines: [line(1, 0)] },
+      { version: 4, reason: 'x', lines: [line(1, 1.5)] },
+      { version: 4, reason: 'x', lines: [{ lineId: 'x', qty: 1 }] },
+      { version: 4, reason: 'x', lines: [{ ...line(1), note: 'x' }] },
+      { version: 4, reason: 'x', status: 'cancelled' },
+    ]) {
+      expect(schema.safeParse(body).success, JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('names the reasons it is refused', () => {
+    expect([...ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS]).toEqual([
+      'nothingOrdered',
+      'nothingOpen',
+      'unknownLine',
+      'duplicateLine',
+      'qtyTooLarge',
+      'cited',
+    ]);
+  });
+});
+
 describe('the awaiting-decision list’s query (P2.4)', () => {
   it('pages, and takes nothing else — no filter and no sort', () => {
     expect(ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.parse({})).toEqual({
@@ -709,6 +761,7 @@ describe('the register summary’s query (P2.7; phase-2 §4.1)', () => {
       AdministrationPurchaseRequestSummaryQuerySchema.parse({
         search: ' PR-2026-00 ',
         status: 'draft,pendingApproval',
+        orderStatus: 'partiallyOrdered,fullyOrdered',
         departmentIds: `${oid(1)},${oid(2)}`,
         requesterUserId: oid(3),
         from: '2026-03-01',
@@ -717,6 +770,7 @@ describe('the register summary’s query (P2.7; phase-2 §4.1)', () => {
     ).toEqual({
       search: 'PR-2026-00',
       status: ['draft', 'pendingApproval'],
+      orderStatus: ['partiallyOrdered', 'fullyOrdered'],
       departmentIds: [oid(1), oid(2)],
       requesterUserId: oid(3),
       from: '2026-03-01',
@@ -733,7 +787,7 @@ describe('the register summary’s query (P2.7; phase-2 §4.1)', () => {
       { sortDir: 'asc' },
       { status: 'shipped' },
       { from: '2026-13-01' },
-      { orderStatus: 'notOrdered' },
+      { orderStatus: 'ordered' },
     ]) {
       expect(
         AdministrationPurchaseRequestSummaryQuerySchema.safeParse(query).success,
@@ -759,12 +813,14 @@ describe('the purchase request register’s query (P2.2)', () => {
     ).toBe(false);
   });
 
-  it('reads status and departmentIds as comma lists', () => {
+  it('reads status, orderStatus and departmentIds as comma lists', () => {
     const parsed = ListAdministrationPurchaseRequestsQuerySchema.parse({
       status: 'draft,pendingApproval',
+      orderStatus: 'notOrdered,partiallyOrdered',
       departmentIds: `${oid(1)},${oid(2)}`,
     });
     expect(parsed.status).toEqual(['draft', 'pendingApproval']);
+    expect(parsed.orderStatus).toEqual(['notOrdered', 'partiallyOrdered']);
     expect(parsed.departmentIds).toEqual([oid(1), oid(2)]);
     expect(
       ListAdministrationPurchaseRequestsQuerySchema.safeParse({ status: 'draft,shipped' }).success,
@@ -790,7 +846,7 @@ describe('the purchase request register’s query (P2.2)', () => {
     for (const query of [
       { from: '2026-13-01' },
       { to: 'yesterday' },
-      { orderStatus: 'notOrdered' },
+      { orderStatus: 'notOrdered,ordered' },
     ]) {
       expect(
         ListAdministrationPurchaseRequestsQuerySchema.safeParse(query).success,
@@ -878,13 +934,14 @@ describe('the purchase request’s statuses and guard sets (design §5.14; spec 
 });
 
 describe('the acts a purchase request’s record offers (phase-2 §4.4)', () => {
-  it('lists the six acts in the order a screen shows them, and the five reasons', () => {
+  it('lists the seven acts in the order a screen shows them, and the five reasons', () => {
     expect([...ADMINISTRATION_PURCHASE_REQUEST_ACTIONS]).toEqual([
       'edit',
       'submit',
       'decide',
       'return',
       'cancel',
+      'cancelRemainder',
       'withdraw',
     ]);
     expect([...ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS]).toEqual([

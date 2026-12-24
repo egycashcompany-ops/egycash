@@ -9,7 +9,7 @@
 // `overriddenWith` and `covers` only where it wrote them, then the type, the comment and the cuts —
 // and a return's `statusChange` with its reason, its round and the lines it folded; each followed
 // by the branch signal. P2.5: a cancel's `cancel` row, its reason where it gave one, and the same
-// signal. The `consumable-history.spec.ts` posture: the platform's audit and realtime mocked.
+// signal. P4.3: a remainder's cancel, the same verb with its scope. The `consumable-history.spec.ts` posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ const {
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
+  auditPurchaseRequestRemainderCancelled,
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
   purchaseRequestEntityRef,
@@ -430,6 +431,51 @@ describe('a cancel or a withdrawal (OD-28 A; design §10.2; P2.5)', () => {
     });
     expect(recorded()[0]?.changes).toEqual([{ field: 'status', old: 'draft', new: 'cancelled' }]);
     expect(signals()).toHaveLength(1);
+  });
+});
+
+describe('a cancel of what is left (P4 plan §7.7; P4.3)', () => {
+  const cuts = [{ itemCode: 'STN-000001', qty: 3 }];
+
+  it('one `cancel` row that says its scope: the lines and how much of each, the order status it settled, the reason — then the branch signal', async () => {
+    const partly = request({ status: 'approved', orderStatus: 'partiallyOrdered', __v: 4 });
+    const after = { ...partly, orderStatus: 'fullyOrdered' as const, __v: 5 };
+    // What the service hands over holds the line's id too; the row names no id.
+    const chosen = cuts.map((cut) => ({ ...cut, lineId: ITEM }));
+    await auditPurchaseRequestRemainderCancelled(partly, after, {
+      reason: 'الباقي متوفر',
+      cuts: chosen,
+    });
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'cancel',
+        changes: [
+          { field: 'scope', old: null, new: 'remainder' },
+          { field: 'lines', old: null, new: cuts },
+          { field: 'orderStatus', old: 'partiallyOrdered', new: 'fullyOrdered' },
+          { field: 'reason', old: null, new: 'الباقي متوفر' },
+        ],
+      },
+    ]);
+    expect(signals()).toEqual([
+      expect.objectContaining({
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'update',
+        branchId: String(BRANCH),
+      }),
+    ]);
+  });
+
+  it('names no order status while something is still open', async () => {
+    const partly = request({ status: 'approved', orderStatus: 'partiallyOrdered', __v: 4 });
+    await auditPurchaseRequestRemainderCancelled(
+      partly,
+      { ...partly, __v: 5 },
+      { reason: 'x', cuts },
+    );
+    const [row] = recorded() as { changes: { field: string }[] }[];
+    expect(row?.changes.map((change) => change.field)).toEqual(['scope', 'lines', 'reason']);
   });
 });
 

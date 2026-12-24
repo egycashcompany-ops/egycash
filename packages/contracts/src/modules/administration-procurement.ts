@@ -293,12 +293,12 @@ export type ListAdministrationSuppliersQuery = z.infer<
 //
 // A department's focal point raises a request for items (OD-16 A); it is numbered when it first
 // leaves draft (OD-58 A), approved on the platform engine at the requester's Unit (OD-17 A), and
-// returned, rejected, cancelled or, from P4, closed. Every line names an item (OD-14 C: a service
+// returned, rejected, cancelled or, from P5, closed. Every line names an item (OD-14 C: a service
 // or an uncataloged good is a non-stock item), so a line has no free text. No schema takes the
 // requester: it is always the caller (design §7.3), and the branch and department are the
 // requester's department copy, never a body field (design §7.5).
 
-/** The six statuses of design §5.4, in its order; `closed` is reached only from P4. */
+/** The six statuses of design §5.4, in its order; `closed` is reached only from P5. */
 export const ADMINISTRATION_PURCHASE_REQUEST_STATUSES = [
   'draft',
   'pendingApproval',
@@ -311,8 +311,8 @@ export type AdministrationPurchaseRequestStatus =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_STATUSES)[number];
 
 /**
- * The physical status beside the document's (design §5.12): derived from the lines' counters and
- * `notOrdered` through P2, since only P4's purchase orders claim a line.
+ * The physical status beside the document's (design §5.12): derived from the lines' counters, which
+ * a purchase order's claim moves (phase-4 §7.5).
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES = [
   'notOrdered',
@@ -372,8 +372,9 @@ export const PR_CANCELLABLE: AdministrationPurchaseRequestGuardSet = {
 
 /**
  * The acts a request's record may offer (`availableActions`' `key`, phase-2 §4.4), in the order a
- * screen shows them: a draft's edit and submission, a decision and a return on the chain, a cancel,
- * and the requester's own withdrawal.
+ * screen shows them: a draft's edit and submission, a decision and a return on the chain, a cancel
+ * while nothing is ordered or the cancel of what is left once something is (phase-4 §7.7) — never
+ * both — and the requester's own withdrawal.
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_ACTIONS = [
   'edit',
@@ -381,6 +382,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_ACTIONS = [
   'decide',
   'return',
   'cancel',
+  'cancelRemainder',
   'withdraw',
 ] as const;
 export type AdministrationPurchaseRequestAction =
@@ -453,10 +455,10 @@ export type AdministrationPurchaseRequestDecisionProblem =
  * Why a cancel is refused although its caller may cancel (`ADMINISTRATION_TRANSITION_BLOCKED`'s
  * detail `code` on a cancel, phase-2 §7.4): 'approvalSteps' with 'decided' (the requester's own
  * withdrawal once the current round has its first entry — a holder of the cancel key may still end
- * it), 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only its
- * remainder may go — from P4, when a line can first be ordered), or 'rfqs.<rfqId>' with 'cited' (an
- * RFQ in `RFQ_HOLDS_PR` cites the request, OD-28.3; phase-3 §7.8), one per RFQ, its `message` the
- * RFQ's number, or `draft` for one that has none.
+ * it), 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only what is
+ * left may go: the remainder's cancel), or 'rfqs.<rfqId>' with 'cited' (an RFQ in `RFQ_HOLDS_PR`
+ * cites the request, OD-28.3; phase-3 §7.8), one per RFQ, its `message` the RFQ's number, or `draft`
+ * for one that has none.
  */
 export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = [
   'decided',
@@ -465,6 +467,25 @@ export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseRequestCancelProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
+
+/**
+ * Why the cancel of what is left of a request is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s
+ * detail `code` on it, phase-4 §4.4): 'lines' with 'nothingOrdered' (the act is the cancel) or
+ * 'nothingOpen' (every line is ordered or cancelled in full); 'lines.<i>.lineId' with 'unknownLine'
+ * or 'duplicateLine'; 'lines.<i>.qty' with 'qtyTooLarge' (more than the line's open quantity, which
+ * `message` gives); or 'rfqs.<rfqId>' with 'cited' (an RFQ in `RFQ_HOLDS_PR` cites a chosen line,
+ * OD-28.3), one per RFQ, its `message` as on a cancel.
+ */
+export const ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS = [
+  'nothingOrdered',
+  'nothingOpen',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'cited',
+] as const;
+export type AdministrationPurchaseRequestRemainderProblem =
+  (typeof ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS)[number];
 
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
 const MAX_REQUEST_QTY = 1_000_000;
@@ -638,6 +659,34 @@ export type CancelAdministrationPurchaseRequest = z.infer<
   typeof CancelAdministrationPurchaseRequestSchema
 >;
 
+/** One line of a remainder's cancel: how much of what is not ordered yet is cancelled. */
+export const AdministrationPurchaseRequestRemainderSchema = z
+  .object({ lineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationPurchaseRequestRemainder = z.infer<
+  typeof AdministrationPurchaseRequestRemainderSchema
+>;
+
+/**
+ * The cancel of what is left of an approved request once something on it is ordered (OD-28 A;
+ * phase-4 §7.7): the version it was read at, always a reason, and the lines with how much of each —
+ * every line's whole open quantity when none is named. The service bounds each by what is open.
+ */
+export const CancelAdministrationPurchaseRequestRemainderSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason,
+    lines: z
+      .array(AdministrationPurchaseRequestRemainderSchema)
+      .min(1)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+  })
+  .strict();
+export type CancelAdministrationPurchaseRequestRemainder = z.infer<
+  typeof CancelAdministrationPurchaseRequestRemainderSchema
+>;
+
 /**
  * The awaiting-decision list's query (phase-2 §4.1): paging only. It lists every request awaiting
  * a decision within the reader's `.approve` reach, oldest submission first.
@@ -671,15 +720,16 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SORTS = [
 
 /**
  * The register's query (phase-2 §4.1): `search` is the start of a number as typed, matched from
- * its first character without regard to case; `status` and `departmentIds` are comma lists;
- * `departmentIds` only narrows — a copy outside the reader's reach adds no row — and takes up to
- * 200 because a company department picked in the filter sends every copy it has; `from` and `to`
- * are Cairo days, both inclusive, bounding `createdAt`.
+ * its first character without regard to case; `status`, `orderStatus` and `departmentIds` are
+ * comma lists; `departmentIds` only narrows — a copy outside the reader's reach adds no row — and
+ * takes up to 200 because a company department picked in the filter sends every copy it has;
+ * `from` and `to` are Cairo days, both inclusive, bounding `createdAt`.
  */
 export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySchema.extend({
   sortBy: z.enum(ADMINISTRATION_PURCHASE_REQUEST_SORTS).default('createdAt'),
   search: z.string().trim().check(utf16Max(100)).optional(),
   status: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_STATUSES)),
+  orderStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
   requesterUserId: objectId().optional(),
   from: ymd.optional(),
@@ -756,9 +806,9 @@ export interface AdministrationPurchaseRequestLineDto {
   unitId: string;
   unitName: LocalizedString | null;
   qty: number;
-  /** 0 through P2: only P4's purchase orders claim a line. */
+  /** What purchase orders claim of the line, from an order's submission on (phase-4 §7.5). */
   orderedQty: number;
-  /** What approvers lowered the line by (OD-17 (ii)). */
+  /** What approvers cut (OD-17 (ii)), and what was cancelled of it since (phase-4 §7.7). */
   cancelledQty: number;
   notes: string | null;
   /**
@@ -786,7 +836,7 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
   AdministrationPurchaseRequestLineDto,
   'lineId' | 'itemId' | 'itemCode' | 'itemName' | 'unitId' | 'unitName' | 'notes'
 > {
-  /** What is still to buy: asked for, less what approvers cut and what is ordered. Above 0. */
+  /** What is still to buy: asked for, less what was cut or cancelled and what is ordered. Above 0. */
   sourceableQty: number;
   /** The RFQs in `RFQ_CITES_LINES` that cite the line, oldest first (P3.2). */
   rfqs: AdministrationPurchaseRequestLineRfqDto[];
@@ -794,8 +844,8 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
 
 /**
  * A row of the awaiting-sourcing queue (phase-3 §7.7): an approved request, named by its own
- * snapshots as a register row is, with its lines still to buy — a line ordered or cut in full is
- * left out.
+ * snapshots as a register row is, with its lines still to buy — a line ordered, cut or
+ * cancelled in full is left out.
  */
 export interface AdministrationPurchaseRequestAwaitingSourcingDto extends Pick<
   AdministrationPurchaseRequestDto,
@@ -882,6 +932,10 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The last cancel of what was left (phase-4 §7.7); the audit trail holds each one. */
+  remainderCancelledAt: string | null;
+  remainderCancelledByUserId: string | null;
+  remainderCancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
 }
 

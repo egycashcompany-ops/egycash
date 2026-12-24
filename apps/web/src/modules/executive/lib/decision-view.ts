@@ -1,5 +1,5 @@
 // What a request awaiting a decision is called, and how long it has waited — one wording for the
-// decisions page, the overview's short list and the printed brief.
+// decisions page and its dialogs, the overview's short list and the printed brief.
 import { isPastPeriodLeave, type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import {
   formatDate,
@@ -84,6 +84,26 @@ export const decisionMeta = (
     ...decisionFacts(t, locale, decision),
   ]
     .filter((part) => part !== null && part !== '')
+    .join(' · ');
+
+/** It and no other, for a button's name: two orders of two lines each share a title. */
+export const decisionName = (
+  t: Translate,
+  locale: Locale,
+  decision: Pick<ExecutiveDecisionDto, 'detail' | 'requesterName' | 'number'>,
+): string => {
+  const title = decisionTitle(t, locale, decision);
+  return decision.number === null ? title : `${title} · ${decision.number}`;
+};
+
+/** All that its row says of it but its branch: what a dialog asks about, away from the row. */
+export const decisionInFull = (
+  t: Translate,
+  locale: Locale,
+  decision: ExecutiveDecisionDto,
+): string =>
+  [decisionTitle(t, locale, decision), decisionMeta(t, locale, decision, null)]
+    .filter((part) => part !== '')
     .join(' · ');
 
 const MINUTE = 60_000;

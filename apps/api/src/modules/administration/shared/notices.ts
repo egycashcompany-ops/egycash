@@ -49,7 +49,8 @@ export interface ChainStop {
 /**
  * A stop's key: the template, the document, the first unsettled rung and the Cairo date. So a rerun
  * that day, or the daily sweep after a decision, tells nobody twice of one stop, while a document that
- * moved on and stopped at another rung is told of again.
+ * moved on and stopped at another rung is told of again. One returned, submitted anew and stopped at the
+ * same rung within the day is told of the next morning.
  */
 export const stopKey = (
   template: string,

@@ -347,7 +347,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     },
     // The record under each key that reads one, and the draft whose award its editor reads (P4.4);
     // from P4.5a what a decision or a return is asked of, under `.approve`, then the override's. The one
-    // read by its id alone tells the approvals engine whom an order waits on, and no caller (P4.8).
+    // read by its id alone tells management's page whom to send a note to, and its answer never reaches
+    // the caller (P4.8).
     [ORDER]: {
       loads: [
         'id, scopeSelector(ctx, key)',

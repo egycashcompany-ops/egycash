@@ -23,6 +23,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   AdministrationEvents,
   AdministrationTemplates,
+  ExecutiveTemplates,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   type AdministrationCatalogItemDto,
@@ -67,6 +68,7 @@ import { cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import { documentNumberAt } from '../../src/modules/administration/shared/document-number';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
 import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
+import { ExecutiveDecisionNoteModel } from '../../src/modules/executive/decisions/decision-note.model';
 import {
   administrationApi,
   approvedRequest,
@@ -4283,7 +4285,36 @@ describe('on management’s own page (P4 plan §11.4; OD-73 A)', () => {
     expect(await rowOf(director, order.id)).toBeUndefined();
   });
 
+  it('a note beside an order reaches whoever it waits on, and one no longer waiting takes none', async () => {
+    const secretary = await signIn('noting', [PAGE, 'executiveDecision.note'], 'organization', atA);
+    const order = await submitted(await drafted(await award()));
+    const write = (note: string) =>
+      executive(secretary).post(`/decisions/administration.purchaseOrder/${order.id}/notes`, {
+        note,
+      });
+    const kept = async () =>
+      (await ExecutiveDecisionNoteModel.find({ subjectId: order.id }).lean().exec()).map(
+        ({ note }) => note,
+      );
+    const written = await write('المورد ينتظر الرد اليوم');
+    expect(written.status, JSON.stringify(written.body)).toBe(201);
+    const sent = await NotificationModel.find({
+      templateKey: ExecutiveTemplates.DecisionNote,
+      'entityRef.entityId': order.id,
+    })
+      .lean()
+      .exec();
+    const to = sent.map(({ recipientUserId }) => String(recipientUserId));
+    expect(to).toContain(firstApprover.id);
+    expect(to).not.toContain(officer.id);
+
+    answered(await decide(affairs, order, 'approved'));
+    refused(await write('وصلت متأخرة'), 422, 'BUSINESS_RULE_VIOLATION');
+    expect(await kept()).toEqual(['المورد ينتظر الرد اليوم']);
+  });
+
   it('the orders awaiting a decision are counted for the whole company and by branch, and never summed', async () => {
+    await submitted(await drafted(await award()));
     const reads = await signIn('figures', ['executiveOverview.view'], 'organization', atA);
     const res = await executive(reads).get('/figures?department=administration');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -4297,7 +4328,7 @@ describe('on management’s own page (P4 plan §11.4; OD-73 A)', () => {
         ...(branchId === undefined ? {} : { branchId: new Types.ObjectId(branchId) }),
       });
     expect(figure).toMatchObject({ state: 'ready', total: { value: await waiting() }, money: [] });
-    expect(await waiting()).toBeGreaterThan(0);
+    expect(await waiting(world.branchAId)).toBeGreaterThan(0);
     expect(figure?.byBranch?.find(({ branchId }) => branchId === world.branchAId)?.value).toBe(
       await waiting(world.branchAId),
     );

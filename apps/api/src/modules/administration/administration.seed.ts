@@ -151,7 +151,7 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     key: AdministrationTemplates.PurchaseRequestOrdered,
     category: 'workflow',
     priority: 'normal',
-    subject: { ar: 'صدر أمر شراء لطلبك', en: 'What you requested has been ordered' },
+    subject: { ar: 'صدر أمر شراء لطلبك', en: 'A purchase order was issued for your request' },
     body: {
       ar: 'صدر أمر شراء لمورد ببنود من طلب الشراء {{number}}.',
       en: 'A purchase order was issued to a supplier for items of your request {{number}}.',
@@ -179,8 +179,8 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     priority: 'normal',
     subject: { ar: 'أُلغيت كميات من طلبك', en: 'Quantities of your request were cancelled' },
     body: {
-      ar: 'أُلغيت كميات لم يُطلب شراؤها بعد من طلب الشراء {{number}}.',
-      en: 'Quantities not yet ordered of your request {{number}} were cancelled.',
+      ar: 'أُلغيت من طلب الشراء {{number}} كميات لم تُدرج في أمر شراء بعد.',
+      en: 'Quantities of your request {{number}} that had not been ordered yet were cancelled.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],
@@ -233,8 +233,8 @@ const ensureRfqTemplates = async (): Promise<void> => {
       en: 'Request for quotation awaiting its purchase order',
     },
     body: {
-      ar: 'تمت الترسية على الطلب {{number}}، ويمكن الآن كتابة أمر الشراء.',
-      en: '{{number}} was awarded. Its purchase order can now be written.',
+      ar: 'تمت ترسية طلب عروض الأسعار {{number}}، ويمكن الآن كتابة أمر شراء لكل مورد تمت الترسية عليه.',
+      en: '{{number}} was awarded. A purchase order can now be written for each supplier it was awarded to.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],
@@ -283,7 +283,7 @@ const ensurePurchaseOrderTemplates = async (): Promise<void> => {
     priority: 'normal',
     subject: { ar: 'أمر شراء لا يوجد من يبت فيه', en: 'Purchase order with nobody to decide it' },
     body: {
-      ar: 'أمر الشراء {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.',
+      ar: 'أمر الشراء {{number}} متوقف، ولا يوجد الآن في مسار الموافقة عليه من يستطيع البت فيه.',
       en: 'Purchase order {{number}} is waiting, and nobody on its approval chain can decide it now.',
     },
     channels: ['inApp', 'email'],

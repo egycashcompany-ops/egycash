@@ -1,6 +1,7 @@
 // The two things done to a request from «بانتظار القرار»: deciding it, and writing its decider a
 // note. Deciding goes through the request's own module, by that module's rules; it cannot be taken
-// back from here, which is why it is asked about first.
+// back from here, which is why it is asked about first, and why the dialog says again all that the row
+// says of the request.
 import { useEffect, useState } from 'react';
 import { type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -9,7 +10,7 @@ import { Field, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { useAddDecisionNote, useDecide } from '../api/executive-queries';
-import { decisionTitle } from '../lib/decision-view';
+import { decisionInFull } from '../lib/decision-view';
 import { refusalText } from '../lib/refusal';
 import { ExecutiveDialogFrame } from './ExecutiveDialogFrame';
 
@@ -66,13 +67,13 @@ export const DecideDialog = ({
     <ExecutiveDialogFrame
       open={pending !== null}
       onClose={onClose}
-      title={t(rejecting ? 'executive.decide.reject' : 'executive.decide.approve')}
-      {...(pending === null ? {} : { description: decisionTitle(t, locale, pending.request) })}
+      title={t(rejecting ? 'common.reject' : 'common.approve')}
+      {...(pending === null ? {} : { description: decisionInFull(t, locale, pending.request) })}
       required={required}
       onSave={submit}
       busy={decide.isPending}
       error={refusal}
-      saveLabel={t(rejecting ? 'executive.decide.reject' : 'executive.decide.approve')}
+      saveLabel={t(rejecting ? 'common.reject' : 'common.approve')}
       danger={rejecting}
     >
       <Field
@@ -131,7 +132,7 @@ export const DecisionNoteDialog = ({
       open={request !== null}
       onClose={onClose}
       title={t('executive.note.title')}
-      {...(request === null ? {} : { description: decisionTitle(t, locale, request) })}
+      {...(request === null ? {} : { description: decisionInFull(t, locale, request) })}
       required={required}
       onSave={submit}
       busy={addNote.isPending}

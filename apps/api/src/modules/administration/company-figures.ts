@@ -1,6 +1,7 @@
 // What Administrative Affairs tells the company-wide screens (docs/12-planning/
 // executive-module-design.md §4): how many of each, and no amount. A purchase request holds none; an
-// order does, and what the orders come to is told nowhere but on their own screens (P4 plan §11.4).
+// order does, and no figure adds them up (P4 plan §11.4): one order's total is on management's list of
+// what waits, for whoever may open it.
 import { companyReading, registerCompanyFigures } from '../../platform/company-figures';
 import { purchaseOrderStanding } from './procurement/purchase-orders/purchase-order-figures';
 import {

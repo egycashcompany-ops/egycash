@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { type ExecutiveDecisionDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { formatMoney } from '../../../shared/lib/format';
-import { decisionMeta, decisionTitle, waitedFor } from './decision-view';
+import {
+  decisionInFull,
+  decisionMeta,
+  decisionName,
+  decisionTitle,
+  waitedFor,
+} from './decision-view';
 import { type Translate } from './figure-view';
 
 const t: Translate = (key, params) => translate('en', key, params);
@@ -82,6 +88,22 @@ describe('a request awaiting a decision', () => {
     const past = { ...leave, waitingSince: '2026-12-28T09:00:00.000Z' };
     expect(decisionMeta(t, 'en', past, null)).toContain('Past period');
     expect(decisionMeta(t, 'en', leave, null)).not.toContain('Past period');
+  });
+});
+
+describe('a request away from its row', () => {
+  it('is told apart by its number where another has the same title', () => {
+    expect(decisionName(t, 'en', order)).toBe('Purchase order, lines: 2 · PO-9');
+    expect(decisionName(t, 'en', { ...order, number: 'PO-10' })).toMatch(/PO-10$/);
+    // A leave has no number: its title names its person.
+    expect(decisionName(t, 'en', leave)).toBe('Annual: Sami');
+  });
+
+  it('is said whole where it is decided: which one, whose, from whom and for how much', () => {
+    expect(decisionInFull(t, 'en', order)).toBe(
+      `Purchase order, lines: 2 · PO-9 · Sami · Palm Paper · ${formatMoney(5700, 'EGP', 'en')}`,
+    );
+    expect(decisionInFull(t, 'en', leave)).toMatch(/^Annual: Sami · .*days: 3$/);
   });
 });
 

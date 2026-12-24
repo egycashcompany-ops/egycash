@@ -1,9 +1,9 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** PROPOSED v0.2 (2026-12-24). The owner agreed to D2–D5 (§13) and asked to see the price
-table's screen before the build; the answer on that drawing is awaited. The design review
-([Development Workflow](../09-guides/development-workflow.md)) has not run (§16); it is the gate
-before the first pull request of code.
+**Status:** PROPOSED v0.3 (2026-12-24), revised after reading the old accounts program (§2.1). The
+owner agreed to D2–D5 (§13); their answer on D6 and on the price table's drawing is awaited. The
+design review ([Development Workflow](../09-guides/development-workflow.md)) has not run (§16); it is
+the gate before the first pull request of code.
 **Module id:** `marketing` (§3). No code uses it yet.
 **Evidence** is cited as `path:line` against `main` at `1bd7798`. «» marks Arabic quoted from the
 owner or from the product. Every figure in an example is invented: no price, party or term of a real
@@ -45,7 +45,7 @@ What the contracts the owner sent show, as shapes (their values stay out of this
 
 - one contract per client and service, then dated annexes that change a price or add places;
 - a price per **accounting unit**, where the unit is an amount of money and part of a unit counts as
-  a whole one; one price for local currency and one for foreign;
+  a whole one; one price for local currency, **in pounds**, and one for foreign, **in dollars**;
 - a **minimum number of units**, which differs by place and by contract at the same unit price;
 - **places grouped differently in each contract**: the same town is in one contract's group and is
   not named in another's;
@@ -72,6 +72,30 @@ What the contracts the owner sent show, as shapes (their values stay out of this
 
 Nothing in the product records valuable documents.
 
+### 2.1 The old accounts screens
+
+The owner sent the source of the old accounts program on 2026-12-24: five screens for one bank at a
+time (receipts, contract terms, currency rates, a branch's area, cost). It holds no data. What it
+settles for this design:
+
+| The old program | Here |
+|---|---|
+| Unit sizes per bank; a price and a minimum per pair of areas, local and foreign apart | the same, with groups of areas in one row and both directions (§5.6); it needed a row for each pair and each direction |
+| The foreign price is in dollars, and is turned into pounds at the dollar's **buying** rate on the **day of receipt** | the same (§5.8, D6) |
+| Other currencies become dollars through their own buying rates, are summed, then counted in units | the same (§5.8) |
+| Rates are typed once a day, buying and selling, for all currencies on one page | the same page, its currencies read from Operations' list |
+| An accounts clerk sets each branch's area, one bank on one page | the same page (§5.3) in place of matching text |
+| Only a receipt confirmed twice is priced; a route with no price is marked red | the confirmed delivery (§2), and the unpriced list |
+
+What is not carried over, each checked in its code:
+
+- a unit price loses its fraction when it is saved;
+- a currency other than the dollar counts as zero;
+- a day with no rate gives a foreign cost of zero, with no mark;
+- one price list with no dates, so a new price changes every old shipment;
+- a branch's area is saved by the branch's name, in every bank that has a branch of that name;
+- the cost page names a period it does not filter by, and its Excel file has no cost in it.
+
 ## 3. Names
 
 - **The id is `marketing`, not `contracts`.** `contracts` was reserved for this context
@@ -90,7 +114,7 @@ Nothing in the product records valuable documents.
 | Value | Kept on |
 |---|---|
 | Services offered, and their names | the services list (§5.3) |
-| Places, and the spellings each is known by | the areas list (§5.3) |
+| Places, and the area each bank branch is in | the areas list and «تعيين المناطق» (§5.3) |
 | The accounting unit: its size, its currency, whether part of a unit counts whole | the price table's units (§5.6) |
 | Which places one price covers, and whether both directions | the price line |
 | The price, its currency, the minimum units | the price line |
@@ -98,7 +122,7 @@ Nothing in the product records valuable documents.
 | Term, start, end, renewal, notice days, yearly increase, VAT | the contract (§5.4) |
 | Kinds of papers: confidentiality, service level, power of attorney … | the paper kinds list |
 | Clauses and contract templates | the clause library (§5.7) |
-| Exchange rates by day | the rates list (§5.8) |
+| Exchange rates by day, buying and selling | the rates page (§5.8) |
 | Who approves, in what order | the platform's approval chains screen |
 | Days before a contract's end to warn | the module's settings |
 
@@ -142,8 +166,8 @@ belongs to at most one client (unique multikey index).
 
 `platform/clients` is a new seam ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)):
 
-- Operations, ATM and Gold each register a **client source**: list its rows (id, name, active) and
-  name a set of ids. Read only.
+- Operations, ATM and Gold each register a **client source**: list its rows (id, name, active), name a
+  set of ids, and list a row's branches (id, name, code, area text) where it has them. Read only.
 - Marketing registers the **client lookup**: the client a source row belongs to.
 
 No module imports another. No row of the three lists is copied, moved or edited. «ربط العملاء» lists
@@ -152,11 +176,15 @@ the rows no client holds yet, suggests a client by folded name, and links nothin
 ### 5.3 Lists
 
 - **Services** — `marketing_services`: `name {ar, en}`, `line` (§4.2), `isActive`, `sortOrder`.
-- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `aliases[]`, `aliasKeys` (name and
-  aliases folded, under a unique multikey index, the way ATM keeps a bank's labels). An area is the
-  smallest place any contract names; a contract groups areas as it likes. A bank branch finds its area
-  by its accounts-area text matching a key. Texts that match none are listed on the areas page with
-  the number of branches, and one press adds a text to an area.
+- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `nameKey` (unique). An area is the
+  smallest place any contract names; a contract groups areas as it likes.
+- **A branch's area** — `marketing_branch_areas`: `source`, `branchId` (unique together), `areaId`. A
+  person sets it on «تعيين المناطق»: one client's branches in one table, saved together, with a filter
+  for those not set and one press to set many. The page suggests an area when the branch's own text
+  names one, and sets nothing by itself. The text alone is not enough: Operations' import writes one
+  area into both of a branch's area fields
+  (`apps/api/src/modules/operations/bank-branches/import/plan-branch-import.ts:22`), and that area
+  serves its vans, not the contracts.
 - **Paper kinds** — `marketing_paper_kinds`.
 
 A row in use is retired, not deleted.
@@ -193,8 +221,8 @@ one opens as a copy of the one in force, and the screen marks what changed.
 - `rows[]`: what the screen shows as one row. `name`, `serviceId`, `route` (null for everywhere, or
   `fromAreaIds[]`, `toAreaIds[]`, `bothWays`), `fixedAmount` per shipment or null, and `lines[]`, at
   most one per unit: `unitId`, `charge` (`each` | `firstThenEach`), `price`, `minimumUnits`, and for
-  `firstThenEach` the first block's units and price. A unit with no line in a row has no price on
-  that route.
+  `firstThenEach` the first block's units and price. Every price carries its own currency. A unit
+  with no line in a row has no price on that route.
 
 An approved table is never edited. The one in force on a day is the approved one with the latest
 `effectiveFrom` on or before it; among equals, the last approved. That is how a correction wins.
@@ -215,16 +243,18 @@ to shared code and leaves HR's behaviour as it is; it does not make a second cop
 
 ### 5.8 Exchange rates (phase M4)
 
-`marketing_exchange_rates`: `day`, `currency`, `rate` to EGP. A day without a rate takes the latest
-one before it, and the statement names the day used. A currency becomes the unit's currency through
-EGP. Rates serve the count of units only: what is charged in dollars stays in dollars.
+`marketing_exchange_rates`: `day`, `currency`, `buying` and `selling`, in EGP. One page holds a day's
+currencies, read from Operations' list. The buying rate of the day of receipt does two things: it
+turns a currency into the unit's own, through EGP, to count the units, and it turns a dollar amount
+into pounds. A day without a rate takes the latest one before it, and the statement names the day
+used. A currency with no rate at all leaves the shipment unpriced, with the reason; never zero.
 
 ## 6. The price rule
 
 One pure function in `packages/contracts`, used by the server and by the «جرّب السعر» box on the price
 table, so what the manager tries is what is later charged.
 
-For a shipment on a day, for each unit of the table in force:
+For a shipment, on the day it was received, for each unit of the table in force:
 
 1. `quantity` = what the shipment has of the unit's measure. Zero: the unit is skipped.
 2. `units` = quantity ÷ size, rounded up when `roundUp`.
@@ -232,8 +262,9 @@ For a shipment on a day, for each unit of the table in force:
 4. `billed` = the larger of `units` and `minimumUnits`.
 5. `amount` = `billed` × price; or the first block's price, plus (`billed` − first block) × price.
 
-Then the `fixedAmount` of each row that covers the route is added once. Totals are kept per currency and
-never added across currencies. All of it is integer arithmetic.
+Then the `fixedAmount` of each row that covers the route is added once. An amount in
+dollars is shown as dollars, as the rate, and as pounds; only pounds are added up. All of it is
+integer arithmetic.
 
 *Invented example.* A unit is 100,000 EGP, 10.00 EGP a unit, minimum 20. A shipment of 2,550,000 is
 25.5 units, billed 26: **260.00**. A shipment of 300,000 is 3 units, billed 20: **200.00**.
@@ -309,7 +340,7 @@ All under `/api/v1/marketing`, paginated, Zod at every edge, writes held to `ver
 | `/clients`, `/clients/:id`, `/clients/:id/papers`, `/clients/:id/links` | GET, POST, PATCH, DELETE of a link or paper |
 | `/client-sources` | GET: rows no client holds, with a suggestion |
 | `/services`, `/areas`, `/paper-kinds` | GET, POST, PATCH |
-| `/areas/unmatched` | GET: branch texts that match no area |
+| `/clients/:id/branch-areas` | GET: the client's branches, with a suggestion; PUT: many at once |
 | `/contracts`, `/contracts/:id`, `/contracts/:id/papers` | GET, POST, PATCH, DELETE (a draft) |
 | `/contracts/:id/submission`, `/approval-decisions`, `/signing`, `/termination` | POST |
 | `/contracts/registration` | POST |
@@ -324,7 +355,10 @@ All under `/api/v1/marketing`, paginated, Zod at every edge, writes held to `ver
 | «العملاء» and a client | `/marketing/clients`, `/:id` | Administrative Affairs' suppliers |
 | «العقود» and a contract: data, prices, annexes, papers, history | `/marketing/contracts`, `/:id` | its purchase requests |
 | The price table's editor, with «جرّب السعر» | `/marketing/contracts/:id/prices/:versionId` | its request editor |
+| «تعيين المناطق» | `/marketing/branch-areas` | the old accounts page (§2.1) |
 | «البيانات المرجعية» | `/marketing/setup` | its catalogs |
+| M4: «أسعار العملات» | `/marketing/rates` | the old accounts page |
+| M4: «تكلفة الشحنات» | `/marketing/costs` | the old accounts page's columns: day of receipt, receipt number, the two branches and codes, areas, currency, value, total in dollars, units, unit price, rate, cost; with a real period, a total, and an Excel file that holds the costs |
 
 The price table reads as the paper does: a row per group of places, a column per unit, each cell a
 price and its minimum. Places with no price are named under the table. The pages go through the
@@ -368,12 +402,13 @@ On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is st
 | D3 | Is the minimum per shipment, and per local and foreign money apart? | yes to both |
 | D4 | Coins on a daily shipment: may the Operations desk type the number of cartons? | yes, an optional box, in M4 |
 | D5 | Who enters the exchange rate? | the department; a missing day takes the last rate before it |
+| D6 | Which rate turns a dollar price into pounds? | *proposed, not yet answered:* the dollar's buying rate on the day of receipt, as the old program does |
 
 ## 14. Risks
 
 | Risk | Answer |
 |---|---|
-| Accounts-area texts are typed freely, so branches match no area | aliases, and the unmatched list with counts (§5.3); an unmatched branch is unpriced, never guessed |
+| A new branch has no area yet | it is listed as not set (§5.3), and its shipments as unpriced, never guessed |
 | A coin carton's value is also in the shipment's EGP amount, and is charged twice | settled with D4: M4 separates coins from the amount before the unit is counted |
 | Old tables entered with a wrong date reprice old work | closed statements are frozen; a table dated inside a closed month is refused |
 | Prices leak through a paper, an export, the audit or search | one key asked on each of the four, with a test for each |
@@ -382,7 +417,8 @@ On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is st
 ## 15. Tests
 
 - The price rule: rounding at the edge of a unit, the minimum, both directions, first block, fixed
-  fees, two currencies, no line, overlap refused. Invented figures only.
+  fees, two currencies, a price in dollars, a currency with no rate, no line, overlap refused.
+  Invented figures only.
 - Integration: the states and their refusals; no chain refuses; the submitter cannot decide; an
   approved table cannot change; the table in force by day, corrections included; registration.
 - Access: a contract read without `marketingPrice.view` carries no amount in the body, the export,

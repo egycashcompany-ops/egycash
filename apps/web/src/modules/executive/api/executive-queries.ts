@@ -83,12 +83,20 @@ export const useDiarySummary = (enabled = true) =>
 const useExecutiveWrite = <TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   features: readonly string[],
-  /** What it moves outside this module. */
-  elsewhere: (input: TInput) => readonly unknown[][] = () => [],
+  {
+    elsewhere = () => [],
+    toldByDialog = false,
+  }: {
+    /** What it moves outside this module. */
+    elsewhere?: (input: TInput) => readonly unknown[][];
+    /** Its dialog says every refusal, in words of its own: the shared toast would say it again in others. */
+    toldByDialog?: boolean;
+  } = {},
 ) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn,
+    ...(toldByDialog ? { onError: () => undefined } : {}),
     onSettled: (_done: TResult | undefined, _error: unknown, input: TInput) => {
       const [own, ...others] = [
         ...features.map((feature) => featureKey(MODULE, feature)),
@@ -109,13 +117,14 @@ export const useDecide = () =>
     ({ ref, body }: { ref: api.DecisionRef; body: DecideExecutiveDecision }) =>
       api.decide(ref, body),
     ['decisions', 'figures'],
-    ({ ref }) => [ref.requestType.split('.', 1)],
+    { elsewhere: ({ ref }) => [ref.requestType.split('.', 1)], toldByDialog: true },
   );
 
 export const useAddDecisionNote = () =>
   useExecutiveWrite(
     ({ ref, note }: { ref: api.DecisionRef; note: string }) => api.addDecisionNote(ref, note),
     ['decisions'],
+    { toldByDialog: true },
   );
 
 export const useSaveAppointment = () =>

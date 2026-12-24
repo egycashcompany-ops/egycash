@@ -9,7 +9,10 @@ import { type ExecutiveDecisionDto } from '@ecms/contracts';
 const state = vi.hoisted(() => ({
   dialogs: [] as { title: string; description?: string; saveLabel: string }[],
   /** What each write was given: the options `useMutation` got, the newest last. */
-  writes: [] as { onSettled: (done: undefined, error: null, input: unknown) => unknown }[],
+  writes: [] as {
+    onSettled: (done: undefined, error: null, input: unknown) => unknown;
+    onError?: () => unknown;
+  }[],
   reread: [] as unknown[],
 }));
 
@@ -117,6 +120,13 @@ describe('the dialog that decides', () => {
   it('says of a note too which order it is written beside', () => {
     render(<DecisionNoteDialog request={order()} onClose={() => undefined} />);
     expect(state.dialogs[0]?.description).toContain('PO-9');
+  });
+
+  it('says a refusal itself, so the shared toast says nothing beside it, and so does the note’s', () => {
+    // The app's own toast is for a write with no `onError` (`shared/lib/query-client.ts`).
+    render(<DecideDialog pending={null} onClose={() => undefined} />);
+    render(<DecisionNoteDialog request={null} onClose={() => undefined} />);
+    expect(state.writes.map(({ onError }) => typeof onError)).toEqual(['function', 'function']);
   });
 
   it('marks what the tab holds of the request’s own module to be read again, whether it landed or not', () => {

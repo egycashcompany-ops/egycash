@@ -2,7 +2,10 @@
 // note. Deciding goes through the request's own module, by that module's rules; it cannot be taken
 // back from here, which is why it is asked about first, and why the dialog says again all that the row
 // says of the request.
-import { useEffect, useState } from 'react';
+//
+// The dialog can be closed, and opened on another request, while a press is out. The answer to the first is
+// then told by a toast that names it, and leaves the other request's dialog as it is.
+import { useEffect, useRef, useState } from 'react';
 import { type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -10,7 +13,7 @@ import { Field, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { useAddDecisionNote, useDecide } from '../api/executive-queries';
-import { decisionInFull } from '../lib/decision-view';
+import { decisionInFull, decisionName } from '../lib/decision-view';
 import { refusalText } from '../lib/refusal';
 import { ExecutiveDialogFrame } from './ExecutiveDialogFrame';
 
@@ -18,6 +21,18 @@ export interface PendingDecision {
   request: ExecutiveDecisionDto;
   decision: 'approved' | 'rejected';
 }
+
+/** Whether the dialog is still open on what was pressed, once its answer comes. */
+const useStillAsked = <T extends object>(asked: T | null): ((pressed: T) => boolean) => {
+  const now = useRef<T | null>(asked);
+  useEffect(() => {
+    now.current = asked;
+    return () => {
+      now.current = null;
+    };
+  }, [asked]);
+  return (pressed) => now.current === pressed;
+};
 
 export const DecideDialog = ({
   pending,
@@ -32,6 +47,7 @@ export const DecideDialog = ({
   const decide = useDecide();
   const [comment, setComment] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
+  const stillAsked = useStillAsked(pending);
   useEffect(() => {
     setComment('');
     setRefusal(null);
@@ -56,10 +72,15 @@ export const DecideDialog = ({
           version: request.version,
         },
       });
-      toast.success(t(`executive.decide.done.${decision}`));
-      onClose();
+      const done = t(`executive.decide.done.${decision}`);
+      if (stillAsked(pending)) {
+        toast.success(done);
+        onClose();
+      } else toast.success(done, decisionName(t, locale, request));
     } catch (error) {
-      setRefusal(refusalText(t, locale, error, 'executive.decide.moved'));
+      const refused = refusalText(t, locale, error, 'executive.decide.moved');
+      if (stillAsked(pending)) setRefusal(refused);
+      else toast.error(decisionName(t, locale, request), refused);
     }
   };
 
@@ -107,6 +128,7 @@ export const DecisionNoteDialog = ({
   const addNote = useAddDecisionNote();
   const [note, setNote] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
+  const stillAsked = useStillAsked(request);
   useEffect(() => {
     setNote('');
     setRefusal(null);
@@ -120,10 +142,14 @@ export const DecisionNoteDialog = ({
     if (request === null) return;
     try {
       await addNote.mutateAsync({ ref: request, note: note.trim() });
-      toast.success(t('executive.note.sent'));
-      onClose();
+      if (stillAsked(request)) {
+        toast.success(t('executive.note.sent'));
+        onClose();
+      } else toast.success(t('executive.note.sent'), decisionName(t, locale, request));
     } catch (error) {
-      setRefusal(refusalText(t, locale, error, 'executive.decide.moved'));
+      const refused = refusalText(t, locale, error, 'executive.decide.moved');
+      if (stillAsked(request)) setRefusal(refused);
+      else toast.error(decisionName(t, locale, request), refused);
     }
   };
 

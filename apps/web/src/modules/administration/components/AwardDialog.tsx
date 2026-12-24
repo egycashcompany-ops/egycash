@@ -256,11 +256,6 @@ export const AwardDialog = ({
         return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
       },
     });
-  const [failure, setFailure] = useRefusedPress<RefusedAward>(
-    open,
-    { act: title, of: rfq.number },
-    (press) => wordsOf(press, () => false),
-  );
   /** The comparison the choices stand on, null before any; and whether this opening's read answered. */
   const [base, setBase] = useState<AdministrationRfqComparisonDto | null>(null);
   const [ready, setReady] = useState(false);
@@ -269,6 +264,17 @@ export const AwardDialog = ({
   const [moved, setMoved] = useState<Readonly<Record<string, LineMoved>>>({});
   const [justifications, setJustifications] = useState<Readonly<Record<string, string>>>({});
   const [shortfall, setShortfall] = useState('');
+  const [failure, setFailure] = useRefusedPress<RefusedAward>(
+    open,
+    { act: title, of: rfq.number },
+    (press) => wordsOf(press, () => false),
+    () => {
+      setBase(base);
+      setChoices(choices);
+      setJustifications(justifications);
+      setShortfall(shortfall);
+    },
+  );
 
   useEffect(() => {
     if (open) return;

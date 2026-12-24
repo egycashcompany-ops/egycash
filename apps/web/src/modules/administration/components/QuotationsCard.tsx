@@ -54,11 +54,18 @@ import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
   ReplaceQuotationFileDialog,
   quotationAlert,
+  quotationNamed,
   type QuotationDialogProps,
   type RefusedQuotationPress,
 } from './ReplaceQuotationFileDialog';
 import { sayRfqOutcome } from './RfqActionDialogs';
-import { awaitsReread, rereadFailed, useClosedWhenActGone, useRefusedPress } from './act-dialogs';
+import {
+  awaitsReread,
+  rereadFailed,
+  sayGoneOrDone,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const R = 'administration.rfqs';
 const P = 'administration.rfqs.quotations';
@@ -134,8 +141,9 @@ export const WithdrawQuotationDialog = ({
   const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
   const [failure, setFailure] = useRefusedPress<RefusedQuotationPress>(
     open,
-    { act: title, of: supplier },
+    { act: title, of: quotationNamed(quotation, locale) },
     (refused) => quotationAlert(refused, false, locale, t),
+    () => setReason(reason),
   );
   useEffect(() => {
     if (open) return;
@@ -146,7 +154,15 @@ export const WithdrawQuotationDialog = ({
     [{ key: 'reason', label: t(`${P}.fields.withdrawReason`), ok: reason.trim() !== '' }],
     open,
   );
-  useClosedWhenActGone(open, failure, quotation, 'withdraw', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    quotation,
+    'withdraw',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.quotation, quotation, rereading);
 
   const save = async (): Promise<void> => {

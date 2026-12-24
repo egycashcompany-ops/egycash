@@ -175,6 +175,7 @@ const RemainderDialog = ({
       sentencesOf(refused, () => false)
         .map(({ text }) => text)
         .join(' '),
+    () => setReason(reason),
   );
   /** Each reason of a refusal: `shown` says whether the box a reason is of is on the page beside it. */
   const sentencesOf = (

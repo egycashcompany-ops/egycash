@@ -133,6 +133,7 @@ export const DecidePurchaseOrderDialog = ({
     open,
     { act: title, of: order.number },
     ({ error }) => orderRefusalAlert(error, locale, t),
+    () => setComment(comment),
   );
   const landed = failure !== null && decidedByReader(order, readerId);
   useEffect(() => {
@@ -253,6 +254,7 @@ export const ReturnPurchaseOrderDialog = ({
     open,
     { act: title, of: order.number },
     ({ error }) => orderRefusalAlert(error, locale, t),
+    () => setReason(reason),
   );
   const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useEffect(() => {
@@ -459,6 +461,7 @@ export const CancelPurchaseOrderDialog = ({
     open,
     { act: title, of: order.number },
     ({ error }) => orderRefusalAlert(error, locale, t),
+    () => setReason(reason),
   );
   useEffect(() => {
     if (open) return;

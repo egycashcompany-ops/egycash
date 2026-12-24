@@ -33,6 +33,7 @@ import {
   alertOf,
   awaitsReread,
   rereadFailed,
+  sayGoneOrDone,
   useClosedWhenActGone,
   useRefusedPress,
 } from './act-dialogs';
@@ -57,6 +58,15 @@ export interface QuotationDialogProps {
   /** It is being read: what the page shows of a moved version is not known yet. */
   rereading: boolean;
 }
+
+/** What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. */
+export const quotationNamed = (
+  { rfqNumber, supplier }: Pick<AdministrationQuotationDto, 'rfqNumber' | 'supplier'>,
+  locale: Locale,
+): string => {
+  const name = isolatedLabel(localized(supplier.name, locale));
+  return rfqNumber === null ? name : `${rfqNumber} — ${name}`;
+};
 
 /** A refused press: what refused it, and the quotation it was made on. */
 export interface RefusedQuotationPress {
@@ -102,8 +112,9 @@ export const ReplaceQuotationFileDialog = ({
   const supplier = isolatedLabel(localized(quotation.supplier.name, locale));
   const [failure, setFailure] = useRefusedPress<RefusedQuotationPress & { file: File }>(
     open,
-    { act: title, of: supplier },
+    { act: title, of: quotationNamed(quotation, locale) },
     ({ error }) => quotationRefusalAlert(error, locale, t, { shown: () => false }),
+    () => setFile(file),
   );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
@@ -114,7 +125,15 @@ export const ReplaceQuotationFileDialog = ({
     // A moved version sends the reader to the page and back here: the file they chose waits.
     if (!isStaleRefusal(failure?.error)) setFile(null);
   }, [open]);
-  useClosedWhenActGone(open, failure, quotation, 'replaceFile', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    quotation,
+    'replaceFile',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.quotation, quotation, rereading);
   // A refusal stands while it speaks of the version, or of the file still chosen.
   const stands = failure !== null && (isStaleRefusal(failure.error) || failure.file === file);

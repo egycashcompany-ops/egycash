@@ -621,7 +621,7 @@ describe('the withdrawal', () => {
       drawn();
       await frame().onSave();
       drawn();
-      // Closing changes nothing: what the refusal was is still known at the next opening.
+      // It goes as the dialog closes, by what the refusal was.
       const reads = (): void => settles('WithdrawQuotationDialog');
       frame().onClose();
       drawn();
@@ -773,6 +773,66 @@ describe('the file’s replacement', () => {
 describe('an answer that comes after its dialog was closed', () => {
   const LATE = 'administration.purchaseRequests.refusals';
   const supplier = isolatedLabel('المورد الأول');
+  /** What was pressed, by its toast. */
+  const about = `${FULL.rfqNumber ?? ''} — ${supplier}`;
+  const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+  /**
+   * The act pressed and closed over what was entered, then refused — once it was opened again, or before —
+   * and drawn as it then stands open.
+   */
+  const refusedLate = async (
+    key: 'withdraw' | 'replaceFile',
+    error: Error,
+    reopened: boolean,
+  ): Promise<string> => {
+    vi.clearAllMocks();
+    const which = key === 'withdraw' ? 'WithdrawQuotationDialog' : 'ReplaceQuotationFileDialog';
+    let refuse: (why: Error) => void = () => undefined;
+    const out = new Promise<undefined>((_, reject) => (refuse = reject));
+    (key === 'withdraw' ? withdraw : replace).mockReturnValueOnce(out);
+    opened(key);
+    if (key === 'withdraw') typeReason('سبب');
+    else pick(file());
+    drawn();
+    const { onSave, onClose } = frame();
+    const pressing = onSave();
+    onClose();
+    drawn();
+    settles(which);
+    const again = (): string => {
+      press('data-quotation-act', key);
+      return drawn();
+    };
+    if (reopened) again();
+    refuse(error);
+    await pressing;
+    return reopened ? drawn() : again();
+  };
+
+  it('is told, never held against the same act opened again', async () => {
+    for (const key of ['withdraw', 'replaceFile'] as const) {
+      const html = await refusedLate(key, forbidden, true);
+      expect(isOpen(html), key).toBe(true);
+      expect(alertOf(html), key).toBeNull();
+      expect(failed, key).toHaveBeenCalledExactlyOnceWith(
+        ar(`${LATE}.notDoneTitle`, { act: ar(`${Q}.acts.${key}`) }),
+        `${about}: ${errorMessage(forbidden, 'ar')}`,
+      );
+    }
+  });
+
+  it('leaves what was entered for the next opening after a moved version, and after no other', async () => {
+    for (const [error, kept] of [
+      [stale, true],
+      [forbidden, false],
+    ] as const) {
+      await refusedLate('withdraw', error, false);
+      expect(page.box?.value).toBe(kept ? 'سبب' : '');
+      await refusedLate('replaceFile', error, false);
+      expect(page.picker?.initialFiles).toHaveLength(kept ? 1 : 0);
+    }
+  });
+
   /** The withdrawal pressed and closed, the replacement opened since, and then the answer. */
   const answered = async (error: Error | null): Promise<string> => {
     vi.clearAllMocks();
@@ -804,13 +864,13 @@ describe('an answer that comes after its dialog was closed', () => {
     return html;
   };
 
-  it('leaves the other act’s dialog open, whichever way it went, and is told by the supplier', async () => {
+  it('leaves the other act’s dialog open, whichever way it went, and is told by the RFQ and the supplier', async () => {
     await answered(null);
     expect(success).toHaveBeenCalledOnce();
     expect(alertOf(await answered(stale))).toBeNull();
     expect(failed).toHaveBeenCalledExactlyOnceWith(
       ar(`${LATE}.notDoneTitle`, { act: ar(`${Q}.acts.withdraw`) }),
-      `${supplier}: ${ar(`${LATE}.movedBefore`)}`,
+      `${about}: ${ar(`${LATE}.movedBefore`)}`,
     );
   });
 });

@@ -482,6 +482,25 @@ describe('the filing', () => {
     expect(told).not.toHaveBeenCalled();
   });
 
+  it('refused late for an order that moved, leaves the file for the next opening', async () => {
+    for (const [error, kept] of [
+      [stale, [PAPER]],
+      [refusal(ErrorCodes.FORBIDDEN, 403), []],
+    ] as const) {
+      chosen();
+      let refuse: (why: Error) => void = () => undefined;
+      file.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      const pressing = save();
+      press('common.cancel');
+      refuse(error);
+      await pressing;
+      drawn();
+      press(`${P}.add`);
+      expect(page.picker?.initialFiles).toEqual(kept);
+      press('common.cancel');
+    }
+  });
+
   it('is done too on an order cancelled since, which kept the copy', async () => {
     chosen();
     file.mockRejectedValue(lost);

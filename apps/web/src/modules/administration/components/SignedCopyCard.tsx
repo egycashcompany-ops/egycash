@@ -181,6 +181,7 @@ const FileSignedCopyDialog = ({
     open,
     { act: title, of: record.number },
     ({ error }) => alert(error, false),
+    () => setFile(file),
   );
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.

@@ -1,23 +1,33 @@
 // The module's records as the API answers them. Pure, so each shape is tested without a database.
 import {
   CLIENT_SOURCES,
+  marketingContractStanding,
+  marketingTermEndsOn,
   type LocalizedString,
+  type MarketingAgreementPaperDto,
+  type MarketingAnnexDto,
   type MarketingAreaDto,
   type MarketingClientDetailDto,
   type MarketingClientDto,
   type MarketingClientLinkDto,
+  type MarketingClientPaperDto,
+  type MarketingContractDto,
   type MarketingListRowDto,
   type MarketingServiceDto,
   type ScanStatus,
 } from '@ecms/contracts';
+import { type MarketingAnnexDoc } from './annexes/annex.model';
 import { type MarketingClientDoc } from './clients/client.model';
+import { contractDatesOf, type MarketingContractDoc } from './contracts/contract.model';
 import {
   type MarketingAreaDoc,
   type MarketingListRowDoc,
   type MarketingServiceDoc,
 } from './lists/list-row.model';
+import { type MarketingAgreementPaperSub } from './shared/agreement';
+import { type MarketingPaperSub } from './shared/papers';
 
-const nameOf = (name: LocalizedString): LocalizedString => ({ ar: name.ar, en: name.en });
+export const nameOf = (name: LocalizedString): LocalizedString => ({ ar: name.ar, en: name.en });
 
 /** What every record of the module answers beside its own fields. */
 const recordOf = (doc: MarketingListRowDoc | MarketingClientDoc) => ({
@@ -64,12 +74,35 @@ export const toMarketingClientDto = (client: MarketingClientDoc): MarketingClien
   ),
 });
 
-/** What a client's page reads beside the record: its links now, its papers' scans, their kinds. */
-export interface ClientDetailFacts {
-  links: MarketingClientLinkDto[];
+/** What a record's papers are shown with. */
+export interface PaperFacts {
   /** By file id; null for a file that is gone. */
   scanStates: ReadonlyMap<string, ScanStatus | null>;
   kindNames: ReadonlyMap<string, LocalizedString>;
+}
+
+const paperCore = (
+  paper: Omit<MarketingPaperSub, 'kindId'>,
+  { scanStates }: PaperFacts,
+): Omit<MarketingClientPaperDto, 'kindId' | 'kindName'> => ({
+  paperId: String(paper.paperId),
+  label: paper.label,
+  fileName: paper.fileName,
+  mime: paper.mime,
+  size: paper.size,
+  addedByUserId: String(paper.addedByUserId),
+  addedAt: paper.addedAt.toISOString(),
+  scanStatus: scanStates.get(String(paper.fileId)) ?? null,
+});
+
+const kindNameOf = (kindId: string | null, { kindNames }: PaperFacts): LocalizedString | null => {
+  const name = kindId === null ? undefined : kindNames.get(kindId);
+  return name === undefined ? null : nameOf(name);
+};
+
+/** What a client's page reads beside the record: its links now, and its papers' facts. */
+export interface ClientDetailFacts extends PaperFacts {
+  links: MarketingClientLinkDto[];
 }
 
 export const toMarketingClientDetailDto = (
@@ -82,18 +115,93 @@ export const toMarketingClientDetailDto = (
   notes: client.notes,
   links: facts.links,
   papers: client.papers.map((paper) => {
-    const kindName = facts.kindNames.get(String(paper.kindId));
-    return {
-      paperId: String(paper.paperId),
-      kindId: String(paper.kindId),
-      kindName: kindName === undefined ? null : nameOf(kindName),
-      label: paper.label,
-      fileName: paper.fileName,
-      mime: paper.mime,
-      size: paper.size,
-      addedByUserId: String(paper.addedByUserId),
-      addedAt: paper.addedAt.toISOString(),
-      scanStatus: facts.scanStates.get(String(paper.fileId)) ?? null,
-    };
+    const kindId = String(paper.kindId);
+    return { ...paperCore(paper, facts), kindId, kindName: kindNameOf(kindId, facts) };
   }),
 });
+
+// ── Contracts and annexes ───────────────────────────────────────────────────
+
+/** What a contract's row is shown with, read once for a whole page of them. */
+export interface ContractFacts {
+  clients: ReadonlyMap<string, MarketingClientDoc>;
+  services: ReadonlyMap<string, MarketingServiceDoc>;
+  /** The Cairo day, and the days of warning before a contract's notice period. */
+  today: string;
+  leadDays: number;
+}
+
+export const toMarketingContractDto = (
+  contract: MarketingContractDoc,
+  { clients, services, today, leadDays }: ContractFacts,
+): MarketingContractDto => {
+  const dates = contractDatesOf(contract);
+  const client = clients.get(String(contract.clientId));
+  return {
+    id: String(contract._id),
+    code: contract.code,
+    title: contract.title,
+    clientReference: contract.clientReference,
+    client: {
+      id: String(contract.clientId),
+      code: client?.code ?? '',
+      name: client === undefined ? { ar: '', en: '' } : nameOf(client.name),
+    },
+    services: contract.serviceIds.flatMap((id) => {
+      const service = services.get(String(id));
+      return service === undefined
+        ? []
+        : [{ id: String(id), name: nameOf(service.name), line: service.line }];
+    }),
+    status: contract.status,
+    startsOn: contract.startsOn,
+    endsOn: contract.endsOn,
+    annexEndsOn: contract.annexEndsOn,
+    termEndsOn: marketingTermEndsOn(dates, today),
+    terminatedOn: contract.terminatedOn,
+    termMonths: contract.termMonths,
+    renewalMode: contract.renewal.mode,
+    standing: marketingContractStanding(
+      { ...dates, status: contract.status, noticeDays: contract.renewal.noticeDays },
+      today,
+      leadDays,
+    ),
+    registered: contract.registered,
+    version: contract.__v,
+    createdAt: contract.createdAt.toISOString(),
+    updatedAt: contract.updatedAt.toISOString(),
+  };
+};
+
+export const toMarketingAnnexDto = (
+  annex: MarketingAnnexDoc,
+  priceTableId: string | null,
+): MarketingAnnexDto => ({
+  id: String(annex._id),
+  contractId: String(annex.contractId),
+  no: annex.no,
+  kind: annex.kind,
+  subject: annex.subject,
+  status: annex.status,
+  signedOn: annex.signedOn,
+  effectiveFrom: annex.effectiveFrom,
+  newEndsOn: annex.newEndsOn,
+  priceTableId,
+  registered: annex.registered,
+  version: annex.__v,
+  createdAt: annex.createdAt.toISOString(),
+  updatedAt: annex.updatedAt.toISOString(),
+});
+
+export const toMarketingAgreementPaperDto = (
+  paper: MarketingAgreementPaperSub,
+  facts: PaperFacts,
+): MarketingAgreementPaperDto => {
+  const kindId = paper.kindId === null ? null : String(paper.kindId);
+  return {
+    ...paperCore(paper, facts),
+    kindId,
+    kindName: kindNameOf(kindId, facts),
+    isSignedCopy: paper.isSignedCopy,
+  };
+};

@@ -97,6 +97,7 @@ describe('placementOf — by department, then section, not by the code that decl
     ['it.technicianDepartmentIds', 'it', 'helpdesk'],
     ['it.warranty.warnDays', 'it', 'assets'],
     ['administration.signatory.affairsManagerName', 'administration', 'signatories'],
+    ['marketing.contracts.endWarningDays', 'marketing', 'contracts'],
   ])('%s → %s / %s', (key, department, section) => {
     expect(placementOf(key)).toEqual({ department, section });
   });
@@ -246,6 +247,7 @@ describe('buildSettingGroups', () => {
       define('atm.x', 'boolean', true),
       define('it.x', 'boolean', true),
       define('administration.x', 'boolean', true),
+      define('marketing.x', 'boolean', true),
       define('warehouse.x', 'boolean', true),
     ];
     expect(buildSettingGroups(all, []).map((g) => g.department)).toEqual([...SETTING_DEPARTMENTS]);

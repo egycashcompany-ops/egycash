@@ -284,6 +284,22 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'A name or a branch chosen is no longer in its own list — reload the page and choose again.',
     MARKETING_SOURCE_UNAVAILABLE:
       'The list this comes from is not answering now, so nothing was saved — try again in a moment.',
+    MARKETING_INVALID_TRANSITION:
+      'This is no longer possible in the document’s present state — reload the page to see it as it is now.',
+    MARKETING_DATES_INVALID:
+      'One of the dates does not fit the contract — check the start, the end and the signing day.',
+    MARKETING_PRICE_TABLE_INVALID:
+      'The price table is not complete — correct the lines it names, then try again.',
+    MARKETING_PRICE_TABLE_OUTDATED:
+      'Newer prices came into force after these were copied — copy the prices again, then go on.',
+    MARKETING_PERIOD_TAKEN:
+      'Another contract of this client covers the same service in the same period.',
+    MARKETING_APPROVAL_CHAIN_MISSING:
+      'Nobody can approve this yet — ask the system administrator to complete the approval steps and who stands on them.',
+    MARKETING_APPROVAL_REFUSED:
+      'You cannot decide this document: whoever submitted it, or already decided another step, may not decide it.',
+    MARKETING_REGISTRATION_CLOSED:
+      'This signing day may not be registered without approval — submit the document for approval instead.',
     // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
     // words of §4.10. Worded once here: the officer's dialog shows them in its alert box, and so
     // does any other surface they reach.
@@ -507,6 +523,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'الاسم أو الفرع المختار لم يعد في قائمته — أعد تحميل الصفحة ثم اختر من جديد.',
     MARKETING_SOURCE_UNAVAILABLE:
       'القائمة المصدر لا تستجيب الآن، فلم يُحفظ شيء — حاول مرة أخرى بعد قليل.',
+    MARKETING_INVALID_TRANSITION:
+      'لم يعد هذا الإجراء متاحًا في حالة المستند الحالية — أعد تحميل الصفحة لعرض حالته الآن.',
+    MARKETING_DATES_INVALID:
+      'أحد التواريخ لا يتوافق مع العقد — راجع تاريخ البداية والنهاية والتوقيع.',
+    MARKETING_PRICE_TABLE_INVALID: 'جدول الأسعار غير مكتمل — صحّح السطور المذكورة ثم أعد المحاولة.',
+    MARKETING_PRICE_TABLE_OUTDATED:
+      'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار — انسخ الأسعار من جديد ثم أكمل.',
+    MARKETING_PERIOD_TAKEN: 'يوجد عقد آخر للعميل نفسه يغطي الخدمة نفسها في الفترة نفسها.',
+    MARKETING_APPROVAL_CHAIN_MISSING:
+      'لا يوجد حاليًا من يعتمد هذا المستند — اطلب من مدير النظام استكمال خطوات الاعتماد ومن يتولاها.',
+    MARKETING_APPROVAL_REFUSED:
+      'لا يمكنك البتّ في هذا المستند: لا يبتّ فيه من أرسله ولا من سبق أن بتّ في خطوة أخرى.',
+    MARKETING_REGISTRATION_CLOSED:
+      'لا يمكن التسجيل بهذا التاريخ دون اعتماد — أرسل المستند للاعتماد بدلًا من ذلك.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
     STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس من الموظفين الذين تحدد مواقفهم.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',

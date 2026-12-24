@@ -15,6 +15,7 @@ import {
   marketingAnnexDateProblem,
   marketingContractDateProblem,
   marketingContractStanding,
+  marketingCoversDay,
   marketingLastDay,
   marketingPeriodsMeet,
   marketingRenewalDraft,
@@ -178,6 +179,15 @@ describe('the days a contract covers', () => {
     expect(marketingLastDay(dates({ terminatedOn, renewalMode: 'automatic' }))).toBe(terminatedOn);
     // An annex may since have moved the end before the day it was ended on.
     expect(marketingLastDay(dates({ terminatedOn, annexEndsOn: '2026-03-31' }))).toBe('2026-03-31');
+  });
+
+  it('covers its first day and its last, and nothing outside them', () => {
+    const covered = (on: string, contract = dates()) => marketingCoversDay(contract, on);
+    expect(covered('2025-12-31')).toBe(false);
+    expect(covered('2026-01-01')).toBe(true);
+    expect(covered('2026-12-31')).toBe(true);
+    expect(covered('2027-01-01')).toBe(false);
+    expect(covered('2040-01-01', dates({ renewalMode: 'automatic' }))).toBe(true);
   });
 
   it('are shared by two contracts that have a day in common', () => {

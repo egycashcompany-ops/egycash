@@ -17,7 +17,7 @@ import { type AppError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { ensureCounter, nextNumber } from '../shared/counter';
 import { searchClause } from '../shared/name-search';
-import { duplicateRefusal, linkTakenRefusal } from '../shared/refusals';
+import { duplicateRefusal, linkTakenRefusal, retiredReferenceRefusal } from '../shared/refusals';
 import { auditClientCreated, auditClientEdited, auditClientListChange } from './client-audit';
 import { linkAuditValue, sourceRowOf } from './client-links';
 import { type MarketingClientContactSub, type MarketingClientDoc } from './client.model';
@@ -64,6 +64,24 @@ class MarketingClientService {
 
   getById(id: string): Promise<MarketingClientDoc> {
     return repository.getById(id);
+  }
+
+  /** These clients by id, a retired one's included, for the contracts that name them. */
+  async byIds(ids: readonly string[]): Promise<ReadonlyMap<string, MarketingClientDoc>> {
+    const clients = await repository.findByIdsSystem(ids);
+    return new Map(clients.map((client) => [String(client._id), client]));
+  }
+
+  /** The clients a search names, for a register that shows them beside its own rows. */
+  async idsMatching(search: string): Promise<Types.ObjectId[]> {
+    const named = searchClause(search, foldName, ['code', 'name.ar', 'name.en']);
+    return named === null ? [] : repository.idsWhere(named);
+  }
+
+  /** It may be chosen anew: 404 for a client that does not exist, 422 for a retired one. */
+  async assertChoosable(id: string): Promise<void> {
+    const client = await repository.getById(id);
+    if (!client.isActive) throw retiredReferenceRefusal('clientId', [id.toLowerCase()]);
   }
 
   async create(input: CreateMarketingClient, ctx: AuthContext): Promise<MarketingClientDoc> {

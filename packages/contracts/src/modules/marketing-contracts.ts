@@ -374,6 +374,12 @@ export const marketingLastDay = (contract: MarketingContractDates): string | nul
   return end === null || contract.terminatedOn < end ? contract.terminatedOn : end;
 };
 
+/** Does a contract that is active or terminated cover this day? */
+export const marketingCoversDay = (contract: MarketingContractDates, on: string): boolean => {
+  const last = marketingLastDay(contract);
+  return contract.startsOn <= on && (last === null || on <= last);
+};
+
 /** Do two contracts cover one day? Asked of two that are active or terminated. */
 export const marketingPeriodsMeet = (
   left: MarketingContractDates,

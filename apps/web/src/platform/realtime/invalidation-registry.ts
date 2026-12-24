@@ -789,7 +789,10 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
   // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
   // branches that are in it.
+  // A contract and its annexes are read together, prices included (§12.2).
   'marketing.client': [['marketing', 'clients']],
+  'marketing.contract': [['marketing', 'contracts']],
+  'marketing.annex': [['marketing', 'contracts']],
   'marketing.service': [['marketing', 'lists']],
   'marketing.area': [
     ['marketing', 'lists'],

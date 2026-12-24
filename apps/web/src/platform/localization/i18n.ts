@@ -13205,6 +13205,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.departments.atm': 'ATM',
   'systemAdmin.settings.departments.it': 'IT',
   'systemAdmin.settings.departments.administration': 'Administrative Affairs',
+  'systemAdmin.settings.departments.marketing': 'Marketing and Contracts',
   'systemAdmin.settings.departments.other': 'Other',
   'systemAdmin.settings.sections.administration.more': 'Other settings',
   'systemAdmin.settings.sections.administration.signatories': 'Purchasing paper signatures',
@@ -13232,6 +13233,8 @@ const en: Record<string, string> = {
   'systemAdmin.settings.sections.it.assets': 'Assets and licences',
   'systemAdmin.settings.sections.it.helpdesk': 'Help desk',
   'systemAdmin.settings.sections.it.more': 'Other settings',
+  'systemAdmin.settings.sections.marketing.contracts': 'Contracts',
+  'systemAdmin.settings.sections.marketing.more': 'Other settings',
   'systemAdmin.settings.sections.operations.crew': 'Crew',
   'systemAdmin.settings.sections.operations.more': 'Other settings',
   'systemAdmin.settings.sections.other.more': 'Other settings',
@@ -13349,6 +13352,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.it.technicianDepartmentIds': 'Help desk technicians’ departments',
   'systemAdmin.settings.keys.it.ticket.autoCloseDays': 'Auto-close resolved tickets after (days)',
   'systemAdmin.settings.keys.it.warranty.warnDays': 'Warranty expiry warning (days)',
+  'systemAdmin.settings.keys.marketing.contracts.endWarningDays': 'Contract ending warning (days)',
+  'systemAdmin.settings.keys.marketing.contracts.lastRegisteredSigningDay':
+    'Last signing day of contracts registered without approval',
   'systemAdmin.settings.keys.notifications.email.enabled': 'Send notifications by email',
   'systemAdmin.settings.keys.notifications.quietHours.enabledByDefault':
     'Quiet hours on by default',
@@ -13519,6 +13525,10 @@ const en: Record<string, string> = {
     'A ticket left in Resolved for this many days is closed automatically. 0 turns automatic closing off.',
   'systemAdmin.settings.descriptions.it.warranty.warnDays':
     'How many days before an IT asset\'s warranty ends it counts as ending soon; 0 turns that off. This warning does not yet reach anyone or appear on any screen.',
+  'systemAdmin.settings.descriptions.marketing.contracts.endWarningDays':
+    'How many days before a contract’s notice period begins, or before its end when it has no notice period, the people who sign contracts are told.',
+  'systemAdmin.settings.descriptions.marketing.contracts.lastRegisteredSigningDay':
+    'Contracts signed before the system, up to this day, may be registered from their signed copy without approval. Write it as 2026-12-31; left blank, no contract can be registered this way.',
   'systemAdmin.settings.descriptions.notifications.email.enabled':
     'When off, no notification is sent by email; notifications still appear in the app. A user\'s own email preference, where set, takes precedence.',
   'systemAdmin.settings.descriptions.notifications.quietHours.enabledByDefault':
@@ -21288,6 +21298,8 @@ const en: Record<string, string> = {
   'executive.decision.leave': 'Leave',
   'executive.decision.neededBy': 'needed by {{day}}',
   'executive.decision.leaveDays': '{{from}} to {{to}}, days: {{days}}',
+  'executive.decision.marketingContract': 'Contract: {{title}}',
+  'executive.decision.marketingAnnex': 'Annex: {{title}}',
   'executive.decide.approve': 'Approve request',
   'executive.decide.reject': 'Reject request',
   'executive.decide.comment': 'Comment',
@@ -34716,6 +34728,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.departments.atm': 'الصراف الآلي',
   'systemAdmin.settings.departments.it': 'تقنية المعلومات',
   'systemAdmin.settings.departments.administration': 'الشئون الإدارية',
+  'systemAdmin.settings.departments.marketing': 'إدارة التسويق والتعاقدات',
   'systemAdmin.settings.departments.other': 'أخرى',
   'systemAdmin.settings.sections.administration.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.administration.signatories': 'توقيعات مستندات المشتريات',
@@ -34743,6 +34756,8 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.sections.it.assets': 'الأصول والتراخيص',
   'systemAdmin.settings.sections.it.helpdesk': 'الدعم الفني',
   'systemAdmin.settings.sections.it.more': 'إعدادات أخرى',
+  'systemAdmin.settings.sections.marketing.contracts': 'العقود',
+  'systemAdmin.settings.sections.marketing.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.operations.crew': 'الطاقم',
   'systemAdmin.settings.sections.operations.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.other.more': 'إعدادات أخرى',
@@ -34862,6 +34877,10 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.it.ticket.autoCloseDays':
     'الإغلاق التلقائي للتذاكر المحلولة (بالأيام)',
   'systemAdmin.settings.keys.it.warranty.warnDays': 'التنبيه قبل انتهاء الضمان (بالأيام)',
+  'systemAdmin.settings.keys.marketing.contracts.endWarningDays':
+    'التنبيه قبل انتهاء العقد (بالأيام)',
+  'systemAdmin.settings.keys.marketing.contracts.lastRegisteredSigningDay':
+    'آخر تاريخ توقيع للعقود التي تُسجَّل دون اعتماد',
   'systemAdmin.settings.keys.notifications.email.enabled': 'إرسال الإشعارات بالبريد الإلكتروني',
   'systemAdmin.settings.keys.notifications.quietHours.enabledByDefault':
     'ساعات الهدوء مفعّلة افتراضيًا',
@@ -35031,6 +35050,10 @@ const ar: Record<string, string> = {
     'تُغلَق التذكرة تلقائيًا إذا بقيت بحالة «تم الحل» هذا العدد من الأيام. القيمة 0 توقف الإغلاق التلقائي.',
   'systemAdmin.settings.descriptions.it.warranty.warnDays':
     'عدد الأيام قبل انتهاء ضمان أصل من أصول تقنية المعلومات التي يُعدّ فيها الضمان قريب الانتهاء، والقيمة 0 تلغي ذلك. لا يصل هذا التنبيه بعدُ إلى أي مستخدم، ولا يظهر في أي شاشة.',
+  'systemAdmin.settings.descriptions.marketing.contracts.endWarningDays':
+    'عدد الأيام قبل بدء مهلة الإخطار في العقد، أو قبل نهايته إن لم تكن له مهلة، التي يصل فيها التنبيه إلى من لهم صلاحية تسجيل توقيع العقود.',
+  'systemAdmin.settings.descriptions.marketing.contracts.lastRegisteredSigningDay':
+    'العقود الموقَّعة قبل استخدام النظام وحتى هذا التاريخ يمكن تسجيلها من نسختها الموقَّعة دون اعتماد. اكتبه بهذا الشكل: 2026-12-31، وإذا تُرك فارغًا فلا يمكن تسجيل أي عقد بهذه الطريقة.',
   'systemAdmin.settings.descriptions.notifications.email.enabled':
     'عند الإيقاف، لا يُرسَل أي إشعار بالبريد الإلكتروني، وتبقى الإشعارات ظاهرة داخل التطبيق. ويُقدَّم اختيار المستخدم الخاص بالبريد الإلكتروني إن كان قد حدده.',
   'systemAdmin.settings.descriptions.notifications.quietHours.enabledByDefault':
@@ -42528,6 +42551,8 @@ const ar: Record<string, string> = {
   'executive.decision.leave': 'إجازة',
   'executive.decision.neededBy': 'مطلوب بحلول {{day}}',
   'executive.decision.leaveDays': 'من {{from}} إلى {{to}}، عدد الأيام: {{days}}',
+  'executive.decision.marketingContract': 'عقد: {{title}}',
+  'executive.decision.marketingAnnex': 'ملحق عقد: {{title}}',
   'executive.decide.approve': 'اعتماد الطلب',
   'executive.decide.reject': 'رفض الطلب',
   'executive.decide.comment': 'ملاحظة',

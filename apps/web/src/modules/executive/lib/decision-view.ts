@@ -13,18 +13,50 @@ export const decisionTitle = (
   t: Translate,
   locale: Locale,
   { detail, requesterName }: Pick<ExecutiveDecisionDto, 'detail' | 'requesterName'>,
-): string =>
-  detail.kind === 'purchaseRequest'
-    ? t('executive.decision.purchaseRequest', { count: formatNumber(detail.lineCount, locale) })
-    : t('executive.decision.leaveRequest', {
+): string => {
+  switch (detail.kind) {
+    case 'purchaseRequest':
+      return t('executive.decision.purchaseRequest', {
+        count: formatNumber(detail.lineCount, locale),
+      });
+    case 'leaveRequest':
+      return t('executive.decision.leaveRequest', {
         type:
           detail.leaveType === null
             ? t('executive.decision.leave')
             : localized(detail.leaveType, locale),
         name: requesterName,
       });
+    case 'marketingContract':
+      return t('executive.decision.marketingContract', { title: detail.title });
+    case 'marketingAnnex':
+      return t('executive.decision.marketingAnnex', { title: detail.title });
+  }
+};
 
-/** The line under it: its number, who asked, from where, and the days that matter. */
+/** The days that matter, or whom the request is about. */
+const particulars = (
+  t: Translate,
+  locale: Locale,
+  detail: ExecutiveDecisionDto['detail'],
+): string | null => {
+  switch (detail.kind) {
+    case 'purchaseRequest':
+      return detail.neededBy === null
+        ? null
+        : t('executive.decision.neededBy', { day: formatDate(detail.neededBy, locale) });
+    case 'leaveRequest':
+      return t('executive.decision.leaveDays', {
+        from: formatDate(detail.startDate, locale),
+        to: formatDate(detail.endDate, locale),
+        days: formatNumber(detail.days, locale),
+      });
+    default:
+      return localized(detail.clientName, locale);
+  }
+};
+
+/** The line under it: its number, who asked, from where, and the days or the client it is about. */
 export const decisionMeta = (
   t: Translate,
   locale: Locale,
@@ -32,22 +64,13 @@ export const decisionMeta = (
   branchName: string | null,
 ): string => {
   const { detail } = decision;
-  const days =
-    detail.kind === 'purchaseRequest'
-      ? detail.neededBy === null
-        ? null
-        : t('executive.decision.neededBy', { day: formatDate(detail.neededBy, locale) })
-      : t('executive.decision.leaveDays', {
-          from: formatDate(detail.startDate, locale),
-          to: formatDate(detail.endDate, locale),
-          days: formatNumber(detail.days, locale),
-        });
   return [
     decision.number,
-    detail.kind === 'purchaseRequest' ? decision.requesterName : null,
+    // A leave's title names its person.
+    detail.kind === 'leaveRequest' ? null : decision.requesterName,
     decision.departmentName === null ? null : localized(decision.departmentName, locale),
     branchName,
-    days,
+    particulars(t, locale, detail),
     detail.kind === 'leaveRequest' &&
     isPastPeriodLeave({ startDate: detail.startDate, filedAt: decision.waitingSince })
       ? t('leave.request.pastPeriod')

@@ -1,6 +1,15 @@
 // The module's refusals (docs/12-planning/marketing-module-design.md §12.1), each written once: the
 // code a screen words, and the details that say which row it is about.
-import { ErrorCodes, type ClientSourceKey, type MarketingDuplicateField } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  type ClientSourceKey,
+  type MarketingAgreementStatus,
+  type MarketingChainProblem,
+  type MarketingDateProblem,
+  type MarketingDecisionRefusal,
+  type MarketingDuplicateField,
+  type MarketingPriceProblem,
+} from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
 
 /** 409: a live row of the list, retired or not, already has this name. */
@@ -55,3 +64,69 @@ export const sourceUnavailableRefusal = (source: ClientSourceKey | 'currencies')
   new AppError(ErrorCodes.MARKETING_SOURCE_UNAVAILABLE, 503, 'the list did not answer', {
     details: [{ field: 'source', code: source, message: 'the list did not answer' }],
   });
+
+// ── Contracts, annexes and price tables (§12.2) ─────────────────────────────
+
+/** 422: the act does not start from the state the document is in. */
+export const transitionRefusal = (status: MarketingAgreementStatus): AppError => {
+  const message = `not possible while the document is ${status}`;
+  return new AppError(ErrorCodes.MARKETING_INVALID_TRANSITION, 422, message, {
+    details: [{ field: 'status', code: status, message }],
+  });
+};
+
+export const datesRefusal = ({ field, problem }: MarketingDateProblem): AppError => {
+  const message = `${field}: ${problem}`;
+  return new AppError(ErrorCodes.MARKETING_DATES_INVALID, 422, message, {
+    details: [{ field, code: problem, message }],
+  });
+};
+
+/** One detail a problem: the rows and the units it names, by their keys; a service by its id. */
+export const priceTableRefusal = (problems: readonly MarketingPriceProblem[]): AppError =>
+  new AppError(ErrorCodes.MARKETING_PRICE_TABLE_INVALID, 422, 'the price table has problems', {
+    details: problems.map((found) => ({
+      field: [found.rowKey, found.unitKey, found.otherRowKey, found.otherUnitKey]
+        .filter((key) => key !== null)
+        .join(','),
+      code: found.problem,
+      message: found.serviceId ?? found.problem,
+    })),
+  });
+
+export const tableOutdatedRefusal = (): AppError =>
+  new AppError(
+    ErrorCodes.MARKETING_PRICE_TABLE_OUTDATED,
+    409,
+    'the prices were copied from a table that is no longer the latest on this date',
+  );
+
+/** 409: another contract of the client covers one of the services on a day this one covers. */
+export const periodTakenRefusal = (contractCode: string): AppError =>
+  new AppError(ErrorCodes.MARKETING_PERIOD_TAKEN, 409, 'another contract covers these days', {
+    details: [{ field: 'contract', code: 'taken', message: contractCode }],
+  });
+
+/** 422: `step` counts from 0; null when it is the whole chain that is missing. */
+export const chainMissingRefusal = (step: number | null, code: MarketingChainProblem): AppError => {
+  const message = 'there is nobody to put the document to';
+  return new AppError(ErrorCodes.MARKETING_APPROVAL_CHAIN_MISSING, 422, message, {
+    details: [{ field: step === null ? 'chain' : String(step), code, message }],
+  });
+};
+
+export const decisionRefusal = (code: MarketingDecisionRefusal): AppError => {
+  const message = 'this reader may not decide the document now';
+  return new AppError(ErrorCodes.MARKETING_APPROVAL_REFUSED, 422, message, {
+    details: [{ field: 'decision', code, message }],
+  });
+};
+
+export const registrationClosedRefusal = (
+  code: 'closed' | 'afterLastDay' | 'contractNotRegistered',
+): AppError => {
+  const message = 'this document may not be registered without approval';
+  return new AppError(ErrorCodes.MARKETING_REGISTRATION_CLOSED, 422, message, {
+    details: [{ field: 'signedOn', code, message }],
+  });
+};

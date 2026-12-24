@@ -46,6 +46,15 @@ class MarketingClientRepository extends BaseRepository<MarketingClientDoc> {
     });
   }
 
+  async idsWhere(any: Record<string, RegExp>[]): Promise<Types.ObjectId[]> {
+    const rows = await this.model
+      .find(this.baseFilter(undefined, { $or: any }))
+      .select('_id')
+      .lean<Pick<MarketingClientDoc, '_id'>[]>()
+      .exec();
+    return rows.map((row) => row._id);
+  }
+
   /** Every link any client holds: the clients are few, and the waiting rows are what these leave. */
   async allLinks(): Promise<MarketingClientLinkSub[]> {
     const rows = await this.model

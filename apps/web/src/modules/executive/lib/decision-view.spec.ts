@@ -54,6 +54,26 @@ describe('a request awaiting a decision', () => {
   });
 });
 
+describe('a contract awaiting a decision', () => {
+  it('is named by its title and its client, and is no leave', () => {
+    const contract: ExecutiveDecisionDto = {
+      ...purchase,
+      requestType: 'marketing.contract',
+      number: 'MC-00007',
+      departmentName: null,
+      detail: {
+        kind: 'marketingContract',
+        title: 'Cash transport',
+        clientName: { ar: 'بنك تجريبي', en: 'Sample Bank' },
+      },
+    };
+    expect(decisionTitle(t, 'en', contract)).toBe('Contract: Cash transport');
+    expect(decisionMeta(t, 'en', contract, null)).toBe('MC-00007 · Sami · Sample Bank');
+    const annex = { ...contract, detail: { ...contract.detail, kind: 'marketingAnnex' } };
+    expect(decisionTitle(t, 'en', annex as ExecutiveDecisionDto)).toBe('Annex: Cash transport');
+  });
+});
+
 describe('waitedFor', () => {
   const now = new Date('2026-12-23T12:00:00.000Z');
   it('counts minutes for the first hour, hours until a day has passed, then days', () => {

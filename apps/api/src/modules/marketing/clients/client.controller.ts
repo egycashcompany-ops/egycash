@@ -13,11 +13,10 @@ import {
   type UpdateMarketingClient,
 } from '@ecms/contracts';
 import { authContext } from '../../../platform/auth';
-import { uploadedFileName } from '../../../platform/files';
 import { created, ok, okPage, validated } from '../../../platform/web';
-import { ValidationError } from '../../../shared/errors';
 import { marketingPaperKinds } from '../lists';
 import { toMarketingClientDetailDto, toMarketingClientDto } from '../marketing.mappers';
+import { sendPaper, uploadedPaper } from '../shared/paper-http';
 import { paperScanStates } from '../shared/papers';
 import { marketingClientLinks as links } from './client-links';
 import { marketingClientPapers as papers } from './client-papers';
@@ -58,32 +57,13 @@ export const updateMarketingClient = async (req: Request, res: Response): Promis
 
 export const addMarketingClientPaper = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<AddMarketingClientPaper, never, IdParam>(req);
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
-  const client = await papers.add(authContext(req), params.id, body, {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const client = await papers.add(authContext(req), params.id, body, uploadedPaper(req));
   created(res, await detail(client));
 };
 
-/** The bytes inline, never cached by anything between the server and the reader. */
 export const getMarketingClientPaper = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, PaperParam>(req);
-  const paper = await papers.read(authContext(req), params.id, params.paperId);
-  res.setHeader('Content-Type', paper.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(paper.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(paper.buffer);
+  sendPaper(res, await papers.read(authContext(req), params.id, params.paperId));
 };
 
 export const removeMarketingClientPaper = async (req: Request, res: Response): Promise<void> => {

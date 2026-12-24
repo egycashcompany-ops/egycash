@@ -1,6 +1,7 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** PROPOSED v0.1 (2026-12-24). Waiting for the owner's yes on §13. The design review
+**Status:** PROPOSED v0.2 (2026-12-24). The owner agreed to D2–D5 (§13) and asked to see the price
+table's screen before the build; the answer on that drawing is awaited. The design review
 ([Development Workflow](../09-guides/development-workflow.md)) has not run (§16); it is the gate
 before the first pull request of code.
 **Module id:** `marketing` (§3). No code uses it yet.
@@ -27,7 +28,7 @@ The owner, 2026-12-23:
 > الثمينة. وصياغة هذه العقود وبنودها (هذه البنود سيتم الاستعانه بها فى حساب الشحنات فيما بعد والمناطق
 > والوحده المحاسبية للشحنه وتكلفتها وهكذا). مديره موجود فى المهندسين فقط.
 
-And on 2026-12-24, after sending the data sheets of his cash-transport contracts:
+And on 2026-12-24, after sending the data sheets of the company's cash-transport contracts:
 
 > عايز البيانات تبقى dynamic وانا هبقى ادخلك القيم بتاعتها
 
@@ -40,7 +41,7 @@ And on 2026-12-24, after sending the data sheets of his cash-transport contracts
 | R5 | Its manager sits in Mohandessin only | §8 |
 | R6 | The data is dynamic; its values are entered, not coded | §4 |
 
-What the contracts he sent show, as shapes (their values stay out of this page):
+What the contracts the owner sent show, as shapes (their values stay out of this page):
 
 - one contract per client and service, then dated annexes that change a price or add places;
 - a price per **accounting unit**, where the unit is an amount of money and part of a unit counts as
@@ -93,7 +94,7 @@ Nothing in the product records valuable documents.
 | The accounting unit: its size, its currency, whether part of a unit counts whole | the price table's units (§5.6) |
 | Which places one price covers, and whether both directions | the price line |
 | The price, its currency, the minimum units | the price line |
-| A first block then each next unit; a fixed fee per shipment | the price line |
+| A first block then each next unit; a fixed amount per shipment | the price row |
 | Term, start, end, renewal, notice days, yearly increase, VAT | the contract (§5.4) |
 | Kinds of papers: confidentiality, service level, power of attorney … | the paper kinds list |
 | Clauses and contract templates | the clause library (§5.7) |
@@ -111,7 +112,8 @@ Four things stay in code. Adding to one of them is a small change by a developer
 1. **What can be counted** (the *measure*): an amount of money, cartons, boxes, bags, or the shipment
    itself. A measure exists only when some screen records it, so a new one needs that record first.
    ATM and gold measures join with their phase (§12).
-2. **The three ways a line charges**: each unit; a first block then each next unit; once per shipment.
+2. **The three ways a price is charged**: each unit; a first block then each next unit; a fixed amount
+   once per shipment.
 3. **The line of business of a service** (`cashTransport`, `atm`, `gold`, `valuables`): it tells the
    calculator which module's facts to read.
 4. **The states of a contract** (§7).
@@ -188,9 +190,11 @@ one opens as a copy of the one in force, and the screen marks what changed.
 - `contractId`, `annexId` or null, `effectiveFrom`, `state` (`draft` | `approved`), `approvedAt`.
 - `units[]`: `name`, `measure`, `size`, `roundUp`; for an amount, `currency` and `covers` (named
   currencies, or every other currency, converted to the unit's own).
-- `lines[]`: `serviceId`, `unitId`, `route` (null for everywhere, or `fromAreaIds[]`, `toAreaIds[]`,
-  `bothWays`), `charge` (`each` | `firstThenEach` | `perShipment`), `price`, `minimumUnits`, and for
-  `firstThenEach` the first block's units and price.
+- `rows[]`: what the screen shows as one row. `name`, `serviceId`, `route` (null for everywhere, or
+  `fromAreaIds[]`, `toAreaIds[]`, `bothWays`), `fixedAmount` per shipment or null, and `lines[]`, at
+  most one per unit: `unitId`, `charge` (`each` | `firstThenEach`), `price`, `minimumUnits`, and for
+  `firstThenEach` the first block's units and price. A unit with no line in a row has no price on
+  that route.
 
 An approved table is never edited. The one in force on a day is the approved one with the latest
 `effectiveFrom` on or before it; among equals, the last approved. That is how a correction wins.
@@ -228,7 +232,7 @@ For a shipment on a day, for each unit of the table in force:
 4. `billed` = the larger of `units` and `minimumUnits`.
 5. `amount` = `billed` × price; or the first block's price, plus (`billed` − first block) × price.
 
-Then every `perShipment` line that covers the route is added once. Totals are kept per currency and
+Then the `fixedAmount` of each row that covers the route is added once. Totals are kept per currency and
 never added across currencies. All of it is integer arithmetic.
 
 *Invented example.* A unit is 100,000 EGP, 10.00 EGP a unit, minimum 20. A shipment of 2,550,000 is
@@ -273,7 +277,7 @@ the annex is active.
 
 «تسجيل عقد ساري» enters a signed contract, its annexes and their price tables with their own dates,
 straight to `active`, without the chain. It has its own key, is audited, and the contract is marked
-«مسجَّل». This is how the owner enters what he has.
+«مسجَّل». This is how the contracts already in force are entered.
 
 ## 8. Access
 
@@ -355,8 +359,9 @@ Each phase is a series of small pull requests, API then screens.
 ## 13. Decisions
 
 Settled by the owner's words: every value is entered (§4), and the module is one central office (§8).
+On 2026-12-24 the owner answered «موافق» to D2–D5 as proposed. D1 is still open.
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
 | D1 | Who approves a contract and an annex? | set on the approval chains screen; needed before M2 is used, not before it is built |
 | D2 | Who outside the department sees prices? | nobody until the owner names them |
@@ -388,7 +393,8 @@ Settled by the owner's words: every value is entered (§4), and the module is on
 ## 16. Review
 
 Not run yet. The Full preset of the [`design-review`](../../.claude/skills/design-review/SKILL.md)
-skill runs after the owner's answers to §13 and before M1's first pull request; its record goes here.
+skill runs after the owner's answer on the price table's drawing and before M1's first pull request;
+its record goes here.
 
 ## 17. Documents that change with the code
 

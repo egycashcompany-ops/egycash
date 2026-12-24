@@ -227,11 +227,12 @@ const givenNumbers = (
 /**
  * The rows with the numbers a policy gives what the last press sent, each by the limit it was sent
  * with and not by what its box holds by now. A number it was sent with is its own while the policy has
- * it, though the stored limit moved meanwhile, unless it was sent with the limit that another band has
- * now and no row holds: it is that band, as `numberedRows` says. A row added since has none yet, unless
- * an earlier save of the reader's stored it: it takes the number it was `given` then before any limit
- * of the newer policy is looked at, or the band would seem to be nobody's, and go to whichever row was
- * typed over with its limit.
+ * it, though the stored limit moved meanwhile. The two rules of `numberedRows` come before that: sent
+ * with the limit that a band no row holds has now, it is that band; and a row without a number takes
+ * the one of the band at just its limit, even from the row that holds it. A row added since has none
+ * yet, unless an earlier save of the reader's stored it: it takes the number it was `given` then before
+ * any limit of the newer policy is looked at, or the band would seem to be nobody's, and go to
+ * whichever row was typed over with its limit.
  */
 const numberedAsPressed = (
   { rows, pressed, base: pressedOver }: HeldBands,
@@ -254,14 +255,21 @@ const numberedAsPressed = (
 };
 
 /**
- * Whether a row that was `shown` under one approval number now stands under another, or under none:
- * who approves its orders is then not what the reader saw as they pressed Save.
+ * Whether who approves some row's orders is not what the reader saw as they pressed Save: it was
+ * `shown` under one approval number and now stands under another, or under none; or it was shown
+ * under none, and now stands under one that has a chain.
  */
 export const renumbered = (shown: readonly BandRow[], held: HeldBands): boolean => {
   const now = new Map(numberedRows(held).map(({ key, approvalBand }) => [key, approvalBand]));
-  return shown.some(
-    ({ key, approvalBand }) => approvalBand !== null && now.get(key) !== approvalBand,
-  );
+  const chained = held.base.quotationBands
+    .filter(({ chains }) => chains.length > 0)
+    .map(({ approvalBand }) => approvalBand);
+  return shown.some(({ key, approvalBand }) => {
+    const number = now.get(key) ?? null;
+    return approvalBand === null
+      ? number !== null && chained.includes(number)
+      : number !== approvalBand;
+  });
 };
 
 export const bandsBody = (held: HeldBands): UpdateAdministrationProcurementPolicy => {

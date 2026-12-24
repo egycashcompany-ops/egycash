@@ -1168,6 +1168,18 @@ describe('a save whose answer was lost', async () => {
       [2, 3, 0, 1],
       4,
     ],
+    [
+      'added anew under the limit that save gave another, whose chain it was not shown with',
+      (state) => type(state, upTo(2), '20000'),
+      (state) => {
+        press(state, bin(2));
+        press(state, ar(`${P}.bands.add`));
+        type(state, upTo(2), '20000');
+        type(state, minimum(2), '4');
+      },
+      [2, 0, 1],
+      3,
+    ],
   ])(
     'goes over it only where each band keeps the path shown at the press: not for one %s',
     async (_name, first, second, shown, moved) => {
@@ -1185,11 +1197,11 @@ describe('a save whose answer was lost', async () => {
         ...stored,
         quotationBands: stored.quotationBands.map((one) => ({
           ...one,
-          ...desk(one.approvalBand, `مسار ${String(one.approvalBand)}`),
+          ...desk(one.approvalBand, `مكتب ${String(one.approvalBand)}`),
         })),
       });
       const pathsOf = (state: Sitting): number[] =>
-        rowsOf(drawn(state)).map(({ markup }) => Number(/مسار (\d)/.exec(markup)?.[1] ?? 0));
+        rowsOf(drawn(state)).map(({ markup }) => Number(/مكتب (\d)/.exec(markup)?.[1] ?? 0));
       const state = open(chained(THREE));
       first(state);
       leave(state, upTo(1));

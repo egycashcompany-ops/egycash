@@ -5811,14 +5811,17 @@ Repository-wide findings outside this module are listed for the owner in
     raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
     keeps its own.
   - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
-    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own; a row
-    pressed with the limit that a band no row holds has by now takes that band's number, by the rule above. The numbers
-    that earlier save stored are handed to the rows it sent before any limit of the newer policy is looked at. Without
-    that, a new band it had stored seemed to belong to no row, and its number went to a row typed over with its limit
-    since.
-  - *Nothing is saved on a path the page did not show.* A stale save over an earlier one of the reader's own goes again
-    by itself, but not where a band would now stand under another number than the one it was shown with at the press:
-    the rows are drawn again, each with its own desks, and wait for a new Save.
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The two
+    rules above come before that: a row pressed with the limit that a band no row holds has by now takes that band's
+    number, and a row without one takes the number of the band at just its limit, even from the row that holds it. The
+    numbers that earlier save stored are handed to the rows it sent before any limit of the newer policy is looked at.
+    Without that, a new band it had stored seemed to belong to no row, and its number went to a row typed over with its
+    limit since.
+  - *No save goes by itself on a path the page did not show.* A stale save over an earlier one of the reader's own goes
+    again by itself, but not where a band would now stand under another number than the one it was shown with at the
+    press, or, shown with none, under one that has a chain: the rows are drawn again, each with its own desks, and wait
+    for a new Save. Where the press held just the bands that earlier save had stored, there is nothing left to send: it
+    is said to be saved, and the rows are drawn with their own desks.
   - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
     left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
     as.
@@ -5828,9 +5831,11 @@ Repository-wide findings outside this module are listed for the owner in
     gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
   - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
     again, for the reader who holds `approval.configure`.
-  - *Rollback* (RK-30): revert the change; no migration. A band's number is a field that older code does not read, and a
-    save of the policy made by older code drops it: once the change is back the bands are numbered by their places
-    again, so the chains are then looked over beside them. A chain set for a band stays, and nothing asks for it.
+  - *Rollback* (RK-30): revert the change, once P4.5a and what stands on it are reverted; no migration. A band's number
+    is a field that older code does not read, and a save of the policy made by older code drops it: once the change is
+    back the bands are numbered by their places again, so the chains are then looked over beside them. A chain set for a
+    band stays, and nothing asks for it. The next start takes `administrationPurchaseOrder.approve` off the affairs
+    manager's ready-made role.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

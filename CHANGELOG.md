@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **«رقم الرخصة» on both licence registers** (owner, 2026-12-24: «اهم حاجه ان اي حاجه محطوطه فالملف
+  اللي هبعتو تكون موجوده علي سيستم»). His eleven sheets — seven practice, four weapon — all carry
+  the same seven columns, and six of them already had a home. The seventh had none: 772 of 774
+  practice rows and 200 of 251 weapon rows carry a number the station wrote on the paper, and an
+  import would have dropped every one of them.
+  - **A string, not a number**, on «رخص مزاولة المهنة» and «رخص السلاح» alike: the station writes
+    `605/1` and `5/2`, the slash is part of it, and a leading zero would be lost to a numeric
+    column. Null for most of a practice cycle's life, because the number arrives with the licence —
+    so it is on the edit shape, not on the one that opens a cycle.
+  - **Not unique, deliberately.** The authority reuses and re-issues numbers; a register that
+    refused a duplicate would be refusing to record what the paper says. The row is still keyed on
+    the person.
+  - **Both registers find by it.** `search` was the employee code (plus the weapon reference on the
+    weapon register) — «فين رخصة رقم ٦٠٥؟» is the question a number is written down to answer. It
+    is in both audit snapshots too: the one field a clerk copies off paper deserves a trail.
+  - On screen it is its own column, immediately after the holder's code, and a box in each
+    register's dialog. Nothing stored moves: no other field, index or row changes.
+
 - **«الحسابات والبصمة»: who activated their account, and who punched** (owner, 2026-12-24: «عايز شاشة للـ HR
   تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد بصم وكام واحد مبصمش … بدون أى Action عليهم»).
   - A new HR page under «الحضور والإجازات» with five figures: all accounts, not activated yet, activated,
@@ -21,6 +39,7 @@ its entry here in the same PR.
     that was later corrected still is.
   - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
     on the roles page.
+
 - **«الحضور اليومي» is redesigned: when people came, as a wave** (owner, 2026-12-23).
   - Time runs along the bottom and how many came up the side, counted every few minutes: green on time, orange
     late, with a line where work starts. Pressing a time lists who came then, and the CSV and the

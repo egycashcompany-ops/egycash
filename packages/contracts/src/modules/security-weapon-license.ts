@@ -53,6 +53,12 @@ const ymd = () => z.string().refine(isYmd, 'expected YYYY-MM-DD');
 const BaseInput = z.object({
   employeeId: objectId(),
   ownership: WeaponLicenseOwnershipSchema,
+  /**
+   * «رقم الرخصة» — what is written on the licence, as the owner's sheets carry it: `493/2`, `501`.
+   * A STRING, never a number: the slash is part of it and a leading zero would be lost. Not
+   * unique — the authority reuses numbers, and refusing a duplicate would refuse the paper.
+   */
+  licenseNumber: z.string().trim().min(1).check(utf16Max(40)).nullish(),
   /** Serial, or the company asset reference for a weapon held in custody. */
   weaponRef: z.string().trim().min(1).check(utf16Max(80)).nullish(),
   notes: z.string().trim().check(utf16Max(500)).nullish(),
@@ -115,7 +121,8 @@ export type UpdateSecurityWeaponLicense = z.infer<typeof UpdateSecurityWeaponLic
 
 export const ListSecurityWeaponLicensesQuerySchema = PaginationQuerySchema.extend({
   /**
-   * The holder's EMPLOYEE CODE or the weapon reference — this collection's own fields.
+   * The holder's EMPLOYEE CODE, the licence number or the weapon reference — this collection's
+   * own fields.
    *
    * Not the holder's name: the name lives in HR, and matching it here would mean either paging the
    * directory first (and silently keeping the first page of «محمد») or storing a copy that goes
@@ -141,6 +148,8 @@ export interface SecurityWeaponLicenseDto {
   employeeId: string;
   /** Denormalized at write time — what the register sorts and prints without a second read. */
   employeeCode: string;
+  /** «رقم الرخصة» — null until the licence itself is in hand. Not an identifier, see the input. */
+  licenseNumber: string | null;
   ownership: WeaponLicenseOwnership;
   weaponRef: string | null;
   notes: string | null;

@@ -100,6 +100,16 @@ export interface SecurityProfessionalLicenceDto {
   /** Resolved by the server for the whole page, as the weapon register's is — never stored. */
   employeeNameAr: string | null;
   branchId: string | null;
+  /**
+   * «رقم الرخصة» — what the station wrote on the licence itself, as the owner's sheets carry it:
+   * `603`, `605/1`, `5/2`. A STRING, never a number: the slash is part of it, and a leading zero
+   * would be lost. Null while the cycle is still being extracted, which is most of its life.
+   *
+   * Not unique, and not an identifier the system keys on: the register still keys on the person.
+   * The station reuses and re-issues numbers, and a register that refused a duplicate would be
+   * refusing to record what the paper says.
+   */
+  licenceNumber: string | null;
   status: ProfessionalLicenceStatus;
   kind: ProfessionalLicenceKind | null;
   issuedAt: string | null;
@@ -142,6 +152,7 @@ export type OpenSecurityProfessionalLicence = z.infer<typeof OpenSecurityProfess
  */
 export const UpdateSecurityProfessionalLicenceSchema = z
   .object({
+    licenceNumber: z.string().trim().min(1).check(utf16Max(40)).nullable().optional(),
     kind: ProfessionalLicenceKindSchema.nullable().optional(),
     issuedAt: ymd().nullable().optional(),
     renewedAt: ymd().nullable().optional(),
@@ -174,7 +185,10 @@ export const MoveSecurityProfessionalLicenceSchema = z
 export type MoveSecurityProfessionalLicence = z.infer<typeof MoveSecurityProfessionalLicenceSchema>;
 
 export const ListSecurityProfessionalLicencesQuerySchema = PaginationQuerySchema.extend({
-  /** The employee's code — this collection's own field, as the weapon register searches. */
+  /**
+   * The employee's code OR the licence number — this collection's own fields, as the weapon
+   * register searches. «فين رخصة رقم ٦٠٥؟» is the question a number is written down to answer.
+   */
   search: z.string().min(1).check(utf16Max(100)).optional(),
   status: ProfessionalLicenceStatusSchema.optional(),
   kind: ProfessionalLicenceKindSchema.optional(),

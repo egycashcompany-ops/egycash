@@ -6144,7 +6144,10 @@ Repository-wide findings outside this module are listed for the owner in
     request's note still opens the page: that desk is the human resources module's.
   - *A decision refused on that page* says that the list has been refreshed, and one on an order sent again meanwhile
     that it is to be opened again from there. The module's own words send the reader to load a record again, and that
-    page has none.
+    page has none; the shared toast, which said them beside the dialog, no longer comes with a decision or a note.
+  - *An answer keeps to the request it was given for,* whatever its module: the dialog may be closed, and opened on
+    another request, while a press is out. The first one's answer is then told by a toast that names it. Before, it
+    closed the second's dialog, or said there that the second was no longer waiting.
   - *The printed brief* cuts a supplier's name at 24 letters, so that five orders keep the one page it promises.
   - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
     away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's

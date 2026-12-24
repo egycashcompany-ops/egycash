@@ -273,6 +273,9 @@ its entry here in the same PR.
     The page of departments counts the orders awaiting approval, by branch.
   - A note sent beside an order or a purchase request opens it. It opened senior management's page
     before, which an approver may not be allowed to see.
+  - A decision or a note that is refused on that page is said once, in the page's own words, where a
+    second message beside it said something else. An answer that comes after its dialog was closed
+    names its request, and no longer closes or marks the dialog opened since on another one.
 - **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
   it come with the next screens.

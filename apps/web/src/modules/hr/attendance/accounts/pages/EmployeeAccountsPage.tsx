@@ -7,7 +7,7 @@
 //
 // The figures are the server's, over everybody the branch and the search match. Four of the five
 // are also views of the list; the two pairs are separate questions, so one of each can be on
-// together («مُفعَّلة» and «لم يبصموا»).
+// together («مُفعّلة» and «لم يبصموا»).
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -228,7 +228,7 @@ export const EmployeeAccountsPage = (): JSX.Element => {
               <p className="font-medium text-slate-900 dark:text-slate-100">
                 <bdi>{name}</bdi>
               </p>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 flex flex-col items-start gap-x-1.5 text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:flex-wrap sm:items-center">
                 <span dir="ltr" className="font-mono">
                   {row.code}
                 </span>
@@ -290,7 +290,7 @@ export const EmployeeAccountsPage = (): JSX.Element => {
         return (
           <TwoLines
             first={
-              <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+              <span className="flex flex-col items-start gap-x-2 tabular-nums sm:flex-row sm:items-center sm:whitespace-nowrap">
                 <StatusBadge tone="success" label={t('attendance.accounts.punch.punched')} />
                 {punches.count === 1
                   ? first
@@ -396,7 +396,7 @@ export const EmployeeAccountsPage = (): JSX.Element => {
             </div>
           </>
         }
-        total={meta?.totalItems}
+        total={list.isPlaceholderData ? undefined : meta?.totalItems}
         hasActiveFilters={narrowed || day !== today}
         onClear={() => patch({ q: null, branch: null, account: null, punch: null, day: null })}
         {...(meta !== undefined && (meta.totalPages > 1 || page > 1)

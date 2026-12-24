@@ -903,7 +903,7 @@ on their screen's read key; a refused attempt is not audited — it is itself th
   resetting a password and suspending an account stay on «المستخدمون», behind `user.*`.
 - **Who is on it:** everybody employed now who has a login. An employee without one is on neither side
   of the count, even if they punched at the reader: the roster upload, for one, makes no login.
-- **«مُفعَّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
+- **«مُفعّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
   password, so «لم يُفعَّل بعد» includes people who never opened the link. A login HR reset waits again
   and counts there too; a suspended one keeps the state it had and says it cannot sign in.
 - **«بصم»** is a punch the person made on the day shown (today unless another is picked): on the phone,

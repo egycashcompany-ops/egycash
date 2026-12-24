@@ -19,6 +19,7 @@ import {
 } from '../../../../platform/approvals';
 import { directoryProfileService } from '../../../../platform/directory';
 import { statusesWhere } from '../../shared/lifecycle';
+import { purchaseOrderEntityRef } from './purchase-order-audit';
 import { opensOrdersOf } from './purchase-order-readers';
 import { administrationPurchaseOrderRepository } from './purchase-order.repository';
 import { administrationPurchaseOrderService } from './purchase-order.service';
@@ -82,4 +83,5 @@ export const registerPurchaseOrderDesk = (): void =>
       );
     },
     waitsOn: (id) => administrationPurchaseOrderService.awaitedApprovers(id),
+    recordOf: purchaseOrderEntityRef,
   });

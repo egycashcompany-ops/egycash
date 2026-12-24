@@ -3,7 +3,7 @@
 // whoever opens the page, and the supplier and the total only where the reader's own key opens the order;
 // and the decision and whom it waits on, the record's own service's. The service and the repository are
 // mocked: what they answer is their own specs'.
-import type { ApprovalTrailDto, DataScope } from '@ecms/contracts';
+import { notificationTargetPath, type ApprovalTrailDto, type DataScope } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../../../shared/types';
@@ -201,5 +201,11 @@ describe('the decision and the note', () => {
     mocks.awaitedApprovers.mockResolvedValue([BUYER]);
     expect(await desk().waitsOn(ORDER)).toEqual([BUYER]);
     expect(mocks.awaitedApprovers).toHaveBeenCalledWith(ORDER);
+  });
+
+  it('opens the order itself from a note: who decides it may not open the page', () => {
+    expect(notificationTargetPath(desk().recordOf?.(ORDER), 'n1')).toBe(
+      `/administration/purchase-orders/${ORDER}`,
+    );
   });
 });

@@ -21045,7 +21045,7 @@ const en: Record<string, string> = {
   'executive.figure.goldBars': 'Bars in the vault',
   'executive.figure.goldReceived': 'Weight received',
   'executive.figure.goldDelivered': 'Weight delivered',
-  'executive.figure.purchaseRequestsAwaiting': 'Purchases awaiting approval',
+  'executive.figure.purchaseRequestsAwaiting': 'Purchase requests to approve',
   'executive.figure.purchaseRequestsSourcing': 'Purchases awaiting sourcing',
   'executive.figure.purchaseRequestsSubmitted': 'Purchase requests submitted',
   'executive.figure.purchaseOrdersAwaiting': 'Purchase orders to approve',
@@ -21107,6 +21107,8 @@ const en: Record<string, string> = {
   'executive.decide.done.approved': 'Approved',
   'executive.decide.moved':
     'This request is no longer waiting, or its decision is somebody else’s. The list has been refreshed.',
+  'executive.decide.changed':
+    'This request has changed since you opened it. The list has been refreshed: open it again from there.',
   'executive.decide.done.rejected': 'Rejected',
   'executive.note.write': 'Send a note to the decision-maker',
   'executive.note.title': 'Note to the decision-maker',
@@ -42164,6 +42166,8 @@ const ar: Record<string, string> = {
   'executive.decide.done.approved': 'تم الاعتماد',
   'executive.decide.moved':
     'لم يعد هذا الطلب بانتظار القرار، أو أصبح قراره لدى شخص آخر. تم تحديث القائمة.',
+  'executive.decide.changed':
+    'تغيّر هذا الطلب بعد أن فتحته. تم تحديث القائمة، فافتحه منها من جديد.',
   'executive.decide.done.rejected': 'تم الرفض',
   'executive.note.write': 'إرسال ملاحظة لصاحب القرار',
   'executive.note.title': 'ملاحظة لصاحب القرار',

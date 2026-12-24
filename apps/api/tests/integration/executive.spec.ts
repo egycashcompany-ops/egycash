@@ -11,6 +11,7 @@ import { type Express } from 'express';
 import { Types, type Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  ExecutiveTemplates,
   SettingKeys,
   addDaysYmd,
   cairoYmd,
@@ -539,12 +540,17 @@ describe('«بانتظار القرار»', () => {
     const row = (await rowsFor(manager)).find((r) => r.id === waiting);
     expect(row?.notes.map((n) => n.note)).toEqual(['الإطارات مطلوبة قبل الخميس']);
     expect(row?.notes[0]?.byName).not.toBe('');
-    const told = await NotificationModel.countDocuments({
-      'entityRef.moduleId': 'executive',
+    // It opens the request's own record: who decides one need not hold this page's key.
+    const told = await NotificationModel.find({
+      templateKey: ExecutiveTemplates.DecisionNote,
       'entityRef.entityId': waiting,
       recipientUserId: oid(manager.id),
-    });
-    expect(told).toBe(1);
+    })
+      .lean()
+      .exec();
+    expect(told.map(({ entityRef }) => `${entityRef.moduleId}/${entityRef.entityType}`)).toEqual([
+      'administration/purchaseRequest',
+    ]);
     expect(
       await AuditLogModel.countDocuments({
         'entityRef.moduleId': 'executive',

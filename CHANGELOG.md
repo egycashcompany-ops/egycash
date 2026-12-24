@@ -271,6 +271,8 @@ its entry here in the same PR.
     approved or rejected there. The supplier and the total show only to whoever may open the order.
     The dialog that asks for the decision now says which request it is about, by its number.
     The page of departments counts the orders awaiting approval, by branch.
+  - A note sent beside an order or a purchase request opens it. It opened senior management's page
+    before, which an approver may not be allowed to see.
 - **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
   it come with the next screens.

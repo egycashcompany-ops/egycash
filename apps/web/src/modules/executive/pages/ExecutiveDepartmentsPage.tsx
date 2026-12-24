@@ -22,6 +22,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { Skeleton } from '../../../shared/ui/Skeleton';
+import { cn } from '../../../shared/lib/cn';
 import { localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useExecutiveFigures } from '../api/executive-queries';
@@ -129,8 +130,14 @@ export const ExecutiveDepartmentsPage = (): JSX.Element => {
           onChange={(next) => patch({ department: next })}
         />
         {failed && <ErrorState error={figures.error} onRetry={() => void figures.refetch()} />}
-        {/* Two a row until the names have room: the tile cuts a name that does not fit. */}
-        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {/* Two a row until the names have room: the tile cuts a name that does not fit. A fifth figure
+            goes three a row, as on the overview, or it would stand alone under four. */}
+        <div
+          className={cn(
+            'grid gap-4 sm:grid-cols-2',
+            keys.length > 4 ? 'xl:grid-cols-3' : '2xl:grid-cols-4',
+          )}
+        >
           {keys.map((key) => (
             <FigureTile
               key={key}

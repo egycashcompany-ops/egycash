@@ -135,7 +135,8 @@ module's own `decide`, with its rules, its audit and its notices, for whoever th
 - **What an order costs** is said to whoever may open the order: its row names the buyer and the number
   of lines to every reader, and its supplier and total only where the reader's own key reaches it.
 - **The secretariat** cannot decide. It writes a note, which reaches whoever the request waits on
-  as a notification and stays beside the request.
+  as a notification and stays beside the request. A purchase request's or an order's opens the
+  record itself, since its approvers need not hold this page's key.
 - **Alerts** are the figures of §4.3 past their limit. They are not stored and not dismissed: one
   goes when its figure does. Adding a follow-up from an alert marks it «قيد المتابعة».
 
@@ -155,7 +156,8 @@ for it, by when, and where it stands. Late is computed from the day, never store
 One HTML document (`lib/brief-document.ts`) for both the preview and the printer, Arabic, with no
 script. It prints what the reader may see: a hidden figure is not on the paper at all, and one that
 could not be read is there saying so. It stays one page by printing the first 6 alerts, 5 requests
-and 6 appointments and how many more there are; it was measured full, with 8 branches.
+and 6 appointments and how many more there are, and by cutting a long appointment and an order's
+long supplier name; it was measured full, with 8 branches.
 
 ## 7. HTTP surface
 

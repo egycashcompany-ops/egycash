@@ -6139,6 +6139,13 @@ Repository-wide findings outside this module are listed for the owner in
     that page marks what the tab holds of the request's module. Elsewhere the order's signal re-reads the page for
     whoever holds `.view`, and the five-minute read for anyone else. The figure is read anew every five minutes, as the
     others are.
+  - *A note beside an order opens the order*, and one beside a purchase request the request, by the desk's `recordOf`.
+    It opened the page itself, which an order's approver need not have the key of, and named no request. A leave
+    request's note still opens the page: that desk is the human resources module's.
+  - *A decision refused on that page* says that the list has been refreshed, and one on an order sent again meanwhile
+    that it is to be opened again from there. The module's own words send the reader to load a record again, and that
+    page has none.
+  - *The printed brief* cuts a supplier's name at 24 letters, so that five orders keep the one page it promises.
   - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
     away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's
     approvers does. The same was so of the requests' and the RFQs' notices. It is row 25 of the findings below, for the

@@ -4300,6 +4300,7 @@ describe('on management’s own page (P4 plan §11.4; OD-73 A)', () => {
     expect(written.status, JSON.stringify(written.body)).toBe(201);
     const sent = await NotificationModel.find({
       templateKey: ExecutiveTemplates.DecisionNote,
+      'entityRef.entityType': 'purchaseOrder',
       'entityRef.entityId': order.id,
     })
       .lean()

@@ -639,6 +639,11 @@ describe('the order’s own words', () => {
     // A draft is saved without its day and its warehouses; the submission asks for them: for the
     // day, and at each line that has no warehouse yet.
     expect(html.split(ar(`${E}.neededToSubmit`))).toHaveLength(1 + 1 + 2);
+    // A line left out needs none.
+    press(boxOf(1, `${E}.leaveOut`));
+    expect(creating().split(ar(`${E}.neededToSubmit`))).toHaveLength(1 + 1 + 1);
+    page.held = {};
+    creating();
     pick(ar(`${E}.oneWarehouse`), MAIN);
     expect(creating().split(ar(`${E}.neededToSubmit`))).toHaveLength(1 + 1);
     for (const id of ['order-delivery', 'order-delivery-terms', 'order-tax']) {
@@ -665,7 +670,14 @@ describe('the order’s own words', () => {
     creating();
     await pressSave();
     expect(create).not.toHaveBeenCalled();
-    expect(missing(creating())).toContain(ar(`${P}.fields.delivery`));
+    const html = creating();
+    expect(missing(html)).toContain(ar(`${P}.fields.delivery`));
+    // Its box is marked, and told of a wrong day: it is filled, and a draft needs none.
+    const box = html.slice(html.lastIndexOf('<div', html.indexOf('for="order-delivery"')));
+    const field = box.slice(0, box.indexOf('for="order-delivery-terms"'));
+    expect(field).toContain('data-field-missing="true"');
+    expect(field).toContain(ar(`${E}.dayInvalid`));
+    expect(field).not.toContain('data-field-missing-note');
   });
 
   it('ask for the supplier’s word once its offer has expired, and keep one already written', async () => {
@@ -908,6 +920,14 @@ describe('its lines', () => {
     creating();
     press(ar(`${REQUEST}.editor.removeLine`, { n: digits(2) }));
     expect(page.held.EditorForm).toContainEqual({ key: 'ql-1' });
+    // The first part of the second line gone, it is the part that stays, and of no other line.
+    page.held = {};
+    creating();
+    press(boxOf(2, `${E}.split`));
+    const part = keysOf(creating())[2];
+    press(ar(`${REQUEST}.editor.removeLine`, { n: digits(2) }));
+    expect(keysOf(creating())).toEqual(['ql-1', part]);
+    expect(page.held.EditorForm).toContainEqual({ key: part });
   });
 
   it('of which nothing could be ordered when the form opened are facts alone, and stay so', () => {

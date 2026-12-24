@@ -765,9 +765,47 @@ describe('a stale save', () => {
     ]);
     expect(taken(row(merged, PART_1))).toEqual(['4', '']);
     // Taken off by another's save, it goes as before: no save of the reader's left it out.
-    expect(rebaseOrderAfterStale(was, mine, now).lines.map(({ key }) => key)).toEqual([
-      PAPER,
-      PENS,
+    for (const saves of [[], [mine]]) {
+      expect(rebaseOrderAfterStale(was, mine, now, saves).lines.map(({ key }) => key)).toEqual([
+        PAPER,
+        PENS,
+      ]);
+    }
+  });
+
+  it('meets with that line the one another person ordered of the same meanwhile, so neither is ordered twice', () => {
+    const [part, other] = DRAFT.lines;
+    if (part === undefined || other === undefined) throw new Error('the fixture has two lines');
+    const theirs = orderLine({
+      lineId: id('f7'),
+      quotationLineId: PAPER,
+      qty: 5,
+      deliveryWarehouse: ALEX,
+      sources: [orderSource({ prLineId: PAPER_1, qty: 5 })],
+    });
+    const was = stored({}, { lines: [part] });
+    const sent = rows(was, (lines) => leftOut(lines, PART_1));
+    const mine = rows(was, (lines) => withQty(lines, PART_1, PAPER_1, '4'));
+    const merged = rebaseOrderAfterStale(was, mine, stored({}, { lines: [theirs] }), [sent]);
+    expect(merged.lines.map(({ key, lineId }) => [key, lineId])).toEqual([
+      [PART_1, id('f7')],
+      [PENS, null],
+    ]);
+    // The quantity the reader typed, and the warehouse the other one chose.
+    expect(taken(row(merged, PART_1))[0]).toBe('4');
+    expect(row(merged, PART_1).warehouse?.warehouseId).toBe(ALEX.warehouseId);
+    // While another part of it is stored still, theirs is a part of its own, as any two are.
+    const both = stored({}, { lines: [part, other] });
+    const apart = rebaseOrderAfterStale(
+      both,
+      rows(both, (lines) => withQty(lines, PART_1, PAPER_1, '4')),
+      stored({}, { lines: [other, theirs] }),
+      [rows(both, (lines) => leftOut(lines, PART_1))],
+    );
+    expect(apart.lines.filter(lineOrdered).map(({ key, lineId }) => [key, lineId])).toEqual([
+      [PART_2, PART_2],
+      [id('f7'), id('f7')],
+      [PART_1, null],
     ]);
   });
 });

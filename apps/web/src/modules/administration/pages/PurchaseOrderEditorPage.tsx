@@ -204,7 +204,7 @@ const EditorForm = ({
   const [unanswered, setUnanswered] = useState<readonly OrderForm[]>([]);
   /** What the refused save sent: its refusal names a line by its place there. */
   const [sent, setSent] = useState<SentOrder>(() => sentOrder(form, false));
-  /** The row whose first box takes the focus: the button just pressed is gone, or its row is. */
+  /** The row whose first box takes the focus: a new part, or where the button just pressed is gone. */
   const [focusRow, setFocusRow] = useState<{ key: string } | null>(null);
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
@@ -504,6 +504,7 @@ const EditorForm = ({
               label={t(`${P}.fields.delivery`)}
               htmlFor="order-delivery"
               missing={required.isMissing('delivery')}
+              error={required.isMissing('delivery') ? t(`${E}.dayInvalid`) : undefined}
               hint={t(`${E}.neededToSubmit`)}
               warning={
                 validityPast(form.expectedDeliveryAt, new Date())

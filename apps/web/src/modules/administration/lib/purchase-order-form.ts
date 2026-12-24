@@ -379,11 +379,28 @@ const sameRow = (a: OrderLineForm, b: OrderLineForm): boolean =>
 
 /** The rows after a stale save, as `rebaseOrderAfterStale` says. */
 const mergedLines = (
-  opened: readonly OrderLineForm[],
-  typed: readonly OrderLineForm[],
+  open: readonly OrderLineForm[],
+  form: readonly OrderLineForm[],
   fresh: readonly OrderLineForm[],
   unanswered: readonly OrderLineForm[],
 ): OrderLineForm[] => {
+  const stands = ({ lineId }: OrderLineForm): boolean =>
+    lineId !== null && fresh.some((one) => one.lineId === lineId);
+  /** A row whose line this reader's own unanswered save took off, and that they ordered again since. */
+  const again = (line: OrderLineForm): boolean =>
+    line.lineId !== null &&
+    !stands(line) &&
+    lineOrdered(line) &&
+    unanswered.some((one) => one.lineId === line.lineId && !lineOrdered(one));
+  // It is a row of no stored line now; and it was an empty one, where that save left nothing stored of
+  // what was offered.
+  const typed = form.map((line) => (again(line) ? { ...line, lineId: null } : line));
+  const opened = open.map((line) =>
+    form.some((one) => sameRow(one, line) && again(one)) &&
+    !open.some((one) => one.quotationLineId === line.quotationLineId && stands(one))
+      ? { ...emptied(line), lineId: null }
+      : line,
+  );
   /** The reader's rows that a line of the fresh order answers for, by key: none is asked for twice. */
   const answered = new Set<string>();
   const said = (line: OrderLineForm): string => JSON.stringify(sentLine({ ...line, lineId: null }));
@@ -407,7 +424,10 @@ const mergedLines = (
     // The first line stored of what opened as an empty row meets the reader's first row of it: apart,
     // both sides' quantities would be ordered.
     const empty = opened.find(
-      (one) => one.lineId === null && one.quotationLineId === line.quotationLineId,
+      (one) =>
+        one.lineId === null &&
+        one.quotationLineId === line.quotationLineId &&
+        !answered.has(one.key),
     );
     const mine = typed.find(
       (one) =>
@@ -415,7 +435,7 @@ const mergedLines = (
         one.quotationLineId === line.quotationLineId &&
         !answered.has(one.key),
     );
-    if (empty === undefined || answered.has(empty.key) || mine === undefined) return undefined;
+    if (empty === undefined || mine === undefined) return undefined;
     answered.add(empty.key);
     return { before: empty, held: mine };
   };
@@ -461,17 +481,10 @@ const mergedLines = (
       },
     ];
   });
-  /** A line that this reader's own unanswered save took off, and that they ordered again since. */
-  const again = (line: OrderLineForm): boolean =>
-    !fresh.some(({ lineId }) => lineId === line.lineId) &&
-    unanswered.some((one) => one.lineId === line.lineId && !lineOrdered(one));
   // The reader's other parts are theirs alone, and follow; one that says nothing is let go.
-  const added = typed
-    .filter(
-      (line) =>
-        !answered.has(line.key) && lineOrdered(line) && (line.lineId === null || again(line)),
-    )
-    .map((line) => ({ ...line, lineId: null }));
+  const added = typed.filter(
+    (line) => line.lineId === null && !answered.has(line.key) && lineOrdered(line),
+  );
   return [...new Set(fresh.map(({ quotationLineId }) => quotationLineId))].flatMap((id) => {
     const rows = [...kept, ...added].filter(({ quotationLineId }) => quotationLineId === id);
     const said = rows.filter((line) => line.lineId !== null || lineOrdered(line));
@@ -489,7 +502,8 @@ const mergedLines = (
  * The form after a stale save (design §13.6 E): the reader's own changes since the form opened, laid
  * box by box over the draft as it now is, so the next Save never undoes the other one. The rows meet by
  * the line they are stored as; one that is gone from the draft goes from the form, whose id would be
- * refused. `unanswered` is what this reader's unanswered saves sent.
+ * refused, unless the reader's own save took it off and they ordered it again: then it stays, as a row of
+ * no stored line. `unanswered` is what this reader's unanswered saves sent.
  */
 export const rebaseOrderAfterStale = (
   opened: OrderForm,

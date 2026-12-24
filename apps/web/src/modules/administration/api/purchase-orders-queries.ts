@@ -81,8 +81,8 @@ export const usePurchaseOrder = (id: string) =>
  * The order as it now is — what the editor rebases on after a stale save. The save's refusal has already
  * begun a re-read of the subtree, which the app's client cancels for this one, for the order is held
  * (`EcmsQueryClient.fetchQuery`). A re-read of the subtree that lands meanwhile (the branch signal)
- * cancels this one, which then reads again rather than call the order unread. Only a read that failed
- * rejects.
+ * replaces this one, which its answer settles; a read dropped with none in its place is asked again,
+ * rather than call the order unread. Only a read that failed rejects.
  */
 export const rereadPurchaseOrder = (
   qc: QueryClient,

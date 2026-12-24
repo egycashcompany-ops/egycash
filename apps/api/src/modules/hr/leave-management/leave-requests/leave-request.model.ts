@@ -10,6 +10,7 @@ import {
   type LeaveRecordedBy,
   type LeaveRequestStatus,
   type LeaveStatusDriveOutcome,
+  type LeaveSubstituteState,
 } from '@ecms/contracts';
 import { approvalPinFields } from '../../../../platform/approvals';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
@@ -42,6 +43,21 @@ export interface LeaveApprovalEntry {
   decidedAt: Date;
   comment: string | null;
   overriddenWith: string | null;
+}
+
+/**
+ * «البديل» (leave design §17): the one colleague named to cover, and where that stands. Their code
+ * and name are copied as the employee's are. The manager naming another replaces it whole; the
+ * audit trail keeps who came before.
+ */
+export interface LeaveSubstitute {
+  state: LeaveSubstituteState;
+  /** Null only while the state is `missing`, as the code and the name are. */
+  employeeId: Types.ObjectId | null;
+  employeeCode: string | null;
+  employeeName: string | null;
+  comment: string | null;
+  answeredAt: Date | null;
 }
 
 export interface LeaveRequestDoc extends BaseDocFields {
@@ -85,6 +101,11 @@ export interface LeaveRequestDoc extends BaseDocFields {
    * leave form. Optional because a lean read of a row written before the field returns undefined.
    */
   recordedBy?: LeaveRecordedBy | null;
+  /**
+   * Null when HR asks for no substitute on this leave. Optional because a lean read of a row
+   * written before the field returns undefined.
+   */
+  substitute?: LeaveSubstitute | null;
 }
 
 const approvalStepSchema = new Schema<LeaveApprovalStep>(
@@ -106,6 +127,18 @@ const approvalEntrySchema = new Schema<LeaveApprovalEntry>(
     decidedAt: { type: Date, required: true },
     comment: { type: String, default: null },
     overriddenWith: { type: String, default: null },
+  },
+  { _id: false },
+);
+
+const substituteSchema = new Schema<LeaveSubstitute>(
+  {
+    state: { type: String, required: true },
+    employeeId: { type: Schema.Types.ObjectId, default: null },
+    employeeCode: { type: String, default: null },
+    employeeName: { type: String, default: null },
+    comment: { type: String, default: null },
+    answeredAt: { type: Date, default: null },
   },
   { _id: false },
 );
@@ -137,6 +170,7 @@ const leaveRequestSchema = new Schema<LeaveRequestDoc>(
     statusDriveOutcome: { type: String, default: null },
     cancelReason: { type: String, default: null },
     recordedBy: { type: String, default: null },
+    substitute: { type: substituteSchema, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -146,6 +180,10 @@ leaveRequestSchema.index({ employeeId: 1, status: 1, startDate: 1 }, { name: 'ix
 leaveRequestSchema.index({ status: 1, startDate: 1 }, { name: 'ix_status_start' });
 leaveRequestSchema.index({ branchId: 1, status: 1, startDate: 1 }, { name: 'ix_branch_status_start' });
 leaveRequestSchema.index({ employeeUserId: 1, startDate: 1 }, { name: 'ix_owner_start' });
+leaveRequestSchema.index(
+  { 'substitute.employeeId': 1, 'substitute.state': 1 },
+  { name: 'ix_substitute_state' },
+);
 
 export const LeaveRequestModel = model<LeaveRequestDoc>(
   'LeaveRequest',

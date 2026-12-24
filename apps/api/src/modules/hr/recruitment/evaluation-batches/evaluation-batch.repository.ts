@@ -138,6 +138,19 @@ class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
       .exec();
   }
 
+  /** SYSTEM: every still-open batch in which this applicant is still waiting. */
+  async openHoldingApplicantSystem(applicantId: string): Promise<EvaluationBatchDoc[]> {
+    return this.model
+      .find({
+        status: { $in: OPEN_BATCH_STATUSES },
+        items: {
+          $elemMatch: { applicantId: new Types.ObjectId(applicantId), result: 'pending' },
+        },
+      })
+      .lean<EvaluationBatchDoc[]>()
+      .exec();
+  }
+
   /**
    * SYSTEM: write back a batch's items and their recomputed counts, inside the caller's
    * transaction. Guarded on `__v` like every other write, so a batch edited meanwhile aborts the

@@ -9,14 +9,26 @@ import {
   type ApprovalTrailDto,
   type LeaveAttachmentDto,
   type LeaveRequestDto,
+  type LeaveRequestViewerDto,
+  type LeaveSubstituteDto,
 } from '@ecms/contracts';
 import { type FileDoc } from '../../../../platform/files';
 import { dateOnlyIso } from '../../shared/business-date';
-import { type LeaveRequestDoc } from './leave-request.model';
+import { type LeaveRequestDoc, type LeaveSubstitute } from './leave-request.model';
+
+const toSubstituteDto = (substitute: LeaveSubstitute): LeaveSubstituteDto => ({
+  state: substitute.state,
+  employeeId: substitute.employeeId === null ? null : String(substitute.employeeId),
+  employeeCode: substitute.employeeCode,
+  employeeName: substitute.employeeName,
+  comment: substitute.comment,
+  answeredAt: substitute.answeredAt === null ? null : substitute.answeredAt.toISOString(),
+});
 
 export const toLeaveRequestDto = (
   doc: LeaveRequestDoc,
   approvalTrail: ApprovalTrailDto | null = null,
+  viewer: LeaveRequestViewerDto | null = null,
 ): LeaveRequestDto => ({
   id: String(doc._id),
   employeeId: String(doc.employeeId),
@@ -48,10 +60,29 @@ export const toLeaveRequestDto = (
   statusDriveOutcome: doc.statusDriveOutcome,
   cancelReason: doc.cancelReason,
   recordedBy: doc.recordedBy ?? null,
+  substitute: doc.substitute == null ? null : toSubstituteDto(doc.substitute),
+  viewer,
   createdBy: doc.createdBy === null ? '' : String(doc.createdBy),
   version: doc.__v,
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
+});
+
+/**
+ * The request as its substitute is sent it (leave design §17): who, which leave and which days.
+ * The reason, the files, the approvals and what was written with them are between the employee and
+ * whoever decides.
+ */
+export const toSubstituteLeaveRequestDto = (
+  doc: LeaveRequestDoc,
+  viewer: LeaveRequestViewerDto | null = null,
+): LeaveRequestDto => ({
+  ...toLeaveRequestDto(doc, null, viewer),
+  reason: null,
+  attachments: [],
+  approvals: [],
+  statusDriveOutcome: null,
+  cancelReason: null,
 });
 
 /** A file on the request, named as it was uploaded. */

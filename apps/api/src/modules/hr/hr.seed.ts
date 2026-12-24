@@ -73,10 +73,7 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
-import {
-  migrateStatusOfficersToEmployees,
-  reconcileOfficerGrants,
-} from './attendance/status-officers';
+import { migrateStatusOfficersToEmployees, syncOfficerGrants } from './attendance/status-officers';
 import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
@@ -389,6 +386,20 @@ const ensureEmployeeTemplates = async (): Promise<void> => {
     variables: ['employeeCode', 'exitType'],
     defaultExpiryHours: null,
   });
+  // Asked on the profile it opens (reporting lines §4.5). The number after a colon agrees with no noun.
+  await notificationTemplateService.ensure({
+    key: HrEmployeeTemplates.ReportsMayReturn,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'وظيفة شُغلت من جديد', en: 'A job was filled again' },
+    body: {
+      ar: 'عدد الموظفين الذين كانوا يتبعون وظيفة {{employeeCode}} الحالية: {{count}} — هل يعودون إليها؟',
+      en: 'Employees who used to answer to the job {{employeeCode}} holds now: {{count}} — do they come back?',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'count'],
+    defaultExpiryHours: null,
+  });
   await notificationTemplateService.ensure({
     key: HrEmployeeTemplates.Rehired,
     category: 'hr',
@@ -526,6 +537,72 @@ const ensureLeaveTemplates = async (): Promise<void> => {
     variables: ['typeCode', 'days', 'year'],
     defaultExpiryHours: null,
   });
+  // «البديل» (leave design §17): the reason for the leave is not in any of them.
+  await ensure({
+    key: HrLeaveTemplates.SubstituteRequested,
+    category: 'hr',
+    priority: 'high',
+    subject: { ar: 'اختارك زميلك بديلًا في إجازته', en: 'A colleague chose you to cover their leave' },
+    body: {
+      ar: '{{employeeName}} اختارك بديلًا في إجازته من {{startDate}} إلى {{endDate}} — بانتظار ردك.',
+      en: '{{employeeName}} chose you to cover their leave from {{startDate}} to {{endDate}} — awaiting your answer.',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'employeeName', 'startDate', 'endDate'],
+    defaultExpiryHours: null,
+  });
+  await ensure({
+    key: HrLeaveTemplates.SubstituteAssigned,
+    category: 'hr',
+    priority: 'high',
+    subject: { ar: 'تم تعيينك بديلًا في إجازة', en: 'You were named to cover a leave' },
+    body: {
+      ar: 'عيّنك المدير بديلًا للموظف {{employeeName}} في إجازته من {{startDate}} إلى {{endDate}}.',
+      en: 'The manager named you to cover {{employeeName}} from {{startDate}} to {{endDate}}.',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'employeeName', 'startDate', 'endDate'],
+    defaultExpiryHours: null,
+  });
+  await ensure({
+    key: HrLeaveTemplates.SubstituteDeclined,
+    category: 'hr',
+    priority: 'high',
+    subject: { ar: 'اعتذر البديل عن تغطية إجازة', en: 'A leave substitute declined' },
+    body: {
+      ar: 'اعتذر {{substituteName}} عن أن يكون بديلًا للموظف {{employeeName}} في الإجازة التي تبدأ {{startDate}} — يعيّن المدير بديلًا آخر.',
+      en: '{{substituteName}} declined to cover {{employeeName}} on the leave starting {{startDate}} — the manager names another substitute.',
+    },
+    channels: ['inApp'],
+    variables: ['substituteName', 'employeeName', 'startDate'],
+    defaultExpiryHours: null,
+  });
+  await ensure({
+    key: HrLeaveTemplates.SubstituteConfirmed,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'تمت الموافقة على إجازة أنت بديل فيها', en: 'A leave you cover was approved' },
+    body: {
+      ar: 'تمت الموافقة على إجازة {{employeeName}} من {{startDate}} إلى {{endDate}}، وأنت البديل.',
+      en: 'The leave of {{employeeName}} from {{startDate}} to {{endDate}} was approved, and you are the substitute.',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'employeeName', 'startDate', 'endDate'],
+    defaultExpiryHours: null,
+  });
+  await ensure({
+    key: HrLeaveTemplates.SubstituteReleased,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'لم تعد بديلًا في إجازة', en: 'You no longer cover a leave' },
+    body: {
+      ar: 'لم تعد بديلًا للموظف {{employeeName}} في الإجازة من {{startDate}} إلى {{endDate}}.',
+      en: 'You no longer cover {{employeeName}} on the leave from {{startDate}} to {{endDate}}.',
+    },
+    channels: ['inApp'],
+    variables: ['employeeCode', 'employeeName', 'startDate', 'endDate'],
+    defaultExpiryHours: null,
+  });
 };
 
 export const seedHrRecruitment = async (): Promise<void> => {
@@ -658,11 +735,7 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // are reconciled only once every group names employees: the reconcile cannot see a group still
   // naming logins, and would take the key from everyone only it names. The next boot reconciles.
   if (await migrateStatusOfficersToEmployees()) {
-    try {
-      await reconcileOfficerGrants();
-    } catch (error) {
-      logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
-    }
+    await syncOfficerGrants();
   } else {
     logger.warn('attendance: the status officers’ grants were left as they are this boot');
   }

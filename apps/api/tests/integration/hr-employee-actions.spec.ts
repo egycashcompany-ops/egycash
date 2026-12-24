@@ -780,8 +780,9 @@ describe('personnel actions — typed exits (D3) + direct reports (F1)', () => {
       version: fresh.version,
     });
     expect(refused.status).toBe(422);
+    expect((refused.body as { error: { code: string } }).error.code).toBe('REPORTS_DECISION_REQUIRED');
 
-    // Reassign to another employee (resolved to their USER id).
+    // The older shape of the answer is still read: the report's manager on file moves with the line.
     const ok = await action(manager.id, 'exit', {
       type: 'resignation',
       eligibleForRehire: true,

@@ -34,7 +34,8 @@ import { notificationsService } from '../../../../platform/notifications';
 import { screeningService } from '../../recruitment/screening';
 import { interviewService } from '../../recruitment/interviews';
 import { recruitmentTimelineService, timelineEntryDto } from '../../recruitment/timeline';
-import { employeeService } from '../employees';
+import { managersToTell } from '../../reporting-lines';
+import { employeeService, type EmployeeDoc } from '../employees';
 import { hiringDocumentsService } from '../../recruitment/hiring-documents';
 import { employeeFileRepository, type EmployeeFileListFilter } from './employee-file.repository';
 import { resolveEmployeeFileCategoryId } from './employee-file.files';
@@ -66,9 +67,8 @@ const milestone = (
 
 class EmployeeFileService {
   /** Fire-and-forget assembly notification to the reporting manager + the assembler. */
-  private async notifyCreated(doc: EmployeeFileDoc, managerId: Types.ObjectId | null): Promise<void> {
-    const recipients = new Set<string>();
-    if (managerId !== null) recipients.add(String(managerId));
+  private async notifyCreated(doc: EmployeeFileDoc, employee: EmployeeDoc): Promise<void> {
+    const recipients = new Set<string>(await managersToTell(employee));
     if (doc.createdBy !== null) recipients.add(String(doc.createdBy));
     await notificationsService
       .notify({
@@ -187,7 +187,7 @@ class EmployeeFileService {
       changes: [{ field: 'employeeCode', old: null, new: employee.code }],
     });
     await emit(HrEmployeeFileEvents.Created, this.payload(doc));
-    await this.notifyCreated(doc, employee.employment.managerId);
+    await this.notifyCreated(doc, employee);
     return doc;
   }
 

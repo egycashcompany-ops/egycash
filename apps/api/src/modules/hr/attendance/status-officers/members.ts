@@ -19,6 +19,7 @@ import { departmentService, sectionService } from '../../../../platform/organiza
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
+import { loadReportingRoutes, type ReportingRoutes } from '../../reporting-lines';
 import { type StatusOfficerGroupDoc } from './group.model';
 
 /** The group's own rule is the bound — see the header. */
@@ -30,23 +31,30 @@ const EVERYWHERE: ScopeSelector = {
   sectionId: null,
 };
 
-/** The two unit lists the widening needs: every unit (the population) and the active ones. */
+/**
+ * What a group's rule is read against: the two unit lists the widening needs — every unit (the
+ * population) and the active ones — and who answers to a manager (`hr/reporting-lines`).
+ */
 export interface UnitCatalog {
   departments: { all: OrgUnitOptionDto[]; active: OrgUnitOptionDto[] };
   sections: { all: OrgUnitOptionDto[]; active: OrgUnitOptionDto[] };
+  managedBy: ReportingRoutes['managedBy'];
 }
 
-/** Read once per request and handed to every group resolved in it. */
-export const loadUnitCatalog = async (): Promise<UnitCatalog> => {
-  const [departmentsAll, departmentsActive, sectionsAll, sectionsActive] = await Promise.all([
-    departmentService.options({ includeInactive: true }),
-    departmentService.options(),
-    sectionService.options({ includeInactive: true }),
-    sectionService.options(),
-  ]);
+/** Read once per request and handed to every group resolved in it, with the lines when already read. */
+export const loadUnitCatalog = async (given?: ReportingRoutes): Promise<UnitCatalog> => {
+  const [departmentsAll, departmentsActive, sectionsAll, sectionsActive, routes] =
+    await Promise.all([
+      departmentService.options({ includeInactive: true }),
+      departmentService.options(),
+      sectionService.options({ includeInactive: true }),
+      sectionService.options(),
+      given ?? loadReportingRoutes(),
+    ]);
   return {
     departments: { all: departmentsAll, active: departmentsActive },
     sections: { all: sectionsAll, active: sectionsActive },
+    managedBy: routes.managedBy,
   };
 };
 
@@ -103,13 +111,12 @@ export const filterQuery = (
   add('departmentId', departmentIds);
   add('sectionId', sectionIds);
   add('employment.jobTitleId', strings(filter.jobTitleIds));
-  add('employment.managerId', strings(filter.managerIds));
+  if (filter.managerIds.length > 0) clauses.push(units.managedBy(strings(filter.managerIds)));
   return { $and: clauses };
 };
 
 /**
- * The query that selects a group's members, or null when it selects nobody. `onlyEmployeeId`
- * narrows it to one person — "is this employee a member?" in one indexed read.
+ * The query that selects a group's members, or null when it selects nobody.
  *
  * The include list is read with the same employed-only rule as the filter: naming somebody who has
  * since left does not make them a member. The exclude list wins over both.
@@ -117,7 +124,6 @@ export const filterQuery = (
 export const memberQuery = (
   group: GroupSelection,
   units: UnitCatalog,
-  onlyEmployeeId?: string,
 ): QueryFilter<EmployeeDoc> | null => {
   const excluded = strings(group.excludeEmployeeIds);
   const included = strings(group.includeEmployeeIds).filter((id) => !excluded.includes(id));
@@ -134,7 +140,6 @@ export const memberQuery = (
     either.length === 1 ? (either[0] as QueryFilter<EmployeeDoc>) : { $or: either },
   ];
   if (excluded.length > 0) clauses.push({ _id: { $nin: oids(excluded) } });
-  if (onlyEmployeeId !== undefined) clauses.push({ _id: new Types.ObjectId(onlyEmployeeId) });
   return clauses.length === 1 ? (clauses[0] as QueryFilter<EmployeeDoc>) : { $and: clauses };
 };
 
@@ -147,6 +152,12 @@ export const membersOf = async (
   const query = memberQuery(group, units);
   if (query === null) return [];
   return employeeRepository.listForAudience(query, EVERYWHERE, limit);
+};
+
+/** The members by id alone (lower-case), for a rule that needs nothing else of them. */
+export const memberIdsOf = async (group: GroupSelection, units: UnitCatalog): Promise<string[]> => {
+  const query = memberQuery(group, units);
+  return query === null ? [] : employeeRepository.employedIdsWhere(query);
 };
 
 /** How many members a group has, counted by the database rather than read. */
@@ -172,24 +183,4 @@ export const membersOfAll = async (
   }
   const members = [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
   return { members, groupIdsByEmployee };
-};
-
-/**
- * Which of these groups cover one employee, in the order given — one narrowed read per group.
- * Groups are tens, so a per-employee index is not worth the second definition of membership it
- * would be.
- */
-export const groupsCovering = async (
-  employeeId: string,
-  groups: readonly StatusOfficerGroupDoc[],
-  units: UnitCatalog,
-): Promise<StatusOfficerGroupDoc[]> => {
-  if (!Types.ObjectId.isValid(employeeId)) return [];
-  const out: StatusOfficerGroupDoc[] = [];
-  for (const group of groups) {
-    const query = memberQuery(group, units, employeeId);
-    if (query === null) continue;
-    if ((await employeeRepository.countForAudience(query, EVERYWHERE)) > 0) out.push(group);
-  }
-  return out;
 };

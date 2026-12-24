@@ -12,7 +12,7 @@
 // it-fingerprint-fleet-transfer.spec.ts. Machine addresses are sample ones (10.0.0.x).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
@@ -37,6 +37,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { itFingerprintFleetService as fleet } from '../../src/modules/it/fingerprint-fleet';
 import { ItFpCommandModel } from '../../src/modules/it/fingerprint-fleet/fleet.model';
+import { OPEN_STATUSES } from '../../src/modules/it/fingerprint-fleet/fleet-shared';
 
 const PASSWORD = 'Str0ng#Pass!';
 const SERVER = '3c7d2a90-5e1b-4f2a-8c6d-0b9e4f1a7c33';
@@ -250,9 +251,51 @@ describe('«Sync now» pressed again while that sync is open', () => {
     expect(await allOf('sync', TWO)).toBe(1);
   });
 
-  it('the same, when the presses meet inside ECMS: the later ones are taken back unseen', async () => {
+  it('the same, when the press that began first is the last one written', async () => {
+    // The first press stalls on its way to the database, and a second one is written and answered
+    // meanwhile. What is open is read before either write, so only the write itself can tell.
+    const commands = ItFpCommandModel.collection;
+    const insertOne = commands.insertOne.bind(commands);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let stalled = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (stalled = resolve));
+    const spy = vi.spyOn(commands, 'insertOne').mockImplementationOnce(async (...args) => {
+      stalled();
+      await held;
+      return insertOne(...args);
+    });
+    try {
+      const began = press('set_time', TWO).then((res) => res);
+      await reached;
+      const written = await press('set_time', TWO);
+      expect(written.status, JSON.stringify(written.body)).toBe(201);
+      release();
+      const late = await began;
+      expect(late.status, JSON.stringify(late.body)).toBe(200);
+      expect(data<ItFpCommandDto>(late).id).toBe(data<ItFpCommandDto>(written).id);
+      expect(await allOf('set_time', TWO)).toBe(1);
+    } finally {
+      release();
+      spy.mockRestore();
+      // The clock's own tests, below, start from a machine nobody has asked.
+      await ItFpCommandModel.deleteMany({ kind: 'set_time', machineKey: TWO }).exec();
+    }
+  });
+
+  it('the database holds one open command per request, for every status that counts as open', async () => {
+    const indexes = await ItFpCommandModel.collection.indexes();
+    const one = indexes.find((i) => i.name === 'ux_open_command');
+    expect(one).toMatchObject({ unique: true, key: { openKey: 1 } });
+    expect(one?.partialFilterExpression).toEqual({
+      openKey: { $type: 'string' },
+      status: { $in: OPEN_STATUSES },
+    });
+  });
+
+  it('the same, when the presses meet inside ECMS: one is written, the others are answered with it', async () => {
     // Called side by side in one process, every press reads «nothing open» before any of them
-    // writes — the race the answer-with-the-first step is for.
+    // writes — the race the unique index is for.
     const operator: AuthContext = {
       ...agent,
       userId: String(new Types.ObjectId()),
@@ -385,5 +428,63 @@ describe('the machine says where its sync is', () => {
     });
     expect(ended.syncRequest?.finishedAt).not.toBeNull();
     expect(ended.busy).toBe(0);
+  });
+});
+
+describe('a command that ended stays ended', () => {
+  it('a word of progress that lands behind the outcome neither reopens it nor fails the report', async () => {
+    const operator: AuthContext = {
+      ...agent,
+      userId: String(new Types.ObjectId()),
+      permissions: { 'itFingerprint.manage': 'organization' },
+    };
+    const everywhere = {
+      scope: 'organization' as const,
+      userId: operator.userId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    // «Delete machine», refused by the branch server: a kind with no cooldown, so it can be pressed
+    // again the moment it ended.
+    const ask = () =>
+      fleet.command(operator, { kind: 'remove_machine', machineKey: TWO }, everywhere);
+    const statusOf = async (id: string) =>
+      (await ItFpCommandModel.findById(id).lean().exec())?.status;
+
+    const ended = (await ask()).command.id;
+    // The «running» report has read the command open, and stalls on its way to write it.
+    const commands = ItFpCommandModel.collection;
+    const updateOne = commands.updateOne.bind(commands);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let stalled = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (stalled = resolve));
+    const spy = vi.spyOn(commands, 'updateOne').mockImplementationOnce(async (...args) => {
+      stalled();
+      await held;
+      return updateOne(...args);
+    });
+    try {
+      const late = report([{ commandId: ended, status: 'running', message: null }]).then(
+        () => 'taken',
+        (error: unknown) => String(error),
+      );
+      await reached;
+      // Meanwhile the outcome is recorded, and somebody presses again.
+      await report([{ commandId: ended, status: 'failed', message: 'Could not reach 10.0.0.22' }]);
+      expect(await statusOf(ended)).toBe('failed');
+      const next = await ask();
+      expect(next.existing).toBe(false);
+      release();
+
+      expect(await late).toBe('taken');
+      expect(await statusOf(ended)).toBe('failed');
+      expect(await openOf('remove_machine', TWO)).toBe(1);
+      await report([{ commandId: next.command.id, status: 'failed', message: null }]);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
   });
 });

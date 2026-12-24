@@ -1,23 +1,22 @@
-// Choosing people by name — a group's officers (employees), the direct managers its filter names
-// (logins), and the employees it adds or excludes one by one.
+// People by name in a group: the direct managers its filter names (logins), the employees it adds or
+// excludes one by one, and the officers named one by one before officers were job titles
+// (`OfficerTitles.tsx`), who are shown and removed here and no longer added.
 //
 // Written after Compliance's `PeoplePicker` (a search box over the module's OWN endpoint, results as
-// buttons, every pick a chip), and kept as ONE box for both kinds so the editor's four pickers look
+// buttons, every pick a chip), and kept as ONE box for both kinds so the editor's three pickers look
 // and behave alike. Both search on the server, under the screen's own key and company-wide, so the
 // browser never holds the staff list and a holder of the key needs nothing more to use them. A
 // login chosen earlier and suspended since stays a chip, marked as such, until removed — a group
 // whose officer quietly vanished from the editor would be saved without anybody deciding it.
 //
-// The officers picker lists every serving employee, with an account or without one: «كل الموظفين
-// يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
-// حساب مفعل بالأخضر». One with no active account may still be named; the key reaches them once their
-// account is active. The badge follows the name, as Compliance's picker writes it, and an officer
-// who has stopped serving since is marked instead, until removed. Every person's job title is
-// written too, in all three pickers — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a
-// second line under the name, as IT's `EmployeePicker` writes where a person works; on a chip,
-// after the name in the chip's quieter tone, so a chip stays one line. A manager's is the one on
-// the employee file their login is linked to. Where names are joined into a sentence (the group
-// card, the editor's preview) `personLabel` writes each as «الاسم (المسمى)».
+// An officer says whether they can sign in: «اللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر
+// واللى ليه حساب مفعل جنبه لديه حساب مفعل بالأخضر». The badge follows the name, as Compliance's picker
+// writes it, and one who has stopped serving since is marked instead, until removed. Every person's
+// job title is written too — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a second line
+// under the name, as IT's `EmployeePicker` writes where a person works; on a chip, after the name in
+// the chip's quieter tone, so a chip stays one line. A manager's is the one on the employee file
+// their login is linked to. Where names are joined into a sentence (the group card, the editor's
+// preview) `personLabel` writes each as «الاسم (المسمى)».
 import { useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
@@ -36,7 +35,6 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { CheckIcon, CloseIcon } from '../../../../shared/ui/icons';
 import {
   searchStatusOfficerEmployees,
-  searchStatusOfficerOfficers,
   searchStatusOfficerPeople,
   statusOfficerKeys,
 } from '../api/status-officer-api';
@@ -69,9 +67,19 @@ export const personLabel = (person: Titled, locale: Locale): string => {
   return title === null ? name : `${name} (${title})`;
 };
 
-/** Green when the officer can sign in now, red when they cannot — on a row and on a chip alike. */
-const AccountBadge = ({ officer }: { officer: StatusOfficerOfficerDto }): JSX.Element => {
+/**
+ * Whether an officer can act: green when they can sign in now, red when they cannot, and for one who
+ * is suspended or gone that, whatever their account.
+ */
+export const OfficerBadge = ({
+  officer,
+}: {
+  officer: Pick<StatusOfficerOfficerDto, 'hasActiveAccount' | 'isServing'>;
+}): JSX.Element => {
   const t = useT();
+  if (!officer.isServing) {
+    return <Badge size="sm">{t('hr.statusOfficers.officers.notServing')}</Badge>;
+  }
   return officer.hasActiveAccount ? (
     <Badge size="sm" tone="success">
       {t('hr.statusOfficers.officers.accountActive')}
@@ -83,58 +91,106 @@ const AccountBadge = ({ officer }: { officer: StatusOfficerOfficerDto }): JSX.El
   );
 };
 
-interface Common<T> {
+interface Chosen<T> {
   value: T[];
   onChange: (next: T[]) => void;
-  /** What the box says while nobody is chosen. */
-  emptyText: string;
-  /** The most the list may hold; further picks are not offered. */
-  max: number;
 }
 
-interface Kind<T> {
+/** How a person is written, on a chip and on a result row. */
+interface Written<T> {
   idOf: (item: T) => string;
   nameOf: (item: T, locale: Locale) => string;
   /** The second fact on a result row — a username, an employee code — written left to right. */
   detailOf: (item: T) => string | null;
   /** Whether a chip carries that fact too: two employees can share a name, two logins cannot. */
   detailOnChip: boolean;
-  /** A chosen person no longer active, marked on their chip. */
-  inactive: (item: T) => boolean;
-  /** What that mark says. */
-  inactiveText: string;
-  /** A state written after the name, on a result row and on a chip (an officer's account). */
-  badgeOf?: (item: T) => JSX.Element | null;
+  /** A state written after the name on a chip: an account suspended since, an officer's. */
+  chipBadgeOf?: (item: T) => JSX.Element | null;
   /**
    * Who the person is, under the name on a result row and after it on a chip (their job title).
    * Null writes nothing.
    */
   subtitleOf: (item: T, locale: Locale) => string | null;
+}
+
+interface Common<T> extends Chosen<T> {
+  /** What the box says while nobody is chosen. */
+  emptyText: string;
+  /** The most the list may hold; further picks are not offered. */
+  max: number;
+}
+
+interface Searched<T> {
   keyOf: (term: string) => QueryKey;
   search: (term: string) => Promise<Paginated<T>>;
   placeholder: string;
   noResults: string;
 }
 
+/** The people chosen, each a chip with its ✕. */
+const Chips = <T,>({
+  value,
+  onChange,
+  idOf,
+  nameOf,
+  detailOf,
+  detailOnChip,
+  chipBadgeOf,
+  subtitleOf,
+}: Chosen<T> & Written<T>): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label={t('hr.statusOfficers.people.chosen')}>
+      {value.map((item) => {
+        const detail = detailOnChip ? detailOf(item) : null;
+        const subtitle = subtitleOf(item, locale);
+        return (
+          <li
+            key={idOf(item)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
+          >
+            <span>{nameOf(item, locale)}</span>
+            {subtitle !== null && (
+              <span className="text-xs text-brand-700/80 dark:text-brand-300/80">{subtitle}</span>
+            )}
+            {detail !== null && (
+              <span
+                className="font-mono text-xs text-brand-700/80 dark:text-brand-300/80"
+                dir="ltr"
+              >
+                {detail}
+              </span>
+            )}
+            {chipBadgeOf?.(item)}
+            <button
+              type="button"
+              onClick={() => onChange(value.filter((other) => idOf(other) !== idOf(item)))}
+              aria-label={`${t('common.remove')} — ${nameOf(item, locale)}`}
+              title={t('common.remove')}
+              className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
+            >
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
 const SearchPicker = <T,>({
   value,
   onChange,
   emptyText,
   max,
-  idOf,
-  nameOf,
-  detailOf,
-  detailOnChip,
-  inactive,
-  inactiveText,
-  badgeOf,
-  subtitleOf,
   keyOf,
   search: fetchPage,
   placeholder,
   noResults,
-}: Common<T> & Kind<T>): JSX.Element => {
-  const t = useT();
+  ...written
+}: Common<T> & Written<T> & Searched<T>): JSX.Element => {
+  const { idOf, nameOf, detailOf, subtitleOf } = written;
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [search, setSearch] = useState('');
   const term = search.trim();
@@ -159,43 +215,7 @@ const SearchPicker = <T,>({
       {value.length === 0 ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>
       ) : (
-        <ul className="flex flex-wrap gap-2" aria-label={t('hr.statusOfficers.people.chosen')}>
-          {value.map((item) => {
-            const detail = detailOnChip ? detailOf(item) : null;
-            const subtitle = subtitleOf(item, locale);
-            return (
-              <li
-                key={idOf(item)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
-              >
-                <span>{nameOf(item, locale)}</span>
-                {subtitle !== null && (
-                  <span className="text-xs text-brand-700/80 dark:text-brand-300/80">
-                    {subtitle}
-                  </span>
-                )}
-                {detail !== null && (
-                  <span
-                    className="font-mono text-xs text-brand-700/80 dark:text-brand-300/80"
-                    dir="ltr"
-                  >
-                    {detail}
-                  </span>
-                )}
-                {inactive(item) ? <Badge size="sm">{inactiveText}</Badge> : badgeOf?.(item)}
-                <button
-                  type="button"
-                  onClick={() => toggle(item)}
-                  aria-label={`${t('common.remove')} — ${nameOf(item, locale)}`}
-                  title={t('common.remove')}
-                  className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
-                >
-                  <CloseIcon className="h-3.5 w-3.5" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <Chips value={value} onChange={onChange} {...written} />
       )}
       <SearchInput value={search} onChange={setSearch} placeholder={placeholder} />
       {term !== '' && (
@@ -229,10 +249,7 @@ const SearchPicker = <T,>({
                       <span className="flex min-w-0 items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4 shrink-0" />}
                         <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="flex items-center gap-2">
-                            <span>{nameOf(item, locale)}</span>
-                            {badgeOf?.(item)}
-                          </span>
+                          <span>{nameOf(item, locale)}</span>
                           {subtitle !== null && (
                             <span className="text-xs text-slate-500 dark:text-slate-400">
                               {subtitle}
@@ -260,27 +277,18 @@ const SearchPicker = <T,>({
   );
 };
 
-/** Serving employees, with or without an account: a group's officers. */
-export const OfficersPicker = (props: Common<StatusOfficerOfficerDto>): JSX.Element => {
-  const t = useT();
-  return (
-    <SearchPicker
-      {...props}
-      idOf={(officer) => officer.employeeId}
-      nameOf={personName}
-      detailOf={(officer) => officer.code}
-      detailOnChip
-      inactive={(officer) => !officer.isServing}
-      inactiveText={t('hr.statusOfficers.officers.notServing')}
-      badgeOf={(officer) => <AccountBadge officer={officer} />}
-      subtitleOf={jobTitleName}
-      keyOf={statusOfficerKeys.officers}
-      search={searchStatusOfficerOfficers}
-      placeholder={t('hr.statusOfficers.employees.placeholder')}
-      noResults={t('hr.statusOfficers.employees.noResults')}
-    />
-  );
-};
+/** The officers a group names one by one, from before officers were job titles: kept or removed. */
+export const NamedOfficers = (props: Chosen<StatusOfficerOfficerDto>): JSX.Element => (
+  <Chips
+    {...props}
+    idOf={(officer) => officer.employeeId}
+    nameOf={personName}
+    detailOf={(officer) => officer.code}
+    detailOnChip
+    chipBadgeOf={(officer) => <OfficerBadge officer={officer} />}
+    subtitleOf={jobTitleName}
+  />
+);
 
 /** Active employee logins: the managers a group's filter names. */
 export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element => {
@@ -292,8 +300,9 @@ export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element
       nameOf={personName}
       detailOf={(person) => person.username}
       detailOnChip={false}
-      inactive={(person) => !person.isActive}
-      inactiveText={t('hr.statusOfficers.people.suspended')}
+      chipBadgeOf={(person) =>
+        person.isActive ? null : <Badge size="sm">{t('hr.statusOfficers.people.suspended')}</Badge>
+      }
       subtitleOf={jobTitleName}
       keyOf={statusOfficerKeys.people}
       search={searchStatusOfficerPeople}
@@ -313,8 +322,6 @@ export const EmployeesPicker = (props: Common<StatusOfficerNamedEmployeeDto>): J
       nameOf={(employee, locale) => nameIn(employee.name, locale)}
       detailOf={(employee) => employee.code}
       detailOnChip
-      inactive={() => false}
-      inactiveText=""
       subtitleOf={jobTitleName}
       keyOf={statusOfficerKeys.employees}
       search={searchStatusOfficerEmployees}

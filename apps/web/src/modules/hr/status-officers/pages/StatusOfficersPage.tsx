@@ -1,4 +1,5 @@
-// «مسؤولو المواقف» — the HR settings tab where groups are written (design §4.1, §4.9).
+// «مسؤولو المواقف والإجازات» — the HR settings tab where groups are written (design §4.1, §4.9): the
+// exceptions, where somebody other than the direct manager settles the days, and the leave when ticked.
 //
 // The owner: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين المواقف
 // ومنها اقدر اختار مسئول مجموعة .. وبعدين اقدر افلتر على مجموعة موظفين». One card per group: who its
@@ -36,6 +37,7 @@ import { PlusIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../shared/lib/api-client';
 import { validationDetails } from '../../../../shared/lib/errors';
+import { localized } from '../../../../shared/lib/format';
 import { pluralKey } from '../../../../shared/lib/plural';
 import { toastFailure } from '../../../../shared/lib/query-client';
 import {
@@ -43,6 +45,7 @@ import {
   deleteStatusOfficerGroup,
   listStatusOfficerGroups,
   listStatusOfficerJobHoldings,
+  listStatusOfficerJobTitles,
   statusOfficerKeys,
   updateStatusOfficerGroup,
 } from '../api/status-officer-api';
@@ -73,12 +76,36 @@ type Editing = {
 /** The group service's own refusals (`group.service.ts` `refuseUnusable`), by the field they name. */
 const REFUSALS: Record<string, { field: keyof GroupFieldErrors; key: string }> = {
   STATUS_OFFICER_SELF_APPOINTMENT: { field: 'officers', key: 'hr.statusOfficers.error.self' },
+  STATUS_OFFICER_REQUIRED: { field: 'officers', key: 'hr.statusOfficers.error.required' },
+  STATUS_OFFICER_PERSON_NOT_ALLOWED: {
+    field: 'officers',
+    key: 'hr.statusOfficers.error.personNotAllowed',
+  },
+  STATUS_OFFICER_JOB_TITLE_NOT_FOUND: {
+    field: 'officers',
+    key: 'hr.statusOfficers.error.titleNotFound',
+  },
   STATUS_OFFICER_NOT_SERVING_EMPLOYEE: {
     field: 'officers',
     key: 'hr.statusOfficers.error.notActive',
   },
   STATUS_OFFICER_GROUP_NAME_TAKEN: { field: 'name', key: 'hr.statusOfficers.error.nameTaken' },
 };
+
+/** One detail of a refusal as the editor says it; null for one that is not the group service's own. */
+export const refusalOf = (detail: {
+  field?: string;
+  code?: string;
+}): { field: keyof GroupFieldErrors; key: string } | null =>
+  // The caller may be the officer already, and only the leave refused them.
+  detail.field === 'coversLeave' && detail.code === 'STATUS_OFFICER_SELF_APPOINTMENT'
+    ? { field: 'coversLeave', key: 'hr.statusOfficers.error.selfLeave' }
+    : (REFUSALS[detail.code ?? ''] ?? null);
+
+/** Can anybody the group names settle a day now? */
+const someoneCanAct = (group: StatusOfficerGroupDto): boolean =>
+  group.officerJobTitles.some((title) => title.ableCount > 0) ||
+  group.officers.some((officer) => officer.hasActiveAccount && officer.isServing);
 
 export const StatusOfficersPage = (): JSX.Element => {
   const t = useT();
@@ -110,6 +137,10 @@ export const StatusOfficersPage = (): JSX.Element => {
     queryKey: statusOfficerKeys.jobHoldings,
     queryFn: listStatusOfficerJobHoldings,
   });
+  const officerTitles = useQuery({
+    queryKey: statusOfficerKeys.officerTitles,
+    queryFn: listStatusOfficerJobTitles,
+  });
 
   const refresh = (): void => {
     void queryClient.invalidateQueries({ queryKey: statusOfficerKeys.groups });
@@ -125,7 +156,9 @@ export const StatusOfficersPage = (): JSX.Element => {
     }) => {
       const body = {
         name: draft.name.trim(),
+        officerJobTitleIds: draft.officerTitles.map((title) => title.jobTitleId),
         officerEmployeeIds: draft.officers.map((officer) => officer.employeeId),
+        coversLeave: draft.coversLeave,
         filter: filterOf(draft),
         includeEmployeeIds: draft.include.map((e) => e.id),
         excludeEmployeeIds: draft.exclude.map((e) => e.id),
@@ -145,8 +178,8 @@ export const StatusOfficersPage = (): JSX.Element => {
     onError: (error) => {
       const errors: GroupFieldErrors = {};
       for (const detail of validationDetails(error)) {
-        const known = REFUSALS[(detail as { code?: string }).code ?? ''];
-        if (known !== undefined) errors[known.field] = t(known.key);
+        const known = refusalOf(detail);
+        if (known !== null) errors[known.field] = t(known.key);
       }
       if (Object.keys(errors).length === 0) {
         toastFailure(error);
@@ -226,11 +259,22 @@ export const StatusOfficersPage = (): JSX.Element => {
                       <Badge tone={group.isActive ? 'success' : 'neutral'}>
                         {t(group.isActive ? 'hr.statusOfficers.on' : 'hr.statusOfficers.off')}
                       </Badge>
+                      {group.coversLeave && (
+                        <Badge>{t('hr.statusOfficers.card.coversLeave')}</Badge>
+                      )}
                     </div>
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                       {t('hr.statusOfficers.card.officers')}{' '}
-                      {group.officers.map((officer) => personLabel(officer, locale)).join('، ')}
+                      {[
+                        ...group.officerJobTitles.map((title) => localized(title.name, locale)),
+                        ...group.officers.map((officer) => personLabel(officer, locale)),
+                      ].join('، ')}
                     </p>
+                    {group.isActive && !someoneCanAct(group) && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        {t('hr.statusOfficers.card.noneAble')}
+                      </p>
+                    )}
                     {/* Null on a stopped group: the list counts active groups only (§4.8). A zero
                         is left out, as NotificationRulesPage's cards leave out a zero figure. A
                         zero member count is said in words, as their «لم تُنفَّذ ولا مرة». */}
@@ -315,6 +359,7 @@ export const StatusOfficersPage = (): JSX.Element => {
               sections: sections.data ?? [],
               jobTitles: jobTitles.data ?? [],
               jobHoldings: jobHoldings.data ?? null,
+              officerTitles: officerTitles.data ?? [],
             }}
             onChange={(draft) => setEditing({ group: editing.group, draft })}
           />
@@ -345,6 +390,7 @@ export const StatusOfficersPage = (): JSX.Element => {
         {deleting !== null && (
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {t('hr.statusOfficers.delete.body', { name: deleting.name })}
+            {deleting.coversLeave && ` ${t('hr.statusOfficers.delete.leave')}`}
           </p>
         )}
       </Dialog>

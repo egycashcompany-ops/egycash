@@ -36,7 +36,12 @@ const MAX_MB = 20;
  * file is not obviously right — it depends on whether this export is more current than the registry
  * — so it is offered rather than assumed, and the operator turns it on when they mean it.
  */
-const DEFAULT_ACTIONS: readonly RosterImportAction[] = ['added', 'addedExited', 'exited'];
+const DEFAULT_ACTIONS: readonly RosterImportAction[] = [
+  'added',
+  'fromRecruitment',
+  'addedExited',
+  'exited',
+];
 
 /**
  * One number and what it counts.
@@ -191,6 +196,8 @@ export const RosterImportDialog = ({
     switch (action) {
       case 'added':
         return onDuty;
+      case 'fromRecruitment':
+        return counts.fromRecruitment;
       case 'addedExited':
         return counts.importedExited;
       case 'updated':
@@ -201,6 +208,17 @@ export const RosterImportDialog = ({
   };
   /** A preview says what WILL happen; only an applied report may say it happened. */
   const tense = (key: string): string => t(applied ? `${key}Done` : key);
+  /** The people this upload hired, or — left out of the apply — did not. */
+  const recruitmentTitle = t(
+    report?.applied.includes('fromRecruitment') === true
+      ? 'employees.roster.counts.fromRecruitmentDone'
+      : 'employees.roster.recruitmentTitle',
+  );
+  /** On the Resignation sheet and in none of the three groups the line names: refused, below. */
+  const leaversRefused =
+    counts === undefined
+      ? 0
+      : counts.leavers - counts.exits - counts.importedExited - counts.alreadyExited;
   // Nothing to agree to — either the file matches the registry, or every group that differs has
   // been turned off. Both mean the button would write nothing, so it is not offered.
   const selectedTotal = selected.reduce((sum, a) => sum + sizeOf(a), 0);
@@ -236,7 +254,10 @@ export const RosterImportDialog = ({
           {report !== null && !applied && !nothingToDo && (
             <Button
               onClick={() => {
-                if (file !== null) run.mutate({ f: file, apply: selected });
+                // Only groups with somebody in them: an empty group's card may not be shown at all, so
+                // nobody has agreed to it.
+                const apply = selected.filter((action) => sizeOf(action) > 0);
+                if (file !== null) run.mutate({ f: file, apply });
               }}
               disabled={run.isPending}
             >
@@ -296,6 +317,16 @@ export const RosterImportDialog = ({
                 selected={selected.includes('added')}
                 {...(applied ? {} : { onToggle: () => toggle('added') })}
               />
+              {/* Only when there is somebody: most files name nobody who is still in recruitment. */}
+              {counts.fromRecruitment > 0 && (
+                <Count
+                  label={applied ? recruitmentTitle : t('employees.roster.counts.fromRecruitment')}
+                  value={counts.fromRecruitment}
+                  tone="text-emerald-600 dark:text-emerald-400"
+                  selected={selected.includes('fromRecruitment')}
+                  {...(applied ? {} : { onToggle: () => toggle('fromRecruitment') })}
+                />
+              )}
               <Count
                 label={tense('employees.roster.counts.addedExited')}
                 value={counts.importedExited}
@@ -325,7 +356,8 @@ export const RosterImportDialog = ({
               />
               <Count
                 label={t('employees.roster.counts.failed')}
-                value={counts.failed + report.rejected.length}
+                // The list below names everybody refused, `counts.failed` among them.
+                value={report.rejected.length}
                 tone="text-rose-600 dark:text-rose-400"
               />
             </div>
@@ -345,6 +377,8 @@ export const RosterImportDialog = ({
                   added: counts.importedExited,
                   already: counts.alreadyExited,
                 })}
+                {leaversRefused > 0 &&
+                  ` ${t('employees.roster.leaversRefused', { n: leaversRefused })}`}
               </p>
             )}
 
@@ -356,7 +390,11 @@ export const RosterImportDialog = ({
 
             {nothingToDo && !applied && (
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                {t('employees.roster.nothingToDo')}
+                {t(
+                  report.rejected.length > 0
+                    ? 'employees.roster.nothingToDoRefused'
+                    : 'employees.roster.nothingToDo',
+                )}
               </p>
             )}
 
@@ -364,7 +402,12 @@ export const RosterImportDialog = ({
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {/* The lists below stop at the server's sample; the longest of them shows how many. */}
                 {t('employees.roster.sampled', {
-                  n: Math.max(report.additions.length, report.updates.length, report.exits.length),
+                  n: Math.max(
+                    report.additions.length,
+                    report.recruitmentHires.length,
+                    report.updates.length,
+                    report.exits.length,
+                  ),
                 })}
               </p>
             )}
@@ -417,6 +460,44 @@ export const RosterImportDialog = ({
                     </tbody>
                   </table>
                 </div>
+              </Section>
+            )}
+
+            {report.recruitmentHires.length > 0 && (
+              <Section title={recruitmentTitle}>
+                <div className="max-h-48 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-start text-xs">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {report.recruitmentHires.map((h) => (
+                        <tr key={h.code}>
+                          <td className="whitespace-nowrap p-2 font-mono" dir="ltr">
+                            {h.code}
+                          </td>
+                          <td className="p-2">
+                            {h.name}
+                            {h.applicantName !== null && (
+                              <div className="text-amber-800 dark:text-amber-200">
+                                {t('employees.roster.recruitmentOtherName', {
+                                  name: h.applicantName,
+                                })}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap p-2 text-end text-slate-500">
+                            <span className="font-mono" dir="ltr">
+                              {h.applicantCode}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!applied && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t('employees.roster.recruitmentHint')}
+                  </p>
+                )}
               </Section>
             )}
 

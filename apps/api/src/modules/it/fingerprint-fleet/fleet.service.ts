@@ -54,6 +54,7 @@ import {
   branchRef,
   canSee,
   commandRef,
+  endedUnheard,
   isFinal,
   isOnline,
   mostCommonBranch,
@@ -643,7 +644,9 @@ class ItFingerprintFleetService {
     const { payload, ...rest } = r.result ?? {};
     const result = cmd.kind === 'delete_finger' ? deleteFingerResult(rest) : rest;
     await ItFpCommandModel.updateOne(
-      { _id: cmd._id },
+      // Two reports can overlap: a word of progress that lands behind the outcome never opens the
+      // command again. By then another press may hold its place (`ux_open_command`).
+      { _id: cmd._id, ...(final ? {} : { status: { $in: OPEN_STATUSES } }) },
       {
         $set: {
           status: r.status,
@@ -701,24 +704,8 @@ class ItFingerprintFleetService {
       }
     }
     if (cmd.kind === 'import_person' && final) {
-      await ItFpTransferModel.updateOne(
-        { _id: transfer._id },
-        {
-          $set: {
-            status: r.status === 'succeeded' ? 'done' : 'failed',
-            message: r.status === 'succeeded' ? (result.updated ? 'Already on the new machine: fingerprints updated.' : 'Copied.') : (r.message ?? 'The new branch could not write the person.'),
-            payload: null,
-            payloadExpiresAt: null,
-            finishedAt: now,
-          },
-        },
-      ).exec();
-      await auditService.record({
-        entityRef: transferRef(String(transfer._id)),
-        action: 'statusChange',
-        changes: [{ field: 'status', old: transfer.status, new: r.status === 'succeeded' ? 'done' : 'failed' }],
-        actor: { userId: null, ip: null, userAgent: null },
-      });
+      if (r.status === 'succeeded') await this.completeTransfer(transfer, result.updated === true, now);
+      else await this.failTransfer(transfer, r.message ?? 'The new branch could not write the person.', now);
     }
   }
 
@@ -788,15 +775,25 @@ class ItFingerprintFleetService {
     }
   }
 
-  private async failTransfer(transfer: ItFpTransferDoc, message: string, now: Date): Promise<void> {
+  /** The person is on the new machine. */
+  private completeTransfer(transfer: ItFpTransferDoc, updated: boolean, now: Date): Promise<void> {
+    return this.closeTransfer(transfer, 'done', updated ? 'Already on the new machine: fingerprints updated.' : 'Copied.', now);
+  }
+
+  private failTransfer(transfer: ItFpTransferDoc, message: string, now: Date): Promise<void> {
+    return this.closeTransfer(transfer, 'failed', message, now);
+  }
+
+  /** End a move, one way or the other: nothing is held for it any longer. */
+  private async closeTransfer(transfer: ItFpTransferDoc, status: 'done' | 'failed', message: string, now: Date): Promise<void> {
     await ItFpTransferModel.updateOne(
       { _id: transfer._id },
-      { $set: { status: 'failed', message, payload: null, payloadExpiresAt: null, finishedAt: now } },
+      { $set: { status, message, payload: null, payloadExpiresAt: null, finishedAt: now } },
     ).exec();
     await auditService.record({
       entityRef: transferRef(String(transfer._id)),
       action: 'statusChange',
-      changes: [{ field: 'status', old: transfer.status, new: 'failed' }],
+      changes: [{ field: 'status', old: transfer.status, new: status }],
       actor: { userId: null, ip: null, userAgent: null },
     });
   }
@@ -823,13 +820,7 @@ class ItFingerprintFleetService {
       const closed = await ItFpCommandModel.updateOne({ _id: c._id, status: c.status }, { $set: { status: 'expired', message, finishedAt: now } }).exec();
       // The branch server reported its end a moment ago: the command, and its move, are its own now.
       if (closed.modifiedCount === 0) continue;
-      if (c.transferId !== null) {
-        const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
-        if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, 'A branch server did not pick up its part of the move in time.', now);
-      }
-      // A removal is NOT lost when its command expires: it goes back to waiting, with one more
-      // attempt on the clock, and is made again the next time that branch server reports.
-      if (c.removalId !== null) await itFpLeaversService.onCommandExpired(c);
+      await this.commandLost(c, 'A branch server did not pick up its part of the move in time.', now);
     }
     const old = await ItFpTransferModel.find({ payload: { $ne: null }, payloadExpiresAt: { $lt: now } }).lean<ItFpTransferDoc[]>().exec();
     for (const t of old) await this.failTransfer(t, 'Held for 24 hours without reaching the new machine, so it was deleted.', now);
@@ -842,7 +833,46 @@ class ItFingerprintFleetService {
       .lean<ItFpTransferDoc[]>()
       .exec();
     for (const t of overdue) await this.failTransfer(t, 'The move did not finish within 24 hours, so it was ended. Start it again.', now);
-    if (serverId === undefined) await ItFpRecordsModel.deleteMany({ receivedAt: { $lt: new Date(now.getTime() - RECORDS_KEEP_MS) } }).exec();
+    if (serverId === undefined) {
+      await ItFpRecordsModel.deleteMany({ receivedAt: { $lt: new Date(now.getTime() - RECORDS_KEEP_MS) } }).exec();
+      await this.endLostMoves(now);
+      await itFpLeaversService.releaseLost(now);
+    }
+  }
+
+  /**
+   * End the moves still waiting on a command that ended without telling them (`endedUnheard`), with
+   * the outcome the branch server reported when there is one. An export that succeeded is not one:
+   * the person it read is never kept on the command, so there is nothing to go on with.
+   */
+  private async endLostMoves(now: Date): Promise<void> {
+    const open = await ItFpTransferModel.find({ status: { $in: ['exporting', 'importing'] } }).select({ payload: 0 }).lean<ItFpTransferDoc[]>().exec();
+    if (open.length === 0) return;
+    const waitedOn = (t: ItFpTransferDoc) => (t.status === 'exporting' ? t.exportCommandId : t.importCommandId);
+    const ended = new Map((await endedUnheard(open.map(waitedOn), now)).map((c) => [String(c._id), c]));
+    for (const t of open) {
+      const c = ended.get(String(waitedOn(t)));
+      if (c === undefined) continue;
+      if (c.status === 'succeeded' && t.status === 'importing') await this.completeTransfer(t, c.result?.updated === true, c.finishedAt ?? now);
+      else {
+        const reason = c.status === 'failed' ? c.message : null;
+        await this.failTransfer(t, reason ?? 'The move stopped without an outcome, so it was ended. Check the new machine, then start it again.', now);
+      }
+    }
+  }
+
+  /**
+   * ECMS ended this command itself, with no outcome from its branch server (it expired, or its
+   * machine was taken off the dashboard). Whatever it was made for is told, or it would go on
+   * waiting for an outcome that never comes: a move ends, and says why; a removal is NOT lost, it
+   * waits for its branch server again; a restore can be asked again.
+   */
+  private async commandLost(c: ItFpCommandDoc, moveMessage: string, now: Date): Promise<void> {
+    if (c.transferId !== null) {
+      const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
+      if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, moveMessage, now);
+    }
+    if (c.removalId !== null) await itFpLeaversService.onCommandLost(c);
   }
 
   // ── Dashboard: reads ──────────────────────────────────────────────────────────────────────
@@ -1208,10 +1238,17 @@ class ItFingerprintFleetService {
       throw new BusinessRuleError(`The branch server of ${m.name} is online: delete the machine through it, so it is removed there too.`);
     }
     await ItFpMachineModel.updateOne({ key: m.key }, { $set: { isGone: true, updatedBy: new Types.ObjectId(ctx.userId) } }).exec();
-    await ItFpCommandModel.updateMany(
-      { machineKey: m.key, status: { $in: ['waiting', 'sent'] } },
-      { $set: { status: 'cancelled', message: 'The machine was removed from the dashboard.', finishedAt: new Date() } },
-    ).exec();
+    const now = new Date();
+    const unclaimed = { status: { $in: ['waiting', 'sent'] } };
+    const asked = await ItFpCommandModel.find({ machineKey: m.key, ...unclaimed }).lean<ItFpCommandDoc[]>().exec();
+    for (const c of asked) {
+      const closed = await ItFpCommandModel.updateOne(
+        { _id: c._id, ...unclaimed },
+        { $set: { status: 'cancelled', message: 'The machine was removed from the dashboard.', finishedAt: now } },
+      ).exec();
+      if (closed.modifiedCount === 0) continue;
+      await this.commandLost(c, `${m.name} was taken off the dashboard before the move was done. Start it again.`, now);
+    }
     await auditService.record({
       entityRef: { moduleId: 'it', entityType: 'fingerprintMachine', entityId: String(m._id) },
       action: 'delete',

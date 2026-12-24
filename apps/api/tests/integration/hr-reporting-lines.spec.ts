@@ -227,9 +227,9 @@ const mkEmployee = async (
 };
 
 const line = (
-  toPlaceId: string | null | undefined,
+  above: string | undefined | (string | undefined)[],
   over: { isTop?: boolean; exceptions?: object[]; basedOn?: number } = {},
-) => ({ toPlaceId: toPlaceId ?? null, isTop: false, exceptions: [], basedOn: 0, ...over });
+) => ({ toPlaceIds: [above].flat(), isTop: false, exceptions: [], basedOn: 0, ...over });
 
 const setLine = (job: Job, body: object, token = adminToken) =>
   call('put', `/hr/reporting-lines/${box[job]}`, token).send(body);
@@ -391,15 +391,19 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
   it('sets a line, answers the fresh chart with it named, and audits the job', async () => {
     const res = await setLine(
       'tech',
-      line(box.head, { exceptions: [{ branchId: alex, toPlaceId: box.manager }] }),
+      line(box.head, { exceptions: [{ branchId: alex, toPlaceIds: [box.manager] }] }),
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const saved = placeIn(data<OrgChartDto>(res), 'tech')?.reporting;
     expect(saved).toMatchObject({
       isTop: false,
       version: 1,
-      to: { placeId: box.head, job: { en: 'head' }, section: { en: 'Support' }, shown: true },
-      exceptions: [{ branchId: alex, branch: { en: 'Alexandria' }, to: { placeId: box.manager } }],
+      targets: [
+        { placeId: box.head, job: { en: 'head' }, section: { en: 'Support' }, shown: true },
+      ],
+      exceptions: [
+        { branchId: alex, branch: { en: 'Alexandria' }, targets: [{ placeId: box.manager }] },
+      ],
     });
     // Everybody who reads the chart reads the line.
     const read = await call('get', '/platform/org-chart', chartReaderToken);
@@ -423,6 +427,68 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
         ],
       },
     ]);
+  });
+
+  it('takes several jobs above, for everybody and in one branch', async () => {
+    const several = [box.head, box.manager];
+    const res = await setLine(
+      'tech',
+      line(several, { exceptions: [{ branchId: alex, toPlaceIds: several }] }),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const saved = placeIn(data<OrgChartDto>(res), 'tech')?.reporting;
+    expect(saved?.targets.map((target) => target.placeId)).toEqual(several);
+    expect(saved?.exceptions[0]?.targets.map((target) => target.placeId)).toEqual(several);
+    const audit = await AuditLogModel.findOne({ 'entityRef.entityId': jobId.tech })
+      .sort({ _id: -1 })
+      .lean();
+    expect(audit?.changes?.[1]?.new).toEqual([
+      'رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني',
+      'مدير تكنولوجيا المعلومات — تكنولوجيا المعلومات',
+      'الإسكندرية: رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني',
+      'الإسكندرية: مدير تكنولوجيا المعلومات — تكنولوجيا المعلومات',
+    ]);
+    // The first stays where a release before this one reads it.
+    expect(await JobPlaceModel.findById(box.tech).lean()).toMatchObject({
+      reporting: { toPlaceId: new Types.ObjectId(box.head) },
+    });
+    // The same jobs in another order are the same line.
+    const same = await setLine(
+      'tech',
+      line([box.manager, box.head], {
+        basedOn: 1,
+        exceptions: [{ branchId: alex, toPlaceIds: several }],
+      }),
+    );
+    expect(placeIn(data<OrgChartDto>(same), 'tech')?.reporting?.version).toBe(1);
+    // A circle through the second is a circle.
+    expect(errorCode(await setLine('manager', line(box.tech)))).toBe('REPORTING_LOOP');
+  });
+
+  it('reads a line saved when it could name one job only', async () => {
+    await JobPlaceModel.collection.updateOne(
+      { _id: new Types.ObjectId(box.tech) },
+      {
+        $set: {
+          reporting: {
+            toPlaceId: new Types.ObjectId(box.head),
+            isTop: false,
+            exceptions: [
+              { branchId: new Types.ObjectId(alex), toPlaceId: new Types.ObjectId(box.manager) },
+            ],
+            version: 1,
+          },
+        },
+      },
+    );
+    expect((await profile('فني ١'))?.managers.named.map((manager) => manager.name)).toEqual([
+      'الرئيس',
+    ]);
+    expect((await profile('فني ٣'))?.managers.named.map((manager) => manager.name)).toEqual([
+      'المدير',
+    ]);
+    const added = await setLine('tech', line([box.head, box.manager], { basedOn: 1 }));
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
   });
 
   it('refuses a form opened before somebody else’s save, and saves the same line without a trace', async () => {
@@ -452,7 +518,7 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
     expect(namesIn(loop, 'en')).toEqual(['manager', 'tech', 'head']);
     const inAlex = await setLine(
       'manager',
-      line(null, { exceptions: [{ branchId: alex, toPlaceId: box.tech }] }),
+      line([], { exceptions: [{ branchId: alex, toPlaceIds: [box.tech] }] }),
     );
     expect(errorCode(inAlex)).toBe('REPORTING_LOOP');
   });
@@ -461,10 +527,10 @@ describe('PUT /hr/reporting-lines/:placeId', () => {
     for (const body of [
       line(box.tech),
       line(String(new Types.ObjectId())),
-      line(null, {
+      line([], {
         exceptions: [
-          { branchId: alex, toPlaceId: box.head },
-          { branchId: alex, toPlaceId: box.manager },
+          { branchId: alex, toPlaceIds: [box.head] },
+          { branchId: alex, toPlaceIds: [box.manager] },
         ],
       }),
       line(box.head, { isTop: true }),
@@ -525,9 +591,9 @@ describe('a box and the save of its job', () => {
     const chart = data<OrgChartDto>(await call('get', '/platform/org-chart', adminToken));
     expect(placeIn(chart, 'head')).toMatchObject({
       sectionCatalogId: networkEntry,
-      reporting: { to: { placeId: box.manager } },
+      reporting: { targets: [{ placeId: box.manager }] },
     });
-    expect(placeIn(chart, 'tech')?.reporting?.to).toMatchObject({
+    expect(placeIn(chart, 'tech')?.reporting?.targets[0]).toMatchObject({
       placeId: box.head,
       section: { en: 'Network' },
     });
@@ -545,7 +611,15 @@ describe('a box and the save of its job', () => {
     await JobTitleModel.updateOne({ _id: jobId.tech }, { $set: { status: 'active' } }).exec();
     expect(await JobPlaceModel.countDocuments({ _id: box.head, isDeleted: false })).toBe(1);
 
-    await setLine('tech', line(box.manager, { basedOn: 1 }));
+    // However it is named: the second of several, or one of a branch's several.
+    const second = [box.manager, box.head];
+    await setLine('tech', line(second, { basedOn: 1 }));
+    expect(errorCode(await saveJob('head', []))).toBe('JOB_PLACE_HAS_REPORTS');
+    const inAlex = { exceptions: [{ branchId: alex, toPlaceIds: second }] };
+    await setLine('tech', line([], { basedOn: 2, ...inAlex }));
+    expect(errorCode(await saveJob('head', []))).toBe('JOB_PLACE_HAS_REPORTS');
+
+    expect((await setLine('tech', line(box.manager, { basedOn: 3 }))).status).toBe(200);
     expect((await saveJob('head', [])).status).toBe(200);
   });
 });
@@ -629,7 +703,7 @@ describe('POST /hr/reporting-lines/preview', () => {
     await setLine('head', line(box.manager));
     const res = await preview(
       'tech',
-      line(box.head, { exceptions: [{ branchId: alex, toPlaceId: box.manager }] }),
+      line(box.head, { exceptions: [{ branchId: alex, toPlaceIds: [box.manager] }] }),
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const dto = data<ReportingPreviewDto>(res);
@@ -655,13 +729,25 @@ describe('POST /hr/reporting-lines/preview', () => {
     expect(await JobPlaceModel.findById(box.tech).lean()).toMatchObject({ reporting: null });
   });
 
-  it('says the job above is vacant', async () => {
+  it('says which of the jobs above are vacant', async () => {
+    const said = async (above: (string | undefined)[]) =>
+      data<ReportingPreviewDto>(await preview('tech', line(above))).groups.map((group) => ({
+        gap: group.gap,
+        managers: group.managers.named.map((manager) => manager.name),
+        vacant: group.vacantJobs.map((job) => job.placeId),
+      }));
+    const both = [box.head, box.manager];
+    const everywhere = <T>(answer: T): T[] => [answer, answer];
+    expect(await said(both)).toEqual(
+      everywhere({ gap: null, managers: ['المدير', 'الرئيس'], vacant: [] }),
+    );
     await EmployeeModel.updateOne({ _id: person['الرئيس'] }, { $set: { status: 'exited' } }).exec();
-    const dto = data<ReportingPreviewDto>(await preview('tech', line(box.head)));
-    expect(dto.groups.map((group) => [group.gap, group.managers.count])).toEqual([
-      ['vacant', 0],
-      ['vacant', 0],
-    ]);
+    expect(await said(both)).toEqual(
+      everywhere({ gap: null, managers: ['المدير'], vacant: [box.head] }),
+    );
+    expect(await said([box.head])).toEqual(
+      everywhere({ gap: 'vacant', managers: [], vacant: [box.head] }),
+    );
   });
 
   it('refuses what the save refuses', async () => {
@@ -675,7 +761,7 @@ describe('the manager on a profile', () => {
     expect(await profile('فني ١')).toEqual({
       source: 'none',
       gap: 'noLine',
-      superiorJob: null,
+      superiorJobs: [],
       managers: { count: 0, named: [] },
       handledBy: null,
     });
@@ -685,7 +771,7 @@ describe('the manager on a profile', () => {
       expect(await profile(name)).toMatchObject({
         source: 'chart',
         gap: null,
-        superiorJob: { placeId: box.head, job: { ar: 'رئيس قسم الدعم الفني' } },
+        superiorJobs: [{ placeId: box.head, job: { ar: 'رئيس قسم الدعم الفني' } }],
         managers: { count: 1, named: [{ employeeId: person['الرئيس'], name: 'الرئيس' }] },
       });
     }
@@ -711,7 +797,7 @@ describe('GET /hr/reporting-lines/state', () => {
       employeesWithoutManager: 5,
     });
     await setLine('tech', line(box.head));
-    await setLine('manager', line(null, { isTop: true }));
+    await setLine('manager', line([], { isTop: true }));
     expect(await state()).toEqual({
       active: false,
       boxesWithoutLine: 1,
@@ -1351,6 +1437,27 @@ describe('requests while the lines are in use', () => {
     );
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     expect(await waiting(hrHeadToken)).toEqual([]);
+  });
+
+  it('is either’s to decide when the job answers to two jobs, and goes up only from both', async () => {
+    expect((await setLine('tech', line([box.head, box.manager], { basedOn: 1 }))).status).toBe(200);
+    const asked = await ask();
+    expect(asked.status).toBe('pendingManager');
+    expect(await waiting(hrHeadToken)).toEqual([asked.id]);
+    expect(await waiting(managerLogin.token)).toEqual([asked.id]);
+    // One of them away: the other still has it, and nobody else is asked.
+    await suspend('الرئيس');
+    expect(await waiting(managerLogin.token)).toEqual([asked.id]);
+    const approved = await call(
+      'post',
+      `/hr/leave-requests/${asked.id}/approve`,
+      managerLogin.token,
+    ).send({ version: asked.version });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+
+    await LeaveRequestModel.collection.deleteMany({});
+    await suspend('المدير');
+    expect((await ask()).status).toBe('pendingHr');
   });
 
   it('asks who manages them NOW, not who did when it was filed', async () => {

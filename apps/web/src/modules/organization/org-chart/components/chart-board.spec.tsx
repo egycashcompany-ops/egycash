@@ -272,8 +272,8 @@ describe('reordering a column', () => {
 });
 
 describe('who each job answers to (P-ORG-4)', () => {
-  const to = (job: string): NonNullable<ReportingLineDto['to']> => ({
-    placeId: 'p-above',
+  const to = (job: string): ReportingLineDto['targets'][number] => ({
+    placeId: `p-${job}`,
     jobTitleId: 'above',
     job: { ar: job, en: job },
     department: { ar: 'العمليات', en: 'Operations' },
@@ -282,7 +282,7 @@ describe('who each job answers to (P-ORG-4)', () => {
   });
   const line = (over: Partial<ReportingLineDto>): ReportingLineDto => ({
     isTop: false,
-    to: null,
+    targets: [],
     exceptions: [],
     version: 1,
     ...over,
@@ -308,8 +308,17 @@ describe('who each job answers to (P-ORG-4)', () => {
     );
   };
 
-  it('names the job above, or says the top, to everybody', () => {
-    expect(withLine(line({ to: to('المدير العام') }), false)).toContain('يتبع: المدير العام');
+  it('names the jobs above, or says the top, to everybody', () => {
+    expect(withLine(line({ targets: [to('المدير العام')] }), false)).toContain(
+      'يتبع: المدير العام<',
+    );
+    const several = withLine(
+      line({ targets: [to('المدير العام'), to('مدير الفرع')] }),
+      false,
+    );
+    expect(several).toContain('يتبع: المدير العام، مدير الفرع<');
+    // Pointed at, each is told from another box of its title.
+    expect(several).toContain('title="المدير العام — العمليات\nمدير الفرع — العمليات"');
     expect(withLine(line({ isTop: true }), false)).toContain('أعلى الهيكل');
   });
 
@@ -320,9 +329,9 @@ describe('who each job answers to (P-ORG-4)', () => {
 
   it('says a branch answers elsewhere, with a line for the rest or without', () => {
     const exceptions = [
-      { branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, to: to('مدير الفرع') },
+      { branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, targets: [to('مدير الفرع')] },
     ];
-    expect(withLine(line({ to: to('المدير العام'), exceptions }), false)).toContain('استثناء في فرع واحد');
+    expect(withLine(line({ targets: [to('المدير العام')], exceptions }), false)).toContain('استثناء في فرع واحد');
     const only = withLine(line({ exceptions }), false);
     expect(only).toContain('بدون تبعية');
     expect(only).toContain('استثناء في فرع واحد');

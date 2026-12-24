@@ -1,5 +1,11 @@
 // Job places (P-ORG-3): a job title's places in the company structure. See `job-place.model.ts`.
-export { JobPlaceModel, type JobPlaceDoc, type JobPlaceReportingSub } from './job-place.model';
+export {
+  JobPlaceModel,
+  storedTargets,
+  targetsStored,
+  type JobPlaceDoc,
+  type JobPlaceReportingSub,
+} from './job-place.model';
 export { JobPlaceFillModel, type JobPlaceFillDoc } from './job-place-fill.model';
 export { lockJobPlaces } from './job-place-lock';
 export { migrateJobPlaceIndexes } from './job-place-indexes';

@@ -6070,6 +6070,33 @@ Repository-wide findings outside this module are listed for the owner in
     one refused read of what is left that follows each submission, which the read's own comment explains; and «في مكان
     آخر», the words the five editors share, said of a reader's own save whose answer was lost.
   - *Rollback* (RK-30): revert the change. Drafts written meanwhile stay, readable and cancellable from P4.W1's pages.
+- **P4.W3 built** (2026-12-24). An order is decided on, returned, and cancelled whole or in part from its record; the
+  orders that await a decision have their page; and a request offers the cancel of what is left to buy, as the P4
+  re-detail's §7.7, §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *An act asks what the order's status asks,* and by the order as it now stands: a draft submitted while its cancel is
+    open keeps the dialog, which then asks for a reason and says that the quantities go back.
+  - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
+    order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
+    as done and points to the page. The cancel of a part waits for that reading before it can be pressed again, since a
+    second press would cancel as much once more.
+  - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
+    rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
+    since" counts Cairo days from when the current step began to wait, as the reminder will; the order of the list is
+    that of submission, so the column need not descend.
+  - *Read anew on returning to the tab:* the awaiting list and the order's record. An approver without `.view` gets no
+    signal of a change (§10.1). The request's own approvers are left as P2 made them: no list of theirs is read so.
+  - *A part's cancel of an order needs something left on it,* as the API asks (§4.4): the dialog holds the confirm and
+    points to the order's own cancel; with one unit left the act is listed, disabled, with that reason.
+  - *The act that cancels part of an order* is «إلغاء جزء من أمر الشراء»; a request's is «إلغاء المتبقي للشراء», since
+    what the orders hold of it stays.
+  - *Lifted:* the decision's choice and the reason, from the request's dialogs into `DecideFields.tsx`; the refusals of
+    both cancels of a part are worded in one place. `lib/remainder-form.ts`, which holds the rules of the boxes, is not
+    in §13.2's list.
+  - *The home's* count of requests says in English that it counts requests, beside the orders' count; the Arabic did
+    already.
+  - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
+    read it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

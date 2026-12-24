@@ -1221,6 +1221,13 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
+  كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  With Safari's «Request Desktop Website» or Chrome's «Desktop site» on, the browser says it is a
+  computer, and the card told people holding their phone to open the page from their phone. It now
+  knows the phone by its touch screen and size, and HR reads «iPhone», not «Mac». An iPad, a tablet
+  and a computer are refused as before.
+
 - **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
   بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
   - The phone's key is kept by one browser, so another browser on the same phone, an iPhone's

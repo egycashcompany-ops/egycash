@@ -303,13 +303,23 @@ const PHONE: MobileClient = {
   userAgent:
     'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
   clientHintMobile: '?1',
+  phoneDesktopSite: null,
   ip: '10.0.0.5',
 };
 const DESKTOP: MobileClient = {
   userAgent:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   clientHintMobile: '?0',
+  phoneDesktopSite: null,
   ip: '10.0.0.6',
+};
+/** An iPhone whose Safari asks for the desktop site: a Mac by its user agent, a phone by its page. */
+const IPHONE_DESKTOP_SITE: MobileClient = {
+  userAgent:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3.1 Safari/605.1.15',
+  clientHintMobile: null,
+  phoneDesktopSite: '1',
+  ip: '10.0.0.7',
 };
 
 /** A phone: its fingerprint credential and the key the browser keeps on it. */
@@ -370,9 +380,9 @@ const person = (fullNameAr = 'أحمد علي'): { ctx: AuthContext; employeeId:
   return { ctx, employeeId: String(employeeId) };
 };
 
-const registerPhone = async (ctx: AuthContext, phone = new Phone()) => {
-  const options = await mobilePunchService.deviceOptions(ctx, PHONE);
-  const day = await mobilePunchService.registerDevice(ctx, PHONE, {
+const registerPhone = async (ctx: AuthContext, phone = new Phone(), client = PHONE) => {
+  const options = await mobilePunchService.deviceOptions(ctx, client);
+  const day = await mobilePunchService.registerDevice(ctx, client, {
     keyId: phone.keyId,
     publicKey: phone.publicKey,
     credential: phone.authenticator.register(options, origin),
@@ -799,7 +809,10 @@ interface ConfirmBend {
 }
 
 const confirmPhone = async (ctx: AuthContext, phone: Phone, bend: ConfirmBend = {}) => {
-  const options = await mobilePunchService.confirmOptions(ctx, PHONE);
+  const options = await mobilePunchService.confirmOptions(
+    ctx,
+    bend.client === IPHONE_DESKTOP_SITE ? bend.client : PHONE,
+  );
   const assertion = phone.authenticator.authenticate(options, origin, bend.assertion);
   return mobilePunchService.confirmDevice(ctx, bend.client ?? PHONE, {
     keyId: phone.keyId,
@@ -1747,6 +1760,20 @@ describe('every refusal is kept, with what the phone sent', () => {
       'notAPhone',
     );
     expect((world.attempts[0] as Row)['userAgent']).toBe(DESKTOP.userAgent);
+  });
+
+  it('from a phone asking for the desktop site: registered, confirmed and punched like any other', async () => {
+    const { ctx } = person();
+    const client = IPHONE_DESKTOP_SITE;
+    const { phone } = await registerPhone(ctx, new Phone(), client);
+    const there = phone.inAnotherBrowser();
+    await confirmPhone(ctx, there, { client });
+    expect((await punch(ctx, there, 'in', { client })).outcome).toBe('recorded');
+    expect(world.attempts).toEqual([]);
+
+    // The same user agent without the page's word is a Mac's.
+    const mac = { ...client, phoneDesktopSite: null };
+    expect((await refusalOf(punch(ctx, there, 'out', { client: mac }))).reason).toBe('notAPhone');
   });
 
   it('the fingerprint not checked: fingerprintFailed', async () => {

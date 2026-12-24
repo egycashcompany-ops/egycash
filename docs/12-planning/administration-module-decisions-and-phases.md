@@ -5808,7 +5808,9 @@ Repository-wide findings outside this module are listed for the owner in
     raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
     keeps its own.
   - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
-    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own.
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The
+    numbers that earlier save stored are handed to the rows it sent before any limit is looked at. Without that, a new
+    band it had stored seemed to belong to no row, and its number went to a row typed over with its limit since.
   - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
     left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
     as.

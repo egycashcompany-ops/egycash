@@ -15,6 +15,7 @@ export {
 } from './file.processors';
 export { registerVirusScanner } from './virus-scan.processor';
 export { buildFilesRouter, buildFileCategoriesRouter } from './file.routes';
+export { multipartUpload, uploadCapMb, uploadedFileName } from './multipart-intake';
 export { type FileDoc } from './file.model';
 export { type FileState } from './file.repository';
 export {

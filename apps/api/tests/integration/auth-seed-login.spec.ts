@@ -67,7 +67,8 @@ let app: Express;
 // 175 → 181: Senior management's six screens (executive-module-design.md §3).
 // 181 → 182: Administrative Affairs' «أوامر الشراء» (P4.W1).
 // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
-const SEEDED_APPLICATIONS = 183;
+// 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
+const SEEDED_APPLICATIONS = 186;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -174,7 +175,8 @@ describe('seed → password login (regression)', () => {
     // ported ATM module at 28 — between Gold Vault and Administration, and Administrative Affairs
     // at 29 — between ATM and System Administration, whose English name it must never take.
     // Compliance and Risks comes at 31: no whole number is free between 29 and 30. Security
-    // Administration comes last, at 32, for the same reason. Senior management leads, at 5.
+    // Administration comes at 32 for the same reason, and Marketing and Contracts last, at 33.
+    // Senior management leads, at 5.
     expect(groups.map((g) => g.name.en)).toEqual([
       'Senior management',
       'HR',
@@ -188,6 +190,7 @@ describe('seed → password login (regression)', () => {
       'Administration',
       'Compliance and Risks',
       'Security Administration',
+      'Marketing and Contracts',
     ]);
     // Applications map to the app's real client routes, granted directly to the admin.
     // Every page of every module — grouped or not. The default sections moved most of HR into
@@ -413,8 +416,9 @@ describe('seed → password login (regression)', () => {
     ).data;
     // B7 added Operations beside HR, Fleet, Organization, IT and Admin; the gold port adds a
     // seventh, the ATM port an eighth, Administrative Affairs a ninth, Compliance and Risks a
-    // tenth, Security Administration an eleventh and Senior management a twelfth.
-    expect(groups).toHaveLength(12);
+    // tenth, Security Administration an eleventh, Senior management a twelfth and Marketing and
+    // Contracts a thirteenth.
+    expect(groups).toHaveLength(13);
     // Counted across sections too: re-seeding must not duplicate a row, wherever it is grouped.
     expect(
       groups.reduce(

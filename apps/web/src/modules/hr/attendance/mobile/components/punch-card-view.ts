@@ -7,7 +7,8 @@
 //
 // Pure. What the card shows follows from four things: what the server said about the day (the
 // counted check-in and check-out, the phone binding), what this browser knows about itself (is it
-// a phone, which device key it holds), where the location stands, and what the card is busy doing.
+// a phone, can it ask for a fingerprint, which device key it holds), where the location stands, and
+// what the card is busy doing.
 // The container gathers them, this file decides, the view draws — so every state can be pinned by
 // a test without a phone, a fingerprint or a GPS fix.
 import {
@@ -77,6 +78,11 @@ export type PunchCardView =
       device: MyMobileAttendanceDto['device']['status'];
       registeredLabel: string | null;
     } & PunchDay)
+  /**
+   * A phone whose browser cannot ask for a fingerprint (`canAskFingerprint`): neither a registration
+   * nor a punch can be made in it, so the card says which browser to open instead of offering one.
+   */
+  | ({ state: 'otherBrowser'; registeredLabel: string | null } & PunchDay)
   /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
   /**
@@ -131,6 +137,8 @@ export interface PunchCardInput {
   loadError: unknown;
   /** `null` until the browser has been asked. */
   isPhone: boolean | null;
+  /** This browser can ask the phone for a fingerprint at all; read with `isPhone`. */
+  canAskFingerprint: boolean;
   /** The device key this browser holds: `undefined` until read, `null` when it holds none. */
   localKeyId: string | null | undefined;
   /** `null` until the browser has been asked. */
@@ -293,6 +301,14 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
       device: device.status,
       registeredLabel: device.status === 'active' ? device.label : null,
     };
+  }
+
+  // Nothing the card could offer works in this browser. A registered person's finished day still
+  // reads as done: there is nothing left to open another browser for.
+  if (!input.canAskFingerprint) {
+    if (device.status === 'none') return { state: 'otherBrowser', ...day, registeredLabel: null };
+    if (kind === null) return { state: 'done', ...day };
+    return { state: 'otherBrowser', ...day, registeredLabel: device.label };
   }
 
   // On the phone, the binding comes before the day: a phone not registered yet is something to do

@@ -39,7 +39,7 @@ import {
   type FixResult,
   type LocationPermission,
 } from '../lib/geolocation';
-import { isPhone, phoneSystem } from '../lib/this-device';
+import { canAskFingerprint, inMainBrowser, isPhone, phoneSystem } from '../lib/this-device';
 import {
   confirmThisPhone,
   optionsExpired,
@@ -97,6 +97,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const [regularizing, setRegularizing] = useState<string | null>(null);
 
   const [phone, setPhone] = useState<boolean | null>(null);
+  const [fingerprint, setFingerprint] = useState(true);
   const [localKeyId, setLocalKeyId] = useState<string | null | undefined>(undefined);
   const [permission, setPermission] = useState<LocationPermission | null>(null);
   const [locationRequested, setLocationRequested] = useState(false);
@@ -134,6 +135,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     loadError: query.error,
     serverOffsetMs,
     isPhone: phone,
+    canAskFingerprint: fingerprint,
     localKeyId,
     permission,
     locationRequested,
@@ -158,6 +160,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
 
   useEffect(() => {
     setPhone(isPhone());
+    setFingerprint(canAskFingerprint());
   }, []);
 
   useEffect(() => {
@@ -325,6 +328,10 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     if (DEVICE_REFUSALS.includes(reason)) rereadBinding();
   };
 
+  /** The phone gave no answer, in a browser that may be why: which one to open if it goes on. */
+  const tryMainBrowser = (): void =>
+    setErrorText(t(`attendance.mobile.tryBrowser.${phoneSystem()}`));
+
   const register = async (): Promise<void> => {
     if (busy !== null) return;
     clearProblem();
@@ -340,6 +347,15 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       if (result.outcome === 'phoneTaken') {
         // This phone is another employee's registered phone: one phone serves one employee.
         setErrorText(t('attendance.mobile.register.phoneTaken'));
+        return;
+      }
+      if (result.outcome === 'noStorage') {
+        setErrorText(t('attendance.mobile.otherPhone.noStorage'));
+        return;
+      }
+      if (result.outcome === 'notConfirmed') {
+        if (inMainBrowser()) fail(result.error);
+        else tryMainBrowser();
         return;
       }
       // The key the registration names is the one this phone now holds: read it before the answer
@@ -386,6 +402,10 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       options.current = null;
       setBusy('confirming');
       const result = await confirmThisPhone(held);
+      if (result.outcome === 'notConfirmed' && !inMainBrowser()) {
+        tryMainBrowser();
+        return;
+      }
       if (result.outcome === 'notConfirmed' || result.outcome === 'noStorage') {
         setErrorText(t(`attendance.mobile.otherPhone.${result.outcome}`));
         return;

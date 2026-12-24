@@ -9,7 +9,7 @@ and navigation, and must never be renamed casually.
 
 ```mermaid
 flowchart TB
-    L2["Layer 2 — Business Modules<br/><i>hr · fleet · cash-transport · atm · vault · gold · contracts · administration · compliance · executive · accounting · security · it</i>"]
+    L2["Layer 2 — Business Modules<br/><i>hr · fleet · cash-transport · atm · vault · gold · marketing · administration · compliance · executive · accounting · security · it</i>"]
     L1["Layer 1 — Platform Core<br/><i>auth · users · rbac · organization · settings · notifications · files · audit · search · workflow · approvals · dashboards · reports · sequences · localization · integrations · ai</i>"]
     L3["Layer 3 — Shared Components<br/><i>errors · utils · base classes · UI kit · types · zod schemas</i>"]
     L4["Layer 4 — Infrastructure<br/><i>mongodb · redis · bullmq · socket.io · storage · mail · http</i>"]
@@ -71,7 +71,7 @@ everything uses `audit`).
 | `atm` | ATM Operations | *(designed later)* |
 | `vault` | Vault Management | *(designed later)* |
 | `gold` | Gold Vault | `companies`, `representatives`, `floors`, `vaults`, `bars`, `receiving`, `delivery`, `transfers`, `keys`, `dashboard`, `reports`, `portal`, `portal-accounts` |
-| `contracts` | Contracts | *(designed later)* |
+| `marketing` | Marketing and Contracts (إدارة التسويق والتعاقدات) | `clients`, `lists`, `branch-areas`; then `contracts` *(proposed, not built)* — [design](../12-planning/marketing-module-design.md); its first phase, M1, is built: the shared client registry with each client's links to the older lists, the services, areas and document kinds, and the area each bank branch is in. Contracts, their annexes and the price tables come next. Reserved here as `contracts` until HR's own contracts took that name ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)) |
 | `administration` | Administrative Affairs (الشئون الإدارية) | `catalog`, `warehouses`, `procurement` — [design](../12-planning/administration-module-design.md); Phases 1 to 3 delivered, with their screens: units, item categories, items, warehouses and suppliers; purchase requests; requests for quotation, the suppliers' quotations, the award and the procurement policy — awaiting the owner's acceptance on staging. Phase 4, purchase orders, is being built |
 | `compliance` | Compliance and Risks (الالتزام والمخاطر) | `files` — [design](../12-planning/compliance-files-design.md); one page, «الملفات»: folders shown only to the people named on them, PDF/Word/Excel files of up to 20 MB, and who has seen each file |
 | `executive` | Senior management (الإدارة العليا) | `figures`, `decisions`, `appointments`, `follow-ups` — [design](../12-planning/executive-module-design.md); six pages for the general manager and the secretariat. It owns no figure: each module computes its own (`platform/company-figures`) |

@@ -1119,6 +1119,40 @@ export const ErrorCodes = {
    */
   COMPLIANCE_FILE_CONTENT_MISMATCH: 'COMPLIANCE_FILE_CONTENT_MISMATCH',
 
+  // ── Marketing and Contracts (docs/12-planning/marketing-module-design.md §12.1)
+  /**
+   * 409 — another live row of the same list, active or retired, already has this name, compared
+   * folded; nothing was written. One detail, `field` 'name', `code` 'duplicate'.
+   */
+  MARKETING_DUPLICATE: 'MARKETING_DUPLICATE',
+  /**
+   * 409 — a row of Operations', ATM's or Gold's list already belongs to another client; nothing was
+   * written. One detail, `field` 'link', `code` 'taken', `message` that client's code.
+   */
+  MARKETING_LINK_TAKEN: 'MARKETING_LINK_TAKEN',
+  /**
+   * 422 — the client already holds as many papers or links as it takes (20 each); nothing was
+   * written. One detail, `field` 'papers' or 'links', `code` 'full'.
+   */
+  MARKETING_LIMIT_REACHED: 'MARKETING_LIMIT_REACHED',
+  /**
+   * 422 — a retired area or paper kind was chosen anew; nothing was written. What named it before
+   * it retired keeps it. One detail per row, `field` 'areaId' or 'kindId', `code` 'inactive',
+   * `message` its id.
+   */
+  MARKETING_RETIRED_REFERENCE: 'MARKETING_RETIRED_REFERENCE',
+  /**
+   * 422 — the list a client is linked to, or a bank's branches, answered and has no such row;
+   * nothing was written. One detail per row, `field` 'sourceId' or 'branchId', `code` 'unknown',
+   * `message` its id.
+   */
+  MARKETING_SOURCE_ROW_UNKNOWN: 'MARKETING_SOURCE_ROW_UNKNOWN',
+  /**
+   * 503 — the module that keeps the list did not answer, so what was asked of it can be neither
+   * shown nor checked; nothing was written. One detail, `field` 'source', `code` the source's key.
+   */
+  MARKETING_SOURCE_UNAVAILABLE: 'MARKETING_SOURCE_UNAVAILABLE',
+
   // ── Crew roster (B3) ──────────────────────────────────────────────────────────────────────────
   /** The employee holds no operations requirements row, so is not on the crew roster. */
 

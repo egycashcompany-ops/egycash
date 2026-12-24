@@ -171,6 +171,9 @@ export const MANAGED_ELSEWHERE: Readonly<Record<string, ManagedElsewhere>> = {
     route: '/hr-settings/working-hours',
     screen: 'attendance.workingHours.title',
   },
+  // The switch over the reporting lines says, before it is turned on, how many jobs have no line and
+  // how many employees no manager: only the chart knows, so it is turned on there.
+  'hr.reporting.linesActive': { route: '/organization/chart', screen: 'organization.nav.chart' },
 };
 
 /**

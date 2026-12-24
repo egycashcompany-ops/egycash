@@ -55,6 +55,12 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/it/employee-tasks/${ID}`);
   });
 
+  it('opens the leave request a substitute is named on', () => {
+    expect(
+      notificationTargetPath({ moduleId: 'hr', entityType: 'leaveSubstitute', entityId: ID }, 'n1'),
+    ).toBe(`/leave/requests/${ID}`);
+  });
+
   it('opens the board for a record that has no page of its own', () => {
     expect(
       notificationTargetPath({ moduleId: 'hr', entityType: 'attendanceDay', entityId: ID }, 'n1'),

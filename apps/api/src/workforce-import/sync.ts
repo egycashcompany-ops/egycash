@@ -58,6 +58,8 @@ export interface ResolvedPlacement {
 export const desiredFrom = (
   row: SourceRow,
   placement: ResolvedPlacement,
+  /** The English name on record: a blank cell leaves it there, so the search name keeps it too. */
+  heldNameEn: string | null = null,
 ): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
   const put = (path: string, value: unknown): void => {
@@ -69,7 +71,9 @@ export const desiredFrom = (
   if (row.fullNameAr !== null) {
     // Derived, never supplied: the search index has to move with the name or a renamed employee
     // stops being findable under the name they now have.
-    out['personal.searchName'] = normalizeArabic([row.fullNameAr, row.fullNameEn ?? ''].join(' '));
+    out['personal.searchName'] = normalizeArabic(
+      [row.fullNameAr, row.fullNameEn ?? heldNameEn ?? ''].join(' '),
+    );
   }
   put('personal.contact.primaryPhone', row.primaryPhone);
   put('personal.contact.secondaryPhone', row.emergencyPhone);
@@ -253,7 +257,8 @@ export const diffPerson = (
   row: SourceRow,
   placement: ResolvedPlacement,
 ): PersonDiff => {
-  const desired = desiredFrom(row, placement);
+  const nameEn = existing.personal['fullNameEn'];
+  const desired = desiredFrom(row, placement, typeof nameEn === 'string' ? nameEn : null);
   const changes: FieldChange[] = [];
   const refused: RefusedChange[] = [];
 

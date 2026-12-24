@@ -19,7 +19,7 @@ import {
 import { sendLocalisedMessage } from './send-localised';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
 import { employeeRepository, type EmployeeDoc } from '../employee-management/employees';
-import { audienceCriteria, recipientUserIds, splitReachable } from './audience-criteria';
+import { criteriaOf, recipientUserIds, splitReachable } from './audience-criteria';
 import { AnnouncementModel, type AnnouncementDoc } from './announcement.model';
 
 /** How many matched names a preview shows — enough to recognise a wrong filter, not a directory. */
@@ -55,7 +55,7 @@ class AnnouncementService {
     audience: AnnouncementAudience,
     scope: ScopeSelector,
   ): Promise<EmployeeDoc[]> {
-    return employeeRepository.listForAudience(audienceCriteria(audience), scope);
+    return employeeRepository.listForAudience(await criteriaOf(audience), scope);
   }
 
   /**

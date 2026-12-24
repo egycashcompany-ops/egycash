@@ -8,52 +8,45 @@
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
-import { type StatusOfficerGroupDoc } from './group.model';
 
 const stubbed = vi.hoisted(() => ({
-  groups: [] as unknown[],
-  members: { members: [] as unknown[], groupIdsByEmployee: new Map<string, string[]>() },
-  days: [] as unknown[],
-  /** The login linked to each employee, by employee id — what `loginsOfEmployees` finds. */
+  /** Who may settle each employee's days, by employee id. */
+  officers: new Map<string, string[]>(),
+  /** Everybody with the page, whether or not any day waits for them. */
+  everybody: new Set<string>(),
+  /** The active login of each officer, by employee id. */
   logins: new Map<string, string>(),
-  /** The logins that may act now — what `servingLogins` lets through. */
-  servingUsers: new Set<string>(),
+  members: [] as unknown[],
+  days: [] as unknown[],
 }));
 
-vi.mock('./group.repository', () => ({
-  statusOfficerGroupRepository: { listActive: vi.fn(() => Promise.resolve(stubbed.groups)) },
+vi.mock('./settlers.load', () => ({
+  loadSettlers: vi.fn(() =>
+    Promise.resolve({
+      groups: [],
+      settlers: {
+        of: (employeeId: string) => {
+          const officers = stubbed.officers.get(employeeId) ?? [];
+          return { by: officers.length === 0 ? 'nobody' : 'group', officers };
+        },
+        everybody: () => stubbed.everybody,
+      },
+      reporting: {
+        company: {
+          loginOf: (employeeId: string) => stubbed.logins.get(employeeId) ?? null,
+          snapshot: { people: [...stubbed.officers.keys(), 'uncovered'].map((id) => ({ id })) },
+        },
+      },
+    }),
+  ),
 }));
-vi.mock('./members', () => ({
-  loadUnitCatalog: vi.fn(() => Promise.resolve({})),
-  membersOfAll: vi.fn(() => Promise.resolve(stubbed.members)),
+vi.mock('../../employee-management/employees', () => ({
+  employeeRepository: { findByIdsSystem: vi.fn(() => Promise.resolve(stubbed.members)) },
 }));
 vi.mock('./unsettled', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   unsettledDays: vi.fn(() =>
     Promise.resolve({ days: stubbed.days, noWorkingHours: new Set<string>() }),
-  ),
-}));
-vi.mock('./people', () => ({
-  loginsOfEmployees: vi.fn((employeeIds: readonly string[]) =>
-    Promise.resolve(
-      new Map(
-        employeeIds.flatMap((employeeId) => {
-          const userId = stubbed.logins.get(employeeId);
-          return userId === undefined ? [] : [[employeeId, { _id: userId, employeeId }]];
-        }),
-      ),
-    ),
-  ),
-  servingLogins: vi.fn((userIds: readonly string[]) =>
-    Promise.resolve(
-      new Map(
-        userIds.flatMap((userId) => {
-          if (!stubbed.servingUsers.has(userId)) return [];
-          const employeeId = [...stubbed.logins].find(([, login]) => login === userId)?.[0];
-          return employeeId === undefined ? [] : [[userId, employeeId]];
-        }),
-      ),
-    ),
   ),
 }));
 vi.mock('../../../../platform/notifications', () => ({
@@ -64,9 +57,9 @@ vi.mock('../../../../infrastructure/logging/logger', async (importOriginal) => (
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-const { membersOfAll } = await import('./members');
+const { employeeRepository } = await import('../../employee-management/employees');
+const { loadSettlers } = await import('./settlers.load');
 const { unsettledDays } = await import('./unsettled');
-const { loginsOfEmployees, servingLogins } = await import('./people');
 const { notificationsService } = await import('../../../../platform/notifications');
 const { logger } = await import('../../../../infrastructure/logging/logger');
 const { countsPerOfficer, reminderKey, reminderRange, statusOfficerReminderService } =
@@ -76,117 +69,30 @@ const day = (ymd: string): Date => new Date(`${ymd}T00:00:00.000Z`);
 const id = (): string => new Types.ObjectId().toHexString();
 
 describe('countsPerOfficer — each officer’s number', () => {
-  it('counts a day once for an officer whose two groups both cover the member', () => {
-    const counts = countsPerOfficer({
-      groups: [
-        { id: 'g1', officerEmployeeIds: ['o1'] },
-        { id: 'g2', officerEmployeeIds: ['o1'] },
-      ],
-      groupIdsByEmployee: new Map([['e1', ['g1', 'g2']]]),
-      days: [
-        { employeeId: 'e1', workDate: '2026-12-10' },
-        { employeeId: 'e1', workDate: '2026-12-11' },
-      ],
-      serving: new Set(['o1']),
-    });
-    expect(counts).toEqual(new Map([['o1', 2]]));
-  });
+  const officersOf = (employeeId: string): string[] =>
+    ({ e1: ['o1', 'o2'], e2: ['o2'] })[employeeId] ?? [];
 
-  it('counts a (member, date) once even when it is given twice', () => {
-    const counts = countsPerOfficer({
-      groups: [{ id: 'g1', officerEmployeeIds: ['o1'] }],
-      groupIdsByEmployee: new Map([['e1', ['g1']]]),
-      days: [
-        { employeeId: 'e1', workDate: '2026-12-10' },
-        { employeeId: 'e1', workDate: '2026-12-10' },
-      ],
-      serving: new Set(['o1']),
-    });
-    expect(counts.get('o1')).toBe(1);
-  });
-
-  it('leaves out the officer’s own days, which another officer of the group still counts', () => {
-    // o1 is an officer of g1 and, as an employee, one of its members too.
-    const counts = countsPerOfficer({
-      groups: [{ id: 'g1', officerEmployeeIds: ['o1', 'o2'] }],
-      groupIdsByEmployee: new Map([
-        ['o1', ['g1']],
-        ['e2', ['g1']],
-      ]),
-      days: [
-        { employeeId: 'o1', workDate: '2026-12-10' },
-        { employeeId: 'e2', workDate: '2026-12-10' },
-      ],
-      serving: new Set(['o1', 'o2']),
-    });
-    expect(counts.get('o1')).toBe(1);
-    expect(counts.get('o2')).toBe(2);
-  });
-
-  it('gives two officers of one group the same count', () => {
-    const counts = countsPerOfficer({
-      groups: [{ id: 'g1', officerEmployeeIds: ['o1', 'o2'] }],
-      groupIdsByEmployee: new Map([['e1', ['g1']]]),
-      days: [{ employeeId: 'e1', workDate: '2026-12-10' }],
-      serving: new Set(['o1', 'o2']),
-    });
-    expect(counts).toEqual(
-      new Map([
-        ['o1', 1],
-        ['o2', 1],
-      ]),
-    );
-  });
-
-  it('counts only the members of the officer’s own groups', () => {
-    const counts = countsPerOfficer({
-      groups: [
-        { id: 'g1', officerEmployeeIds: ['o1'] },
-        { id: 'g2', officerEmployeeIds: ['o2'] },
-      ],
-      groupIdsByEmployee: new Map([
-        ['e1', ['g1']],
-        ['e2', ['g2']],
-      ]),
-      days: [
+  it('counts a day for each of the people who may settle it', () => {
+    const counts = countsPerOfficer(
+      [
         { employeeId: 'e1', workDate: '2026-12-10' },
         { employeeId: 'e2', workDate: '2026-12-10' },
         { employeeId: 'e2', workDate: '2026-12-11' },
       ],
-      serving: new Set(['o1', 'o2']),
-    });
-    expect(counts.get('o1')).toBe(1);
-    expect(counts.get('o2')).toBe(2);
-  });
-
-  it('keeps a serving officer with nothing waiting at zero, and leaves out one who does not serve', () => {
-    const counts = countsPerOfficer({
-      groups: [
-        { id: 'g1', officerEmployeeIds: ['o1', 'suspended'] },
-        { id: 'g2', officerEmployeeIds: ['o2'] },
-      ],
-      groupIdsByEmployee: new Map([['e1', ['g1']]]),
-      days: [{ employeeId: 'e1', workDate: '2026-12-10' }],
-      serving: new Set(['o1', 'o2']),
-    });
+      officersOf,
+    );
     expect(counts).toEqual(
       new Map([
         ['o1', 1],
-        ['o2', 0],
+        ['o2', 3],
       ]),
     );
-    expect(counts.has('suspended')).toBe(false);
   });
 
-  it('reads the ids whatever their case, as the serving check answers them lower-case', () => {
-    const officer = 'AbC123';
-    const counts = countsPerOfficer({
-      groups: [{ id: 'g1', officerEmployeeIds: [officer] }],
-      groupIdsByEmployee: new Map([['e1', ['g1']]]),
-      days: [{ employeeId: 'e1', workDate: '2026-12-10' }],
-      serving: new Set([officer.toLowerCase()]),
-    });
-    expect(counts.get(officer.toLowerCase())).toBe(1);
+  it('counts an (employee, date) once even when it is given twice, and nobody’s for nobody', () => {
+    const day = { employeeId: 'e1', workDate: '2026-12-10' };
+    expect(countsPerOfficer([day, day], officersOf).get('o1')).toBe(1);
+    expect(countsPerOfficer([{ ...day, employeeId: 'e3' }], officersOf).size).toBe(0);
   });
 });
 
@@ -222,34 +128,24 @@ describe('remindAll — one run', () => {
   }
   const officer = (): Officer => ({ employeeId: id(), userId: id() });
 
-  const group = (officers: Officer[]): StatusOfficerGroupDoc =>
-    ({
-      _id: new Types.ObjectId(),
-      officerEmployeeIds: officers.map((o) => new Types.ObjectId(o.employeeId)),
-    }) as unknown as StatusOfficerGroupDoc;
-
   const member = (employeeId: string = id()): EmployeeDoc =>
     ({
       _id: new Types.ObjectId(employeeId),
       code: `E${String(Math.random()).slice(2, 8)}`,
     }) as unknown as EmployeeDoc;
 
-  /**
-   * Members of the groups given, with one unsettled day each per date; the officers given a login,
-   * and those of them who may act now.
-   */
+  /** Employees with one unsettled day per date, each with the officers who may settle it. */
   const arrange = (
-    groups: StatusOfficerGroupDoc[],
-    rows: { member: EmployeeDoc; groups: StatusOfficerGroupDoc[]; dates: string[] }[],
-    people: { withLogin: Officer[]; serving: Officer[] },
+    rows: { member: EmployeeDoc; officers: Officer[]; dates: string[] }[],
+    idle: Officer[] = [],
   ): void => {
-    stubbed.groups = groups;
-    stubbed.members = {
-      members: rows.map((row) => row.member),
-      groupIdsByEmployee: new Map(
-        rows.map((row) => [String(row.member._id), row.groups.map((g) => String(g._id))]),
-      ),
-    };
+    const officers = [...rows.flatMap((row) => row.officers), ...idle];
+    stubbed.officers = new Map(
+      rows.map((row) => [String(row.member._id), row.officers.map((o) => o.employeeId)]),
+    );
+    stubbed.everybody = new Set(officers.map((o) => o.employeeId));
+    stubbed.logins = new Map(officers.map((o) => [o.employeeId, o.userId]));
+    stubbed.members = rows.map((row) => row.member);
     stubbed.days = rows.flatMap((row) =>
       row.dates.map((date) => ({
         employee: row.member,
@@ -258,65 +154,46 @@ describe('remindAll — one run', () => {
         expectation: null,
       })),
     );
-    stubbed.logins = new Map(people.withLogin.map((o) => [o.employeeId, o.userId]));
-    stubbed.servingUsers = new Set(people.serving.map((o) => o.userId));
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    stubbed.groups = [];
-    stubbed.days = [];
-    stubbed.logins = new Map();
-    stubbed.servingUsers = new Set();
+    arrange([]);
     notify.mockImplementation(() => Promise.resolve([{}] as never));
   });
 
-  it('does nothing when no group is active', async () => {
+  it('does nothing when nobody has days to settle', async () => {
     const run = await statusOfficerReminderService.remindAll({ now: NOW });
     expect(run).toEqual({ counted: 0, notified: 0, failed: 0 });
-    expect(membersOfAll).not.toHaveBeenCalled();
     expect(unsettledDays).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('reads the unsettled days once, over every member, from the listing start to yesterday', async () => {
+  it('reads the unsettled days once, over everybody somebody answers for, to yesterday', async () => {
     const [o1, o2] = [officer(), officer()];
-    const g1 = group([o1]);
-    const g2 = group([o1, o2]);
-    arrange(
-      [g1, g2],
-      [
-        { member: member(), groups: [g1], dates: ['2026-12-10'] },
-        { member: member(), groups: [g2], dates: ['2026-12-11'] },
-      ],
-      { withLogin: [o1, o2], serving: [o1, o2] },
-    );
+    const [e1, e2] = [member(), member()];
+    arrange([
+      { member: e1, officers: [o1], dates: ['2026-12-10'] },
+      { member: e2, officers: [o1, o2], dates: ['2026-12-11'] },
+    ]);
     await statusOfficerReminderService.remindAll({ now: NOW });
 
-    expect(membersOfAll).toHaveBeenCalledTimes(1);
+    expect(loadSettlers).toHaveBeenCalledTimes(1);
+    // Not the one nobody answers for: their days would be read for nobody.
+    expect(employeeRepository.findByIdsSystem).toHaveBeenCalledWith([
+      String(e1._id),
+      String(e2._id),
+    ]);
     expect(unsettledDays).toHaveBeenCalledTimes(1);
     const [members, range, options] = vi.mocked(unsettledDays).mock.calls[0] ?? [];
     expect(members).toHaveLength(2);
     expect(range).toEqual({ from: day('2026-11-01'), to: day('2026-12-13') });
     expect(options).toEqual({ now: NOW });
-    // The serving check: one batch over the distinct officers' logins.
-    expect(loginsOfEmployees).toHaveBeenCalledTimes(1);
-    expect([...(vi.mocked(loginsOfEmployees).mock.calls[0]?.[0] ?? [])].sort()).toEqual(
-      [o1.employeeId, o2.employeeId].sort(),
-    );
-    expect(servingLogins).toHaveBeenCalledTimes(1);
-    expect([...(vi.mocked(servingLogins).mock.calls[0]?.[0] ?? [])].sort()).toEqual(
-      [o1.userId, o2.userId].sort(),
-    );
   });
 
   it('sends one notice per officer with days waiting, to their login, linking their page, under the day’s key', async () => {
     const [o1, o2] = [officer(), officer()];
-    const g1 = group([o1, o2]);
-    arrange([g1], [{ member: member(), groups: [g1], dates: ['2026-12-12', '2026-12-13'] }], {
-      withLogin: [o1, o2],
-      serving: [o1, o2],
-    });
+    arrange([{ member: member(), officers: [o1, o2], dates: ['2026-12-12', '2026-12-13'] }]);
     const run = await statusOfficerReminderService.remindAll({ now: NOW });
 
     expect(run).toEqual({ counted: 2, notified: 2, failed: 0 });
@@ -336,14 +213,9 @@ describe('remindAll — one run', () => {
     );
   });
 
-  it('sends nothing to an officer with no days waiting, one who does not serve, or one with no login', async () => {
-    const [busy, idle, suspended, noLogin] = [officer(), officer(), officer(), officer()];
-    const g1 = group([busy, suspended, noLogin]);
-    const g2 = group([idle]);
-    arrange([g1, g2], [{ member: member(), groups: [g1], dates: ['2026-12-12'] }], {
-      withLogin: [busy, idle, suspended],
-      serving: [busy, idle],
-    });
+  it('sends nothing to an officer with no days waiting', async () => {
+    const [busy, idle] = [officer(), officer()];
+    arrange([{ member: member(), officers: [busy], dates: ['2026-12-12'] }], [idle]);
     const run = await statusOfficerReminderService.remindAll({ now: NOW });
 
     expect(run).toEqual({ counted: 2, notified: 1, failed: 0 });
@@ -351,26 +223,9 @@ describe('remindAll — one run', () => {
     expect(notify.mock.calls[0]?.[0].to).toEqual({ userIds: [busy.userId] });
   });
 
-  it('does not count an officer’s own days', async () => {
-    const self = officer();
-    const g1 = group([self]);
-    arrange([g1], [{ member: member(self.employeeId), groups: [g1], dates: ['2026-12-12'] }], {
-      withLogin: [self],
-      serving: [self],
-    });
-    const run = await statusOfficerReminderService.remindAll({ now: NOW });
-
-    expect(run).toEqual({ counted: 1, notified: 0, failed: 0 });
-    expect(notify).not.toHaveBeenCalled();
-  });
-
   it('logs one officer’s failure and still tells the next', async () => {
     const [first, second] = [officer(), officer()];
-    const g1 = group([first, second]);
-    arrange([g1], [{ member: member(), groups: [g1], dates: ['2026-12-12'] }], {
-      withLogin: [first, second],
-      serving: [first, second],
-    });
+    arrange([{ member: member(), officers: [first, second], dates: ['2026-12-12'] }]);
     notify.mockImplementationOnce(() => Promise.reject(new Error('template missing')));
     const run = await statusOfficerReminderService.remindAll({ now: NOW });
 

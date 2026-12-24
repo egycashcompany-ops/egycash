@@ -261,13 +261,20 @@ export const executeEmployeePurge = async (
     }
     for (const { id: rowId, paths } of purge.pullFrom) {
       for (const path of paths) {
-        const array = path.slice(0, path.lastIndexOf('.'));
+        const parent = path.slice(0, path.lastIndexOf('.'));
         const leaf = path.slice(path.lastIndexOf('.') + 1);
         // The array and the leaf are read off a schema path discovered at run time, which the
         // driver's `PullOperator` cannot express — it types a dynamic key as never-pullable.
-        const pull = { $pull: { [array]: { [leaf]: id } } } as unknown as
+        const pull = { $pull: { [parent]: { [leaf]: id } } } as unknown as
           mongoose.mongo.UpdateFilter<mongoose.mongo.BSON.Document>;
-        await db().collection(purge.collection).updateOne({ _id: rowId }, pull);
+        const rows = db().collection(purge.collection);
+        await rows.updateOne({ _id: rowId, [parent]: { $type: 'array' } }, pull);
+        // A single sub-document («البديل» on a colleague's leave request) is emptied whole: `$pull`
+        // takes only an array, and the row belongs to somebody else.
+        await rows.updateOne(
+          { _id: rowId, [path]: id, [parent]: { $not: { $type: 'array' } } },
+          { $set: { [parent]: null } },
+        );
       }
     }
   }

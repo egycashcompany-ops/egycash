@@ -60,8 +60,7 @@ export const listStatusOfficerPeople = async (req: Request, res: Response): Prom
   );
 };
 
-/** The officers picker: every serving employee, with or without an account (§4.1). */
-export const listStatusOfficerOfficers = async (req: Request, res: Response): Promise<void> => {
-  const { query } = validated<unknown, ListStatusOfficerPeopleQuery>(req);
-  okPage(res, await statusOfficerPeopleService.officerCandidates(query), (dto) => dto);
+/** The officers picker: every job title offered, with who holds it (reporting lines §4.7). */
+export const listStatusOfficerTitles = async (_req: Request, res: Response): Promise<void> => {
+  ok(res, await statusOfficerGroupService.officerTitles());
 };

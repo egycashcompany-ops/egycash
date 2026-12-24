@@ -8,6 +8,7 @@
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
   HrEmployeeEvents,
+  HrReportingSettingKeys,
   PlatformEvents,
   declarePermissions,
   type PageDef,
@@ -40,6 +41,7 @@ import {
   buildEvaluationBatchesRouter,
   buildEvaluationBatchPackage,
   evaluationBatchPreviewJobHandlers,
+  registerBatchHireFollow,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
@@ -111,8 +113,8 @@ import {
 import {
   buildStatusOfficerDecisionsRouter,
   buildStatusOfficerGroupsRouter,
+  loadLeaveCoverage,
   statusOfficerReminderService,
-  syncOfficerGrantOfEmployee,
   syncOfficerGrants,
 } from './attendance/status-officers';
 import {
@@ -176,6 +178,7 @@ import {
   registerPlacementReassignment,
 } from './recruitment/placement';
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
+import { buildLeaveSubstituteDepartmentsRouter } from './leave-management/leave-substitutes';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
 import {
   buildLeaveCalendarRouter,
@@ -183,12 +186,18 @@ import {
   leaveRequestFileAuthorizer,
   leaveRequestService,
   registerLeaveRequestDesk,
+  setLeaveCoverage,
 } from './leave-management/leave-requests';
 import { buildContractTypesRouter } from './contracts/contract-types';
 import { buildContractTemplatesRouter } from './contracts/contract-templates';
 import { buildContractsRouter, contractService, renderContractPdf } from './contracts/contracts';
 import { registerHrContractSettings } from './contracts/contracts.settings';
-import { buildReportingLinesRouter, registerReportingGuard } from './reporting-lines';
+import {
+  buildReportingLinesRouter,
+  registerHrReportingSettings,
+  registerReportingGuard,
+  returningReportsService,
+} from './reporting-lines';
 import { registerHrCompanyFigures } from './company-figures';
 import { seedHrRecruitment } from './hr.seed';
 
@@ -199,10 +208,14 @@ registerHrWorkCalendarSettings();
 registerHrAttendanceSettings();
 // Contracts settings (frozen contracts design A1/A7/D11).
 registerHrContractSettings();
+// The switch over the org chart's reporting lines (P-ORG-4 E-1).
+registerHrReportingSettings();
 // Nobody makes themselves a manager by a change of the org chart (P-ORG-4 §6).
 registerReportingGuard();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerHrCompanyFigures();
+// «تشمل طلبات الإجازة»: a group's officers decide its members' leave (P-ORG-4 §4.7).
+setLeaveCoverage(loadLeaveCoverage);
 // The leave requests that wait on management, on its own page (§5 of the same design).
 registerLeaveRequestDesk();
 // Auth design 4.3/4.4 — employee-code login + NID temp-password source (platform seams).
@@ -235,6 +248,8 @@ registerDefaultJobAtFirstInterview();
 registerBatchPositionFollow();
 // «اسم الأم» typed on the security-check queue reaches the open batches holding the applicant.
 registerBatchMotherNameFollow();
+// Somebody hired while on an open batch comes off it.
+registerBatchHireFollow();
 // A name corrected on the applicant file reaches every recruitment table and open batch.
 registerApplicantNameFollow();
 
@@ -870,6 +885,24 @@ const leavePermissions = declarePermissions(
   'hr.leave',
 );
 
+// «البديل في الإجازات» (docs/12-planning/leave-management-design.md §17.1) — the settings key: whose
+// regular and casual leave names a substitute. Its own key, as every settings tab has, and not the
+// leave types' («خلينى أختار أنا الإدارات والمسميات الوظيفية»). HELD BY NOBODY ELSE at first: the
+// deploy gives it to the super admin alone, who grants it from the roles screen.
+const leaveSubstitutePermissions = declarePermissions(
+  'hr',
+  'leave',
+  { en: 'leave', ar: 'الإجازات' },
+  [],
+  [
+    {
+      action: 'manageSubstitutes',
+      name: { en: 'Manage leave substitutes', ar: 'إدارة البديل في الإجازات' },
+    },
+  ],
+  'hr.leave-substitutes',
+);
+
 const workCalendarPermissions = declarePermissions(
   'hr',
   'workCalendar',
@@ -1004,7 +1037,7 @@ const attendanceStatusOfficerAdminPermissions = declarePermissions(
   [
     {
       action: 'manageStatusOfficers',
-      name: { en: 'Manage attendance status officers', ar: 'إدارة مسؤولي المواقف' },
+      name: { en: 'Manage status and leave officers', ar: 'إدارة مسؤولي المواقف والإجازات' },
     },
   ],
   'hr.status-officers',
@@ -1012,9 +1045,9 @@ const attendanceStatusOfficerAdminPermissions = declarePermissions(
 
 // «تحديد موقف الموظفين» (design §4.2) — the officer's key, and the only key of the managed role
 // `hr-status-officer`. NOBODY IS MEANT TO HAND IT OUT: the module gives the role, at `own` scope,
-// to every serving employee login a live, active group names, and takes it back from anybody who
-// is no longer one (`status-officers/officer-role.ts`). The key opens the officer's routes; what
-// is on them is decided by the groups on every request, never by the grant's scope.
+// to every login with somebody's days to settle, by a group or by the org chart, and takes it back
+// from anybody who has none (`status-officers/officer-role.ts`). The key opens the officer's routes;
+// what is on them is decided on every request, never by the grant's scope.
 //
 // Its page is the officer's worklist, `hr.attendance-status-decisions` («تحديد موقف الموظفين»),
 // which part 5 of the design (§10) built for the key part 3 declared without one.
@@ -1624,6 +1657,7 @@ export const hrPermissions: PermissionDef[] = [
   ...hiringDocumentTypePermissions,
   ...employeeFilePermissions,
   ...leavePermissions,
+  ...leaveSubstitutePermissions,
   ...workCalendarPermissions,
   ...attendancePermissions,
   ...payItemPermissions,
@@ -1676,7 +1710,7 @@ export const hrPages: PageDef[] = [
   {
     id: 'hr.status-officers',
     moduleId: 'hr',
-    name: { en: 'Status officers', ar: 'مسؤولو المواقف' },
+    name: { en: 'Status and leave officers', ar: 'مسؤولو المواقف والإجازات' },
     route: '/hr-settings/status-officers',
     sortOrder: 8,
   },
@@ -1825,6 +1859,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Leave', ar: 'الإجازات' },
     route: '/leave',
     sortOrder: 150,
+  },
+  {
+    id: 'hr.leave-substitutes',
+    moduleId: 'hr',
+    name: { en: 'Leave substitutes', ar: 'البديل في الإجازات' },
+    route: '/hr-settings/leave-substitutes',
+    sortOrder: 155,
   },
   {
     id: 'hr.holidays',
@@ -2071,6 +2112,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/hiring-document-types', router: buildHiringDocumentTypesRouter() },
     { prefix: '/hr/employee-files', router: buildEmployeeFilesRouter() },
     { prefix: '/hr/leave-types', router: buildLeaveTypesRouter() },
+    { prefix: '/hr/leave-substitute-departments', router: buildLeaveSubstituteDepartmentsRouter() },
     { prefix: '/hr/leave-requests', router: buildLeaveRequestsRouter() },
     { prefix: '/hr/leave-calendar', router: buildLeaveCalendarRouter() },
     { prefix: '/hr/holidays', router: buildHolidaysRouter() },
@@ -2457,61 +2499,57 @@ export const hrModule: ModuleManifest = {
         }
       },
     },
+    // WHO HAS DAYS TO SETTLE (`status-officers/officer-role.ts`): the key to the page follows the
+    // groups and the org chart, and any of these can change it — for people the event does not name.
+    // Each asks for the whole set to be compared again; the runs are coalesced and never throw, and the
+    // boot repairs what a process missed.
+    //
+    // `actionApplied`, not `hr.employee.statusChanged`: that one is emitted before the employee is
+    // saved and before the login is reactivated, and an in-process handler starts on the next
+    // microtask, so it would read the old place or status. This one is emitted after the save.
+    ...(
+      [
+        ['hr.employee.actionApplied', 'OnPersonnelAction'],
+        [HrEmployeeEvents.EmployeeCreated, 'OnHire'],
+        [HrEmployeeEvents.EmployeeRosterApplied, 'OnRoster'],
+        // An account switched off or back on, and an invited login activated for the first time.
+        [PlatformEvents.UserStatusChanged, 'OnAccountStatus'],
+        [HrEmployeeEvents.EmployeeLoginLinked, 'OnLoginLinked'],
+        [HrEmployeeEvents.EmployeeLoginUnlinked, 'OnLoginUnlinked'],
+      ] as const
+    ).map(([event, when]) => ({
+      event,
+      handlerId: `attendance.statusOfficerGrant${when}`,
+      handler: async (): Promise<void> => syncOfficerGrants(),
+    })),
+    // A JOB FILLED AGAIN (P-ORG-4 §4.5): when its people were given to somebody else, HR is told that the
+    // new holder's profile asks whether they come back. Whatever filled it.
+    ...(
+      [
+        ['hr.employee.actionApplied', 'OnPersonnelAction'],
+        [HrEmployeeEvents.EmployeeCreated, 'OnHire'],
+        [HrEmployeeEvents.EmployeeRosterApplied, 'OnRoster'],
+      ] as const
+    ).map(([event, when]) => ({
+      event,
+      handlerId: `hr.reportsMayReturn${when}`,
+      handler: async (): Promise<void> => returningReportsService.announce(),
+    })),
     {
-      // «مسؤولو المواقف» §4.2: an officer is a SERVING employee login, and a suspension changes
-      // that without touching any group — it may even keep the login. Re-sync the person's grant
-      // here, so a reinstatement gives back what the suspension took without waiting for a boot.
-      //
-      // A rehire too: an exit suspends the login and takes the grant, and nothing takes the exited
-      // officer off the groups that name them. The rehire reactivates the login BEFORE the employee
-      // is saved, so the account-status handler below reads them as still exited and grants
-      // nothing; this event, after the save, is the one that reads them serving again.
-      //
-      // `actionApplied`, not `hr.employee.statusChanged`: that one is emitted before the employee
-      // is saved and before the login is reactivated, and an in-process handler starts on the next
-      // microtask, so it would read the old status. This one is emitted after the save.
-      event: 'hr.employee.actionApplied',
-      handlerId: 'attendance.statusOfficerGrantOnSuspension',
-      handler: async (envelope) => {
-        const payload = envelope.payload as { employeeId?: string; type?: string };
-        if (typeof payload.employeeId !== 'string') return;
-        if (!['suspend', 'reinstate', 'rehire'].includes(payload.type ?? '')) return;
-        await syncOfficerGrantOfEmployee(payload.employeeId);
-      },
+      // A job moved on the chart, its line changed (P-ORG-4), or a department or a section linked to
+      // the company's: each can change which job stands above somebody's.
+      event: PlatformEvents.OrgUnitChanged,
+      handlerId: 'attendance.statusOfficerGrantOnChart',
+      handler: async () => syncOfficerGrants(),
     },
     {
-      // The other half of the same rule: an account switched off or back on — and an invited login
-      // activated for the first time, which is when an officer named before they had an account,
-      // for whom HR created one, gets the key. Never throws (`syncOfficerGrants` logs and carries
-      // on); the boot reconcile repairs what it missed.
-      event: PlatformEvents.UserStatusChanged,
-      handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
+      // «بدء العمل بالتبعية», or stopping it.
+      event: PlatformEvents.SettingsChanged,
+      handlerId: 'attendance.statusOfficerGrantOnLinesActive',
       handler: async (envelope) => {
-        const payload = envelope.payload as { userId?: string };
-        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
-      },
-    },
-    {
-      // And a login LINKED to an employee — created for them, or an existing account adopted. A
-      // group names employees, some with no login yet. An adopted account that is already active
-      // holds the key from here, with nobody saving the group again; a login HR creates is invited,
-      // serves nobody yet, and gets the key on its activation (the account-status event above).
-      // Never throws; the boot reconcile repairs what it missed.
-      event: HrEmployeeEvents.EmployeeLoginLinked,
-      handlerId: 'attendance.statusOfficerGrantOnLoginLinked',
-      handler: async (envelope) => {
-        const payload = envelope.payload as { userId?: string };
-        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
-      },
-    },
-    {
-      // And UNLINKED: the login acts for nobody now, so the key it held as an officer's goes at
-      // once rather than at the next boot (every officer request re-checks meanwhile).
-      event: HrEmployeeEvents.EmployeeLoginUnlinked,
-      handlerId: 'attendance.statusOfficerGrantOnLoginUnlinked',
-      handler: async (envelope) => {
-        const payload = envelope.payload as { userId?: string };
-        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+        if ((envelope.payload as { key?: string }).key === HrReportingSettingKeys.LinesActive) {
+          await syncOfficerGrants();
+        }
       },
     },
     {

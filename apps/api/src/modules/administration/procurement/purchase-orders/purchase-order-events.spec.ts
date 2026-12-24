@@ -1,11 +1,13 @@
 // What a purchase order emits (P4 plan §10.3, §12.1; design §8.4): each helper's payload parses
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P4.5: the
-// submission, the approval, the rejection and the cancel. The bus is mocked; the catalog is the contracts' own.
+// submission, the approval, the rejection and the cancel; P4.6: the issue. The bus is mocked; the
+// catalog is the contracts' own.
 import {
   AdministrationEvents,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   eventCatalogEntry,
@@ -20,16 +22,21 @@ vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 const {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderIssued,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } = await import('./purchase-order-events');
 
-const [ORDER, BRANCH, ELSEWHERE, SUPPLIER] = [
+const [ORDER, BRANCH, ELSEWHERE, SUPPLIER, STORE, OTHER_STORE] = [
   '64a0000000000000000000f1',
   '64a0000000000000000000b1',
   '64a0000000000000000000b2',
   '64a0000000000000000000c1',
+  '64a0000000000000000000d1',
+  '64a0000000000000000000d2',
 ].map((id) => new Types.ObjectId(id)) as [
+  Types.ObjectId,
+  Types.ObjectId,
   Types.ObjectId,
   Types.ObjectId,
   Types.ObjectId,
@@ -48,10 +55,10 @@ const order = (status: string): AdministrationPurchaseOrderDoc =>
     cancelReason: 'اعتذر المورد',
     receiptStatus: 'notReceived',
     lines: [
-      { deliveryBranchId: BRANCH },
-      { deliveryBranchId: ELSEWHERE },
-      { deliveryBranchId: BRANCH },
-      { deliveryBranchId: null },
+      { deliveryWarehouseId: STORE, deliveryBranchId: BRANCH },
+      { deliveryWarehouseId: OTHER_STORE, deliveryBranchId: ELSEWHERE },
+      { deliveryWarehouseId: STORE, deliveryBranchId: BRANCH },
+      { deliveryWarehouseId: null, deliveryBranchId: null },
     ],
   }) as unknown as AdministrationPurchaseOrderDoc;
 
@@ -108,6 +115,23 @@ describe('what a purchase order emits', () => {
     expect(Object.keys(sent.payload).sort()).toEqual(catalogKeys(name));
   });
 
+  it('an issue: the warehouses its goods go to and their branches, each once (phase-4 §10.3)', async () => {
+    await announcePurchaseOrderIssued(order('issued'));
+    const sent = emitted();
+    expect(sent).toEqual({
+      name: AdministrationEvents.PurchaseOrderIssued,
+      payload: {
+        ...FACTS,
+        deliveryWarehouseIds: [String(STORE), String(OTHER_STORE)],
+        deliveryBranchIds: [String(BRANCH), String(ELSEWHERE)],
+      },
+    });
+    expect(AdministrationPurchaseOrderIssuedPayloadV1.parse(sent.payload)).toEqual(sent.payload);
+    expect(Object.keys(sent.payload).sort()).toEqual(
+      catalogKeys(AdministrationEvents.PurchaseOrderIssued),
+    );
+  });
+
   it('a cancel: each delivery branch once, what had arrived, and never closed short in P4', async () => {
     await announcePurchaseOrderCancelled(order('cancelled'));
     const sent = emitted();
@@ -130,6 +154,7 @@ describe('what a purchase order emits', () => {
     await announcePurchaseOrderSubmitted(order('pendingApproval'));
     await announcePurchaseOrderApproved(order('approved'));
     await announcePurchaseOrderRejected(order('rejected'));
+    await announcePurchaseOrderIssued(order('issued'));
     await announcePurchaseOrderCancelled(order('cancelled'));
     const said = JSON.stringify(mocks.emit.mock.calls);
     for (const kept of ['مكتبة النخيل', '27930', 'اعتذر']) expect(said).not.toContain(kept);

@@ -3,7 +3,8 @@
 // row of what an edit changed, and nothing at all — no row, no signal — for a save that changed none;
 // a `statusChange` row of a submission, with what it claimed; an `approvalDecision` row of a decision,
 // a `statusChange` row of a return and a `cancel` row, each with its reason and with what went back to
-// the requests; and after each row one `update` signal carrying the order's branch, which a branch
+// the requests; a `statusChange` row of an issue, an `administrationPrint` row of a print of record,
+// and an `update` row of the signed copy; and after each row one `update` signal carrying the order's branch, which a branch
 // buyer's room hears and the audit row alone never reaches, and one for each request that was written,
 // on its own branch, and for the RFQ a submission touched, on its. The RFQ's posture: the platform's
 // audit and realtime mocked.
@@ -31,7 +32,10 @@ const {
   auditPurchaseOrderCreated,
   auditPurchaseOrderDecided,
   auditPurchaseOrderEdited,
+  auditPurchaseOrderIssued,
+  auditPurchaseOrderPrinted,
   auditPurchaseOrderReturned,
+  auditPurchaseOrderSignedCopy,
   auditPurchaseOrderSubmitted,
   purchaseOrderEntityRef,
   purchaseOrderSnapshot,
@@ -341,6 +345,48 @@ describe('one row and one signal per act', () => {
       ],
     ]);
     expect(signals()).toEqual([SIGNAL]);
+  });
+
+  it('an issue: a `statusChange` row of the move and when it was sent, and no request’s signal', async () => {
+    const issuedAt = new Date('2026-12-20T09:30:00.000Z');
+    await auditPurchaseOrderIssued(
+      order({ status: 'approved', issuedAt: null }),
+      order({ status: 'issued', issuedAt }),
+    );
+    expect(rows()).toEqual([
+      [
+        'statusChange',
+        ['status', 'approved', 'issued'],
+        ['issuedAt', null, '2026-12-20T09:30:00.000Z'],
+      ],
+    ]);
+    expect(signals()).toEqual([SIGNAL]);
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+    expect(mocks.signalRfq).not.toHaveBeenCalled();
+  });
+
+  it('a print of record: an `administrationPrint` row of the paper and its number (design §10.3)', async () => {
+    await auditPurchaseOrderPrinted(order({ status: 'issued', printCount: 2 }));
+    expect(rows()).toEqual([
+      ['administrationPrint', ['paper', null, 'purchaseOrder'], ['printNumber', null, 2]],
+    ]);
+    // The record shows how often it was printed.
+    expect(signals()).toEqual([SIGNAL]);
+  });
+
+  it('a signed copy filed, replaced and withdrawn: an `update` row of its file, old and new', async () => {
+    const [first, second] = [new Types.ObjectId(), new Types.ObjectId()];
+    const holding = (fileId: Types.ObjectId | null) =>
+      order({ status: 'issued', signedCopy: fileId === null ? null : { fileId } });
+    await auditPurchaseOrderSignedCopy(holding(null), holding(first));
+    await auditPurchaseOrderSignedCopy(holding(first), holding(second));
+    await auditPurchaseOrderSignedCopy(holding(second), holding(null));
+    expect(rows()).toEqual([
+      ['update', ['signedCopy', null, String(first)]],
+      ['update', ['signedCopy', String(first), String(second)]],
+      ['update', ['signedCopy', String(second), null]],
+    ]);
+    expect(signals()).toEqual([SIGNAL, SIGNAL, SIGNAL]);
   });
 
   it('each says what went back, by request, and signals each request written, on its own branch', async () => {

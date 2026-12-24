@@ -14658,6 +14658,8 @@ const en: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'Only somebody marked «Captain» or «Specialist» takes a new slot; mark them on the crew roster first.',
   'operations.crewPlan.wrongSlot.over.noRole': 'No role set yet',
+  // The ATM board's alone (docs/12-planning/atm-crew-board.md §26): seated, and no longer of the crew.
+  'operations.crewPlan.wrongSlot.over.notCrew': "Not of this branch's crew",
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'Not a captain',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'Not a specialist',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -14917,6 +14919,7 @@ const en: Record<string, string> = {
   'operations.crewPlan.swap.reason.notSpecialist':
     'not a specialist — the specialists’ slots take specialists only',
   'operations.crewPlan.swap.reason.noRole': 'no role set yet — takes no new slot until one is set',
+  'operations.crewPlan.swap.reason.notCrew': "not of this branch's crew — takes no new slot",
   'operations.crewPlan.swap.reason.captainFull': 'the captain’s slot on {{row}} is full',
   'operations.crewPlan.swap.reason.specialistsFull': 'both specialist slots on {{row}} are full',
   'operations.crewPlan.swap.reason.archivedType':
@@ -19053,6 +19056,8 @@ const en: Record<string, string> = {
   'atm.crew.roster.link': 'ATM settings',
   'atm.crew.roster.emptyBranch':
     'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.roster.allLeftOut':
+    'Every ATM employee of this branch is set as "Not in the crew", so there is nobody to offer.',
   'atm.crew.roster.emptyTitles':
     'No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings.',
   'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
@@ -19112,11 +19117,11 @@ const en: Record<string, string> = {
     'This branch is outside your access — refresh the page and choose a branch',
   'atm.crew.fileStem': 'atm-crew-board',
   // ── «الطاقم الثابت» on the ATM crew board (docs/12-planning/atm-crew-board.md §22.9, §22.11, S14.5) ──
-  'atm.crew.standing.mark': 'Standing crew',
+  'atm.crew.standing.mark': 'Standing crew {{which}}',
   'atm.crew.standing.markHint':
-    "This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
+    "This day's crews are not saved yet: what you see is standing crew {{which}} as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
   'atm.crew.standing.markHintPast':
-    'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
+    'No crews were saved for this day: what you see is standing crew {{which}} as it is now, not a record of the day.',
   'atm.crew.standing.leftOff': '{{count}} not carried',
   'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
@@ -19127,20 +19132,23 @@ const en: Record<string, string> = {
   'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
   'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
   'atm.crew.standing.load.act': 'Load the standing crew',
+  'atm.crew.standing.load.one': 'Load standing crew {{which}}',
   'atm.crew.standing.load.hint':
-    'Fills only the vehicles with nothing on them on this day. Review, then save.',
-  'atm.crew.standing.load.done': 'Standing crew loaded',
+    'Fills the vehicles with nothing on them, and takes the place of the other standing crew where it is as it was. What you planned yourself stays. Review, then save.',
+  'atm.crew.standing.load.done': 'Standing crew {{which}} loaded',
   'atm.crew.standing.load.filled': 'Vehicles filled: {{count}}.',
+  'atm.crew.standing.load.cleared':
+    'Vehicles cleared of the other standing crew and left with no crew: {{count}}.',
   'atm.crew.standing.load.kept':
     'Vehicles that already hold something, left as they are: {{count}}.',
   'atm.crew.standing.load.left': 'Not carried: {{count}} — see the top of the page.',
   'atm.crew.standing.load.seated': '{{name}} is already on another row in the same shift',
   'atm.crew.standing.load.review': 'Review, then save.',
-  'atm.crew.standing.load.nothing': 'Nothing was loaded from the standing crew',
-  'atm.crew.standing.load.same': 'The standing crew is already on this day',
-  'atm.crew.standing.load.none': 'This branch has no standing crew yet',
+  'atm.crew.standing.load.nothing': 'Nothing was loaded from standing crew {{which}}',
+  'atm.crew.standing.load.same': 'Standing crew {{which}} is already on this day',
+  'atm.crew.standing.load.none': 'This branch has no standing crew {{which}} yet',
   'atm.crew.standing.load.noneHint': 'It is set up on the "ATM standing crew" page.',
-  'atm.crew.standing.load.markHint': 'Not all of the standing crew was carried to this day.',
+  'atm.crew.standing.load.markHint': 'Not all of standing crew {{which}} was carried to this day.',
   // ── When the plan goes out to its crew (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'When the plan goes out',
   'atm.crew.release.hint': 'when it reaches the leaders and specialists',
@@ -19189,16 +19197,23 @@ const en: Record<string, string> = {
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8, §22.11, S14.6) ──
   'atm.nav.standingCrew': 'ATM standing crew',
   'atm.cards.standingCrew':
-    "Each ATM vehicle's usual morning and evening crew; the crew board starts every day not yet saved from it.",
+    "Each ATM vehicle's two usual crews, morning and evening; the crew board starts every day not yet saved from the first, and loads either at a press.",
   'atm.standingCrew.title': 'ATM standing crew',
-  'atm.standingCrew.rule':
+  // The branch's two (§26): the word a sentence takes, and the tab's own name.
+  'atm.standingCrew.ordinal.first': '1',
+  'atm.standingCrew.ordinal.second': '2',
+  'atm.standingCrew.tab.first': 'Crew 1',
+  'atm.standingCrew.tab.second': 'Crew 2',
+  'atm.standingCrew.rule.first':
     'This crew shows on the ATM crew board on every day not yet saved, and changes no saved day.',
+  'atm.standingCrew.rule.second':
+    'This crew shows on no day by itself: it is loaded onto a day on the ATM crew board, by "Load the standing crew", then 2.',
   'atm.standingCrew.saved': 'Standing crew saved ({{count}})',
   'atm.standingCrew.noVans': 'This branch has no active ATM vehicles in Fleet.',
   'atm.standingCrew.noListedVans': 'No vehicle to show here.',
   'atm.standingCrew.branchNone': 'Your account reaches no branch on the ATM standing crew.',
   'atm.standingCrew.workshopToday': 'In the workshop today',
-  'atm.standingCrew.sheet': 'Standing crew',
+  'atm.standingCrew.sheet': 'Standing crew {{which}}',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── The ATM crew screens on a phone and a tablet (docs/12-planning/atm-crew-board.md §23) ──
   'atm.crew.touch.tab.board': 'Day plan',
@@ -19298,12 +19313,13 @@ const en: Record<string, string> = {
   'atm.crewRoles.role.leader': 'Leader',
   'atm.crewRoles.role.specialist': 'Specialist',
   'atm.crewRoles.role.reserve': 'Reserve',
+  'atm.crewRoles.role.notInCrew': 'Not in the crew',
   'atm.crewRoles.unset': 'Not set yet',
   'atm.crewRoles.search': 'Search by name or code',
   'atm.crewRoles.counts':
-    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
   'atm.crewRoles.rule':
-    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot',
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they hold on a saved day until taken off it',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
@@ -19311,6 +19327,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
   'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
   'atm.crewRoles.saved.reserve': 'Done: {{name}} is a reserve',
+  'atm.crewRoles.saved.notInCrew': 'Done: {{name}} is not in the crew',
   'atm.crewRoles.failed': 'Could not save the role of {{name}}',
   'atm.crewRoles.empty': "No employees in this branch's ATM crew",
   'atm.crewRoles.noMatch': 'No results for "{{term}}"',
@@ -35795,6 +35812,8 @@ const ar: Record<string, string> = {
   'operations.crewPlan.drop.noRoleWhy':
     'لا يأخذ خانة جديدة إلا مَن عُلِّم «قائد» أو «أخصائي»؛ علِّمه في «كشف الأطقم» أولًا.',
   'operations.crewPlan.wrongSlot.over.noRole': 'لم يُحدَّد دوره بعد',
+  // للوحة الصراف الآلي وحدها (docs/12-planning/atm-crew-board.md §26): معيَّن ولم يعد من الطاقم.
+  'operations.crewPlan.wrongSlot.over.notCrew': 'ليس من طاقم هذا الفرع',
   'operations.crewPlan.wrongSlot.badge.notCaptain': 'ليس قائدًا',
   'operations.crewPlan.wrongSlot.badge.notSpecialist': 'ليس أخصائيًا',
   'operations.crewPlan.wrongSlot.held.notCaptain':
@@ -36044,6 +36063,7 @@ const ar: Record<string, string> = {
   'operations.crewPlan.swap.reason.notCaptain': 'ليس قائدًا — خانة القائد للقادة فقط',
   'operations.crewPlan.swap.reason.notSpecialist': 'ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط',
   'operations.crewPlan.swap.reason.noRole': 'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
+  'operations.crewPlan.swap.reason.notCrew': 'ليس من طاقم هذا الفرع — لا يأخذ خانة جديدة',
   'operations.crewPlan.swap.reason.captainFull': 'خانة القائد في {{row}} ممتلئة',
   'operations.crewPlan.swap.reason.specialistsFull': 'خانتا الأخصائيين في {{row}} ممتلئتان',
   'operations.crewPlan.swap.reason.archivedType': 'نوع مؤرشف — لا يُعطى لسيارة أخرى',
@@ -40056,6 +40076,8 @@ const ar: Record<string, string> = {
   'atm.crew.roster.link': 'إعدادات الصراف الآلي',
   'atm.crew.roster.emptyBranch':
     'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.roster.allLeftOut':
+    'كل موظفي الصراف الآلي في هذا الفرع محدَّدون «ليس ضمن التشغيلة»، فلا أحد يُعرَض للتعيين.',
   'atm.crew.roster.emptyTitles':
     'لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي».',
   'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
@@ -40108,11 +40130,11 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
   'atm.crew.fileStem': 'atm-crew-board',
   // ── «الطاقم الثابت» على لوحة تشغيلة الصراف الآلي (docs/12-planning/atm-crew-board.md §22.9، §22.11، S14.5) ──
-  'atm.crew.standing.mark': 'الطاقم الثابت',
+  'atm.crew.standing.mark': 'الطاقم الثابت {{which}}',
   'atm.crew.standing.markHint':
-    'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
+    'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت {{which}} كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
   'atm.crew.standing.markHintPast':
-    'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
+    'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت {{which}} كما هو الآن، وليس سجلًّا لما جرى فيه.',
   'atm.crew.standing.leftOff': 'لم يُنقل {{count}}',
   'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
   'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
@@ -40123,19 +40145,22 @@ const ar: Record<string, string> = {
   'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
   'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
   'atm.crew.standing.load.act': 'تحميل الطاقم الثابت',
+  'atm.crew.standing.load.one': 'تحميل الطاقم الثابت {{which}}',
   'atm.crew.standing.load.hint':
-    'يملأ السيارات الخالية من أي بيانات في هذا اليوم فقط. راجِع ثم احفظ.',
-  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت',
+    'يملأ السيارات الخالية، ويحلّ محل الطاقم الثابت الآخر حيث بقي كما هو. ما عدّلته بنفسك يبقى. راجِع ثم احفظ.',
+  'atm.crew.standing.load.done': 'تم تحميل الطاقم الثابت {{which}}',
   'atm.crew.standing.load.filled': 'السيارات التي حُمِّل طاقمها: {{count}}.',
+  'atm.crew.standing.load.cleared':
+    'سيارات أُخليت من الطاقم الآخر وبقيت بلا طاقم: {{count}}.',
   'atm.crew.standing.load.kept': 'سيارات عليها بيانات بالفعل وبقيت كما هي: {{count}}.',
   'atm.crew.standing.load.left': 'لم يُنقل: {{count}} — التفاصيل أعلى الصفحة.',
   'atm.crew.standing.load.seated': '{{name}} معيَّن بالفعل على صف آخر في الوردية نفسها',
   'atm.crew.standing.load.review': 'راجِع ثم احفظ.',
-  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت',
-  'atm.crew.standing.load.same': 'الطاقم الثابت معروض بالفعل في هذا اليوم',
-  'atm.crew.standing.load.none': 'لا يوجد طاقم ثابت لهذا الفرع بعد',
+  'atm.crew.standing.load.nothing': 'لم يُحمَّل شيء من الطاقم الثابت {{which}}',
+  'atm.crew.standing.load.same': 'الطاقم الثابت {{which}} معروض بالفعل في هذا اليوم',
+  'atm.crew.standing.load.none': 'لم يُسجَّل الطاقم الثابت {{which}} لهذا الفرع بعد',
   'atm.crew.standing.load.noneHint': 'يُسجَّل في صفحة «الطاقم الثابت للصراف الآلي».',
-  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت كاملًا إلى هذا اليوم.',
+  'atm.crew.standing.load.markHint': 'لم يُنقل الطاقم الثابت {{which}} كاملًا إلى هذا اليوم.',
   // ── «وقت نزول التشغيلة» (docs/12-planning/atm-crew-board.md §25) ──
   'atm.crew.release.title': 'وقت نزول التشغيلة',
   'atm.crew.release.hint': 'وقت وصولها إلى القادة والأخصائيين',
@@ -40182,16 +40207,23 @@ const ar: Record<string, string> = {
   // ── «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.8، §22.11، S14.6) ──
   'atm.nav.standingCrew': 'الطاقم الثابت للصراف الآلي',
   'atm.cards.standingCrew':
-    'طاقم كل سيارة صراف آلي المعتاد صباحًا ومساءً؛ تبدأ منه لوحة التشغيلة كل يوم لم تُحفظ تشغيلته.',
+    'الطاقمان المعتادان لكل سيارة صراف آلي صباحًا ومساءً؛ تبدأ لوحة التشغيلة من الأول كل يوم لم تُحفظ تشغيلته، ويُحمَّل أيٌّ منهما بضغطة.',
   'atm.standingCrew.title': 'الطاقم الثابت للصراف الآلي',
-  'atm.standingCrew.rule':
+  // طاقما الفرع (§26): الكلمة داخل الجملة، واسم التبويب.
+  'atm.standingCrew.ordinal.first': 'الأول',
+  'atm.standingCrew.ordinal.second': 'الثاني',
+  'atm.standingCrew.tab.first': 'الطاقم الأول',
+  'atm.standingCrew.tab.second': 'الطاقم الثاني',
+  'atm.standingCrew.rule.first':
     'يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.',
+  'atm.standingCrew.rule.second':
+    'لا يظهر هذا الطاقم في أي يوم من تلقاء نفسه: يُحمَّل إلى اليوم من «لوحة تشغيلة الصراف الآلي» بزر «تحميل الطاقم الثابت» ثم «الثاني».',
   'atm.standingCrew.saved': 'تم حفظ الطاقم الثابت ({{count}})',
   'atm.standingCrew.noVans': 'لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».',
   'atm.standingCrew.noListedVans': 'لا توجد سيارة تُعرض هنا.',
   'atm.standingCrew.branchNone': 'لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي.',
   'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
-  'atm.standingCrew.sheet': 'الطاقم الثابت',
+  'atm.standingCrew.sheet': 'الطاقم الثابت {{which}}',
   'atm.standingCrew.fileStem': 'atm-standing-crew',
   // ── شاشتا تشغيلة الصراف الآلي على الهاتف والجهاز اللوحي (docs/12-planning/atm-crew-board.md §23) ──
   'atm.crew.touch.tab.board': 'التشغيلة',
@@ -40285,11 +40317,13 @@ const ar: Record<string, string> = {
   'atm.crewRoles.role.leader': 'قائد',
   'atm.crewRoles.role.specialist': 'أخصائي',
   'atm.crewRoles.role.reserve': 'احتياطي',
+  'atm.crewRoles.role.notInCrew': 'ليس ضمن التشغيلة',
   'atm.crewRoles.unset': 'لم يُحدَّد بعد',
   'atm.crewRoles.search': 'بحث بالاسم أو الكود',
   'atm.crewRoles.counts':
-    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
-  'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
+    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule':
+    'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في خانته في الأيام المحفوظة حتى يُخرَج منها',
   'atm.crewRoles.source.jobTitles':
     'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
   'atm.crewRoles.source.departments':
@@ -40297,6 +40331,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
   'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
   'atm.crewRoles.saved.reserve': 'تم: {{name}} احتياطيًا',
+  'atm.crewRoles.saved.notInCrew': 'تم: {{name}} ليس ضمن التشغيلة',
   'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
   'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
   'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',

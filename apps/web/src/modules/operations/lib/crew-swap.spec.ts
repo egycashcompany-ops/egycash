@@ -352,6 +352,19 @@ describe('the board’s rules keep an item where it is — named, never applied'
     );
   });
 
+  // The ATM board's rule alone (docs/12-planning/atm-crew-board.md §26); cash transfer sends none.
+  it('somebody no longer of the crew stays, in words of their own; without the rule everybody goes', () => {
+    const crew = picks(quickPick(V150, 'crew'));
+    const rules: SwapRules = { ...RULES, ofCrew: (id) => id !== 's1' };
+    const result = planSwap(V150, V213, crew, 'aToB', rules);
+    expect(result.refused).toEqual([{ from: 'a', item: 'person:s1', reason: 'notCrew' }]);
+    expect(result.a.slots.specialist1).toEqual(['s1']);
+    expect(planSwap(V150, V213, crew, 'aToB', RULES).refused).toEqual([]);
+    expect(translate('ar', 'operations.crewPlan.swap.reason.notCrew')).toBe(
+      'ليس من طاقم هذا الفرع — لا يأخذ خانة جديدة',
+    );
+  });
+
   it('somebody the roster no longer names is not judged here (the save reads his requirements)', () => {
     const odd = van('150', { slots: { captain: ['x1'], specialist1: [], specialist2: [] } });
     const result = planSwap(

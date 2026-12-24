@@ -5,7 +5,9 @@
 // one branch, no date; every active ATM van of the branch is a row (SC-4), its standing main row and
 // its standing «مسائي» row (ST-shifts), every field of the board's row kept, the colour included
 // (ST-fields, ST-colour). The board shows it by itself on every day not yet saved (ST-alone,
-// crew/crew.service.ts `read()`); this page only keeps it.
+// crew/crew.service.ts `read()`); this page only keeps it. A branch has two (§26, «يبقى فى اتنين طقم ثابت
+// مش واحد»): each is read and saved here alone, under its own version, and never touches the other. The
+// board shows the first by itself; either is loaded onto a day by its button.
 //
 // «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: the board's reach and write rule exactly
 // (crew/crew-branch.ts, SC-5). The save is the board's whole-day save without the day (SC-6, SC-7):
@@ -23,6 +25,7 @@ import {
   type AtmStandingCrewDto,
   type AtmStandingCrewQuery,
   type AtmStandingCrewResultDto,
+  type AtmStandingOrdinal,
   type AtmStandingVanDto,
   type SaveAtmStandingCrew,
   type SaveAtmStandingRow,
@@ -70,7 +73,7 @@ import {
   type AtmSavedRow,
 } from '../crew/crew-plan-checks';
 import { signalCrewBoard } from '../crew/crew-signals';
-import { type AtmStandingCrewDoc } from './standing-crew.model';
+import { storedOrdinal, type AtmStandingCrewDoc } from './standing-crew.model';
 import { atmStandingCrewRepository } from './standing-crew.repository';
 import {
   atmStandingRowFacts,
@@ -136,9 +139,13 @@ const seatsOf = (doc: AtmStandingCrewDoc): string[] =>
 const oidOrNull = (id: string | null): Types.ObjectId | null =>
   id === null ? null : new Types.ObjectId(id);
 
-/** A row's next state as the collection stores it — `vanSlot` derived (SC-2). */
-const toStored = (next: AtmStandingRowFacts): Partial<AtmStandingCrewDoc> => ({
+/** A row's next state as the collection stores it — its crew's (§26), `vanSlot` derived (SC-2). */
+const toStored = (
+  next: AtmStandingRowFacts,
+  ordinal: AtmStandingOrdinal,
+): Partial<AtmStandingCrewDoc> => ({
   vehicleId: new Types.ObjectId(next.vehicleId),
+  ordinal: storedOrdinal(ordinal),
   shift: next.shift,
   vanSlot: atmVanSlotOf(next.shift),
   sectorId: oidOrNull(next.sectorId),
@@ -181,26 +188,27 @@ const vanName = (car: FleetKindVehicle) => ({
 });
 
 class AtmStandingCrewService {
-  /** `GET /atm/standing-crew?branchId=` (§22.7.5) — the branch checked against the reach first. */
+  /** `GET /atm/standing-crew?branchId=&ordinal=` (§22.7.5) — the branch checked against the reach first. */
   async page(
     query: AtmStandingCrewQuery,
     ctx: AuthContext,
     now: Date = new Date(),
   ): Promise<AtmStandingCrewDto> {
     const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
-    return this.read(branch, ctx, now);
+    return this.read(branch, query.ordinal, ctx, now);
   }
 
   /** The page of a branch already resolved and checked (§22.7.5 steps 2–6). */
   private async read(
     branch: AtmCrewBranch,
+    ordinal: AtmStandingOrdinal,
     ctx: AuthContext,
     now: Date,
   ): Promise<AtmStandingCrewDto> {
     // Step 2 — the head FIRST, on its own (the board's order, §8.6 step 2): a save committing
     // between the two reads gives newer rows under the older version, so the next save is a 409,
     // never the reverse. Then the catalogs, the vans and their live rows.
-    const version = await atmStandingCrewRepository.headVersion(branch.branchId);
+    const version = await atmStandingCrewRepository.headVersion(branch.branchId, ordinal);
     const [operationIds, lists, directions, typeNames] = await Promise.all([
       atmOperationIds(),
       readAtmCrewLists(),
@@ -208,7 +216,10 @@ class AtmStandingCrewService {
       vehicleTypeNames(),
     ]);
     const vans = await atmVans([branch.branchId], operationIds);
-    const rows = await atmStandingCrewRepository.liveForVehicles(vans.map((car) => car.vehicleId));
+    const rows = await atmStandingCrewRepository.liveForVehicles(
+      vans.map((car) => car.vehicleId),
+      ordinal,
+    );
 
     // Step 3 — every van with its two standing rows, in Fleet's code order; a van whose code and
     // plate both name nothing is left out and counted unless a standing row holds it (SC-28).
@@ -240,10 +251,11 @@ class AtmStandingCrewService {
 
     // Step 5 — the people: the branch's ATM crew and everybody the rows seat, nobody away (SC-27).
     const seated = [...new Set(rows.flatMap(seatsOf))];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated);
+    const { people, source, notInCrew } = await atmCrewPeople(branch.branchId, seated);
 
     return {
       branch: { id: branch.branchId, name: branch.name },
+      ordinal,
       // Step 6 — DA-23 without the past-day term: the standing crew is no day's.
       canPlan: atmCrewPlans(ctx, branch.branchId),
       version,
@@ -254,6 +266,7 @@ class AtmStandingCrewService {
       rowsStamp: atmStandingRowsStamp(rows),
       people: people.map((person) => ({ ...person, availability: null })),
       peopleSource: source,
+      notInCrew,
       sectors: boardSectors(
         lists,
         branch.branchId,
@@ -276,16 +289,18 @@ class AtmStandingCrewService {
     // Step 1 — the write rule (400 / 403), then the `filedAs` the page answered: its own branch.
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
     if (input.filedAs.some((id) => id.toLowerCase() !== branch.branchId)) throw stale();
+    const { ordinal } = input;
     const rows = input.rows.map(normalized);
 
-    // Step 2 — the page's vans read again and their live rows; every id names a live standing row
-    // (400 `UNKNOWN_ROW`) of one of the page's vans (else Fleet moved it since the read: 409 stale),
+    // Step 2 — the page's vans read again and this crew's live rows on them (§26: the other crew's are
+    // not this page's to see or delete); every id names a live standing row (400 `UNKNOWN_ROW`), of
+    // this crew and one of the page's vans (else Fleet moved it since the read: 409 stale),
     // every van holding one is a van the page drew (else it joined since the read: 409 stale), and
     // the rows are the ones the page drew (else another page wrote them since the read: 409 stale).
     const operations = await atmOperationIds();
     const vans = await atmVans([branch.branchId], operations);
     const pageVans = new Set(vans.map((car) => car.vehicleId));
-    const savedDocs = await atmStandingCrewRepository.liveForVehicles([...pageVans]);
+    const savedDocs = await atmStandingCrewRepository.liveForVehicles([...pageVans], ordinal);
     const savedById = new Map(savedDocs.map((doc) => [String(doc._id), doc]));
     const ids = rows.flatMap((row) => (row.id === undefined ? [] : [row.id]));
     const namedDocs = ids.length === 0 ? [] : await atmStandingCrewRepository.liveByIds(ids);
@@ -432,6 +447,7 @@ class AtmStandingCrewService {
       // Step 7 — the compare-and-set on the page branch's head.
       const head = await atmStandingCrewRepository.moveHead(
         branch.branchId,
+        ordinal,
         input.version,
         by,
         session,
@@ -439,7 +455,7 @@ class AtmStandingCrewService {
       if (head === null) throw stale();
 
       // Step 8 — deletes first, then updates, then creates: a van slot whose row is removed and
-      // another created for it never meets its old row in `ux_vehicle_slot`, and a van's kept row
+      // another created for it never meets its old row in the unique index, and a van's kept row
       // still in the slot its other row takes is moved aside first (`AtmVanSlots`). An E11000 left
       // after that is another page that saved the van slot first (Fleet moved the van between their
       // branches).
@@ -470,7 +486,7 @@ class AtmStandingCrewService {
         const inTheWay = slots.take(row.id, facts);
         if (inTheWay !== null) await atmStandingCrewRepository.leaveVanSlot(inTheWay, session);
         const after = await writeOrStale(() =>
-          atmStandingCrewRepository.writeRow(before._id, toStored(facts), by, session),
+          atmStandingCrewRepository.writeRow(before._id, toStored(facts, ordinal), by, session),
         );
         pending.push({
           entityId: String(after._id),
@@ -482,7 +498,7 @@ class AtmStandingCrewService {
         const facts = next[index];
         if (row.id !== undefined || facts === undefined || isNothing(facts)) continue;
         const created = await writeOrStale(() =>
-          atmStandingCrewRepository.insertRow(toStored(facts), by, session),
+          atmStandingCrewRepository.insertRow(toStored(facts, ordinal), by, session),
         );
         pending.push({
           entityId: String(created._id),
@@ -505,7 +521,7 @@ class AtmStandingCrewService {
       );
     }
     await signalCrewBoard(branch.branchId, null);
-    return { ...(await this.read(branch, ctx, now)), changedCount: audits.length };
+    return { ...(await this.read(branch, ordinal, ctx, now)), changedCount: audits.length };
   }
 }
 

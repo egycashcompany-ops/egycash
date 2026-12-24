@@ -42,7 +42,9 @@ import {
   type AtmCrewRole,
   type AtmCrewSectorDto,
   type AtmCrewShift,
+  type AtmCrewLeftOffDto,
   type AtmCrewStandingDto,
+  type AtmStandingOrdinal,
   type Locale,
   type OperationsCrewMemberDto,
   type OperationsShiftTypeDto,
@@ -139,6 +141,7 @@ import {
   parseTargetKey,
   refusedAsAway,
   refusedAsNoRole,
+  refusedAsNotCrew,
   refusedAsWrongSlot,
   targetKey,
   type DropDecision,
@@ -241,8 +244,18 @@ import {
   withHeldSectors,
 } from '../../lib/atm-crew-lines';
 import { asStandingBinRow, discardStandingRow } from '../../lib/atm-standing-plan';
-import { loadStandingIntoAtm } from '../../lib/atm-standing-load';
-import { standingLeftOffLines } from '../../lib/atm-standing-words';
+import {
+  laidBy,
+  loadStandingIntoAtm,
+  withoutStanding,
+  type AtmStandingLoad,
+  type StandingLaidOn,
+} from '../../lib/atm-standing-load';
+import {
+  linesAfterLoad,
+  standingLeftOffLines,
+  type StandingLine,
+} from '../../lib/atm-standing-words';
 import { atmResolveDrop, type AtmSeat } from '../../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../../lib/atm-crew-picker';
 import { atmCrewSheet } from '../../lib/atm-crew-export';
@@ -257,6 +270,7 @@ import { AtmCrewTouch, TouchNote, type AtmCrewTouchPage } from './AtmCrewTouch';
 import { type AtmCrewTouchModel } from './atm-crew-touch-model';
 import { LinePicker } from './LinePicker';
 import { SectorPicker, sectorName } from './SectorPicker';
+import { StandingLoad } from './StandingOrdinal';
 
 /** The settings screen whose card chooses the ATM crew's departments (R-5), and its grant. */
 const ATM_SETTINGS_ROUTE = '/atm/settings';
@@ -295,9 +309,8 @@ const ICON_ACT =
   'min-[1280px]:max-[1759px]:h-[34px] min-[1280px]:max-[1759px]:w-[34px] min-[1280px]:max-[1759px]:justify-center min-[1280px]:max-[1759px]:!px-0';
 const ACT_WORD = 'min-[1280px]:max-[1759px]:sr-only';
 /** «تحميل الطاقم الثابت» (§24.2) keeps its words from 1360: an act nobody has met yet, under an icon
- * no other screen draws. The totals beside it give the room — they scroll under their fade. */
-const LOAD_ACT =
-  'min-[1280px]:max-[1359px]:h-[34px] min-[1280px]:max-[1359px]:w-[34px] min-[1280px]:max-[1359px]:justify-center min-[1280px]:max-[1359px]:!px-0';
+ * no other screen draws. The totals beside it give the room — they scroll under their fade. Below, its
+ * two crews' own words stay (§26). */
 const LOAD_WORD = 'min-[1280px]:max-[1359px]:sr-only';
 /** «الفرع» in the bar's colours; its text after the icon (the CIT board's). */
 const BRANCH_SELECT =
@@ -325,17 +338,23 @@ const ADD_SHIFT_WORD: Readonly<Record<AtmAddedShift, string>> = {
   evening: 'atm.crew.row.addEvening',
 };
 
-/** One thing «تحميل الطاقم الثابت» did not carry (§24.2), said of its van. */
-interface NotLoaded {
-  vehicleId: string;
-  line: string;
-}
-
-/** What one press of «تراجع» puts back: the rows, and what the loads on them did not carry. */
+/**
+ * What one press of «تراجع» puts back: the rows, and of the loads on them, what they did not carry,
+ * which of the two standing crews the last one was, and what each put on the vans (§26).
+ */
 interface AtmCrewDraft {
   rows: readonly AtmPlanRow[];
-  notLoaded: readonly NotLoaded[];
+  notLoaded: readonly StandingLine[];
+  loaded: AtmStandingOrdinal | null;
+  laid: StandingLaidOn;
 }
+/** A draft nothing was done to. */
+const draftOf = (rows: readonly AtmPlanRow[]): AtmCrewDraft => ({
+  rows,
+  notLoaded: [],
+  loaded: null,
+  laid: new Map(),
+});
 
 /** The same board: the same rows in the same order, each the same to the save and the same van. */
 const sameAtmDraft = (a: AtmCrewDraft, b: AtmCrewDraft): boolean =>
@@ -554,8 +573,13 @@ export interface AtmCrewPlanBodyApi {
   touch: boolean;
   /** The leave guard: `go` at once while clean, through the leave dialog while dirty. */
   confirmLeave: (go: () => void) => void;
-  /** §24.2 — what «تحميل الطاقم الثابت» did not carry onto the draft, one line each; none otherwise. */
-  notLoaded: readonly string[];
+  /**
+   * §24.2 — what «تحميل الطاقم الثابت» did not carry onto the draft, one line each with the crew it is
+   * of (§26); none otherwise.
+   */
+  notLoaded: readonly StandingLine[];
+  /** §26 — the standing crew last loaded onto the draft, or null: none was. */
+  loaded: AtmStandingOrdinal | null;
 }
 
 /** §22.8.1's props (SC-26). */
@@ -580,6 +604,11 @@ export interface AtmCrewPlanBodyProps {
    * a count and with its own hint; the untouched draft is not dirty (no leave dialog).
    */
   projected: boolean;
+  /**
+   * §26 — nobody saved this day yet, whether a standing crew shows on it or none does: what the server
+   * answers there is the first standing crew's, not a desk's.
+   */
+  unsaved: boolean;
   /** The page's rule: the plan key, the branch, not frozen. */
   canPlan: boolean;
   /** The table's read. `onRetry` also re-reads after a refused van and is the colour picker's retry. */
@@ -607,6 +636,8 @@ export interface AtmCrewPlanBodyProps {
   people: readonly AtmCrewPersonDto[];
   /** Null before an answer: no people notice. */
   peopleSource: AtmCrewPeopleSource | null;
+  /** How many of the branch's people are «ليس ضمن التشغيلة» (§26): with nobody else, why. */
+  notInCrew: number;
   sectors: readonly AtmCrewSectorDto[];
   /** «الاتجاه»'s list, sorted here. */
   directions: readonly string[];
@@ -621,19 +652,21 @@ export interface AtmCrewPlanBodyProps {
    */
   vanless: { freeVans: readonly AtmCrewFreeVanDto[] } | null;
   /**
-   * §24.2 — «تحميل الطاقم الثابت»: asks the server the standing crew as the day on screen allows it;
-   * the body lays it over the draft (`loadStandingIntoAtm`), one operation. Absent: no such act (the
-   * standing page is the standing crew).
+   * §24.2 — «تحميل الطاقم الثابت»: asks the server one of the two standing crews (§26) as the day on
+   * screen allows it; the body lays it over the draft (`loadStandingIntoAtm`), one operation. Absent:
+   * no such act (the standing page is the standing crew).
    */
-  standing?: () => Promise<AtmCrewStandingDto>;
+  standing?: (ordinal: AtmStandingOrdinal) => Promise<AtmCrewStandingDto>;
+  /** §26 — what the day took off the crew it shows by itself (`projected`), a line of each van. */
+  standingLeftOff?: readonly { vehicleId: string; line: string }[];
   /**
    * Where the day's workshop is said (SC-20): true — its count in the strip (the board); false —
    * «في الصيانة اليوم» on each such van's card, as context only (the standing page, which asks no
    * day: «+» and every gesture ignore it).
    */
   workshopChip: boolean;
-  /** §22 S14.6 — above the frame: the standing page's header and its rule line. */
-  head?: ReactNode;
+  /** §22 S14.6 — above the frame: the standing page's header (its two crews, §26) and its rule line. */
+  head?: (api: AtmCrewPlanBodyApi) => ReactNode;
   /** §23 — the page as its phone and tablet view names it, in place of `head`. */
   touchPage: AtmCrewTouchPage;
   /**
@@ -654,7 +687,12 @@ export interface AtmCrewPlanBodyProps {
    * when none) and `trailer` (§22 S14.5, SC-19): one line under the sheet's table — a projected
    * day's mark words — or none.
    */
-  excel: { stem: string; day: string; name?: string; trailer?: string | null };
+  excel: {
+    stem: string;
+    day: string;
+    name?: string;
+    trailer?: (loaded: AtmStandingOrdinal | null) => string | null;
+  };
   slots?: {
     /** After «الفرع»: the board's day box. */
     bar?: (api: AtmCrewPlanBodyApi) => ReactNode;
@@ -672,6 +710,7 @@ export const AtmCrewPlanBody = ({
   frozen,
   onLost,
   projected,
+  unsaved,
   canPlan,
   loading,
   error,
@@ -681,6 +720,7 @@ export const AtmCrewPlanBody = ({
   branch,
   people,
   peopleSource,
+  notInCrew,
   sectors: answeredSectors,
   directions: directionList,
   shiftTypes,
@@ -688,6 +728,7 @@ export const AtmCrewPlanBody = ({
   unidentifiedVehicles,
   vanless,
   standing,
+  standingLeftOff,
   workshopChip,
   head,
   touchPage,
@@ -713,38 +754,59 @@ export const AtmCrewPlanBody = ({
   // history; another desk's save under unsaved work is REBASED (`rebaseAtmDraft`), a new (day,
   // branch) starts afresh — a draft is never rebased across branches (DC-16).
   const [history, setHistory] = useState<UndoHistory<AtmCrewDraft>>(() =>
-    startHistory({ rows: [], notLoaded: [] }),
+    startHistory(draftOf([])),
   );
   const rows = frozen ? serverRows : history.now.rows;
   const [seen, setSeen] = useState<{
     rows: readonly AtmPlanRow[];
     identity: string | null;
+    unsaved: boolean;
   } | null>(null);
   /** The last save's refusal, on the row and the box it names — until that box is changed. */
   const [refusal, setRefusal] = useState<(AtmPlanRefusal & { text: string }) | null>(null);
   // Not while a save is on its way: refused, it would leave no draft to put right; the answer that came
   // meanwhile is taken once it settles.
   if (seen === null || (seen.rows !== serverRows && !(saving && seen.identity === identity))) {
-    setSeen({ rows: serverRows, identity });
+    setSeen({ rows: serverRows, identity, unsaved });
     const sameBoard = seen?.identity === identity;
     if (seen !== null && seen.identity !== null && sameBoard) {
       const base = seen.rows;
+      // §26 — the draft holds the second standing crew and the day is still not saved: what the server
+      // shows there is the first's, or none yet, and a change of it (its page saved meanwhile) is not
+      // this draft's.
+      const stillUnsaved = seen.unsaved && unsaved;
       setHistory((current) =>
         rebaseHistory(
           current,
-          (state) => ({ ...state, rows: rebaseAtmDraft(state.rows, base, serverRows) }),
+          (state) => ({
+            ...state,
+            rows:
+              stillUnsaved && state.loaded === 'second'
+                ? rebaseAtmDraft(state.rows, withoutStanding(base), withoutStanding(serverRows))
+                : rebaseAtmDraft(state.rows, base, serverRows),
+          }),
           sameAtmDraft,
         ),
       );
     } else {
-      setHistory(startHistory({ rows: serverRows, notLoaded: [] }));
+      setHistory(startHistory(draftOf(serverRows)));
       setRefusal(null);
     }
   }
   /** The board on screen, its newest answer and the draft — for an answer that settles later. */
-  const onScreen = useRef({ identity, rows: serverRows, draft: rows, canPlan });
+  const shownNow = {
+    identity,
+    rows: serverRows,
+    projected,
+    unsaved,
+    draft: rows,
+    laid: history.now.laid,
+    loaded: history.now.loaded,
+    canPlan,
+  };
+  const onScreen = useRef(shownNow);
   useBrowserLayoutEffect(() => {
-    onScreen.current = { identity, rows: serverRows, draft: rows, canPlan };
+    onScreen.current = shownNow;
   });
   const sequence = useRef(0);
 
@@ -785,7 +847,8 @@ export const AtmCrewPlanBody = ({
     canPlan,
     touch,
     confirmLeave: guard.confirmLeave,
-    notLoaded: history.now.notLoaded.map(({ line }) => line),
+    notLoaded: history.now.notLoaded,
+    loaded: history.now.loaded,
   };
 
   // ── The people ───────────────────────────────────────────────────────────────────────────────
@@ -836,6 +899,8 @@ export const AtmCrewPlanBody = ({
    */
   const recordedOf = (employeeId: string): boolean =>
     personById.get(employeeId)?.roleRecorded !== false;
+  /** Of the branch's crew still (`inCrew`)? Seated and not, no gesture seats him anew (`NOT_CREW`). */
+  const ofCrew = (employeeId: string): boolean => personById.get(employeeId)?.inCrew !== false;
   /** The read has answered (`identity`): until then the pools and the slot lists are not ready. */
   const rosterReady = identity !== null;
 
@@ -1015,6 +1080,7 @@ export const AtmCrewPlanBody = ({
           awayOf(memberOf(employeeId)),
           from,
           recordedOf(employeeId),
+          ofCrew(employeeId),
         );
   /** A refused drop, SAID — the CIT board's words, the ATM board's slot names. */
   const sayRefusal = (decision: RefusedDrop, employeeId: string): void => {
@@ -1024,6 +1090,11 @@ export const AtmCrewPlanBody = ({
       row: row === undefined ? '—' : rowLabel(row),
       name: shownMember(employeeId).fullNameAr,
     };
+    // Seated here and no longer of the crew (§26's «ليس ضمن التشغيلة» too): the save's own words.
+    if (refusedAsNotCrew(decision.reason)) {
+      toast.error(t('atm.crew.refusal.person.NOT_CREW', vars));
+      return;
+    }
     // §20 — no role recorded: the save's own words for it (`NO_ROLE`), which say where it is set.
     if (refusedAsNoRole(decision.reason)) {
       toast.error(t('atm.crew.refusal.person.NO_ROLE', vars));
@@ -1383,23 +1454,34 @@ export const AtmCrewPlanBody = ({
   };
   /**
    * §24.2 — «تحميل الطاقم الثابت» (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل الطاقم الثابت
-   * تلققائى فى اليومى»): the standing crew as this day allows it, asked now and laid over the draft as
-   * it stands when the answer comes — onto the vans with nothing on them, never over a crew. One
+   * تلققائى فى اليومى», and 2026-12-24: «تحميل طقم ثابت واحد او اتنين»): the standing crew pressed, as
+   * this day allows it, asked now and laid over the draft as it stands when the answer comes — onto the
+   * vans with nothing on them and those the other standing crew holds, never over a hand's work. One
    * operation; nothing is written until «حفظ». What it did is said once, what it did not carry stays
    * on the page's mark (`notLoaded`).
    */
-  const loadStanding = async (): Promise<void> => {
+  const loadStanding = async (ordinal: AtmStandingOrdinal): Promise<void> => {
     if (standing === undefined || !canPlan || identity === null || saving || loadingStanding) {
       return;
     }
     setLoadingFor(identity);
     try {
-      const answer = await standing();
+      const answer = await standing(ordinal);
       const now = onScreen.current;
       // Another day or branch opened since, or midnight made this one a record: not its answer.
       if (now.identity !== identity || !now.canPlan) return;
+      const which = t(`atm.standingCrew.ordinal.${ordinal}`);
       const from = sequence.current;
-      const load = loadStandingIntoAtm(now.draft, now.rows, answer, from);
+      /** Laid over one state of the draft: on a day never saved the server's rows are the first's. */
+      const onto = (state: Pick<AtmCrewDraft, 'rows' | 'laid'>): AtmStandingLoad =>
+        loadStandingIntoAtm(
+          state.rows,
+          now.rows,
+          answer,
+          from,
+          now.projected ? new Map([...laidBy('first', now.rows), ...state.laid]) : state.laid,
+        );
+      const load = onto({ rows: now.draft, laid: now.laid });
       sequence.current += load.minted;
       const names = new Map(answer.people.map((one) => [one.employeeId, one.fullNameAr]));
       const nameOf = (employeeId: string): string =>
@@ -1414,11 +1496,15 @@ export const AtmCrewPlanBody = ({
         ].map((van) => [van.vehicleId, vanName(van)]),
       );
       const vanOf = (vehicleId: string): string | null => vans.get(vehicleId) ?? null;
-      const lines = standingLeftOffLines(load.leftOff, nameOf, vanOf, t);
-      const left: NotLoaded[] = [
-        ...load.leftOff.map(({ vehicleId }, at) => ({ vehicleId, line: lines[at] ?? '' })),
+      const linesOf = (leftOff: readonly AtmCrewLeftOffDto[]): StandingLine[] => {
+        const lines = standingLeftOffLines(leftOff, nameOf, vanOf, t);
+        return leftOff.map(({ vehicleId }, at) => ({ vehicleId, ordinal, line: lines[at] ?? '' }));
+      };
+      const left: StandingLine[] = [
+        ...linesOf(load.leftOff),
         ...load.seatedElsewhere.map(({ vehicleId, shift, employeeId }) => ({
           vehicleId,
+          ordinal,
           line: t('atm.crew.standing.leftOffLine', {
             van: vanOf(vehicleId) ?? '—',
             shift: t(`atm.crew.shift.${shift}`),
@@ -1426,45 +1512,66 @@ export const AtmCrewPlanBody = ({
           }),
         })),
       ];
-      // What an earlier load left off a van this one leaves as it is stands.
+      const changed = load.rows !== now.draft;
+      // What is still true of the vans this load left as they were. Of those that hold this crew, what
+      // the day took off it: they came by it here, not from a save. And while the day still showed the
+      // first by itself, what it took off the first: the page stops saying it once another is loaded,
+      // and a van a hand kept is still short of those people.
+      const still: StandingLine[] = !changed
+        ? []
+        : [
+            ...linesOf(load.leftOffSame).filter(
+              ({ vehicleId }) => now.projected || now.laid.has(vehicleId),
+            ),
+            ...(now.projected && now.loaded !== 'second'
+              ? (standingLeftOff ?? NONE)
+              : NONE
+            ).flatMap(({ vehicleId, line }) =>
+              load.keptVans.has(vehicleId) ? [{ vehicleId, ordinal: 'first' as const, line }] : [],
+            ),
+          ];
       const withLeft = (state: AtmCrewDraft): AtmCrewDraft => ({
         ...state,
-        notLoaded: [
-          ...state.notLoaded.filter(({ vehicleId }) => load.settled.has(vehicleId)),
-          ...left,
-        ],
+        notLoaded: linesAfterLoad(state.notLoaded, {
+          ordinal,
+          changed,
+          settled: load.settled,
+          kept: load.keptVans,
+          still,
+          left,
+        }),
       });
+      const count = (key: 'filled' | 'cleared' | 'kept' | 'left', of: number): string[] =>
+        of === 0 ? [] : [t(`atm.crew.standing.load.${key}`, { count: formatNumber(of, locale) })];
       const said = [
-        ...(load.filled === 0
-          ? []
-          : [t('atm.crew.standing.load.filled', { count: formatNumber(load.filled, locale) })]),
-        ...(load.kept === 0
-          ? []
-          : [t('atm.crew.standing.load.kept', { count: formatNumber(load.kept, locale) })]),
-        ...(left.length === 0
-          ? []
-          : [t('atm.crew.standing.load.left', { count: formatNumber(left.length, locale) })]),
-        ...(load.filled === 0 ? [] : [t('atm.crew.standing.load.review')]),
+        ...count('filled', load.filled),
+        ...count('cleared', load.cleared),
+        ...count('kept', load.kept),
+        ...count('left', left.length),
+        ...(changed ? [t('atm.crew.standing.load.review')] : []),
       ].join(' ');
-      if (load.filled === 0) {
-        // Nothing on the draft changed: no step of «تراجع» — the list is every step's.
+      if (!changed) {
+        // No step of «تراجع» — the list is every step's.
         setHistory((current) => rebaseHistory(current, withLeft, sameAtmDraft));
-        if (said !== '') toast.warning(t('atm.crew.standing.load.nothing'), said);
-        else if (load.same > 0) toast.info(t('atm.crew.standing.load.same'));
-        else toast.info(t('atm.crew.standing.load.none'), t('atm.crew.standing.load.noneHint'));
+        if (answer.projection === null) {
+          toast.info(
+            t('atm.crew.standing.load.none', { which }),
+            t('atm.crew.standing.load.noneHint'),
+          );
+        } else if (said !== '') {
+          toast.warning(t('atm.crew.standing.load.nothing', { which }), said);
+        } else toast.info(t('atm.crew.standing.load.same', { which }));
         return;
       }
-      setHistory((current) =>
-        record(
+      setHistory((current) => {
+        const { rows: loadedRows, laid } = onto(current.now);
+        return record(
           current,
-          withLeft({
-            ...current.now,
-            rows: loadStandingIntoAtm(current.now.rows, now.rows, answer, from).rows,
-          }),
+          withLeft({ ...current.now, rows: loadedRows, laid, loaded: ordinal }),
           { kind: 'standingLoad' },
           { same: sameAtmDraft },
-        ),
-      );
+        );
+      });
       setRefusal(null);
       // What it filled is what the planner reviews next: no filter may hide it.
       if (load.rows.some((row) => load.keys.includes(row.key) && !isShownNow.current(row))) {
@@ -1472,8 +1579,8 @@ export const AtmCrewPlanBody = ({
       }
       const first = load.keys[0];
       if (first !== undefined) bringIntoView(first);
-      if (left.length === 0) toast.success(t('atm.crew.standing.load.done'), said);
-      else toast.warning(t('atm.crew.standing.load.done'), said);
+      if (left.length === 0) toast.success(t('atm.crew.standing.load.done', { which }), said);
+      else toast.warning(t('atm.crew.standing.load.done', { which }), said);
     } catch (failure) {
       if (onScreen.current.identity === identity) toast.error(errorMessage(failure, locale));
     } finally {
@@ -1643,6 +1750,7 @@ export const AtmCrewPlanBody = ({
     awayOf: (employeeId) => awayOf(memberOf(employeeId)),
     // §20 — the other row is a new seat: nobody with no role recorded takes one (`NO_ROLE`).
     marked: recordedOf,
+    ofCrew,
     typeMayGo: (shiftTypeId, toKey) => {
       const type = shiftTypes.find((candidate) => candidate.id === shiftTypeId);
       return (
@@ -1735,7 +1843,7 @@ export const AtmCrewPlanBody = ({
       [
         atmCrewSheet(t, shown, memberOf, typeName, sectorPlainName, {
           ...(excel.name === undefined ? {} : { name: excel.name }),
-          trailer: excel.trailer ?? null,
+          trailer: excel.trailer?.(history.now.loaded) ?? null,
         }),
       ],
       excel.day,
@@ -1818,8 +1926,8 @@ export const AtmCrewPlanBody = ({
       if (stillHere()) {
         // Saved: the answered rows are the draft, and nothing is left to take back. The page's own rows
         // count as taken as they are: the ones from before the save would be drawn over its answer.
-        setHistory(startHistory({ rows: answer.rows, notLoaded: [] }));
-        setSeen({ rows: onScreen.current.rows, identity });
+        setHistory(startHistory(draftOf(answer.rows)));
+        setSeen({ rows: onScreen.current.rows, identity, unsaved: onScreen.current.unsaved });
       }
       // The rows the save wrote — on a projected day's first save, every row (SC-15).
       toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));
@@ -2291,17 +2399,21 @@ export const AtmCrewPlanBody = ({
   // hold only those whose role is recorded (`atmCrewMember`); with the branch's crew but nobody of it
   // recorded, each pool says so, with the way to «القادة والأخصائيون» for this branch.
   const nobodyRecorded = crew.length > 0 && people.every((one) => !one.inCrew || !one.roleRecorded);
+  const rolesLink = (
+    <Link
+      to={`${ATM_CREW_ROLES_ROUTE}?branch=${encodeURIComponent(branch.id ?? '')}`}
+      className="font-medium underline"
+    >
+      {t('atm.crew.pools.rolesLink')}
+    </Link>
+  );
   const rolesHint = nobodyRecorded ? (
     <p className={NOTICE} data-atm-crew-pool-hint="true">
-      {t('atm.crew.pools.noRoles')}{' '}
-      <Link
-        to={`${ATM_CREW_ROLES_ROUTE}?branch=${encodeURIComponent(branch.id ?? '')}`}
-        className="font-medium underline"
-      >
-        {t('atm.crew.pools.rolesLink')}
-      </Link>
+      {t('atm.crew.pools.noRoles')} {rolesLink}
     </p>
   ) : undefined;
+  /** §26 — the branch has ATM people and every one is «ليس ضمن التشغيلة»: not a setting's fault. */
+  const allLeftOut = crew.length === 0 && notInCrew > 0;
 
   const countChip = (
     filter: ShiftTypeFilter,
@@ -2381,13 +2493,18 @@ export const AtmCrewPlanBody = ({
           {t('atm.crew.roster.none')} {settingsLink}
         </p>
       )}
-      {peopleSource === 'configured' && crew.length === 0 && (
+      {allLeftOut && (
+        <p className={NOTICE} data-atm-crew-notice="allLeftOut">
+          {t('atm.crew.roster.allLeftOut')} {rolesLink}
+        </p>
+      )}
+      {peopleSource === 'configured' && crew.length === 0 && !allLeftOut && (
         <p className={NOTICE} data-atm-crew-notice="emptyBranch">
           {t('atm.crew.roster.emptyBranch')} {settingsLink}
         </p>
       )}
       {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
-      {peopleSource === 'jobTitles' && crew.length === 0 && (
+      {peopleSource === 'jobTitles' && crew.length === 0 && !allLeftOut && (
         <p className={NOTICE} data-atm-crew-notice="emptyTitles">
           {t('atm.crew.roster.emptyTitles')} {settingsLink}
         </p>
@@ -2539,7 +2656,9 @@ export const AtmCrewPlanBody = ({
     openSwapWindow: openSwap,
     addRow: vanless === null ? null : addRow,
     loadStanding:
-      standing === undefined || !canPlan || identity === null ? null : () => void loadStanding(),
+      standing === undefined || !canPlan || identity === null
+        ? null
+        : (ordinal) => void loadStanding(ordinal),
     loadingStanding,
     exportExcel,
     undoWords,
@@ -2595,7 +2714,7 @@ export const AtmCrewPlanBody = ({
     </PageContainer>
   ) : (
     <PageContainer fullHeight>
-      {head}
+      {head?.(api)}
       {/* `data-nav-strip-fit` (revision 6's review): the menu strip fits its icons beside its own
           scrollbar on this page, where they ran 6px past it with a sideways bar at the strip's foot
           (`Sidebar.tsx`'s opt-in; every other page keeps the strip as it was). */}
@@ -2692,26 +2811,13 @@ export const AtmCrewPlanBody = ({
             {slots?.marks?.(api)}
             {!canPlan && !frozen && <ViewOnlyMark />}
             {canPlan && standing !== undefined && (
-              <button
-                type="button"
-                data-standing-load="true"
+              <StandingLoad
+                touch={false}
                 disabled={identity === null || saving || loadingStanding}
-                aria-busy={loadingStanding}
-                title={`${t('atm.crew.standing.load.act')} — ${t('atm.crew.standing.load.hint')}`}
-                onClick={() => void loadStanding()}
-                className={cn(
-                  BRAND_BUTTON,
-                  LOAD_ACT,
-                  'whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50',
-                )}
-              >
-                {loadingStanding ? (
-                  <Spinner className="h-3.5 w-3.5" />
-                ) : (
-                  <BoardIcon d={PLAN_ICON.layers} className="h-3.5 w-3.5" />
-                )}
-                <span className={LOAD_WORD}>{t('atm.crew.standing.load.act')}</span>
-              </button>
+                busy={loadingStanding}
+                wordClass={LOAD_WORD}
+                onLoad={(ordinal) => void loadStanding(ordinal)}
+              />
             )}
             {canPlan && vanless !== null && (
               <button

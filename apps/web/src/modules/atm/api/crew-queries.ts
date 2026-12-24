@@ -29,6 +29,7 @@ import {
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
   type AtmStandingCrewDto,
+  type AtmStandingOrdinal,
   type AddAtmCrewLines,
   type CreateAtmCrewSector,
   type CreateAtmCrewType,
@@ -68,9 +69,11 @@ export const atmCrewBoardKey = (date: string | null, branchId: string | null): r
 /** «القادة والأخصائيون» of one branch. */
 export const atmCrewRolesKey = (branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'crewRoles', { branchId });
-/** «الطاقم الثابت للصراف الآلي» of one branch — no date: the standing crew is no day's. */
-export const atmStandingCrewKey = (branchId: string | null): readonly unknown[] =>
-  listKey(MODULE, 'standingCrew', { branchId });
+/** One of a branch's two standing crews (§26) — no date: the standing crew is no day's. */
+export const atmStandingCrewKey = (
+  branchId: string | null,
+  ordinal: AtmStandingOrdinal,
+): readonly unknown[] => listKey(MODULE, 'standingCrew', { branchId, ordinal });
 
 /** «تشغيلتي» — one answer a login. */
 export const myAtmCrewKey = (): readonly unknown[] => listKey(MODULE, 'myCrew');
@@ -219,16 +222,16 @@ export const useSetAtmCrewRole = () => {
   });
 };
 
-/** «الطاقم الثابت للصراف الآلي» of ONE branch — asked only with a branch the context offered. */
-export const useAtmStandingCrew = (branchId: string | null) =>
+/** One standing crew of ONE branch — asked only with a branch the context offered. */
+export const useAtmStandingCrew = (branchId: string | null, ordinal: AtmStandingOrdinal) =>
   useQuery({
-    queryKey: atmStandingCrewKey(branchId),
-    queryFn: () => api.getAtmStandingCrew(branchId ?? ''),
+    queryKey: atmStandingCrewKey(branchId, ordinal),
+    queryFn: () => api.getAtmStandingCrew(branchId ?? '', ordinal),
     enabled: branchId !== null,
   });
 
 /**
- * «حفظ» on the standing page (§22.7.3): the whole page of the branch. On success the answered page is
+ * «حفظ» on the standing page (§22.7.3): the whole page of one crew of the branch. On success the answered page is
  * the page — written into its read, so the draft starts again from it — and every board of the branch
  * is stale: each day not yet saved shows the standing crew (SC-16). A stale page re-reads, and the
  * page rebases under it; the page alone words a refusal (`onError` opts out of the global toast).
@@ -241,12 +244,17 @@ export const useSaveAtmStandingCrew = () => {
       // The page as a read answers it — without the save's own count.
       const page: AtmStandingCrewDto & { changedCount?: number } = { ...answer };
       delete page.changedCount;
-      client.setQueryData<AtmStandingCrewDto>(atmStandingCrewKey(body.branchId), page);
+      client.setQueryData<AtmStandingCrewDto>(
+        atmStandingCrewKey(body.branchId, body.ordinal),
+        page,
+      );
       void client.invalidateQueries({ queryKey: atmCrewKeys.board });
     },
     onError: (failure, body) => {
       if (failure instanceof ApiError && failure.code === ErrorCodes.ATM_STANDING_CREW_STALE) {
-        void client.invalidateQueries({ queryKey: atmStandingCrewKey(body.branchId) });
+        void client.invalidateQueries({
+          queryKey: atmStandingCrewKey(body.branchId, body.ordinal),
+        });
       }
       reportedByCaller();
     },

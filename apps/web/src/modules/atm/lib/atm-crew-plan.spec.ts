@@ -166,6 +166,7 @@ const board = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
     person(S3),
   ],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: [],
   shiftTypes: [],

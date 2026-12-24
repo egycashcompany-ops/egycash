@@ -64,6 +64,7 @@ const van = (
 
 const page = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   branch: { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' } },
+  ordinal: 'first',
   canPlan: true,
   version: 3,
   filedAs: [BRANCH, LINKED],
@@ -94,6 +95,7 @@ const page = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   rowsStamp: 'stamp-of-the-rows-read',
   people: [],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: [],
   shiftTypes: [],
@@ -186,6 +188,14 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
     for (const row of plan.body.rows) expect(row).not.toHaveProperty('pairToken');
     // The server's own schema takes it as sent.
     expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
+  });
+
+  it('names the crew the answer was, so a page of the second is never saved as the first (§26)', () => {
+    expect(toAtmStandingPlan(BRANCH, answered, rows).body.ordinal).toBe('first');
+    const second = page({ ordinal: 'second' });
+    expect(toAtmStandingPlan(BRANCH, second, toAtmStandingRows(second)).body.ordinal).toBe(
+      'second',
+    );
   });
 
   it('sends the vans the page drew, each one, a van with nothing standing too (code review of §22)', () => {

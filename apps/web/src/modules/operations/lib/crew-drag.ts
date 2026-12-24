@@ -171,10 +171,18 @@ export const rowDropSlots = (role: CrewRole): readonly CrewSlot[] =>
  * row full; (Round 22) the person AWAY that day — `absent` or `onLeave`, HR's two answers;
  * (Round 23) a slot his role does not fit — `notCaptain` (a specialist aimed at «قائد الطاقم») or
  * `notSpecialist` (a captain-only aimed at «أخصائي 1/2»); or (§20) `noRole` — he has no role marked
- * (CIT: «كشف الأطقم») or recorded (ATM: «القادة والأخصائيون»), so no new seat takes him.
+ * (CIT: «كشف الأطقم») or recorded (ATM: «القادة والأخصائيون»), so no new seat takes him; or, on ATM
+ * alone, `notCrew` — seated here and no longer of the branch's crew.
  */
 export type DropRefusal =
-  'full' | 'captainFull' | 'specialistsFull' | 'rowFull' | CrewAway | WrongSlot | 'noRole';
+  | 'full'
+  | 'captainFull'
+  | 'specialistsFull'
+  | 'rowFull'
+  | CrewAway
+  | WrongSlot
+  | 'noRole'
+  | 'notCrew';
 
 /** Is this refusal about the person (away), not about the room on the row? */
 export const refusedAsAway = (reason: DropRefusal): reason is CrewAway =>
@@ -186,6 +194,9 @@ export const refusedAsWrongSlot = (reason: DropRefusal): reason is WrongSlot =>
 
 /** §20 — is this refusal his having no role marked (or recorded): no new seat, whatever its room? */
 export const refusedAsNoRole = (reason: DropRefusal): reason is 'noRole' => reason === 'noRole';
+
+/** Is this refusal his being no longer of the crew (ATM): no new seat, whatever its room? */
+export const refusedAsNotCrew = (reason: DropRefusal): reason is 'notCrew' => reason === 'notCrew';
 
 /**
  * What a drop does — the drag's, and the same answer for a pick from a slot's list (Round 22 E) and

@@ -146,6 +146,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   unidentifiedVehicles: 0,
   people: [person(L1, { role: 'leader' }), person(S1)],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: ['منطقة تجريبية'],
   shiftTypes: [],
@@ -714,7 +715,7 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(BODY).toContain('const recordedOf = (employeeId: string): boolean =>');
     expect(BODY).toContain('personById.get(employeeId)?.roleRecorded !== false');
     expect(BODY).toMatch(
-      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
+      /atmResolveDrop\(\s*among,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*ofCrew\(employeeId\),\s*\)/u,
     );
     expect(BODY).toContain('marked: recordedOf,');
   });
@@ -742,6 +743,11 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
     expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
       'refusedAsNoRole(overDecision.reason)',
     );
+    // The review of §26 — no longer of the crew: every gesture asks it, each in words of its own.
+    expect(BODY).toMatch(/recordedOf\(employeeId\),\s*ofCrew\(employeeId\),/u);
+    expect(BODY).toMatch(/marked: recordedOf,\s*ofCrew,/u);
+    expect(BODY).toContain("t('atm.crew.refusal.person.NOT_CREW', vars)");
+    expect(t('operations.crewPlan.wrongSlot.over.notCrew')).toBe('ليس من طاقم هذا الفرع');
     expect(t('operations.crewPlan.swap.reason.noRole')).toBe(
       'لم يُحدَّد دوره بعد — لا يأخذ خانة جديدة حتى يُحدَّد',
     );
@@ -786,6 +792,19 @@ describe('the notices of §10.8 item 4', () => {
     expect(render({ board: { peopleSource: 'jobTitles' } })).not.toContain(
       'data-atm-crew-notice="emptyTitles"',
     );
+  });
+
+  // The review of §26: the setting is right and so are its people — the roles page says who is out.
+  it('everybody of the branch «ليس ضمن التشغيلة»: said so, with the way to «القادة والأخصائيون», not to the settings', () => {
+    for (const peopleSource of ['jobTitles', 'configured', 'byName'] as const) {
+      const html = render({ board: { peopleSource, people: [], notInCrew: 2 } });
+      expect(html, peopleSource).toContain('data-atm-crew-notice="allLeftOut"');
+      expect(html).toContain(t('atm.crew.roster.allLeftOut'));
+      expect(html).toContain(`href="/atm/crew-roles?branch=${BRANCH}"`);
+      expect(html).not.toMatch(/data-atm-crew-notice="empty(?:Titles|Branch)"/u);
+    }
+    // Somebody of the crew is left: nothing to say.
+    expect(render({ board: { notInCrew: 2 } })).not.toContain('data-atm-crew-notice');
   });
 
   it('none in reach — one line, and no table', () => {
@@ -1035,13 +1054,16 @@ describe('§22 — the standing crew on an unsaved day', () => {
     return html.slice(at, html.indexOf('data-crew-plan-bar="true"', at));
   };
 
-  it('draws the projection as the draft, with the mark «الطاقم الثابت» and the words of a day to come', () => {
+  /** The crew a day never saved shows by itself (§26). */
+  const FIRST = { which: t('atm.standingCrew.ordinal.first') };
+
+  it('draws the projection as the draft, with the mark «الطاقم الثابت الأول» and the words of a day to come', () => {
     const html = render({ board: unsaved() });
     const mark = tagOf(html, 'data-standing-mark="true"');
-    expect(mark).toContain(`title="${t('atm.crew.standing.markHint')}"`);
+    expect(mark).toContain(`title="${t('atm.crew.standing.markHint', FIRST)}"`);
     expect(mark).toContain('tabindex="0"');
     expect(mark).toMatch(/aria-describedby="[^"]+"/u);
-    expect(text(actsOf(html))).toContain(t('atm.crew.standing.mark'));
+    expect(text(actsOf(html))).toContain(t('atm.crew.standing.mark', FIRST));
     expect(html).not.toContain(t('atm.crew.standing.leftOff', { count: '0' }));
     expect(html).not.toContain('data-crew-record-mark');
     // The draft is the projection: V1's leader is seated, V2 has its projected evening row.
@@ -1054,11 +1076,17 @@ describe('§22 — the standing crew on an unsaved day', () => {
   it('«تحميل الطاقم الثابت» stands before «إضافة صف» on a day that is planned — saved or not; never on a record, nor for a reader', () => {
     for (const board of [{}, unsaved()]) {
       const acts = actsOf(render({ board }));
-      const button = tagOf(acts, 'data-standing-load="true"');
-      expect(button).toMatch(/^<button\b/u);
-      expect(button).not.toContain('disabled=""');
-      expect(button).toContain(t('atm.crew.standing.load.hint'));
+      expect(tagOf(acts, 'data-standing-load="true"')).toContain(t('atm.crew.standing.load.hint'));
       expect(text(acts)).toContain(t('atm.crew.standing.load.act'));
+      // §26 — the owner, 2026-12-24: «تحميل طقم ثابت واحد او اتنين»: a press for each.
+      for (const one of ['first', 'second']) {
+        const button = tagOf(acts, `data-standing-load-ordinal="${one}"`);
+        expect(button).toMatch(/^<button\b/u);
+        expect(button).not.toContain('disabled=""');
+        expect(button).toContain(
+          `aria-label="${t('atm.crew.standing.load.one', { which: t(`atm.standingCrew.ordinal.${one}`) })}"`,
+        );
+      }
       expect(acts.indexOf('data-standing-load="true"')).toBeLessThan(
         acts.indexOf('data-add-loose-row="true"'),
       );
@@ -1069,7 +1097,23 @@ describe('§22 — the standing crew on an unsaved day', () => {
 
   it('the load is one operation over the draft of the day the board answered, dropped if another day opened since', () => {
     // The page asks the server for the answered day and branch; the body alone touches the draft.
-    expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id)');
+    expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id, ordinal)');
+    // Which crew it was goes back with «تراجع», as what it did not carry does (§26).
+    expect(BODY).toMatch(/rows: loadedRows, laid, loaded: ordinal/u);
+    // The review of §26: a draft of the second is rebased apart from the first the server shows.
+    expect(BODY).toContain("stillUnsaved && state.loaded === 'second'");
+    // Not saved, whether the day shows a first crew or none was set up yet when it was read.
+    expect(BODY).toContain('const stillUnsaved = seen.unsaved && unsaved;');
+    expect(PAGE).toContain(
+      'unsaved={board.data?.version === 0 && serverRows.every((row) => row.crewId === null)}',
+    );
+    // The mark's words say which crew the load did not carry whole.
+    expect(PAGE).toContain("'atm.crew.standing.load.markHint', { which: whichOf(mark.crew) }");
+    // A crew nobody set up is said so first, whatever vans a hand has kept.
+    expect(BODY.indexOf('answer.projection === null')).toBeGreaterThan(-1);
+    expect(BODY.indexOf('answer.projection === null')).toBeLessThan(
+      BODY.indexOf("t('atm.crew.standing.load.nothing', { which })"),
+    );
     expect(BODY).toContain('if (now.identity !== identity || !now.canPlan) return;');
     expect(BODY).toMatch(/record\([^;]*\{ kind: 'standingLoad' \}/u);
     // Asked for one board: another opened meanwhile neither waits for it nor is held by it.
@@ -1081,7 +1125,7 @@ describe('§22 — the standing crew on an unsaved day', () => {
   it('a past unsaved day: the past words, «للعرض فقط» beside the mark, no record mark', () => {
     const html = render({ board: unsaved({ past: true }) });
     expect(tagOf(html, 'data-standing-mark="true"')).toContain(
-      `title="${t('atm.crew.standing.markHintPast')}"`,
+      `title="${t('atm.crew.standing.markHintPast', FIRST)}"`,
     );
     const acts = actsOf(html);
     expect(acts).toContain('data-crew-view-only="true"');
@@ -1130,7 +1174,7 @@ describe('§22 — the standing crew on an unsaved day', () => {
       }),
     });
     expect(text(actsOf(html))).toContain(
-      `${t('atm.crew.standing.mark')} · ${t('atm.crew.standing.leftOff', { count: formatNumber(2, 'ar') })}`,
+      `${t('atm.crew.standing.mark', FIRST)} · ${t('atm.crew.standing.leftOff', { count: formatNumber(2, 'ar') })}`,
     );
     const lines = [
       t('atm.crew.standing.leftOffTitle'),
@@ -1149,7 +1193,9 @@ describe('§22 — the standing crew on an unsaved day', () => {
     const id = described?.[1] ?? '';
     const words = html.slice(html.indexOf(`id="${id}"`));
     for (const one of lines) expect(text(words.slice(0, words.indexOf('</span>')))).toContain(one);
-    expect(tagOf(html, 'data-standing-mark="true"')).toContain(t('atm.crew.standing.markHint'));
+    expect(tagOf(html, 'data-standing-mark="true"')).toContain(
+      t('atm.crew.standing.markHint', FIRST),
+    );
   });
 
   it('«حفظ» is live on an untouched projection, with its own hint; an untouched saved day’s is not', () => {

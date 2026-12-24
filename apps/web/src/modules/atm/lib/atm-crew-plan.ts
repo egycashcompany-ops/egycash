@@ -567,7 +567,7 @@ export const isShiftRefusal = (
 ): result is AtmShiftRefusal => !Array.isArray(result);
 
 /** A row with nothing left on it but its van: a blank «صباحي» row, its saved id kept. */
-const emptied = (row: AtmPlanRow): AtmPlanRow => ({
+export const emptied = (row: AtmPlanRow): AtmPlanRow => ({
   ...row,
   slots: EMPTY_SLOTS(),
   direction: null,

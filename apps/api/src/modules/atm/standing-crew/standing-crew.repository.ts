@@ -5,10 +5,15 @@
 // No data scope here (`{}`): the service decides which branch a caller reads and plans, and applies
 // it through the branch's vans — a standing row stores no branch (SC-4). The writes run inside the
 // standing save's transaction and hand a duplicate key back as the server's own error.
+import { type AtmStandingOrdinal } from '@ecms/contracts';
 import { Types, type ClientSession } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { AtmStandingCrewHeadModel, type AtmStandingCrewHeadDoc } from './standing-crew-head.model';
-import { AtmStandingCrewModel, type AtmStandingCrewDoc } from './standing-crew.model';
+import {
+  AtmStandingCrewModel,
+  storedOrdinal,
+  type AtmStandingCrewDoc,
+} from './standing-crew.model';
 
 /** Ids as the query takes them; an id that is not one names nothing. */
 const objectIds = (ids: readonly string[]): Types.ObjectId[] =>
@@ -22,22 +27,26 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
     super(AtmStandingCrewModel, {});
   }
 
-  /** The live standing rows of these vans, in creation order (`ux_vehicle_slot`). */
+  /**
+   * The live rows of one standing crew on these vans, in creation order (`ux_vehicle_ordinal_slot`).
+   * The first's are asked with null, which also matches a row saved before there were two (§26).
+   */
   async liveForVehicles(
     vehicleIds: readonly string[],
+    ordinal: AtmStandingOrdinal,
     session?: ClientSession,
   ): Promise<AtmStandingCrewDoc[]> {
     const vans = objectIds(vehicleIds);
     if (vans.length === 0) return [];
     return this.model
-      .find({ vehicleId: { $in: vans }, isDeleted: false })
+      .find({ vehicleId: { $in: vans }, ordinal: storedOrdinal(ordinal), isDeleted: false })
       .sort(byCreation)
       .session(session ?? null)
       .lean<AtmStandingCrewDoc[]>()
       .exec();
   }
 
-  /** The live rows these ids name, whatever their van — the save's ids (standing step 2). */
+  /** The live rows these ids name, whatever their van or crew — the save's ids (standing step 2). */
   async liveByIds(ids: readonly string[], session?: ClientSession): Promise<AtmStandingCrewDoc[]> {
     const rows = objectIds(ids);
     if (rows.length === 0) return [];
@@ -48,10 +57,11 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
       .exec();
   }
 
-  /** The page branch's head: its version, 0 before the page's first save. */
-  async headVersion(branchId: string): Promise<number> {
+  /** The page's head — one crew of one branch: its version, 0 before the page's first save. */
+  async headVersion(branchId: string, ordinal: AtmStandingOrdinal): Promise<number> {
     const head = await AtmStandingCrewHeadModel.findOne({
       branchId: new Types.ObjectId(branchId),
+      ordinal: storedOrdinal(ordinal),
       isDeleted: false,
     })
       .select({ version: 1 })
@@ -67,16 +77,17 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
    */
   async moveHead(
     branchId: string,
+    ordinal: AtmStandingOrdinal,
     expected: number,
     by: string,
     session: ClientSession,
   ): Promise<AtmStandingCrewHeadDoc | null> {
-    const branch = new Types.ObjectId(branchId);
+    const page = { branchId: new Types.ObjectId(branchId), ordinal: storedOrdinal(ordinal) };
     const userId = new Types.ObjectId(by);
     if (expected === 0) {
       try {
         const [head] = await AtmStandingCrewHeadModel.create(
-          [{ branchId: branch, version: 1, createdBy: userId, updatedBy: userId }],
+          [{ ...page, version: 1, createdBy: userId, updatedBy: userId }],
           { session },
         );
         return head === undefined ? null : (head.toObject() as AtmStandingCrewHeadDoc);
@@ -86,7 +97,7 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
       }
     }
     return AtmStandingCrewHeadModel.findOneAndUpdate(
-      { branchId: branch, version: expected, isDeleted: false },
+      { ...page, version: expected, isDeleted: false },
       { $inc: { version: 1, __v: 1 }, $set: { updatedBy: userId } },
       { returnDocument: 'after', session },
     )
@@ -112,7 +123,7 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
   /**
    * A van's saved row out of its slot for the van's other row of the same save to take
    * (`AtmVanSlots`); its own write follows in the transaction, and sets both back. Its own id stands
-   * for the van meanwhile: two rows set aside at once must not meet in `ux_vehicle_slot` either.
+   * for the van meanwhile: two rows set aside at once must not meet in the unique index either.
    */
   async leaveVanSlot(id: string, session: ClientSession): Promise<void> {
     await this.model

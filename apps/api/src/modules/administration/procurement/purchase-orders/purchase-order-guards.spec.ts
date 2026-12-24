@@ -410,12 +410,15 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditPurchaseOrderCancelled(',
+      'this.tellAfterCancel(before, after)',
+    ]);
+    // A draft's cancel is no event, and is told to nobody.
+    inOrder(helper('tellAfterCancel'), [
+      'if (PO_CONTENT_EDITABLE[before.status]) return;',
+      'notifyCancelled(',
+      'notifyOrderCancelled(',
       'announcePurchaseOrderCancelled(',
     ]);
-    // A draft's cancel is no event.
-    expect(method('cancel')).toContain(
-      'if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);',
-    );
   });
 
   it('a cancel of what is left is judged after the load, raises the lines’ counters alone, and is no event (P4 plan §4.2)', () => {
@@ -472,8 +475,16 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'this.writeAndGiveBack(',
       'repository.appendDecision(',
       'auditPurchaseOrderDecided(',
+      'this.tellAfterDecision(after)',
+    ]);
+    inOrder(helper('tellAfterDecision'), [
+      'notifyApproved(',
       'announcePurchaseOrderApproved(',
+      'notifyRejected(',
       'announcePurchaseOrderRejected(',
+      'purchaseOrderApprovers(doc).catch(() => null)',
+      'notifyAwaitingDecision(',
+      'notifyStuck(',
     ]);
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
   });

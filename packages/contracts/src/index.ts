@@ -110,6 +110,8 @@ export * from './modules/administration-warehouses.js';
 export * from './modules/administration-procurement.js';
 export * from './modules/compliance.js';
 export * from './modules/marketing.js';
+export * from './modules/marketing-prices.js';
+export * from './modules/marketing-price-rule.js';
 export * from './modules/executive.js';
 export * from './modules/executive-diary.js';
 export * from './modules/security.js';

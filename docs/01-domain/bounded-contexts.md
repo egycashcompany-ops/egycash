@@ -103,7 +103,8 @@ events**. Business contexts never point at each other with anything else.
 | Business context → business context (react) | **Domain events**, reliable tier | Payloads carry IDs + display fields with a `schemaVersion` (Review R22); consumers are idempotent, tolerant readers. Eventual consistency is accepted and made visible in UX. |
 | Shared value objects | **Shared Kernel** (deliberately tiny) | Only `contracts/common` value objects (Review R8) and the entity-reference shape. Growing the shared kernel requires an ADR — it is the highest-coupling relationship we allow. |
 | Recruitment → Employment | **Handoff artifact** | The Employee File aggregate is assembled in Recruitment and consumed by Employment via the `hr.applicant.hired` event; identity correlation by National ID (Review R9). Employment must re-validate, not trust blindly (anti-corruption at the boundary). |
-| Finance ← operational contexts | **Event-carried facts** | Operational contexts emit Billable Events; Finance owns pricing interpretation. Operations never compute money owed. |
+| Client Agreements ← operational contexts | **Query contract** | Operational contexts supply the facts of the work; Client Agreements prices them from the client's contract and closes the month ([ADR-049](../03-decisions/ADR-049-marketing-prices-the-work.md)). Operations never compute money owed. |
+| Finance ← Client Agreements | **Customer–Supplier** | Finance bills the closed statements and does not price again (ADR-049). |
 | External systems (GL, OCR, email, job boards) | **Anti-Corruption Layer** in Automation & Integration | Connectors translate external models to ours at the edge; no external schema leaks inward (Platform Core §16). |
 
 ## 4. Boundary rules (what may never cross)

@@ -449,7 +449,10 @@ describe('a file’s write answered', () => {
     expect(focus.leaves).toHaveBeenCalledOnce();
     expect(closed('remove')).toBe(true);
     reread('remove', stale, { attachments: [] }, true);
-    expect(told).toHaveBeenCalledOnce();
+    expect(told).toHaveBeenCalledExactlyOnceWith(
+      ar(`${FILES}.removed`),
+      ar(`${FILES}.unconfirmed`),
+    );
     expect(failed).not.toHaveBeenCalled();
     reread('remove', stale, { attachments: [] });
     expect(told).not.toHaveBeenCalled();

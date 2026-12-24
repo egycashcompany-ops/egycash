@@ -6216,9 +6216,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *A file no answer came to is told by the request,* once it is read again: the new file of that label and size is
     attached, or the file to remove is gone. The dialog closes and says so, where it asked for the same press again. Any
     other act on a request, an RFQ or a quotation that is offered no more after a lost answer is not called refused: it
-    may be what took it away. A press made again before the record was read is refused for the version that the first one
-    moved. The dialog still goes by the first: without that, a request's file could be attached twice, and a signed copy
-    that was filed was not said to be.
+    may be what took it away. A press made again before the record was read is refused for what the first one changed,
+    the version or the status. The dialog still remembers that the first may have landed: without that, a request's file
+    could be attached twice, and a signed copy that was filed was not said to be.
   - *What the second reading of P4.W4 found*, in the running app. An act on a purchase request or an RFQ that no answer
     came to did not read the document again, so that the page the reader was sent to look at could still show it as it
     was, where the live signals did not reach it either. It does now, as an order's acts do. After a print that may have
@@ -6226,7 +6226,10 @@ Repository-wide findings outside this module are listed for the owner in
     has its number the count is in no doubt.
   - *Accepted.* What the page knows of a print that its record does not say yet is kept while the page is open. Left
     while the record cannot be read, and opened again, it goes by the record. A quotation's new file whose answer was
-    lost may be sent once more: the same file takes its own place. And a dialog opened while another act of the same
+    lost may be sent once more: the same file takes its own place. A request's file whose answer was lost, and whose
+    label the reader then changed before pressing again, is not recognised as attached, and may be attached under both.
+    After a lost answer, a second press refused for a reason of its own once the dialog was closed is told as not
+    confirmed, without that reason. And a dialog opened while another act of the same
     document is still out stays open once that act lands, though its own is offered no more, as it does when someone else
     has acted: its press is refused, changes nothing, and closes it saying so.
   - *Rollback* (RK-30): revert the change. P4.W4 stands without it.

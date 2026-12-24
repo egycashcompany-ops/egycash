@@ -80,7 +80,8 @@ export interface Refused {
 
 /**
  * Whether what a dialog last pressed, or pressed before that in the same opening, may have landed. The next
- * press after a lost answer is refused for the version that one moved, which says nothing of whether it did.
+ * press after a lost answer is refused for what that one changed, the version or the status, and that refusal
+ * does not say who changed it.
  */
 export const mayHaveLanded = ({ error, unanswered }: Refused): boolean =>
   unanswered === true || maybeStored(error);

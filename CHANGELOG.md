@@ -366,6 +366,21 @@ its entry here in the same PR.
   - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
     22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
 
+- **Sixteen libraries moved to their latest minor or patch** (owner, 2026-12-24: «رقّي التحديثات
+  الصغيرة»). Nothing changes on any screen. No package was added, `npm audit` still finds nothing,
+  and every new version carries npm's signature.
+  - **Server.** `mongoose` 9.13.4 → 9.13.6: an upsert whose filter names one field of a nested object
+    now also writes the defaults of the fields beside it. `bullmq` 6.7.13 → 6.9.1: a run that ends
+    late no longer stops the lock renewal of a newer run of the same job. Jobs and schedules stay as
+    they are in Redis, and the app and the worker can be deployed in any order.
+    `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` 3.1083.0 → 3.1197.0.
+  - **Web.** `@reduxjs/toolkit` 2.17.0, `react-redux` 9.3.2, `@tanstack/react-query` 5.108.9,
+    `react-router-dom` 7.18.8, `simple-icons` 16.41.0 and the three `@fontsource` fonts 5.3.1.
+  - **Build and tests.** `vite` 8.4.6, `pino-pretty` 13.2.0, `fake-indexeddb` 6.2.9 and
+    `@types/leaflet` 1.9.23.
+  - Left out, as on 2026-12-22: `@azure/storage-blob` 12.34 brings `apache-arrow` into production,
+    whose files are on the Railway volume, not on Azure.
+
 - **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
   `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
   - **`@vitejs/plugin-react` 4.7.0 → 6.4.0, and `vite` 7.3.8 → 8.4.5 with it**: version 6 works with

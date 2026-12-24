@@ -25,6 +25,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Badge, StatusBadge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
+import { ContactPeopleList } from '../../../shared/ui/ContactPeople';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
@@ -241,34 +242,11 @@ const SupplierRecord = ({ id }: { id: string }): JSX.Element => {
         <Card>
           <CardHeader title={t('administration.suppliers.contacts.title')} />
           <CardBody>
-            {supplier.contacts.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                {t('administration.suppliers.contacts.none')}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {supplier.contacts.map((contact, i) => (
-                  <li
-                    key={`${contact.name}-${String(i)}`}
-                    className="py-2"
-                    data-supplier-contact=""
-                  >
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                      {contact.name}
-                    </p>
-                    {contact.role !== null && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">{contact.role}</p>
-                    )}
-                    {(contact.phone !== null || contact.email !== null) && (
-                      <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-600 dark:text-slate-300">
-                        {contact.phone !== null && <span dir="ltr">{contact.phone}</span>}
-                        {contact.email !== null && <span dir="ltr">{contact.email}</span>}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ContactPeopleList
+              people={supplier.contacts}
+              none="administration.suppliers.contacts.none"
+              mark="supplier-contact"
+            />
           </CardBody>
         </Card>
       </div>

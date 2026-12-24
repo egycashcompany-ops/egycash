@@ -1,5 +1,6 @@
 export { rbacService, type EffectivePermissions } from './rbac.service';
 export { authorize, authorizeAny } from './rbac.middleware';
+export { companyWide } from './company-wide';
 export {
   buildPermissionsRouter,
   buildRolesRouter,

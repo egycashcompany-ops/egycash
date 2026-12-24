@@ -17,7 +17,8 @@
 // number at any width, through the anchored prefix that `ux_code` serves. Only the formatter's
 // spelling is grouped — five digits, or more with no leading zero — so the greatest of the longest
 // is always a code the parser reads: a hand-typed «ITM-000042» must not outgrow «ITM-00500» and
-// floor the counter at 0. A document series reads its year's numbers by the same rule, through
+// floor the counter at 0. A master code's read is shared code (`shared/base/code-floor.ts`), here
+// per series. A document series reads its year's numbers by the same rule, through
 // `ux_number`: only the server writes a number, but an operator's hand fix must not floor a
 // series wrongly either.
 import {
@@ -31,6 +32,10 @@ import {
   type AdministrationMasterKind,
 } from '@ecms/contracts';
 import { type PipelineStage } from 'mongoose';
+import {
+  codeFloorFrom,
+  highestCodePipeline as highestCodeOf,
+} from '../../../shared/base/code-floor';
 import { cairoCalendarDate } from './cairo-day';
 import { ensureCounter } from './counter.model';
 
@@ -56,30 +61,19 @@ export const SUPPLIER_CODE_SERIES: MasterCodeSeries = {
 
 const DIGITS = ADMINISTRATION_MASTER_CODE_DIGITS;
 
-/** The formatter's spelling of the series' codes: its width exactly, or wider with no leading 0. */
-const codePattern = (series: MasterCodeSeries): string =>
-  `^${series.prefix}-(?:[0-9]{${String(DIGITS)}}|[1-9][0-9]{${String(DIGITS)},})$`;
-
 /** The aggregation that finds the series' highest code in its collection's `code` field. */
-export const highestCodePipeline = (series: MasterCodeSeries): PipelineStage[] => [
-  { $match: { code: { $regex: codePattern(series) } } },
-  { $group: { _id: { $strLenCP: '$code' }, top: { $max: '$code' } } },
-  { $sort: { _id: -1 } },
-  { $limit: 1 },
-];
+export const highestCodePipeline = (series: MasterCodeSeries): PipelineStage[] =>
+  highestCodeOf(series.prefix, DIGITS);
 
 /**
- * The floor that pipeline's answer gives: the number of the highest code, or 0 when there is
- * none. The match keeps every wider misspelling out, so a code typed into the database by hand
- * hides no real one; a top that still does not parse — «ITM-00000», a number past the safe
- * integers — counts as none, rather than raising the counter to a number no item was ever given.
+ * The floor that pipeline's answer gives: the number of the highest code, or 0 when there is none,
+ * or when it does not parse as one of the series' own.
  */
-export const floorFrom = (series: MasterCodeSeries, rows: readonly { top?: unknown }[]): number => {
-  const top = rows[0]?.top;
-  if (typeof top !== 'string') return 0;
-  const parsed = parseAdministrationMasterCode(top);
-  return parsed?.kind === series.kind ? parsed.seq : 0;
-};
+export const floorFrom = (series: MasterCodeSeries, rows: readonly { top?: unknown }[]): number =>
+  codeFloorFrom(rows, (code) => {
+    const parsed = parseAdministrationMasterCode(code);
+    return parsed?.kind === series.kind ? parsed.seq : null;
+  });
 
 // ── The yearly document series ──────────────────────────────────────────────
 

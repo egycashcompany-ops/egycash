@@ -39,6 +39,7 @@ import { buildAtmPreparationRouter } from './settlements/preparation/preparation
 import { buildAtmControlRouter } from './settlements/control/control.routes';
 import { rotateRegisterCombinationKeys } from './register/register-secrets';
 import { registerAtmSettings } from './atm.settings';
+import { registerAtmClientSource } from './client-source';
 import { registerAtmCompanyFigures } from './company-figures';
 import { seedAtm } from './atm.seed';
 import { pollAtmMailbox } from './mail-tickets/mail-poll.service';
@@ -394,6 +395,8 @@ const crewListsPermissions = declarePermissions(
 registerAtmSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerAtmCompanyFigures();
+// The module's banks, for Marketing's client registry to link to (ADR-048).
+registerAtmClientSource();
 // Opt-in and silent when no mailbox is configured (the OCR-sidecar precedent): without the four
 // `ATM_MAIL_GRAPH_*` settings and without a document saved on /atm/settings, the poll task below
 // does nothing at all.

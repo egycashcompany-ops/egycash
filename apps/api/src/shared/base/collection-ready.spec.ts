@@ -1,4 +1,4 @@
-// `collectionReady` (design §2.1 note 10, §15.3.2): the first write of a process builds the
+// `collectionReady` (administration-module-design §2.1 note 10, §15.3.2): the first write of a process builds the
 // collection's indexes, every later write waits on that one build, and a build that fails refuses
 // the write it was guarding and is forgotten, so the next write builds again rather than failing
 // forever on an error that has since gone away.

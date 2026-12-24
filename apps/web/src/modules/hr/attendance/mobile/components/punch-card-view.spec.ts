@@ -67,6 +67,7 @@ const input = (over: Partial<PunchCardInput> = {}): PunchCardInput => ({
   data: day(),
   loadError: null,
   isPhone: true,
+  canAskFingerprint: true,
   localKeyId: KEY,
   permission: 'granted',
   locationRequested: false,
@@ -209,6 +210,53 @@ describe('the phone binding', () => {
     ).toBe('unregistered');
     expect(derivePunchCard(input({ data: day(punched), localKeyId: OTHER_KEY })).state).toBe(
       'otherPhone',
+    );
+  });
+});
+
+describe('a phone whose browser cannot ask for a fingerprint', () => {
+  const none = day({ device: { status: 'none' } });
+
+  it('is told to open another browser, never offered a registration that cannot work', () => {
+    // Decided before this browser's key is read: it has none to compare.
+    expect(
+      derivePunchCard(input({ canAskFingerprint: false, data: none, localKeyId: undefined })),
+    ).toEqual({
+      state: 'otherBrowser',
+      workDate: '2026-11-29',
+      shift: day().shift,
+      checkIn: null,
+      checkOut: null,
+      next: 'in',
+      registeredLabel: null,
+    });
+  });
+
+  it('names the registered phone, whichever key this browser holds', () => {
+    for (const localKeyId of [KEY, OTHER_KEY, null]) {
+      expect(derivePunchCard(input({ canAskFingerprint: false, localKeyId }))).toMatchObject({
+        state: 'otherBrowser',
+        registeredLabel: 'Samsung SM-A546E · Chrome 131',
+      });
+    }
+  });
+
+  it('a finished day is done for a registered person; one not registered still has that to do', () => {
+    const punched = {
+      checkIn: inAt('2026-11-29T06:42:00Z'),
+      checkOut: outAt('2026-11-29T15:05:00Z'),
+    };
+    expect(derivePunchCard(input({ canAskFingerprint: false, data: day(punched) })).state).toBe(
+      'done',
+    );
+    expect(
+      derivePunchCard(input({ canAskFingerprint: false, data: { ...none, ...punched } })).state,
+    ).toBe('otherBrowser');
+  });
+
+  it('a computer is still told to use a phone, not another browser', () => {
+    expect(derivePunchCard(input({ isPhone: false, canAskFingerprint: false })).state).toBe(
+      'desktop',
     );
   });
 });

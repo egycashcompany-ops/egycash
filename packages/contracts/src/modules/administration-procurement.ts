@@ -32,7 +32,7 @@ import {
 import { type LocalizedString } from '../common/localized.js';
 import {
   DecideApprovalSchema,
-  type ApprovalOutcome,
+  type ApprovalEntryDto,
   type ApprovalStep,
   type ApprovalTrailDto,
 } from '../platform/approvals.js';
@@ -893,18 +893,7 @@ export interface AdministrationPurchaseRequestRequesterDto {
 }
 
 /** One stored entry of a round (design §2.1, `ApprovalEntry`), with its two snapshots. */
-export interface AdministrationApprovalEntryDto {
-  stepIndex: number;
-  outcome: Exclude<ApprovalOutcome, 'pending'>;
-  deciderUserId: string | null;
-  /** The decider's display name at the decision, null on an entry nobody decided. */
-  deciderName: string | null;
-  decidedAt: string;
-  comment: string | null;
-  overriddenWith: string | null;
-  /** The rung's caption from the pin, null when it has none. */
-  stepLabel: LocalizedString | null;
-}
+export type AdministrationApprovalEntryDto = ApprovalEntryDto;
 
 /** A round a return archived (design §5.2, Rounds), of a purchase request or an order. */
 export interface AdministrationApprovalRoundDto {

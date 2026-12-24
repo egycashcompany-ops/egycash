@@ -37,7 +37,7 @@ const FEATURE = 'procurement/purchase-requests/';
 const SERVICE = `${FEATURE}purchase-request.service.ts`;
 const REPOSITORY = `${FEATURE}purchase-request.repository.ts`;
 /** The chain's writes, every approval document's (P4.1). */
-const HOST = 'shared/approval-host.ts';
+const HOST = '../../platform/approval-hosts/index.ts';
 const FILES = `${FEATURE}purchase-request-files.ts`;
 const PROGRESS = `${FEATURE}purchase-request-progress.ts`;
 

@@ -51,6 +51,10 @@ const inOrder = (body: string, steps: string[]): void => {
   );
 };
 
+/** What tells somebody of an act, which waits for the commit. */
+const TELLS =
+  /audit[A-Za-z]*\(|notify[A-Za-z]*\(|announce[A-Za-z]*\(|\bemit\(|tellAfter[A-Za-z]*\(/;
+
 describe('spec 9: one writer of an order’s status', () => {
   it('no file outside the feature reaches its repository, and only the index list its model', () => {
     expect(sources()).toContain(SERVICE);
@@ -323,6 +327,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       "runAdministrationHook('purchaseOrder.submit.beforeWrite')",
       'unitOfWork(written)',
       'auditPurchaseOrderSubmitted(',
+      'notifyAwaitingDecision(after, approvers)',
       'announcePurchaseOrderSubmitted(',
     ]);
     // What a draft lacks is answered with what its lines are refused for, and before what they name.
@@ -352,6 +357,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       // Each request it wrote is told, and its RFQ on the RFQ's own branch (P4 plan §10.1).
       'claimed: { held, requests: await claimPurchaseRequestLines(held, session) }',
     ]);
+    // Nothing is told inside it: what it says may yet be taken back, and it may run more than once.
+    expect(writes).not.toMatch(TELLS);
     // Only what lost to another act is read again, whole; whatever that finds, or the loss itself, is
     // the answer, and nothing is told of it.
     inOrder(after, [
@@ -377,6 +384,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditPurchaseOrderIssued(',
+      'notifyOrdered(requestsHeldBy(after))',
       'announcePurchaseOrderIssued(',
     ]);
     expect(issue).not.toMatch(/linesFrom|toSubmit|supplierNow|refuseIf/);
@@ -410,12 +418,16 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditPurchaseOrderCancelled(',
+      'this.tellAfterCancel(before, after)',
+    ]);
+    // A draft's cancel is no event, and is told to nobody.
+    inOrder(helper('tellAfterCancel'), [
+      'if (PO_CONTENT_EDITABLE[before.status]) return;',
+      // The cancel stands though whom to tell could not be read.
+      'notifyCancelled(after, (await purchaseOrderApprovers(after).catch(() => null)) ?? [])',
+      'notifyOrderCancelled(',
       'announcePurchaseOrderCancelled(',
     ]);
-    // A draft's cancel is no event.
-    expect(method('cancel')).toContain(
-      'if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);',
-    );
   });
 
   it('a cancel of what is left is judged after the load, raises the lines’ counters alone, and is no event (P4 plan §4.2)', () => {
@@ -472,8 +484,18 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'this.writeAndGiveBack(',
       'repository.appendDecision(',
       'auditPurchaseOrderDecided(',
+      'this.tellAfterDecision(after)',
+    ]);
+    inOrder(helper('tellAfterDecision'), [
+      'notifyApproved(',
       'announcePurchaseOrderApproved(',
+      'notifyRejected(',
       'announcePurchaseOrderRejected(',
+      'purchaseOrderApprovers(doc).catch(() => null)',
+      // Not read is not «nobody can»: that is told to others.
+      'if (approvers === null) return;',
+      'notifyAwaitingDecision(',
+      'notifyStuck(',
     ]);
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
   });
@@ -489,6 +511,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'this.writeAndGiveBack(',
       'repository.archiveRound(',
       'auditPurchaseOrderReturned(',
+      'notifyReturned(after)',
     ]);
   });
 
@@ -496,6 +519,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     // The submission's own, and this one.
     expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
     const write = helper('writeAndGiveBack');
+    expect(write).not.toMatch(TELLS);
     inOrder(write, [
       'unitOfWork(async (session)',
       'await write(session)',

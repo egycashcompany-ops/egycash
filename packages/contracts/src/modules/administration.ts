@@ -535,7 +535,9 @@ export type AdministrationPurchaseOrderCancelledPayload = z.infer<
  * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
  * with its act (P2.5); the reminder with the daily sweep (P2.7). The RFQ's two (P3.8; phase-3 §11):
  * bidding closed, to whoever may award it, and a response day over with bidding still open, to
- * whoever issued it.
+ * whoever issued it. The purchase order's seven (P4.8; phase-4 §11.1), as a request's; and with them
+ * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
+ * order, and a request's requester of what was ordered or cancelled of it.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -550,6 +552,19 @@ export const AdministrationTemplates = {
   // P3.8: the close of bidding's, and the RFQs' daily sweep's.
   RfqAwaitingAward: 'administration.rfq.awaitingAward',
   RfqBiddingDue: 'administration.rfq.biddingDue',
+  // P4.8: the purchase order's own, on its chain and once it settles.
+  PurchaseOrderAwaitingDecision: 'administration.purchaseOrder.awaitingDecision',
+  PurchaseOrderReminder: 'administration.purchaseOrder.reminder',
+  PurchaseOrderStuck: 'administration.purchaseOrder.stuck',
+  PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+  PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderReturned: 'administration.purchaseOrder.returned',
+  PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  // P4.8: an award whose order is still to be written, and what became of a request's items.
+  RfqAwaitingOrder: 'administration.rfq.awaitingOrder',
+  PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
+  PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
+  PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

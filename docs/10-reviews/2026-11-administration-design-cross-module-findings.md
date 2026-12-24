@@ -8,8 +8,8 @@ those areas can find them. Citations are against `4c0fa1b0`, except row 12, whic
 its own tree, row 13, which P2.W1's review found on `94b68357`, row 14, which P2's answered questions found on
 `02f6e8fc`, row 15, which Phase 3's P3.8 found in review and cites against its own tree, row 16, which Phase 3's close
 found (2026-12-23) and whose test came with it, and rows 17 to 23, which Phase 3's other slices found and which were
-read again at its close, these eight on `2b7d7826`; row 24, which Phase 4's P4.W2 found in review, is cited against its
-own tree.
+read again at its close, these eight on `2b7d7826`; row 24, which Phase 4's P4.W2 found in review, row 25, P4.8's, and
+row 26, P4.W4's, are each cited against its own tree.
 
 | # | Area | Finding | Evidence |
 |---|---|---|---|
@@ -37,3 +37,5 @@ own tree.
 | 22 | Web tables | The tick boxes of the shared `DataTable` are named «select row» and «select all» to a screen reader, in Arabic too | `apps/web/src/shared/ui/DataTable.tsx:450`, `:522` |
 | 23 | Approvals panel | The line that names the key a decision was made with when it overrode the chain (`approval.override`) is a block with `dir="ltr"`, so on an Arabic page it stands at the left edge, away from the decision it belongs to | `apps/web/src/platform/approvals/ApprovalChainPanel.tsx:110` |
 | 24 | Web tables | A sentence given to the shared `DataTable` as its `empty` text stands in a cell with no padding and does not wrap to the screen: on a phone 390 px wide, the end of a longer one, such as the purchase orders' «لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته», is cut until the empty table is dragged sideways. Every register that passes a sentence does it | `apps/web/src/shared/ui/DataTable.tsx:371` |
+| 25 | Platform roles | The list of a permission's holders does not ask whether an account is active, so a notice sent to «whoever holds the key» also goes to a login that HR's exit or an administrator suspended, by e-mail too, until its roles are taken away. A suspended login was sent the notice of an awarded RFQ and of an approved order (tried against a real database). The approvers of a rung are read through the active accounts alone. HR's notification rules read the same list | `apps/api/src/platform/rbac/rbac.service.ts:1601-1624`; beside `apps/api/src/platform/approvals/approver-lookup.ts:88-90`; its callers, `apps/api/src/modules/administration/shared/notices.ts:35-46`, `:69-90` and `apps/api/src/modules/hr/notification-rules/rule-bridge.ts` |
+| 26 | Web refusals | A code with no words in the shared table shows the server's own English sentence, in Arabic too. Among them are a download answered by something other than the API, a gateway's page for one, whose reader sees «export failed» (`EXPORT_FAILED`); a file sent under a category that is switched off (`FILE_CATEGORY_INACTIVE`); and every business rule refused with no code of its own (`BUSINESS_RULE_VIOLATION`). Administrative Affairs words the second for its own signed copies | `apps/web/src/shared/lib/errors.ts:686`; `apps/web/src/shared/lib/api-client.ts:771`; `apps/api/src/platform/files/file.service.ts:114`; `apps/api/src/shared/errors/index.ts` |

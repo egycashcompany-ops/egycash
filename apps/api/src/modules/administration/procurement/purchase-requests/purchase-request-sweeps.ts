@@ -23,6 +23,7 @@
 // sends through the notices that throw, never the swallowing ones an act's notice goes through: a
 // send that failed fails the run too.
 import { logger } from '../../../../infrastructure/logging/logger';
+import { PENDING_APPROVAL_PAGE } from '../../shared/approval-host';
 import { remindsOn, stuckAudienceOf } from '../../shared/approval-trail';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
@@ -36,10 +37,7 @@ import { runDailySweep } from '../../shared/daily-sweep';
 import { pairA1Of } from '../../shared/separation-of-duties';
 import { sendReminder, sendStuck } from './purchase-request-notices';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
-import {
-  PENDING_APPROVAL_PAGE,
-  administrationPurchaseRequestRepository as repository,
-} from './purchase-request.repository';
+import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
 /** What one request's sweep did: whom it told, or why nobody. */
 type Swept = 'reminded' | 'stuck' | 'notDue' | 'copyMoved';

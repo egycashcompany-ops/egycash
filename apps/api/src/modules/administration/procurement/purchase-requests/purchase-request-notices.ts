@@ -9,20 +9,27 @@
 // nothing personal. The approvers' notice ships with the submission (P2.3); the requester's three,
 // procurement's and the stuck notice with the decision and the return (P2.4); the cancel's with
 // its act (P2.5); the daily reminder with the sweep (P2.7). Procurement is whoever may draft a request
-// for quotation since P3.8.
+// for quotation since P3.8. What becomes of a request once it is approved, its requester hears here too
+// (P4.8): the orders tell it of theirs, and it of a remainder's cancel.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
-import { rbacService } from '../../../../platform/rbac';
 import { type StuckAudience } from '../../shared/approval-trail';
-import { aboutDocument, centralHolders, numbered } from '../../shared/notices';
-import { inPairA1 } from '../../shared/separation-of-duties';
+import {
+  aboutDocument,
+  centralHolders,
+  numbered,
+  stopKey,
+  stuckReaders,
+  type ChainStop,
+} from '../../shared/notices';
+import { pairA1Of } from '../../shared/separation-of-duties';
 import { purchaseRequestEntityRef } from './purchase-request-audit';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
+import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
 const VIEW = 'administrationPurchaseRequest.view';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_CREATE = 'administrationRfq.create';
-const OVERRIDE = 'approval.override';
 
 /** What every notice says of its request: the number, and the request it opens. */
 const about = (doc: AdministrationPurchaseRequestDoc & { number: string }) =>
@@ -58,7 +65,7 @@ export const notifyAwaitingDecision = async (
 export const sendReminder = async (
   doc: AdministrationPurchaseRequestDoc,
   approvers: readonly string[],
-  stop: { firstUnsettled: number; cairoDay: string },
+  stop: ChainStop,
 ): Promise<void> => {
   if (approvers.length === 0 || !numbered(doc)) return;
   await notificationsService.notify(
@@ -67,14 +74,7 @@ export const sendReminder = async (
       to: { userIds: [...approvers] },
       ...about(doc),
     },
-    {
-      idempotencyKey: [
-        AdministrationTemplates.PurchaseRequestReminder,
-        String(doc._id),
-        String(stop.firstUnsettled),
-        stop.cairoDay,
-      ].join(':'),
-    },
+    { idempotencyKey: stopKey(AdministrationTemplates.PurchaseRequestReminder, doc, stop) },
   );
 };
 
@@ -142,34 +142,20 @@ export const notifyReturned = async (doc: AdministrationPurchaseRequestDoc): Pro
 };
 
 /**
- * Nobody can decide the request where it stands (PRQ-2 (b); P2 plan §8.6): the `approval.override`
- * holders of the audience its rungs left choose (`stuckAudienceOf`), kept only if they also hold
- * `.view` or `.approve` there — the two keys a record's read tries, so each one told can open it —
- * and sent as a list of users. Pair A1 is left out (the owner's answer of 2026-11-29): the
- * requester may neither decide nor return the request, so the notice asks nothing of them; pair B1
- * is kept, since a decider of the round may still return it. Its key carries the first unsettled
- * rung and the Cairo date, the daily sweep's own (P2 plan §11.2), so a rerun that day, or the sweep
- * after this decision, tells nobody twice of one stop, while a request that moves on and stops
- * again is reported again. It throws, as the sweep needs; a decision sends it through
- * `notifyStuck`.
+ * Nobody can decide the request where it stands (PRQ-2 (b); P2 plan §8.6): the override's holders of
+ * the audience its rungs left choose who can open it (`stuckReaders`), sent as a list of users. Pair
+ * A1 is left out (the owner's answer of 2026-11-29): the requester may neither decide nor return the
+ * request, so the notice asks nothing of them; pair B1 is kept, since a decider of the round may still
+ * return it. Its key is the daily sweep's own (P2 plan §11.2), so the sweep after this decision tells
+ * nobody again. It throws, as the sweep needs; a decision sends it through `notifyStuck`.
  */
 export const sendStuck = async (
   doc: AdministrationPurchaseRequestDoc,
   audience: StuckAudience,
-  stop: { firstUnsettled: number; cairoDay: string },
+  stop: ChainStop,
 ): Promise<void> => {
   if (!numbered(doc)) return;
-  const holders = (key: string): Promise<string[]> =>
-    audience.scope === 'organization'
-      ? rbacService.listUserIdsWithPermission(key, 'organization')
-      : rbacService.listUserIdsWithPermission(key, 'branch', audience.branchId);
-  const [overrides, viewers, approvers] = await Promise.all([
-    holders(OVERRIDE),
-    holders(VIEW),
-    holders(APPROVE),
-  ]);
-  const readers = new Set([...viewers, ...approvers]);
-  const told = overrides.filter((id) => readers.has(id) && !inPairA1(doc, id));
+  const told = await stuckReaders(audience, [VIEW, APPROVE], pairA1Of(doc));
   if (told.length === 0) return;
   await notificationsService.notify(
     {
@@ -177,17 +163,65 @@ export const sendStuck = async (
       to: { userIds: told },
       ...about(doc),
     },
-    {
-      idempotencyKey: [
-        AdministrationTemplates.PurchaseRequestStuck,
-        String(doc._id),
-        String(stop.firstUnsettled),
-        stop.cairoDay,
-      ].join(':'),
-    },
+    { idempotencyKey: stopKey(AdministrationTemplates.PurchaseRequestStuck, doc, stop) },
   );
 };
 
 /** The stuck notice after a decision: best-effort, as every act's notice is. */
 export const notifyStuck = (...args: Parameters<typeof sendStuck>): Promise<void> =>
   sendStuck(...args).catch(() => undefined);
+
+// ── What became of an approved request (P4 plan §11.1; P4.8) ────────────────
+//
+// To its requester, by login, whatever has become of them since. An order's notice never names the
+// order, which they may not open, only their own request.
+
+/**
+ * The requester of each request an order bought for, once per request however many of its lines the
+ * order holds. Best-effort, each apart from the others: a requester who could not be told keeps nobody
+ * else from hearing.
+ */
+const tellRequesters = async (
+  requestIds: readonly string[],
+  tell: (doc: AdministrationPurchaseRequestDoc & { number: string }) => Promise<unknown>,
+): Promise<void> => {
+  if (requestIds.length === 0) return;
+  await repository
+    .findByIds([...new Set(requestIds)])
+    .then((docs) => Promise.allSettled(docs.filter(numbered).map(tell)))
+    .catch(() => undefined);
+};
+
+/** An order that holds items of these requests was issued to its supplier. */
+export const notifyOrdered = (requestIds: readonly string[]): Promise<void> =>
+  tellRequesters(requestIds, (doc) =>
+    notificationsService.notify({
+      template: AdministrationTemplates.PurchaseRequestOrdered,
+      to: { userId: String(doc.requesterUserId) },
+      ...about(doc),
+    }),
+  );
+
+/** An issued order that held items of these requests was cancelled: they may be ordered again. */
+export const notifyOrderCancelled = (requestIds: readonly string[]): Promise<void> =>
+  tellRequesters(requestIds, (doc) =>
+    notificationsService.notify({
+      template: AdministrationTemplates.PurchaseRequestOrderCancelled,
+      to: { userId: String(doc.requesterUserId) },
+      ...about(doc),
+    }),
+  );
+
+/** What was left of the request, or part of it, was cancelled, whoever cancelled it. */
+export const notifyRemainderCancelled = async (
+  doc: AdministrationPurchaseRequestDoc,
+): Promise<void> => {
+  if (!numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.PurchaseRequestRemainderCancelled,
+      to: { userId: String(doc.requesterUserId) },
+      ...about(doc),
+    })
+    .catch(() => undefined);
+};

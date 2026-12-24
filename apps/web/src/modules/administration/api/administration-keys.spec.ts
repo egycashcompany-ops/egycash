@@ -445,6 +445,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.purchaseOrders,
     administrationKeys.purchaseRequests,
     administrationKeys.rfqs,
+    // What waits on senior management, whose page lists the company's rung (P4.8).
+    ['executive', 'decisions'],
   ];
   const { INTERNAL, STALE_DOCUMENT, ADMINISTRATION_TRANSITION_BLOCKED } = ErrorCodes;
   const rereads = (callbacks: WriteCallbacks, qc: QueryClient, error?: Error): unknown[] => {

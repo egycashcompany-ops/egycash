@@ -30,9 +30,6 @@ export const pairA1Of = (
   document: Pick<PairFacts, 'requesterUserId' | 'createdBy' | 'submittedBy'>,
 ): string[] => idsOf([document.requesterUserId, document.createdBy, document.submittedBy]);
 
-export const inPairA1 = (document: Parameters<typeof pairA1Of>[0], userId: string): boolean =>
-  pairA1Of(document).includes(userId);
-
 /** Whom each pair names on a document (design §6.6). */
 const NAMED_BY: Readonly<
   Record<AdministrationSeparationOfDutiesPair, (document: PairFacts) => string[]>

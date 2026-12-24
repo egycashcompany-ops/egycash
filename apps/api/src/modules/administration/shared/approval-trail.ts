@@ -12,7 +12,7 @@ import {
 } from '@ecms/contracts';
 import { Schema, Types } from 'mongoose';
 import { type AuthContext } from '../../../shared/types';
-import { type ChainDecision } from './approvals';
+import type { ChainDecision } from './approvals';
 import { cairoYmd } from './cairo-day';
 
 // ── As the document stores it ───────────────────────────────────────────────

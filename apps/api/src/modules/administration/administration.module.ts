@@ -34,6 +34,8 @@ import { buildAdministrationProcurementPolicyRouter } from './procurement/procur
 import {
   buildAdministrationPurchaseOrdersRouter,
   purchaseOrderFileAuthorizer,
+  purchaseOrderSweeps,
+  registerPurchaseOrderDesk,
 } from './procurement/purchase-orders/index';
 import {
   buildAdministrationPurchaseRequestsRouter,
@@ -58,8 +60,9 @@ import './shared/approvals';
 registerAdministrationSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerAdministrationCompanyFigures();
-// The requests that wait on management, on its own page (§5 of the same design).
+// The requests and the orders that wait on management, on its own page (§5 of the same design).
 registerPurchaseRequestDesk();
+registerPurchaseOrderDesk();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).
@@ -352,7 +355,8 @@ export const administrationModule: ModuleManifest = {
   // no time zone (RK-13) — so an approver's reminders arrive together. A failed run is retried:
   // the notices' idempotency keys skip what it already sent. The second (P3 plan §11; P3.8), at the
   // same hour: whoever issued an RFQ is reminded, once, when its response day is over and its
-  // bidding still open. A task of its own, so a failure in either holds back nothing of the other.
+  // bidding still open. The third (P4 plan §11.2; P4.8): the orders' approvers, as the requests' are.
+  // Each a task of its own, so a failure in one holds back nothing of another.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -372,6 +376,16 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await rfqSweeps.run();
+      },
+    },
+    {
+      key: 'administration.purchaseOrderApprovals',
+      description:
+        'Remind approvers of purchase orders awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await purchaseOrderSweeps.run();
       },
     },
   ],

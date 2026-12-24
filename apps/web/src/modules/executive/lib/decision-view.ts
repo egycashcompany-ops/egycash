@@ -1,8 +1,9 @@
 // What a request awaiting a decision is called, and how long it has waited — one wording for the
-// decisions page, the overview's short list and the printed brief.
+// decisions page and its dialogs, the overview's short list and the printed brief.
 import { isPastPeriodLeave, type ExecutiveDecisionDto, type Locale } from '@ecms/contracts';
 import {
   formatDate,
+  formatMoney,
   formatNumber,
   formatRelativeTime,
   localized,
@@ -13,49 +14,97 @@ export const decisionTitle = (
   t: Translate,
   locale: Locale,
   { detail, requesterName }: Pick<ExecutiveDecisionDto, 'detail' | 'requesterName'>,
-): string =>
-  detail.kind === 'purchaseRequest'
-    ? t('executive.decision.purchaseRequest', { count: formatNumber(detail.lineCount, locale) })
-    : t('executive.decision.leaveRequest', {
+): string => {
+  switch (detail.kind) {
+    case 'purchaseRequest':
+      return t('executive.decision.purchaseRequest', {
+        count: formatNumber(detail.lineCount, locale),
+      });
+    case 'purchaseOrder':
+      return t('executive.decision.purchaseOrder', {
+        count: formatNumber(detail.lineCount, locale),
+      });
+    case 'leaveRequest':
+      return t('executive.decision.leaveRequest', {
         type:
           detail.leaveType === null
             ? t('executive.decision.leave')
             : localized(detail.leaveType, locale),
         name: requesterName,
       });
+  }
+};
 
-/** The line under it: its number, who asked, from where, and the days that matter. */
+/** What matters most of it: the days, or from whom an order buys and for how much. */
+const decisionFacts = (
+  t: Translate,
+  locale: Locale,
+  { detail, waitingSince }: ExecutiveDecisionDto,
+): (string | null)[] => {
+  switch (detail.kind) {
+    case 'purchaseRequest':
+      return [
+        detail.neededBy === null
+          ? null
+          : t('executive.decision.neededBy', { day: formatDate(detail.neededBy, locale) }),
+      ];
+    case 'purchaseOrder':
+      // Both null to a reader who may not open the order.
+      return [
+        detail.supplierName === null ? null : localized(detail.supplierName, locale),
+        detail.finalTotal === null ? null : formatMoney(detail.finalTotal, detail.currency, locale),
+      ];
+    case 'leaveRequest':
+      return [
+        t('executive.decision.leaveDays', {
+          from: formatDate(detail.startDate, locale),
+          to: formatDate(detail.endDate, locale),
+          days: formatNumber(detail.days, locale),
+        }),
+        isPastPeriodLeave({ startDate: detail.startDate, filedAt: waitingSince })
+          ? t('leave.request.pastPeriod')
+          : null,
+      ];
+  }
+};
+
+/** The line under it: its number, who asked, from where, and what matters most of it. */
 export const decisionMeta = (
   t: Translate,
   locale: Locale,
   decision: ExecutiveDecisionDto,
   branchName: string | null,
-): string => {
-  const { detail } = decision;
-  const days =
-    detail.kind === 'purchaseRequest'
-      ? detail.neededBy === null
-        ? null
-        : t('executive.decision.neededBy', { day: formatDate(detail.neededBy, locale) })
-      : t('executive.decision.leaveDays', {
-          from: formatDate(detail.startDate, locale),
-          to: formatDate(detail.endDate, locale),
-          days: formatNumber(detail.days, locale),
-        });
-  return [
+): string =>
+  [
     decision.number,
-    detail.kind === 'purchaseRequest' ? decision.requesterName : null,
+    // A leave's title names its person.
+    decision.detail.kind === 'leaveRequest' ? null : decision.requesterName,
     decision.departmentName === null ? null : localized(decision.departmentName, locale),
     branchName,
-    days,
-    detail.kind === 'leaveRequest' &&
-    isPastPeriodLeave({ startDate: detail.startDate, filedAt: decision.waitingSince })
-      ? t('leave.request.pastPeriod')
-      : null,
+    ...decisionFacts(t, locale, decision),
   ]
     .filter((part) => part !== null && part !== '')
     .join(' · ');
+
+/** It and no other, for a button's name: two orders of two lines each share a title. */
+export const decisionName = (
+  t: Translate,
+  locale: Locale,
+  decision: Pick<ExecutiveDecisionDto, 'detail' | 'requesterName' | 'number'>,
+): string => {
+  const title = decisionTitle(t, locale, decision);
+  return decision.number === null ? title : `${title} · ${decision.number}`;
 };
+
+/** All that its row says of it but its branch: what a dialog asks about, away from the row. */
+export const decisionInFull = (
+  t: Translate,
+  locale: Locale,
+  decision: ExecutiveDecisionDto,
+): string =>
+  [decisionTitle(t, locale, decision), decisionMeta(t, locale, decision, null)]
+    .filter((part) => part !== '')
+    .join(' · ');
 
 const MINUTE = 60_000;
 

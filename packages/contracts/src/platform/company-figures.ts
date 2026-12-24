@@ -151,6 +151,13 @@ export const COMPANY_FIGURES = {
     timing: 'period',
     byBranch: true,
   },
+  // Under the buyer's branch, which the order belongs to.
+  purchaseOrdersAwaiting: {
+    department: 'administration',
+    unit: 'count',
+    timing: 'now',
+    byBranch: true,
+  },
   suppliersActive: { department: 'administration', unit: 'count', timing: 'now', byBranch: false },
 } as const satisfies Record<string, CompanyFigureDef>;
 

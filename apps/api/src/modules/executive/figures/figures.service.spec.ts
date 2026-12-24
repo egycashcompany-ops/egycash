@@ -15,9 +15,13 @@ describe('the modules', () => {
     expect([...registeredCompanyFigureKeys()].sort()).toEqual([...COMPANY_FIGURE_KEYS].sort());
   });
 
-  it('put purchase requests and leave requests on management’s desk', () => {
+  it('put purchase requests, purchase orders and leave requests on management’s desk', () => {
     expect(decisionDesks().map((desk) => desk.requestType)).toEqual(
-      expect.arrayContaining(['administration.purchaseRequest', 'hr.leave']),
+      expect.arrayContaining([
+        'administration.purchaseRequest',
+        'administration.purchaseOrder',
+        'hr.leave',
+      ]),
     );
   });
 });

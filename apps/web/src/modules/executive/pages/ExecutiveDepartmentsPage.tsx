@@ -1,4 +1,4 @@
-// «الإدارات» — one department at a time: its four figures, one of them split over the branches, and
+// «الإدارات» — one department at a time: its figures, one of them split over the branches, and
 // what of it is past its limit (docs/12-planning/executive-module-design.md §4).
 //
 // THE TILES CHOOSE THE SPLIT. A figure a department keeps by branch is a button; one it does not

@@ -25,7 +25,8 @@ and, once six sample pages had been shown:
 | R6 | One page to print every morning | §6.3 |
 
 **Not in it: revenue and profit.** ECMS has no accounting module, so there is no figure to show.
-A purchase request holds no amount either, so the list says how many items it asks for.
+A purchase request holds no amount either, so the list says how many items it asks for. A purchase
+order holds one, and the list shows it only to whoever may open the order (§5).
 
 ## 2. The six pages
 
@@ -33,7 +34,7 @@ A purchase request holds no amount either, so the list says how many items it as
 |---|---|---|
 | نظرة عامة | `/executive` | Six figures, the branches × figures table, the three most urgent matters, shipments over 14 days |
 | الفروع | `/executive/branches` | One branch: four figures, how it stands against the company's average, what needs following up in it |
-| الإدارات | `/executive/departments` | One of eight departments: four figures, the first of them by branch, what needs following up |
+| الإدارات | `/executive/departments` | One of eight departments: its four figures (Administrative Affairs has five), the first of them by branch, what needs following up |
 | بانتظار القرار | `/executive/decisions` | Requests waiting on management, and the figures past their limit |
 | المواعيد والمتابعات | `/executive/follow-ups` | The day's appointments and the open follow-ups — the only page where anything is typed |
 | الموجز اليومي | `/executive/brief` | All of it on one printed A4 page |
@@ -68,8 +69,9 @@ built, so it does not. Opening it takes the third role beside the second: a mana
 return to the code's list at every boot, so a key added to السكرتارية by hand would not last.
 
 No role here carries another module's approval key. A general manager who is to approve purchase
-requests and leave holds `administrationPurchaseRequest.approve` and the leave approval too, at
-organization scope, as on those modules' own screens.
+requests, purchase orders and leave holds `administrationPurchaseRequest.approve`,
+`administrationPurchaseOrder.approve` and the leave approval too, at organization scope, as on those
+modules' own screens.
 
 ## 4. The figures
 
@@ -80,7 +82,7 @@ A module may not read another's collections, so the module that owns a figure co
 its `company-figures.ts`, and `modules/executive/figures` asks for what a page needs. A provider
 that fails takes its own figures with it — they read «تعذرت قراءته الآن» — and never the page.
 
-The vocabulary is `packages/contracts/src/platform/company-figures.ts`: 32 figures, each with its
+The vocabulary is `packages/contracts/src/platform/company-figures.ts`: 33 figures, each with its
 department, its unit (count, share, money, weight), whether it is of the period or of this moment,
 whether it splits by branch, and its limit if it has one. A new figure is one entry there and one
 line in the owning module's provider.
@@ -125,11 +127,13 @@ The comparison with yesterday is written as a figure and never as an arrow, for 
 
 The list does not decide anything itself. A module that owns a request type registers a desk
 (`platform/approvals/decision-desk.ts`) that says what waits, who it waits on, and how it is
-decided; purchase requests and leave have one. Approving here runs the owning module's own
-`decide`, with its rules, its audit and its notices, for whoever that module lets decide.
+decided; purchase requests, purchase orders and leave have one. Approving here runs the owning
+module's own `decide`, with its rules, its audit and its notices, for whoever that module lets decide.
 
 - **What is listed**: requests whose current step is the organization's, and any the reader may
   decide. A leave still with its line manager is not management's yet.
+- **What an order costs** is said to whoever may open the order: its row names the buyer and the number
+  of lines to every reader, and its supplier and total only where the reader's own key reaches it.
 - **The secretariat** cannot decide. It writes a note, which reaches whoever the request waits on
   as a notification and stays beside the request.
 - **Alerts** are the figures of §4.3 past their limit. They are not stored and not dismissed: one

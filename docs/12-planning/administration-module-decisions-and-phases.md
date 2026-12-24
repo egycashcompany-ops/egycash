@@ -6108,6 +6108,44 @@ Repository-wide findings outside this module are listed for the owner in
     already.
   - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
     read it.
+- **P4.8 built** (2026-12-24). Whom an order's acts tell, its approvers' daily reminder, and its place on senior
+  management's page, as the P4 re-detail's §11 says: eleven templates, the scheduled task
+  `administration.purchaseOrderApprovals`, the desk `administration.purchaseOrder` and the figure
+  `purchaseOrdersAwaiting`. Where the code had to choose, or does other than the re-detail says:
+  - *The words of five notices* differ from the re-detail's, and §11.1 is corrected. A cancelled remainder is
+    quantities that had not been ordered yet, and not "what had not been ordered yet", since part of what is left may be
+    cancelled and the rest stay to be bought (§7.7). An award says that an order can be written for each supplier it was
+    made to, since an order is of one supplier's offer. An issued order no longer says in English that what was
+    requested has been ordered, since it may hold a part of it. In Arabic an RFQ is what is awarded, and an order's
+    steps are «مسار الموافقة», as its screens say.
+  - *Whose requests an order tells of:* those it still holds something of when it is issued or cancelled. A request
+    whose whole part was cancelled out of the order first is no longer in it, and hears nothing of what follows.
+  - *One notice per request and order* holds because an order is issued once and cancelled once. The two that tell a
+    requester of an order therefore carry no key against repeats, unlike the reminder and the stuck notice, which a
+    second run of the task would send again. A cancelled remainder carries none either, for another reason: one request
+    may have several, and each is told.
+  - *An order stopped twice at one rung in one day* (returned, submitted again, and stopped there again) is told of the
+    second time only the next morning: the key holds the rung and the day, as a request's does, and not the round.
+  - *The request's own rules are shared with the order:* who hears that nobody can decide, the key that tells a stop
+    once, and the page of waiting documents the daily run reads. They are now in `shared/notices.ts` and
+    `shared/approval-host.ts`.
+  - *A row on management's page* names the buyer in the place of the requester and no department: the one an order keeps
+    is the buyers' own, held for its approval unit alone. The supplier and the total go to whoever's own `.view` or
+    `.approve` reaches the order (OD-73 A).
+  - *The dialog that decides there* says all that the row says: the number, the buyer, the supplier and the total. Two
+    orders of two lines each share a title, and the decision cannot be taken back. Its buttons and its answers name no
+    kind of document («اعتماد», «تم الاعتماد»), where they said «الطلب». Both hold for every module's requests there.
+  - *An order's own acts mark management's page to be read again* in the tab they were done in, and a decision taken on
+    that page marks what the tab holds of the request's module. Elsewhere the order's signal re-reads the page for
+    whoever holds `.view`, and the five-minute read for anyone else. The figure is read anew every five minutes, as the
+    others are.
+  - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
+    away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's
+    approvers does. The same was so of the requests' and the RFQs' notices. It is row 25 of the findings below, for the
+    platform's owners.
+  - *Rollback* (RK-30): revert the change. The acts tell nobody again, and approvers find what waits on the awaiting
+    page. The templates already seeded stay, unused, and notices already sent stay readable; one that opens an order
+    loses its link.
 - **P4.W4 built** (2026-12-24). An order is printed and issued to its supplier from its record, the copy its supplier
   signed is kept there, and the register is taken away as a file, as the P4 re-detail's §8, §9.4 and §13.2 say. No
   route, key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:

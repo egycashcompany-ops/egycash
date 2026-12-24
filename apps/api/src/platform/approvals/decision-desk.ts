@@ -1,7 +1,7 @@
 // The requests waiting on the company's management, gathered for one screen.
 //
-// A module whose requests run on the engine registers a DESK for each type: how to list what waits
-// at the company's own rung, and how to decide one. The screen that gathers them reads no module's
+// A module whose requests run on the engine registers a DESK for each kind of them, which may cover
+// several approval types: how to list what waits at the company's own rung, and how to decide one. The screen that gathers them reads no module's
 // collection and decides nothing itself — `decide` is the module's own service, with its own
 // permission, its own separation of duties and its own audit row, so a decision taken there is the
 // same decision as one taken on the request's own screen.

@@ -252,6 +252,22 @@ its entry here in the same PR.
   - The copy the supplier signed is filed on the issued order's page, replaced or taken off, as the
     signed award sheet is on a request for quotation.
   - The register of orders is exported to CSV with the filters it shows.
+- **Administrative Affairs: people are told of a purchase order that waits for them, and the general
+  manager decides one from their own page.** P4.8 of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §11).
+  - Whoever must decide an order is told in the app and by e-mail when it reaches them, and again
+    each morning while it still waits. If nobody on its steps can decide it, whoever may step in is
+    told.
+  - The buyer hears when their order is approved, rejected or returned to them. Whoever may send
+    orders to suppliers hears of an approved one too, and whoever writes orders hears of a request
+    for quotation that was awarded.
+  - Whoever asked for the items hears when an order for them goes to the supplier, when that order is
+    cancelled, and when quantities of their request that were not ordered yet are cancelled.
+  - No notice names a supplier, an item or an amount: only the number.
+  - «بانتظار القرار» of senior management lists the orders that reached the company's step, to be
+    approved or rejected there. The supplier and the total show only to whoever may open the order.
+    The dialog that asks for the decision now says which request it is about, by its number.
+    The page of departments counts the orders awaiting approval, by branch.
 - **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
   it come with the next screens.

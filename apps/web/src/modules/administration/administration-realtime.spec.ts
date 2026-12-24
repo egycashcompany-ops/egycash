@@ -317,11 +317,13 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
+      // The subtree `useExecutiveDecisions` reads under (P4.8).
+      ['executive', 'decisions'],
     ]);
   });
 

@@ -28,9 +28,6 @@ import {
 } from './purchase-request.model';
 import { invalidTransition } from './purchase-request-rules';
 
-/** The daily sweep's page (P2 plan §11.2): a page shorter than this one is its last. */
-export const PENDING_APPROVAL_PAGE = 100;
-
 /** The register's set counted (P2 plan §6.5), as the database groups it. */
 export interface PurchaseRequestCounts {
   total: number;
@@ -141,28 +138,7 @@ class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<Adm
     return numberFloorFrom(series, rows);
   }
 
-  // ── The sweep's read and the register's summary (P2.7; P2 plan §11.2, §6.5) ──
-
-  /**
-   * One page of the requests waiting on their chains, after `lastId` in `_id` order, unscoped —
-   * the daily sweep acts for nobody (P2 plan §11.2). An `_id` cursor neither skips nor repeats a
-   * request when a decision moves another out of the set between two pages; an offset would skip.
-   */
-  async pendingApprovalAfter(
-    lastId: Types.ObjectId | null,
-  ): Promise<AdministrationPurchaseRequestDoc[]> {
-    return this.model
-      .find(
-        this.baseFilter(undefined, {
-          status: { $in: statusesWhere(APPROVAL_PENDING) },
-          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
-        }),
-      )
-      .sort({ _id: 1 })
-      .limit(PENDING_APPROVAL_PAGE)
-      .lean<AdministrationPurchaseRequestDoc[]>()
-      .exec();
-  }
+  // ── The register's summary (P2.7; P2 plan §6.5) ──
 
   /**
    * The register's set counted, in one read (P2 plan §6.5): under the scope and the filter the

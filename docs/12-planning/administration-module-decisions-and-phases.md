@@ -5808,7 +5808,9 @@ Repository-wide findings outside this module are listed for the owner in
     raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
     keeps its own.
   - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
-    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own.
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The
+    numbers that earlier save stored are handed to the rows it sent before any limit is looked at. Without that, a new
+    band it had stored seemed to belong to no row, and its number went to a row typed over with its limit since.
   - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
     left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
     as.
@@ -5835,6 +5837,10 @@ Repository-wide findings outside this module are listed for the owner in
   - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
     in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
     lists the act, and it closes with these words, not with «the request changed», where an order is why.
+  - *A file §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too.
+  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity. A
+    quantity cancelled meanwhile stays on its line, which the reverted code reads already, and its row stays in the
+    audit log.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

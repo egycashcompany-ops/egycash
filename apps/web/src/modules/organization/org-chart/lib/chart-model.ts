@@ -3,9 +3,11 @@
 import {
   type JobPlaceInput,
   type Locale,
+  type OrgChartBoxDto,
   type OrgChartDepartmentDto,
   type OrgChartDto,
   type OrgChartJobDto,
+  type OrgChartJobPlaceDto,
 } from '@ecms/contracts';
 
 const lower = (id: string | null): string | null => (id === null ? null : id.toLowerCase());
@@ -159,6 +161,92 @@ export const placesAfter = (job: OrgChartJobDto, change: PlaceChange): JobPlaceI
   const merged: JobPlaceInput[] = [];
   for (const place of next) if (!merged.some((kept) => same(kept, place))) merged.push(place);
   return merged;
+};
+
+/** The job's own entry for one place — its box, with the line on it. */
+export const placeAt = (
+  job: OrgChartJobDto,
+  departmentCatalogId: string | null,
+  sectionCatalogId: string | null,
+): OrgChartJobPlaceDto | undefined =>
+  departmentCatalogId === null
+    ? undefined
+    : job.places.find((place) => same(place, { departmentCatalogId, sectionCatalogId }));
+
+/** Does nothing on this box say who it answers to, company-wide? «أعلى الهيكل» is an answer. */
+export const isWithoutLine = (place: OrgChartJobPlaceDto): boolean =>
+  place.reporting == null || (place.reporting.to === null && !place.reporting.isTop);
+
+/** How many of a department's shown boxes have no line. */
+export const boxesWithoutLine = (
+  department: OrgChartDepartmentDto,
+  jobs: readonly OrgChartJobDto[],
+): number => {
+  const entryId = lower(department.departmentCatalogId);
+  if (entryId === null) return 0;
+  return jobs
+    .flatMap((job) => job.places)
+    .filter(
+      (place) =>
+        place.shown && lower(place.departmentCatalogId) === entryId && isWithoutLine(place),
+    ).length;
+};
+
+/** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني»: a box, told from another of its title. */
+export const boxLabel = (
+  box: Pick<OrgChartBoxDto, 'job' | 'department' | 'section'>,
+  locale: Locale,
+): string => {
+  const name = (value: { ar: string; en: string }): string =>
+    locale === 'ar' ? value.ar : value.en;
+  const place =
+    box.section === null
+      ? name(box.department)
+      : `${name(box.department)} › ${name(box.section)}`;
+  return `${name(box.job)} — ${place}`;
+};
+
+/**
+ * The boxes another may answer to: every one the chart shows but itself, its own department's first,
+ * then by name.
+ */
+export const boxChoices = (
+  chart: OrgChartDto,
+  own: { placeId: string; departmentCatalogId: string },
+  locale: Locale,
+): { placeId: string; label: string }[] => {
+  const departments = new Map(
+    chart.departments.flatMap((department) =>
+      department.departmentCatalogId === null
+        ? []
+        : [[department.departmentCatalogId, department] as const],
+    ),
+  );
+  return chart.jobs
+    .flatMap((job) =>
+      job.places
+        .filter((place) => place.shown && place.id !== own.placeId)
+        .flatMap((place) => {
+          const department = departments.get(place.departmentCatalogId);
+          if (department === undefined) return [];
+          const section =
+            place.sectionCatalogId === null
+              ? null
+              : department.sections.find((s) => s.sectionCatalogId === place.sectionCatalogId);
+          return [
+            {
+              placeId: place.id,
+              near: place.departmentCatalogId === own.departmentCatalogId,
+              label: boxLabel(
+                { job: job.name, department: department.name, section: section?.name ?? null },
+                locale,
+              ),
+            },
+          ];
+        }),
+    )
+    .sort((a, b) => Number(b.near) - Number(a.near) || a.label.localeCompare(b.label, locale))
+    .map(({ placeId, label }) => ({ placeId, label }));
 };
 
 /** Is the job already in this exact place? (The add dialog does not offer it there.) */

@@ -116,10 +116,10 @@ describe('the module tiles', () => {
       // A box — the stores the department keeps (OD-62.1 A).
       'Administrative Affairs': 'box',
       Administration: 'briefcase',
-      // A shield — what Compliance and Risks keeps the company inside of.
-      'Compliance and Risks': 'shield',
-      // A badge — the licence Security Administration extracts and keeps.
-      'Security Administration': 'badge',
+      // A clipboard with a tick and a warning sign: the compliance and the risk.
+      'Compliance and Risks': 'compliance',
+      // A guard inside a shield.
+      'Security Administration': 'guard',
       // A chart — the whole company in figures.
       'Senior management': 'chart',
     });
@@ -132,7 +132,14 @@ describe('the module tiles', () => {
 
   it('carry a revision exactly where the icon was changed on purpose', () => {
     const revised = NAVIGATION_CATALOG.filter((c) => c.iconRevision !== undefined).map((c) => c.en);
-    expect(revised.sort()).toEqual(['ATM', 'Gold Vault', 'Operations', 'Organization']);
+    expect(revised.sort()).toEqual([
+      'ATM',
+      'Compliance and Risks',
+      'Gold Vault',
+      'Operations',
+      'Organization',
+      'Security Administration',
+    ]);
   });
 });
 
@@ -148,6 +155,28 @@ describe('putting the icons on a live installation', () => {
     expect(store.marks).toEqual([{ id: 'c-atm', iconRevision: 1 }]);
     // Two writes, each on the version the one before left — the stand-in throws on a stale one.
     expect(tile('c-atm')).toMatchObject({ icon: 'atm', iconRevision: 1, __v: 6 });
+  });
+
+  it('parts the two shields side by side: Compliance and Security each take their own picture', async () => {
+    // «عايز أغير أيقونتين الالتزام والمخاطر وإدارة الأمن» — as both tiles are stored live today.
+    store.categories = [
+      {
+        _id: 'c-comp',
+        name: { en: 'Compliance and Risks', ar: 'الالتزام والمخاطر' },
+        icon: 'shield',
+        __v: 0,
+      },
+      {
+        _id: 'c-sec',
+        name: { en: 'Security Administration', ar: 'إدارة الأمن' },
+        icon: 'badge',
+        __v: 0,
+      },
+    ];
+    await correctCategoryIcon(module('Compliance and Risks'), 'admin');
+    await correctCategoryIcon(module('Security Administration'), 'admin');
+    expect(tile('c-comp')).toMatchObject({ icon: 'compliance', iconRevision: 1 });
+    expect(tile('c-sec')).toMatchObject({ icon: 'guard', iconRevision: 1 });
   });
 
   it('leaves a tile that already took the revision — an administrator’s later choice stands', async () => {

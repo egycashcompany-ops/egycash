@@ -109,6 +109,20 @@ class UserRepository extends BaseRepository<UserDoc> {
   }
 
   /**
+   * Every employee who can sign in today, as employee id → login id: the live, active accounts
+   * linked to an employee. HR's reporting lines ask it once for the whole company, to know who can
+   * act on a request.
+   */
+  async activeEmployeeLogins(): Promise<Map<string, string>> {
+    const docs = await this.model
+      .find({ isDeleted: false, status: 'active', employeeId: { $type: 'objectId' } })
+      .select('_id employeeId')
+      .lean<{ _id: Types.ObjectId; employeeId: Types.ObjectId }[]>()
+      .exec();
+    return new Map(docs.map((doc) => [String(doc.employeeId), String(doc._id)]));
+  }
+
+  /**
    * The STAFF accounts among these ids that `scope` reaches — employees and system accounts, never
    * an external one — optionally in one branch.
    *

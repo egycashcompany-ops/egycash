@@ -47,6 +47,7 @@ export * from './modules/hr-interview.js';
 export * from './modules/hr-evaluation.js';
 export * from './modules/hr-evaluation-batch.js';
 export * from './modules/hr-job-offer.js';
+export * from './modules/hr-reporting-lines.js';
 export * from './modules/hr-employee.js';
 export * from './modules/hr-announcement.js';
 export * from './modules/hr-notification-rule.js';

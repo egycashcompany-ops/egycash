@@ -21,7 +21,6 @@
 // to. The titles of a page are read in one query.
 import {
   ListUsersQuerySchema,
-  type EmployeeStatus,
   type ListStatusOfficerPeopleQuery,
   type LocalizedString,
   type Paginated,
@@ -33,6 +32,7 @@ import { jobTitleRepository } from '../../../../platform/organization';
 import { userService, type UserDoc } from '../../../../platform/users';
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
+import { SERVING_STATUSES, isServing } from '../../shared/serving';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
 
 /** The people reads are company-wide: an officer is not limited to the editor's branch. */
@@ -63,17 +63,6 @@ export const toStatusOfficerPerson = (
 /** The user list takes at most this many ids a page; longer lists are read in pieces. */
 const CHUNK = 100;
 
-/**
- * An employee at work, or on leave from it (design E-4). Not `EMPLOYED_STATUSES`, which counts a
- * suspended employee as employed: a suspension may keep the login, and the person still must not
- * settle anybody's days.
- */
-const SERVING: ReadonlySet<EmployeeStatus> = new Set<EmployeeStatus>([
-  'probation',
-  'active',
-  'onLeave',
-]);
-
 /** The employee file each of `users` is linked to, by employee id (lower-case), in one read. */
 const linkedFiles = async (users: readonly UserDoc[]): Promise<Map<string, EmployeeDoc>> => {
   const linked = users.flatMap((user) =>
@@ -93,11 +82,9 @@ const serving = async (users: readonly UserDoc[]): Promise<UserDoc[]> => {
   const files = await linkedFiles(users);
   return users.filter((user) => {
     const file = fileOf(user, files);
-    return file !== undefined && SERVING.has(file.status);
+    return file !== undefined && isServing(file.status);
   });
 };
-
-const isServing = (status: EmployeeStatus): boolean => SERVING.has(status);
 
 type OfficerFacts = Pick<EmployeeDoc, '_id' | 'code' | 'status' | 'personal'> & {
   /** Only the job title is read; a projection may carry nothing else of the employment. */
@@ -150,7 +137,7 @@ const toPeople = async (
   const kept = servingOnly
     ? users.filter((user) => {
         const file = fileOf(user, files);
-        return file !== undefined && SERVING.has(file.status);
+        return file !== undefined && isServing(file.status);
       })
     : users;
   const keptFiles = kept.flatMap((user) => {
@@ -221,7 +208,7 @@ class StatusOfficerPeopleService {
     const page = await employeeRepository.searchDirectory({
       ...(query.search === undefined || query.search === '' ? {} : { search: query.search }),
       status: 'employed',
-      statuses: [...SERVING],
+      statuses: [...SERVING_STATUSES],
       sortBy: 'name',
       sortDir: 'asc',
       page: query.page,

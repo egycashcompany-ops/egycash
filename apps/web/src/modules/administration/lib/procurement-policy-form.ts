@@ -212,20 +212,39 @@ export const numberedRows = ({
   return rows.map((row) => ({ ...row, approvalBand: numbers.get(row.key) ?? null }));
 };
 
+/** The rows, each that has no number with the one it was given, unless another row holds that. */
+const givenNumbers = (
+  rows: readonly BandRow[],
+  given: ReadonlyMap<string, number | undefined>,
+): BandRow[] => {
+  const kept = new Set(rows.map(({ approvalBand }) => approvalBand));
+  return rows.map((row) => {
+    const number = given.get(row.key) ?? null;
+    return { ...row, approvalBand: row.approvalBand ?? (kept.has(number) ? null : number) };
+  });
+};
+
 /**
  * The rows with the numbers a policy gives what the last press sent, each by the limit it was sent
  * with and not by what its box holds by now. A number it was sent with is its own while the policy has
- * it, though the stored limit moved meanwhile. A row added since has none yet.
+ * it, though the stored limit moved meanwhile. A row added since has none yet, unless an earlier save
+ * of the reader's stored it: it takes the number it was `given` then before any limit is looked at,
+ * or the band would seem to be nobody's, and go to whichever row was typed over with its limit.
  */
 const numberedAsPressed = (
   { rows, pressed, base: pressedOver }: HeldBands,
   base: StoredBands,
+  given: ReadonlyMap<string, number | undefined> = new Map(),
 ): BandRow[] => {
   const sent = rows.map((row) => ({
     ...row,
     upTo: String(pressed.find(({ key }) => key === row.key)?.upTo ?? ''),
   }));
-  const numbered = numberedRows({ base, rows: numberedRows({ base: pressedOver, rows: sent }) });
+  const own = numberedRows({ base: pressedOver, rows: sent }).map((row) => {
+    const still = base.quotationBands.some((band) => band.approvalBand === row.approvalBand);
+    return still ? row : { ...row, approvalBand: null };
+  });
+  const numbered = numberedRows({ base, rows: givenNumbers(own, given) });
   return rows.map((row, index) => ({
     ...row,
     approvalBand: numbered[index]?.approvalBand ?? null,
@@ -269,18 +288,16 @@ export const savedBands = (held: HeldBands, stored: StoredBands): HeldBands => {
   const given = new Map(
     sent?.map(({ key }, index) => [key, stored.quotationBands[index]?.approvalBand]),
   );
-  const byLast = sent === held.pressed;
-  const rows = byLast ? held.rows : numberedAsPressed(held, stored);
-  const kept = new Set(rows.map(({ approvalBand }) => approvalBand));
-  const numberOf = ({ key, approvalBand }: BandRow): number | null => {
-    const number = given.get(key) ?? null;
-    if (byLast) return number ?? approvalBand;
-    return approvalBand ?? (kept.has(number) ? null : number);
-  };
   return {
     ...held,
     base: stored,
-    rows: rows.map((row) => ({ ...row, approvalBand: numberOf(row) })),
+    rows:
+      sent === held.pressed
+        ? held.rows.map((row) => ({
+            ...row,
+            approvalBand: given.get(row.key) ?? row.approvalBand,
+          }))
+        : givenNumbers(numberedAsPressed(held, stored, given), given),
     own: true,
     unsure: [],
     round: held.round + 1,

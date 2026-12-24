@@ -25,6 +25,7 @@ import { ThemeToggle } from '../layout/ThemeToggle';
 import { LanguageToggle } from '../layout/LanguageToggle';
 import { BrandMark, Button, Field, Form, Input, PasswordInput } from '../../shared/ui';
 import { AlertIcon, LockIcon } from '../../shared/ui/icons';
+import { useRequiredFields } from '../../shared/ui/required-fields';
 import { useConnectivity } from '../offline/connectivity';
 import { readHeader } from '../offline/copy-store';
 import { copyAtSignIn, signInPrfOf } from '../offline/sign-in-copy';
@@ -237,6 +238,17 @@ export const LoginPage = (): JSX.Element => {
     });
   };
 
+  // Pressed with a box empty, the form says which one. The server would refuse it as a request it
+  // could not read, and the person was told of «an unexpected error» with a reference number.
+  const required = useRequiredFields([
+    {
+      key: 'identifier',
+      label: t('platform.auth.login.identifier'),
+      ok: identifier.trim() !== '',
+    },
+    { key: 'password', label: t('platform.auth.login.password'), ok: password !== '' },
+  ]);
+
   const submitCredentials = async (): Promise<void> => {
     setBusy(true);
     setError(null);
@@ -373,8 +385,12 @@ export const LoginPage = (): JSX.Element => {
             )}
 
             {onCredentials ? (
-              <Form onSubmit={() => void submitCredentials()}>
-                <Field label={t('platform.auth.login.identifier')} htmlFor="login-identifier">
+              <Form onSubmit={required.guard(submitCredentials)}>
+                <Field
+                  label={t('platform.auth.login.identifier')}
+                  htmlFor="login-identifier"
+                  missing={required.isMissing('identifier')}
+                >
                   <Input
                     id="login-identifier"
                     required
@@ -386,7 +402,11 @@ export const LoginPage = (): JSX.Element => {
                     placeholder={t('platform.auth.login.identifierHint')}
                   />
                 </Field>
-                <Field label={t('platform.auth.login.password')} htmlFor="login-password">
+                <Field
+                  label={t('platform.auth.login.password')}
+                  htmlFor="login-password"
+                  missing={required.isMissing('password')}
+                >
                   {/* Sign-in only reveals; it never lists requirements. The rules govern
                       CHOOSING a password, and printing them beside an existing one would tell an
                       attacker the shape of what they are guessing. */}

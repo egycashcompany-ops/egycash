@@ -21,6 +21,13 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'In one of the ticked branches the department does not exist, or is not linked to the company list.',
     JOB_PLACE_NOT_ALLOWED:
       'The job cannot be placed here: the job or the section is stopped, or the section is not in this department.',
+    JOB_PLACE_HAS_REPORTS:
+      'Other jobs report to this one here. Change who they report to, then remove it from this place.',
+    REPORTING_TARGET_INVALID:
+      'This job cannot be chosen: it is stopped, no longer in this place, or is the job itself.',
+    REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
+    REPORTING_SELF_APPOINTMENT:
+      'This would make you the manager of other employees. Somebody else with this permission must set it.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -318,6 +325,13 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'الإدارة غير موجودة أو غير مربوطة بقائمة الشركة في أحد الفروع المحددة.',
     JOB_PLACE_NOT_ALLOWED:
       'لا يمكن وضع الوظيفة في هذا المكان: الوظيفة أو القسم موقوف، أو القسم لا يتبع هذه الإدارة.',
+    JOB_PLACE_HAS_REPORTS:
+      'توجد وظائف أخرى تتبع هذه الوظيفة هنا. غيّر تبعيتها أولًا ثم أزِل الوظيفة من هذا المكان.',
+    REPORTING_TARGET_INVALID:
+      'لا يمكن اختيار هذه الوظيفة: هي موقوفة، أو لم تعد في هذا المكان، أو هي الوظيفة نفسها.',
+    REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
+    REPORTING_SELF_APPOINTMENT:
+      'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
@@ -634,6 +648,22 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
 export const networkErrorMessage = (locale: Locale): string =>
   FRIENDLY[locale].NETWORK ?? 'Network error';
 
+/** The jobs a refusal names (`job.ar`, `job.en`), in the reader's language. */
+export const jobsInError = (error: unknown, locale: Locale): string[] =>
+  error instanceof ApiError
+    ? (error.details ?? [])
+        .filter((detail) => detail.code === `job.${locale}`)
+        .map((detail) => detail.message)
+    : [];
+
+/** «توجد وظائف أخرى تتبع هذه الوظيفة هنا…», and which: a stopped one is not on the chart to be seen. */
+const answeredToMessage = (error: ApiError, locale: Locale): string | null => {
+  const words = FRIENDLY[locale][ErrorCodes.JOB_PLACE_HAS_REPORTS];
+  if (error.code !== ErrorCodes.JOB_PLACE_HAS_REPORTS || words === undefined) return null;
+  const jobs = jobsInError(error, locale);
+  return jobs.length === 0 ? words : `${words} (${jobs.join(locale === 'ar' ? '، ' : ', ')})`;
+};
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -643,6 +673,8 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (held !== null) return held;
     const missing = companyFactsMissingMessage(error, locale);
     if (missing !== null) return missing;
+    const answeredTo = answeredToMessage(error, locale);
+    if (answeredTo !== null) return answeredTo;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
   // A request that met no answer says what is known of it, as the api client recorded when it was

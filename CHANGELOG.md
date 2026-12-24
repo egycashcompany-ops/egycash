@@ -11,6 +11,53 @@ its entry here in the same PR.
 
 ### Added
 
+- **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
+  below; the owner approved a drawn sample on 2026-12-23).
+  - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
+    box sets it: one choice for the whole company, exceptions per branch, or «أعلى الهيكل».
+  - Before saving, the window names who the job's people would answer to, by branch, and says when the
+    job above is vacant. A choice that would be refused says why there.
+  - Whoever may set the lines sees the jobs still without one in amber, how many are left in the
+    department and in the company, and that the lines do not affect any request yet.
+  - A profile, one's own included, names the direct manager with their job and branch, «شاغر» when
+    nobody holds the job above, or the reason there is nobody to name.
+- **Reporting lines by job, on the org chart: what the screens stand on** (owner, 2026-12-23: «أنا
+  عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
+  [design](docs/12-planning/reporting-lines-design.md),
+  [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
+  server.
+  - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
+    is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
+    would make whoever saves it somebody's manager.
+  - Whoever holds the place above is the manager. An employee's profile now carries their direct manager
+    worked out this way, or the reason there is none.
+  - A job moved to another section of its department keeps its line. One that other jobs answer to cannot
+    be removed until their lines change.
+  - A preview says, by branch, who a job's people would answer to and who would receive their requests.
+  - A new permission, «تحديد تبعية المسميات الوظيفية», is given once to every role that manages «مسؤولو
+    المواقف», and opens «شجرة الهيكل التنظيمي» by itself.
+  - **Nobody's requests change.** Leave, punch corrections and absences go where they went before; the
+    lines route them only once the later parts are in and somebody turns that on.
+- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
+  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
+  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
+  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
+    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
+    keep it.
+  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
+    manager, and off the annual balance.
+  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
+    on that day, and the new grant is given then.
+  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
+    for a past period is filed like any other, back to the hire date, with a note that it is for a past
+    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
+    القرار». A day that a finished leave already took is refused.
+  - A day before 25 December filed after it is taken from the new year's balance once the old one has
+    nothing left, because what was left moved there.
+  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
+    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
+    year.
+  - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
   is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
   A purchase order will take what it buys from the lines of the requests behind it, and give it
@@ -38,26 +85,6 @@ its entry here in the same PR.
   trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
   exported list move to the module's shared code before any order is built, so that the order uses
   the same code and not a copy of it.
-- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
-  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
-  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
-  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
-    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
-    keep it.
-  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
-    manager, and off the annual balance.
-  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
-    on that day, and the new grant is given then.
-  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
-    for a past period is filed like any other, back to the hire date, with a note that it is for a past
-    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
-    القرار». A day that a finished leave already took is refused.
-  - A day before 25 December filed after it is taken from the new year's balance once the old one has
-    nothing left, because what was left moved there.
-  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
-    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
-    year.
-  - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
   purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
   audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
@@ -277,6 +304,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
 - **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
   الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
   gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
@@ -315,6 +353,30 @@ its entry here in the same PR.
     for does not stay open on the server.
   - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
     22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
+
+- **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
+  `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
+  - **`@vitejs/plugin-react` 4.7.0 → 6.4.0, and `vite` 7.3.8 → 8.4.5 with it**: version 6 works with
+    Vite 8 only. Vite 8 builds with Rolldown and minifies the CSS with Lightning CSS; the web build
+    takes about a third of the time. The oldest browsers the build is made for move up: Chrome and
+    Edge 111 (were 107), Firefox 114 (was 104), Safari 16.4 (was 16.0).
+  - The new CSS minifier is stricter, and met two faults of ours. The applicant form's label rule
+    made Tailwind write selectors no browser can read, and the build stopped on them. A class quoted
+    in a spec's regular expression became a broken rule that **silently dropped the four rules after
+    it**, the right-to-left text alignment among them, with every gate green; Tailwind no longer
+    reads the specs. Chromium keeps every rule the app uses, as before.
+  - **`tsup` 8.5.1 → 9.0.0** and **`autoprefixer` 10.5.2 → 10.7.1**, which had waited for the secret
+    scan: `caniuse-lite`'s version reads as a phone number. Three allowlist entries, for its lines in
+    `package-lock.json` alone, cover it from now on; the scan's rules are as they were.
+  - **`mongodb-memory-server` 10.4.3 → 12.1.0.** Left to itself it would test on MongoDB 8.3, newer
+    than production, so the root `package.json` names the server (`config.mongodbMemoryServer`):
+    8.0.40, production's 8.0 series, where it was 7.0.24. It asks for driver 7 itself now, so the
+    override that gave it one is gone.
+  - **`semver` 6.3.1 is gone.** Two copies left with Babel, which nothing uses any more; the last is
+    6.3.2, which closes the advisory. The api's own copy was already the latest.
+  - **Pillow stays 13.0.0, the latest.** PyPI lists one advisory against it, GHSA-rr9w-vmjp-9cg9, with
+    no fixed release yet. It is in `ImageMath`, which neither the OCR service nor PaddleOCR calls.
+  - **For developers.** `npm ci`; it downloads the new test server once.
 
 - **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
   runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
@@ -880,6 +942,30 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A download given up halfway no longer leaves its file open on the server.** A signed download
+  whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
+  until the api restarted, and a process may hold only so many. The recruitment pictures were fixed
+  with the move to Node.js 24; both now go through one helper (`infrastructure/http/send-file.ts`).
+  The card of a hand-added person is closed too when its audit row cannot be written.
+
+- **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
+  «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
+  through. One in three of those who got in had been refused first, mostly over how the code was
+  written, and one visit in five gave up.
+  - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
+    machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
+    alone. The sign-in page reads it the same way.
+  - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
+  - Each cause has its own sentence. An account that is already activated is told to sign in, too
+    many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
+    read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
+  - The log says why each attempt was refused, without what was typed or whose it was.
 
 - **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
   الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone

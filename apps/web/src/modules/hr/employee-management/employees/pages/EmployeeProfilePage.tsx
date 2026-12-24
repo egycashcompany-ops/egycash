@@ -122,6 +122,7 @@ const OverviewTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
             <EmploymentView
               employment={e.employment}
               placement={e.placement}
+              reporting={e.reporting}
               compensationVisible={e.compensationVisible}
             />
           </CardBody>

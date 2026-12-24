@@ -1,0 +1,508 @@
+# Reporting lines — which job answers to which, set on the org chart (P-ORG-4)
+
+**Status:** approved by the owner on 2026-12-23 in the Claude Code session of that day: the request (§1.1),
+four decisions (§1.2, «موافق على التوصيات»), the defaults of §1.3 and a drawn sample of the five screens
+(«ابدأ التنفيذ»). §1.4 lists three questions the review raised that he has not answered yet, and §1.5 what the author
+chose. The decision this rests on is
+[ADR-047](../03-decisions/ADR-047-reporting-lines-on-job-places.md). His words are quoted in «»; «» also marks
+Arabic interface text.
+
+## 0. Terms
+
+| Term | Meaning |
+|---|---|
+| **box** | One job in one place of the org chart: a live row of `job_title_places` ([ADR-038](../03-decisions/ADR-038-job-titles-placed-in-the-structure.md)). «أخصائي دعم فني» under two sections is two boxes. |
+| **line** | A box's answer to «يتبع مين»: the box above it, with optional exceptions per branch. |
+| **superior box** | The box a line names, for a given branch: that branch's exception, else the line's own box. |
+| **own box** | The box an employee sits in, computed from their job, department and section (§4.2). |
+| **working branch** | `operatingBranchId ?? branchId` of the employee ([operating-branch design](operating-branch-design.md), Q1): where they work, not where they are appointed. |
+| **holder** | An employee in one of `EMPLOYED_STATUSES` whose own box is the box in question. |
+| **able** | A holder who can act now: status `probation`, `active` or `onLeave`, and an active employee login linked to them. The status officers' rule ([status-officers design](attendance-status-officers-design.md) §0). |
+| **direct managers** | Who stands above an employee: what «المدير المباشر» shows. |
+| **deciders** | Who acts on that employee's requests today: the direct managers who are able, or the nearest level above that has one. |
+| **personal line** | «تبعية خاصة»: one employee answers to one named employee, whatever the chart says. |
+| **exception group** | A group on «مسؤولو المواقف» (`hr_attendance_status_officer_groups`). |
+
+## 1. The request and the decisions
+
+### 1.1 What the owner asked for
+
+On 2026-12-23, with screenshots of the group editor and the IT department's chart:
+
+- «هنا أنا حددت أشخاص بعينها ! لأ أنا عايز أحدد مسميات وظيفيه مش أشخاص»: name job titles, not people.
+- «المسميات دي تبعيتها هتكون لمواقف الغياب وفى نفس الوقت للأجازات وطلباتها»: one line decides both who settles
+  absences and who approves leave.
+- «عايز نظبط دا من خلال شجرة الهيكل التنظيمي … وأحدد تبعيه كل مسمي لغيره من خلال زر فى نهاية مربع كل مسمي»: set
+  from the org chart, by a button at the end of each job's box.
+- «لو الشخص اللى بيحل مسمي وظيفي وله تبعيه .. تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله
+  أن هذا الشخص له تبعينه من الموظفين وسؤال ما إذا كان ستنتقل هذه التبعيه معه أم ستنتقل إلي أخر أم ستبقي للمسمي فارغاً
+  أم ستبقي للمسمي ولكن لشخص أخر على نفس المسمي أو نقلها لأخر بمسمي أخر»: when a manager's title or place changes, or
+  they leave, ask what happens to their reports, with those five answers.
+- «التبعيه دي هي اللى تظهر فى بروفايل الموظفين (المدير المباشر—) .. لأنها فارغه للكل دلوقتي !»: the line fills the
+  direct manager in the profile, which is empty for everyone.
+
+### 1.2 The four decisions («موافق على التوصيات»)
+
+| # | Decision |
+|---|---|
+| D-RL-1 | **One line per box, for the whole company, with exceptions per branch.** |
+| D-RL-2 | **Leave goes to the manager, then to HR for the final approval**, as the system already does when a manager is known. A leave type whose own setting ends at the manager keeps it. |
+| D-RL-3 | **«مسؤولو المواقف» stays for exceptions only**, such as top management, who have nobody above them. It covers leave too, and names job titles instead of people. |
+| D-RL-4 | **«تنتقل معه» moves the people under them now**, not every job that answers to their old one: the same title has other holders in other branches. |
+
+### 1.3 Defaults he was told, and did not object to
+
+- The line belongs to the **box**, not to the title's name.
+- The manager is the superior box's holder **in the employee's own branch**; with none there, its holders elsewhere in
+  the company. Several holders: **any one of them decides**.
+- A vacant box, or one whose holder has no active account, passes the request **up a level**, and to HR at the end.
+- Punch corrections and performance reviews already read the direct manager, so they follow the chart too.
+- The question appears on promotion, transfer, title change and exit, and nothing is saved without an answer.
+- Existing groups keep working, and an employee in a group follows the group, not the chart. Lines start empty; until
+  they are set, everything goes as it does today.
+
+### 1.4 Three questions the review raised
+
+Put to him on 2026-12-23, each with a recommendation. **He has not answered yet**; the design below is written on the
+recommendations, and each says where it changes if he answers otherwise.
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q-RL-1 | A job that several branches have is vacant in one of them (Maadi's branch manager has left). By §1.3 every other branch manager would decide for Maadi's staff. | **A job held in more than one branch goes up a level.** A job held in one branch only, such as a section head at headquarters, serves every branch (§4.3). |
+| Q-RL-2 | «إجازة» recorded from the absences page is final today, with no HR step. Every manager would get that. | **A manager's goes to HR for the final approval**, as D-RL-2. The officers of groups keep what they have (§4.6). |
+| Q-RL-3 | A job is filled again after its people were given to somebody else. They would stay there, and the new holder would start with nobody. | **Ask when the job is filled:** «كان {n} موظفًا يتبعون هذه الوظيفة. هل يعودون إليها؟» (§4.7). |
+
+### 1.5 Defaults chosen by the author
+
+The first three were told to him with those questions («هعملها كده، إلا لو اعترضت»).
+
+| # | Default | Why |
+|---|---|---|
+| E-1 | **A switch.** Lines route nothing until somebody turns them on, once the chart is filled in (§4.8). | Otherwise every line entered so far would start routing requests on the day a release lands. |
+| E-2 | **Nobody makes themselves a manager.** A save after which the caller manages, or decides for, somebody they did not is refused; so is a personal line naming the caller. | The status officers' present rule (D-SO-6 and its §4.2): naming who settles attendance and settling it are kept apart. |
+| E-3 | **Shared reports stay with the colleague.** The question on a manager's move counts and moves only the people who have no other direct manager. | One of two supervisors being promoted must not take the other's team. |
+| E-4 | An existing group covers **absences only** until «تشمل طلبات الإجازة» is ticked on it. A new group starts ticked. | He was told that nothing changes until he changes it. |
+| E-5 | A box can be marked **«أعلى الهيكل»**, and is then not counted as missing a line. | Otherwise the general manager's box is flagged for ever. |
+| E-6 | An employee whose title is not in their place on the chart has **no line** (§4.2), and the profile says why. | Guessing a box would hand their requests, and other people's, to the wrong person. |
+| E-7 | A box that others answer to **cannot be removed** until their lines change. Moving it inside its department keeps its lines. | Removing it would silently send its people's requests to HR. |
+| E-8 | An employee's own personal line **ends when they themselves move** to another box or branch. | It was an answer about their old place. |
+| E-9 | Editing lines is a **new permission**, `jobTitle.manageReporting`, handed at release to whoever holds `attendance.manageStatusOfficers`. | A line decides who approves other people's leave. `jobTitle.edit` was given to arrange a chart. |
+| E-10 | The profile names the manager **whether or not they have an account**; if they cannot act, it also says who receives the requests. | He asked for the direct manager, not for the approver. |
+
+### 1.6 Not in this phase
+
+- A stand-in while a manager is on leave: an `onLeave` manager with an active login still decides, and HR can decide
+  any waiting request, as today.
+- Reporting lines on the printed chart; a chart drawn by lines rather than by department.
+- Setting many boxes' lines at once (offered to him; he has not answered).
+- Moving «مسارات الموافقة» (approval chains) onto the lines. A chain configured for leave still comes first
+  ([leave design](leave-management-design.md) §16).
+- Headcounts or seats on boxes (ADR-030, ADR-038).
+
+## 2. What exists today
+
+- **The chart** (`apps/api/src/platform/organization/org-chart`, `job-places`). Boxes are rows of
+  `job_title_places` naming catalog entries. The job title's save writes them as a whole set (`planPlaces`): moving a
+  job to another section soft-deletes one row and inserts another. `PUT /org-chart/order` writes only `position`, and
+  the one-time fill inserts rows at boot. ADR-038: places describe; the only other reader is the job filters' option
+  list.
+- **The direct manager** is `employment.managerId`, a **login** id. «تغيير المدير», a transfer, direct registration,
+  the job offer, a rehire and the reassignment of an exit write it. The owner reports it empty for everyone. Readers:
+
+  | Reader | Uses it for |
+  |---|---|
+  | `leave-management/leave-requests/leave-request.service.ts` | the first step (`pendingManager`, else straight to HR); through `isSubjectManager`, who may decide, open, return early, cancel an approved leave or attach to a request; the inbox; the notices of a new request, a cancellation, a return due and a waiting approval |
+  | `attendance/regularizations/regularization.service.ts` | the first step of a punch correction, the inbox, the notice |
+  | `performance/cycles/cycle-materializer.ts` | the default evaluator, before the department's manager. The evaluator is compared as an **employee** id, and both sources are logins, so today's default can submit nothing. |
+  | `notification-rules/rule-bridge.ts` | «and their manager». It looks the login id up as an **employee** id, so it finds nobody. |
+  | `employees/employee.service.ts` | who is told about a hire and about a probation ending |
+  | `employee-file/employee-file.service.ts` | who is told a file was opened |
+  | `recruitment/hiring-documents/hiring-documents.service.ts` | copies it onto the set when it opens, and tells that login on completion |
+  | `employees/employee.repository.ts` | `findDirectReports` (the `/subordinates` read, the exit question), the list filter |
+  | `announcements/audience-criteria.ts`, `attendance/status-officers/members.ts` | «المدير المباشر» as a filter |
+
+- **Exits** ask what happens to direct reports (`DirectReportsDecisionSchema`: reassign to one person, or none), and a
+  probation failure is refused while there are any. Promotion and transfer ask nothing.
+- **Who changes a person's place:** personnel actions (`employee-action.service.ts`), and the workforce roster import
+  (`workforce-import/sync.ts`), which writes job, department, section, branch and exit straight to the record with no
+  action and no action event.
+- **Absences** are settled by the officers of a group (`attendance/status-officers`), who are named people. The module
+  gives each officer's login a managed role that opens their page, and takes it back (`officer-role.ts`).
+
+## 3. Shape of the solution
+
+1. A box stores its line. The chart page shows it, and a button on the box edits it.
+2. **One resolver** answers, for any employee, who their direct managers and their deciders are. It is computed when
+   read and stored nowhere, like a group's membership.
+3. The five-answer question on personnel actions, and the personal lines its answers write.
+4. Every reader in §2 asks the resolver instead of the field.
+5. Absences: deciders settle their people's days on the officer's page; exception groups come first.
+6. **The chart step of the resolver is off until the switch is on** (E-1), so each part ships without routing anything.
+
+### 3.1 Alternatives considered
+
+| Choice | Alternative | Why not |
+|---|---|---|
+| Lines on the box row | A collection of lines keyed by box, in the HR module | A move or removal of a box must carry or guard its lines in the same transaction, and that write is the platform's. |
+| Computed when read | Write each employee's manager on their file and refresh it | The answer changes with every hire, transfer, promotion, exit, account switch and chart edit, for people nobody touched. One missed refresh sends a request to somebody who no longer manages anyone. The company is under two thousand people: the whole answer is a few lean reads and one pass in memory. |
+| A new personal-line field | Reuse `employment.managerId` | It is a login, so it cannot name a manager with no account, and job offers write it: a new hire's offer would shadow the chart. It becomes the last fallback (§4.3). |
+| Exception groups win over the chart | The chart wins | He was told the group wins. It also keeps today's behaviour for every existing group. |
+| One switch at the end | Ship the edit button last | He wants to fill about 150 jobs in; he can do it while the readers are being built, and see the managers appear on profiles. |
+
+## 4. Design
+
+### 4.1 The line on the box
+
+`JobPlaceDoc` gains one field:
+
+```ts
+reporting?: {
+  /** The box this one answers to in every branch without an exception; null when only exceptions are set. */
+  toPlaceId: ObjectId | null;
+  /** «أعلى الهيكل»: answers to nobody, on purpose (E-5). */
+  isTop: boolean;
+  exceptions: { branchId: ObjectId; toPlaceId: ObjectId }[];   // each branch once
+  version: number;                                               // 1 on the first save
+} | null
+```
+
+A missing field reads as null. Two sparse indexes, `ix_reporting_to` and `ix_reporting_exception_to`, serve the
+removal guard; `migrateJobPlaceIndexes` builds them at boot with the others.
+
+**The write** is `orgChartReporting.set(placeId, input, by)` in `platform/organization/org-chart/org-chart.reporting.ts`,
+in one transaction that loads the chart through its session, as every chart write does. In this order:
+
+1. the box is live, and `input.basedOn` equals its `reporting.version` (0 when none), else `STALE_DOCUMENT`;
+2. the shape: `isTop` with a target or an exception, a branch named twice, a branch that is not live, or the box itself
+   as a target is `REPORTING_TARGET_INVALID` (422);
+3. each **new** target is a box the chart shows. A target already stored may stay even if its job was stopped or its
+   section closed since, and so may an exception for a branch closed since: a form that was sent one keeps it by
+   sending it back, as a stopped place does (`planPlaces`);
+4. the lines stay free of loops **in every branch**: for the company-wide lines and for each branch any box has an
+   exception for, walking up from the saved box never comes back to it (`REPORTING_LOOP`, 422, whose details name the
+   jobs on the loop).
+
+It audits the job title (`reportsTo`, old and new, as labels), which is what tells open charts to refresh
+(`platform.jobTitle` in the realtime registry), and emits `OrgUnitChanged` for the job. The entry also names which of the
+job's boxes changed. Profiles and inboxes open at that moment show the change on their next read.
+
+**One writer at a time.** A line, a move and a removal each change one row after judging the whole chart, so two in the same
+instant would write different documents and both commit: a circle closed between two saves, or a line to a box just
+removed. Each of these transactions also writes one shared document (`job-place-lock.ts`), so the second runs again on the
+chart the first one left. The resolver still stops at a box it has already visited, whatever the data says.
+
+**Moves and removals** (`planPlaces`, `job-title.service.ts`):
+
+- in a department where a save removes **exactly one** of the job's places and adds **exactly one**, the row is updated
+  in place: it keeps its id and its line, and its `position` goes back to null. Any other mix is removals and
+  additions;
+- a removed row that another job's line names is refused, by an edit or by deleting the job (`JOB_PLACE_HAS_REPORTS`,
+  422, naming the jobs, the stopped ones marked: a stopped job is not on the chart, so nobody could otherwise tell whose
+  line is in the way). Lines between two boxes removed in the same save do not count. A move onto a place the job
+  already has is a removal, and is guarded as one;
+- a stopped section or an inactive job hides its boxes and keeps their lines working: their holders are still employed
+  there.
+
+### 4.2 An employee's own box
+
+`unitEntriesOf(index)`, extracted from `job-place-fill.ts`, maps a department row and a section row to their catalog
+entries by the chart's own fold. A section row that is unlinked, or whose entry belongs to another department, counts
+as directly under the department: the rule the one-time fill placed the boxes by. Then:
+
+1. no department entry → no box (`notOnChart`);
+2. the live boxes of their job title in that department; none → `notOnChart`;
+3. the one whose section entry equals theirs → that box;
+4. an employee **with no section**, and exactly one box in the department → that box;
+5. else `notOnChart` when their section has none, `ambiguous` when they have no section and the title has several.
+
+### 4.3 The resolver
+
+`apps/api/src/modules/hr/reporting-lines/reporting-tree.ts` is pure: `resolveReporting(snapshot)` answers
+`answerFor(employeeId)`, `directReportsOf(employeeId)` and `decidedBy(employeeId)`. `reporting-snapshot.ts` loads the
+snapshot: the chart (`loadOrgChart`), the employed people as a lean projection, and the active employee logins in one
+lean read (`userService.activeEmployeeLogins`, new). "Serving" is the status officers' own list of statuses, moved to
+`modules/hr/shared/serving.ts` and imported by both. No caller scope: a line is the company's rule, not the reader's
+grant.
+
+`answerFor(E)`, with `b` = E's working branch (`currentOperatingBranch`):
+
+1. **Personal line** to P, when P is still employed: direct = [P]. Deciders = [P] if able, else P's own deciders.
+2. **Chart** (skipped while the switch is off): S = the superior box of E's own box for `b`. Its people for `b` are the
+   holders working in `b`; with none there, all its holders **if they work in one branch**, else nobody (Q-RL-1).
+   Direct = those people. Deciders: at each level, the able ones among them; none → the superior box of S for the same
+   `b`; stop at the top or at a box already visited.
+3. **File**: `employment.managerId`, only when E has no superior box: the employee that login belongs to. A line that
+   leads to a vacant job does not fall back to it.
+4. Otherwise nobody: HR, as today.
+
+E is never their own manager or decider at any level, and an employee whose answer is already being worked out ends a
+chain of personal lines instead of repeating it.
+
+| E's own box | `source` | `gap` | direct | deciders |
+|---|---|---|---|---|
+| any, with a personal line | `personal` | null | P | P, or P's deciders |
+| has a superior box, held for `b` | `chart` | null | its people | the nearest able level |
+| has a superior box, held by nobody for `b` | `chart` | `vacant` | none | the nearest able level |
+| no line; or only exceptions, none for `b` | `file` or `none` | `noLine` | the file's manager | theirs |
+| `notOnChart` or `ambiguous` | `file` or `none` | that reason | the file's manager | theirs |
+| «أعلى الهيكل» | `none` | `top` | none | none |
+
+A request loads the snapshot once and asks it as often as it needs; the nightly and boot jobs do the same.
+
+### 4.4 Endpoints
+
+Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at organization scope.
+
+| Method and path | Does |
+|---|---|
+| `PUT /:placeId` | Sets a box's line: `{ toPlaceId \| null, isTop, exceptions, basedOn }`. Refuses a save that puts somebody new under the caller, as their direct manager or as the one who receives their requests over a vacant job (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
+| `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), whether the job above is vacant there, and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
+| `GET /state`, `PUT /state` | `{ boxesWithoutLine, employeesWithoutManager }`, and from PR 4 on the switch (§4.8): `active`, read and set. |
+| `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
+| `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
+
+`GET /platform/org-chart` gains, on each of a job's places, `id` and `reporting`: §4.1's shape with ids as strings, and
+`to` / `exceptions[].to` also carrying the target's job, department and section names, so a line to a stopped job can
+still be named. The read, the page's route and its sidebar row accept `jobTitle.manageReporting` beside
+`department.view`: whoever is given the key can open the page.
+
+The employee detail reads (`GET /hr/employees/:id`, the self-service profile) gain
+`reporting: { source, gap, superiorJob, managers } | null`: `managers` is how many there are and the first five, each as
+id, code, name, job title and branch. They read the chart whether or not the switch is on, so he sees managers appear as
+he fills it in. From PR 4 on they also carry `handledBy`, set only when the switch is on and the deciders differ from the
+direct managers. List reads answer null and pay nothing.
+
+### 4.5 Personnel actions and personal lines (PR 3)
+
+`employment.personalManagerId: ObjectId | null` (an **employee**), indexed with status by an explicit step in
+`employee.migration.ts` (the boot builds a new employee index only when told to).
+
+**The question.** A promotion, a transfer, a change of operating branch and every exit carry an optional
+`reports` decision:
+
+```ts
+{ follow: true }                  // «تنتقل معه» — not on an exit
+{ toEmployeeId: string }          // «تبقى للمسمى، لشاغل آخر له» or «تنتقل إلى موظف بمسمى آخر»
+{ leaveVacant: true }             // «تبقى للمسمى شاغرًا»
+```
+
+- It is about the employee's **sole** reports (E-3). The dialog reads them and shows the question when there are any.
+- The server requires it (`REPORTS_DECISION_REQUIRED`, 422, with the count) when there are sole reports and the action
+  changes the employee's box or working branch, or is an exit. An answer nobody needed is ignored.
+- `toEmployeeId` must be a serving employee, not the employee, not the caller (E-2), and not somebody who answers to
+  one of those reports at any level (`REPORTING_LOOP`).
+- It is applied with the action, on its effective date, to the sole reports of that day, **after** the employee is
+  saved: the reports are read before the change; the answers the chart gives after it are worked out on the same
+  snapshot with the employee's new place laid over it.
+  - `follow` and `toEmployeeId` write `personalManagerId` on each report, except where the chart alone already gives
+    exactly that person.
+  - `leaveVacant` clears the personal lines, and the file managers, that named the employee.
+  - An answer that cannot be applied any more (the named person has left, or would close a loop), or no answer at all
+    when none was needed on the day it was scheduled, is applied as `leaveVacant`: the chart answers, nobody is
+    orphaned, and the action does not fail. The change list says so.
+- A probation failure takes the same decision instead of being refused.
+- The exit's present `directReports` shape stays accepted, so scheduled exits still apply: `reassignToEmployeeId` reads
+  as `toEmployeeId`, `leaveUnassigned` as `leaveVacant`. Both shapes together are refused.
+- The bulk write lives in `employee.repository.ts` (`job-defaults-guards.spec.ts` keeps bulk writes out of the action
+  service), and `ACTION_AFFECTED_FIELDS` maps the new change entries.
+
+**A report's own move** (E-8): an action that changes an employee's box or working branch clears their own
+`personalManagerId` and records it. The transfer's `managerId`, when one is sent, is then written as the new personal
+line of the employee that login belongs to.
+
+**«تغيير المدير»** sets the personal line: `managerEmployeeId`, any serving employee but the caller, or null for
+«الرجوع إلى تبعية الشجرة». The present `managerId` shape stays accepted for actions already scheduled and is mapped the
+same way. Nothing writes `employment.managerId` any more except a hire from an offer, direct registration and a rehire;
+it answers only where the chart has no line (§4.3 step 3).
+
+**When a job is filled again** (Q-RL-3). A personal line written by `toEmployeeId` also stores the box and branch it
+came from (`employment.personalManagerFrom`). A promotion, a transfer, a change of operating branch or a hire that puts
+somebody in that box and branch is told how many people are waiting, and carries `takeBack: boolean`; true clears those
+lines. The line dialog shows how many of a box's employees have a personal line, with «إعادتهم إلى الشجرة»
+(`clear-personal`), for everything else.
+
+**The roster import** asks nobody. It clears a moved person's own personal line, leaves their former reports to the
+chart, and brings the officers' page keys in line once at its end (§4.7).
+
+### 4.6 What each reader does with it (PR 4)
+
+`reportingService` wraps the snapshot. `decidersOf(employee)` and `directOf(employee)` give people, each with their
+employee id and login; the reader takes the one it needs.
+
+| Reader | Now |
+|---|---|
+| Leave: first step | `pendingManager` when there is a decider, else `pendingHr`. A configured and staffed approval chain still comes first. |
+| Leave: `isSubjectManager` (decide, open, return early, cancel, attach) and the inbox | any decider **now**, as the current manager is asked now; plus HR as today |
+| Leave: every notice that goes to the manager | every decider |
+| Punch corrections | the same: first step, inbox, notice |
+| Performance: default evaluator | an **employee** id: the first direct manager who can act, else the department manager's own employee record, else none |
+| «and their manager» in notification rules | the direct managers' logins |
+| A hire, a probation ending, a file opened, hiring documents complete | the direct managers' logins, read when the notice is sent; the hiring-documents row stops copying the field |
+| `/subordinates` | `directReportsOf` |
+| «المدير المباشر» as a filter (announcements, groups, the employees list) | the callers resolve the chosen managers to employee ids first and pass `managedEmployeeIds` to the query builders, which stay synchronous; one snapshot serves every group of a request |
+
+A pending request whose last decider disappears stays `pendingManager`; HR decides it, as it can today.
+
+### 4.7 Absences (PR 5)
+
+**Who settles an employee's days:** if an active group covers them and has an able officer **other than themselves**,
+its officers. Otherwise their deciders. The officer reads and writes (`officer.service.ts`) take «my people» = the
+members I am an officer for + the employees I decide for whom no such group covers. The page's group filter lists my
+groups as today; without it the page lists everybody. The listing range, the direct window and "nobody settles their
+own day" are unchanged.
+
+Lines are read as they are **today**, for past days too: that is how groups work now, and the operating-branch design's
+PR 2 is what makes coverage per day (`coversDay`). Whichever lands second applies that rule to both.
+
+**«إجازة» by a decider** (Q-RL-2) is filed as the officer's is, but stops at HR's step (`pendingHr`) instead of being
+approved in the same call. The day stays on the page, marked as waiting for HR, and is not offered again meanwhile.
+
+**The page's key.** `officer-role.ts` gives the managed role to every login that may settle somebody's days, whether
+through a group or a line. One chart edit or transfer can change this for people it does not name, so the sync stops
+working person by person: `reconcileOfficerGrants()` computes the whole set from one snapshot, compares it with who
+holds the grant and writes the difference; a removal is checked again against a fresh snapshot, as today. It runs at
+boot, and after a group write, a line or job-place write (`OrgUnitChanged` of a job title), the switch, every applied
+personnel action, a hire, the roster import, and the login events that already call it. Runs are coalesced: one at a
+time, and at most one waiting.
+
+**The morning reminder** counts the days each decider has waiting, as it does for officers.
+
+**Exception groups:**
+
+- `officerJobTitleIds: ObjectId[]` joins `officerEmployeeIds`. A title's holders are the employed people with that job
+  title, on the chart or not. For a given member they are taken as in §4.3 step 2: those working in the member's
+  working branch, else all of them if they work in one branch. A title officer's members are the ones they are taken
+  for, and `memberCount` on their page counts those.
+- **New names are titles.** A save may keep or remove people already named and may not add one (a field problem,
+  `STATUS_OFFICER_PERSON_NOT_ALLOWED`). A group needs at least one title or one remaining person.
+- A caller may not add a title they hold (`STATUS_OFFICER_SELF_APPOINTMENT`, today's rule).
+- `coversLeave: boolean`. Missing reads as false (E-4). When true, the group's able officers other than the employee
+  stand **instead of** the deciders of §4.6 for leave, in every place that asks `isSubjectManager`. The lookup is
+  registered by the attendance module on a seam the leave module declares, because attendance already imports leave.
+- Punch corrections always follow §4.6: a group never covered them.
+- The page becomes «مسؤولو المواقف والإجازات». The editor picks titles, each with its current holders and whether they
+  have an active account; people named earlier are shown as today with only ✕.
+
+### 4.8 Screens
+
+As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
+
+- **Chart** (`ChartBoard.tsx`): under each job, «يتبع: {job}», or «أعلى الهيكل», and how many branches differ. For holders
+  of `jobTitle.manageReporting` at organization scope also «بدون تبعية» in amber (to anybody else a missing line is not a
+  thing to do), the button at the end of the box, in and out of edit mode, and the card header's count of boxes without a
+  line. On a phone the same rows, in the indented tree.
+- **The switch**: for those holders, a notice above the chart: «التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي
+  طلب بعد», with how many jobs and employees are left company-wide, and in PR 5 «بدء العمل بالتبعية». It asks first, saying how many jobs have no line and how many employees no manager. Once on, «إيقاف العمل
+  بالتبعية» stands in the same place. It is the setting `hr.reporting.linesActive`, false by default. The notice ships in
+  PR 2; the button in PR 5, when everything reads the lines.
+- **Line dialog**: «يتبع المسمى» (a searchable list of every shown box, each with its department and section, less the
+  box itself; a stored target that is no longer shown is added, marked «موقوفة»; plus «أعلى الهيكل: لا يتبع أحدًا»),
+  «استثناءات الفروع», and the preview, refreshed as the draft changes.
+- **Profile** (`EmploymentView.tsx`): the managers with their job and branch; «شاغر» with the superior job and, once the
+  switch is on, who receives the requests; the badge «تبعية خاصة»; or the reason there is none.
+- **Personnel action dialogs**: the amber question panel, shared by all four, and the "take back" question.
+- **Groups page**: §4.7.
+
+## 5. Edge cases
+
+| Case | What happens |
+|---|---|
+| The superior box has holders in three other branches and none here | It is vacant here; the request goes up (Q-RL-1). |
+| Its two holders both work at headquarters | Both are direct managers of every branch without its own, and either decides. |
+| The branch's only holder is suspended | They are still the direct manager on the profile; requests go up a level. |
+| A manager's box answers, by exception, to one of their own reports' boxes in one branch | Refused as a loop in that branch. |
+| Two people hold the superior box in the branch and one leaves | Their reports are shared: no question, and the colleague has them. |
+| The employee is in two groups | Any able officer of either but themselves, as today. |
+| A group whose titles are all vacant, or whose only officer is the employee | The chart answers for them, then HR. |
+| A department not linked to the company list | Its people have no box; `gap: 'notOnChart'`. |
+| A seconded employee | Their manager is the one of the branch they work in. A group still selects them by their appointment branch until the operating-branch design's PR 2. |
+
+## 6. Security
+
+- `jobTitle.manageReporting` is asked at organization scope on every route: a line reaches every branch.
+- Nobody gives themselves reports (E-2). HR's check (`self-appointment.ts`) compares the people the author manages or
+  decides for before and after, inside the transaction of every write that sets a line **or moves a job's box**: with
+  `jobTitle.edit` alone, dragging a job into the section where one holds it would otherwise do the same. A personal line may
+  not name the caller. A login that is nobody's employee, such as a system account, has no box and
+  is never refused. Two holders can still name each other; the audit says who saved every line.
+- Nobody decides their own leave, punch correction or day: the subject checks of each module are unchanged and run after
+  the resolver.
+- The preview and the reports list show names, codes, jobs and branches, nothing else from the file.
+
+## 7. Release
+
+- No migration. The switch is off, boxes have no line, no employee has a personal line and every group has
+  `coversLeave` missing. **No release changes who receives a request**; turning the switch on does.
+- `reporting-line-grants.ts` hands `jobTitle.manageReporting` once to every role holding
+  `attendance.manageStatusOfficers` (no delegated grant, which is a branch's while the key works at organization scope;
+  and no «الموارد البشرية فقط» role, whose accounts hold HR's own keys only and cannot open the chart), under a versioned run key (`go-live:hr-reporting-line-grants:v1`), started from
+  `server.ts` as `status-officer-grants.ts` is, never from the worker.
+- Rolling back a release leaves fields that nothing reads. Turning the switch off routes requests as before it.
+
+## 8. Testing
+
+- **Unit** (`reporting-tree.spec.ts`): §4.2's steps; every row of §4.3's table; branch-first, one branch against
+  several, several holders, vacant and unable levels, exceptions at an upper level, loops of boxes and of personal
+  lines, self; `directReportsOf` and `decidedBy` agree with `answerFor` over a generated company.
+  (`job-place-plan.spec.ts`, new) the in-place move, each mix that is not one, the guard. (`org-chart.reporting.spec.ts`)
+  the loop check per branch, targets no longer shown.
+- **Integration**, one spec per PR: the line write (stale, loop, self, removed target, audit), preview, profile, grants
+  (1); each answer to the question on each action, immediate, scheduled and no longer applicable, shared reports, the
+  import (3); leave through a chart manager to HR, return and cancel, two holders, a vacant box, a punch correction, a
+  review that its evaluator can submit, **nothing routed while the switch is off** (4); the officer's page through the
+  chart, a group taking precedence, «إجازة» waiting for HR, the key given and taken after a line edit and a transfer,
+  title officers, `coversLeave` (5).
+- **Web**: the rows, the dialog and its preview, the switch, the profile's states, the question panel, the group editor.
+
+## 9. Delivery plan
+
+One pull request each, merged when CI is green. `main` deploys itself, so the switch stays off until PR 5 adds its
+button. The setting itself arrives with PR 4, the first thing that reads it: before that it would promise a routing that
+does not exist.
+
+| PR | Holds |
+|---|---|
+| 1 (built) | §4.1 to §4.4 without the two PR 3 endpoints: storage, the write, moves and removals, the resolver, preview, the state read, profile DTO, the permission and its one-time grant. ADR-047. API and contracts only. |
+| 2 (built) | §4.8's chart, line dialog, notice and profile. From here the owner can fill the chart in and see managers appear. |
+| 3 | §4.5: personal lines, the question, «تغيير المدير», taking people back, the import. |
+| 4 | §4.6: every reader, behind the switch's setting; «يستقبل طلباته» on the profile. |
+| 5 | §4.7: absences, the groups page, and the switch's button. |
+
+**PR 1's files.** Contracts: `platform/org-chart.ts` (the line's schemas and DTO), `modules/hr-reporting-lines.ts` (new:
+preview, state, profile), `modules/hr-employee.ts` (`reporting`), `permissions/platform.ts`
+(`jobTitle.manageReporting` on `platform.job-titles`), `errors/index.ts` (`REPORTING_TARGET_INVALID`, `REPORTING_LOOP`,
+`REPORTING_SELF_APPOINTMENT`, `JOB_PLACE_HAS_REPORTS`, worded in `apps/web/src/shared/lib/errors.ts`). Platform:
+`job-places/job-place.model.ts`, `job-place.repository.ts`, `job-place-indexes.ts` and its spec, `job-place-fill.ts`
+(gives up `unitEntriesOf`), `org-chart/org-chart.reporting.ts` (new) and its spec, `job-place-plan.ts` and its spec
+(new), `org-chart.load.ts`, `org-chart.groups.ts`, `org-chart.routes.ts`, `job-titles/job-title.service.ts`,
+`users/user.repository.ts` and service (`activeEmployeeLogins`). HR: `reporting-lines/` (tree, snapshot, service,
+controller, routes), `shared/serving.ts`, `employees/employee.controller.ts` and mapper, `go-live/reporting-line-grants.ts`
+and its spec, `hr.module.ts`, `server.ts`, `seed-navigation.ts`. Pinned counts and generated files:
+`page-registry.spec.ts`, the permission matrix (`npm run gen:permission-matrix`).
+
+Each later PR lists its files the same way in its description. Documents updated with the PR that changes them:
+`leave-management-design.md` (routing), the status-officers design (officers by title, `coversLeave`, the chart),
+`org-chart-design.md` (§1.4's "describe only"), `CHANGELOG.md`.
+
+## 10. Review
+
+**2026-12-23, three fresh-context reviewers in parallel** (`egm-design`, `egm-implementation-readiness`,
+`egm-codebase-details`) on the first draft and its ADR. Not run: `egm-zoom-out`, `egm-comprehension`,
+`egm-structural`, `egm-style`, and the re-run after fixes. They made 42 findings, about 28 after merging.
+
+**What changed the design:**
+
+- **The order and the switch.** All three found that moving the exit question to the chart before the write behind its
+  answer would record reassignments that never happened. The question now comes before the readers, and nothing routes
+  until a switch is turned on (E-1).
+- **Nobody appoints themselves** (E-2), **shared reports** (E-3), and a group whose only officer is the employee.
+- **No guessed boxes** (§4.2 step 4): the first draft put a title's only box on everybody with that title in the
+  department, which also made them other people's managers.
+- **Loops of personal lines**, the answer table of §4.3, the move's pairing rule, targets no longer shown, how answers
+  that expired are applied.
+- **Readers and writers the first draft missed:** four more leave acts, hiring documents, the review evaluator's id
+  (wrong today), the roster import.
+- **Access:** the key belongs to the platform, whose page it opens, and opens the chart by itself.
+- **The ADR's number:** 046 was reserved by the operating-branch design.
+
+**Escalated to the owner** (§1.4): Q-RL-1 to Q-RL-3. **Contested:** none. **Declined:** none. **Open:** the answers.

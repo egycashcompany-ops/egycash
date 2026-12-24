@@ -37,7 +37,9 @@ export const SheetWindow = ({
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      // A `Dialog` opened over this window (a phone scan's map) answers its own Escape.
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[data-dialog-root]') === null) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

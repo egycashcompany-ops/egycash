@@ -16,6 +16,7 @@ import { EARLY_SOFT, FIG, INK, INK2, INK3, RowMenu, SOFT, StatusIcon, statusTone
 import { clock, hm, numeral, readerDigits } from './view-format';
 import { useViewLabels } from './view-labels';
 import { hourLabel, pct, ticksOf, trackRangeFor, type TrackRange, type TrackScan } from './roster';
+import { ScanOrigin } from './scan-origin';
 import type { EmployeeDay, ScanEntry } from './view-types';
 
 const GLYPH: Record<Tone, string> = {
@@ -33,17 +34,34 @@ const scanMinute = (s: ScanEntry): number => {
   return s.dayOffset * 1440 + h * 60 + m;
 };
 
-/** The key under the list — what each colour on the bars means. */
-export const DayLegend = (): JSX.Element => {
+/** A day measured against hours: something the late, early, overtime or expected marks draw. */
+const isMeasured = (d: EmployeeDay): boolean => d.expected !== null || (d.lateMinutes ?? 0) > 0;
+
+/**
+ * The key under the list — what each colour on the bars means. The four marks that measure a day
+ * against its hours are named while working times are in force, or when a listed day carries one.
+ */
+export const DayLegend = ({
+  workingTimes,
+  days,
+}: {
+  workingTimes: boolean;
+  days: readonly EmployeeDay[];
+}): JSX.Element => {
   const { t, status } = useViewLabels();
   const tt = useT();
+  const measured = workingTimes || days.some(isMeasured);
   return (
     <ul className={cn('flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px]', INK2)}>
       <Key swatch="h-2 w-4 rounded-full bg-[var(--att-ok)]" label={t('worked')} />
-      <Key swatch="att-late-stripe h-2 w-4 rounded-full" label={status('late')} />
-      <Key swatch="att-early-stripe h-2 w-4 rounded-full" label={t('earlyLeaveCol')} />
-      <Key swatch="h-2 w-4 rounded-full bg-[var(--att-info)]" label={t('overtime')} />
-      <Key swatch="h-2 w-4 rounded-full border border-[var(--att-line-strong)]" label={t('expected')} />
+      {measured && (
+        <>
+          <Key swatch="att-late-stripe h-2 w-4 rounded-full" label={status('late')} />
+          <Key swatch="att-early-stripe h-2 w-4 rounded-full" label={t('earlyLeaveCol')} />
+          <Key swatch="h-2 w-4 rounded-full bg-[var(--att-info)]" label={t('overtime')} />
+          <Key swatch="h-2 w-4 rounded-full border border-[var(--att-line-strong)]" label={t('expected')} />
+        </>
+      )}
       <Key swatch="h-3 w-[2px] rounded bg-[var(--att-ink-2)]" label={tt('attendanceView.role.repeat')} />
     </ul>
   );
@@ -191,14 +209,14 @@ export const DayTimelineList = ({
                         <li
                           key={`${sc.time}-${i}`}
                           title={`${tt('attendanceView.device')}: ${sc.device ?? tt(`attendanceView.source.${sc.source}`)} · ${tt('attendanceView.branch')}: ${sc.branch ?? '—'}`}
-                          className={cn('inline-flex items-center gap-2 rounded-lg bg-[var(--att-sheet-2)] px-2.5 py-1.5 text-[12px]', sc.role === 'repeat' && 'opacity-70')}
+                          className={cn('inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-[var(--att-sheet-2)] px-2.5 py-1.5 text-[12px]', sc.role === 'repeat' && 'opacity-70')}
                         >
                           <span className={cn('font-semibold', FIG, INK)}>
                             {sc.time}
                             {sc.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{numeral(sc.dayOffset)}</sup>}
                           </span>
-                          <span className={cn('rounded-full px-1.5 text-[10.5px] font-semibold', SOFT[ROLE_TONE[sc.role]])}>{tt(`attendanceView.role.${sc.role}`)}</span>
-                          <span className={INK3}>{sc.device ?? tt(`attendanceView.source.${sc.source}`)}</span>
+                          <span className={cn('shrink-0 whitespace-nowrap rounded-full px-1.5 text-[10.5px] font-semibold', SOFT[ROLE_TONE[sc.role]])}>{tt(`attendanceView.role.${sc.role}`)}</span>
+                          <ScanOrigin scan={sc} />
                         </li>
                       ))}
                     </ol>

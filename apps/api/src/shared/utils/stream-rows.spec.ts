@@ -147,7 +147,9 @@ describe('the streamed exports', () => {
     it('stops reading the moment the client goes, like the cursor-based exports do', () => {
       // `drainingWriter` answers false when the socket has gone. A loop that ignored it would keep
       // resolving branch-days for a download nobody is receiving.
-      expect(code()).toMatch(/if \(!\(await write\(csvRow\(reportCells\(row, locale\)\)\)\)\)/);
+      expect(code()).toMatch(
+        /if \(!\(await write\(csvRow\(reportCells\(row, locale, measured\)\)\)\)\)/,
+      );
     });
 
     it('RESOLVES ONE DATE AT A TIME over a range — the memory property the cursor used to give', () => {

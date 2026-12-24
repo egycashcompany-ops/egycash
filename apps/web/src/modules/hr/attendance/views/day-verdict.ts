@@ -26,7 +26,10 @@ const COLOUR: Record<ViewStatus, SheetBucket> = {
 
 /** `live`: the day is not over, so a check-out nobody made yet is not missing. */
 export const dayVerdict = (
-  d: Pick<EmployeeDay, 'status' | 'lateMinutes' | 'completedShift' | 'earlyLeave' | 'shortfall'>,
+  d: Pick<
+    EmployeeDay,
+    'status' | 'lateMinutes' | 'completedShift' | 'earlyLeave' | 'shortfall' | 'expected'
+  >,
   words: Pick<ViewLabels, 't' | 'status'>,
   live: boolean,
 ): { text: string; colour: SheetBucket } => {
@@ -52,6 +55,7 @@ export const dayVerdict = (
     };
   }
   return d.status === 'present' || d.status === 'incomplete'
-    ? { text: t('onTime'), colour: 'onTime' }
+    ? // With no hours to be on time for, they came.
+      { text: d.expected === null ? words.status('present') : t('onTime'), colour: 'onTime' }
     : { text: stateWord(d.status, words, live), colour: COLOUR[d.status] };
 };

@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  HrAttendanceSettingKeys,
   SettingKeys,
   notificationTargetPath,
   platformPermissions,
@@ -45,6 +46,7 @@ import { AttendanceDayModel } from '../../src/modules/hr/attendance';
 import { LeaveRequestModel } from '../../src/modules/hr/leave-management/leave-requests';
 import { listingFromOf } from '../../src/modules/hr/attendance/status-officers';
 import { type AuthContext } from '../../src/shared/types';
+import { createNamedGroup } from './helpers/named-officers';
 
 const PASSWORD = 'Str0ng#Pass!';
 const BASE = '/api/v1/hr/attendance/status-officers';
@@ -177,26 +179,17 @@ const settingsCtx = (): AuthContext => ({
   isPrivileged: true,
 });
 
-const createGroup = async (body: {
-  name: string;
-  officerEmployeeIds: string[];
-  branchIds?: string[];
-  includeEmployeeIds?: string[];
-}): Promise<StatusOfficerGroupDto> => {
+const readGroup = async (id: string): Promise<StatusOfficerGroupDto> => {
   const res = await request(app)
-    .post(`${BASE}/groups`)
-    .set('Authorization', `Bearer ${adminToken}`)
-    .send({
-      name: body.name,
-      officerEmployeeIds: body.officerEmployeeIds,
-      filter: { branchIds: body.branchIds ?? [] },
-      includeEmployeeIds: body.includeEmployeeIds ?? [],
-      excludeEmployeeIds: [],
-      isActive: true,
-    });
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
+    .get(`${BASE}/groups/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
   return (res.body as { data: StatusOfficerGroupDto }).data;
 };
+
+const createGroup = async (
+  group: Parameters<typeof createNamedGroup>[0],
+): Promise<StatusOfficerGroupDto> => readGroup(await createNamedGroup(group));
 
 const switchOff = async (group: StatusOfficerGroupDto): Promise<void> => {
   const res = await request(app)
@@ -518,8 +511,22 @@ describe('the morning count of the days waiting for each status officer', () => 
   });
 
   it('does not count today, though the page lists it', async () => {
-    // Zeta's one member joined today, and today is concluded unsettled: listed, and not counted.
-    expect(await listed(await tokenOf(zeta))).toEqual([`${iso(TODAY)} ${n1.code}`]);
+    // Zeta's one member joined today. While working times are off, as they ship, today is not over
+    // before midnight, so it is not listed at all.
+    const workingTimes = (value: boolean): Promise<unknown> =>
+      settingsService.set(settingsCtx(), {
+        key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+        scope: 'organization',
+        value,
+      });
+    expect(await listed(await tokenOf(zeta))).toEqual([]);
+    // With them in force, today is concluded unsettled once its hours end: listed, and not counted.
+    await workingTimes(true);
+    try {
+      expect(await listed(await tokenOf(zeta))).toEqual([`${iso(TODAY)} ${n1.code}`]);
+    } finally {
+      await workingTimes(false);
+    }
     const sent = await notices();
     expect(sent.some((notice) => String(notice.recipientUserId) === zeta.userId)).toBe(false);
   });

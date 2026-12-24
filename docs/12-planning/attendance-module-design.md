@@ -25,6 +25,11 @@
 >
 > HR order: Attendance → Payroll → Training → Performance → Medical → Termination.
 
+> **Working times are off (v1.7, owner ruling of 2026-12-23).** For now a day is a check-in and a
+> check-out: shifts, department hours and the default pattern are kept and measure nobody. §19 says
+> what that changes. Read every «expected», «late» and «shift» below as describing the module with
+> `hr.attendance.workingTimesEnabled` switched **on**.
+
 Attendance answers one question per employee per day: **were they where they were meant to be, for
 as long as they were meant to be?** Everything else here — devices, shifts, grace periods, overtime,
 corrections — exists to make that answer defensible enough to pay someone from.
@@ -76,8 +81,9 @@ changes.
 
 Integration points — **exhaustive list**:
 
-1. **Reads** employee facts: `employment.branchId`, `departmentId`, `managerId`, `status`, hiring
-   date, employment periods. No writes to any employee field, ever.
+1. **Reads** employee facts: `employment.branchId`, `departmentId`, `status`, hiring
+   date, employment periods. No writes to any employee field, ever. Who manages them, for a punch
+   correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
    is not an absence. Used as-is; no new methods required.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,
@@ -352,10 +358,52 @@ subject's current manager), the HR step by `attendance.decideRegularization` —
 Leave's R9 established. HR direct edits (with a mandatory reason) remain available and are
 audited as such.
 
-Final approval applies the change and triggers a recompute of that one day; rejection at either
+Final approval applies the change and triggers a recompute of the day; rejection at either
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
 accepted but marked `postFreeze` so Payroll treats it as an adjustment to the next period — never
 a restatement of a paid one, because frozen rows are never rewritten (§4).
+
+**What an approval replaces (2026-12-23, «صلّح طلبات التصحيح»).** The day's own scans, and no other
+day's. It replaced every scan from twelve hours before the proposed check-in to twelve hours after the
+proposed check-out, and for somebody on 20:00–08:00 those are the check-out of the night before and
+the check-in of the night after: correcting one night cut both its neighbours in half.
+
+- What the day counted until then, as the day engine reads it (`scanReaderFor`), is superseded
+  (`correction-scans.ts`). A scan a neighbouring day reads too is left, and so is a check-in more
+  than two hours after the leaving typed, which opens another duty.
+- The two punches a correction writes carry its `workDate`, and the day is derived from them alone
+  (`evidenceOf`). A scan the branch sends later, or one that was left, is kept in the log and does not
+  move the day. Corrections approved before 23 December 2026 carry no `workDate` and are read as scans.
+- An approved check-out says for certain when the day was left. So what was pressed the next morning
+  up to two hours after it is read with that day: a check-in on the wrong button, a reader that sends
+  no direction. A check-in whose next press that date is a check-out after those two hours is an
+  arrival and stays. A 24-hour guard's check-in beside it stays: the next duty starts then.
+- Two limits, both from what a scan cannot say. Last night approved while the person is already at
+  work on the next date: that date shows no arrival until they check out at the reader, and the phone
+  card offers them a check-in and no check-out. And an evening never checked out of, before a
+  corrected day: a check-out the branch sends after the approval can be read as that evening's.
+- A neighbouring day whose reading changes this way is derived again, unless payroll froze it.
+- **The day is worked out from the two times typed** (`dateOfCorrection`), because the form has no
+  box for it and a request opened on one day and typed for another named the wrong one. In order:
+  - a duty already corrected is corrected again where it stands (the two share more than half of the
+    longer);
+  - with hours expected, the date whose hours the check-in opens, up to two hours early, or whose
+    hours hold more than half of the time typed;
+  - the check-in's own date, or the night of it when the check-in is before 03:00 and that is the
+    `workDate` sent. In the two hours before midnight and before 03:00 the scans decide between two
+    dates. The one that shows an arrival within two hours of the check-in typed has the duty. With
+    none, if that date already shows another whole duty more than two hours away, it is the date
+    beside it; and if that one shows anything more than two hours from the times typed, no date can
+    take the correction without losing a duty, and it is refused with 422. Somebody who starts around
+    midnight meets this when the night before and the night after are both recorded: a date holds one
+    arrival and one departure.
+
+  Times one day cannot hold (a check-out two dates later) are refused too. All of it is settled when
+  a request is filed, and again at the last approval, because the scans that came since can change
+  the answer. A second request for a duty is refused while the first is pending, on either date.
+- With working times in force a correction counts however far it is from the shift expected.
+
+Scans that earlier approvals superseded stay superseded.
 
 **The client request id (offline mode, slice S4).** A self-service filing may carry a
 `clientRequestId`, a UUID the form makes when it opens and keeps across retries, so that a send
@@ -408,7 +456,8 @@ Names follow the existing convention and are auto-catalogued.
 - **Settings** (4, keyed `hr.attendance.*` per the platform convention — D-PR-01):
   `hr.attendance.autoComputeHour` · `hr.attendance.absenceNotify` ·
   `hr.attendance.selfPunchEnabled` (D1, default `false`) ·
-  `hr.attendance.overtimeRequiresApproval` (D5, default `true`).
+  `hr.attendance.overtimeRequiresApproval` (D5, default `true`). Later work added more; the one
+  over them all is `hr.attendance.workingTimesEnabled` (D14, default `false`, §19).
 - **Scheduler** (3, all idempotent via the unique day key, keyed like the existing HR tasks):
   `hr.attendance.computeDaily` (nightly compute for the previous day) ·
   `hr.attendance.missingCheckoutSweep` · `hr.attendance.absenceNotifySweep`.
@@ -723,7 +772,7 @@ employee's own phone, beside the fingerprint device. The contracts are
 |---|---|---|
 | **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. | `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
 | **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. |
-| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee; a person who clears the site's data or switches browser gets a new key, which the server sees as another phone. |
+| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone, in the browser it was registered in, cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee. **The key is one browser's, the credential is the phone's**: the registered phone in a browser without its key — another browser, a private tab, an iPhone's home-screen app beside Safari, or the same one after its storage was cleared — confirms itself with the registration's fingerprint credential («هذا موبايلي المسجّل»), and that browser's key takes the old one's place. HR is needed for another phone only (v1.8). |
 | **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers `alreadyRecorded` with the day as it already is. The slot is held whether the punch counts or not, so **a punch the engine could never count is not written at all** (`punchHeldBack`, answered `held`): one less than the re-tap gap after the last scan the engine keeps, while the day still lacks what the punch is for. The gap is the organization setting the engine collapses re-taps by, `hr.attendance.minPunchGapMinutes` (10 minutes by default; 0 holds nothing back), carried on the card as `minPunchGapMinutes`. Inside it the engine folds the punch into that scan whatever its direction or source — the counted check-in, a reader's check-out pressed by mistake on arrival, a reader scan with no direction at the exit — so it could never count, and, written, it would take the day's one phone punch of that kind from the real one. The test is strictly less than the gap: exactly the gap apart is two visits, as the collapse measures it. The card holds the button until `retapOpensAt` (that scan + the gap) and says from when. A punch the day does not lack — a check-in after the reader's, a check-out after one — is written: recorded, not counted («بس هنسجلها عادى»). The card is told which of the date's phone punches are spent (`phoneRecorded`) and offers no punch of a spent kind: a phone check-out that a reader scan synced afterwards swallowed still holds its slot, and a press could only answer «already recorded»; nor does yesterday keep the card for a punch whose phone slot is spent. **The answer says what became of the punch** (`outcome`: `recorded` · `held` · `stale` · `alreadyRecorded`), and the card says «recorded» for `recorded` alone. |
 | **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى», and «لو بصم على الموبايل وبصم على البصمة احسب الاولى». | **A phone punch is one more scan, read by the engine's own counting** — `countedPunches` in `derive-day.ts`, the owner's rule of 19 November: the arrival is the first check-in, the departure the first check-out after it, and re-taps are collapsed first by `hr.attendance.minPunchGapMinutes`. The phone has no counting window of its own (the fifteen-minute `DUPLICATE_PUNCH_WINDOW_MINUTES` of v1.4 is gone, see the review trail), and `deriveDay` and the welcome card — through `countedPair`, the same collapse and the same pair, handed back as the card's own rows — read the same two scans, so the two cannot disagree. **Two additions are the phone's, both turning on `source: 'mobile'`.** (1) **A phone punch names its day**: it counts on the work date it was written for and on no other (`attributePunches`), whatever the overlapping windows of a night or a 24-hour shift say — which is why the card chooses that date inside the engine's own window (`punchWindowFor`): a date whose window does not hold the punch would count it on no day and spend its one phone punch of that kind, so the card never names one, and when no date's window holds the punch yet it writes nothing and says from when (`dayOpensAt`). (2) **A phone check-in never outranks an earlier scan at a reader**: when the arrival would be a phone check-in, an earlier scan that is not a check-out is the arrival instead — a presence-only reader's scan at 08:40 and the phone's check-in at 09:10 make an arrival at 08:40, not a late one at 09:10. The later check-in is «بس هنسجلها عادى»: recorded, flagged `repeatedPunches`, and never the departure either — the engine's «last scan» fallback skips a phone check-in, or 08:40 then 09:00 would read as a day that ended at nine. Whichever came second: after a phone check-in, a reader check-in within two hours (`PHONE_CHECK_IN_REPEAT_MS`) is the repeat, so the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a twenty-minute day; a reader check-in later than that is read by `main`'s rule, so a reader left on «حضور» at the exit at 17:00 still ends the day (two reader check-ins keep `main`'s rule). The check-out takes no addition: the first check-out after the arrival is the departure, whichever recorded it (a phone check-out at 17:00 beats the reader's at 17:30, and the other way round). A reader scan with no direction is not a check-out — a lunch break reaches ECMS as one — so it does not close the day ahead of a phone check-out after it. The engine still reports such a last scan as the departure until somebody checks out, so the card carries each punch's `direction` and treats the day as checked out only on an `out`: over a last scan it keeps offering the check-out, and on a screen that shows both times it marks that scan «آخر بصمة حتى الآن». A check-in alone reads `checkedIn`. |
 
@@ -732,7 +781,7 @@ employee's own phone, beside the fingerprint device. The contracts are
 phone, re-taps collapsed by the setting and by nothing else.
 
 **The employee's own endpoints** (`/hr/attendance/mobile/me`, `…/device/options`, `…/device`,
-`…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
+`…/device/confirm/options`, `…/device/confirm`, `…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
 signed-in account's, never an id from the request. A punch is checked in one order — this
 session's challenge for this kind (409 when spent, nothing kept); a phone, a registered phone, that
 phone's key and credential; the fingerprint; the phone key's signature over the challenge, the kind
@@ -750,6 +799,27 @@ session and kind, so from the tap to the punch's answer the card asks for no oth
 challenge's expiry are read on the server's clock, the card moving the fix's time by the two
 clocks' difference (from the server's last answer) before it signs it — a phone set by hand a
 minute fast had every punch refused as «location unavailable».
+
+**The registered phone confirms itself** (`confirmDevice`) where the browser does not hold its key.
+The challenge has a purpose of its own (a punch's cannot answer it, nor it a punch), names the
+registration's one credential, and is answered with user verification. The registration then holds
+this browser's `keyId`, `publicKey` and `label`; its id and its date stand. What it refuses:
+
+- a phone without that credential, and a person with no registered phone;
+- an answer the browser itself reports as another device's (`authenticatorAttachment:
+  cross-platform`, the QR code), as `deviceMismatch`;
+- a key that is another employee's active registration (`MOBILE_DEVICE_TAKEN`).
+
+One key a registration, so opening the page in two browsers in turn costs one fingerprint each time.
+A punch from the browser whose key was replaced, on a card it has not re-read yet, is refused and kept
+as `deviceMismatch` with no phone named: that row may be the person's own phone. A browser that cannot
+keep a key at all is told to open the system in the phone's main browser.
+Every replaced key is an `update` in the audit log. A punch still needs both the credential and the
+key. **What this gives up:** an iPhone's credential is a passkey, and iCloud Keychain syncs passkeys
+to the person's other Apple devices, so one of those can take the registration over. It is the
+person's own device, and only one holds the registration at a time. On the phone, a read of the key
+storage that fails is tried three times before it counts as «no key»: until v1.8 one failed read was
+enough to tell the person this was not their phone.
 
 **The card's punches are the day row's**, read with the engine's own pieces as `computeDay` reads
 them: the same expectation (the shift assignment, else `defaultPatternFor` — the department's
@@ -801,6 +871,16 @@ party, but their own user handle and challenge keys, and no session, cookie or s
 removed phone's credential is **not** excluded when the person registers again: the phone may still
 hold it, and the platform would then refuse to register that very phone anew.
 
+**The scan log says where a phone punch was made** (owner, 2026-12-23: «لو الموظف بصم من الموبايل ..
+اظهرلى بردو لوكيشن البصمة»). Every scan of `AttendanceEmployeeDayDto.punches` carries a `place`:
+the area the punch was accepted in, by name (a removed area's included), and the point with its
+accuracy; null for every other source. The daily board's pop-up, the employee's attendance page, the
+attendance tab of their file and «حضوري» print the area beside «الموبايل», and «عرض على الخريطة»
+opens the point on the refused-attempt dialog's map. Reach is the scan log's own: `attendance.view`
+in its scope, and the employee's own days. The areas are drawn around the point only for a holder of
+`attendanceArea.view`, as they stand today: one moved since the punch is drawn where it is now. The
+area's name needs no key.
+
 **HR's three screens**, each a page of its own with its own keys (two-segment, D-PR-01), a row in
 the HR sidebar under «الحضور والإجازات», and a server route that checks the same key its web route
 guard and its navigation row do:
@@ -819,6 +899,53 @@ side crossing another, no doubled point, at least 100 m²), and its shape is cho
 naming the other shape's fields is refused. Area writes are audited as `hr.attendanceArea`, a
 removal of a phone as `hr.attendanceMobileDevice` (`statusChange`), and both are realtime topics
 on their screen's read key; a refused attempt is not audited — it is itself the record.
+
+---
+
+## 19. D14 — working times are off. **SETTLED (owner ruling, 2026-12-23).**
+
+> «مهم جداً دلوقتى مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط ..
+> مش عايزها مرتبطه بالدوريات والشيفتات», and «هنشيل جمله مواعيد العمل من 9 لـ 5 دى».
+
+**One switch, `hr.attendance.workingTimesEnabled`: boolean, organization scope, default `false`.** It
+stands over all three sources of an expectation (a shift assignment, the department's hours, the
+default pattern): off, `expectationsForDate` answers null for everybody. What is stored stays, so
+switching it on brings all three back as they were left. A screen reads it at
+`GET /hr/attendance/working-times`, open to any signed-in person.
+
+| While it is off | |
+|---|---|
+| **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
+| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
+| **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first and whichever side of midnight. Presses are read after the re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day reads them: a check-out pressed by mistake on arrival closes nothing. A check-in pressed beside the leaving is read by what follows it that date: a check-out makes it an arrival, a check-in makes it the leaving, and with nothing after it, it is the leaving only if it came before the check-out of a night of 14 hours or less. Before 03:00 a check-in is nobody's arrival: when the last button before it was the evening's check-in, up to 14 hours earlier, it is the evening's too. |
+| **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), so somebody who forgot yesterday afternoon's check-out is offered this morning's check-in. A check-in at a reader this morning does not take the check-out off the card inside those 14 hours, since a reader left on «حضور» at the exit writes one too; past them, a guard in for the new duty has half an hour to check out of the old one. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
+| **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
+| **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+
+**Rows derived while it was on, and not frozen, are read without their hours at once**
+(`day-record.service.ts`): the sheet, the employee's month and what Operations asks through the
+directory («حضور الطاقم», the crew boards) do not wait for a recompute. A frozen row is shown as it
+was paid.
+
+**Switching it back on** measures every day payroll has not closed, the days worked while it was off
+included: the freeze computes the whole unfrozen month with the hours then in force. The setting says
+so. **One case is on the pairing whatever the switch says:** somebody with no hours at all (no shift,
+no department hours, a branch whose default pattern is off) has their scans paired as above.
+
+**Accepted limits.** A check-out that closes an evening payroll has already closed is counted on
+neither date: the closed row does not move, and the scan is still in its log. A night left with
+Check-in in the morning, and no check-out, reads as a check-in on each date, since nothing tells it
+from a forgotten check-out and an arrival. And a 24-hour guard who presses the wrong button on the
+way out cannot be told from one starting the next duty. Those days are left to a correction, which
+settles the evening and clears that check-in from the morning after it (§7); the guard's stays.
+
+**The screens** (and the PDF reports) draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
+overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
+while the switch is on, or where a day still carries such a figure. The exported file follows the same
+rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when
+the switch is on or a day in its range is closed. The correction and decision dialogs open with no
+times, where they proposed 09:00–17:00, and a correction is filed for the day its times are for (§7). «الورديات», «إسناد الورديات» and «ساعات
+العمل» stay editable and say that what is set there is not in force.
 
 ---
 
@@ -968,3 +1095,12 @@ phone. Today the card keeps offering «تسجيل الانصراف» over any sc
 lunch break reaches ECMS as one), so a phone check-out pressed after a reader's exit — the car
 park at 17:20 after the reader's 17:00 — is the first check-out and becomes the departure, where
 «لو بصم على الموبايل وبصم على البصمة احسب الاولى» would keep the 17:00.
+
+v1.7 (2026-12-23) — **D14: working times are off (§19).** The owner's ruling, one switch over the
+shifts, the departments' hours and the default pattern, off by default. Nothing stored is removed.
+
+v1.8 (2026-12-24) — **The registered phone confirms itself (§18, D13.3).** The owner: «معظم الناس
+بيجيلها ان موبايلها غير مسجل مع انه متسجل وداخل من نفس البراوزر». D13.3 read a browser without the
+key as another phone, so only HR could help. On the morning of 24 December that was about 38 of the
+275 phones that opened the card, 14% (29% of the iPhones, 10% of the Androids). The ruling stands:
+one phone a person, and HR for another phone.

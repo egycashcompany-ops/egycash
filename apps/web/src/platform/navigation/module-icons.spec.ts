@@ -14,14 +14,15 @@ import { describe, expect, it } from 'vitest';
 import { resolveNavIcon } from './app-icon';
 import {
   AtmIcon,
-  BadgeIcon,
   BoxIcon,
   BriefcaseIcon,
   BuildingIcon,
   CashIcon,
+  ChartIcon,
+  ComplianceIcon,
   GoldIcon,
+  GuardIcon,
   MonitorIcon,
-  ShieldIcon,
   TruckIcon,
   UsersIcon,
   type HomeIcon,
@@ -50,6 +51,7 @@ describe('the module launcher', () => {
     const blocks = readFileSync(SEED, 'utf8').match(/^ {4}apps: \[/gm) ?? [];
     expect(moduleIcons().length, 'every category block was parsed').toBe(blocks.length);
     expect(moduleIcons().map(([en]) => en)).toEqual([
+      'Senior management',
       'HR',
       'Fleet',
       'Operations',
@@ -69,6 +71,7 @@ describe('the module launcher', () => {
       moduleIcons().map(([en, icon]) => [en, resolveNavIcon(icon, SENTINEL)]),
     );
     expect(glyphs).toEqual({
+      'Senior management': ChartIcon, // the whole company in figures
       HR: UsersIcon,
       Fleet: TruckIcon,
       Operations: CashIcon, // «العمليات تبقي ايقونة فلوس»
@@ -78,9 +81,8 @@ describe('the module launcher', () => {
       ATM: AtmIcon, // «الصراف الآلى تبقي Machine»
       'Administrative Affairs': BoxIcon, // the stores the department keeps (OD-62.1 A)
       Administration: BriefcaseIcon,
-      'Compliance and Risks': ShieldIcon,
-      // A badge — the licence the department extracts and keeps; the shield is Compliance's.
-      'Security Administration': BadgeIcon,
+      'Compliance and Risks': ComplianceIcon, // a clipboard with a tick and a warning sign
+      'Security Administration': GuardIcon, // a guard inside a shield
     });
   });
 

@@ -11,8 +11,11 @@
 
 type KeyPrefix = readonly unknown[];
 
-/** The notification bell + inbox tree — also fed by `notification:new` pushes. */
-export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications']];
+/**
+ * The notification bell + inbox tree — also fed by `notification:new` pushes. And «تشغيلتي» on the home
+ * page, whose reader joins no topic: what tells its page of a new plan is the notice of it.
+ */
+export const NOTIFICATION_KEYS: readonly KeyPrefix[] = [['notifications'], ['atm', 'myCrew']];
 
 const goldStockSweep: readonly KeyPrefix[] = [
   ['gold', 'bars'],
@@ -359,6 +362,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // printed or handed over a card has to reach the same four.
   'hr.employee': [['hr', 'employees'], ['employees'], ['hr', 'employeeIdCard']],
   'hr.employeeFile': [['hr', 'employeeFiles']],
+  // Not the photos, which sit under the same key and did not change.
+  'hr.inquiryNote': [
+    ['hr', 'inquiry', 'list'],
+    ['hr', 'inquiry', 'person'],
+  ],
   'hr.employeeLoan': [['hr', 'employeeLoans']],
   'hr.employeeLoanAttachment': [['hr', 'employeeLoans']],
   'hr.employeeActionAttachment': [['hr', 'employees']],
@@ -459,6 +467,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.holiday': [['hr', 'leave'], ...attendanceDaySweep],
   'hr.leaveRequest': [['hr', 'leave']],
   'hr.leaveType': [['hr', 'leave']],
+  'hr.leaveSubstituteDepartment': [['hr', 'leave']],
   'hr.payItem': [
     ['hr', 'payItems'],
     ['hr', 'compensation'],
@@ -743,8 +752,12 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'suppliers'],
     ['administration', 'rfqs'],
   ],
-  // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories'.
-  'administration.procurementPolicy': [['administration', 'procurementPolicy']],
+  // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories', and
+  // the RFQs' comparison (P3.W2), which shows how many quotations the bands ask for.
+  'administration.procurementPolicy': [
+    ['administration', 'procurementPolicy'],
+    ['administration', 'rfqs'],
+  ],
   // A purchase request moves the request screens — its register and its record (P2.W1). The
   // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
   'administration.purchaseRequest': [['administration', 'purchaseRequests']],
@@ -764,6 +777,14 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],
   'compliance.document': [['compliance', 'folders']],
+  // Senior management (executive-module-design.md §6): the diary subtree is the two registers and
+  // their summary; a follow-up also marks the alert it was made from.
+  'executive.executiveAppointment': [['executive', 'diary']],
+  'executive.executiveFollowUp': [
+    ['executive', 'diary'],
+    ['executive', 'figures'],
+  ],
+  'executive.decision': [['executive', 'decisions']],
 
   // ── Automation ─────────────────────────────────────────────────────────────
   'automation.workflow': [['automation']],
@@ -776,10 +797,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['system-admin', 'assignments'],
   ],
   'platform.role': [['system-admin']],
-  // A chain is read on one screen and nowhere else, so one key is the whole answer — and it is the
-  // feature key rather than a list key, because the editor writes by PLACE, not by id: a save can
-  // create a row the list does not have yet.
-  'platform.approvalWorkflow': [['system-admin', 'approval-workflows']],
+  // A chain is edited on one screen — by the feature key rather than a list key, because the editor
+  // writes by PLACE, not by id: a save can create a row the list does not have yet — and the
+  // procurement policy's page shows the ones of its bands (administration plan P4 §6.4).
+  'platform.approvalWorkflow': [
+    ['system-admin', 'approval-workflows'],
+    ['administration', 'procurementPolicy'],
+  ],
   'platform.organization': [['org'], ['platform', 'organization']],
   'platform.branch': [['org'], ['platform', 'organization'], ['system-admin', 'branch-options']],
   // P-ORG-3 §6.2: the organization module's own keys start with 'organization' — the two rows above

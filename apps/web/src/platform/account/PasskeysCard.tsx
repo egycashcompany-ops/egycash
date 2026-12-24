@@ -107,7 +107,7 @@ const AddPasskeyDialog = ({
       } else if (e instanceof ApiError && e.code === 'AUTH_TOTP_INVALID') {
         setError(t('platform.auth.login.badCode'));
       } else {
-        const failure = passkeyFailure(e, navigator.onLine);
+        const failure = passkeyFailure(e, navigator.onLine, 'add');
         if (failure !== null) setError(t(failure.key, failure.params));
       }
     } finally {

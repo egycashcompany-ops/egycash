@@ -2,6 +2,7 @@
 import { type Request, type Response } from 'express';
 import { type ListFilesQuery, type UpdateFile, type UploadFileFields } from '@ecms/contracts';
 import { created, noContent, ok, okPage } from '../../infrastructure/http/respond';
+import { sendFile } from '../../infrastructure/http/send-file';
 import { validated } from '../../infrastructure/http/validate';
 import { ValidationError } from '../../shared/errors';
 import { scopeSelector } from '../../shared/types';
@@ -139,9 +140,5 @@ export const streamSignedFile = async (req: Request, res: Response): Promise<voi
     `attachment; filename*=UTF-8''${encodeURIComponent(`${doc.displayName}${doc.extension}`)}`,
   );
   res.setHeader('Cache-Control', 'private, no-store');
-  await new Promise<void>((resolve, reject) => {
-    stream.on('error', reject);
-    res.on('finish', resolve);
-    stream.pipe(res);
-  });
+  await sendFile(res, stream, params.id);
 };

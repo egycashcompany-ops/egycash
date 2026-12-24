@@ -17,11 +17,13 @@
 // their page (P3 plan §9.1), and P3.3 their issue, the close of their bidding and their paper within
 // that router, with the module's six settings: who signs its papers. P3.4 adds the quotations their
 // suppliers answer with, nested under the same router and its keys, and their files' authorizer.
-// P3.6 adds their comparison and their award, its key and the signed award sheet, there too.
+// P3.6 adds their comparison and their award, its key and the signed award sheet, there too. P3.8
+// adds their own daily sweep, the second scheduled task (P3 plan §11).
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
 import { registerAdministrationSettings } from './administration.settings';
+import { registerAdministrationCompanyFigures } from './company-figures';
 import { buildAdministrationCatalogItemsRouter } from './catalog/catalog-items';
 import { buildAdministrationItemCategoriesRouter } from './catalog/item-categories';
 import { buildAdministrationItemsRouter } from './catalog/items';
@@ -31,8 +33,13 @@ import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
+  registerPurchaseRequestDesk,
 } from './procurement/purchase-requests/index';
-import { buildAdministrationRfqsRouter, rfqFileAuthorizer } from './procurement/rfqs/index';
+import {
+  buildAdministrationRfqsRouter,
+  rfqFileAuthorizer,
+  rfqSweeps,
+} from './procurement/rfqs/index';
 import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
@@ -43,6 +50,10 @@ import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/ind
 import './shared/approvals';
 
 registerAdministrationSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerAdministrationCompanyFigures();
+// The requests that wait on management, on its own page (§5 of the same design).
+registerPurchaseRequestDesk();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).
@@ -104,15 +115,24 @@ const supplierPermissions = declarePermissions(
 // scope; `create` raises a draft and submits it (P2.3), on the holder's own department copy (OD-16
 // A); `edit` edits a draft, the requester's own; `approve` decides a rung, and opens the record of
 // what it decides, at each rung's own scope (OD-69 (i)) — declared now so the chains of P2.3 can
-// name it (ADR-041 decision 9); `cancel` (P2.5) ends a request while nothing on it is ordered,
-// within the Unit it covers (OD-28 A) — the procurement manager's key. A requester's own withdrawal
+// name it (ADR-041 decision 9); `cancel` (P2.5) ends a request while nothing on it is ordered, and
+// what is left of one once something is (P4.3), within the Unit it covers (OD-28 A) — the
+// procurement manager's key. A requester's own withdrawal
 // needs no key of its own: it rides `.view` (OD-28.4 (i); P2 plan §7.4).
 const purchaseRequestPermissions = declarePermissions(
   'administration',
   'administrationPurchaseRequest',
   { en: 'Purchase requests', ar: 'طلبات الشراء' },
   ['view', 'create', 'edit', 'approve'],
-  [{ action: 'cancel', name: { en: 'Cancel purchase requests', ar: 'إلغاء طلبات الشراء' } }],
+  [
+    {
+      action: 'cancel',
+      name: {
+        en: 'Cancel purchase requests, or what is left of them',
+        ar: 'إلغاء طلبات الشراء أو المتبقي منها',
+      },
+    },
+  ],
   'administration.purchase-requests',
 );
 
@@ -136,6 +156,18 @@ const rfqPermissions = declarePermissions(
     },
   ],
   'administration.rfqs',
+);
+
+// Purchase orders (P4 plan §9.1; design §6.2): `approve` decides a rung of an order's chain at the
+// rung's own scope (OD-69 (i)), declared before the order's other keys so that a value band's chain
+// can name it (ADR-041 decision 9; P4 plan §6.4). Nothing asks for it before there are orders (P4.4).
+const purchaseOrderPermissions = declarePermissions(
+  'administration',
+  'administrationPurchaseOrder',
+  { en: 'Purchase orders', ar: 'أوامر الشراء' },
+  [],
+  [{ action: 'approve', name: { en: 'Approve purchase orders', ar: 'اعتماد أوامر الشراء' } }],
+  'administration.purchase-orders',
 );
 
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
@@ -165,6 +197,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...supplierPermissions,
   ...purchaseRequestPermissions,
   ...rfqPermissions,
+  ...purchaseOrderPermissions,
   ...procurementPolicyPermissions,
 ];
 
@@ -210,6 +243,13 @@ export const administrationPages: PageDef[] = [
     name: { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
     route: '/administration/rfqs',
     sortOrder: 60,
+  },
+  {
+    id: 'administration.purchase-orders',
+    moduleId: 'administration',
+    name: { en: 'Purchase orders', ar: 'أوامر الشراء' },
+    route: '/administration/purchase-orders',
+    sortOrder: 65,
   },
   {
     id: 'administration.procurement-policy',
@@ -267,7 +307,9 @@ export const administrationModule: ModuleManifest = {
   // request still waiting since an earlier Cairo day are reminded, and a request nobody can decide
   // is reported stuck. At leave's reminder hour, 06:00 UTC — 08:00 or 09:00 in Cairo, cron having
   // no time zone (RK-13) — so an approver's reminders arrive together. A failed run is retried:
-  // the notices' idempotency keys skip what it already sent.
+  // the notices' idempotency keys skip what it already sent. The second (P3 plan §11; P3.8), at the
+  // same hour: whoever issued an RFQ is reminded, once, when its response day is over and its
+  // bidding still open. A task of its own, so a failure in either holds back nothing of the other.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -277,6 +319,16 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await purchaseRequestSweeps.run();
+      },
+    },
+    {
+      key: 'administration.rfqBiddingDue',
+      description:
+        'Remind whoever issued a request for quotation, once, when its response day is over and bidding is still open',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await rfqSweeps.run();
       },
     },
   ],

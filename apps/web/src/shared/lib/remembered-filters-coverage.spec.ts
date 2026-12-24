@@ -52,6 +52,12 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // Senior management. The branch and the department read are remembered, one memory a page; the
+  // period opens on «اليوم» every time, and so does the diary's day.
+  ['modules/executive/pages/ExecutiveOverviewPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveBranchesPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveDepartmentsPage.tsx', ['period']],
+  ['modules/executive/pages/ExecutiveFollowUpsPage.tsx', ['day']],
   // The security register (SEC-1b) — the same five as IT's employees register, and `page`, which
   // is excluded everywhere.
   ['modules/security/pages/SecurityEmployeesPage.tsx', []],
@@ -122,6 +128,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/fleet/pages/CatalogsPage.tsx', ['kind']],
   ['modules/fleet/pages/DealershipPage.tsx', []],
   ['modules/hr/contracts/pages/InsuranceJobTitlesPage.tsx', []],
+  ['modules/hr/leave-management/pages/LeaveSubstitutesPage.tsx', []],
   // «لوحة تحكم الحركة»: `tab` is a view, and a link names its own tab. The period opens on «هذا
   // الشهر» on every visit — a chosen period stays in the address bar between tabs, for the rest of
   // the visit only (DECISIONS §0c); type, operation and codes are remembered, ONE state for «أرقام
@@ -285,6 +292,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/executive/pages/ExecutiveDecisionsPage.tsx',
+    '`tab` is the half of the page being read \u2014 a remembered \u00abالتنبيهات\u00bb would open the page on the half that hides the requests awaiting a decision',
+  ],
+  [
     'modules/hr/inquiry/pages/InquiryPage.tsx',
     '`q`, `group` and `state` look somebody up now — the page opens on everybody, and a remembered pick would hide people the reader never asked to hide',
   ],
@@ -347,10 +358,11 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The twelve that carry one are selects that edit a record, report windows
+ * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
+  ['modules/executive/pages/ExecutiveBriefPage.tsx'],
   ['modules/administration/pages/AdministrationHomePage.tsx'],
   [
     'modules/administration/pages/AwaitingDecisionPage.tsx',
@@ -361,8 +373,13 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
+  [
+    'modules/administration/pages/QuotationEditorPage.tsx',
+    'an editor: its two selects are a quotation\u2019s supplier and the way its adjustment goes, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],

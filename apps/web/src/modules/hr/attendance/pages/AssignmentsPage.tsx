@@ -16,6 +16,7 @@ import { formatDate } from '../../../../shared/lib/format';
 import { useAppSelector } from '../../../../store';
 import { listKey } from '../../../../shared/lib/query-keys';
 import * as api from '../api/attendance-api';
+import { WorkingTimesNotice } from '../components/WorkingTimesNotice';
 import {
   useCreateShiftAssignment,
   useRemoveShiftAssignment,
@@ -123,6 +124,7 @@ export const AssignmentsPage = (): JSX.Element => {
           </Button>
         }
       />
+      <WorkingTimesNotice />
       <DataTable
         columns={columns}
         rows={assignments.data?.items ?? []}

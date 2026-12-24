@@ -1402,6 +1402,11 @@ export const AtmSettingKeys = {
    */
   CrewJobTitleIds: 'atm.crewJobTitleIds',
   /**
+   * «وقت نزول التشغيلة» — one a branch, chosen on the crew board itself (atm-crew-release.ts,
+   * docs/12-planning/atm-crew-board.md §25).
+   */
+  CrewRelease: 'atm.crewRelease',
+  /**
    * branchId → the mailbox category name that marks a mail as that branch's.
    *
    * The legacy reader tagged every message it stored with one hard-coded "Green Category"

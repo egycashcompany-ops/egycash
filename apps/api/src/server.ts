@@ -33,9 +33,11 @@ import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
 import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
+import { startHrReportingLineGrantsGoLive } from './modules/hr/go-live/reporting-line-grants';
 import { startHrStatusOfficerGrantsGoLive } from './modules/hr/go-live/status-officer-grants';
 import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
 import { startGoldIntegrityReport } from './modules/gold/gold-integrity';
+import { startGoldLegacyReport } from './modules/gold/gold-legacy-rows';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -140,6 +142,9 @@ const main = async (): Promise<void> => {
   // «مسؤولو المواقف» to every role that already approves old-day attendance decisions (owner,
   // 13 December, D-SO-6), once — the api only, like the two copies above (see the file).
   startHrStatusOfficerGrantsGoLive();
+  // «يتبع» on the org chart to every role that names the status officers (P-ORG-4, E-9), once — the
+  // api only, like the copies above (see the file).
+  startHrReportingLineGrantsGoLive();
   // «حدد السائق» to the one branch role that reads the odometer (owner, 14 December, B6), once —
   // the api only, like the copies above. More than one such role: it holds and grants nothing;
   // counts only on its run row (`go-live:violation-name-driver-grants:v1`; see the file).
@@ -155,14 +160,18 @@ const main = async (): Promise<void> => {
   // `ux_drawer_active_key` from being built, each by id with what still points at it. READ ONLY:
   // it changes no document. Every boot, NOT AWAITED; a clean database logs one line (see the file).
   startGoldIntegrityReport();
+  // The drawers and keys the old gold system left, against today's vaults, for the owner's choice
+  // between linking and archiving them (2026-12-23). READ ONLY as well, NOT AWAITED; says nothing
+  // where there are none.
+  startGoldLegacyReport();
 
   // From here every mongoose read this process sends stops at MONGO_QUERY_TIME_LIMIT_MS (30 s by
   // default; see `limitQueryTime`). The awaited boot above ran without it. NOT EVERYTHING ABOVE HAS
   // FINISHED, though: the go-live steps and the fuel-card PIN sealing, started without being
   // awaited, may still be running, and their mongoose reads from this line on carry the ceiling too
   // (each step reads its collections once per database, under its lease; the sealing reads 200
-  // cards at a time). The audit index build and the gold integrity report, also still running, send
-  // native-driver calls, which the ceiling never reaches (the report's reads carry a limit of their
+  // cards at a time). The audit index build and the two gold reports, also still running, send
+  // native-driver calls, which the ceiling never reaches (the reports' reads carry a limit of their
   // own).
   limitQueryTime();
 

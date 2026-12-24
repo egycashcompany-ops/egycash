@@ -19,10 +19,13 @@
 // and what the RFQ registers with the items and the purchase requests as its index loads; P3.4: the
 // quotations' collection and topic, their files' authorizer, and seven routes on the RFQs' router;
 // P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
-// the master-data administrator's bundle.
+// the master-data administrator's bundle; P3.8: the second scheduled task, the RFQs' daily sweep
+// `administration.rfqBiddingDue`; P4.2: the purchase orders' page and the key their chains name, in
+// the Affairs manager's bundle, and the approval type of each value band.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ADMINISTRATION_POLICY_MAX_BANDS } from '@ecms/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
@@ -30,7 +33,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
-import { rfqFileAuthorizer } from './procurement/rfqs/index';
+import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -40,6 +43,7 @@ import {
 } from './administration.module';
 // After the manifest, which loads the adapter that registers the type (and the engine with it).
 import { getApprovalRequestType, listApprovalRequestTypes } from '../../platform/approvals';
+import { purchaseOrderApprovalType, purchaseOrderBandOf } from './shared/approvals';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (relative: string): string => readFileSync(join(HERE, relative), 'utf8');
@@ -64,6 +68,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationItem.edit',
       'administrationItem.view',
       'administrationProcurementPolicy.manage',
+      'administrationPurchaseOrder.approve',
       'administrationPurchaseRequest.approve',
       'administrationPurchaseRequest.cancel',
       'administrationPurchaseRequest.create',
@@ -82,8 +87,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationWarehouse.view',
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
-    // suppliers (40), the purchase requests (50), the RFQs (60, P3.2) and the procurement policy
-    // (70, P3.5).
+    // suppliers (40), the purchase requests (50), the RFQs (60, P3.2), the purchase orders (65,
+    // P4.2) and the procurement policy (70, P3.5).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -91,9 +96,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.suppliers',
       'administration.purchase-requests',
       'administration.rfqs',
+      'administration.purchase-orders',
       'administration.procurement-policy',
     ]);
-    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 70]);
+    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 65, 70]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -118,9 +124,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_warehouses',
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
-    // P2.7: the module's first scheduled task, the purchase requests' daily sweep (P2 plan §11.2).
+    // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
+      'administration.rfqBiddingDue',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -154,6 +161,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
     expect(task?.retry).toBeUndefined();
     const run = vi.spyOn(purchaseRequestSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
+  });
+
+  it('schedules the RFQs’ daily sweep beside it: its key, owner and hour, retried by default, run by the sweep (P3.8; P3 plan §11)', async () => {
+    const [, task] = administrationModule.scheduledTasks ?? [];
+    expect(task).toMatchObject({
+      key: 'administration.rfqBiddingDue',
+      description:
+        'Remind whoever issued a request for quotation, once, when its response day is over and bidding is still open',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(rfqSweeps, 'run').mockResolvedValue();
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();
@@ -212,10 +235,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Approve Purchase requests',
         ar: 'اعتماد طلبات الشراء',
       },
-      // P2.5: a special key, labelled as the re-detail's §9.1 words it.
+      // P2.5: a special key, and P4 plan §9.1's words for it once it also cancels what is left.
       'administrationPurchaseRequest.cancel': {
-        en: 'Cancel purchase requests',
-        ar: 'إلغاء طلبات الشراء',
+        en: 'Cancel purchase requests, or what is left of them',
+        ar: 'إلغاء طلبات الشراء أو المتبقي منها',
       },
     });
   });
@@ -258,7 +281,26 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
-  it('names the procurement policy’s key and page as P3 plan §9.1 does, after the RFQs', () => {
+  it('names the purchase order’s key and page as P4 plan §9.1 does, between the RFQs and the policy', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.purchase-orders')).toEqual({
+      id: 'administration.purchase-orders',
+      moduleId: 'administration',
+      name: { en: 'Purchase orders', ar: 'أوامر الشراء' },
+      route: '/administration/purchase-orders',
+      sortOrder: 65,
+    });
+    const keys = administrationPermissions.filter(
+      (p) => p.resource === 'administrationPurchaseOrder',
+    );
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationPurchaseOrder.approve': {
+        en: 'Approve purchase orders',
+        ar: 'اعتماد أوامر الشراء',
+      },
+    });
+  });
+
+  it('names the procurement policy’s key and page as P3 plan §9.1 does, last', () => {
     expect(administrationPages.find((p) => p.id === 'administration.procurement-policy')).toEqual({
       id: 'administration.procurement-policy',
       moduleId: 'administration',
@@ -418,6 +460,10 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administration-department-requester',
     ]);
     expect(holders('administrationPurchaseRequest.approve')).toEqual([
+      'administration-affairs-manager',
+    ]);
+    // P4.2: whoever buys does not approve what was bought either (design §6.5).
+    expect(holders('administrationPurchaseOrder.approve')).toEqual([
       'administration-affairs-manager',
     ]);
     expect(holders('administrationPurchaseRequest.view')).toEqual([
@@ -655,7 +701,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
   const gate = (route: { body: string }): string =>
     (/authorize(?:Any)?\(([^)]*)\)/.exec(route.body)?.[1] ?? '').replace(/\s+/g, ' ').trim();
 
-  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel, P2.7’s summary and P3.1’s queue', () => {
+  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel, P2.7’s summary, P3.1’s queue and P4.3’s cancel of what is left', () => {
     expect(
       routes
         .filter((r) => !r.path.includes('/attachments'))
@@ -679,12 +725,17 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       // Under the read key: the service admits a holder of `.cancel` over the Unit, or the
       // requester's own withdrawal (P2 plan §7.4).
       "POST /:id/cancel 'administrationPurchaseRequest.view'",
+      // P4.3 (P4 plan §4.2): what is left is the key holder's alone, never a withdrawal.
+      "POST /:id/cancel-remainder 'administrationPurchaseRequest.cancel'",
     ]);
     const body = (path: string): string => routes.find((r) => r.path === path)?.body ?? '';
     expect(body('/:id/submit')).toContain('body: SubmitAdministrationPurchaseRequestSchema');
     expect(body('/:id/decide')).toContain('body: DecideAdministrationPurchaseRequestSchema');
     expect(body('/:id/return')).toContain('body: ReturnAdministrationPurchaseRequestSchema');
     expect(body('/:id/cancel')).toContain('body: CancelAdministrationPurchaseRequestSchema');
+    expect(body('/:id/cancel-remainder')).toContain(
+      'body: CancelAdministrationPurchaseRequestRemainderSchema',
+    );
     expect(body('/awaiting-decision')).toContain(
       'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
     );
@@ -729,9 +780,38 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     expect(
       listApprovalRequestTypes()
         .filter((type) => type.moduleId === 'administration')
-        .map((type) => type.key),
+        .map((type) => type.key)
+        .filter((key) => !key.startsWith('administration.purchaseOrder.')),
     ).toEqual(['administration.purchaseRequest']);
     expect(read('administration.module.ts')).toContain("import './shared/approvals';");
+  });
+
+  it('registers a purchase order’s type for each band the policy may have, all under one key (P4 plan §6.4)', () => {
+    const bands = Array.from({ length: ADMINISTRATION_POLICY_MAX_BANDS }, (_, i) => i + 1);
+    expect(bands.map((band) => getApprovalRequestType(purchaseOrderApprovalType(band)))).toEqual(
+      bands.map((band) => ({
+        key: `administration.purchaseOrder.band${band}`,
+        moduleId: 'administration',
+        name: { ar: `أوامر الشراء، مسار ${band}`, en: `Purchase orders, chain ${band}` },
+        permissionKeys: ['administrationPurchaseOrder.approve'],
+      })),
+    );
+    expect(
+      listApprovalRequestTypes().filter((type) =>
+        type.key.startsWith('administration.purchaseOrder.'),
+      ),
+    ).toHaveLength(bands.length);
+    expect(bands.map((band) => purchaseOrderBandOf(purchaseOrderApprovalType(band)))).toEqual(
+      bands,
+    );
+    for (const other of [
+      'administration.purchaseRequest',
+      'administration.purchaseOrder',
+      'administration.purchaseOrder.band0',
+      'administration.purchaseOrder.band11',
+    ]) {
+      expect(purchaseOrderBandOf(other), other).toBeNull();
+    }
   });
 
   it('registers the request’s line lock with the items as its index loads (§6.2)', () => {

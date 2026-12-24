@@ -50,8 +50,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'atm.mailboxConfig': { permission: 'atmSettings.manage' },
   // The crew board (docs/12-planning/atm-crew-board.md §11.3, X-13, DA-20): a plan save audits each
   // row and a role save its role — both read on the board's key; and after either, the branch
-  // signal `atm.crewBoard` (no audit row of its own), which carries the branch so branch-scoped
-  // desks hear it too.
+  // signal `atm.crewBoard`, which carries the branch so branch-scoped desks hear it too. Its one
+  // audit row is a day's going out to its crew (§25).
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
@@ -97,6 +97,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // ── HR ─────────────────────────────────────────────────────────────────────
   'hr.employee': { permission: 'employee.view' },
   'hr.employeeFile': { permission: 'employeeFile.view' },
+  // «استعلام عن أشخاص»: a note written on a person refreshes the list and their page.
+  'hr.inquiryNote': { permission: 'inquiry.view' },
   'hr.employeeLoan': { permission: 'employeeLoan.view' },
   'hr.employeeLoanAttachment': { permission: 'employeeLoan.view' },
   'hr.employeeActionAttachment': { permission: 'employee.view' },
@@ -170,6 +172,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.holiday': { permission: 'workCalendar.manage' },
   'hr.leaveRequest': { permission: 'leave.view' },
   'hr.leaveType': { permission: 'leave.manageTypes' },
+  // «البديل في الإجازات»: a department's choice refreshes the settings tab.
+  'hr.leaveSubstituteDepartment': { permission: 'leave.manageSubstitutes' },
   'hr.payItem': { permission: 'payItem.view' },
   'hr.payrollRun': { permission: 'payrollRun.view' },
   'hr.payrollAdjustment': { permission: 'payrollAdjustment.view' },
@@ -318,6 +322,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
 
+  // ── Senior management ──────────────────────────────────────────────────────
+  // The two registers and the notes (docs/12-planning/executive-module-design.md §6). The figures
+  // have no entry: they are every module's own, and the screens read them again on a clock.
+  'executive.executiveAppointment': { permission: 'executiveDiary.view' },
+  'executive.executiveFollowUp': { permission: 'executiveDiary.view' },
+  'executive.decision': { permission: 'executiveDecision.view' },
+
   // ── Security Administration ────────────────────────────────────────────────
   // «رخص السلاح» (SEC-3, ADR-042): a licence filed, corrected or withdrawn refreshes the register
   // for whoever may read it. Its audit row announces itself with no branch — the organization-wide
@@ -420,6 +431,7 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
+  'hr.employeeExport': 'export artifact — no screen lists exports',
   // «Fix every ID card photo»: one run at a time, whose window asks for its progress every few
   // seconds while it is open. No screen lists runs, and the cards it cuts reach their screens
   // under the applicant's own topic.
@@ -446,6 +458,11 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // worklist polls instead (attendance-status-officers-design.md §6).
   'hr.attendanceStatusDecisions':
     'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
+  // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
+  // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
+  // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).
+  'atm.myCrew':
+    'a notification reference to the reader’s own card — nothing is audited under it, and a crew member joins no room; the card refetches',
   // A decision is audited on the CHAIN, whose id is «type:rung» and not a record anybody lists.
   // The screen that has to refresh is the request's own — a leave request, a regularization — and
   // that request's entity topic already fires from the same decision, because deciding writes the

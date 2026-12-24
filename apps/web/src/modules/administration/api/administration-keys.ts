@@ -5,8 +5,10 @@
 // catalog topics, `items` for the item topic, `warehouses` for the warehouse topic, `suppliers` for
 // the supplier topic and the item-category topic (a supplier row names its categories),
 // `purchaseRequests` for the purchase-request topic (P2.W1), and `rfqs` for the RFQ topic and the
-// supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints.
-// `procurementPolicy` is for the policy topic (P3.5).
+// supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints. An
+// RFQ's quotations and their comparison sit under `rfqs` (P3.W2), so the RFQ's, a quotation's and a
+// supplier's signal each reach them. `procurementPolicy` is for the policy topic (P3.5), which reaches
+// `rfqs` too: the comparison shows the policy's bands (P3.W2).
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -21,14 +23,14 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
-  /** The procurement policy and who signs the papers (P3.5); its page joins with P3.W3. */
+  /** The procurement policy and who signs the papers, read whole by its page (P3.5, P3.W3). */
   procurementPolicy: featureKey(ADMINISTRATION_MODULE, 'procurementPolicy'),
   /**
    * The purchase-request register and each request's record (P2.W1); the awaiting-decision list
    * and the register's grouped counts (P2.W2).
    */
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
-  /** The RFQ register and each RFQ's record (P3.2, P3.W1). */
+  /** The RFQ register and each RFQ's record (P3.2, P3.W1), its quotations and comparison (P3.W2). */
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
 } as const;
 
@@ -98,6 +100,18 @@ export const rfqListKey = (params: object): readonly unknown[] =>
 /** One RFQ's record (P3.W1) — under `rfqs`, so the branch signal and its acts re-read it. */
 export const rfqKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'rfqs', id);
+
+/** Every quotation of one RFQ (P3.W2) — under `rfqs`, so what re-reads the record re-reads them. */
+export const rfqQuotationsKey = (rfqId: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'rfqs', { quotations: rfqId });
+
+/** One RFQ's offers side by side (P3.W2) — under `rfqs` too: every act on it can move them. */
+export const rfqComparisonKey = (rfqId: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'rfqs', { comparison: rfqId });
+
+/** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
+export const procurementPolicyKey = (): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'procurementPolicy');
 
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>

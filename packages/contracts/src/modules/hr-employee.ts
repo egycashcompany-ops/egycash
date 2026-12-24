@@ -21,6 +21,8 @@ import {
   type PayrollAdjustmentStatus,
 } from './hr-payroll.js';
 import {
+  asciiDigits,
+  booleanQuery,
   objectId,
   AddressSchema,
   LocaleSchema,
@@ -32,6 +34,7 @@ import {
   listQuery,
   arabicName,
 } from '../common/index.js';
+import { type EmployeeReportingDto } from './hr-reporting-lines.js';
 import { UsernameSchema, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
 import {
@@ -278,6 +281,47 @@ export const employeeCodeSerial = (code: string): number => Number(code.slice(3)
 
 /** A code with its branch hidden, the way the register screen states the last one: `xxx2862`. */
 export const maskEmployeeCodeBranch = (code: string): string => `xxx${code.slice(3)}`;
+
+/** The parts of the shortest employee code (`EMPLOYEE_CODE_PATTERN`). */
+const BRANCH_DIGITS = 3;
+const NUMBER_DIGITS = 4;
+
+/**
+ * What a person TYPED for their employee code, read the way they know it. When the whole staff
+ * activated their accounts (2026-12-22), one in three was refused first, mostly over how the code
+ * was written.
+ *
+ * - A whole `code`. Any keyboard's digits count, and what is written between them does not:
+ *   «٠١٠٢٨١٥» and `01-02815` are `0102815`. Five or six digits are a code that lost its leading
+ *   zeros, which is how a fingerprint machine shows it: `102815` is `0102815`.
+ * - Only the `number`, when there are four digits or fewer: `2815`, without the branch in front. No
+ *   two employees share one (`employeeCodeSerial`), though an old record may have kept it.
+ *
+ * Text with a Latin letter in it is an external person's code or not a code at all, and is given
+ * back as it was typed.
+ */
+export type TypedEmployeeCode =
+  { code: string; number?: undefined } | { number: string; code?: undefined };
+
+export const typedEmployeeCode = (typed: string): TypedEmployeeCode => {
+  const digits = asciiDigits(typed).replace(/[^0-9]/g, '');
+  if (digits === '' || /[a-z]/i.test(typed)) return { code: typed.trim() };
+  return digits.length > NUMBER_DIGITS
+    ? { code: digits.padStart(BRANCH_DIGITS + NUMBER_DIGITS, '0') }
+    : { number: digits.padStart(NUMBER_DIGITS, '0') };
+};
+
+/**
+ * One name for every way of typing one employee's code, for a limit counted per employee: were the
+ * spellings counted apart, each would give a guesser another set of attempts. By the four digits of
+ * the number where they can stand for the code; a longer run of digits, a mobile number used as a
+ * username among them, is its own.
+ */
+export const employeeCodeKey = (typed: string): string => {
+  const { code, number } = typedEmployeeCode(typed);
+  if (code === undefined) return number;
+  return /^\d{7}$/.test(code) ? code.slice(BRANCH_DIGITS) : code.toLowerCase();
+};
 
 /**
  * The code an employee may be given by hand: the company's digits for everybody, and an external
@@ -650,8 +694,12 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
    * ORed. A single value still parses as a one-item list, so every existing caller is unchanged.
    */
   status: listQuery(EmployeeStatusSchema),
-  /** true → only employed statuses (probation/active/onLeave/suspended); false → exited only. */
-  employed: z.coerce.boolean().optional(),
+  /**
+   * true → only employed statuses (probation/active/onLeave/suspended); false → exited only.
+   * `booleanQuery`, not `z.coerce.boolean`: the screen sends the text «false» for its exited view,
+   * which a coercion reads as true, and the view listed the people still employed.
+   */
+  employed: booleanQuery().optional(),
   origin: listQuery(EmployeeOriginSchema),
   applicantId: objectId().optional(),
   jobOfferId: objectId().optional(),
@@ -700,6 +748,16 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   idCard: listQuery(z.enum(EMPLOYEE_ID_CARD_FILTERS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
+
+/** The Excel export: the list's own filters and sort, and no paging — the file holds every match. */
+export const ExportEmployeesQuerySchema = ListEmployeesQuerySchema.omit({
+  page: true,
+  pageSize: true,
+}).strict();
+export type ExportEmployeesQuery = z.infer<typeof ExportEmployeesQuerySchema>;
+
+/** The most people one export returns. Past it the export is refused, never cut short. */
+export const EMPLOYEE_EXPORT_MAX_ROWS = 10_000;
 
 /** Look up exited employees matching a national id (powers the Rehire prompt). */
 export const RehireCheckQuerySchema = z
@@ -971,6 +1029,11 @@ export interface EmployeeDto {
   employment: EmploymentDetailsDto;
   /** The placement above, resolved to names — see {@link EmployeePlacementDto}. */
   placement: EmployeePlacementDto;
+  /**
+   * Who this employee answers to (P-ORG-4). Filled by the profile reads and the people inquiry; null
+   * on a list, after a write, and for somebody who has left.
+   */
+  reporting: EmployeeReportingDto | null;
   /** false when salary/allowances were redacted for the caller (no `employee.viewCompensation`). */
   compensationVisible: boolean;
   /**
@@ -1016,8 +1079,42 @@ export interface EmployeeIdCardSummaryDto {
 }
 
 /**
- * Everything printed on the company ID card. The ONLY DTO that carries the national ID unmasked —
- * it is printed on the card — behind `employee.editPersonal`, and every read is audited.
+ * One person in the employees' Excel export (`GET /hr/employees/export`, `employee.export`).
+ *
+ * THE NATIONAL ID IS WHOLE HERE (the owner's choice, 2026-12-23), as on the company ID card and
+ * nowhere else in this module; every export is audited. No pay, insurance or officer data: those
+ * keep their own keys. Days are `YYYY-MM-DD`; the words for the enums are the screen's.
+ */
+export interface EmployeeExportRowDto {
+  code: string;
+  fullNameAr: string;
+  branch: LocalizedString | null;
+  operatingBranch: LocalizedString | null;
+  department: LocalizedString | null;
+  section: LocalizedString | null;
+  jobTitle: LocalizedString | null;
+  hiredAt: string;
+  status: EmployeeStatus;
+  origin: EmployeeOrigin;
+  nationalId: string | null;
+  primaryPhone: string | null;
+  /** The current address, or the official one when no current address is on file. */
+  address: Address | null;
+  gender: Gender | null;
+  birthDate: string | null;
+  maritalStatus: MaritalStatus | null;
+  educationLevel: EducationLevel | null;
+  militaryStatus: MilitaryStatus | null;
+}
+
+export interface EmployeesExportDto {
+  rows: EmployeeExportRowDto[];
+}
+
+/**
+ * Everything printed on the company ID card, the national ID unmasked among it — it is printed on
+ * the card — behind `employee.editPersonal`, and every read is audited. The only other DTO that
+ * carries it whole is {@link EmployeeExportRowDto}.
  */
 export interface EmployeeIdCardDataDto {
   employeeId: string;
@@ -1157,6 +1254,11 @@ export const HrEmployeeEvents = {
    * employee's (Compliance's folder reader, attendance's status officer) re-checks it.
    */
   EmployeeLoginUnlinked: 'hr.employee.loginUnlinked',
+  /**
+   * An uploaded roster wrote its changes, once for the whole file: it records moves and exits as
+   * state, with no personnel action of their own, and who manages whom may have changed with them.
+   */
+  EmployeeRosterApplied: 'hr.employee.rosterApplied',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1214,6 +1316,9 @@ export const EmployeeLoginUnlinkedPayloadV1 = z.object({
   code: z.string(),
 });
 
+/** Who uploaded it; what it wrote is on each employee's own trail. */
+export const EmployeeRosterAppliedPayloadV1 = z.object({ actorId: objectId() });
+
 /**
  * `effectiveDate` is the day the exit takes business effect, as a date-only ISO string.
  *
@@ -1255,6 +1360,8 @@ export const HrEmployeeTemplates = {
   ScheduledActionFailed: 'hr.employeeScheduledActionFailed',
   Exited: 'hr.employeeExited',
   Rehired: 'hr.employeeRehired',
+  /** A job was filled again, and the people under it had been given to somebody else (P-ORG-4 §4.5). */
+  ReportsMayReturn: 'hr.employeeReportsMayReturn',
 } as const;
 
 // ── Final settlement (P-HR-11) ──────────────────────────────────────────────

@@ -7,6 +7,7 @@ import type {
   AttendanceShiftStartDto,
 } from '@ecms/contracts';
 import { arrivalAxis, arrivalWave, type CameBetween } from './arrival-graph';
+import { bucketName } from '../sheet-buckets';
 import { clock, num, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
 
@@ -17,6 +18,7 @@ export const ArrivalWave = ({
   among,
   dayStart,
   shiftStarts,
+  measured,
   came,
   onCame,
 }: {
@@ -26,6 +28,8 @@ export const ArrivalWave = ({
   dayStart: number | null;
   /** Every hour somebody here is due to start at. */
   shiftStarts: readonly AttendanceShiftStartDto[];
+  /** Hours are in force; with none, nobody is on time or late. */
+  measured: boolean;
   /** The time pressed. */
   came: CameBetween | null;
   onCame: (next: CameBetween | null) => void;
@@ -38,6 +42,7 @@ export const ArrivalWave = ({
   }, [arrivals, among, dayStart, shiftStarts]);
   if (drawn === null) return <p className="aw-none">{t('noArrivals')}</p>;
   const { axis, wave } = drawn;
+  const nameOf = (kind: (typeof KINDS)[number]): string => t(bucketName(kind, measured));
   const comma = locale === 'ar' ? '، ' : ', ';
   const departmentOf = ({ name, branches }: AttendanceShiftStartDepartmentDto): string =>
     branches === null || branches.length === 0
@@ -103,7 +108,11 @@ export const ArrivalWave = ({
               type="button"
               style={{ '--x': column.along, '--y': wave.heights[at] } as CSSProperties}
               aria-pressed={picked}
-              aria-label={`${timeSpan(column.from, column.to)}: ${KINDS.map((kind) => `${t(kind)} ${num(column[kind])}`).join(', ')}`}
+              aria-label={`${timeSpan(column.from, column.to)}: ${KINDS.filter(
+                (kind) => measured || kind === 'onTime',
+              )
+                .map((kind) => `${nameOf(kind)} ${num(column[kind])}`)
+                .join(', ')}`}
               onClick={() => onCame(picked ? null : { from: column.from, to: column.to })}
             >
               <span className="aw-tip">
@@ -111,7 +120,7 @@ export const ArrivalWave = ({
                 {KINDS.filter((kind) => column[kind] > 0).map((kind) => (
                   <span key={kind}>
                     <i data-kind={kind} />
-                    {t(kind)} <b>{num(column[kind])}</b>
+                    {nameOf(kind)} <b>{num(column[kind])}</b>
                   </span>
                 ))}
               </span>

@@ -161,7 +161,10 @@ used backup code only `$pull`s its hash: neither touches either copy of the secr
 ```jsonc
 { "userId": "…", "family": "uuid",                       // rotation family (ADR-006)
   "currentTokenHash": "…",                               // unique; hashed refresh token
-  "usedTokenHashes": ["…"],                              // bounded; a replay of one revokes the family
+  "usedTokenHashes": ["…"],                              // bounded; the last is the previous token, still
+                                                         // good; a replay of an older one revokes the family
+  "rotatedAt": "…",           // when the current token was issued; exchanged at most once a minute
+  "reuseReportedAt": "…",     // optional: a replay was reported after something else closed the session
   "device": { "userAgent": "…", "ip": "…" },
   "method": "password | passkey | portalChallenge",      // how it was opened (ADR-035)
   "createdAt": "…",
@@ -549,14 +552,16 @@ No branch: any employee may punch inside any active area. An outline is held to 
 ```jsonc
 { "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
   "status": "active|revoked",                    // active the moment the employee registers it
-  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
-  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },  // one browser's
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,  // the phone's
   "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
   "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
   "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
 ```
 No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
-the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+the employee registers the next one. `keyId`, `publicKey` and `label` are replaced, on the same
+document, when the registered phone confirms itself in another browser with `credentialId`
+(attendance design §18). Indexes: `ux_active_employee` `{employeeId}` unique,
 partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
 partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
 to somebody else is refused, and free again once HR removes that registration);
@@ -581,10 +586,11 @@ are null and the `keyId`, `ip` and `userAgent` it sent are the evidence. Indexes
 `ix_employeeBranch_at`; `ix_employee_at`; `ix_reason_at`.
 
 ### hr_attendance_punches — the phone's evidence
-A phone punch (`source: 'mobile'`) adds four optional fields, null on every other source:
+A phone punch (`source: 'mobile'`) adds four optional fields:
 `workDate` (the D3 work date it was written for; the engine counts the punch on that date and no
 other, `attributePunches`), `areaId`, `mobileDeviceId`, and
-`geo { lat, lng, accuracyMeters, fixedAt }`. Indexes: `ux_mobile_employee_workDate_direction`
+`geo { lat, lng, accuracyMeters, fixedAt }`. An approved correction's two punches
+(`source: 'regularization'`) carry `workDate` too, since 23 December 2026, read the same way. Indexes: `ux_mobile_employee_workDate_direction`
 `{employeeId, workDate, direction}` unique, partial on `{source: 'mobile', supersededBy: null}`
 (one phone check-in and one check-out a work date, counted or not — a repeat is answered
 `alreadyRecorded`; a punch the engine would fold into the last scan it keeps, or one from a card
@@ -721,6 +727,20 @@ signer the cards printed until 2026-12 was copied in once by a one-off step of t
 (`hr_go_live_runs`, counts only), never over a value HR had set; the step was removed once
 production had run it.
 
+### hr_inquiry_notes  *(«استعلام عن أشخاص» — what a reader wrote about a person)*
+```jsonc
+{ "applicantId": "…",                    // exactly ONE of the three: the record it was written from
+  "employeeId": null, "pastApplicationId": null,
+  "text": "…",                           // up to 2000 characters
+  "editedAt": null }                     // when its writer last changed the text; + base fields
+```
+Indexes: `ix_applicantId`, `ix_employeeId`, `ix_pastApplicationId`. `createdBy` is the writer, and the
+only one who changes or deletes it (soft delete); their name is read from the directory. A note shows
+on every record that is certainly the same person (`inquiry-people.ts`): the employee made from the
+application, the same national ID, an old record HR confirmed. It is read by whoever may read the
+record it is filed on, so it carries no branch of its own. Writes are audited as `hr.inquiryNote`.
+The permanent delete of a person removes the notes filed on them (`workforce-reset/targets.ts`).
+
 ### hr_hiring_paper_settings
 ```jsonc
 { "key": "default",                          // one row for the company; absent until the first save
@@ -811,6 +831,37 @@ Only the PIN's fields are described here (DB-6); the rest is in `fuel-card.model
 - The same command counts the states from the raw collection (`withPin`, `plaintextOnly`,
   `sealedOnly`, `both`, `bothMismatch`, `kept`, `unopenable`, `byKeyId`); counts and ObjectIds only
   ([deployment guide](../09-guides/railway-deployment.md) §4d).
+
+## 4C. Senior management — appointments, follow-ups and decision notes
+
+Module `executive` ([design](../12-planning/executive-module-design.md) §5–§6). Three small
+collections; every figure on its pages is computed by the module that owns it and stored nowhere.
+Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in every environment.
+
+### executive_appointments
+```
+{ day: 'YYYY-MM-DD', time: 'HH:mm', title, detail: string|null, done: boolean, + base fields }
+```
+- `day` and `time` are Cairo's, kept as written: an appointment at ten is at ten whatever the offset.
+- `{ day: 1, time: 1 }` — the page reads one day in order.
+
+### executive_follow_ups
+```
+{ title, departmentId (department_catalog), responsible: string|null, dueOn: 'YYYY-MM-DD',
+  status: notStarted|inProgress|done, completedAt: Date|null,
+  source: { figure, branchId|null } | null, + base fields }
+```
+- `source` is set when the follow-up was made from a figure past its limit; while one is not done,
+  that figure reads «قيد المتابعة». Late is computed from `dueOn` and never stored.
+- `{ status: 1, dueOn: 1 }` — the open ones, nearest due first.
+
+### executive_decision_notes  *(written once)*
+```
+{ requestType, subjectId, note, byName, + base fields }
+```
+- What the secretariat wrote on a request that another module owns. `byName` is the writer's name on
+  the day it was written.
+- `{ subjectId: 1, createdAt: -1 }`.
 
 ## 5. Data lifecycle & operations
 

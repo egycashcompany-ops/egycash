@@ -199,6 +199,11 @@ export interface ScanEntry {
   source: 'device' | 'manual' | 'regularization' | 'web' | 'mobile';
   device: string | null;
   branch: string | null;
+  /**
+   * A phone scan's place: the attendance area it was accepted in, and the page's own way to show
+   * the point on a map. Absent on every other source.
+   */
+  place?: { area: string | null; onOpen?: () => void };
 }
 
 /**
@@ -210,14 +215,7 @@ export interface ScanEntry {
  * server as `sortBy`, so `view-types.spec.ts` asserts they do.
  */
 export type SheetSortKey =
-  | 'checkIn'
-  | 'checkOut'
-  | 'worked'
-  | 'late'
-  | 'shortfall'
-  | 'name'
-  | 'code'
-  | 'status';
+  'checkIn' | 'checkOut' | 'worked' | 'late' | 'shortfall' | 'name' | 'code' | 'status';
 
 export interface SheetSort {
   by: SheetSortKey;

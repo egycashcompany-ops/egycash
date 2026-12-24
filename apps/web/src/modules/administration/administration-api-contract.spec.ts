@@ -27,6 +27,7 @@ const PEOPLE_CLIENT = client('people-api.ts');
 const SUPPLIER_CLIENT = client('suppliers-api.ts');
 const REQUEST_CLIENT = client('purchase-requests-api.ts');
 const RFQ_CLIENT = client('rfqs-api.ts');
+const POLICY_CLIENT = client('procurement-policy-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -44,7 +45,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the eight routers the client targets', () => {
+  it('mounts the nine routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -55,10 +56,11 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), and may the
-    // RFQs' (P3.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1) and the policy's
+    // (P3.W3), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
+    expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -272,7 +274,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
 
   it('requests for quotation: the register, one, a draft’s create and edit, each act and the print — none deleted (P3.W1)', () => {
     // Asked one by one, never as the router's whole list: the quotations' routes are at the same
-    // address (P3.4), and this client calls none of them before P3.W2.
+    // address (P3.4), and the next case holds them.
     const served = declared(read('procurement/rfqs/rfq.routes.ts'));
     for (const route of [
       'get /',
@@ -298,19 +300,100 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     for (const act of ['issue', 'close-bidding', 'cancel', 'print']) {
       expect(RFQ_CLIENT, act).toMatch(
-        new RegExp(`post<[^>]+>\\(\\s*\`/administration/rfqs/\\$\\{id\\}/${act}\``, 'u'),
+        new RegExp(`post<.+>\\(\\s*\`/administration/rfqs/\\$\\{id\\}/${act}\``, 'u'),
       );
     }
-    // Every write answers 204 to a caller who may write and not read, the create's included; the
-    // print writes nothing, so it always answers its paper.
+    // Every write answers 204 to a caller who may write and not read, the create's, the award's and
+    // the signed copy's two included; the print writes nothing, so it always answers the paper of
+    // the kind it asked for.
     expect(read('procurement/rfqs/rfq.controller.ts')).toContain('noContent(res)');
-    expect(RFQ_CLIENT.match(/Promise<AdministrationRfqDetailDto \| undefined>/gu)).toHaveLength(5);
-    expect(RFQ_CLIENT).toContain('Promise<AdministrationRfqRequestPaperDto>');
+    expect(RFQ_CLIENT.match(/Promise<AdministrationRfqDetailDto \| undefined>/gu)).toHaveLength(8);
+    expect(RFQ_CLIENT).toContain(
+      "Promise<Extract<AdministrationRfqPaperDto, { kind: TBody['kind'] }>>",
+    );
+  });
+
+  it('a quotation: its file, its recording, its edit, its replacement and its withdrawal, then the comparison and its export, the award and the signed copy (P3.W2)', () => {
+    const served = declared(read('procurement/rfqs/rfq.routes.ts'));
+    for (const route of [
+      'get /:id/quotations',
+      'post /:id/quotations',
+      'post /:id/quotations/file',
+      'patch /:id/quotations/:quotationId',
+      'post /:id/quotations/:quotationId/file',
+      'get /:id/quotations/:quotationId/file',
+      'post /:id/quotations/:quotationId/withdraw',
+      'get /:id/comparison',
+      'get /:id/comparison/export',
+      'post /:id/award',
+      'get /:id/award-signed-copy',
+      'post /:id/award-signed-copy',
+      'delete /:id/award-signed-copy',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    const quotations = '`/administration/rfqs/${rfqId}/quotations';
+    for (const call of [
+      `get<AdministrationQuotationDto[]>(${quotations}\`)`,
+      `post<AdministrationQuotationDto | undefined>(${quotations}\`, body)`,
+      `${quotations}/file\``,
+      `${quotations}/\${quotationId}\``,
+      `${quotations}/\${quotationId}/file\``,
+      `fetchBlob(${quotations}/\${quotationId}/file\`)`,
+      `${quotations}/\${quotationId}/withdraw\``,
+      'get<AdministrationRfqComparisonDto>(`/administration/rfqs/${rfqId}/comparison`)',
+      '`/administration/rfqs/${id}/comparison/export`',
+      'post<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}/award`, body)',
+      'fetchBlob(`/administration/rfqs/${id}/award-signed-copy`)',
+    ]) {
+      expect(RFQ_CLIENT, call).toContain(call);
+    }
+    // No route reads one quotation, and none deletes one: it is withdrawn.
+    expect(served.has('get /:id/quotations/:quotationId')).toBe(false);
+    expect(served.has('delete /:id/quotations/:quotationId')).toBe(false);
+    // The four that write one answer 204 to who may write and not read; an upload always answers.
+    expect(RFQ_CLIENT.match(/Promise<AdministrationQuotationDto \| undefined>/gu)).toHaveLength(4);
+    expect(RFQ_CLIENT).toContain('Promise<AdministrationQuotationUploadDto>');
+    // The upload's fields are strict and none: a version beside its file would be refused.
+    const uploading = RFQ_CLIENT.slice(
+      RFQ_CLIENT.indexOf('export const uploadQuotationFile'),
+      RFQ_CLIENT.indexOf('export const updateQuotation'),
+    );
+    expect(uploading.match(/form\.append\(/gu)).toHaveLength(1);
+    // The one DELETE takes off the signed copy's link, its version in the query.
+    expect(RFQ_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(RFQ_CLIENT).toMatch(
+      /del<AdministrationRfqDetailDto \| undefined>\(\s*`\/administration\/rfqs\/\$\{id\}\/award-signed-copy\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
+  it('the procurement policy: its read, the bands’ save and the signatories’ own — one policy, no id (P3.W3)', () => {
+    expect(declared(read('procurement/procurement-policy/procurement-policy.routes.ts'))).toEqual(
+      new Set(['get /', 'patch /', 'patch /signatories']),
+    );
+    expect(POLICY_CLIENT).toContain(
+      "get<AdministrationProcurementPolicyDto>('/administration/procurement-policy')",
+    );
+    expect(POLICY_CLIENT).toContain(
+      "patch<AdministrationProcurementPolicyDto>('/administration/procurement-policy', body)",
+    );
+    expect(POLICY_CLIENT).toContain(
+      "patch<void>('/administration/procurement-policy/signatories', body)",
+    );
+    // The bands' save answers the policy; the signatories' answers nothing, so the client reads no
+    // body of it (P3 plan §4.1).
+    const controller = read('procurement/procurement-policy/procurement-policy.controller.ts');
+    const answerOf = (handler: string): string =>
+      controller.slice(controller.indexOf(`export const ${handler} = `)).split('\n};')[0] ?? '';
+    expect(answerOf('updateAdministrationProcurementPolicy')).toContain(
+      'ok(res, toAdministrationProcurementPolicyDto(',
+    );
+    expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's and the request's one DELETE each remove a file's link (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, RFQ_CLIENT]) {
+    // The supplier's, the request's and the RFQ's one DELETE each remove a file's link (pinned above).
+    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

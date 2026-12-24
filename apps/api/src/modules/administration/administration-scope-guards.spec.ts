@@ -373,8 +373,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       }
       // The signed copy's link is the files' own, loaded under the award's key and held to its scope.
       const files = read(row.file.replace('.repository.ts', '-files.ts'));
-      expect(files).toContain('const target = await rfqUnder(ctx, AWARD, id);');
-      expect(files).toContain('repository.linkSignedCopy(id, read, link, ctx.userId, scope)');
+      expect(files).toContain('const { rfq, scope } = await rfqUnder(ctx, AWARD, id);');
+      expect(files).toContain('repository.linkSignedCopy(String(rfq._id), read, link, by, scope)');
       // The touch-write of a quotation's act is held to its scope too (P3 plan §4.2).
       const touches = [...service.matchAll(/repository\.touch\(([^;]*?)\)\)/g)].map((m) => m[1]);
       expect(touches).toHaveLength(3);
@@ -432,6 +432,8 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
       // Pure: it is handed the quotations, and reads none (P3.6).
       'procurement/rfqs/rfq-comparison.ts',
       'procurement/rfqs/rfq-files.ts',
+      // Of the RFQ its close has just written, for whether an offer waits for the award (P3.8).
+      'procurement/rfqs/rfq-notices.ts',
       'procurement/rfqs/rfq.controller.ts',
       'procurement/rfqs/rfq.service.ts',
     ]);

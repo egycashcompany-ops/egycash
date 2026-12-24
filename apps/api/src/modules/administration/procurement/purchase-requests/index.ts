@@ -18,6 +18,16 @@ export {
   type RfqCitation,
   type RfqCitationReader,
 } from './purchase-request-citations';
+// What a purchase order moves of the requests it buys for, in its own transaction (P4 plan §7.5), once
+// the service's `ready` was awaited: the claim and its miss, the give-back, and the signal after it.
+export {
+  PurchaseRequestClaimMissed,
+  claimPurchaseRequestLines,
+  giveBackPurchaseRequestLines,
+  type MovedPurchaseRequest,
+  type PurchaseRequestQuantity,
+} from './purchase-request-progress';
+export { signalPurchaseRequest } from './purchase-request-audit';
 export { branchSnap } from './purchase-request-snapshots';
 export { type AdministrationPurchaseRequestBranchSnap } from './purchase-request.model';
 // The seed ensures the request files' category; the manifest registers their authorizer (P2.6).
@@ -27,3 +37,5 @@ export {
 } from './purchase-request-files';
 // The daily sweep the manifest schedules (P2 plan §11.2, P2.7).
 export { purchaseRequestSweeps } from './purchase-request-sweeps';
+// Management's desk, which the manifest registers.
+export { registerPurchaseRequestDesk } from './purchase-request-desk';

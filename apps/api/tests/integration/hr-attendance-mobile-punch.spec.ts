@@ -30,11 +30,13 @@ import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
+  HrAttendanceSettingKeys,
   HrLeaveSettingKeys,
   platformPermissions,
   SettingKeys,
   type AttendanceAreaDto,
   type AttendanceDayDto,
+  type AttendanceEmployeeDayDto,
   type DevicePublicKey,
   type EmployeeDto,
   type MobileAttendanceDeviceDto,
@@ -65,6 +67,7 @@ import {
   PunchAttemptModel,
   punchSigningPayload,
 } from '../../src/modules/hr/attendance';
+import { mobileDeviceRepository } from '../../src/modules/hr/attendance/mobile/mobile-device.repository';
 import { type AuthContext } from '../../src/shared/types';
 import { SoftAuthenticator } from './helpers/soft-authenticator';
 
@@ -134,6 +137,13 @@ class Phone {
   /** The same phone, registered again: its one key, a new fingerprint credential. */
   again(): Phone {
     return new Phone(this.label, this.keyId, this.keys);
+  }
+
+  /** The same phone in another browser: that browser's own key, the phone's one credential. */
+  inAnotherBrowser(label = 'Samsung SM-A546E · Samsung Internet 27'): Phone {
+    const there = new Phone(label);
+    Object.assign(there, { authenticator: this.authenticator });
+    return there;
   }
 
   get publicKey(): DevicePublicKey {
@@ -293,6 +303,21 @@ const registerWith = (token: string, phone: Phone, options: MobileDeviceCreation
 const register = async (token: string, phone: Phone) =>
   registerWith(token, phone, ok<MobileDeviceCreationOptionsDto>(await deviceOptions(token)));
 
+const confirmOptions = (token: string, browser: Browser = PHONE) =>
+  call('post', `${MOBILE}/me/device/confirm/options`, token, browser).send({});
+
+/** «هذا موبايلي المسجّل», from `phone`: its fingerprint answers, and its browser's key is sent. */
+const confirm = async (token: string, phone: Phone) =>
+  call('post', `${MOBILE}/me/device/confirm`, token, PHONE).send({
+    keyId: phone.keyId,
+    publicKey: phone.publicKey,
+    assertion: phone.authenticator.authenticate(
+      ok<MobilePunchOptionsDto>(await confirmOptions(token)),
+      origin,
+    ),
+    label: phone.label,
+  });
+
 /** An employee whose phone is registered — the card's day says which. */
 const staffWithPhone = async (
   shiftId?: string,
@@ -420,6 +445,13 @@ beforeAll(async () => {
     key: SettingKeys.TotpEnforcedForPrivileged,
     scope: 'organization',
     value: false,
+  });
+  // Working times in force: the nights and the hand-overs below are shifts. They ship switched off
+  // (`hr-attendance-scans-only.spec.ts`).
+  await settingsService.set(settingCtx, {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: true,
   });
   // Every day a working day (see the note at the top): no rest day, no public holiday.
   await settingsService.set(settingCtx, {
@@ -668,6 +700,32 @@ describe('a day from the phone — one check-in and one check-out, the day row c
     // The phone's last punch, as HR's list shows it.
     const [listed] = await hrDevices(`employeeId=${worker.emp.id}`);
     expect(listed?.lastPunchAt).toBe(checkInAt);
+  });
+
+  it('shows where it was made, in the scan log a manager reads and in the employee’s own', async () => {
+    const today = dateOnlyIso(cairoToday());
+    const period = `from=${today}&to=${today}`;
+    const place = {
+      areaId: HQ_AREA.id,
+      areaName: 'المقر الرئيسي',
+      lat: HQ.lat,
+      lng: HQ.lng,
+      accuracyMeters: 10,
+    };
+    const read = ok<AttendanceEmployeeDayDto[]>(
+      await call(
+        'get',
+        `/hr/attendance/days/employee-period?${period}&employeeId=${worker.emp.id}`,
+        adminToken,
+      ),
+    );
+    expect(read[0]?.punches).toEqual([
+      expect.objectContaining({ at: checkInAt, source: 'mobile', role: 'arrival', place }),
+    ]);
+    const own = ok<AttendanceEmployeeDayDto[]>(
+      await call('get', `/hr/attendance/days/me/period?${period}`, worker.token),
+    );
+    expect(own[0]?.punches[0]?.place).toEqual(place);
   });
 
   it('a second check-in is the same check-in — the database holds one a work date', async () => {
@@ -1228,6 +1286,89 @@ describe('one phone serves one employee at a time', () => {
     );
     const day = ok<MyMobileAttendanceDto>(await register(colleague.token, owner.phone.again()));
     expect(day.device).toMatchObject({ status: 'active', keyId: owner.phone.keyId });
+  });
+});
+
+// ── The registered phone, in a browser without its key ──────────────────────
+
+describe('«هذا موبايلي المسجّل» — the registered phone opened in another browser', () => {
+  it('confirms itself with its fingerprint and punches, with nothing for HR to do', async () => {
+    const worker = await staffWithPhone();
+    const there = worker.phone.inAnotherBrowser();
+    expect(refusal(await punch(worker.token, there, 'in')).reason).toBe('deviceMismatch');
+
+    const day = ok<MyMobileAttendanceDto>(await confirm(worker.token, there));
+    expect(day.device).toMatchObject({
+      status: 'active',
+      deviceId: worker.deviceId,
+      keyId: there.keyId,
+      label: there.label,
+    });
+    // The same registration, its key replaced: nothing removed, nothing added.
+    const devices = await devicesOf(worker.emp.id);
+    expect(devices).toHaveLength(1);
+    expect(devices[0]).toMatchObject({
+      status: 'active',
+      keyId: there.keyId,
+      publicKey: there.publicKey,
+      credentialId: worker.phone.authenticator.id,
+    });
+
+    const punched = ok<MyMobileAttendanceDto>(await punch(worker.token, there, 'in'));
+    expect(punched.checkIn).toMatchObject({ origin: 'mobile', areaName: 'المقر الرئيسي' });
+    // One key at a time: the browser it was registered in confirms itself the same way.
+    expect(refusal(await punch(worker.token, worker.phone, 'out')).reason).toBe('deviceMismatch');
+    ok(await confirm(worker.token, worker.phone));
+  });
+
+  it('refuses another phone, a computer, and a person with no registered phone', async () => {
+    const worker = await staffWithPhone();
+    expect(refusal(await confirm(worker.token, new Phone()))).toEqual({
+      status: 422,
+      code: ErrorCodes.MOBILE_PUNCH_REFUSED,
+      reason: 'fingerprintFailed',
+    });
+    expect(refusal(await confirmOptions(worker.token, COMPUTER)).reason).toBe('notAPhone');
+    expect((await devicesOf(worker.emp.id)).map((d) => d.keyId)).toEqual([worker.phone.keyId]);
+
+    const newcomer = await staff();
+    expect(refusal(await confirmOptions(newcomer.token)).reason).toBe('deviceNotRegistered');
+  });
+
+  it('never brings back a phone HR removed while the prompt was open', async () => {
+    const worker = await staffWithPhone();
+    ok(
+      await call('post', `/hr/attendance/mobile-devices/${worker.deviceId}/revoke`, hrToken).send({
+        reason: 'موبايل جديد',
+      }),
+    );
+    const there = worker.phone.inAnotherBrowser();
+    // The write itself, past every check before it: the removal landed in between.
+    const { keyId, publicKey, label } = there;
+    expect(
+      await mobileDeviceRepository.rebindKey(
+        worker.deviceId,
+        { keyId, publicKey, label },
+        worker.userId,
+      ),
+    ).toBeNull();
+    expect((await devicesOf(worker.emp.id)).map((d) => [d.status, d.keyId])).toEqual([
+      ['revoked', worker.phone.keyId],
+    ]);
+  });
+
+  it('refuses a browser whose key is another employee’s registered phone', async () => {
+    const owner = await staffWithPhone();
+    const colleague = await staffWithPhone();
+    // My phone's credential, answering in the browser where my colleague's registration lives.
+    const there = colleague.phone.again();
+    Object.assign(there, { authenticator: owner.phone.authenticator });
+    expect(refusal(await confirm(owner.token, there))).toEqual({
+      status: 409,
+      code: ErrorCodes.MOBILE_DEVICE_TAKEN,
+      reason: null,
+    });
+    expect((await devicesOf(owner.emp.id)).map((d) => d.keyId)).toEqual([owner.phone.keyId]);
   });
 });
 

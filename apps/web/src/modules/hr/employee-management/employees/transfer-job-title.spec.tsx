@@ -29,7 +29,8 @@ describe('the transfer dialog names the job held in the new placement', () => {
 
   it('sends the job only when it changed, and counts it as a change', () => {
     expect(TRANSFER).toContain('const changedJob = jobTitleId !== employee.employment.jobTitleId;');
-    expect(TRANSFER).toContain('!changedBranch && !changedDept && !changedSection && !changedJob');
+    expect(TRANSFER).toContain('changedBranch || changedDept || changedSection || changedJob;');
+    expect(TRANSFER).toMatch(/if \(!changed\) \{\s*toast\.error/);
     expect(TRANSFER).toContain('...(changedJob ? { jobTitleId } : {}),');
   });
 

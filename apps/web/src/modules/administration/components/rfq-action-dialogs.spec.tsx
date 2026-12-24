@@ -3,7 +3,8 @@
 // the act's own words; each press sent with the version of the record on the page; a refusal said
 // whole in the dialog, a retired supplier by name, a line by its item and a bad source by its request
 // too, each read from the record the press was made on; a record not read again yet, or that could not
-// be, never called up to date; and a 204 said as the outcome with what it means under it.
+// be, never called up to date; a 204 said as the outcome with what it means under it; and what the
+// policy asks said under the issue and the close, holding back neither (P3.W2).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the dialog's failure and reason in `state`, and the frame and the reason's box are
@@ -15,14 +16,26 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as FormModule from '../../../shared/ui/form';
-import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  type AdministrationRfqComparisonDto,
+  type AdministrationRfqDetailDto,
+} from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { ar, renderScreen, text } from '../screen-fixtures';
-import { rfqDetail, rfqDraft, rfqLine, rfqSource } from '../rfq-fixtures';
+import {
+  comparedQuotation,
+  rfqComparison,
+  rfqDetail,
+  rfqDraft,
+  rfqLine,
+  rfqSource,
+} from '../rfq-fixtures';
 import * as rfqsApi from '../api/rfqs-api';
+import type * as rfqsQueriesModule from '../api/rfqs-queries';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
@@ -84,6 +97,19 @@ vi.mock('../api/rfqs-api', async (importOriginal) => ({
   cancelRfq: vi.fn(),
 }));
 
+/** How the policy's figures were asked for — the RFQ, and when to read them again — and its answer. */
+const askedFor = vi.hoisted(() => vi.fn());
+const figuresRead = vi.hoisted(() => ({
+  now: { data: undefined, error: null, isFetching: true } as object,
+}));
+vi.mock('../api/rfqs-queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof rfqsQueriesModule>()),
+  useRfqComparison: (...asked: unknown[]) => {
+    askedFor(...asked);
+    return figuresRead.now;
+  },
+}));
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'RfqActionDialogs.tsx'), 'utf8');
 
@@ -106,12 +132,20 @@ const drawn = (
     unread = false,
     rereading = false,
     onClose = () => undefined,
-  }: { unread?: boolean; rereading?: boolean; onClose?: () => void } = {},
+    open = true,
+  }: {
+    unread?: boolean;
+    rereading?: boolean;
+    onClose?: () => void;
+    open?: boolean;
+  } = {},
 ): string => {
   state.asked = false;
   state.effects = [];
   return renderScreen({
-    element: <Which open onClose={onClose} rfq={rfq} unread={unread} rereading={rereading} />,
+    element: (
+      <Which open={open} onClose={onClose} rfq={rfq} unread={unread} rereading={rereading} />
+    ),
     route: '/',
     path: '/',
     keys: ['administrationRfq.view'],
@@ -163,6 +197,101 @@ describe('the bidding’s close', () => {
       expect.arrayContaining([ar('common.cancel'), ar(`${P}.acts.closeBidding`)]),
     );
     expect(buttons).not.toContain(ar('common.close'));
+  });
+});
+
+describe('what the policy asks, under the issue and the close (P3.W2)', () => {
+  const figures = (html: string): string =>
+    text(/<p role="status"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? 'no figures');
+  const bands = (...minimums: number[]): AdministrationRfqComparisonDto['quotationBands'] =>
+    minimums.map((minimumQuotations, index) => ({
+      upTo: index === minimums.length - 1 ? null : (index + 1) * 1000,
+      minimumQuotations,
+    }));
+  const frame = vi.mocked(AdministrationDialogFrame);
+  const reading = (
+    data?: AdministrationRfqComparisonDto,
+    { failed = false, isFetching = false } = {},
+  ): void => {
+    figuresRead.now = { data, error: failed ? new Error('offline') : null, isFetching };
+  };
+  afterEach(() => reading(undefined, { isFetching: true }));
+
+  it('says the smallest minimum, and that it varies where the bands ask others', () => {
+    const issue = (comparison: AdministrationRfqComparisonDto): string => {
+      reading(comparison);
+      return figures(drawn(IssueRfqDialog, rfqDraft()));
+    };
+    expect(issue(rfqComparison({ status: 'draft', quotationBands: bands(3, 3) }))).toBe(
+      ar(`${P}.dialogs.minimum`, { count: '3' }),
+    );
+    expect(issue(rfqComparison({ status: 'draft', quotationBands: bands(2, 5) }))).toBe(
+      ar(`${P}.dialogs.minimumVaries`, { count: '2' }),
+    );
+    // A policy may ask less of a larger award.
+    expect(issue(rfqComparison({ status: 'draft', quotationBands: bands(3, 1) }))).toBe(
+      ar(`${P}.dialogs.minimumVaries`, { count: '1' }),
+    );
+  });
+
+  it('says before a close how many are valid, none included, and how many where that differs', () => {
+    const close = (over: Partial<AdministrationRfqComparisonDto>): string => {
+      reading(rfqComparison({ status: 'issued', quotationBands: bands(3), ...over }));
+      return figures(drawn(CloseRfqBiddingDialog, rfqDetail()));
+    };
+    const minimum = ar(`${P}.dialogs.minimum`, { count: '3' });
+    const valid = (count: string): string => ar(`${P}.dialogs.closeBidding.valid`, { count });
+    expect(close({ validQuotations: 2 })).toBe(`${minimum} ${valid('2')}`);
+    expect(close({ validQuotations: 0, quotations: [comparedQuotation({ valid: false })] })).toBe(
+      `${minimum} ${valid('0')} ${ar(`${P}.dialogs.closeBidding.recorded`, { count: '1' })}`,
+    );
+    expect(close({ validQuotations: 0, quotations: [] })).toBe(`${minimum} ${valid('0')}`);
+    // Ended while the dialog was open: nothing is asked of it, and the press says the rest.
+    expect(close({ status: 'cancelled', quotationBands: null, validQuotations: null })).toBe('');
+  });
+
+  it('waits while it holds nothing, and says a read that failed over what it held too', () => {
+    for (const [Which, rfq, words] of [
+      [IssueRfqDialog, rfqDraft(), 'issue.minimumUnread'],
+      [CloseRfqBiddingDialog, rfqDetail(), 'closeBidding.countsUnread'],
+    ] as const) {
+      reading(undefined, { isFetching: true });
+      expect(figures(drawn(Which, rfq))).toBe(ar('common.loading'));
+      const unread = ar(`${P}.dialogs.${words}`);
+      for (const held of [undefined, rfqComparison()]) {
+        reading(held, { failed: true });
+        expect(figures(drawn(Which, rfq))).toBe(unread);
+        // For information alone: neither holds the confirm, nor offers a retry that takes its focus.
+        const drawing = frame.mock.lastCall?.[0];
+        expect([drawing?.busy, drawing?.saveDisabled, drawing?.error]).toEqual([
+          false,
+          undefined,
+          null,
+        ]);
+        expect(text(drawn(Which, rfq))).not.toContain(ar('common.retry'));
+      }
+      // Opened again after that: the read is out, so what is held stands until it answers.
+      reading(rfqComparison(), { failed: true, isFetching: true });
+      expect(figures(drawn(Which, rfq))).toContain(
+        ar(`${P}.dialogs.minimumVaries`, { count: '1' }),
+      );
+    }
+  });
+
+  it('is read again at each opening, and not at all while the dialog is closed', () => {
+    for (const [Which, rfq] of [
+      [IssueRfqDialog, rfqDraft()],
+      [CloseRfqBiddingDialog, rfqDetail()],
+    ] as const) {
+      askedFor.mockClear();
+      drawn(Which, rfq, { open: false });
+      expect(askedFor).not.toHaveBeenCalled();
+      drawn(Which, rfq);
+      expect(askedFor).toHaveBeenCalledWith('rfq-1', true, { refetchOnMount: 'always' });
+    }
+    askedFor.mockClear();
+    drawn(CancelRfqDialog, rfqDetail());
+    expect(askedFor).not.toHaveBeenCalled();
   });
 });
 

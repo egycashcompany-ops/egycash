@@ -143,6 +143,17 @@ class FleetVehicleRepository extends BaseRepository<FleetVehicleDoc> {
       .exec();
   }
 
+  /** Every active car with its branch and its licence's end — the company figures' one read. */
+  async activeLicenceFacts(): Promise<
+    Pick<FleetVehicleDoc, '_id' | 'status' | 'branchId' | 'licenseExpiresAt'>[]
+  > {
+    return this.model
+      .find({ isDeleted: false, status: 'active' })
+      .select({ status: 1, branchId: 1, licenseExpiresAt: 1 })
+      .lean<Pick<FleetVehicleDoc, '_id' | 'status' | 'branchId' | 'licenseExpiresAt'>[]>()
+      .exec();
+  }
+
   /**
    * The registry, ordered by the FLEET's rule whenever the reader asks for «كود السيارة».
    *

@@ -15,4 +15,14 @@ export {
   listApprovalRequestTypes,
   getApprovalRequestType,
 } from './request-type.registry';
+export {
+  DECISION_DESK_SCAN,
+  decisionDesk,
+  decisionDesks,
+  inBatches,
+  registerDecisionDesk,
+  waitsOnManagement,
+  type DecisionDesk,
+  type WaitingRequest,
+} from './decision-desk';
 export { buildApprovalsRouter } from './approval.routes';

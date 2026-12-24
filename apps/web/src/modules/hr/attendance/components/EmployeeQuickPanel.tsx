@@ -16,10 +16,15 @@ import type {
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
-import { useAttendanceEmployeePeriod, useAttendanceEmployeeSummary } from '../api/attendance-queries';
+import {
+  useAttendanceEmployeePeriod,
+  useAttendanceEmployeeSummary,
+  useWorkingTimesInForce,
+} from '../api/attendance-queries';
 import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
 import { EmployeeQuickView, type EmployeeDay, type QuickViewKpis, type SheetRow } from '../views';
 import { addDays, MAX_PERIOD_DAYS, type PeriodRange } from './period';
+import { PunchPlaceDialog, type OpenedPunch } from '../mobile/components/PunchPlaceDialog';
 import { useEmployeePhotoUrl } from '../../employee-management/employees/api/employee-photo';
 
 type QuickPeriod = '7' | '14' | '30';
@@ -54,12 +59,14 @@ export const EmployeeQuickPanel = ({
   const [dates, setDates] = useState<PeriodRange | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<OpenedPunch | null>(null);
   const row = rows[index];
   const { from, to } = dates ?? { from: addDays(date, -(Number(period) - 1)), to: date };
   const params = useMemo(() => ({ from, to, employeeId: row?.id ?? '' }), [from, to, row?.id]);
   const days = useAttendanceEmployeePeriod(params, row !== undefined);
   const summary = useAttendanceEmployeeSummary(params, row !== undefined);
   const photo = useEmployeePhotoUrl(row?.id ?? '', row?.photoFileId ?? null);
+  const workingTimes = useWorkingTimesInForce();
   if (row === undefined) return null;
 
   const today = cairoToday();
@@ -68,7 +75,12 @@ export const EmployeeQuickPanel = ({
   const toDays = (read: readonly AttendanceEmployeeDayDto[]): EmployeeDay[] => {
     const byDate = new Map(read.map((d) => [d.date.slice(0, 10), d]));
     return datesBetween(from, to).map((d) =>
-      toEmployeeDay(d, byDate.get(d) ?? null, { today, label: t, locale }),
+      toEmployeeDay(d, byDate.get(d) ?? null, {
+        today,
+        label: t,
+        locale,
+        onShowPlace: (scan) => setPlaced({ scan, name: row.name }),
+      }),
     );
   };
   const toKpis = (
@@ -150,44 +162,51 @@ export const EmployeeQuickPanel = ({
   };
 
   return (
-    <EmployeeQuickView
-      row={{ ...row, photoUrl: photo.url }}
-      dayTitle={dayTitle}
-      live={live}
-      position={{
-        index,
-        total: rows.length,
-        onPrev: index > 0 ? () => onIndex(index - 1) : null,
-        onNext: index < rows.length - 1 ? () => onIndex(index + 1) : null,
-      }}
-      period={{
-        value: dates === null ? period : '',
-        options: [
-          { value: '7', label: t('attendanceView.last7', { n: 7 }) },
-          { value: '14', label: t('attendanceView.last14', { n: 14 }) },
-          { value: '30', label: t('attendance.period.last30', { n: 30 }) },
-        ],
-        onChange: (v) => {
-          setPeriod(v as QuickPeriod);
-          setDates(null);
-        },
-        from,
-        to,
-        max: today,
-        onDates,
-      }}
-      kpis={
-        summary.data === undefined || days.data === undefined
-          ? null
-          : toKpis(summary.data, days.data)
-      }
-      days={days.data === undefined ? [] : toDays(days.data).reverse()}
-      {...(can('attendance.export') ? { onExport } : {})}
-      exporting={exporting}
-      exportError={exportError}
-      loading={days.isLoading || summary.isLoading}
-      onOpenProfile={() => onOpenProfile(row.id)}
-      onClose={onClose}
-    />
+    <>
+      {/* First, so that when both close together it gives the page's scroll back first. */}
+      {placed !== null && (
+        <PunchPlaceDialog punch={placed} overPopUp onClose={() => setPlaced(null)} />
+      )}
+      <EmployeeQuickView
+        workingTimes={workingTimes}
+        row={{ ...row, photoUrl: photo.url }}
+        dayTitle={dayTitle}
+        live={live}
+        position={{
+          index,
+          total: rows.length,
+          onPrev: index > 0 ? () => onIndex(index - 1) : null,
+          onNext: index < rows.length - 1 ? () => onIndex(index + 1) : null,
+        }}
+        period={{
+          value: dates === null ? period : '',
+          options: [
+            { value: '7', label: t('attendanceView.last7', { n: 7 }) },
+            { value: '14', label: t('attendanceView.last14', { n: 14 }) },
+            { value: '30', label: t('attendance.period.last30', { n: 30 }) },
+          ],
+          onChange: (v) => {
+            setPeriod(v as QuickPeriod);
+            setDates(null);
+          },
+          from,
+          to,
+          max: today,
+          onDates,
+        }}
+        kpis={
+          summary.data === undefined || days.data === undefined
+            ? null
+            : toKpis(summary.data, days.data)
+        }
+        days={days.data === undefined ? [] : toDays(days.data).reverse()}
+        {...(can('attendance.export') ? { onExport } : {})}
+        exporting={exporting}
+        exportError={exportError}
+        loading={days.isLoading || summary.isLoading}
+        onOpenProfile={() => onOpenProfile(row.id)}
+        onClose={onClose}
+      />
+    </>
   );
 };

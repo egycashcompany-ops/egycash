@@ -4,8 +4,12 @@
 // server-side; HR on-behalf overrides them — L8); hard violations disable submission. A type that
 // needs a document (sick leave's medical certificate) offers it here: it is attached once the
 // request is filed, and a failed upload leaves the request filed, to be completed from its page.
+// «البديل»: where HR asks this employee for a substitute (leave design §17) the preflight lists the
+// colleagues available on those days, and the form offers them once the dates are chosen.
 import { useEffect, useMemo, useState } from 'react';
 import {
+  isPastPeriodLeave,
+  isRequestableLeaveType,
   LEAVE_ATTACHMENT_MAX_MB,
   LEAVE_ATTACHMENT_MIMES,
   type LeaveTypeDto,
@@ -26,6 +30,8 @@ import {
   useSubmitLeaveRequest,
 } from '../api/leave-queries';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
+import { leaveRefusalText } from '../lib/leave-refusal';
+import { candidateOptions, substituteStep } from '../lib/leave-substitute';
 
 /** A leave file's type as the server takes it: `accept` filters the file browser, not a drop. */
 export const leaveFileAllowed = (file: Pick<File, 'type'>): boolean =>
@@ -52,6 +58,7 @@ export const RequestLeaveDialog = ({
   const [halfDayStart, setHalfDayStart] = useState(false);
   const [halfDayEnd, setHalfDayEnd] = useState(false);
   const [reason, setReason] = useState('');
+  const [substituteId, setSubstituteId] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
   // The picker keeps its own list: a fresh one per type, and after a refused file, so it never
@@ -78,20 +85,28 @@ export const RequestLeaveDialog = ({
     setFile(picked);
   };
 
-  const activeTypes = useMemo(() => (types ?? []).filter((x) => x.active), [types]);
+  const activeTypes = useMemo(
+    () => (types ?? []).filter((x) => x.active && isRequestableLeaveType(x)),
+    [types],
+  );
   const type: LeaveTypeDto | undefined = activeTypes.find((x) => x.id === typeId);
   const ready = typeId !== '' && start !== '' && end !== '' && start <= end;
 
-  const { data: eligibility } = useLeaveEligibility(
+  const preflight = useLeaveEligibility(
     employeeId,
     { typeId, start, end, halfDayStart, halfDayEnd },
     open && ready,
   );
+  const eligibility = preflight.data;
   const hard = (eligibility?.violations ?? []).filter((v) => v.severity === 'hard');
   const soft = (eligibility?.violations ?? []).filter((v) => v.severity === 'soft');
-  const blocked = !ready || hard.length > 0 || (!onBehalf && soft.length > 0);
+  const substitute = substituteStep({ type, preflight, chosenId: substituteId, onBehalf });
+  const blocked =
+    !ready || hard.length > 0 || (!onBehalf && soft.length > 0) || substitute.blocks;
   const supportingFile = type?.requiresAttachment === true ? file : null;
   const busy = submit.isPending || attach.isPending;
+  // Held while the request is sent: a refusal is said by this dialog alone.
+  const close = busy ? () => undefined : onClose;
 
   const doSubmit = (): void => {
     if (blocked || busy) return;
@@ -104,6 +119,9 @@ export const RequestLeaveDialog = ({
         halfDayStart,
         halfDayEnd,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
+        ...(substitute.chosen === undefined
+          ? {}
+          : { substituteEmployeeId: substitute.chosen.employeeId }),
       },
       {
         onSuccess: (filed) => {
@@ -131,7 +149,7 @@ export const RequestLeaveDialog = ({
 
   if (!open) return null;
   return (
-    <Dialog open={open} onClose={onClose} title={t('leave.request.title')} size="lg">
+    <Dialog open={open} onClose={close} title={t('leave.request.title')} size="lg">
       <div className="space-y-4">
         <Field label={t('leave.request.type')}>
           <SearchableSelect
@@ -166,6 +184,54 @@ export const RequestLeaveDialog = ({
               label={t('leave.request.halfDayEnd')}
             />
           </div>
+        )}
+        {substitute.failed && (
+          <Field label={t('leave.request.substitute')}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="alert" className="text-sm text-red-600">
+                {preflight.error === null ? '' : leaveRefusalText(preflight.error, locale)}
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={preflight.isFetching}
+                onClick={() => void preflight.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
+          </Field>
+        )}
+        {substitute.candidates !== null && (
+          <Field
+            label={t('leave.request.substitute')}
+            hint={
+              substitute.candidates.length === 0
+                ? undefined
+                : t(
+                    onBehalf
+                      ? 'leave.request.substituteOnBehalfHint'
+                      : 'leave.request.substituteHint',
+                  )
+            }
+          >
+            {substitute.candidates.length === 0 ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {t('leave.request.noSubstitute')}
+              </p>
+            ) : (
+              <SearchableSelect
+                value={substitute.chosen?.employeeId ?? ''}
+                onChange={(id) => {
+                  setSubstituteId(id);
+                  // A refusal answers the colleague that was sent; this is another one.
+                  if (submit.isError) submit.reset();
+                }}
+                options={candidateOptions(substitute.candidates, locale)}
+                placeholder={t('leave.request.selectSubstitute')}
+              />
+            )}
+          </Field>
         )}
         <Field label={t('leave.request.reason')}>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -206,6 +272,11 @@ export const RequestLeaveDialog = ({
                 </>
               )}
             </div>
+            {isPastPeriodLeave({ startDate: start, filedAt: new Date().toISOString() }) && (
+              <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                {t('leave.request.pastPeriodHint')}
+              </p>
+            )}
             {hard.length > 0 && (
               <ul className="mt-2 list-disc ps-5 text-red-600">
                 {hard.map((v) => (
@@ -228,10 +299,12 @@ export const RequestLeaveDialog = ({
         )}
         {activeTypes.length === 0 && <EmptyState title={t('leave.request.noTypes')} />}
         {submit.isError && (
-          <p className="text-sm text-red-600">{(submit.error as Error).message}</p>
+          <p role="alert" className="text-sm text-red-600">
+            {leaveRefusalText(submit.error, locale)}
+          </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={close} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button onClick={doSubmit} disabled={blocked} loading={busy}>

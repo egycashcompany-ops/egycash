@@ -25,6 +25,7 @@ import {
   departureDay,
   fieldsFor,
   formProblems,
+  hrNoteOf,
   outcomeBody,
   outcomesFor,
   refusalText,
@@ -249,11 +250,11 @@ describe('the refusal’s words', () => {
   it('joins several rules, each once', () => {
     const several = new ApiError('BUSINESS_RULE_VIOLATION', 'leave request violates: …', 422, [
       { code: 'balance', message: 'balance' },
-      { code: 'maxPerYear', message: 'maxPerYear' },
+      { code: 'overlap', message: 'overlap' },
       { code: 'balance', message: 'balance' },
     ]);
-    expect(refusalText(several, 'ar')).toBe('الرصيد غير كافٍ، يتجاوز الحد السنوي');
-    expect(refusalText(several, 'en')).toBe('Insufficient balance, Exceeds the yearly limit');
+    expect(refusalText(several, 'ar')).toBe('الرصيد غير كافٍ، يتداخل مع طلب قائم');
+    expect(refusalText(several, 'en')).toBe('Insufficient balance, Overlaps an existing request');
   });
 
   it('falls back to errorMessage when the details name no leave rule', () => {
@@ -279,6 +280,25 @@ describe('the refusal’s words', () => {
     );
     expect(refusalText(notOffered, 'ar')).toBe('لا يمكن تسجيل هذا النوع من الإجازات من هنا.');
     expect(refusalText(notOffered, 'en')).toBe('This leave type cannot be recorded here.');
+  });
+});
+
+describe('what waits for HR', () => {
+  const row = (landsPendingHr: boolean, leaveNeedsHr: boolean) => ({
+    landsPendingHr,
+    leaveNeedsHr,
+  });
+
+  it('says so of any outcome on an older day, before one is chosen', () => {
+    expect(hrNoteOf(null, row(true, false))).toBe('attendance.statusDecisions.oldDay');
+    expect(hrNoteOf('absent', row(true, true))).toBe('attendance.statusDecisions.oldDay');
+  });
+
+  it('says so of a «إجازة» recorded by the manager, and of nothing else inside the window', () => {
+    expect(hrNoteOf('leave', row(false, true))).toBe('attendance.statusDecisions.leaveForHr');
+    expect(hrNoteOf('leave', row(false, false))).toBeNull();
+    expect(hrNoteOf('absent', row(false, true))).toBeNull();
+    expect(hrNoteOf(null, row(false, true))).toBeNull();
   });
 });
 

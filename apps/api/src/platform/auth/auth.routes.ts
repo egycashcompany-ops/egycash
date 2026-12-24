@@ -1,6 +1,7 @@
 // Auth endpoints — the only routes with the `/api/v1/auth` shortcut prefix
 // (Naming Conventions §4). Strict Redis-backed rate limits (API Standards §9).
 import { type Request, Router } from 'express';
+import { employeeCodeKey } from '@ecms/contracts';
 import { asyncHandler } from '../../infrastructure/http/async-handler';
 import { validate } from '../../infrastructure/http/validate';
 import { env } from '../../infrastructure/config/env';
@@ -89,10 +90,13 @@ const bodyString = (req: Request, field: string): string | null => {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 };
 
-/** The account a sign-in names, as the login itself reads it: identifier first, then e-mail. */
+/**
+ * The account a sign-in names, as the login itself reads it: identifier first, then e-mail. An
+ * employee code is one bucket however it is spelled.
+ */
 const accountKey = (req: Request): string | null => {
   const named = bodyString(req, 'identifier') ?? bodyString(req, 'email');
-  return named === null ? null : hashedKey(named.trim().toLowerCase());
+  return named === null ? null : hashedKey(employeeCodeKey(named).toLowerCase());
 };
 
 /**
@@ -101,7 +105,7 @@ const accountKey = (req: Request): string | null => {
  */
 const selfActivationCodeKey = (req: Request): string | null => {
   const code = bodyString(req, 'employeeCode');
-  return code === null ? null : hashedKey(code.trim());
+  return code === null ? null : hashedKey(employeeCodeKey(code));
 };
 
 /** A one-time token in the body (setup link) — each token is its own bucket. */
@@ -222,7 +226,7 @@ export const buildAuthRouter = (): Router => {
     asyncHandler(totpEnrollWithChallenge),
   );
   // Only the ceiling per IP here. The limit per session (60 renewals per 5 minutes) is applied in
-  // `authService.refresh`, once the session is found: the cookie changes on every renewal, so it
+  // `authService.refresh`, once the session is found: the cookie changes as it renews, so it
   // cannot name the session at this point.
   router.post(
     '/refresh',

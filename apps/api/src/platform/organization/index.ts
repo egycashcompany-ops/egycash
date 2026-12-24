@@ -88,7 +88,20 @@ export {
 export { effectiveManagerId } from './shared/org-unit';
 export { nextFreeCode, nextFreeCodes } from './shared/next-free-code';
 export { sectionRowFields } from './sections/section-row';
-export { buildOrgChartRouter, orgChartService } from './org-chart';
+export {
+  buildOrgChartRouter,
+  orgChartService,
+  loadOrgChart,
+  boxesOf,
+  indexOrgChart,
+  placementEntries,
+  judgeReportingLine,
+  orgChartReporting,
+  setChartGuard,
+  withLine,
+  type ChartChange,
+  type ChartInput,
+} from './org-chart';
 export {
   JobPlaceModel,
   JobPlaceFillModel,

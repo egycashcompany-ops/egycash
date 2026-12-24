@@ -36,8 +36,8 @@ const mocks = vi.hoisted(() => ({
   hasApprovers: vi.fn(),
   ownStepsOf: vi.fn(),
   findByIdsSystem: vi.fn(),
-  departmentFindById: vi.fn(),
-  branchFindById: vi.fn(),
+  departmentsNamed: vi.fn(),
+  branchesNamed: vi.fn(),
   registeredPermissionKeys: vi.fn(),
   record: vi.fn(),
 }));
@@ -59,10 +59,10 @@ vi.mock('../users/user.repository', () => ({
   userRepository: { findByIdsSystem: mocks.findByIdsSystem },
 }));
 vi.mock('../organization/department-catalog/department-catalog.repository', () => ({
-  departmentCatalogRepository: { findById: mocks.departmentFindById },
+  departmentCatalogRepository: { findByIdsSystem: mocks.departmentsNamed },
 }));
 vi.mock('../organization/branches/branch.repository', () => ({
-  branchRepository: { findById: mocks.branchFindById },
+  branchRepository: { findByIdsSystem: mocks.branchesNamed },
 }));
 vi.mock('../rbac/rbac.service', () => ({
   rbacService: { registeredPermissionKeys: mocks.registeredPermissionKeys },
@@ -1241,11 +1241,12 @@ describe('saving a chain (setWorkflow)', () => {
     const existing = row(LADDER, { departmentCatalogId: CATALOG, branchId: BRANCH, __v: 3 });
     mocks.findForPlace.mockResolvedValue(existing);
     mocks.updateById.mockResolvedValue({ ...existing, steps: [rung('organization')], __v: 4 });
-    mocks.departmentFindById.mockResolvedValue({
-      _id: CATALOG,
-      name: { ar: 'الحركة', en: 'Fleet' },
-    });
-    mocks.branchFindById.mockResolvedValue({ _id: BRANCH, name: { ar: 'المركز', en: 'HQ' } });
+    // Read in any state: a place deleted since is still named, or its chain, which no Unit can
+    // match, would read as the one that serves everybody.
+    mocks.departmentsNamed.mockResolvedValue([
+      { _id: CATALOG, name: { ar: 'الحركة', en: 'Fleet' }, isDeleted: true },
+    ]);
+    mocks.branchesNamed.mockResolvedValue([{ _id: BRANCH, name: { ar: 'المركز', en: 'HQ' } }]);
 
     const dto = await approvalService.setWorkflow(
       input({

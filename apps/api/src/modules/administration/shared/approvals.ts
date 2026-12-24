@@ -22,6 +22,7 @@
 // Shared, so it imports no feature (`administration-isolation.spec.ts`): a document hands in what
 // this file reads of it, and the pair A1 set its own rules name.
 import {
+  ADMINISTRATION_POLICY_MAX_BANDS,
   ErrorCodes,
   type AdministrationApprovalChainProblem,
   type AdministrationPurchaseRequestSubmitProblem,
@@ -60,6 +61,32 @@ registerApprovalRequestType(
   },
   { audit: 'host' },
 );
+
+/** The approval numbers a band of the procurement policy may have (P4 plan §6.4). */
+const APPROVAL_BANDS = Array.from({ length: ADMINISTRATION_POLICY_MAX_BANDS }, (_, i) => i + 1);
+
+/** The purchase order's type for the policy's band of that approval number (design §6.4; OD-18 A). */
+export const purchaseOrderApprovalType = (band: number): string =>
+  `administration.purchaseOrder.band${band}`;
+
+/** The approval number a purchase order's type is for, or null for any other type. */
+export const purchaseOrderBandOf = (requestType: string): number | null =>
+  APPROVAL_BANDS.find((band) => purchaseOrderApprovalType(band) === requestType) ?? null;
+
+// One type per band, so that each band's chain is a row of its own on the platform's screen; all ten
+// up front, since a band is added on the policy's page and a type is registered in code. They share
+// one key: which band a role may approve is its chain's to say, by the level of its rungs (OD-71 A).
+for (const band of APPROVAL_BANDS) {
+  registerApprovalRequestType(
+    {
+      key: purchaseOrderApprovalType(band),
+      moduleId: 'administration',
+      name: { ar: `أوامر الشراء، مسار ${band}`, en: `Purchase orders, chain ${band}` },
+      permissionKeys: ['administrationPurchaseOrder.approve'],
+    },
+    { audit: 'host' },
+  );
+}
 
 // ── The Unit ────────────────────────────────────────────────────────────────
 

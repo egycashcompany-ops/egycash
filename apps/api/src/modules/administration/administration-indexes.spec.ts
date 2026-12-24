@@ -392,7 +392,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’, the quotations’ and the signed papers’ file categories, the templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’ and the signed papers’ file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -409,6 +409,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const signedPapers = body.indexOf('await ensureSignedPapersCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
+    // The RFQs' two (P3.8; P3 plan §11): a step of its own, so neither feature's failure is the other's.
+    const rfqTemplates = body.indexOf('await ensureRfqTemplates();');
     // The one policy (P3.5): its first read writes it again when this step failed.
     const policy = body.indexOf('await administrationProcurementPolicyService.ensure();');
     const roles = body.indexOf('rbacService.ensureManagedRole(');
@@ -422,7 +424,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
     expect(templates).toBeGreaterThan(signedPapers);
-    expect(policy).toBeGreaterThan(templates);
+    expect(rfqTemplates).toBeGreaterThan(templates);
+    expect(policy).toBeGreaterThan(rfqTemplates);
     expect(roles).toBeGreaterThan(policy);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
     for (const [from, to] of [
@@ -434,7 +437,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
       [signedPapers, templates],
-      [templates, policy],
+      [templates, rfqTemplates],
+      [rfqTemplates, policy],
       [policy, roles],
     ] as const) {
       expect(body.slice(from, to)).toMatch(/catch \(err\)[\s\S]*logger\.warn\(/);
@@ -476,11 +480,9 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
     const source = read(service);
-    // `this.linkSignedCopy` is the signed copy's own write (P3.6), one step below the method that
-    // stores its file, so that the wait comes before a byte is stored.
     const writes = [
       ...source.matchAll(
-        /(?:repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)|this\.linkSignedCopy)\(/g,
+        /repository\.(?:create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|moveStatus|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);
@@ -491,6 +493,42 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         before.slice(methodStart).includes('await repository.ensureCollection();'),
         `${service}: ${write[0]}`,
       ).toBe(true);
+    }
+  });
+
+  it('what orders move of a purchase request waits in the order, through the service’s `ready` (P4.3; P4 plan §7.8)', () => {
+    // The one writer that waits for nothing itself: it runs inside its caller's transaction, where a
+    // first write may build no collection. So the caller waits before it opens one.
+    const feature = join('procurement', 'purchase-requests');
+    const progress = read(join(feature, 'purchase-request-progress.ts'));
+    expect([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)).toEqual([
+      'moveOrdered',
+      'storeOrderStatus',
+    ]);
+    expect(progress).not.toContain('ensureCollection');
+    expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
+      '\n  readonly ready = repository.ensureCollection;\n',
+    );
+  });
+
+  it('a signed copy waits for its document’s collection before a byte is stored (P3.6; P4.1)', () => {
+    const flow = read(join('shared', 'signed-papers.ts'));
+    for (const [act, write] of [
+      ['async file(', 'storedOrJudgedAgain('],
+      ['async withdraw(', 'this.link('],
+    ] as const) {
+      const body = flow.slice(flow.indexOf(`\n  ${act}`));
+      const wait = body.indexOf('await this.host.ready();');
+      expect(wait, `the wait is in \`${act}\``).toBeGreaterThan(0);
+      expect(body.indexOf(write), `${act} writes after it`).toBeGreaterThan(wait);
+    }
+    // Each document's own collection.
+    const hosts = files('.ts').filter(
+      (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
+    );
+    expect(hosts).toEqual(['procurement/rfqs/rfq-files.ts']);
+    for (const host of hosts) {
+      expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
   });
 

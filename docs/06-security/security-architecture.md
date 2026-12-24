@@ -20,8 +20,8 @@ sequenceDiagram
     A-->>B: access JWT (15m, in memory) + refresh cookie (httpOnly, 7d)
     Note over B: access token expires
     B->>A: POST /auth/refresh (cookie)
-    A->>M: validate + ROTATE token (same family)
-    alt token already used (theft)
+    A->>M: validate + ROTATE token (same family; at most once a minute)
+    alt token given up before the previous one (theft)
         A->>M: revoke entire family
         A->>R: denylist sessionIds
         A-->>B: 401 AUTH_SESSION_REVOKED (+ audit + alert)
@@ -30,11 +30,24 @@ sequenceDiagram
     end
 ```
 
+The token before the current one is still taken, at most ten times in ten minutes, until the current
+one is itself exchanged: a phone that is closed before it has written the new cookie down comes back
+with the old one (ADR-006, amended 2026-12-23, with what this costs). An older token, or one time
+more, closes the session and is reported once.
+
 Controls: argon2id hashing · configurable password policy (settings) · per-IP and per-account
 login rate limits · lockout with backoff · session list & revocation UI · **inactivity timeout**
 · every auth event audited · TOTP 2FA · **passkey sign-in** (fingerprint / Face ID, WebAuthn —
 [ADR-035](../03-decisions/ADR-035-passkey-sign-in.md), counts as the second factor). Designed-in
 extension point: OIDC SSO.
+
+**«تفعيل الحساب» creates a login and never replaces one** (`self-activation.service.ts`). An employee
+who has never signed in gives their code, mobile and national ID, and chooses a password. A code
+nobody has, a national ID that does not match and somebody who has left get one answer. Three say
+more: the mobile alone is different; all three matched and the account already has a password (sign
+in with it); and the five failed attempts per employee per 15 minutes are used up (wait). The last
+comes as soon for a code nobody has. A code may be typed in Arabic digits, without its leading zeros
+or by its number alone, and every spelling counts against the same five (`employeeCodeKey`).
 
 **Sign-in failures are named, not merged (owner's decision).** The login endpoint used to answer
 an unknown identifier and a wrong password identically, so that nobody could learn which accounts
@@ -150,7 +163,9 @@ All 403s are audited (permission probing is a signal).
   `itAsset.view`), and HR hands it over through a directory lookup of its own rather than as a
   field of the shared `DirectoryEmployee` shape. A mobile line's acknowledgment prints it too, under
   its own grant since the lines got their own permissions (2026-11-17):
-  `itMobileLine.viewNationalId`, the paper otherwise read on `itMobileLine.view`.
+  `itMobileLine.viewNationalId`, the paper otherwise read on `itMobileLine.view`. The employees'
+  Excel export carries it in full for everybody its filters match (the owner, 2026-12-23), behind
+  `employee.export` alone and one audit row per export.
 - **Files:** no static serving; authorized endpoint + short-lived signed URLs; per-category mime
   and size validation; checksum integrity; **virus scanning by ClamAV** on every upload when
   `CLAMAV_HOST` is set (`platform/files/virus-scan.processor.ts` behind the `virusScan` extension

@@ -39,6 +39,7 @@ import { buildAtmPreparationRouter } from './settlements/preparation/preparation
 import { buildAtmControlRouter } from './settlements/control/control.routes';
 import { rotateRegisterCombinationKeys } from './register/register-secrets';
 import { registerAtmSettings } from './atm.settings';
+import { registerAtmCompanyFigures } from './company-figures';
 import { seedAtm } from './atm.seed';
 import { pollAtmMailbox } from './mail-tickets/mail-poll.service';
 import { registerGraphMailSource } from './mail-tickets/graph-mail.source';
@@ -50,6 +51,8 @@ import { buildAtmLeadersRouter } from './leaders/leaders.routes';
 import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
+import { atmCrewReleaseService } from './crew/crew-release.service';
+import { buildMyAtmCrewRouter } from './crew/my-crew.routes';
 import { buildAtmCrewListsRouter } from './crew-lists/crew-lists.routes';
 import { ATM_CREW_ROUTES } from './crew/crew-route-prefixes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
@@ -389,6 +392,8 @@ const crewListsPermissions = declarePermissions(
 );
 
 registerAtmSettings();
+// The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
+registerAtmCompanyFigures();
 // Opt-in and silent when no mailbox is configured (the OCR-sidecar precedent): without the four
 // `ATM_MAIL_GRAPH_*` settings and without a document saved on /atm/settings, the poll task below
 // does nothing at all.
@@ -568,6 +573,8 @@ export const atmModule: ModuleManifest = {
     { prefix: ATM_CREW_ROUTES.standing, router: buildAtmStandingCrewRouter() },
     // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2).
     { prefix: ATM_CREW_ROUTES.lists, router: buildAtmCrewListsRouter() },
+    // «تشغيلتي» — a crew member's own days (docs/12-planning/atm-crew-board.md §25): no key, no page.
+    { prefix: ATM_CREW_ROUTES.mine, router: buildMyAtmCrewRouter() },
   ],
   collections: [
     'atm_machines',
@@ -635,6 +642,20 @@ export const atmModule: ModuleManifest = {
         // being given time — either way this minute is not due.
         const run = await pollAtmMailbox({ scheduled: true });
         if (run !== null && run.error !== null) throw new Error(run.error);
+      },
+    },
+    {
+      // Every minute, against the clock and each branch's setting as they stand: a fixed cron cannot
+      // follow a time a desk changes (docs/12-planning/atm-crew-board.md §25). Idempotent — a day out
+      // is stamped, and a notice is one a person and day — so the next minute is the retry.
+      key: 'atm.crewRelease',
+      description:
+        "Send each branch's saved ATM crew plan to its leaders and specialists once the branch's time comes",
+      cron: '* * * * *',
+      ownerService: 'atm',
+      retry: false,
+      handler: async () => {
+        await atmCrewReleaseService.releaseDue();
       },
     },
     {

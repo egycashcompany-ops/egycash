@@ -4,7 +4,12 @@
 // hours of every day are in the PDF and the CSV at its foot, and in the profile.
 import type { CSSProperties, ReactNode } from 'react';
 import { useT } from '../../../../platform/localization/useT';
-import { ChevronEndIcon, ChevronStartIcon, DownloadIcon } from '../../../../shared/ui/icons';
+import {
+  ChevronEndIcon,
+  ChevronStartIcon,
+  DownloadIcon,
+  PinIcon,
+} from '../../../../shared/ui/icons';
 import { Button } from '../../../../shared/ui';
 import { Input } from '../../../../shared/ui/form';
 import { SheetWindow } from './SheetWindow';
@@ -57,6 +62,8 @@ export interface EmployeeQuickViewProps {
   /** Newest first. */
   days: EmployeeDay[];
   loading?: boolean;
+  /** Working times are in force (`useWorkingTimesInForce`). */
+  workingTimes: boolean;
   /** Absent for a reader who may not export. */
   onExport?: (format: 'pdf' | 'csv') => void;
   exporting?: boolean;
@@ -90,6 +97,7 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
       completedShift: r.completedShift,
       earlyLeave: r.earlyLeaveMinutes,
       shortfall: r.shortfallMinutes,
+      expected: r.expected,
     },
     words,
     p.live,
@@ -226,14 +234,19 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
             value={k && num(k.daysPresent)}
             note={k && ofWorkingDays(k.daysExpected, t)}
           />
-          <Sum
-            label={t('lateDays')}
-            value={k && num(k.lateDays)}
-            note={
-              k !== null && k.lateDoneDays > 0 ? t('lateDoneOf', { n: num(k.lateDoneDays) }) : null
-            }
-            {...(k !== null && k.lateDays > 0 ? { tone: 'warn' as const } : {})}
-          />
+          {/* Working times off, a standing zero nobody measured. */}
+          {(p.workingTimes || (k !== null && k.lateDays > 0)) && (
+            <Sum
+              label={t('lateDays')}
+              value={k && num(k.lateDays)}
+              note={
+                k !== null && k.lateDoneDays > 0
+                  ? t('lateDoneOf', { n: num(k.lateDoneDays) })
+                  : null
+              }
+              {...(k !== null && k.lateDays > 0 ? { tone: 'warn' as const } : {})}
+            />
+          )}
           <Sum
             label={t('absentDays')}
             value={k && num(k.absentDays)}
@@ -274,13 +287,44 @@ const DayLine = ({ day: d, live }: { day: EmployeeDay; live: boolean }): JSX.Ele
   return (
     <tr data-quiet={QUIET.includes(d.status) && d.inAt === null}>
       <td>{dayLabel(d.date, words.locale)}</td>
-      <td>{clock(d.inAt)}</td>
-      <td>{clock(d.outAt)}</td>
+      <td>
+        {clock(d.inAt)}
+        <OnMap day={d} role="arrival" />
+      </td>
+      <td>
+        {clock(d.outAt)}
+        <OnMap day={d} role="departure" />
+      </td>
       <td>
         <span style={{ '--lamp': STATUS_LIGHT[said.colour] } as CSSProperties}>{said.text}</span>
         {completed !== null && <small>{completed}</small>}
       </td>
     </tr>
+  );
+};
+
+/** Shows where a phone recorded the time. */
+const OnMap = ({
+  day,
+  role,
+}: {
+  day: EmployeeDay;
+  role: 'arrival' | 'departure';
+}): JSX.Element | null => {
+  const tt = useT();
+  const place = day.scans?.find((scan) => scan.role === role)?.place;
+  if (place?.onOpen === undefined) return null;
+  const label = [place.area, tt('attendance.attempts.viewOnMap')].filter(Boolean).join(' · ');
+  return (
+    <button
+      type="button"
+      className="dsq-pin"
+      aria-label={label}
+      title={label}
+      onClick={place.onOpen}
+    >
+      <PinIcon />
+    </button>
   );
 };
 

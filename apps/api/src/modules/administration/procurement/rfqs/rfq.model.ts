@@ -27,6 +27,7 @@ import {
   baseSchemaOptions,
   type BaseDocFields,
 } from '../../../../shared/base/base.model';
+import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
 // `import type`: the mappers read this model's document, so a runtime import here would load the
 // purchase requests' whole feature under everything that maps a document.
 import type { AdministrationPurchaseRequestBranchSnap } from '../purchase-requests/index';
@@ -90,15 +91,6 @@ export interface AdministrationRfqSignatorySub {
   name: string | null;
 }
 
-/** A stored file as a document links it (design §2.1, `FileLink`). */
-export interface AdministrationRfqFileLinkSub {
-  fileId: Types.ObjectId;
-  fileName: string;
-  mime: string;
-  size: number;
-  uploadedAt: Date;
-}
-
 export interface AdministrationRfqDoc extends BaseDocFields {
   /** «RFQ-2026-000001», taken by the issue; null on a draft and on one cancelled as a draft. */
   number: string | null;
@@ -130,7 +122,7 @@ export interface AdministrationRfqDoc extends BaseDocFields {
   invalidQuotations?: AdministrationRfqInvalidQuotationSub[];
   shortfallReason: string | null;
   signatories: AdministrationRfqSignatorySub[];
-  awardSignedCopy: AdministrationRfqFileLinkSub | null;
+  awardSignedCopy: AdministrationFileLinkSub | null;
   issuedAt: Date | null;
   issuedByUserId: Types.ObjectId | null;
   biddingClosedAt: Date | null;
@@ -205,17 +197,6 @@ const signatorySchema = new Schema<AdministrationRfqSignatorySub>(
     role: { type: String, required: true },
     title: { type: String, required: true },
     name: { type: String, default: null },
-  },
-  { _id: false },
-);
-
-const fileLinkSchema = new Schema<AdministrationRfqFileLinkSub>(
-  {
-    fileId: { type: Schema.Types.ObjectId, required: true },
-    fileName: { type: String, required: true },
-    mime: { type: String, required: true },
-    size: { type: Number, required: true, min: 0 },
-    uploadedAt: { type: Date, required: true },
   },
   { _id: false },
 );

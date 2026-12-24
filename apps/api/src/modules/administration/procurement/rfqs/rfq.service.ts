@@ -17,7 +17,8 @@
 // THE ORDER OF A WRITE'S CHECKS (P3 plan §4.2): loaded under the act's key (404), whose reach must
 // cover the RFQ's branch (403); its status (422); its version (409); a reason where the act needs
 // one (422); then the act's rules (422). A write that matched nothing is answered from the RFQ as it
-// stands, in the same order. After the write: its audit row and the branch signal, then its event.
+// stands, in the same order. After the write: its audit row and the branch signal, then its event or
+// its notice.
 //
 // THE NUMBER (OD-57 A, OD-58 A; P3 plan §6.5). The issue takes it, as the first write of its one
 // transaction, so an issue that fails gives it back and the year's series has no gap. The year is
@@ -73,8 +74,9 @@ import {
 import { toAdministrationRfqComparisonDto } from '../../administration.mappers';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
-import { ensureCounter, nextNumber } from '../../shared/counter.model';
-import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
+import { nextNumber } from '../../shared/counter.model';
+import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
+import { refuseIf } from '../../shared/refusals';
 import { statusesWhere } from '../../shared/lifecycle';
 import {
   assertCurrentVersion,
@@ -112,6 +114,7 @@ import {
   quotationToChange,
   rfqTakingQuotations,
 } from './rfq-files';
+import { notifyAwaitingAward } from './rfq-notices';
 import { awardSheetPaper, papersOf, requestPaper } from './rfq-papers';
 import {
   biddingDue,
@@ -143,10 +146,6 @@ const EXPORT = 'administrationRfq.export';
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
 
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
-
 /** A source by what it cites — the request and its line — however the ids were typed. */
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
   `${canonicalId(String(source.purchaseRequestId))}:${canonicalId(String(source.prLineId))}`;
@@ -175,10 +174,8 @@ interface Named<T> {
   retired: number[];
 }
 
-/** The counter of a year's series, made to exist and stand at its highest number. */
-const ensureSeriesCounter = async (series: DocumentNumberSeries): Promise<void> => {
-  await ensureCounter(series.key, await repository.highestNumber(series));
-};
+/** The RFQ's yearly counters, each raised outside the transaction that takes a number. */
+const ensureSeriesCounter = seriesCounterOf(repository);
 
 /** This Cairo year's RFQ counter, at every boot; each issue makes sure of its own year's too. */
 export const ensureRfqNumberCounter = async (at = new Date()): Promise<void> => {
@@ -329,9 +326,9 @@ class AdministrationRfqService {
   /**
    * The issue (RF2): the draft is numbered and sent to its suppliers, and its content is fixed from
    * here. The draft must be complete, and what it cites is judged as it is now, by the server and
-   * not under this caller's scope: a request may have ended, been cut or been ordered since. Then a
-   * retired item or supplier. The snapshots are taken once more, and the signatories with them, so
-   * the paper reads later as it reads today.
+   * not under this caller's scope: a request may have ended, or been cut, cancelled in part or
+   * ordered since. Then a retired item or supplier. The snapshots are taken once more, and the
+   * signatories with them, so the paper reads later as it reads today.
    */
   async issue(
     id: string,
@@ -389,7 +386,10 @@ class AdministrationRfqService {
     return after;
   }
 
-  /** The close of bidding (RF3), from the response time on: no offer comes in after it. */
+  /**
+   * The close of bidding (RF3), from the response time on: no offer comes in after it, and whoever may
+   * award those in hand is told that they wait (P3 plan §11, P3.8).
+   */
   async closeBidding(
     id: string,
     input: CloseAdministrationRfqBidding,
@@ -414,6 +414,7 @@ class AdministrationRfqService {
     );
     if (after === null) throw await this.moveMiss(id, RFQ_TAKES_QUOTATIONS, scope);
     await auditRfqStatusChanged(before, after);
+    await notifyAwaitingAward(after);
     return after;
   }
 

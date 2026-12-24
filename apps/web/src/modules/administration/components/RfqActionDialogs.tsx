@@ -14,6 +14,11 @@
 // a supplier retired since — so the dialog stays open each time. A line is named by its item, and a
 // bad source by its purchase request's number too: the record numbers no line.
 //
+// THE ISSUE AND THE CLOSE SAY WHAT THE POLICY ASKS (P3.W2; P3 plan §9.4), and the close how many
+// quotations are valid: for information, so neither ever holds a confirm back. The record carries
+// neither figure and the signal of a saved policy reaches only who may read it, so both are read again
+// each time a dialog opens. A read that failed says that it did, over the figures it held too.
+//
 // EVERY WRITE MAY ANSWER 204 with no body, to a caller who may act on RFQs and not read them. The
 // dialog then closes with the outcome said and, under it, that the RFQ is out of reach; nothing is
 // read from the answer. The two are a toast's title and its description, never one title: the title
@@ -26,9 +31,14 @@ import { formatNumber, localized } from '../../../shared/lib/format';
 import { Field, Textarea } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { useCancelRfq, useCloseRfqBidding, useIssueRfq } from '../api/rfqs-queries';
+import {
+  useCancelRfq,
+  useCloseRfqBidding,
+  useIssueRfq,
+  useRfqComparison,
+} from '../api/rfqs-queries';
 import { REASON_MAX } from '../lib/purchase-request-form';
-import { rfqNeedsReason } from '../lib/rfq-view';
+import { minimumsDiffer, rfqNeedsReason, smallestMinimum } from '../lib/rfq-view';
 import { isStaleRefusal, rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
@@ -91,6 +101,62 @@ export const sayRfqOutcome = (t: Translate, outcome: string, answered: unknown):
   else toast.success(outcome);
 };
 
+// ── What the policy asks (P3 plan §9.4; P3.W2) ──────────────────────────────
+
+/** Which sentence says that the figures could not be read, and that the act is still possible. */
+const UNREAD = {
+  issue: `${P}.dialogs.issue.minimumUnread`,
+  closeBidding: `${P}.dialogs.closeBidding.countsUnread`,
+} as const;
+
+/**
+ * The policy's smallest minimum, whose bands may ask others, and before a close how many quotations are
+ * valid and how many were recorded where that differs. Drawn with the dialog's body, which exists only
+ * while it is open, so each opening reads them again. It offers no retry: that would take the dialog's
+ * opening focus, and opening it again reads again.
+ */
+const PolicyFigures = ({
+  rfqId,
+  act,
+}: {
+  rfqId: string;
+  act: keyof typeof UNREAD;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const { data, error, isFetching } = useRfqComparison(rfqId, true, { refetchOnMount: 'always' });
+  const said = (): string => {
+    if (error !== null && !isFetching) return t(UNREAD[act]);
+    if (data === undefined) return t('common.loading');
+    const { quotationBands: bands, validQuotations: valid, quotations } = data;
+    // The RFQ ended meanwhile, so nothing is asked of it: the press says so.
+    if (bands === null || valid === null) return '';
+    const minimum = t(
+      minimumsDiffer(bands) ? `${P}.dialogs.minimumVaries` : `${P}.dialogs.minimum`,
+      {
+        count: formatNumber(smallestMinimum(bands), locale),
+      },
+    );
+    if (act === 'issue') return minimum;
+    return [
+      minimum,
+      t(`${P}.dialogs.closeBidding.valid`, { count: formatNumber(valid, locale) }),
+      ...(quotations.length === valid
+        ? []
+        : [
+            t(`${P}.dialogs.closeBidding.recorded`, {
+              count: formatNumber(quotations.length, locale),
+            }),
+          ]),
+    ].join(' ');
+  };
+  return (
+    <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+      {said()}
+    </p>
+  );
+};
+
 // ── The issue (P3 plan §4.2, §9.4) ──────────────────────────────────────────
 
 export const IssueRfqDialog = ({
@@ -138,6 +204,7 @@ export const IssueRfqDialog = ({
           count: formatNumber(rfq.invitedSuppliers.length, locale),
         })}
       </p>
+      <PolicyFigures rfqId={rfq.id} act="issue" />
     </AdministrationDialogFrame>
   );
 };
@@ -191,6 +258,7 @@ export const CloseRfqBiddingDialog = ({
       <p className="text-sm text-slate-600 dark:text-slate-300">
         {t(`${P}.dialogs.closeBidding.body`)}
       </p>
+      <PolicyFigures rfqId={rfq.id} act="closeBidding" />
     </AdministrationDialogFrame>
   );
 };

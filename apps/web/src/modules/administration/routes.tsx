@@ -4,8 +4,8 @@
 // OWNER RULE: no placeholder surface is ever reachable. A screen is routed here in the SAME slice
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
-// purchase requests', and P3.W1 the requests for quotation, each route behind the key its endpoint
-// takes:
+// purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations and P3.W3 the
+// procurement policy, each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -28,13 +28,19 @@
 //   /administration/rfqs/:id        administrationRfq.view    (from the register)         P3.W1
 //   /administration/rfqs/:id/edit   administrationRfq.view, nesting .edit                 P3.W1
 //                                                (from the record, or the queue's create)
+//   /administration/rfqs/:id/quotations/new      administrationRfq.view,               P3.W2
+//                                                nesting .edit (from the record)
+//   /administration/rfqs/:id/quotations/:quotationId/edit  administrationRfq.view,     P3.W2
+//                                                nesting .edit (from the record)
+//   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request and a request for quotation are the two documents whose editor is a page, since each
-// holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4); their acts — submit, decide, return and
-// cancel, issue and close the bidding — are dialogs on the record. A request for quotation has no
-// `new`: it is made from the queue's lines. Every key is this module's own: no route gates on
-// another module's key.
+// request, a request for quotation and a supplier's quotation are the three documents whose editor is
+// a page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4); their acts — submit,
+// decide, return and cancel, issue and close the bidding, replace a quotation's file and withdraw it —
+// are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines.
+// A quotation has one, and is read on its RFQ's record alone. Every key is this module's own: no route
+// gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -45,9 +51,11 @@ import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { ProcurementPolicyPage } from './pages/ProcurementPolicyPage';
 import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
 import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
+import { QuotationEditorPage } from './pages/QuotationEditorPage';
 import { RfqDetailPage } from './pages/RfqDetailPage';
 import { RfqEditorPage } from './pages/RfqEditorPage';
 import { RfqsPage } from './pages/RfqsPage';
@@ -192,6 +200,34 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationRfq.edit">
                 <RfqEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rfqs/:id/quotations/new"
+          element={
+            <RequirePermission permission="administrationRfq.view">
+              <RequirePermission permission="administrationRfq.edit">
+                <QuotationEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rfqs/:id/quotations/:quotationId/edit"
+          element={
+            <RequirePermission permission="administrationRfq.view">
+              <RequirePermission permission="administrationRfq.edit">
+                <QuotationEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="procurement-policy"
+          element={
+            <RequirePermission permission="administrationProcurementPolicy.manage">
+              <ProcurementPolicyPage />
             </RequirePermission>
           }
         />

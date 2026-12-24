@@ -1127,6 +1127,18 @@ export interface AttendanceScanLogEntry {
   deviceId: string | null;
   deviceName: string | null;
   branchName: LocalizedString | null;
+  /** Where a phone punch was made (D13); null for every other source. */
+  place: AttendancePunchPlace | null;
+}
+
+/** The position a phone sent with its punch, and the attendance area the punch was accepted in. */
+export interface AttendancePunchPlace {
+  areaId: string | null;
+  /** The area's name, a removed area's included. */
+  areaName: string | null;
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
 }
 
 /** How a counted time was recorded. */
@@ -1314,6 +1326,15 @@ export interface AttendancePeriodReportDto {
   employees: AttendancePeriodLineDto[];
   /** The command bar's branch, when the report holds that branch alone. */
   narrowedTo: string | null;
+}
+
+/**
+ * Whether working times are in force (`hr.attendance.workingTimesEnabled`) — what a screen reads
+ * before it speaks of lateness, a shortfall, an expected hour or a shift. Any signed-in person may
+ * read it: the employee's own month needs the answer as much as HR's sheet does.
+ */
+export interface AttendanceWorkingTimesDto {
+  enabled: boolean;
 }
 
 /**
@@ -2159,6 +2180,15 @@ export const HrAttendanceSettingKeys = {
    * notice only — the day record itself is unaffected either way.
    */
   AbsenceNotify: 'hr.attendance.absenceNotify',
+  /**
+   * WHETHER WORKING TIMES ARE IN FORCE AT ALL, default FALSE by the owner's ruling of 23 December:
+   * «مش عايز مواعيد حضور وانصراف تبقى فعالة .. المهم إن الشخص يبصم حضور وانصراف فقط».
+   *
+   * Off, nobody is expected at any hour: shift assignments, the departments' hours and the default
+   * pattern below stay stored and are not read, so no day is late, short, early or overtime — a
+   * day is its check-in and its check-out. On, all three apply again as they were left.
+   */
+  WorkingTimesEnabled: 'hr.attendance.workingTimesEnabled',
 
   /**
    * THE DEFAULT WORKING PATTERN (Attendance v2, stage 1b) — the expectation that applies to an

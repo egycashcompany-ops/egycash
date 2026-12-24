@@ -3,9 +3,10 @@
 // after it reads one table, and the record's `availableActions` is computed from all of it: from
 // P2.2 to P2.4 a record can list an act whose route a later slice mounts, which no screen reads
 // before P2.W1. Beside the table, its guards: `submitProblem`, `cancelProblem`, `closeCondition`
-// and `orderStatusOf`.
+// and `orderStatusOf`. Once something on an approved request is ordered, it is no longer cancelled:
+// only what is left of it is (OD-28 A), an act in place, which moves no status in P4 (P4 plan §7.7).
 //
-//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(P4, system)──▶ closed
+//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(P5, system)──▶ closed
 //        ▲  │                  │  │                      │
 //        │  └──cancel─▶ cancelled ◀──cancel───────────────┘
 //        └────return───────────┘  └──decide──▶ rejected
@@ -109,7 +110,8 @@ export const PURCHASE_REQUEST_TRANSITIONS: TransitionTable<
     stamps: 'cancelled',
     requiresReason: true,
   },
-  // 9. Inside the PO act or the remainder cancel that completes `closeCondition` — from P4.
+  // 9. Inside the act that completes `closeCondition` — from P5, for no order closes before a receipt
+  // (P4 plan §1.4 item 1).
   { action: 'close', from: 'approved', to: 'closed', permission: null, system: true },
 ];
 
@@ -128,18 +130,21 @@ const startsOf = (
 
 /**
  * The acts a record may offer (P2 plan §4.4), each with the statuses it starts from: the table's
- * rows, and the two in-state acts — a draft's edit, and an intermediate rung's decision, which
- * writes the request and keeps its status (design §5.4, In-state).
+ * rows, and the three in-state acts — a draft's edit, an intermediate rung's decision, and the
+ * cancel of what is left of an approved request — which write the request and keep its status
+ * (design §5.4, In-state). Of the two cancels a record offers one, or neither
+ * (`purchaseRequestActions`).
  */
 export const PURCHASE_REQUEST_ACTS: readonly ActDef<
   AdministrationPurchaseRequestStatus,
-  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw'
+  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'cancelRemainder' | 'withdraw'
 >[] = [
   { key: 'edit', from: ['draft'] },
   { key: 'submit', from: startsOf((row) => row.action === 'submit') },
   { key: 'decide', from: startsOf((row) => row.action === 'decide', ['pendingApproval']) },
   { key: 'return', from: startsOf((row) => row.action === 'return') },
   { key: 'cancel', from: startsOf((row) => row.action === 'cancel') },
+  { key: 'cancelRemainder', from: ['approved'] },
   { key: 'withdraw', from: startsOf((row) => row.ownWithdrawal === true) },
 ];
 
@@ -150,6 +155,7 @@ export const PURCHASE_REQUEST_ACT_KEYS = {
   decide: APPROVE,
   return: APPROVE,
   cancel: CANCEL,
+  cancelRemainder: CANCEL,
   withdraw: VIEW,
 } as const;
 
@@ -216,8 +222,8 @@ export interface LineCounters {
 
 /**
  * Why an approved request may not be cancelled (design §5.4 row 8; OD-28 A): something on it is
- * ordered, so only its remainder may go (P4). The binding guard is the cancel's own filter, every
- * `orderedQty` 0; this names the lines for the answer. Null in P2, where nothing is ordered.
+ * ordered, so only its remainder may go. The binding guard is the cancel's own filter, every
+ * `orderedQty` 0; this names the lines for the answer.
  */
 export const cancelProblem = (lines: readonly LineCounters[]): AppError | null => {
   // Typed by the contract's vocabulary, as the submission's are.
@@ -232,18 +238,19 @@ export const cancelProblem = (lines: readonly LineCounters[]): AppError | null =
   });
 };
 
-/** A line's open quantity: what is still asked for once the approvers' cuts are taken off. */
+/** What a line still asks for, once what was cut or cancelled of it is taken off. */
 export const openQty = (line: LineCounters): number => line.qty - line.cancelledQty;
 
 /**
- * A line's sourceable quantity: what is still to buy, its open quantity less what is ordered (P3
- * plan §7.7). `openQty` alone would offer again what an order already claimed.
+ * A line's sourceable quantity: what is still to buy, what it asks for less what is ordered (P3
+ * plan §7.7) — P4's plan calls it the line's open quantity. `openQty` alone would offer again what
+ * an order already claimed.
  */
 export const sourceableQty = (line: LineCounters): number => openQty(line) - line.orderedQty;
 
 /**
  * Whether an approved request closes (design §5.4 row 9): every line ordered or cancelled in
- * full, and no citing purchase order still holding an open claim on it (§4.2.2). P4's acts ask it.
+ * full, and no citing purchase order still holding an open claim on it (§4.2.2). P5's acts ask it.
  */
 export const closeCondition = (facts: {
   lines: readonly LineCounters[];

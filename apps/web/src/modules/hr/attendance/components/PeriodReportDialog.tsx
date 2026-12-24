@@ -9,6 +9,7 @@ import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { formatDate, localized } from '../../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { attendancePeriodReport, downloadAttendanceExport } from '../api/attendance-api';
+import { useWorkingTimesInForce } from '../api/attendance-queries';
 import { exportBaseName, exportedBranches, exportFileName, soleBranchName } from '../export-name';
 import { buildPeriodReportHtml } from '../period-report-print';
 import type { UnitGroup } from '../../employee-management/employees/lib/placement-filters';
@@ -39,6 +40,7 @@ export const PeriodReportDialog = ({
   const label = words.t;
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const today = cairoToday();
+  const workingTimes = useWorkingTimesInForce();
   const ready: [string, PeriodRange][] = [
     [label('last7', { n: 7 }), { from: addDays(today, -6), to: today }],
     [t('attendance.period.thisMonth'), periodRange('thisMonth', today)],
@@ -104,6 +106,7 @@ export const PeriodReportDialog = ({
               ),
             ],
             people: employees,
+            workingTimes,
           },
           words,
         ),

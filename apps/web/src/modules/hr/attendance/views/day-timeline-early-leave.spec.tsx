@@ -158,9 +158,26 @@ describe('the early-leave segment on the bar', () => {
 
 describe('the legend', () => {
   it('names the new colour beside «متأخر»', () => {
-    const html = render(<DayLegend />);
+    const html = render(<DayLegend workingTimes days={[]} />);
     expect(html).toContain('att-early-stripe');
     expect(html).toContain('انصراف مبكر');
     expect(html).toContain('att-late-stripe');
+  });
+
+  it('names only what is drawn while working times are off', () => {
+    const scansOnly = day({
+      status: 'present',
+      expected: null,
+      lateMinutes: 0,
+      earlyLeave: 0,
+      shortfall: 0,
+    });
+    const html = render(<DayLegend workingTimes={false} days={[scansOnly]} />);
+    expect(html).not.toContain('att-late-stripe');
+    expect(html).not.toContain('att-early-stripe');
+    expect(html).not.toContain('المقرَّر');
+    // A day payroll closed before they were switched off still draws its lateness, so it is named.
+    const closed = render(<DayLegend workingTimes={false} days={[scansOnly, day()]} />);
+    expect(closed).toContain('att-late-stripe');
   });
 });

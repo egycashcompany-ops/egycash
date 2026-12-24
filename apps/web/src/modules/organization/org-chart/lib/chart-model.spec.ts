@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { type OrgChartDepartmentDto, type OrgChartDto, type OrgChartJobDto } from '@ecms/contracts';
 import {
+  boxChoices,
+  boxesWithoutLine,
   columnsOf,
   dropIndex,
   isPlacedAt,
   moveTargets,
   otherPlaceLabels,
   pickDepartment,
+  placeAt,
   placesAfter,
   reorderedIds,
   sameOrder,
@@ -77,12 +80,12 @@ describe('the org chart page model (P-ORG-3)', () => {
 
   it('puts each job in its columns, skipping places that are not shown, and counts jobs once', () => {
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null },
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
     ]);
     const hidden = job('hidden', [
-      { departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: false, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: false, position: null },
     ]);
     const columns = columnsOf(ops, [driver, hidden]);
     expect(columns.direct.map((j) => j.id)).toEqual(['driver']);
@@ -97,9 +100,9 @@ describe('the org chart page model (P-ORG-3)', () => {
 
   it('sends the whole set after one change, keeping stopped places and merging a move onto an existing one', () => {
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: false, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: COUNTING, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: false, position: null },
     ]);
     expect(
       placesAfter(driver, { kind: 'move', departmentCatalogId: OPS, from: TREASURY, to: COUNTING }),
@@ -120,8 +123,8 @@ describe('the org chart page model (P-ORG-3)', () => {
   it("names a job's other places for the add dialog", () => {
     const chart: OrgChartDto = { departments: [ops, sec], jobs: [] };
     const driver = job('driver', [
-      { departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
-      { departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null },
+      { id: 'place', reporting: null, departmentCatalogId: SEC, sectionCatalogId: null, shown: true, position: null },
     ]);
     expect(
       otherPlaceLabels(driver, chart, 'ar', { departmentCatalogId: SEC, sectionCatalogId: null }),
@@ -131,6 +134,8 @@ describe('the org chart page model (P-ORG-3)', () => {
   // «لما باجي أشد حاجة عشان أغير ترتيبها» (§5.7).
   it('orders a column by position, unpositioned places after, else in the chart\'s job order', () => {
     const at = (position: number | null, sectionCatalogId: string | null = null) => ({
+      id: 'place',
+      reporting: null,
       departmentCatalogId: OPS,
       sectionCatalogId,
       shown: true,
@@ -161,5 +166,72 @@ describe('the org chart page model (P-ORG-3)', () => {
     // Just below the row before it, or just above the row after it: no change either.
     expect(sameOrder(reorderedIds(ids, 'b', dropIndex(ids, 'b', 0, true)), ids)).toBe(true);
     expect(sameOrder(reorderedIds(ids, 'b', dropIndex(ids, 'b', 2, false)), ids)).toBe(true);
+  });
+});
+
+describe('reporting lines on the page (P-ORG-4)', () => {
+  const above = {
+    placeId: 'p-above',
+    jobTitleId: 'above',
+    job: { ar: 'أعلى', en: 'above' },
+    department: { ar: 'العمليات', en: 'Operations' },
+    section: null,
+    shown: true,
+  };
+  const at = (
+    id: string,
+    departmentCatalogId: string,
+    sectionCatalogId: string | null,
+    over: Partial<OrgChartJobDto['places'][number]> = {},
+  ): OrgChartJobDto['places'][number] => ({
+    id,
+    departmentCatalogId,
+    sectionCatalogId,
+    shown: true,
+    position: null,
+    reporting: null,
+    ...over,
+  });
+
+  it('counts the department’s shown boxes with no line; the top is one, an exception alone is not', () => {
+    const line = { isTop: false, to: null, exceptions: [], version: 1 };
+    const jobs = [
+      job('none', [at('p1', OPS, null), at('p2', SEC, null)]),
+      job('set', [at('p3', OPS, null, { reporting: { ...line, to: above } })]),
+      job('top', [at('p4', OPS, null, { reporting: { ...line, isTop: true } })]),
+      job('exceptionOnly', [
+        at('p5', OPS, TREASURY, {
+          reporting: {
+            ...line,
+            exceptions: [{ branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, to: above }],
+          },
+        }),
+      ]),
+      job('stopped', [at('p6', OPS, COUNTING, { shown: false })]),
+    ];
+    expect(boxesWithoutLine(ops, jobs)).toBe(2);
+    expect(boxesWithoutLine({ ...ops, departmentCatalogId: null }, jobs)).toBe(0);
+  });
+
+  it('offers every shown box but its own, its department’s first, each told from another of its title', () => {
+    const chart: OrgChartDto = {
+      departments: [sec, ops],
+      jobs: [
+        job('guard', [at('p-guard', SEC, null)]),
+        job('driver', [at('p-direct', OPS, null), at('p-treasury', OPS, TREASURY)]),
+        job('clerk', [at('p-stopped', OPS, COUNTING, { shown: false })]),
+      ],
+    };
+    expect(boxChoices(chart, { placeId: 'p-direct', departmentCatalogId: OPS }, 'ar')).toEqual([
+      { placeId: 'p-treasury', label: 'driver — العمليات › الخزينة' },
+      { placeId: 'p-guard', label: 'guard — الأمن' },
+    ]);
+  });
+
+  it('finds the job’s own box in a column', () => {
+    const driver = job('driver', [at('p-direct', OPS, null), at('p-treasury', OPS, TREASURY)]);
+    expect(placeAt(driver, OPS, TREASURY)?.id).toBe('p-treasury');
+    expect(placeAt(driver, OPS, COUNTING)).toBeUndefined();
+    expect(placeAt(driver, null, null)).toBeUndefined();
   });
 });

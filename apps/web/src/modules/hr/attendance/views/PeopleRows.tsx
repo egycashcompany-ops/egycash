@@ -19,7 +19,7 @@ const Row = ({
   onOpen: (id: string) => void;
 }): JSX.Element => {
   const words = useViewLabels();
-  const { t } = words;
+  const { t, status } = words;
   const stamps = useStamps(live)(r);
   const done = r.worked ?? r.soFar;
   const short = r.completedShift ? 0 : (r.shortfallMinutes ?? 0);
@@ -59,7 +59,11 @@ const Row = ({
       <div className="pr-state">
         <em>
           <i />
-          {stamps.length === 0 ? t(bucket) : stamps.map((stamp) => stamp.text).join(' · ')}
+          {stamps.length === 0
+            ? bucket === 'onTime' && r.expected === null
+              ? status('present')
+              : t(bucket)
+            : stamps.map((stamp) => stamp.text).join(' · ')}
         </em>
         {completed !== null && <small>{completed}</small>}
         {r.tags.length > 0 && <small>{r.tags.join(' · ')}</small>}

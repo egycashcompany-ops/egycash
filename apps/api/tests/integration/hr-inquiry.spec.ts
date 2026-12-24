@@ -10,9 +10,13 @@ import {
   platformPermissions,
   SettingKeys,
   type ApplicantDto,
+  type ApplicationStageDto,
+  type EvaluationDto,
+  type InquiryListRowDto,
+  type InquiryNoteDto,
   type InquiryPersonDto,
-  type InquiryRowDto,
   type InquirySummaryDto,
+  type InterviewDto,
   type PastApplicationDto,
   type ScreeningDto,
 } from '@ecms/contracts';
@@ -38,6 +42,8 @@ let replSet: MongoMemoryReplSet | null = null;
 let app: Express;
 let adminToken: string;
 let sourceId: string;
+let panelId: string;
+let panelToken: string;
 let phones = 0;
 let employeeSeq = 0;
 const place = { here: '', away: '' };
@@ -108,6 +114,69 @@ const register = async (
 const placements: Record<string, { jobTitleId: string; branchId: string; departmentId: string }> =
   {};
 
+/** Through the screening and both interviews, to where the checks open together. */
+const toTheChecks = async (fullNameAr: string): Promise<string> => {
+  const { id } = await register(fullNameAr, place.away);
+  const screening = mutated<ScreeningDto>(await post('/api/v1/hr/screenings', { applicantId: id }));
+  data(
+    await post(`/api/v1/hr/screenings/${screening.id}/decide`, {
+      outcome: 'accepted',
+      version: screening.version,
+    }),
+  );
+  const rounds = data<{ id: string; key: string }[]>(
+    await get('/api/v1/hr/interview-stages?pageSize=50'),
+  );
+  for (const key of ['firstInterview', 'secondInterview']) {
+    const interview = mutated<InterviewDto>(
+      await post('/api/v1/hr/interviews', {
+        applicantId: id,
+        stageId: rounds.find((round) => round.key === key)?.id,
+        scheduledAt: '2027-03-01T00:00:00.000Z',
+        interviewerIds: [panelId],
+      }),
+    );
+    const heard = mutated<InterviewDto>(
+      await post(
+        `/api/v1/hr/interviews/${interview.id}/evaluations`,
+        { recommendation: 'recommend', version: interview.version },
+        panelToken,
+      ),
+    );
+    data(
+      await post(`/api/v1/hr/interviews/${interview.id}/decide`, {
+        outcome: 'passed',
+        version: heard.version,
+      }),
+    );
+  }
+  return id;
+};
+const openChecks = async (applicantId: string): Promise<EvaluationDto[]> =>
+  data<EvaluationDto[]>(
+    await get(`/api/v1/hr/evaluations?applicantId=${applicantId}&pageSize=20`),
+  ).filter((check) => check.status === 'waiting');
+const decide = async (
+  { id, version }: EvaluationDto,
+  decision: 'approved' | 'rejected',
+): Promise<void> => {
+  const res = await request(app)
+    .patch(`/api/v1/hr/evaluations/${id}/decision`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ decision, version, ...(decision === 'rejected' ? { reason: 'سبب الرفض' } : {}) });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+};
+/** Where the list says they stand; the person's page has to say the same. */
+const standsAt = async (applicantId: string): Promise<string | undefined> => {
+  const said = (stage: ApplicationStageDto | null | undefined): string | undefined =>
+    stage?.name?.ar ?? stage?.kind;
+  const row = (await rows('group=applicants')).find((r) => r.id === applicantId);
+  if (row?.group !== 'applicants') throw new Error('not in the list');
+  const [application] = (await person('applicants', applicantId)).applications;
+  expect(said(application?.stage)).toBe(said(row.stage));
+  return said(row.stage);
+};
+
 const reject = async (applicantId: string, reason: string): Promise<void> => {
   const screening = mutated<ScreeningDto>(await post('/api/v1/hr/screenings', { applicantId }));
   data(
@@ -159,9 +228,9 @@ const employ = async (
   return String(doc._id);
 };
 
-const rows = async (query: string, as = adminToken): Promise<InquiryRowDto[]> =>
-  data<InquiryRowDto[]>(await get(`${BASE}?pageSize=100&${query}`, as));
-const find = (text: string, as = adminToken): Promise<InquiryRowDto[]> =>
+const rows = async (query: string, as = adminToken): Promise<InquiryListRowDto[]> =>
+  data<InquiryListRowDto[]>(await get(`${BASE}?pageSize=100&${query}`, as));
+const find = (text: string, as = adminToken): Promise<InquiryListRowDto[]> =>
   rows(`search=${encodeURIComponent(text)}`, as);
 const summary = async (as = adminToken): Promise<InquirySummaryDto> =>
   data<InquirySummaryDto>(await get(`${BASE}/summary`, as));
@@ -254,6 +323,17 @@ beforeAll(async () => {
     'applicant.view': 'organization',
     'employee.view': 'organization',
   });
+
+  const panel = await rbacService.createRole(
+    {
+      name: { en: 'Interviewer', ar: 'مُحاور' },
+      permissionKeys: ['interview.view', 'interview.evaluate'],
+    },
+    adminId,
+  );
+  panelId = await mkUser('panel@ecms.local', null);
+  await rbacService.ensureAssignment(panelId, String(panel._id), 'organization');
+  panelToken = await login('panel@ecms.local');
 
   const sources = data<{ id: string; key: string }[]>(
     await get('/api/v1/hr/applicant-sources?pageSize=50'),
@@ -414,7 +494,7 @@ describe('the list', () => {
     for (let page = 1; page <= all.length; page += 1) {
       const res = await get(`${BASE}?pageSize=1&page=${page}`);
       expect((res.body as { meta: { totalItems: number } }).meta.totalItems).toBe(all.length);
-      paged.push(...data<InquiryRowDto[]>(res).map((r) => r.id));
+      paged.push(...data<InquiryListRowDto[]>(res).map((r) => r.id));
     }
     expect(paged).toEqual(all.map((r) => r.id));
   });
@@ -431,6 +511,52 @@ describe('the list', () => {
     const [row] = await rows('group=applicants&state=rejected');
     expect(row).toMatchObject({ status: 'rejected', stage: { kind: 'screening' } });
   });
+});
+
+describe('where an applicant stands', () => {
+  const SECURITY = 'الفحص الأمني';
+  const MEDICAL = 'الكشف الطبي';
+  /** Somebody waiting for the security check and the medical one. */
+  const atBothChecks = async (
+    name: string,
+  ): Promise<{ id: string; security: EvaluationDto; medical: EvaluationDto }> => {
+    const id = await toTheChecks(name);
+    const checks = await openChecks(id);
+    const security = checks.find((check) => check.phaseName.ar === SECURITY);
+    const medical = checks.find((check) => check.phaseName.ar === MEDICAL);
+    if (security === undefined || medical === undefined)
+      throw new Error('both checks open together');
+    return { id, security, medical };
+  };
+
+  it('is the security check, then the medical one, then the offer', async () => {
+    const { id, security, medical } = await atBothChecks('رامي نبيل شوقي حمدي');
+    expect(await standsAt(id)).toBe(SECURITY);
+    await decide(security, 'approved');
+    expect(await standsAt(id)).toBe(MEDICAL);
+    await decide(medical, 'approved');
+    expect(await standsAt(id)).toBe('jobOffer');
+  }, 60_000);
+
+  it('is the check still open when the other was passed first, or refused them', async () => {
+    const { id, security, medical } = await atBothChecks('شريف وجدي كمال نصر');
+    await decide(medical, 'approved');
+    expect(await standsAt(id)).toBe(SECURITY);
+    await decide(security, 'rejected');
+    expect(await standsAt(id)).toBe(SECURITY);
+  }, 60_000);
+
+  it('is the check still open when they withdrew', async () => {
+    const { id, security } = await atBothChecks('أيمن صبحي رشاد عوض');
+    await decide(security, 'approved');
+    const applicant = data<ApplicantDto>(await get(`/api/v1/hr/applicants/${id}`));
+    const gone = await post(`/api/v1/hr/applicants/${id}/withdraw`, {
+      reason: 'سبب الانسحاب',
+      version: applicant.version,
+    });
+    expect(gone.status, JSON.stringify(gone.body)).toBe(200);
+    expect(await standsAt(id)).toBe(MEDICAL);
+  }, 60_000);
 });
 
 describe('the search', () => {
@@ -463,7 +589,8 @@ describe('a person', () => {
     expect(applications).toHaveLength(1);
     expect(applications[0]).toMatchObject({
       steps: [{ stage: { kind: 'screening' }, result: 'rejected', reason: 'سبب الرفض' }],
-      ending: { stage: { kind: 'screening' }, reason: 'سبب الرفض' },
+      stage: { kind: 'screening' },
+      ending: { reason: 'سبب الرفض' },
     });
     expect(applications[0]?.steps[0]?.at).not.toBeNull();
     expect(applications[0]?.ending?.by).not.toBeNull();
@@ -497,10 +624,18 @@ describe('a person', () => {
     const recordId = record?.id ?? '';
     expect((await person('past', recordId)).applications).toEqual([]);
 
+    data(await post(`${BASE}/past/${recordId}/notes`, { text: 'من الكشف القديم' }), 201);
+    const oldNote = expect.arrayContaining([expect.objectContaining({ text: 'من الكشف القديم' })]);
+    expect(before.notes).toEqual([]);
+
     const answer = (samePerson: boolean) =>
       post(`${PAST}/${recordId}/decision`, { applicantId: people.rejected, samePerson });
     data(await answer(true));
     const after = await person('applicants', people.rejected);
+    // What was written on the old record is on the person, and on their row.
+    expect(after.notes).toEqual(oldNote);
+    const row = (await rows('group=applicants')).find((r) => r.id === people.rejected);
+    expect(row?.notes.latest).toEqual(oldNote);
     expect(after.past.map((p) => p.id)).toEqual([recordId]);
     expect(after.unconfirmedPast).toBe(0);
     await attach(`/api/v1/hr/applicant-documents/${people.rejected}/card/portrait`, png(5));
@@ -514,12 +649,117 @@ describe('a person', () => {
     expect(await person('applicants', people.rejected)).toMatchObject({
       past: [],
       unconfirmedPast: 0,
+      notes: [],
     });
+    expect((await person('past', recordId)).notes).toEqual(oldNote);
   });
 
   it('is not found when the id is nobody’s, and refused when it is no id', async () => {
     expect((await get(`${BASE}/employees/${String(new Types.ObjectId())}`)).status).toBe(404);
     expect((await get(`${BASE}/employees/nobody`)).status).toBe(400);
     expect((await get(`${BASE}/visitors/${people.employee}`)).status).toBe(400);
+  });
+});
+
+describe('the notes on a person', () => {
+  const write = async (group: string, id: string, text: string, as = adminToken) =>
+    data<InquiryNoteDto>(await post(`${BASE}/${group}/${id}/notes`, { text }, as), 201);
+  const change = (noteId: string, body: object, as = adminToken) =>
+    request(app).patch(`${BASE}/notes/${noteId}`).set('Authorization', `Bearer ${as}`).send(body);
+  const drop = (noteId: string, as = adminToken) =>
+    request(app).delete(`${BASE}/notes/${noteId}`).set('Authorization', `Bearer ${as}`);
+  const texts = async (group: string, id: string, as = adminToken): Promise<string[]> =>
+    (await person(group, id, as)).notes.map((n) => n.text);
+  const rowNotes = async (query: string, id: string, as = adminToken) =>
+    (await rows(query, as)).find((r) => r.id === id)?.notes;
+
+  it('are none until one is written, then carry who wrote it and when', async () => {
+    expect(await rowNotes('group=applicants', people.rejected)).toEqual({ count: 0, latest: [] });
+    const note = await write('applicants', people.rejected, '  يفضّل العمل بالقرب من سكنه  ');
+    expect(note).toMatchObject({
+      text: 'يفضّل العمل بالقرب من سكنه',
+      by: { ar: 'م م' },
+      editedAt: null,
+      mine: true,
+    });
+    expect((await person('applicants', people.rejected)).notes).toEqual([note]);
+    expect(await rowNotes('group=applicants', people.rejected)).toEqual({
+      count: 1,
+      latest: [note],
+    });
+  });
+
+  it('stay with an applicant once they are an employee, on the page and in the list', async () => {
+    await write('applicants', people.hired, 'قبل التعيين');
+    await write('employees', people.employee, 'بعد التعيين');
+    const both = ['بعد التعيين', 'قبل التعيين'];
+    expect(await texts('employees', people.employee)).toEqual(both);
+    expect(await texts('applicants', people.hired)).toEqual(both);
+    for (const [group, id] of [
+      ['employees', people.employee],
+      ['applicants', people.hired],
+    ] as const) {
+      const notes = await rowNotes(`group=${group}`, id);
+      expect(notes?.latest.map((n) => n.text)).toEqual(both);
+    }
+    // Written on the employee's record: not for somebody with no key to employees.
+    expect(await texts('applicants', people.hired, token.noEmployees)).toEqual(['قبل التعيين']);
+    expect((await rowNotes('', people.hired, token.noEmployees))?.count).toBe(1);
+  });
+
+  it('follow the same national ID to a second application', async () => {
+    const nationalId = nextNationalId();
+    const first = await register('رامي نصر فهمي سعد', place.here, nationalId);
+    await reject(first.id, 'سبب الرفض');
+    await write('applicants', first.id, 'تقدّم من قبل');
+    const second = await register('رامي نصر فهمي سعد', place.here, nationalId);
+    expect((await rowNotes('group=applicants', second.id))?.count).toBe(1);
+    expect(await texts('applicants', second.id)).toEqual(['تقدّم من قبل']);
+  });
+
+  it('are changed and deleted by their writer alone', async () => {
+    const note = await write('applicants', people.rejected, 'كتبها القارئ', token.reader);
+    expect((await change(note.id, { text: 'غيرها', version: note.version })).status).toBe(403);
+    expect((await drop(note.id)).status).toBe(403);
+    const seen = (await person('applicants', people.rejected)).notes.find((n) => n.id === note.id);
+    expect(seen).toMatchObject({ mine: false, text: 'كتبها القارئ' });
+
+    const edited = data<InquiryNoteDto>(
+      await change(note.id, { text: 'عدّلها القارئ', version: note.version }, token.reader),
+    );
+    expect(edited).toMatchObject({ text: 'عدّلها القارئ', mine: true });
+    expect(edited.editedAt).not.toBeNull();
+    // Somebody holding the text as it was before cannot write over the newer one.
+    expect(
+      (await change(note.id, { text: 'قديم', version: note.version }, token.reader)).status,
+    ).toBe(409);
+    expect((await drop(note.id, token.reader)).status).toBe(204);
+    expect(await texts('applicants', people.rejected)).not.toContain('عدّلها القارئ');
+    expect((await drop(note.id, token.reader)).status).toBe(404);
+  });
+
+  it('are for whoever may open that person, and for nobody else', async () => {
+    const away = await write('applicants', people.awayApplicant, 'فرع آخر');
+    const path = `${BASE}/applicants/${people.awayApplicant}/notes`;
+    expect((await post(path, { text: 'x' }, token.reader)).status).toBe(404);
+    expect((await post(path, { text: 'x' }, token.pageOnly)).status).toBe(404);
+    expect((await post(path, { text: 'x' }, token.keyless)).status).toBe(403);
+    expect((await change(away.id, { text: 'x', version: 0 }, token.reader)).status).toBe(404);
+    expect((await drop(away.id, token.reader)).status).toBe(404);
+  });
+
+  it('refuse an empty one and one too long', async () => {
+    const path = `${BASE}/applicants/${people.rejected}/notes`;
+    expect((await post(path, { text: '   ' })).status).toBe(400);
+    expect((await post(path, { text: 'ا'.repeat(2001) })).status).toBe(400);
+  });
+
+  it('carry the newest three on a row, and how many there are', async () => {
+    const id = await employ('فادي منصور لبيب جرجس', place.here);
+    for (const text of ['1', '2', '3', '4']) await write('employees', id, text);
+    const notes = await rowNotes('group=employees', id);
+    expect(notes?.count).toBe(4);
+    expect(notes?.latest.map((n) => n.text)).toEqual(['4', '3', '2']);
+    await EmployeeModel.deleteOne({ _id: new Types.ObjectId(id) });
   });
 });

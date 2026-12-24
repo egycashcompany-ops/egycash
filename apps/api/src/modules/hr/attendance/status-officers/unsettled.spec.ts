@@ -14,6 +14,7 @@ const stubbed = vi.hoisted(() => ({
   decisionRows: [] as unknown[],
   leaveRows: [] as unknown[],
   queries: { days: [] as unknown[], decisions: [] as unknown[], leaves: [] as unknown[] },
+  workingTimes: true,
 }));
 
 /** A `find()` chain that answers `rows` whatever is asked of it. */
@@ -36,6 +37,7 @@ vi.mock('../day-records', async (importOriginal) => ({
   },
   deriveDay: vi.fn(),
   expectationsForDate: vi.fn(),
+  workingTimesEnabled: () => Promise.resolve(stubbed.workingTimes),
 }));
 vi.mock('../day-records/day-inputs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -120,6 +122,18 @@ describe('storedRowSettles — step 2', () => {
       'substituteDay',
     ] as const) {
       expect(storedRowSettles(row(status)), status).toBe(true);
+    }
+  });
+
+  it('while working times are off, keeps what only a recompute has not caught up with', () => {
+    // «انصراف فقط» of a night’s morning, and «لا يوجد جدول»: the sheet reads both live.
+    for (const status of ['checkedOut', 'noSchedule'] as const) {
+      expect(storedRowSettles(row(status), false), status).toBe(false);
+      expect(storedRowSettles(row(status), true), status).toBe(true);
+      expect(storedRowSettles(row(status, new Date()), false), status).toBe(true);
+    }
+    for (const status of ['checkedIn', 'present', 'late', 'onLeave', 'mission'] as const) {
+      expect(storedRowSettles(row(status), false), status).toBe(true);
     }
   });
 
@@ -241,6 +255,7 @@ describe('unsettledDays — the order of the work', () => {
     ]);
     vi.mocked(loadDayInputs).mockReset();
     vi.mocked(loadDayInputs).mockImplementation(async () => ({
+      workingTimes: stubbed.workingTimes,
       assemble: (who, workDate) =>
         ({
           input: { key: key(who, ymd(workDate)) },

@@ -184,7 +184,7 @@ describe('the table (design §5.4)', () => {
 });
 
 describe('the acts the record offers (P2 plan §4.4)', () => {
-  it('are the contract’s six, each starting where its rows do', () => {
+  it('are the contract’s seven, each starting where its rows do — a remainder’s cancel, which keeps the status, where a request still buys', () => {
     expect(PURCHASE_REQUEST_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
     ]);
@@ -195,6 +195,7 @@ describe('the acts the record offers (P2 plan §4.4)', () => {
       decide: ['pendingApproval'],
       return: ['pendingApproval'],
       cancel: ['draft', 'pendingApproval', 'approved'],
+      cancelRemainder: ['approved'],
       withdraw: ['draft', 'pendingApproval'],
     });
   });
@@ -206,6 +207,7 @@ describe('the acts the record offers (P2 plan §4.4)', () => {
       decide: 'administrationPurchaseRequest.approve',
       return: 'administrationPurchaseRequest.approve',
       cancel: 'administrationPurchaseRequest.cancel',
+      cancelRemainder: 'administrationPurchaseRequest.cancel',
       withdraw: 'administrationPurchaseRequest.view',
     });
   });
@@ -238,7 +240,7 @@ describe('submitProblem (design §5.4 row 2)', () => {
 });
 
 describe('cancelProblem (design §5.4 row 8)', () => {
-  it('passes while nothing is ordered — always so in P2', () => {
+  it('passes while nothing is ordered', () => {
     expect(cancelProblem([{ qty: 5, orderedQty: 0, cancelledQty: 2 }])).toBeNull();
     expect(cancelProblem([])).toBeNull();
   });

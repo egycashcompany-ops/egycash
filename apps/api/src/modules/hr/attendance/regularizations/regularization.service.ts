@@ -4,11 +4,13 @@
 //
 // Applying an approval is the ADR-027 move, never a row edit: the proposal becomes two punches
 // sourced `regularization` (AT-D2 / D12.3 — an approved correction no longer borrows the word
-// «manual»), every previously-active punch attributed to the day is superseded by the new in-punch,
-// and the day is recomputed. On a FROZEN day the evidence is still recorded and the request is
-// stamped `postFreeze` — but the row is not recomputed and not touched. The correction reaches pay
-// only as a forward payroll adjustment somebody records by hand for a later month (P-HR-04), never
-// as a restatement; no code reads the stamp and no code makes that hop automatically.
+// «manual») and written for the work date, every previously-active punch attributed to the day is
+// superseded by the new in-punch (`correctionEffect`), and the day is recomputed, with any
+// neighbouring day the correction took a scan from. On a FROZEN day the evidence is still recorded
+// and the request is stamped `postFreeze` — but the row is not recomputed and not touched. The
+// correction reaches pay only as a forward payroll adjustment somebody records by hand for a later
+// month (P-HR-04), never as a restatement; no code reads the stamp and no code makes that hop
+// automatically.
 import { Types, type HydratedDocument } from 'mongoose';
 import {
   ErrorCodes,
@@ -30,10 +32,17 @@ import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
-import { dateOnlyIso, toDateOnly } from '../../shared/business-date';
+import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { AttendancePunchModel } from '../punches';
-import { AttendanceDayModel, dayRecordService } from '../day-records';
+import { loadReportingRoutes } from '../../reporting-lines';
+import { AttendancePunchModel, punchRepository, type AttendancePunchDoc } from '../punches';
+import {
+  AttendanceDayModel,
+  dayRecordService,
+  scanReaderFor,
+  type EnginePunch,
+  type ScanReader,
+} from '../day-records';
 import {
   AttendanceRegularizationModel,
   byClientRequestId,
@@ -42,6 +51,13 @@ import {
 } from './regularization.model';
 import { regularizationRepository } from './regularization.repository';
 import { decisionProblem, nextStatus, stepOf } from './regularization-rules';
+import {
+  CORRECTION_NEIGHBOURS,
+  correctionEffect,
+  dateOfCorrection,
+  datesAround,
+  sameDuty,
+} from './correction-scans';
 
 const entityRef = (id: string) => ({
   moduleId: 'hr',
@@ -89,6 +105,28 @@ export const toRegularizationDto = (
   version: doc.__v,
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
+});
+
+type Proposal = Pick<AttendanceRegularizationDoc, 'workDate' | 'proposedInAt' | 'proposedOutAt'>;
+
+/** The two punches an approval writes, as the day engine will read them. */
+const declaredPunches = (proposal: Proposal): (EnginePunch & { workDate: Date | null })[] =>
+  (['in', 'out'] as const).map((direction) => ({
+    at: direction === 'in' ? proposal.proposedInAt : proposal.proposedOutAt,
+    direction,
+    source: 'regularization',
+    branchIdAtPunch: null,
+    workDate: proposal.workDate,
+  }));
+
+/** A stored punch as the day engine reads it, with its id. */
+const asScan = (p: AttendancePunchDoc): EnginePunch & { id: Types.ObjectId | null } => ({
+  id: p._id,
+  at: p.at,
+  direction: p.direction,
+  source: p.source,
+  branchIdAtPunch: p.branchIdAtPunch === null ? null : String(p.branchIdAtPunch),
+  workDate: p.workDate ?? null,
 });
 
 class RegularizationService {
@@ -141,14 +179,20 @@ class RegularizationService {
       subject = own;
     }
 
-    const workDate = toDateOnly(input.workDate);
-    const open = await AttendanceRegularizationModel.findOne({
+    const { workDate } = await this.dayOf(subject, input);
+    const pending = await AttendanceRegularizationModel.find({
       employeeId: subject._id,
-      workDate,
       status: { $in: ['pendingManager', 'pendingHr'] },
       isDeleted: false,
     }).exec();
-    if (open !== null) {
+    // The same day, or the same duty: scans that came since can have settled it on the day beside.
+    const typed = { from: input.proposedInAt, to: input.proposedOutAt };
+    const open = pending.find(
+      (row) =>
+        row.workDate.getTime() === workDate.getTime() ||
+        sameDuty({ from: row.proposedInAt, to: row.proposedOutAt }, typed),
+    );
+    if (open !== undefined) {
       // 2. The pending request is this very filing — a resend that overlapped its first send,
       //    which landed after step 1 looked: the repeat, answered as step 1 would have, never 422.
       if (clientRequestId !== undefined && open.clientRequestId === clientRequestId) {
@@ -158,8 +202,8 @@ class RegularizationService {
     }
 
     // The Leave precedent for the missing-manager deadlock: no manager ⇒ straight to the HR step.
-    const initialStatus =
-      subject.employment.managerId !== null ? 'pendingManager' : 'pendingHr';
+    const routes = await loadReportingRoutes();
+    const initialStatus = routes.deciders(subject).length > 0 ? 'pendingManager' : 'pendingHr';
 
     let doc: HydratedDocument<AttendanceRegularizationDoc>;
     try {
@@ -270,7 +314,7 @@ class RegularizationService {
 
   /**
    * The decision worklist, unioned exactly the way Leave's approvals inbox unions it (R9): the
-   * caller's direct reports awaiting the MANAGER step, plus — for a decideRegularization holder —
+   * requests this caller decides awaiting the MANAGER step, plus — for a decideRegularization holder —
    * everything awaiting the HR step within their scope. A holder also sees the manager step
    * (the deadlock escape), and deciding it still lands on `pendingHr`, never on `approved`.
    */
@@ -279,13 +323,10 @@ class RegularizationService {
     flags: RegularizationCallerFlags,
     scope: ScopeSelector,
   ): Promise<AttendanceRegularizationDoc[]> {
-    const reports = await employeeRepository.findDirectReports(ctx.userId);
+    const routes = await loadReportingRoutes();
+    const reports = await employeeRepository.employedIdsWhere(routes.decidedBy(ctx.userId));
     const managerQueue =
-      reports.length === 0
-        ? []
-        : await regularizationRepository.findPendingManagerFor(
-            reports.map((employee) => String(employee._id)),
-          );
+      reports.length === 0 ? [] : await regularizationRepository.findPendingManagerFor(reports);
     const hrQueue = flags.canDecide ? await regularizationRepository.findPendingScoped(scope) : [];
 
     const seen = new Set<string>();
@@ -314,9 +355,7 @@ class RegularizationService {
     const problem = decisionProblem({
       status: doc.status,
       isSubject: subject.userId !== null && String(subject.userId) === ctx.userId,
-      isManager:
-        subject.employment.managerId !== null &&
-        String(subject.employment.managerId) === ctx.userId,
+      isManager: (await loadReportingRoutes()).deciders(subject).includes(ctx.userId),
       canDecide: flags.canDecide,
     });
     if (problem !== null) throw new ForbiddenError(problem);
@@ -337,9 +376,19 @@ class RegularizationService {
             hrDecidedAt: new Date(),
             hrComment: input.comment ?? null,
           };
+    // Asked again at the last step: the scans that came since may say another date, or that there is
+    // none, and a request filed before the date was checked may name the wrong one.
+    const day = target === 'approved' ? await this.dayOf(subject, doc) : null;
     const updated = await AttendanceRegularizationModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
-      { $set: { status: target, ...decidedFields }, $inc: { __v: 1 } },
+      {
+        $set: {
+          status: target,
+          ...decidedFields,
+          ...(day === null ? {} : { workDate: day.workDate }),
+        },
+        $inc: { __v: 1 },
+      },
       { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
@@ -347,8 +396,8 @@ class RegularizationService {
     }
 
     let postFreeze = false;
-    if (target === 'approved') {
-      postFreeze = await this.apply(ctx, updated);
+    if (day !== null) {
+      postFreeze = await this.apply(ctx, updated, day.reader);
       if (postFreeze) {
         await AttendanceRegularizationModel.updateOne(
           { _id: updated._id },
@@ -365,6 +414,15 @@ class RegularizationService {
         { field: 'step', old: null, new: step },
         { field: 'verdict', old: null, new: input.verdict },
         { field: 'status', old: doc.status, new: updated.status },
+        ...(dateOnlyIso(updated.workDate) === dateOnlyIso(doc.workDate)
+          ? []
+          : [
+              {
+                field: 'workDate',
+                old: dateOnlyIso(doc.workDate),
+                new: dateOnlyIso(updated.workDate),
+              },
+            ]),
         ...(postFreeze ? [{ field: 'postFreeze', old: 'false', new: 'true' }] : []),
       ],
     });
@@ -412,22 +470,65 @@ class RegularizationService {
   }
 
   /**
+   * The day a proposal is for (`dateOfCorrection`), and how that day and its neighbours are read.
+   * Refused when there is no such day without losing another duty, and when the day could not hold
+   * both times: approved, it would show neither, or half.
+   */
+  private async dayOf(
+    subject: EmployeeDoc,
+    { workDate: filedFor, proposedInAt, proposedOutAt }: Proposal,
+  ): Promise<{ workDate: Date; reader: ScanReader }> {
+    const reader = await scanReaderFor(
+      subject,
+      datesAround(proposedInAt).flatMap((date) => [
+        date,
+        ...CORRECTION_NEIGHBOURS.map((offset) => addDays(date, offset)),
+      ]),
+    );
+    const scans = (
+      await punchRepository.listForWindow(subject._id, reader.window.from, reader.window.to)
+    ).map(asScan);
+    const workDate = dateOfCorrection(
+      toDateOnly(filedFor),
+      { from: proposedInAt, to: proposedOutAt },
+      reader.shiftOn,
+      (date) => reader.shows(date, scans),
+    );
+    if (workDate === null) {
+      throw new BusinessRuleError(
+        'the day of these times already shows another complete duty, and another has the day beside it',
+      );
+    }
+    const declared = declaredPunches({ workDate, proposedInAt, proposedOutAt });
+    if (reader.read(workDate, declared).length !== 2) {
+      throw new BusinessRuleError(
+        'the proposed times do not fit in one day — check the dates of both',
+      );
+    }
+    return { workDate, reader };
+  }
+
+  /**
    * Apply an approved proposal, the ADR-027 way. Returns true when the day was frozen — evidence
    * recorded, row untouched, correction flows forward.
    */
-  private async apply(ctx: AuthContext, doc: AttendanceRegularizationDoc): Promise<boolean> {
+  private async apply(
+    ctx: AuthContext,
+    doc: AttendanceRegularizationDoc,
+    { window, read }: ScanReader,
+  ): Promise<boolean> {
     const by = new Types.ObjectId(ctx.userId);
-    // The proposal declares the day's punch truth: everything previously active in a generous
-    // window around the proposed span is superseded by the new in-punch.
-    const windowFrom = new Date(doc.proposedInAt.getTime() - 12 * 60 * 60 * 1000);
-    const windowTo = new Date(doc.proposedOutAt.getTime() + 12 * 60 * 60 * 1000);
-    const previous = await AttendancePunchModel.find({
-      employeeId: doc.employeeId,
-      at: { $gte: windowFrom, $lte: windowTo },
-      supersededBy: null,
-    })
-      .select({ _id: 1 })
-      .exec();
+    // The proposal declares the day's punch truth: the scans that are this day's, as the engine
+    // reads them, are superseded by the new in-punch. The night before and the night after end and
+    // begin hours away and keep theirs.
+    const active = await punchRepository.listForWindow(doc.employeeId, window.from, window.to);
+    const scans = active.map(asScan);
+    const { replaced, changed } = correctionEffect(
+      doc.workDate,
+      scans,
+      declaredPunches(doc).map((p) => ({ ...p, id: null })),
+      read,
+    );
 
     const note = `regularization ${String(doc._id)}`;
     const [inPunch] = await AttendancePunchModel.create([
@@ -441,6 +542,7 @@ class RegularizationService {
         importBatchId: null,
         note,
         recordedBy: by,
+        workDate: doc.workDate,
         createdBy: by,
         updatedBy: by,
       },
@@ -456,16 +558,19 @@ class RegularizationService {
         importBatchId: null,
         note,
         recordedBy: by,
+        workDate: doc.workDate,
         createdBy: by,
         updatedBy: by,
       },
     ]);
-    if (previous.length > 0 && inPunch !== undefined) {
+    if (replaced.length > 0 && inPunch !== undefined) {
       await AttendancePunchModel.updateMany(
-        { _id: { $in: previous.map((p) => p._id) }, supersededBy: null },
+        { _id: { $in: replaced.map((p) => p.id) }, supersededBy: null },
         { $set: { supersededBy: inPunch._id } },
       ).exec();
     }
+    // A date that read one of those scans says something else now. `computeDay` refuses a frozen one.
+    for (const date of changed) await dayRecordService.computeDay(String(doc.employeeId), date);
 
     const day = await AttendanceDayModel.findOne({
       employeeId: doc.employeeId,
@@ -485,9 +590,13 @@ class RegularizationService {
     subject: EmployeeDoc,
     doc: AttendanceRegularizationDoc,
   ): Promise<void> {
+    const deciders = await loadReportingRoutes().then(
+      (routes) => routes.deciders(subject),
+      () => [],
+    );
     const to =
-      subject.employment.managerId !== null
-        ? { userIds: [String(subject.employment.managerId)] }
+      deciders.length > 0
+        ? { userIds: deciders }
         : ({ permission: 'attendance.decideRegularization', scope: 'organization' } as const);
     await notificationsService
       .notify({

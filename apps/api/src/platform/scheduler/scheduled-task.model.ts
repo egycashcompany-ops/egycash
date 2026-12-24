@@ -1,5 +1,5 @@
 // Scheduled-task registry (Review R3): one collection answers "what runs when";
-// BullMQ repeatable jobs remain the executor.
+// BullMQ job schedulers are the executor.
 import { Schema, model, type Types } from 'mongoose';
 
 export interface ScheduledTaskDoc {

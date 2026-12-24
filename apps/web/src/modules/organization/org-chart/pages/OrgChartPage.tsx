@@ -32,7 +32,9 @@ import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { localized } from '../../../../shared/lib/format';
+import { pluralKey } from '../../../../shared/lib/plural';
 import { openPrintDocument } from '../../../../shared/lib/print-window';
+import { toastFailure } from '../../../../shared/lib/query-client';
 import { useHealedGroupKeys } from '../../../../shared/lib/useHealedGroupKeys';
 import {
   useAddChartSection,
@@ -40,12 +42,22 @@ import {
   useOrderChartColumn,
   useOrgChart,
   useRenameChartSection,
+  useReportingState,
+  useSetReportingLine,
   useStopChartSection,
 } from '../org-chart-queries';
-import { columnsOf, pickDepartment, placesAfter, type PlaceChange } from '../lib/chart-model';
+import {
+  boxesWithoutLine,
+  columnsOf,
+  pickDepartment,
+  placesAfter,
+  type PlaceChange,
+} from '../lib/chart-model';
 import { DepartmentTiles } from '../components/DepartmentTiles';
 import { ChartBoard, type ChartActions } from '../components/ChartBoard';
 import { PrintChartDialog } from '../components/PrintChartDialog';
+import { ReportingLineDialog } from '../components/ReportingLineDialog';
+import { ReportingNotice } from '../components/ReportingNotice';
 import { chartPaperHtml } from '../lib/chart-print';
 import {
   AddJobDialog,
@@ -60,6 +72,7 @@ type Open =
   | { kind: 'stop'; section: OrgChartSectionDto }
   | { kind: 'addJob'; sectionCatalogId: string | null }
   | { kind: 'print' }
+  | { kind: 'line'; placeId: string }
   | null;
 
 export const OrgChartPage = (): JSX.Element => {
@@ -77,6 +90,13 @@ export const OrgChartPage = (): JSX.Element => {
   const stopSection = useStopChartSection();
   const changePlaces = useChangeJobPlaces();
   const orderColumn = useOrderChartColumn();
+  const setLine = useSetReportingLine();
+
+  // The server asks the key company-wide (a line covers every branch), so it is offered only there.
+  const canReport = useAppSelector(
+    (state) => state.auth.me?.permissions['jobTitle.manageReporting'] === 'organization',
+  );
+  const reporting = useReportingState(canReport);
 
   const canPlace = can('jobTitle.edit');
   const canAddSection = can('section.create');
@@ -89,6 +109,7 @@ export const OrgChartPage = (): JSX.Element => {
     stopSection.isPending ||
     changePlaces.isPending ||
     orderColumn.isPending ||
+    setLine.isPending ||
     chart.isFetching;
 
   // By name in the current language (§2.1); the server's order is by the Arabic name.
@@ -166,9 +187,20 @@ export const OrgChartPage = (): JSX.Element => {
     onAddSection: () => setOpen({ kind: 'addSection' }),
     onRename: (section) => setOpen({ kind: 'rename', section }),
     onStop: (section) => setOpen({ kind: 'stop', section }),
+    canReport,
+    onReport: (_job, place) => setOpen({ kind: 'line', placeId: place.id }),
   };
 
   const close = (): void => setOpen(null);
+  // The box the window is about, from the chart as it is now: read again, it carries the line
+  // somebody else saved meanwhile. A box that is gone closes the window.
+  const lineJob =
+    open?.kind === 'line'
+      ? jobs.find((job) => job.places.some((place) => place.id === open.placeId))
+      : undefined;
+  const linePlace =
+    open?.kind === 'line' ? lineJob?.places.find((place) => place.id === open.placeId) : undefined;
+  const withoutLine = canReport && department !== null ? boxesWithoutLine(department, jobs) : 0;
 
   /** One landscape sheet per department, from the chart on the page (§2.4). */
   const print = (chosen: readonly OrgChartDepartmentDto[]): void => {
@@ -270,6 +302,10 @@ export const OrgChartPage = (): JSX.Element => {
             </p>
           )}
 
+          {canReport && reporting.data !== undefined && (
+            <ReportingNotice state={reporting.data} locale={locale} />
+          )}
+
           <Card>
             <CardHeader
               title={t('organization.chart.structureOf', {
@@ -288,6 +324,17 @@ export const OrgChartPage = (): JSX.Element => {
                         : t('organization.chart.stoppedInList'),
                     ]),
               ].join(' · ')}
+              {...(withoutLine === 0
+                ? {}
+                : {
+                    actions: (
+                      <span className="text-xs text-amber-600 dark:text-amber-400">
+                        {t(pluralKey('organization.chart.reporting.missing', locale, withoutLine), {
+                          n: withoutLine,
+                        })}
+                      </span>
+                    ),
+                  })}
             />
             <CardBody>
               <ChartBoard
@@ -355,6 +402,33 @@ export const OrgChartPage = (): JSX.Element => {
                 body: { version: open.section.catalogVersion ?? 0 },
               },
               doneThenClose(t('organization.chart.sectionStopped')),
+            )
+          }
+        />
+      )}
+      {lineJob !== undefined && linePlace !== undefined && department !== null && (
+        <ReportingLineDialog
+          // Another version of the line is another form: what was chosen over the old one is not
+          // what its author would choose over the new.
+          key={`${linePlace.id}:${String(linePlace.reporting?.version ?? 0)}`}
+          chart={chart.data}
+          department={department}
+          job={lineJob}
+          place={linePlace}
+          locale={locale}
+          pending={setLine.isPending}
+          onClose={close}
+          onStale={(error) => {
+            toastFailure(error);
+            void chart.refetch();
+          }}
+          onSubmit={(line) =>
+            setLine.mutate(
+              { placeId: linePlace.id, body: line },
+              {
+                ...doneThenClose(t('organization.chart.reporting.saved')),
+                onError: () => void chart.refetch(),
+              },
             )
           }
         />

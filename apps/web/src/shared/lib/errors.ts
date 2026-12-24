@@ -21,6 +21,15 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'In one of the ticked branches the department does not exist, or is not linked to the company list.',
     JOB_PLACE_NOT_ALLOWED:
       'The job cannot be placed here: the job or the section is stopped, or the section is not in this department.',
+    JOB_PLACE_HAS_REPORTS:
+      'Other jobs report to this one here. Change who they report to, then remove it from this place.',
+    REPORTS_DECISION_REQUIRED:
+      'Other employees report to this employee alone. Choose what happens to them.',
+    REPORTING_TARGET_INVALID:
+      'This job cannot be chosen: it is stopped, no longer in this place, or is the job itself.',
+    REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
+    REPORTING_SELF_APPOINTMENT:
+      'This would make you the manager of other employees. Somebody else with this permission must set it.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -266,7 +275,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // does any other surface they reach.
     STATUS_OFFICER_NOT_ELIGIBLE:
       'Your login is not linked to a serving employee, so you cannot set statuses.',
-    STATUS_OFFICER_NOT_COVERED: 'This employee is not in your groups.',
+    STATUS_OFFICER_NOT_COVERED: 'You do not set the status of this employee.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'This group is not one of yours.',
     STATUS_OFFICER_OWN_DAY: 'You cannot set the status of your own day.',
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'This day is outside the period you can settle.',
@@ -295,6 +304,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_SESSION_REVOKED: 'This session was signed out — please sign in again.',
     // ADR-043 — turning offline use on for a phone, refused. The reviewed wording is offline-mode
     // design §3.14's, held here; the enrolment card (S3a) shows these same strings.
+    // The attendance card's fingerprint was answered too late, or twice.
+    MOBILE_PUNCH_CHALLENGE_EXPIRED: 'The time to confirm has passed. Please try again.',
     AUTH_OFFLINE_DISABLED: 'Offline use is turned off in the company’s settings.',
     AUTH_OFFLINE_NOT_ELIGIBLE: 'This account cannot use the app offline.',
     AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
@@ -318,6 +329,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'الإدارة غير موجودة أو غير مربوطة بقائمة الشركة في أحد الفروع المحددة.',
     JOB_PLACE_NOT_ALLOWED:
       'لا يمكن وضع الوظيفة في هذا المكان: الوظيفة أو القسم موقوف، أو القسم لا يتبع هذه الإدارة.',
+    JOB_PLACE_HAS_REPORTS:
+      'توجد وظائف أخرى تتبع هذه الوظيفة هنا. غيّر تبعيتها أولًا ثم أزِل الوظيفة من هذا المكان.',
+    REPORTS_DECISION_REQUIRED: 'يتبع هذا الموظفَ وحده موظفون آخرون. اختر ما الذي يحدث لتبعيتهم.',
+    REPORTING_TARGET_INVALID:
+      'لا يمكن اختيار هذه الوظيفة: هي موقوفة، أو لم تعد في هذا المكان، أو هي الوظيفة نفسها.',
+    REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
+    REPORTING_SELF_APPOINTMENT:
+      'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
@@ -466,7 +485,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
-    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس ضمن مجموعاتك.',
+    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس من الموظفين الذين تحدد مواقفهم.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',
     STATUS_OFFICER_OWN_DAY: 'لا يمكنك تحديد موقف يومك.',
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'هذا اليوم خارج الفترة المتاحة.',
@@ -488,6 +507,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_SESSION_REVOKED: 'تم إنهاء هذه الجلسة — يُرجى تسجيل الدخول مجددًا.',
+    MOBILE_PUNCH_CHALLENGE_EXPIRED: 'انتهت مهلة التأكيد. حاول مرة أخرى.',
     AUTH_OFFLINE_DISABLED: 'الاستخدام دون اتصال غير مفعّل في إعدادات الشركة.',
     AUTH_OFFLINE_NOT_ELIGIBLE: 'لا يمكن استخدام التطبيق دون اتصال بهذا الحساب.',
     AUTH_OFFLINE_CREDENTIAL_UNKNOWN:
@@ -634,6 +654,22 @@ const areaHeldMessage = (error: ApiError, locale: Locale): string | null => {
 export const networkErrorMessage = (locale: Locale): string =>
   FRIENDLY[locale].NETWORK ?? 'Network error';
 
+/** The jobs a refusal names (`job.ar`, `job.en`), in the reader's language. */
+export const jobsInError = (error: unknown, locale: Locale): string[] =>
+  error instanceof ApiError
+    ? (error.details ?? [])
+        .filter((detail) => detail.code === `job.${locale}`)
+        .map((detail) => detail.message)
+    : [];
+
+/** «توجد وظائف أخرى تتبع هذه الوظيفة هنا…», and which: a stopped one is not on the chart to be seen. */
+const answeredToMessage = (error: ApiError, locale: Locale): string | null => {
+  const words = FRIENDLY[locale][ErrorCodes.JOB_PLACE_HAS_REPORTS];
+  if (error.code !== ErrorCodes.JOB_PLACE_HAS_REPORTS || words === undefined) return null;
+  const jobs = jobsInError(error, locale);
+  return jobs.length === 0 ? words : `${words} (${jobs.join(locale === 'ar' ? '، ' : ', ')})`;
+};
+
 export const errorMessage = (error: unknown, locale: Locale): string => {
   const table = FRIENDLY[locale];
   if (error instanceof ApiError) {
@@ -643,6 +679,8 @@ export const errorMessage = (error: unknown, locale: Locale): string => {
     if (held !== null) return held;
     const missing = companyFactsMissingMessage(error, locale);
     if (missing !== null) return missing;
+    const answeredTo = answeredToMessage(error, locale);
+    if (answeredTo !== null) return answeredTo;
     return table[error.code] ?? (error.message !== '' ? error.message : (table.UNKNOWN ?? 'Error'));
   }
   // A request that met no answer says what is known of it, as the api client recorded when it was

@@ -4,6 +4,7 @@
 // UnitFormPage (configured per unit). Job Titles and the Company profile have their own screens.
 // Default export so React.lazy can import it.
 import { Outlet, Route, Routes } from 'react-router-dom';
+import { ORG_CHART_PAGE_KEYS } from '@ecms/contracts';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { OrganizationLayout } from './OrganizationLayout';
@@ -51,7 +52,7 @@ export default function OrganizationRoutes(): JSX.Element {
         <Route
           path="chart"
           element={
-            <RequirePermission permission="department.view">
+            <RequirePermission anyOf={ORG_CHART_PAGE_KEYS}>
               <OrgChartPage />
             </RequirePermission>
           }

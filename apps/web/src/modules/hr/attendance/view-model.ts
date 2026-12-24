@@ -14,6 +14,8 @@ import {
   type AttendanceDayDto,
   type AttendanceEmployeeDayDto,
   type AttendanceDayStatus,
+  type AttendancePunchPlace,
+  type AttendanceScanLogEntry,
   type AttendanceSheetRowDto,
   type Locale,
 } from '@ecms/contracts';
@@ -31,11 +33,20 @@ const cairoSeconds = new Intl.DateTimeFormat('en-GB', {
 });
 const cairoDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' });
 
-/** A scan as the scan log draws it: to the second, with its device, branch and counted role. */
+/** A phone punch that says where it was made — what the place dialog opens on. */
+export type PlacedScan = AttendanceScanLogEntry & { place: AttendancePunchPlace };
+
+const isPlaced = (scan: AttendanceScanLogEntry): scan is PlacedScan => scan.place != null;
+
+/**
+ * A scan as the scan log draws it: to the second, with its device, branch and counted role — and,
+ * for a phone's, its area and the page's way to open the point (`onShowPlace`).
+ */
 const toScan = (
   workDate: string,
-  scan: AttendanceEmployeeDayDto['punches'][number],
+  scan: AttendanceScanLogEntry,
   locale: Locale,
+  onShowPlace?: (scan: PlacedScan) => void,
 ): ScanEntry => ({
   time: cairoSeconds.format(new Date(scan.at)),
   dayOffset: Math.round(
@@ -47,6 +58,14 @@ const toScan = (
   source: scan.source,
   device: scan.deviceName ?? scan.deviceId,
   branch: scan.branchName === null ? null : scan.branchName[locale],
+  ...(isPlaced(scan)
+    ? {
+        place: {
+          area: scan.place.areaName,
+          ...(onShowPlace === undefined ? {} : { onOpen: () => onShowPlace(scan) }),
+        },
+      }
+    : {}),
 });
 
 /**
@@ -211,7 +230,14 @@ export const toSheetRow = (
 export const toEmployeeDay = (
   date: string,
   day: AttendanceEmployeeDayDto | null,
-  options: { today: string; label: (key: string) => string; action?: React.ReactNode; locale?: Locale },
+  options: {
+    today: string;
+    label: (key: string) => string;
+    action?: React.ReactNode;
+    locale?: Locale;
+    /** Opens a phone scan's place on a map; without it the log names the area alone. */
+    onShowPlace?: (scan: PlacedScan) => void;
+  },
 ): EmployeeDay => {
   const inAt = day?.firstInAt == null ? null : cairoMinutes(day.firstInAt);
   return {
@@ -237,7 +263,10 @@ export const toEmployeeDay = (
       ? [options.label('attendanceView.provisional')]
       : [],
     ...(options.action === undefined ? {} : { action: options.action }),
-    scans: day === null ? [] : day.punches.map((scan) => toScan(date, scan, options.locale ?? 'ar')),
+    scans:
+      day === null
+        ? []
+        : day.punches.map((scan) => toScan(date, scan, options.locale ?? 'ar', options.onShowPlace)),
     repeats: day?.repeatCount ?? 0,
   };
 };

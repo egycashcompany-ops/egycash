@@ -22,7 +22,7 @@ synced to the DB registry at boot (Review R18).
 | `department` | platform | ● | ● | ● | ● |  |  |  |  |  |
 | `file` | platform | ● | ● | ● | ● |  |  |  |  | `file.download`, `file.purge` ⚠️ break-glass |
 | `fileCategory` | platform |  |  |  |  |  |  |  |  | `fileCategory.manage` |
-| `jobTitle` | platform | ● | ● | ● | ● |  |  |  |  |  |
+| `jobTitle` | platform | ● | ● | ● | ● |  |  |  |  | `jobTitle.manageReporting` |
 | `notificationTemplate` | platform | ● | ● | ● | ● |  |  |  |  | `notificationTemplate.test` |
 | `organization` | platform | ● |  | ● |  |  |  |  |  |  |
 | `permission` | platform | ● |  |  |  |  |  |  |  |  |
@@ -33,4 +33,4 @@ synced to the DB registry at boot (Review R18).
 | `softwareStack` | platform | ● |  |  |  |  |  |  |  | `softwareStack.check` |
 | `user` | platform | ● | ● | ● | ● | ● |  |  |  | `user.resetPassword`, `user.manageSessions` ⚠️ break-glass, `user.setupLink` ⚠️ break-glass |
 
-Total permissions: **71**
+Total permissions: **72**

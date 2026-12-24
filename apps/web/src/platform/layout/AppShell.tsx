@@ -10,6 +10,7 @@ import { NavPrefsProvider, useNavPrefs } from '../navigation/NavPrefs';
 import { useMyApplications } from '../navigation/me-applications-queries';
 import { flattenApps } from '../navigation/nav-model';
 import { OfflineBanner } from '../offline/OfflineBanner';
+import { InstallAppPrompt } from '../app/InstallAppPrompt';
 
 // Record the current page into Recents (for the palette + future surfaces).
 const RecentTracker = (): null => {
@@ -50,7 +51,9 @@ const Shell = (): JSX.Element => {
   }, []);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 dark:bg-slate-950" data-surface="canvas">
+    // `h-screen` is a phone browser's height with its bars hidden: with them shown, the foot of the page
+    // stands under them. The ATM crew cards pin «حفظ» there, so they ask for the height in sight.
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 has-[[data-atm-crew-touch]]:h-dvh dark:bg-slate-950" data-surface="canvas">
       <RecentTracker />
       <Topbar onOpenSearch={() => setPaletteOpen(true)} />
       {/* Not online: said once here rather than in a toast per screen (offline-mode §3.8). */}
@@ -72,6 +75,8 @@ const Shell = (): JSX.Element => {
         </main>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      {/* A phone with ECMS open in a browser tab is offered the install (`app/install-offer.ts`). */}
+      <InstallAppPrompt />
     </div>
   );
 };

@@ -169,6 +169,13 @@ const MY_ATTENDANCE_PERIOD_FIXTURE = [
         deviceId: 'serial-1',
         deviceName: 'Gate',
         branchName: { ar: 'القاهرة', en: 'Cairo' },
+        place: {
+          areaId: 'area-1',
+          areaName: 'المقر الرئيسي',
+          lat: 30.0444,
+          lng: 31.2357,
+          accuracyMeters: 12,
+        },
       },
     ],
     repeatCount: 0,
@@ -262,11 +269,7 @@ const LEAVE_TYPES_FIXTURE = [
     gender: 'female',
     maxPerService: 3,
     allowedDuringProbation: false,
-    minNoticeDays: 1,
     maxConsecutiveDays: 15,
-    maxPerYearDays: 21,
-    maxPerOccasionDays: 7,
-    backdateDays: 3,
     requiresAttachment: false,
     attachmentStage: 'beforeApproval',
     allowHalfDay: true,
@@ -321,10 +324,11 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     shapeHash: 'b433e6c91ede68f7',
   },
   'hr.mySummary': { shapeVersion: 2, fixture: MY_SUMMARY_FIXTURE, shapeHash: '5b3ff761fad7eb7f' },
+  // 2: a scan's `place` (23 December 2026).
   'hr.myAttendancePeriod': {
-    shapeVersion: 2,
+    shapeVersion: 3,
     fixture: MY_ATTENDANCE_PERIOD_FIXTURE,
-    shapeHash: '54ded6afbbacc138',
+    shapeHash: '16ebde6790335708',
   },
   'hr.myAttendanceSummary': {
     shapeVersion: 2,
@@ -341,7 +345,8 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     fixture: MY_LEAVE_BALANCES_FIXTURE,
     shapeHash: 'bdd91e7adc49fa80',
   },
-  'hr.leaveTypes': { shapeVersion: 1, fixture: LEAVE_TYPES_FIXTURE, shapeHash: '06188dbb8c599a17' },
+  // 2: the notice, past-days and yearly and per-time limits left the type (23 December 2026).
+  'hr.leaveTypes': { shapeVersion: 2, fixture: LEAVE_TYPES_FIXTURE, shapeHash: '4aba4d801730e787' },
 };
 
 describe('the registered set', () => {

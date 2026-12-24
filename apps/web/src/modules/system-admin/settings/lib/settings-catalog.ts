@@ -69,6 +69,7 @@ export const PLACEMENTS: ReadonlyArray<readonly [string, SettingDepartment, stri
 
   ['atm.maintenanceLeaderDepartmentIds', 'atm', 'maintenance'],
   ['atm.crewJobTitleIds', 'atm', 'crew'],
+  ['atm.crewRelease', 'atm', 'crew'],
   ['atm.mail.', 'atm', 'mail'],
   ['atm.register.', 'atm', 'register'],
   ['atm.settlements.', 'atm', 'register'],
@@ -140,6 +141,8 @@ export const MANAGED_ELSEWHERE: Readonly<Record<string, ManagedElsewhere>> = {
   'atm.maintenanceLeaderDepartmentIds': { route: '/atm/settings', screen: 'atm.settings.title' },
   // Ticked there, from HR's job titles by name (§21).
   'atm.crewJobTitleIds': { route: '/atm/settings', screen: 'atm.settings.title' },
+  // One a branch, set on the crew board itself by whoever plans it (atm-crew-board.md §25).
+  'atm.crewRelease': { route: '/atm/crew-board', screen: 'atm.nav.crewBoard' },
   // A fallback, and ATM Settings never writes it: each branch's category is set there, on its
   // mailbox row, and this list answers only for a branch with none.
   'atm.mail.branchCategories': {
@@ -168,6 +171,9 @@ export const MANAGED_ELSEWHERE: Readonly<Record<string, ManagedElsewhere>> = {
     route: '/hr-settings/working-hours',
     screen: 'attendance.workingHours.title',
   },
+  // The switch over the reporting lines says, before it is turned on, how many jobs have no line and
+  // how many employees no manager: only the chart knows, so it is turned on there.
+  'hr.reporting.linesActive': { route: '/organization/chart', screen: 'organization.nav.chart' },
 };
 
 /**

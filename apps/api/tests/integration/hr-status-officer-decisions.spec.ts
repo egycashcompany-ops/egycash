@@ -77,10 +77,11 @@ import { isOnApprovedLeave } from '../../src/platform/directory';
 import {
   STATUS_OFFICER_ROLE,
   listingFromOf,
-  reconcileOfficerGrants,
   resetOfficerRoleCache,
+  syncOfficerGrants,
 } from '../../src/modules/hr/attendance/status-officers';
 import { type AuthContext } from '../../src/shared/types';
+import { createNamedGroup, nameOfficers } from './helpers/named-officers';
 
 const PASSWORD = 'Str0ng#Pass!';
 const KEY = 'attendance.decideAsStatusOfficer';
@@ -274,31 +275,26 @@ const groupBody = (
   version: group.version,
 });
 
-const createGroup = async (body: {
-  name: string;
-  officerEmployeeIds: string[];
-  branchIds?: string[];
-  includeEmployeeIds?: string[];
-}): Promise<StatusOfficerGroupDto> => {
+const readGroup = async (id: string): Promise<StatusOfficerGroupDto> => {
   const res = await request(app)
-    .post(`${BASE}/groups`)
-    .set('Authorization', `Bearer ${adminToken}`)
-    .send({
-      name: body.name,
-      officerEmployeeIds: body.officerEmployeeIds,
-      filter: { branchIds: body.branchIds ?? [] },
-      includeEmployeeIds: body.includeEmployeeIds ?? [],
-      excludeEmployeeIds: [],
-      isActive: true,
-    });
-  expect(res.status, JSON.stringify(res.body)).toBe(201);
+    .get(`${BASE}/groups/${id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
   return (res.body as { data: StatusOfficerGroupDto }).data;
 };
+
+const createGroup = async (
+  group: Parameters<typeof createNamedGroup>[0],
+): Promise<StatusOfficerGroupDto> => readGroup(await createNamedGroup(group));
 
 const updateGroup = async (
   group: StatusOfficerGroupDto,
   changes: Partial<{ officerEmployeeIds: string[]; isActive: boolean }>,
 ): Promise<StatusOfficerGroupDto> => {
+  if (changes.officerEmployeeIds !== undefined) {
+    await nameOfficers(group.id, changes.officerEmployeeIds);
+    return readGroup(group.id);
+  }
   const res = await request(app)
     .patch(`${BASE}/groups/${group.id}`)
     .set('Authorization', `Bearer ${adminToken}`)
@@ -493,6 +489,14 @@ beforeAll(async () => {
     jobGrade: 'G5',
   });
 
+  // Working times in force: this suite settles today once a one-minute shift is over, and tells a
+  // branch with hours from one without. They ship switched off (`hr-attendance-scans-only.spec.ts`).
+  await settingsService.set(settingsCtx(), {
+    key: HrAttendanceSettingKeys.WorkingTimesEnabled,
+    scope: 'organization',
+    value: true,
+  });
+
   // Branch C: nobody said when its people work. Branch D: a thirty-day direct window.
   await settingsService.set(settingsCtx(), {
     key: HrAttendanceSettingKeys.DefaultPatternEnabled,
@@ -661,7 +665,7 @@ describe('the officer key follows the groups and the employee file', () => {
 
     // A fresh process: the role id and the key reset are cached per process.
     resetOfficerRoleCache();
-    await reconcileOfficerGrants();
+    await syncOfficerGrants();
 
     expect(await holdsGrant(gamma.userId)).toBe(true);
     expect(await holdsGrant(delta.userId)).toBe(false);
@@ -743,8 +747,8 @@ describe('the officer’s groups and unsettled days', () => {
     const groups = (res.body as { data: StatusOfficerMyGroupDto[] }).data;
     expect([...groups].sort((x, y) => x.name.localeCompare(y.name))).toEqual(
       [
-        // a1–a6 by the filter; c1, d1 and alpha's own file by name.
-        { id: group1.id, name: 'مواقف الفرع أ', memberCount: 9 },
+        // a1–a6 by the filter; c1 and d1 by name. Alpha is a member too, and settles no day of their own.
+        { id: group1.id, name: 'مواقف الفرع أ', memberCount: 8 },
         { id: group2.id, name: 'مواقف الفرع ب', memberCount: 1 },
       ].sort((x, y) => x.name.localeCompare(y.name)),
     );
@@ -791,6 +795,7 @@ describe('the officer’s groups and unsettled days', () => {
         'expectedStartAt',
         'expectedEndAt',
         'landsPendingHr',
+        'leaveNeedsHr',
       ].sort(),
     );
     expect(row).toEqual({
@@ -807,6 +812,7 @@ describe('the officer’s groups and unsettled days', () => {
       expectedStartAt: cairoInstant(PROBE, '09:00').toISOString(),
       expectedEndAt: cairoInstant(PROBE, '17:00').toISOString(),
       landsPendingHr: true,
+      leaveNeedsHr: false, // a group's officer has the last word on a leave
     });
 
     // With absence counted, the same day concluded again reads «غائب» — and is still unsettled.
@@ -1279,8 +1285,8 @@ describe('recording «إجازة»', () => {
 
   /**
    * A member of branch E with a balance to take leave from: the grant on hire lands after the
-   * registration has answered, and in the first days of January the direct window reaches into
-   * last year, which that grant does not cover.
+   * registration has answered, and in the first days of the leave year (25 December) the direct
+   * window reaches into last year, which that grant does not cover.
    */
   const withBalance = async (employee: EmployeeDto): Promise<EmployeeDto> => {
     await vi.waitFor(
@@ -1345,16 +1351,17 @@ describe('recording «إجازة»', () => {
   ): Promise<void> => {
     const { emp } = person;
     const ended = day.getTime() < TODAY.getTime();
-    expect(Object.keys(result).sort()).toEqual(['leaveRequestId', 'outcome']);
-    expect(result.outcome).toBe('leave');
+    expect(Object.keys(result).sort()).toEqual(['awaitsHr', 'leaveRequestId', 'outcome']);
+    expect(result).toMatchObject({ outcome: 'leave', awaitsHr: false });
     const id = result.leaveRequestId;
 
     const leave = await leaveRequest(id);
     expect(leave).toMatchObject({
       employeeId: emp.id,
-      typeCode: 'ANNUAL',
+      typeCode: 'REGULAR',
       status: ended ? 'completed' : 'active',
       recordedBy: 'statusOfficer',
+      substitute: null,
       startDate: iso(day),
       endDate: iso(day),
       days: 1,
@@ -1486,7 +1493,7 @@ describe('recording «إجازة»', () => {
     expect(await listed(await tokenOf(alpha), { from: iso(DIRECT), to: iso(DIRECT) })).toContain(
       `${iso(DIRECT)} ${l1.emp.code}`,
     );
-    const res = await record(await tokenOf(alpha), leaveBody(l1.emp, DIRECT, 'ANNUAL'));
+    const res = await record(await tokenOf(alpha), leaveBody(l1.emp, DIRECT, 'REGULAR'));
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const result = (res.body as { data: StatusOfficerLeaveResultDto }).data;
     await expectRecorded(l1, DIRECT, result, before);
@@ -1537,7 +1544,7 @@ describe('recording «إجازة»', () => {
       ).exec();
 
       const before = await annualOn(l2.emp, TODAY);
-      const res = await record(await tokenOf(alpha), leaveBody(l2.emp, TODAY, 'ANNUAL'));
+      const res = await record(await tokenOf(alpha), leaveBody(l2.emp, TODAY, 'REGULAR'));
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       const result = (res.body as { data: StatusOfficerLeaveResultDto }).data;
       await expectRecorded(l2, TODAY, result, before);
@@ -1564,7 +1571,9 @@ describe('recording «إجازة»', () => {
       const ownRules = (own.body as { error: { details?: { code: string }[] } }).error.details;
       expect((ownRules ?? []).map((rule) => rule.code)).toContain('overlap');
       expect(
-        await LeaveRequestModel.countDocuments({ employeeId: new Types.ObjectId(l2.emp.id) }).exec(),
+        await LeaveRequestModel.countDocuments({
+          employeeId: new Types.ObjectId(l2.emp.id),
+        }).exec(),
       ).toBe(1);
       const teamCalendar = await request(app)
         .get('/api/v1/hr/leave-calendar')
@@ -1590,27 +1599,22 @@ describe('recording «إجازة»', () => {
     const offered = (res.body as { data: StatusOfficerLeaveTypeDto[] }).data;
     // Active, from a balance, not changing the status, no attachment, open to his gender (E-9);
     // only who, never a figure or the gender itself (§6).
-    expect(offered.map((type) => type.code).sort()).toEqual(['ANNUAL', 'CASUAL', 'REGULAR']);
-    const annual = TYPES.find((type) => type.code === 'ANNUAL') as LeaveTypeDto;
-    expect(offered.find((type) => type.code === 'ANNUAL')).toEqual({
-      id: annual.id,
-      code: 'ANNUAL',
-      name: { ar: annual.name.ar, en: annual.name.en },
+    expect(offered.map((type) => type.code).sort()).toEqual(['CASUAL', 'REGULAR']);
+    const regular = TYPES.find((type) => type.code === 'REGULAR') as LeaveTypeDto;
+    expect(offered.find((type) => type.code === 'REGULAR')).toEqual({
+      id: regular.id,
+      code: 'REGULAR',
+      name: { ar: regular.name.ar, en: regular.name.en },
     });
     // A woman is offered the type kept for women as well.
-    expect(await offeredCodes(token, l4, DIRECT)).toEqual([
-      'ANNUAL',
-      'CASUAL',
-      'REGULAR',
-      'SO-FEMALE',
-    ]);
+    expect(await offeredCodes(token, l4, DIRECT)).toEqual(['CASUAL', 'REGULAR', 'SO-FEMALE']);
 
     // None outside the direct window, none tomorrow and none before the listing range.
     for (const day of [OLD, addDays(TODAY, 1), addDays(LISTING_FROM, -1)]) {
       expect(await offeredCodes(token, l3, day), iso(day)).toEqual([]);
     }
     // The window is the employee's branch's: thirty days in branch D reach the older day.
-    expect(await offeredCodes(token, d1, OLD)).toEqual(['ANNUAL', 'CASUAL', 'REGULAR']);
+    expect(await offeredCodes(token, d1, OLD)).toEqual(['CASUAL', 'REGULAR']);
 
     // Asked as the write asks: an uncovered employee, the reader's own file, a reader who is not
     // a serving employee, and one without the key.
@@ -1652,7 +1656,7 @@ describe('recording «إجازة»', () => {
   });
 
   it('refuses «إجازة» outside the direct window, and a type the officer is not offered', async () => {
-    expect(await refusal(leaveBody(l3, OLD, 'ANNUAL'))).toEqual({
+    expect(await refusal(leaveBody(l3, OLD, 'REGULAR'))).toEqual({
       status: 422,
       code: ErrorCodes.STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW,
       rules: [],
@@ -1674,6 +1678,8 @@ describe('recording «إجازة»', () => {
     });
     expect(await refusal(leaveBody(l3, DIRECT, 'SICK'))).toEqual(notOffered('requiresAttachment'));
     expect(await refusal(leaveBody(l3, DIRECT, 'UNPAID'))).toEqual(notOffered('noBalance'));
+    // «سنوية» is the balance the two are taken from, not a leave to record (leave design L11).
+    expect(await refusal(leaveBody(l3, DIRECT, 'ANNUAL'))).toEqual(notOffered('balanceOnly'));
     expect(await refusal(leaveBody(l3, DIRECT, 'SO-CERT'))).toEqual(
       notOffered('requiresAttachment'),
     );
@@ -1683,7 +1689,7 @@ describe('recording «إجازة»', () => {
     // An id that names no type has no reason to name.
     expect(
       await refusal({
-        ...leaveBody(l3, DIRECT, 'ANNUAL'),
+        ...leaveBody(l3, DIRECT, 'REGULAR'),
         leaveTypeId: new Types.ObjectId().toString(),
       }),
     ).toEqual({ status: 422, code: ErrorCodes.STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED, rules: [] });
@@ -1708,10 +1714,15 @@ describe('recording «إجازة»', () => {
   });
 
   it('refuses what the leave rules refuse, each rule named in the details', async () => {
-    // Too little balance: the ANNUAL days are gone, and CASUAL draws on the same days.
+    // Too little balance: the annual days are gone, and both types draw on them.
     const full = await annualOn(l5, DIRECT);
     await adjustAnnual(l5, DIRECT, -full.available);
-    for (const code of ['ANNUAL', 'CASUAL']) {
+    // A day of a closed year is taken from the current one when its own has nothing left (leave
+    // design L12), so in the leave year's first days that balance is emptied too.
+    if (leaveYearOf(DIRECT) !== leaveYearOf(TODAY)) {
+      await adjustAnnual(l5, TODAY, -(await annualOn(l5, TODAY)).available);
+    }
+    for (const code of ['REGULAR', 'CASUAL']) {
       const refused = await refusal(leaveBody(l5, DIRECT, code));
       expect({ status: refused.status, code: refused.code }, code).toEqual({
         status: 422,
@@ -1721,8 +1732,7 @@ describe('recording «إجازة»', () => {
     }
     expect((await annualOn(l5, DIRECT)).reserved).toBe(full.reserved);
 
-    // Over another leave of the day — an approved one, and a completed one, which the leave form's
-    // own overlap check does not count. Each was approved a moment ago and its recompute has not
+    // Over another leave of the day — an approved one, and a completed one. Each was approved a moment ago and its recompute has not
     // landed, so the stored row still says nobody answered and the day passes the officer's own
     // re-check: the leave rules are what refuse it.
     for (const [employee, status] of [
@@ -1744,7 +1754,7 @@ describe('recording «إجازة»', () => {
       expect(await listed(await tokenOf(alpha), { from: iso(DIRECT), to: iso(DIRECT) })).toContain(
         `${iso(DIRECT)} ${employee.code}`,
       );
-      expect(await refusal(leaveBody(employee, DIRECT, 'ANNUAL')), status).toEqual({
+      expect(await refusal(leaveBody(employee, DIRECT, 'REGULAR')), status).toEqual({
         status: 422,
         code: ErrorCodes.BUSINESS_RULE_VIOLATION,
         rules: ['overlap'],
@@ -1779,8 +1789,8 @@ describe('recording «إجازة»', () => {
     let answers: request.Response[];
     try {
       answers = await Promise.all([
-        record(await tokenOf(alpha), leaveBody(l8, DIRECT, 'ANNUAL')),
-        record(await tokenOf(beta), leaveBody(l8, DIRECT, 'ANNUAL')),
+        record(await tokenOf(alpha), leaveBody(l8, DIRECT, 'REGULAR')),
+        record(await tokenOf(beta), leaveBody(l8, DIRECT, 'REGULAR')),
       ]);
     } finally {
       held.mockRestore();
@@ -1810,8 +1820,8 @@ describe('recording «إجازة»', () => {
     const before = await annualOn(l9, DIRECT);
     const [alphaToken, betaToken] = [await tokenOf(alpha), await tokenOf(beta)];
     // Beta's request has passed every check and is held at the insert until alpha's leave for the
-    // same day is recorded and completed. Its re-check then meets a `completed` leave, which only
-    // the officer's statuses count (§4.6 step 4): the blocking ones alone would let it through.
+    // same day is recorded and completed. Its re-check then meets a `completed` leave, which
+    // the overlap counts too (§4.6 step 4): the blocking statuses alone would let it through.
     const insert = leaveRequestRepository.create.bind(leaveRequestRepository);
     let calls = 0;
     let reached = (): void => undefined;
@@ -1835,9 +1845,9 @@ describe('recording «إجازة»', () => {
     let first: request.Response;
     let second: request.Response;
     try {
-      const later = record(betaToken, leaveBody(l9, DIRECT, 'ANNUAL')).then((res) => res);
+      const later = record(betaToken, leaveBody(l9, DIRECT, 'REGULAR')).then((res) => res);
       await Promise.race([atInsert, later]);
-      first = await record(alphaToken, leaveBody(l9, DIRECT, 'ANNUAL'));
+      first = await record(alphaToken, leaveBody(l9, DIRECT, 'REGULAR'));
       release();
       second = await later;
     } finally {

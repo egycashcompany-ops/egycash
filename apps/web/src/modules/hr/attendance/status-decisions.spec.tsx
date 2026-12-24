@@ -78,6 +78,7 @@ const day = (over: Partial<StatusOfficerDayDto> = {}): StatusOfficerDayDto => ({
   expectedStartAt: '2026-12-13T07:00:00.000Z',
   expectedEndAt: '2026-12-13T15:00:00.000Z',
   landsPendingHr: false,
+  leaveNeedsHr: false,
   ...over,
 });
 
@@ -228,6 +229,12 @@ describe('«تحديد موقف الموظفين» — the officer’s worklist'
     const arabic = renderPage({ locale: 'ar' });
     expect(arabic).toContain('الخزينة / العدّ');
     expect(arabic).toContain('فرع المهندسين');
+  });
+
+  it('names no expected hours while nobody on the list has any', () => {
+    const markup = renderPage({ rows: [day({ expectedStartAt: null, expectedEndAt: null })] });
+    expect(markup).toContain('EMP-0042');
+    expect(markup).not.toContain(html(en('attendance.daily.expected')));
   });
 
   it('says only on a day outside the direct window that its outcome waits for HR', () => {

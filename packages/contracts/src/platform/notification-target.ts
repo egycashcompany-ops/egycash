@@ -24,6 +24,9 @@ export const NOTIFICATIONS_INBOX_PATH = '/notifications';
 export const notificationInboxPath = (notificationId: string): string =>
   `${NOTIFICATIONS_INBOX_PATH}?focus=${encodeURIComponent(notificationId)}`;
 
+/** «تشغيلتي»'s place on the home page — where a tap on its notice lands. */
+export const MY_ATM_CREW_ANCHOR = 'my-crew';
+
 /**
  * Entities with a screen of their own, and the route that shows one.
  *
@@ -42,14 +45,32 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A status officer's morning count of the days waiting for them: the id names the officer, and
   // their worklist is the one page that answers it.
   'hr/attendanceStatusDecisions': () => '/attendance/status-decisions',
+  // «البديل» on a leave request: the colleague named, the approver and the employee each open the
+  // request, where the substitute is answered or changed.
+  'hr/leaveSubstitute': (id) => `/leave/requests/${id}`,
   // A purchase request's record (P2.W1): its approvers, its requester and procurement are told of
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.
   'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
+  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, and whoever issued
+  // it, once its response day is over. It opens under `administrationRfq.view`.
+  'administration/rfq': (id) => `/administration/rfqs/${id}`,
   // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
+  // The secretariat's note on a waiting request: the page that shows the note beside the request.
+  'executive/decision': () => '/executive/decisions',
+  // The ATM crew plan went out, or its reader's own row changed: «تشغيلتي» is a card of the home page,
+  // the one page every account has, which scrolls to it (docs/12-planning/atm-crew-board.md §25).
+  'atm/myCrew': () => `/#${MY_ATM_CREW_ANCHOR}`,
+  // A branch's crew board on one day, to those who plan it (`atmCrewBoardDayRef`: `<branch>_<day>`).
+  'atm/crewBoard': (id) => {
+    const [branch, date] = id.split('_');
+    return date === undefined
+      ? '/atm/crew-board'
+      : `/atm/crew-board?branch=${branch ?? ''}&date=${date}`;
+  },
 };
 
 /**

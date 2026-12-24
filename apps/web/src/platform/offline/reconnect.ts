@@ -28,7 +28,7 @@
 //      resume (the sign-in page puts the switch to the person). Otherwise `signedIn`, then the
 //      renew. Unavailable: `offline` stays as it is, `locked` goes to 2. Refused, whatever the
 //      code: 2. NO WIPE IS EVER DECIDED FROM A REFRESH CODE: an inactivity close, a stolen-cookie
-//      check (`refresh-reuse`, which a reply lost on a weak network also sets off) and a logout all
+//      check (`refresh-reuse`, which a phone that lost several replies also sets off) and a logout all
 //      keep the grant on the server, so the check answers `keep` and the copy stays (§8 Q1).
 //   2. THE GRANT CHECK (`POST /auth/offline/check`), anonymous, before any unlock is offered online.
 //      `wipe`: 4. `keep`: `expired` and `permissionsChanged` are applied at once (the reads deleted,

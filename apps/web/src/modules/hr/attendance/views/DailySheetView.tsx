@@ -21,7 +21,7 @@ import { num, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
 import { PlaceBars } from './PlaceBars';
 import { SHEET_CSS } from './sheet-look';
-import { cameIn } from '../sheet-buckets';
+import { bucketName, cameIn } from '../sheet-buckets';
 import { PeopleRows } from './PeopleRows';
 import { PunchCards } from './PunchCards';
 import { useSheetLayout } from './sheet-layout';
@@ -48,6 +48,8 @@ export interface DailySheetViewProps {
   search: ReactNode;
   /** The whole filtered day's counts; `null` until they are known. */
   summary: SheetSummary | null;
+  /** Hours are in force, or the day still carries a lateness from when they were. */
+  measured: boolean;
   activeFilter: SheetFilter;
   onFilter: (f: SheetFilter) => void;
   /** The time pressed on the graph. */
@@ -92,6 +94,7 @@ const listed = (summary: SheetSummary, filter: SheetFilter, came: CameBetween | 
 
 export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
   const { t } = useViewLabels();
+  const { measured } = p;
   const unlinked = p.summary?.unlinked ?? null;
   const [layout, setLayout] = useSheetLayout();
   const List = layout === 'rows' ? PeopleRows : PunchCards;
@@ -177,7 +180,9 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             <b>{p.summary === null ? '—' : num(shown(p.summary, p.activeFilter))}</b>{' '}
             {p.summary !== null && (
               <span>
-                {p.activeFilter !== 'all' && <strong>{t(p.activeFilter)}</strong>}
+                {p.activeFilter !== 'all' && (
+                  <strong>{t(bucketName(p.activeFilter, measured))}</strong>
+                )}
                 {p.method !== null && p.activeFilter === 'all'
                   ? t(p.method === 'phone' ? 'cameByPhone' : 'cameByFingerprint')
                   : p.activeFilter === 'all'
@@ -193,7 +198,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
               <PlaceBars
                 places={p.summary.graph.places}
                 color={STATUS_ON_CARD[p.activeFilter]}
-                label={t(p.activeFilter)}
+                label={t(bucketName(p.activeFilter, measured))}
                 onPick={p.onBranch}
               />
             ) : (
@@ -202,12 +207,18 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
                 among={p.summary.arrivals}
                 dayStart={p.summary.dayStart}
                 shiftStarts={p.summary.shiftStarts}
+                measured={measured}
                 came={p.came}
                 onCame={p.onCame}
               />
             ))}
         </section>
-        <StatusTabs summary={p.summary} active={p.activeFilter} onPick={p.onFilter} />
+        <StatusTabs
+          measured={measured}
+          summary={p.summary}
+          active={p.activeFilter}
+          onPick={p.onFilter}
+        />
 
         <Sheet className="ds-sheet flex flex-1 flex-col">
           <div className="ds-filters">
@@ -238,7 +249,9 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
           <div className="ds-list">
             <h2>
               {[
-                p.activeFilter === 'all' ? p.came === null && t('everyone') : t(p.activeFilter),
+                p.activeFilter === 'all'
+                  ? p.came === null && t('everyone')
+                  : t(bucketName(p.activeFilter, measured)),
                 p.came !== null && t('cameBetween', { time: timeSpan(p.came.from, p.came.to) }),
               ]
                 .filter(Boolean)
@@ -252,7 +265,9 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             )}
             <div className="ds-order">
               <SortMenu
-                options={SORTS.map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
+                options={SORTS.filter(
+                  ([key]) => measured || (key !== 'late' && key !== 'shortfall'),
+                ).map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
                 by={p.sort.by}
                 dir={p.sort.dir}
                 onSort={p.onSort}

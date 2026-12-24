@@ -1,16 +1,18 @@
 // «تحديد موقف الموظفين» — the officer's reads and the officer's write (design §4.3, §4.5).
 //
-// THE KEY OPENS THE API; THE GROUPS DECIDE WHAT IS ON IT. Every request asks again whether the
-// caller serves (§0 — the employee's status, not only the login's) and which employees their live,
-// active groups cover, and never reads the key's scope. A grant left behind — an officer suspended
-// since the last sync, with the login kept — therefore reads an empty page and is refused every
-// write.
+// THE KEY OPENS THE API; THE GROUPS AND THE ORG CHART DECIDE WHAT IS ON IT. Every request asks again
+// whether the caller serves (§0 — the employee's status, not only the login's) and whose days are
+// theirs to settle (`settlers.ts`): the members of their live, active groups, and, while the
+// reporting lines are in use, whoever they decide for and no group covers (P-ORG-4 §4.7). The key's
+// scope is never read. A grant left behind — an officer suspended since the last sync, with the login
+// kept — therefore reads an empty page and is refused every write.
 //
 // The write is a decision like any other (`decisionService.createRecorded`, `source:
 // 'statusOfficer'`): it lands `pendingHr` on a day older than the direct window, is audited as a
 // decision, and HR revokes it from its decisions list. «إجازة» is the exception: a leave request
 // the officer approves in the same call (`leaveRequestService.recordOnBehalf`, §4.6), recorded
-// only inside the direct window and final once recorded (E-8). What this file adds are the
+// only inside the direct window and final once recorded (E-8). A MANAGER's «إجازة», on somebody no
+// group covers, stops at HR's step instead (Q-RL-2): the day waits with it. What this file adds are the
 // officer's own refusals, in the order §4.5 gives them, each with a code of its own so the page
 // can word it.
 import {
@@ -50,10 +52,9 @@ import {
   landsPendingHr,
   toDecisionDto,
 } from '../decisions';
-import { type StatusOfficerGroupDoc } from './group.model';
-import { statusOfficerGroupRepository } from './group.repository';
-import { countMembers, groupsCovering, loadUnitCatalog, membersOfAll } from './members';
 import { servingEmployeeOf } from './people';
+import { type Settlers } from './settlers';
+import { loadSettlers } from './settlers.load';
 import { listingFromOf, unsettledDays, type UnsettledDay } from './unsettled';
 
 /**
@@ -102,33 +103,24 @@ const emptyPage = (query: ListStatusOfficerDaysQuery): Paginated<StatusOfficerDa
   meta: { page: query.page, pageSize: query.pageSize, totalItems: 0, totalPages: 1 },
 });
 
-/** The officer's own file — the employee their login acts for, which they never settle. */
-const isOwnFile = (employee: EmployeeDoc, selfEmployeeId: string): boolean =>
-  String(employee._id).toLowerCase() === selfEmployeeId;
-
 class StatusOfficerService {
   /** The reader's live, active groups, for the page's group filter. None for a reader who does not serve. */
   async myGroups(ctx: AuthContext): Promise<StatusOfficerMyGroupDto[]> {
     const self = await servingEmployeeOf(ctx.userId);
     if (self === null) return [];
-    const groups = await statusOfficerGroupRepository.activeForOfficer(self);
-    if (groups.length === 0) return [];
-    const units = await loadUnitCatalog();
-    const out: StatusOfficerMyGroupDto[] = [];
-    for (const group of groups) {
-      out.push({
-        id: String(group._id),
-        name: group.name,
-        memberCount: await countMembers(group, units),
-      });
-    }
-    return out;
+    const { groups, settlers } = await loadSettlers();
+    const mine = settlers.groupsOf(self);
+    return groups.flatMap((group) => {
+      const id = String(group._id);
+      const members = mine.get(id);
+      return members === undefined ? [] : [{ id, name: group.name, memberCount: members.length }];
+    });
   }
 
   /**
-   * One page of the unsettled days of the members the reader's groups cover (§4.3), never the
-   * reader's own. The dates are CLAMPED to the listing range rather than refused; the order is
-   * fixed, the newest date first and then the employee code.
+   * One page of the unsettled days of the employees the reader answers for (§4.3), never their own.
+   * The dates are CLAMPED to the listing range rather than refused; the order is fixed, the newest
+   * date first and then the employee code.
    */
   async myDays(
     ctx: AuthContext,
@@ -136,8 +128,9 @@ class StatusOfficerService {
   ): Promise<Paginated<StatusOfficerDayDto>> {
     const self = await servingEmployeeOf(ctx.userId);
     if (self === null) return emptyPage(query);
-    const groups = await this.groupsNamed(self, query.groupId);
-    if (groups.length === 0) return emptyPage(query);
+    const { settlers } = await loadSettlers();
+    const theirs = this.answeredFor(settlers, self, query.groupId);
+    if (theirs.size === 0) return emptyPage(query);
 
     const now = new Date();
     const today = cairoCalendarDate(now);
@@ -148,15 +141,15 @@ class StatusOfficerService {
     const to = askedTo.getTime() > today.getTime() ? today : askedTo;
     if (from.getTime() > to.getTime()) return emptyPage(query);
 
-    // The search and the reader's own file narrow the members BEFORE the range scan, so it only
-    // pays for the people the page can show.
-    const { members } = await membersOfAll(groups, await loadUnitCatalog());
-    let subjects = members.filter((member) => !isOwnFile(member, self));
+    // The search narrows the people BEFORE the range scan, so it only pays for the ones the page can
+    // show.
+    let ids = [...theirs.keys()];
     if (query.search !== undefined) {
       // The employees list's own match — code, applicant code, normalised name — as the sheet's.
       const matching = new Set(await employeeRepository.idsMatchingSearchSystem(query.search));
-      subjects = subjects.filter((member) => matching.has(String(member._id)));
+      ids = ids.filter((id) => matching.has(id));
     }
+    const subjects = await employeeRepository.findByIdsSystem(ids);
     const { days } = await unsettledDays(subjects, { from, to }, { now });
 
     const start = (query.page - 1) * query.pageSize;
@@ -168,7 +161,12 @@ class StatusOfficerService {
       this.directWindows(page.map((day) => day.employee)),
     ]);
     return {
-      items: page.map((day) => this.toDayDto(day, placements, windows, today)),
+      items: page.map((day) =>
+        this.toDayDto(day, placements, windows, {
+          today,
+          leaveNeedsHr: theirs.get(String(day.employee._id)) === 'line',
+        }),
+      ),
       meta: {
         page: query.page,
         pageSize: query.pageSize,
@@ -187,8 +185,8 @@ class StatusOfficerService {
     ctx: AuthContext,
     input: RecordStatusOfficerOutcome,
   ): Promise<StatusOfficerOutcomeResultDto> {
-    // 1 to 3 — the caller serves, covers the employee and is not them.
-    const subject = await this.coveredSubject(ctx, input.employeeId);
+    // 1 to 3 — the caller serves, answers for the employee and is not them.
+    const { subject, by } = await this.coveredSubject(ctx, input.employeeId);
 
     // 4 — the day is one the page lists: not in the future, not before the listing range.
     const now = new Date();
@@ -228,7 +226,7 @@ class StatusOfficerService {
     if (days.length === 0) throw settled();
 
     const outcome = input.outcome;
-    if (outcome === 'leave') return this.recordLeave(ctx, subject, input, workDate, today);
+    if (outcome === 'leave') return this.recordLeave(ctx, subject, input, { workDate, today, by });
     const doc = await settledOnDuplicate(() =>
       decisionService.createRecorded(ctx, subject, {
         workDate,
@@ -253,7 +251,7 @@ class StatusOfficerService {
     employeeId: string,
     date: Date,
   ): Promise<StatusOfficerLeaveTypeDto[]> {
-    const subject = await this.coveredSubject(ctx, employeeId);
+    const { subject } = await this.coveredSubject(ctx, employeeId);
     const today = cairoCalendarDate(new Date());
     const day = toDateOnly(date);
     if (
@@ -271,10 +269,14 @@ class StatusOfficerService {
   }
 
   /**
-   * The first three checks of every officer request about one employee (§4.5), in that order:
-   * the caller serves, one of their groups covers the employee, and the employee is not them.
+   * The first three checks of every officer request about one employee (§4.5): the caller serves, the
+   * employee is not them, and they are one of the people who answer for the employee's days. With
+   * the way they answer, which decides whether a «إجازة» is theirs to finish.
    */
-  private async coveredSubject(ctx: AuthContext, employeeId: string): Promise<EmployeeDoc> {
+  private async coveredSubject(
+    ctx: AuthContext,
+    employeeId: string,
+  ): Promise<{ subject: EmployeeDoc; by: 'group' | 'line' }> {
     // 1 — the caller serves.
     const self = await servingEmployeeOf(ctx.userId);
     if (self === null) {
@@ -284,25 +286,28 @@ class StatusOfficerService {
       );
     }
 
-    // 2 — one of the caller's groups covers the employee. An id that names nobody is answered
-    // the same, so the refusal does not say whether the employee exists.
-    const groups = await statusOfficerGroupRepository.activeForOfficer(self);
-    const covering =
-      groups.length === 0 ? [] : await groupsCovering(employeeId, groups, await loadUnitCatalog());
-    const subject = covering.length === 0 ? null : await employeeRepository.findById(employeeId);
-    if (subject === null) {
-      throw refused('STATUS_OFFICER_NOT_COVERED', 'this employee is not in your groups');
-    }
-
-    // 3 — nobody settles their own day: the manager's rule, in the manager's words.
-    const ownDay = decideProblem({ canDecide: true, isSubject: isOwnFile(subject, self) });
+    // 2 — nobody settles their own day: the manager's rule, in the manager's words.
+    const id = employeeId.toLowerCase();
+    const ownDay = decideProblem({ canDecide: true, isSubject: id === self });
     if (ownDay !== null) throw refused('STATUS_OFFICER_OWN_DAY', ownDay);
-    return subject;
+
+    // 3 — the caller is one of those who answer for them. An id that names nobody is answered the
+    // same, so the refusal does not say whether the employee exists.
+    const { by, officers } = (await loadSettlers()).settlers.of(id);
+    const subject =
+      by !== 'nobody' && officers.includes(self) ? await employeeRepository.findById(id) : null;
+    if (subject === null || by === 'nobody') {
+      throw refused(
+        'STATUS_OFFICER_NOT_COVERED',
+        'this employee is not one of the people whose days you settle',
+      );
+    }
+    return { subject, by };
   }
 
   /**
    * «إجازة» (§4.6): a leave the officer records and approves in one call, through the leave
-   * module. After the six checks every outcome meets come two of the officer's own: the day is
+   * module — or, by a manager on the org chart, records and sends to HR (Q-RL-2). After the six checks every outcome meets come two of the officer's own: the day is
    * inside the direct window (E-5), and the type is one the dialog is offered for this employee
    * (E-9). A refusal of the leave rules themselves — the balance, an overlapping leave, the yearly
    * maximum — is the leave module's 422, whose details name each rule broken.
@@ -311,8 +316,7 @@ class StatusOfficerService {
     ctx: AuthContext,
     subject: EmployeeDoc,
     input: RecordStatusOfficerOutcome,
-    workDate: Date,
-    today: Date,
+    { workDate, today, by }: { workDate: Date; today: Date; by: 'group' | 'line' },
   ): Promise<StatusOfficerLeaveResultDto> {
     // 7 — only where an answer takes effect at once. An older day is HR's or the employee's to
     // file on the leave form.
@@ -337,10 +341,14 @@ class StatusOfficerService {
         typeId,
         date: workDate,
         reason: input.reason,
-        recordedBy: 'statusOfficer',
+        recordedBy: by === 'line' ? 'manager' : 'statusOfficer',
       }),
     );
-    return { outcome: 'leave', leaveRequestId: String(doc._id) };
+    return {
+      outcome: 'leave',
+      leaveRequestId: String(doc._id),
+      awaitsHr: doc.status === 'pendingHr',
+    };
   }
 
   /**
@@ -384,23 +392,28 @@ class StatusOfficerService {
   }
 
   /**
-   * The reader's live, active groups (by the employee their login acts for), narrowed to the ids
-   * asked for. An id that is not one of
-   * theirs is refused rather than ignored: a page filtered by somebody else's group must not look
-   * like a group with nothing waiting.
+   * The employees this officer answers for, each with the way, narrowed to the groups asked for. An
+   * id that is not one of their groups is refused rather than ignored: a page filtered by somebody
+   * else's group must not look like a group with nothing waiting.
    */
-  private async groupsNamed(
-    employeeId: string,
+  private answeredFor(
+    settlers: Settlers,
+    officerId: string,
     groupIds: readonly string[] | undefined,
-  ): Promise<StatusOfficerGroupDoc[]> {
-    const groups = await statusOfficerGroupRepository.activeForOfficer(employeeId);
-    if (groupIds === undefined) return groups;
+  ): Map<string, 'group' | 'line'> {
+    const theirs = settlers.settledBy(officerId);
+    if (groupIds === undefined)
+      return new Map(theirs.map(({ employeeId, by }) => [employeeId, by]));
     const asked = new Set(groupIds.map((id) => id.toLowerCase()));
-    const mine = new Set(groups.map((group) => String(group._id)));
+    const mine = settlers.groupsOf(officerId);
     if ([...asked].some((id) => !mine.has(id))) {
       throw refused('STATUS_OFFICER_GROUP_NOT_YOURS', 'this group is not one of yours');
     }
-    return groups.filter((group) => asked.has(String(group._id)));
+    return new Map(
+      theirs
+        .filter((entry) => entry.groupIds.some((id) => asked.has(id)))
+        .map(({ employeeId, by }) => [employeeId, by]),
+    );
   }
 
   /** The direct window of each branch these employees are in — one settings read per branch. */
@@ -429,7 +442,7 @@ class StatusOfficerService {
     day: UnsettledDay,
     placements: PlacementLookup,
     windows: ReadonlyMap<string, number>,
-    today: Date,
+    { today, leaveNeedsHr }: { today: Date; leaveNeedsHr: boolean },
   ): StatusOfficerDayDto {
     const placement = placements.for(day.employee);
     const approvalAfterDays = windows.get(String(day.employee.employment.branchId));
@@ -448,6 +461,7 @@ class StatusOfficerService {
       landsPendingHr:
         approvalAfterDays !== undefined &&
         landsPendingHr({ workDate: day.workDate, today, approvalAfterDays }),
+      leaveNeedsHr,
     };
   }
 }

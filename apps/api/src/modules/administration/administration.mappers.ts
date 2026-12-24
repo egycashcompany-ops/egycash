@@ -5,12 +5,12 @@ import {
   cairoYmd,
   fromMinorUnits,
   sumMinorUnits,
-  type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPersonDto,
+  type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
@@ -26,12 +26,12 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
-  type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
+  type ApprovalWorkflowDto,
   type ScanStatus,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
@@ -40,11 +40,15 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
-import { type AdministrationProcurementPolicyDoc } from './procurement/procurement-policy/procurement-policy.model';
+import { policyBandsOf } from './procurement/procurement-policy/policy-bands';
+import {
+  type AdministrationProcurementPolicyDoc,
+  type AdministrationQuotationBandSub,
+} from './procurement/procurement-policy/procurement-policy.model';
+import { type ProcurementPolicyView } from './procurement/procurement-policy/procurement-policy.service';
 import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
 import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
-  type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
@@ -64,6 +68,7 @@ import {
   type SupplierDetailFacts,
   type SupplierLabels,
 } from './procurement/suppliers/supplier.service';
+import { toApprovalEntryDto } from './shared/approval-trail';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
 
@@ -329,19 +334,6 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
     })),
 });
 
-const toApprovalEntryDto = (
-  entry: AdministrationApprovalEntrySub,
-): AdministrationApprovalEntryDto => ({
-  stepIndex: entry.stepIndex,
-  outcome: entry.outcome,
-  deciderUserId: idOrNull(entry.deciderUserId),
-  deciderName: entry.deciderName,
-  decidedAt: iso(entry.decidedAt),
-  comment: entry.comment,
-  overriddenWith: entry.overriddenWith,
-  stepLabel: entry.stepLabel ?? null,
-});
-
 /**
  * One file on a request's list, its scan state read at read time (null for a file gone or
  * archived, or one this reader may not open; design §11.5). The file id stays on the server: a
@@ -417,23 +409,49 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt ?? null),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason ?? null,
   availableActions: actions,
 });
 
-const quotationBands = (doc: AdministrationProcurementPolicyDoc): AdministrationQuotationBand[] =>
-  doc.quotationBands.map(({ upToMinor, minimumQuotations }) => ({
-    upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
-    minimumQuotations,
-  }));
+const quotationBandOf = ({
+  upToMinor,
+  minimumQuotations,
+}: AdministrationQuotationBandSub): AdministrationQuotationBand => ({
+  upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
+  minimumQuotations,
+});
 
-/** The procurement policy (P3 plan §6.6): its bands in pounds, and who signs the papers now. */
-export const toAdministrationProcurementPolicyDto = (
-  doc: AdministrationProcurementPolicyDoc,
-  signatories: AdministrationSignatoryDto[],
-): AdministrationProcurementPolicyDto => ({
-  quotationBands: quotationBands(doc),
+/** A chain as the policy's page names it: whom it serves and its desks, never who sits at them. */
+const policyChainOf = ({
+  department,
+  branch,
+  steps,
+}: ApprovalWorkflowDto): AdministrationPolicyChainDto => ({
+  department: department?.name ?? null,
+  branch: branch?.name ?? null,
+  rungs: steps.map(({ level, label }) => ({ level, label })),
+});
+
+/**
+ * The procurement policy (P3 plan §6.6; P4 plan §6.4): its bands in pounds, each with the chains that
+ * are switched on for its orders, and who signs the papers now.
+ */
+export const toAdministrationProcurementPolicyDto = ({
+  policy,
+  chains,
   signatories,
-  version: doc.__v,
+}: ProcurementPolicyView): AdministrationProcurementPolicyDto => ({
+  quotationBands: policyBandsOf(policy).map((band) => ({
+    ...quotationBandOf(band),
+    approvalBand: band.approvalBand,
+    chains: (chains.get(band.approvalBand) ?? [])
+      .filter(({ isActive }) => isActive)
+      .map(policyChainOf),
+  })),
+  signatories,
+  version: policy.__v,
 });
 
 /** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */
@@ -654,6 +672,6 @@ export const toAdministrationRfqComparisonDto = (
     total: fromMinorUnits(quotation.totalMinor),
   })),
   validQuotations: policy === null ? null : quotations.filter(({ valid }) => valid === true).length,
-  quotationBands: policy === null ? null : quotationBands(policy),
+  quotationBands: policy === null ? null : policy.quotationBands.map(quotationBandOf),
   awardFigures: awardFiguresOf(rfq),
 });

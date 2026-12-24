@@ -37,14 +37,30 @@ export interface RegularizationForm {
   clientRequestId: string;
 }
 
-/** The form a dialog opens on: that day's ordinary span, and a new id. */
-export const formOf = (workDate: string, newId: () => string): RegularizationForm => ({
+/**
+ * The form a dialog opens on: that day's ordinary span, and a new id. While working times are off
+ * no span is ordinary, so both times are the person's to say (`formInvalid` waits for them).
+ */
+export const formOf = (
+  workDate: string,
+  newId: () => string,
+  workingTimes: boolean,
+): RegularizationForm => ({
   workDate,
-  inAt: `${workDate}T09:00`,
-  outAt: `${workDate}T17:00`,
+  inAt: workingTimes ? `${workDate}T09:00` : '',
+  outAt: workingTimes ? `${workDate}T17:00` : '',
   reason: '',
   clientRequestId: newId(),
 });
+
+/**
+ * The form as it is filed. While working times are off the dialog opens on empty times, so nothing on
+ * it says which day it was opened for (My Attendance opens it for the period's last): the day filed is
+ * the one the person's check-in names, which is the day its scans are counted on. The form itself
+ * keeps the day it was opened for, whose draft it is.
+ */
+export const filedForm = (form: RegularizationForm, workingTimes: boolean): RegularizationForm =>
+  workingTimes || form.inAt === '' ? form : { ...form, workDate: form.inAt.slice(0, 10) };
 
 /** Whether the form can be filed: a reason, both instants, and the out after the in. */
 export const formInvalid = (form: RegularizationForm): boolean =>

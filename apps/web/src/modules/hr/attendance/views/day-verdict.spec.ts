@@ -9,7 +9,7 @@ const words = {
 } as unknown as Parameters<typeof dayVerdict>[1];
 const say = (
   status: ViewStatus,
-  figures: { lateMinutes?: number; earlyLeave?: number; shortfall?: number } = {},
+  figures: { lateMinutes?: number; earlyLeave?: number; shortfall?: number; expected?: null } = {},
   live = false,
 ) =>
   dayVerdict(
@@ -19,6 +19,7 @@ const say = (
       completedShift: false,
       earlyLeave: null,
       shortfall: null,
+      expected: { start: 540, end: 1020 },
       ...figures,
     },
     words,
@@ -29,6 +30,9 @@ describe('what a day of the record says', () => {
   it('is on time when nothing went wrong, and while somebody is still at work', () => {
     expect(say('present')).toEqual({ text: 'onTime', colour: 'onTime' });
     expect(say('incomplete', {}, true)).toEqual({ text: 'onTime', colour: 'onTime' });
+  });
+  it('says they came where there were no hours to be on time for', () => {
+    expect(say('present', { expected: null })).toEqual({ text: 'present', colour: 'onTime' });
   });
   it('says everything that did go wrong, late first', () => {
     expect(say('lateAndEarly', { lateMinutes: 39, earlyLeave: 20 })).toEqual({

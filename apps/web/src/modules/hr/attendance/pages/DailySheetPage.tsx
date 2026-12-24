@@ -42,7 +42,11 @@ import { pickedInReach, readerBranchesFor } from '../../../fleet/lib/reader-bran
 import { OvertimeApprovalDialog } from '../components/OvertimeApprovalDialog';
 import { DayDecisionDialog } from '../components/DayDecisionDialog';
 import { attendanceSheetReport, downloadAttendanceExport } from '../api/attendance-api';
-import { useAttendanceSheet, useAttendanceSheetSummary } from '../api/attendance-queries';
+import {
+  useAttendanceSheet,
+  useAttendanceSheetSummary,
+  useWorkingTimesInForce,
+} from '../api/attendance-queries';
 import { addDays } from '../components/period';
 import { cairoToday, toSheetRow } from '../view-model';
 import {
@@ -55,7 +59,7 @@ import {
 import type { CameBetween } from '../views/arrival-graph';
 import { shortDuration, timeSpan } from '../views/view-format';
 import { useViewLabels } from '../views/view-labels';
-import { bucketOf, bucketQueries, countsOf, isBucket, isIn } from '../sheet-buckets';
+import { bucketOf, bucketQueries, countsOf, isBucket, isIn, MEASURED } from '../sheet-buckets';
 import { buildSheetReportHtml } from '../sheet-report-print';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { PeriodReportDialog } from '../components/PeriodReportDialog';
@@ -132,9 +136,6 @@ export const DailySheetPage = (): JSX.Element => {
   // on a day that is over.
   const shown = sp.get('show');
   const queries = bucketQueries(live);
-  const activeFilter: SheetFilter =
-    isBucket(shown) && queries[shown].status.length > 0 ? shown : 'all';
-  const picked = activeFilter === 'all' ? null : queries[activeFilter];
   const search = sp.get('q') ?? '';
   /** Fingerprint or phone; pressing the one applied takes it off. */
   const method = AttendanceSheetMethodSchema.safeParse(sp.get('by')).data ?? null;
@@ -146,12 +147,11 @@ export const DailySheetPage = (): JSX.Element => {
    * what the owner asked for. Read defensively: anything the vocabulary does not contain falls
    * back to the default rather than travelling to the server to be refused.
    */
-  const sortBy: SheetSortKey = (ATTENDANCE_SHEET_SORTS as readonly string[]).includes(
+  const askedSort: SheetSortKey = (ATTENDANCE_SHEET_SORTS as readonly string[]).includes(
     sp.get('sort') ?? '',
   )
     ? (sp.get('sort') as SheetSortKey)
     : 'checkIn';
-  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' ? 'desc' : 'asc';
   const onSort = (by: SheetSortKey, dir: 'asc' | 'desc'): void =>
     patch({
       // The default order is left OUT of the URL rather than written into it, so the address stays
@@ -181,6 +181,27 @@ export const DailySheetPage = (): JSX.Element => {
     [branchIds.join(','), sectionIds.join(','), search, method],
   );
   const scopeFilters = useMemo(() => ({ date, ...narrowed }), [date, narrowed]);
+  // Everybody's, whatever status is pressed: the counts are what the filter is chosen FROM, so pressing
+  // «غائب» must not collapse every other count to zero.
+  const summary = useAttendanceSheetSummary(scopeFilters, date !== '');
+  const counts = summary.data;
+  // Working times off, nobody is late: the tiles and orders that say so are drawn only where a day
+  // still carries it, as one payroll closed before they were switched off.
+  const workingTimes = useWorkingTimesInForce();
+  const measured =
+    workingTimes ||
+    (counts !== undefined &&
+      counts.cameLate + counts.cameLateDone + counts.byStatus.earlyLeave > 0);
+  /** Remembered from when hours were in force, such a tile or order would open an empty page. */
+  const unmeasured = counts !== undefined && !measured;
+  const activeFilter: SheetFilter =
+    isBucket(shown) && queries[shown].status.length > 0 && !(unmeasured && MEASURED.includes(shown))
+      ? shown
+      : 'all';
+  const picked = activeFilter === 'all' ? null : queries[activeFilter];
+  const byDefault = unmeasured && (askedSort === 'late' || askedSort === 'shortfall');
+  const sortBy: SheetSortKey = byDefault ? 'checkIn' : askedSort;
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !byDefault ? 'desc' : 'asc';
   const cameQuery = came === null ? {} : { cameFrom: came.from, cameTo: came.to };
   const filters = useMemo(
     () => ({
@@ -205,9 +226,6 @@ export const DailySheetPage = (): JSX.Element => {
     ...cameQuery,
   };
   const days = useAttendanceSheet(filters, date !== '');
-  // Everybody's, whatever status is pressed: the counts are what the filter is chosen FROM, so pressing
-  // «غائب» must not collapse every other count to zero.
-  const summary = useAttendanceSheetSummary(scopeFilters, date !== '');
   // On time and late are told apart in everybody's arrivals already, so the graph has them at the press.
   // The other states are asked for.
   const arrivedAs =
@@ -240,8 +258,6 @@ export const DailySheetPage = (): JSX.Element => {
       branch: writeList(next),
       section: writeList(carrySections(sectionIds, sectionChoices, sectionsIn(next))),
     });
-
-  const counts = summary.data;
 
   /** Pressing the applied tile again clears back to everybody. Its people have arrivals of their own. */
   const onFilter = (next: SheetFilter): void =>
@@ -340,15 +356,16 @@ export const DailySheetPage = (): JSX.Element => {
           {t('attendance.decision.action')}
         </Button>
       ) : undefined;
-    // The approval is offered only where it can succeed: a derived surplus, an unfrozen row, and
-    // the key in hand. A line with no day row has nothing to approve — no version, no overtime.
+    // The approval is offered only where it can succeed: a derived surplus (or minutes approved before
+    // working times were switched off, to be lowered), an unfrozen row, and the key in hand. A line with no day row has nothing to approve — no version, no overtime.
     const approve =
       can('attendance.approveOvertime') &&
       day !== null &&
-      day.overtimeMinutes > 0 &&
+      (day.overtimeMinutes > 0 || day.approvedOvertimeMinutes > 0) &&
       day.frozenAt === null ? (
         <Button size="sm" variant="secondary" onClick={() => setApproving(day)}>
-          {t('attendance.overtime.approve')} <bdi>{shortDuration(day.overtimeMinutes)}</bdi>
+          {t('attendance.overtime.approve')}{' '}
+          <bdi>{shortDuration(day.overtimeMinutes || day.approvedOvertimeMinutes)}</bdi>
         </Button>
       ) : undefined;
     const open =
@@ -523,9 +540,10 @@ export const DailySheetPage = (): JSX.Element => {
             <Pagination meta={days.data.meta} onPageChange={setPage} />
           )
         }
+        measured={measured}
         sort={{ by: sortBy, dir: sortDir }}
         onSort={onSort}
-        {...(can('attendance.manageWorkingHours')
+        {...(workingTimes && can('attendance.manageWorkingHours')
           ? { hoursPage: '/hr-settings/working-hours' }
           : {})}
         {...(can('attendance.export')

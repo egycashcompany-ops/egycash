@@ -372,7 +372,7 @@ const REFRESH_LOCK = 'ecms-auth-refresh';
  */
 export const REFRESH_LOCK_WAIT_MS = 15_000;
 
-/** The browser's lock manager, or null where Web Locks are absent (an older browser, the tests). */
+/** The browser's lock manager, or null where Web Locks are absent (an older browser). */
 const webLocks = (): Pick<LockManager, 'request'> | null => {
   const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
   return typeof locks?.request === 'function' ? locks : null;
@@ -383,10 +383,12 @@ const webLocks = (): Pick<LockManager, 'request'> | null => {
  *
  * The tabs share one cookie jar, but each has its own access token and its own single flight
  * (below). Two tabs whose tokens ran out together therefore rotated the same refresh token side by
- * side, and the server cannot tell the loser from a stolen cookie replayed: it revokes the session
- * (`refresh-reuse`, auth.service.ts). On 2026-11-25 every open tab did that at once and thirteen
- * sessions were revoked. Under the lock a tab that waited sends the cookie the tab before it has
- * already rotated, and gets a token of its own: rotations one after another, never two at once.
+ * side, and the server could not tell the loser from a stolen cookie replayed: it revoked the
+ * session (`refresh-reuse`, auth.service.ts). On 2026-11-25 every open tab did that at once and
+ * thirteen sessions were revoked. The server now takes the previous token too (ADR-006, amended),
+ * but one that reaches it late, after another was answered, still leaves the browser with a spent
+ * one. Under the lock a tab that waited sends the cookie the tab before it has already rotated, and
+ * gets a token of its own: rotations one after another, never two at once.
  *
  * - **Held for one request**, never across the pauses between retries, so a tab riding out an
  *   outage does not keep the others waiting for its next try.
@@ -401,8 +403,8 @@ const webLocks = (): Pick<LockManager, 'request'> | null => {
  *   for the lock gives up the wait: `unavailable`, nothing sent, tried again later. Otherwise one
  *   rotation hung on a stalled api would hold every other tab's renewals, and every new tab's page
  *   load, for as long as it hangs. The rotation that holds the lock is never cut short: ended
- *   while it may still reach the server, its reply would be lost, and the next rotation read as
- *   reuse.
+ *   while it may still reach the server, its reply would be lost, and the browser left one token
+ *   behind.
  * - **Where Web Locks are absent**, the renewal runs per tab exactly as it did before.
  */
 const refreshOnce = async (presence: boolean): Promise<RenewOutcome> => {
@@ -443,13 +445,13 @@ const refreshWithRetry = async (presence: boolean): Promise<RenewOutcome> => {
   return outcome;
 };
 
-// SINGLE-FLIGHT (refresh-race fix): the refresh token is single-use and rotates server-side,
-// so N concurrent 401s firing N refreshes make the client race itself — one wins the rotation,
-// the rest are rejected and the session can be revoked as token reuse. All concurrent callers
-// therefore share ONE in-flight refresh (its retries included); the slot is released the moment it
-// settles (no lock outlives the request), and a refused refresh reports auth loss exactly once —
-// from the shared promise, never from each waiter. That is within one tab; between tabs, the Web
-// Lock in `refreshOnce` keeps the rotations apart.
+// SINGLE-FLIGHT (refresh-race fix): the refresh token rotates server-side, so N concurrent 401s
+// firing N refreshes make the client race itself: a rotation that comes late spends the token of the
+// one before, and a browser left holding a spent one has its session revoked as token reuse. All
+// concurrent callers therefore share ONE in-flight refresh (its retries included); the slot is
+// released the moment it settles (no lock outlives the request), and a refused refresh reports auth
+// loss exactly once — from the shared promise, never from each waiter. That is within one tab;
+// between tabs, the Web Lock in `refreshOnce` keeps the rotations apart.
 //
 // A PERSON'S RENEWAL IS NEVER LOST IN A REQUEST'S. If a renewal a request started is in flight when
 // the guard asks for one because somebody is there, the guard waits for it and then renews again,

@@ -54,7 +54,13 @@ export type ReportLocale = 'ar' | 'en';
  * Declared as data rather than written into a template string so the order is one list that a test
  * can read — his first acceptance test is literally «column order and headers (ar/en)».
  */
-export const ATTENDANCE_REPORT_COLUMNS: readonly { key: string; ar: string; en: string }[] = [
+export const ATTENDANCE_REPORT_COLUMNS: readonly {
+  key: string;
+  ar: string;
+  en: string;
+  /** A figure of the day against expected hours: left out of a file no day of which has one. */
+  measured?: true;
+}[] = [
   { key: 'code', ar: 'كود الموظف', en: 'Employee code' },
   { key: 'name', ar: 'الاسم', en: 'Name' },
   { key: 'branch', ar: 'الفرع', en: 'Branch' },
@@ -67,11 +73,11 @@ export const ATTENDANCE_REPORT_COLUMNS: readonly { key: string; ar: string; en: 
   { key: 'checkInBy', ar: 'طريقة تسجيل الحضور', en: 'Checked in by' },
   { key: 'checkOutBy', ar: 'طريقة تسجيل الانصراف', en: 'Checked out by' },
   { key: 'worked', ar: 'ساعات العمل', en: 'Worked' },
-  { key: 'required', ar: 'المطلوب', en: 'Required' },
-  { key: 'late', ar: 'التأخير', en: 'Late' },
-  { key: 'shortfall', ar: 'النقص', en: 'Shortfall' },
-  { key: 'earlyLeave', ar: 'الانصراف المبكر', en: 'Early leave' },
-  { key: 'overtime', ar: 'الإضافي المحتسب', en: 'Overtime (calculated)' },
+  { key: 'required', ar: 'المطلوب', en: 'Required', measured: true },
+  { key: 'late', ar: 'التأخير', en: 'Late', measured: true },
+  { key: 'shortfall', ar: 'النقص', en: 'Shortfall', measured: true },
+  { key: 'earlyLeave', ar: 'الانصراف المبكر', en: 'Early leave', measured: true },
+  { key: 'overtime', ar: 'الإضافي المحتسب', en: 'Overtime (calculated)', measured: true },
   { key: 'approvedOvertime', ar: 'الإضافي المعتمد', en: 'Overtime (approved)' },
   { key: 'punches', ar: 'عدد البصمات', en: 'Punches' },
   { key: 'checkIns', ar: 'مرات تسجيل الحضور', en: 'Times checked in' },
@@ -79,8 +85,14 @@ export const ATTENDANCE_REPORT_COLUMNS: readonly { key: string; ar: string; en: 
   { key: 'notes', ar: 'ملاحظات', en: 'Notes' },
 ];
 
-export const reportHeaders = (locale: ReportLocale): string[] =>
-  ATTENDANCE_REPORT_COLUMNS.map((column) => (locale === 'ar' ? column.ar : column.en));
+/** The columns a file carries: all of them, or without what measures a day against its hours. */
+const inFile = (measured: boolean) => (_: unknown, index: number): boolean =>
+  measured || ATTENDANCE_REPORT_COLUMNS[index]?.measured !== true;
+
+export const reportHeaders = (locale: ReportLocale, measured = true): string[] =>
+  ATTENDANCE_REPORT_COLUMNS.map((column) => (locale === 'ar' ? column.ar : column.en)).filter(
+    inFile(measured),
+  );
 
 /**
  * A duration as h:mm, or blank.
@@ -261,7 +273,10 @@ export interface ReportRow extends AttendanceRecordedBy {
  * Returned as an array rather than a joined line so the CSV writer owns quoting and the formula
  * guard, and so a test can assert on cells by index without parsing anything.
  */
-export const reportCells = (row: ReportRow, locale: ReportLocale): string[] => [
+export const reportCells = (row: ReportRow, locale: ReportLocale, measured = true): string[] =>
+  allCells(row, locale).filter(inFile(measured));
+
+const allCells = (row: ReportRow, locale: ReportLocale): string[] => [
   row.employeeCode,
   row.employeeName,
   localized(row.branch, locale),

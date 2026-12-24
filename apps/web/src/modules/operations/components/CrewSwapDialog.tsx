@@ -156,6 +156,8 @@ export interface CrewSwapDialogProps<R extends PlanRow = PlanRow> {
    * «القطاع» (`sectorId`, a sector named from its catalog). CIT's five fields are the window's own.
    */
   fieldWords?: Partial<Record<SwapField<R>, SwapFieldWords>>;
+  /** Opened under a finger (the ATM boards' phone and tablet view): every target 44px or more. */
+  touch?: boolean;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
@@ -174,6 +176,7 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
   initial,
   model: given,
   fieldWords,
+  touch = false,
 }: CrewSwapDialogProps<R>): JSX.Element | null => {
   const t = useT();
   // «قائد الطاقم» on the board, «القائد» on the ATM board (`scopedKey`).
@@ -900,7 +903,14 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
         )
       }
     >
-      <div ref={inside} className="flex flex-col gap-3" data-swap-body="true">
+      <div
+        ref={inside}
+        className={cn(
+          'flex flex-col gap-3',
+          touch && '[&_button]:min-h-11 [&_input[type=search]]:h-11 [&_label]:min-h-11',
+        )}
+        data-swap-body="true"
+      >
         {/* The two cards side by side, the first on the start side (the right in Arabic), the
             arrows between them; the cards are the working copy — every press shows on them. */}
         <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">

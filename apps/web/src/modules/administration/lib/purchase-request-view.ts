@@ -3,10 +3,11 @@
 //
 //   • THE ACTS COME FROM THE RECORD (P2 plan §4.4; design §13.4 rule 1): one button per act the
 //     server lists in `availableActions`, enabled or disabled with its reason, never derived here
-//     from the status or the reader's keys. Where each one stands is the only choice made here:
-//     a decision and a return sit in the approval panel while it offers them (a trail flag holds),
-//     else in the header; a withdrawal is not drawn while the same reader's cancel is enabled, since
-//     the one route then cancels as the key's holder (design §22, P2.5 built).
+//     from the status or the reader's keys. Two choices are made here. Which acts have a button: all
+//     but the cancel of what is left (`REQUEST_RECORD_ACTS`). And where each one stands: a decision
+//     and a return sit in the approval panel while it offers them (a trail flag holds), else in the
+//     header; a withdrawal is not drawn while the same reader's cancel is enabled, since the one
+//     route then cancels as the key's holder (design §22, P2.5 built).
 //   • THE DEPARTMENT FILTER offers each company department once (P2 plan §9.4), every branch copy
 //     behind it, folded by the contracts' `orgUnitGroupKeys` over every copy, retired ones too —
 //     System Administration's `user-list-filters.ts` way, rebuilt here (no module imports another).
@@ -15,7 +16,6 @@
 //     the way the filter does, so a figure and the filter's choice name the same department; a
 //     month ('YYYY-MM') is said in the reader's words.
 import {
-  ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   orgUnitGroupKeys,
   type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
@@ -25,6 +25,7 @@ import {
   type AdministrationPurchaseRequestStatus,
   type AdministrationPurchaseRequestSummaryDto,
   type ApprovalOutcome,
+  type DirectoryProfileDto,
   type Locale,
   type LocalizedString,
   type OrgUnitOptionDto,
@@ -66,6 +67,15 @@ export const formatYmd = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00`, locale);
 
 /**
+ * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
+ * decider; null — a fact's dash — for an account gone or a name not yet read.
+ */
+export const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
+  profile === null || profile === undefined
+    ? null
+    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
+
+/**
  * The word a request without a number goes by: «مسودة» / "Draft" while it is one (P2 plan §9.5),
  * and «بلا رقم» / "No number" once it ended unsubmitted — a withdrawn or cancelled fresh draft,
  * whose pill already says «ملغى» and would otherwise sit beside «مسودة».
@@ -75,7 +85,7 @@ export const unnumberedKey = (status: AdministrationPurchaseRequestStatus): stri
     ? 'administration.purchaseRequests.unnumbered'
     : 'administration.purchaseRequests.noNumber';
 
-/** How far a line still reaches: what approvers left of its quantity (OD-17 (ii)). */
+/** How far a line still reaches: its quantity less what was cut or cancelled of it (P4 plan §7.7). */
 export const remainingQty = (
   line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
 ): number => line.qty - line.cancelledQty;
@@ -102,27 +112,40 @@ export const roundStepCaption = (
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/** A listed act whose key is one of the record's own acts. */
+/**
+ * The acts the record draws, in the contracts' order. The cancel of what is left (P4.3) is not one
+ * until its dialog is built, with P4's other cancels (P4.W3).
+ */
+export const REQUEST_RECORD_ACTS = [
+  'edit',
+  'submit',
+  'decide',
+  'return',
+  'cancel',
+  'withdraw',
+] as const satisfies readonly AdministrationPurchaseRequestAction[];
+
+/** A listed act the record has a button for. */
 export type RequestAct = AdministrationAvailableActionDto & {
-  key: AdministrationPurchaseRequestAction;
+  key: (typeof REQUEST_RECORD_ACTS)[number];
 };
 
 /** Where the record draws each listed act. */
 export interface RequestActs {
-  /** The header's buttons, in the contracts' order (`ADMINISTRATION_PURCHASE_REQUEST_ACTIONS`). */
+  /** The header's buttons, in the order of `REQUEST_RECORD_ACTS`. */
   header: RequestAct[];
   /** The approval panel's buttons: the decision and the return while the panel offers them. */
   panel: RequestAct[];
 }
 
 const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct =>
-  (ADMINISTRATION_PURCHASE_REQUEST_ACTIONS as readonly string[]).includes(act.key);
+  (REQUEST_RECORD_ACTS as readonly string[]).includes(act.key);
 
 /**
  * The record's buttons, from what the server listed and nothing else. The panel draws its
  * `actions` only while `viewerMayDecide || viewerMayOverride`; otherwise a listed decision or
- * return comes up to the header, so every listed act is drawn exactly once. A key the contracts
- * do not name is no act this screen has a dialog for, so it draws no button.
+ * return comes up to the header, so every listed act that has a button is drawn exactly once. A key that is not in
+ * `REQUEST_RECORD_ACTS` is no act this screen has a dialog for, so it draws no button.
  */
 export const requestActs = (
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
@@ -133,8 +156,7 @@ export const requestActs = (
   const header: RequestAct[] = [];
   const panel: RequestAct[] = [];
   // In the contracts' order, whatever order the list came in: a screen shows the acts so.
-  const order = (key: AdministrationPurchaseRequestAction): number =>
-    ADMINISTRATION_PURCHASE_REQUEST_ACTIONS.indexOf(key);
+  const order = (key: RequestAct['key']): number => REQUEST_RECORD_ACTS.indexOf(key);
   const listed = request.availableActions
     .filter(isRequestAct)
     .sort((a, b) => order(a.key) - order(b.key));
@@ -145,6 +167,21 @@ export const requestActs = (
   }
   return { header, panel };
 };
+
+/**
+ * Why the record no longer lists a cancel its dialog was refused for: something on the request is
+ * ordered, which the page does not show in words, or it moved in some other way. A withdrawal ends
+ * with the round's first decision, long before an order.
+ */
+export const cancelGoneFor = (
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'status' | 'lines'>,
+  act: 'cancel' | 'withdraw',
+): 'ordered' | 'moved' =>
+  act === 'cancel' &&
+  request.status === 'approved' &&
+  request.lines.some((line) => line.orderedQty > 0)
+    ? 'ordered'
+    : 'moved';
 
 /** The listed act of `key`, if the server listed it. */
 export const actOf = (

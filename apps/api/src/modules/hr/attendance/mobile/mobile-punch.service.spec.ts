@@ -22,6 +22,7 @@ import { type AuthContext } from '../../../../shared/types';
 import { relyingParty } from '../../../../platform/auth/webauthn-shared';
 import type * as AttendanceCredentialModule from '../../../../platform/auth/attendance-credential';
 import type * as DeriveDayModule from '../day-records/derive-day';
+import type * as ScanPairingModule from '../day-records/scan-pairing';
 import { punchSigningPayload } from './mobile-punch.logic';
 import { type MobileClient } from './mobile-punch.service';
 
@@ -38,18 +39,26 @@ const world = vi.hoisted(() => ({
    * no assignment — null, as when the pattern is switched off.
    */
   pattern: null as Record<string, unknown> | null,
+  /** `hr.attendance.workingTimesEnabled` — in force here, as every shift below needs it to be. */
+  workingTimes: true,
   /** The organization's `hr.attendance.minPunchGapMinutes`. */
   minPunchGapMinutes: 10,
   devices: [] as Record<string, unknown>[],
   punches: [] as Record<string, unknown>[],
   attempts: [] as Record<string, unknown>[],
   areas: [] as Record<string, unknown>[],
-  audit: [] as { entityRef: { entityType: string }; action: string }[],
+  audit: [] as {
+    entityRef: { entityType: string };
+    action: string;
+    changes?: { field: string; old: unknown; new: unknown }[];
+  }[],
   events: [] as { name: string; payload: Record<string, unknown> }[],
   computed: [] as { employeeId: string; workDate: string }[],
   computeOutcome: 'row' as 'row' | 'frozen' | 'throw',
   /** Another registration for the same person lands between the check and the write. */
   concurrentRegistration: false,
+  /** HR removes the phone between the check and the write. */
+  removedMeanwhile: false,
   indexesReady: 0,
 }));
 
@@ -109,7 +118,11 @@ vi.mock('../day-records', async () => {
   const { attributePunches, countedPair, punchWindowFor } = await vi.importActual<
     typeof DeriveDayModule
   >('../day-records/derive-day');
+  const pairing = await vi.importActual<typeof ScanPairingModule>('../day-records/scan-pairing');
   return {
+    ...pairing,
+    workingTimesEnabled: async () => world.workingTimes,
+    departmentHoursMap: async () => ({}),
     attributePunches,
     countedPair,
     punchWindowFor,
@@ -175,6 +188,24 @@ vi.mock('./mobile-device.repository', async () => {
         const created = { ...doc, status: 'active', _id: new T.ObjectId() };
         world.devices.push(created);
         return { created };
+      },
+      rebindKey: async (id: unknown, key: Record<string, unknown>) => {
+        if (world.removedMeanwhile) return null;
+        const found = world.devices.find(
+          (d) => String(d['_id']) === String(id) && d['status'] === 'active',
+        );
+        if (found === undefined) return null;
+        // ux_active_keyId, partial on 'active'.
+        if (
+          world.devices.some(
+            (d) => d !== found && d['status'] === 'active' && d['keyId'] === key['keyId'],
+          )
+        ) {
+          return { duplicate: 'key' };
+        }
+        // A new row: the one it replaced is what the database answers.
+        world.devices.splice(world.devices.indexOf(found), 1, { ...found, ...key });
+        return { replaced: found };
       },
       updateCounter: async (id: unknown, counter: number) => {
         const found = world.devices.find((d) => String(d['_id']) === String(id));
@@ -289,6 +320,16 @@ class Phone {
     readonly keyId = randomBytes(16).toString('base64url'),
     private readonly keys = generateKeyPairSync('ec', { namedCurve: 'P-256' }),
   ) {}
+
+  /**
+   * The same phone in a browser that does not hold its key — another browser, or this one after its
+   * storage was cleared: a new key, and the phone's own fingerprint credential.
+   */
+  inAnotherBrowser(): Phone {
+    const there = new Phone();
+    Object.assign(there, { authenticator: this.authenticator });
+    return there;
+  }
 
   /**
    * The same phone, registered again — by its owner after HR removed it, or by somebody else signed
@@ -446,6 +487,7 @@ beforeEach(() => {
   });
   world.defaultShiftId = String(DAY_SHIFT);
   world.pattern = null;
+  world.workingTimes = true;
   world.minPunchGapMinutes = 10;
   world.devices = [];
   world.punches = [];
@@ -466,6 +508,7 @@ beforeEach(() => {
   world.computed = [];
   world.computeOutcome = 'row';
   world.concurrentRegistration = false;
+  world.removedMeanwhile = false;
   world.indexesReady = 0;
 });
 afterEach(() => {
@@ -742,6 +785,208 @@ describe('registering this phone — no approval', () => {
     (world.devices[0] as Row)['status'] = 'revoked';
     const { day } = await registerPhone(colleague.ctx, phone.again());
     expect(day.device).toMatchObject({ status: 'active', keyId: phone.keyId });
+  });
+});
+
+// ── The registered phone, in a browser that does not hold its key ───────────
+
+interface ConfirmBend {
+  client?: MobileClient;
+  assertion?: Parameters<SoftAuthenticator['authenticate']>[2];
+  /** Reached on another phone, by a QR code. */
+  fromAnotherDevice?: boolean;
+  publicKey?: DevicePublicKey;
+}
+
+const confirmPhone = async (ctx: AuthContext, phone: Phone, bend: ConfirmBend = {}) => {
+  const options = await mobilePunchService.confirmOptions(ctx, PHONE);
+  const assertion = phone.authenticator.authenticate(options, origin, bend.assertion);
+  return mobilePunchService.confirmDevice(ctx, bend.client ?? PHONE, {
+    keyId: phone.keyId,
+    publicKey: bend.publicKey ?? phone.publicKey,
+    assertion:
+      bend.fromAnotherDevice === true
+        ? { ...assertion, authenticatorAttachment: 'cross-platform' }
+        : assertion,
+    label: 'Samsung SM-A546E · Samsung Internet 27',
+  });
+};
+
+describe('«هذا موبايلي المسجّل» — the registered phone, in a browser without its key', () => {
+  it('its fingerprint puts this browser’s key in the old one’s place, and it punches at once', async () => {
+    const { ctx } = person();
+    const { phone, day: registered } = await registerPhone(ctx);
+    const there = phone.inAnotherBrowser();
+    expect((await refusalOf(punch(ctx, there, 'in'))).reason).toBe('deviceMismatch');
+
+    const day = await confirmPhone(ctx, there);
+    // The same registration: its date stands, and it is named as this browser names the phone.
+    expect(day.device).toEqual({
+      ...registered.device,
+      keyId: there.keyId,
+      label: 'Samsung SM-A546E · Samsung Internet 27',
+    });
+    expect(world.devices).toHaveLength(1);
+    expect(world.devices[0]).toMatchObject({ status: 'active', publicKey: there.publicKey });
+    expect((await punch(ctx, there, 'in')).outcome).toBe('recorded');
+    // One key at a time: the browser it was registered in no longer punches, until it confirms too.
+    expect((await refusalOf(punch(ctx, phone, 'out'))).reason).toBe('deviceMismatch');
+    expect((await confirmPhone(ctx, phone)).device).toMatchObject({ keyId: phone.keyId });
+  });
+
+  it('names only the phone’s own credential, and only as the phone’s own', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const options = await mobilePunchService.confirmOptions(ctx, PHONE);
+    expect(options.allowCredentials).toEqual([
+      { id: phone.authenticator.id, type: 'public-key', transports: ['internal'] },
+    ]);
+    expect(options.userVerification).toBe('required');
+  });
+
+  it('every move of the key is in the audit log; confirming the key it holds writes none', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.audit = [];
+    const there = phone.inAnotherBrowser();
+    await confirmPhone(ctx, there);
+    await confirmPhone(ctx, there);
+    expect(world.audit).toEqual([
+      {
+        entityRef: {
+          moduleId: 'hr',
+          entityType: 'attendanceMobileDevice',
+          entityId: String(world.devices[0]?.['_id']),
+        },
+        action: 'update',
+        changes: [
+          { field: 'keyId', old: phone.keyId, new: there.keyId },
+          {
+            field: 'label',
+            old: 'Samsung SM-A546E · Chrome 131',
+            new: 'Samsung SM-A546E · Samsung Internet 27',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('two browsers confirming at once: each move names the key it replaced', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const other = { ...ctx, sessionId: 'session-2' };
+    const [one, two] = [phone.inAnotherBrowser(), phone.inAnotherBrowser()];
+    world.audit = [];
+    await Promise.all([confirmPhone(ctx, one), confirmPhone(other, two)]);
+    const moves = world.audit.map((a) => a.changes?.find((c) => c.field === 'keyId'));
+    expect(moves[0]?.old).toBe(phone.keyId);
+    expect(moves[1]?.old).toBe(moves[0]?.new);
+    expect(world.devices[0]?.['keyId']).toBe(moves[1]?.new);
+  });
+
+  it('another phone cannot: its own credential, a forged answer, or no fingerprint', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const other = new Phone();
+    const failed = {
+      code: ErrorCodes.MOBILE_PUNCH_REFUSED,
+      status: 422,
+      reason: 'fingerprintFailed',
+    };
+    expect(await refusalOf(confirmPhone(ctx, other))).toEqual(failed);
+    const there = phone.inAnotherBrowser();
+    expect(
+      await refusalOf(
+        confirmPhone(ctx, there, { assertion: { signWith: other.authenticator.privateKey } }),
+      ),
+    ).toEqual(failed);
+    expect(
+      await refusalOf(confirmPhone(ctx, there, { assertion: { noUserVerification: true } })),
+    ).toEqual(failed);
+    expect(world.devices[0]?.['keyId']).toBe(phone.keyId);
+  });
+
+  it('nor the registered phone answering for another one by a QR code', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const failure = await refusalOf(
+      confirmPhone(ctx, phone.inAnotherBrowser(), { fromAnotherDevice: true }),
+    );
+    expect(failure.reason).toBe('deviceMismatch');
+    expect(world.devices[0]?.['keyId']).toBe(phone.keyId);
+  });
+
+  it('nor a computer, nor a person with no registered phone', async () => {
+    const { ctx } = person();
+    expect((await refusalOf(mobilePunchService.confirmOptions(ctx, PHONE))).reason).toBe(
+      'deviceNotRegistered',
+    );
+    const { phone } = await registerPhone(ctx);
+    expect((await refusalOf(mobilePunchService.confirmOptions(ctx, DESKTOP))).reason).toBe(
+      'notAPhone',
+    );
+    expect((await refusalOf(confirmPhone(ctx, phone, { client: DESKTOP }))).reason).toBe(
+      'notAPhone',
+    );
+  });
+
+  it('a punch’s challenge confirms nothing, and one challenge answers once', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const there = phone.inAnotherBrowser();
+    const send = async (options: { challenge: string; rpId: string }) =>
+      mobilePunchService.confirmDevice(ctx, PHONE, {
+        keyId: there.keyId,
+        publicKey: there.publicKey,
+        assertion: there.authenticator.authenticate(options, origin),
+        label: 'phone',
+      });
+    const forAPunch = await mobilePunchService.punchOptions(ctx, { kind: 'in' });
+    expect((await refusalOf(send(forAPunch))).code).toBe(ErrorCodes.MOBILE_PUNCH_CHALLENGE_EXPIRED);
+    const options = await mobilePunchService.confirmOptions(ctx, PHONE);
+    await send(options);
+    expect((await refusalOf(send(options))).code).toBe(ErrorCodes.MOBILE_PUNCH_CHALLENGE_EXPIRED);
+  });
+
+  it('refuses a key that could never verify a punch, and one another employee’s phone holds', async () => {
+    const { ctx } = person('أحمد علي');
+    const { phone } = await registerPhone(ctx);
+    const there = phone.inAnotherBrowser();
+    expect(
+      (
+        await refusalOf(
+          confirmPhone(ctx, there, { publicKey: { ...there.publicKey, x: there.publicKey.y } }),
+        )
+      ).code,
+    ).toBe(ErrorCodes.VALIDATION_FAILED);
+    // The browser I opened is where my colleague's registration keeps its key.
+    const colleague = person('بسمة حسن');
+    await registerPhone(colleague.ctx, there.again());
+    expect(await refusalOf(confirmPhone(ctx, there))).toEqual({
+      code: ErrorCodes.MOBILE_DEVICE_TAKEN,
+      status: 409,
+      reason: null,
+    });
+    expect(world.devices[0]?.['keyId']).toBe(phone.keyId);
+  });
+
+  it('a phone HR removes while the prompt is open is not brought back', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    world.audit = [];
+    world.removedMeanwhile = true;
+    const failure = await refusalOf(confirmPhone(ctx, phone.inAnotherBrowser()));
+    expect(failure.reason).toBe('deviceNotRegistered');
+    expect(world.audit).toEqual([]);
+  });
+
+  it('another person’s phone and challenge confirm nothing for me', async () => {
+    const mine = person('أحمد علي');
+    const theirs = person('بسمة حسن');
+    const { phone } = await registerPhone(mine.ctx);
+    const { phone: theirPhone } = await registerPhone(theirs.ctx);
+    expect((await refusalOf(confirmPhone(mine.ctx, theirPhone))).reason).toBe('fingerprintFailed');
+    expect(world.devices[0]?.['keyId']).toBe(phone.keyId);
   });
 });
 
@@ -1244,6 +1489,74 @@ describe('a shift’s check-out a little after it ended is still that shift’s'
       ['2026-11-29', 'in'],
       ['2026-11-30', 'in'],
     ]);
+  });
+});
+
+describe('working times switched off: the card is a check-in and a check-out, tied to no hours', () => {
+  beforeEach(() => {
+    world.workingTimes = false;
+    world.pattern = { startTime: '09:00', endTime: '17:00', crossesMidnight: false, ...NO_GRACE };
+  });
+
+  it('shows no working hours, whoever has a shift or a pattern', async () => {
+    const { ctx } = person();
+    expect((await mobilePunchService.me(ctx)).shift).toBeNull();
+    world.defaultShiftId = null;
+    expect((await mobilePunchService.me(ctx)).shift).toBeNull();
+  });
+
+  it('takes a check-in at any hour — the pattern’s 03:00 opening is gone', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    // 01:30 Cairo on Monday.
+    at('2026-11-29T23:30:00.000Z');
+    const day = await punch(ctx, phone, 'in');
+    expect(day).toMatchObject({ outcome: 'recorded', workDate: '2026-11-30', dayOpensAt: null });
+  });
+
+  it('a night: in at 20:00, out at 08:00 on the evening’s date, then tonight’s is free', async () => {
+    const { ctx, employeeId } = person();
+    const { phone } = await registerPhone(ctx);
+    at('2026-11-29T18:00:00.000Z');
+    expect((await punch(ctx, phone, 'in')).workDate).toBe('2026-11-29');
+
+    at('2026-11-30T06:00:00.000Z');
+    expect(await mobilePunchService.me(ctx)).toMatchObject({
+      workDate: '2026-11-29',
+      checkIn: { at: '2026-11-29T18:00:00.000Z' },
+      checkOut: null,
+    });
+    const out = await punch(ctx, phone, 'out', { workDate: '2026-11-29' });
+    expect(out).toMatchObject({
+      outcome: 'recorded',
+      workDate: '2026-11-29',
+      checkOut: { at: '2026-11-30T06:00:00.000Z' },
+    });
+    expect(world.computed.at(-1)).toEqual({ employeeId, workDate: '2026-11-29' });
+
+    // Opened again on the way out it still says the night is done; later it is Monday's card.
+    at('2026-11-30T06:10:00.000Z');
+    expect((await mobilePunchService.me(ctx)).workDate).toBe('2026-11-29');
+    at('2026-11-30T17:55:00.000Z');
+    const tonight = await punch(ctx, phone, 'in');
+    expect(tonight).toMatchObject({ outcome: 'recorded', workDate: '2026-11-30' });
+    expect(phoneRows()).toEqual([
+      ['2026-11-29', 'in'],
+      ['2026-11-29', 'out'],
+      ['2026-11-30', 'in'],
+    ]);
+  });
+
+  it('a check-out forgotten yesterday does not stand in the way of this morning’s check-in', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    at('2026-11-29T07:00:00.000Z');
+    await punch(ctx, phone, 'in');
+    at('2026-11-30T06:55:00.000Z');
+    expect(await punch(ctx, phone, 'in')).toMatchObject({
+      outcome: 'recorded',
+      workDate: '2026-11-30',
+    });
   });
 });
 

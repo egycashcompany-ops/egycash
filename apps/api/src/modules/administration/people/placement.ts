@@ -2,10 +2,11 @@
 // and the branch that copy lies in. A purchase request is filed on that copy, and an RFQ on its
 // branch (P3.2), so the read is written once here and both creates share it; each words its own
 // refusal, since each names its own document.
-import { type AdministrationPersonStatus } from '@ecms/contracts';
+import { ErrorCodes, type AdministrationPersonStatus } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
 import { branchRepository, departmentRepository } from '../../../platform/organization';
+import { AppError } from '../../../shared/errors';
 import { administrationPeopleService } from './people.service';
 
 /** What a create reads of its caller: their employee, and that employee's department copy. */
@@ -39,6 +40,18 @@ export const placementProblem = ({
   if (employee.branchId === null || department === null || !department.open) return 'unplaced';
   if (employee.status === 'exited') return 'exited';
   return department.branchId === employee.branchId ? null : 'placementMismatch';
+};
+
+/**
+ * Why a buyer may not draft a document of the branch they work in (P3 plan §4.2): what their
+ * placement lacks, under the codes a purchase request's create answers with, in the document's own
+ * words.
+ */
+export const placementRefusal = (problem: PlacementProblem, message: string): AppError => {
+  const details = [{ field: 'requester', code: problem, message }];
+  return problem === 'exited'
+    ? new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, { details })
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };
 
 /**

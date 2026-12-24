@@ -6,6 +6,7 @@ import {
   HR_SETTINGS_HUB,
   NAVIGATION_HUBS,
   OPERATIONS_BANK_REPORT_KEYS,
+  ORG_CHART_PAGE_KEYS,
   SHARED_NAVIGATION_ROWS,
   hubPermissions,
   navigationRowKeys,
@@ -45,6 +46,8 @@ describe('navigation hubs', () => {
       'attendance.manageWorkingHours',
       // «مسؤولو المواقف» — beside «ساعات العمل», on its own key.
       'attendance.manageStatusOfficers',
+      // «البديل في الإجازات» — on its own key.
+      'leave.manageSubstitutes',
     ]);
     expect(hubPermissions('/applicants')).toEqual([]);
     expect(hubPermissions('/hr-settings/announcements')).toEqual([]);
@@ -61,6 +64,8 @@ describe('navigation hubs', () => {
     // «المخالفات» — the ledger's readers and the branch users who name an unknown fine's driver.
     expect(navigationRowKeys('/fleet/violations')).toEqual([...FLEET_VIOLATION_READ_KEYS]);
     expect(FLEET_VIOLATION_READ_KEYS).toEqual(['fleetViolation.view', 'fleetViolation.nameDriver']);
+    // «شجرة الهيكل التنظيمي» — its readers, and whoever sets the reporting lines on it.
+    expect(navigationRowKeys('/organization/chart')).toEqual([...ORG_CHART_PAGE_KEYS]);
     // A hub's keys come through the same door.
     expect(navigationRowKeys(HR_SETTINGS_HUB.route)).toEqual(hubPermissions(HR_SETTINGS_HUB.route));
     expect(navigationRowKeys('/operations/reports/captains')).toEqual([]);

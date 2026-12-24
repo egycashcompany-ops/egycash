@@ -5,8 +5,8 @@
 //
 // A PHONE PUNCH (D13, source `mobile`) carries its evidence on the row itself: the work date it was
 // written for, the area it was accepted in, the registered phone that signed it, and the position
-// the phone reported. All four are optional — no other source has them, and rows written before
-// D13 do not carry the fields at all. One check-in and one check-out a work date from the phone is
+// the phone reported. All four are optional — an approved correction carries the work date too, no
+// other source has any, and rows written before D13 do not carry the fields at all. One check-in and one check-out a work date from the phone is
 // a database rule (`ux_mobile_employee_workDate_direction`), not a read-then-write.
 import { Schema, model, type Types } from 'mongoose';
 import {
@@ -43,8 +43,9 @@ export interface AttendancePunchDoc extends BaseDocFields {
   note: string | null;
   recordedBy: Types.ObjectId | null;
   /**
-   * D13 — phone punches only. The D3 work date (UTC-midnight date-only) the punch was written for:
-   * a night shift's check-out belongs to the day it started. The key of the one-a-day rule.
+   * D13 — phone punches, and an approved correction's. The D3 work date (UTC-midnight date-only) the
+   * punch was written for: a night shift's check-out belongs to the day it started. On the phone's
+   * it is the key of the one-a-day rule. Corrections approved before 23 December 2026 have none.
    */
   workDate?: Date | null;
   /** D13 — the attendance area the phone punch was accepted inside. */

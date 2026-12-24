@@ -270,6 +270,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .dsq-days td:first-child{font-weight:700}.dsq-days td:nth-child(2),.dsq-days td:nth-child(3){white-space:nowrap}
 .dsq-days td>span{display:inline-flex;align-items:center;gap:9px;font-weight:600}
 .dsq-days td>span::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--lamp)}
+.dsq-pin{display:inline-grid;place-items:center;width:28px;height:28px;margin-block:-4px;margin-inline-start:4px;vertical-align:middle;border-radius:8px;color:var(--br)}.dsq-pin svg{width:17px;height:17px}.dsq-pin:hover{background:color-mix(in srgb,var(--br) 14%,transparent)}
 .dsq-days td small{display:block;margin-top:2px;font-size:13.5px;color:var(--mute)}
 .dsq-days tr[data-quiet=true] td,.dsq-days tr[data-quiet=true] td>span{color:var(--mute);font-weight:500}
 .dsq-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;border-top:1px solid var(--ln);font-size:14.5px;color:var(--mute)}

@@ -55,6 +55,282 @@ its entry here in the same PR.
     adds up each person's days (`GET /hr/attendance/export/period`); the CSV holds every day.
   - A branch remembered from before the command bar's «المعروض الآن» changed no longer empties the page,
     and a day that could not be read says so instead of looking empty.
+  - It follows `hr.attendance.workingTimesEnabled`. While working times are off, the graph is of who came
+    and when, «في الموعد» reads «الحاضرون», and the late tiles, orders and report columns are not drawn,
+    except where a day still carries a lateness. A phone's place still opens on the map, from the
+    person's window.
+- **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
+  recommendation on 2026-12-24).
+  - When a manager left and their people were given to somebody else, the profile of whoever fills the job
+    again asks whether they come back, says how many they are and whom they answer to now.
+  - «نعم» gives them back to the org chart; «لا» leaves them where they are, and nobody is asked again.
+  - It asks however the job was filled: a hire, a promotion, a transfer, a rehire, an uploaded roster or an
+    action dated ahead. HR is told once in the app. People who moved with their manager are not asked about.
+- **«بدء العمل بالتبعية»: the reporting lines can be put in use** (part 5 of the reporting lines; owner,
+  2026-12-23: «المسميات دي تبعيتها هتكون لمواقف الغياب وفى نفس الوقت للأجازات وطلباتها»).
+  - A button over «شجرة الهيكل التنظيمي», for whoever may set the lines. It asks first, naming how many
+    jobs have no line and how many employees no manager. **It is off until somebody presses it**, and
+    «إيقاف العمل بالتبعية» takes everything back to the manager on each file and keeps the lines.
+  - Once it is on, a manager finds on «تحديد موقف الموظفين» the days of the people under them, with the
+    morning count, and the page appears for whoever comes to manage somebody and goes from whoever stops.
+  - «إجازة» recorded there by a manager goes to HR for the final approval, and the window says so.
+    What a group's officer records stays final, as it was.
+- **«مسؤولو المواقف والإجازات»: groups name job titles, and are the exception** («عايز أحدد مسميات وظيفيه مش
+  أشخاص»).
+  - The officers are job titles: whoever holds one in the employee's branch, from the day they hold it.
+    The editor shows who that is now and whether each has an active account, or that nobody holds the job.
+    The people named before stay until they are removed; no other can be added.
+  - An employee in a group is settled by its officers, not by their manager. With nobody there who can act,
+    the org chart answers.
+  - «تشمل طلبات الإجازة» gives the group's officers its employees' leave requests too. It is ticked on a new
+    group and off on every group made before, so nothing changes until HR ticks it.
+  - Nobody can choose the job they hold, or give their own group its employees' leave.
+- **Every request asks one place who the manager is** (part 4 of the reporting lines). Leave, punch
+  corrections, the reviews' default evaluator, hiring and probation notices, notification rules, and
+  «المدير المباشر» as a filter all ask the reporting lines.
+  - **Nothing changes yet.** While `hr.reporting.linesActive` is off, as it ships, each of them goes to
+    the manager on the employee's file, as before. Its button is «بدء العمل بالتبعية», above.
+  - Once it is on, a request goes to whoever holds the job above. With that job vacant, or held by
+    somebody who is suspended or has no account, it goes up to the nearest level that can answer, then
+    to HR, and the profile says who receives it («يستقبل طلباته»).
+- **What happens to a manager's people when the manager moves or leaves** (part 3 of the reporting lines;
+  owner, 2026-12-23: «تم تغيير مسماه أو نقله أو ترقيته أو حتى إخلاء طرفه يجب أن تظهر رساله»).
+  - A promotion, a transfer, a change of operating branch, a failed probation and an exit now ask, when
+    somebody answers to that employee alone: they follow, they go to another holder of the job, they go
+    to an employee with another job, or they stay with the job, vacant. Nothing is chosen for the user,
+    and the action is not recorded without an answer.
+  - An action dated ahead is worked out again on its day: if the employee named has left meanwhile, the
+    people go back to the org chart and the action still applies.
+  - «تغيير المدير» names one employee as the manager, with an account or without («تبعية خاصة» on the
+    profile), or goes back to the org chart. It ends when the employee moves.
+  - The reporting-line window counts the people of a job with a manager of their own, and can return them
+    all to the chart.
+  - The employee's history says what was done with their people. Nobody can make themselves a manager by
+    any of these ways, and no file is left naming a manager who has left.
+- **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
+  مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
+  [leave design §17](docs/12-planning/leave-management-design.md)).
+  - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
+    nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
+    HR chooses. It opens with its own permission, `leave.manageSubstitutes`, which the super admin alone
+    holds at first and grants from the roles screen.
+  - Whoever is chosen picks a colleague of the same department and branch in the request form. A
+    colleague with a leave on those days is not offered, nor is an external person. With nobody free,
+    the request goes on and the manager names one.
+  - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
+    dates and the days, and neither the reason nor the files. The manager can name or change the
+    substitute until the leave is decided, from the free colleagues of the whole branch, and can approve
+    the leave without waiting for the answer or without any substitute.
+  - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
+    them off the requests that name them.
+- **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
+  below; the owner approved a drawn sample on 2026-12-23).
+  - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its
+    box sets it: one choice for the whole company, exceptions per branch, or «أعلى الهيكل».
+  - Before saving, the window names who the job's people would answer to, by branch, and says when the
+    job above is vacant. A choice that would be refused says why there.
+  - Whoever may set the lines sees the jobs still without one in amber, how many are left in the
+    department and in the company, and that the lines do not affect any request yet.
+  - A profile, one's own included, names the direct manager with their job and branch, «شاغر» when
+    nobody holds the job above, or the reason there is nobody to name.
+- **Reporting lines by job, on the org chart: what the screens stand on** (owner, 2026-12-23: «أنا
+  عايز أحدد مسميات وظيفيه مش أشخاص», «المدير المباشر … فارغه للكل دلوقتي»;
+  [design](docs/12-planning/reporting-lines-design.md),
+  [ADR-047](docs/03-decisions/ADR-047-reporting-lines-on-job-places.md)). The first of five parts: the
+  server.
+  - A job's place on the chart can say which place it answers to, with exceptions per branch, or that it
+    is the top. A choice that would put jobs in a circle, in any branch, is refused, and so is one that
+    would make whoever saves it somebody's manager.
+  - Whoever holds the place above is the manager. An employee's profile now carries their direct manager
+    worked out this way, or the reason there is none.
+  - A job moved to another section of its department keeps its line. One that other jobs answer to cannot
+    be removed until their lines change.
+  - A preview says, by branch, who a job's people would answer to and who would receive their requests.
+  - A new permission, «تحديد تبعية المسميات الوظيفية», is given once to every role that manages «مسؤولو
+    المواقف», and opens «شجرة الهيكل التنظيمي» by itself.
+  - **Nobody's requests change.** Leave, punch corrections and absences go where they went before; the
+    lines route them only once the later parts are in and somebody turns that on.
+- **Leave types and the leave year, as the owner set them** (2026-12-23: «السنوية هما ( الإعتيادي +
+  العارضة) معاً», «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»;
+  [leave design L11–L13](docs/12-planning/leave-management-design.md)).
+  - «إجازة سنوية» is no longer a leave somebody asks for. It is the balance that regular and casual
+    leave are taken from, shown as «رصيد السنوية» on «أنواع الإجازات». Requests already filed as annual
+    keep it.
+  - New types: «إجازة عمرة», «إجازة امتحانات», «إجازة زواج» and «إجازة وفاة», fully paid, approved by the
+    manager, and off the annual balance.
+  - The leave year runs from 25 December to 24 December. What is left of a year is carried to the next
+    on that day, and the new grant is given then.
+  - The notice days, past days, yearly maximum and per-time maximum are gone from the types. A leave
+    for a past period is filed like any other, back to the hire date, with a note that it is for a past
+    period and when it was filed: in the request form, the lists, the request's page and «بانتظار
+    القرار». A day that a finished leave already took is refused.
+  - A day before 25 December filed after it is taken from the new year's balance once the old one has
+    nothing left, because what was left moved there.
+  - Days from 25 December on cannot be requested before that day, when their balance is granted, and the
+    form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
+    year.
+  - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
+  is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
+  A purchase order will take what it buys from the lines of the requests behind it, and give it
+  back when it is rejected, returned or cancelled; two orders can never take the same units.
+  Whoever may cancel a request may then cancel what no order has taken, with a reason, unless a
+  request for quotation still holds it, and the request stays approved for what is coming. A
+  cancel of the whole request that an order holds back will say so in words. The orders and the
+  button come in later slices. What changes now: a request's lines say «المخفَّض أو الملغى»
+  where they said «مقدار التخفيض», and the roles screen names the permission «إلغاء طلبات
+  الشراء أو المتبقي منها» («Cancel purchase requests, or what is left of them»).
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
+- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
+  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
+  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
+  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
+  exported list move to the module's shared code before any order is built, so that the order uses
+  the same code and not a copy of it.
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
+- **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
+  فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
+  250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the
+  vault they name is one of today's, the cells and numbers already taken in it, what each key names,
+  and every field, under any name, that still holds one of their ids. Ids and counts only; nothing is
+  changed, and the choice between linking and archiving them is the owner's
+  ([design](docs/12-planning/gold-module-port.md)).
+- **Notes on a person in «استعلام عن أشخاص»** (the owner, 2026-12-23: «يكون هناك زر (ملاحظات) يمكن كتابتها
+  لهذا الشخص والإطلاع عليها … تظهر عند Hover على الكارت»).
+  - On a person's page, «ملاحظات» is always open beside the phases: a box to write one and the ones there
+    are, each with who wrote it and when. The phases have two thirds of the room and the notes one, up to
+    a quarter on a wide screen; on a phone the notes come under the phases (the owner, 2026-12-23: «نطلع
+    الملاحظات جنبه يبقي تلتين وتلت مثلاً ! أو 3/4 و ربع»). «السبب» has a column in the phases only when a reason
+    was written.
+  - On the list, a person with notes has a mark with how many, and the newest three show while the
+    mouse rests on them. On a phone, a tap on the mark shows them.
+  - Whoever may open a person there reads the notes and may write one (`inquiry.view`, with the
+    group's own key). Only its writer changes or deletes a note, and every change is audited.
+  - A note is filed on the record it was written from and shows on every record that is certainly the
+    same person: one on an applicant is still there once they are employed. The permanent delete of
+    a person takes the notes filed on them.
+  - New collection `hr_inquiry_notes`; `POST /hr/inquiry/:group/:id/notes`, `PATCH` and `DELETE
+    /hr/inquiry/notes/:noteId`.
+
+- **Where a phone punch was made, in the attendance record** (owner, 2026-12-23: «لو الموظف بصم من
+  الموبايل .. اظهرلى بردو لوكيشن البصمة»). A day's scans now name the attendance area of a punch made
+  from the phone («الموبايل · المقر الرئيسي»), and «عرض على الخريطة» opens the point on a map with its
+  accuracy and a Google Maps link. It is in the daily board's pop-up, the employee's attendance page,
+  the attendance tab of their file and «حضوري», for past phone punches as for new ones; a punch that
+  an approved correction replaced leaves the scan log, and its place with it. Whoever may read the
+  person's attendance sees it; the areas around the point are drawn for holders of
+  `attendanceArea.view`. Stepping to another employee no longer shows the previous one's days while
+  the new ones load.
+- **«الإدارة العليا», six pages for the general manager and the secretariat** (owner, 2026-12-23): the whole
+  company by branch and by department ([design](docs/12-planning/executive-module-design.md)).
+  - «نظرة عامة» opens on six figures, every branch against the same figures with only the problems
+    coloured, the three most urgent matters, and shipments over the last 14 days. «الفروع» and
+    «الإدارات» read one branch or one of eight departments at a time.
+  - A shipment counts under the branch of the car that carries it. One with no car yet stands under
+    «بدون فرع», so the rows add up to the company's line.
+  - «بانتظار القرار» gathers the purchase requests and leaves that wait on management. Whoever may
+    decide them approves or rejects from the page, by the owning module's own rules; the secretariat
+    sends the decision-maker a note instead.
+  - «المواعيد والمتابعات» keeps the general manager's appointments and what departments were asked to
+    do, by when. A figure past its limit can be made a follow-up in one press.
+  - «الموجز اليومي» is one printed A4 page of all of it.
+  - New permissions `executiveOverview.view`, `executiveOverview.viewMoney`, `executiveDecision.view`,
+    `executiveDecision.note` and `executiveDiary.view/create/edit/delete`, at organization scope only.
+    Three seeded roles carry them — المدير العام, السكرتارية, الاطلاع على مبالغ الشركة — and are given
+    to nobody. السكرتارية does not see the vault's amounts or the gold's weights; the third role
+    opens them.
+
+- **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
+  2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
+  عندهم فى الموبايل … بختاره مره واحده … يفضل موجود»;
+  [atm-crew-board.md §25](docs/12-planning/atm-crew-board.md)).
+  - «وقت نزول التشغيلة», one button on `/atm/crew-board`: a time, on the day before the plan or on its own
+    day. One a branch, set by whoever plans its board, kept for every day until changed.
+  - «تشغيلتي», a card on the home page: each leader and specialist reads their own row — the shift, the
+    time, the van, the line and who rides with them. Before the time it says only when the plan is due.
+  - Each is told once when the day goes out, and after that only when a save changes their own row. A
+    notice names the day and nothing else.
+  - Only a saved day goes out. When the time comes and it is not saved, those who plan the branch are
+    told, and it goes out with its save. A day that went out stays out, whatever becomes of the time.
+  - Until a branch chooses a time nothing changes for it. `PUT /atm/crew-board/release` (`atmCrew.plan`),
+    `GET /atm/my-crew` (the login's own rows, no parameter), the setting `atm.crewRelease`, the task
+    `atm.crewRelease` every minute. No new permission.
+
+- **«تحميل الطاقم الثابت» on the ATM crew board** (the owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل
+  الطاقم الثابت تلققائى فى اليومى»; [atm-crew-board.md §24.2](docs/12-planning/atm-crew-board.md)). A day
+  nobody saved shows the standing crew by itself, as before; a day once saved could only be filled by
+  hand. The button puts it there, on the table and on the phone's cards.
+  - It fills only the vans with nothing on them; a van that already has something keeps it.
+  - What that day does not allow is left off and listed on the «الطاقم الثابت» mark: somebody away or
+    already on another row in the same shift, a van in the workshop, another branch's plan.
+  - One press of «تراجع» takes it back, and nothing is written until «حفظ».
+  - `GET /atm/crew-board/standing?date=&branchId=`, read with `atmCrew.view` within the caller's branches.
+
+- **A van's row on the ATM crew board takes any of the three shifts** (the owner, 2026-12-23: «لما اجدد
+  العربيه بيجيب توقيتتين بس ف انا عاوز اجيب ال3 توقيتات عادى»;
+  [atm-crew-board.md §24.1](docs/12-planning/atm-crew-board.md)). «صباحي», «مسائي» or «صباحي ومسائي», as on
+  a row without a van, on the board and on the standing crew.
+  - A van planned for the evening alone is one row. «+» adds the shift it does not have. Where an empty
+    morning row stood over a saved evening row, that empty row is gone.
+  - While a van has an evening row, its other row stays «صباحي» until the evening row is deleted. The bin
+    takes one of a van's two rows off and leaves the other.
+  - Two desks on one van: a crew the other desk saved in its other shift is shown beside yours, never
+    written over or dropped. Two rows of one van may exchange their shifts in one save.
+
+- **The ATM crew board and its standing crew, drawn for a phone and a tablet** (the owner, 2026-12-23:
+  «عايز ديزاين أحسن من ده … ينفع للموبايل والتابلت», then, on the sample he was shown, «نفّذ التصميم»;
+  [atm-crew-board.md §23](docs/12-planning/atm-crew-board.md)). Below 1280px, `/atm/crew-board` and
+  `/atm/standing-crew` are cards in place of a table that scrolled sideways under two lists of people:
+  - A card is one row: the van and its shift, the line's whole name, the time, the type and the three
+    seats. Each part opens a list of large lines from the bottom of a phone, or in the middle of a
+    tablet, and one tap picks.
+  - A full seat offers to take its person off, or somebody else in the same place at once. A line sets
+    its sector with it. What the table marks by an icon is said in words.
+  - One search box finds a van, a person or a line. «تراجع», «متاح» and «حفظ» stay at the foot, the
+    branch and the day at the top, and the two pages are two tabs. A tablet has two cards side by side,
+    and the people beside them where there is room.
+  - ⋮ holds the rest: the swap of two rows in two taps, the evening row, the shift, the colour, the bin.
+  - From 1280px both pages are as they were, and so are the cash-transfer boards at every width.
+
+- **«تصدير Excel» on the employees page** (the owner, 2026-12-23: «إمكانية استخراج البيانات Excel»). One
+  workbook of everybody the filters match, in the screen's order: the list's columns, the origin,
+  and what the owner chose beside them — the national ID whole, the phone, the address, the gender,
+  the birth date, the marital status, the education and the military service. No pay or insurance.
+  - Its own key, `employee.export`, which only the super admin holds until a role is given it. The
+    scope is the key's: a branch's exporter gets that branch.
+  - Each export leaves one audit row: who, when and how many people, never a number.
+  - `GET /hr/employees/export` takes the list's filters and sort, no page, and refuses past 10,000
+    people instead of cutting the file short.
+
+- **On a phone, ECMS offers to install itself** («ثبّت تطبيق ECMS»). A signed-in person
+  who opens ECMS in a phone's browser tab gets a popup. On Android, [تثبيت] opens the browser's own
+  install dialog (Chrome, Edge, Samsung Internet). On iPhone and iPad, which have no install
+  button, it shows the three steps: Share → «إضافة إلى الشاشة الرئيسية» → «إضافة». Nothing is
+  asked inside the installed app, on a desktop, or on the sign-in page, the portals and the public
+  application form. «ليس الآن» hides it for thirty days on that phone; the × until the tab is opened
+  again ([notifications service](docs/02-architecture/notifications-service.md),
+  `apps/web/src/platform/app/install-offer.ts`).
+
+- **«استعلام عن أشخاص» says the stage a candidate is really at** (owner, 2026-12-23). It showed the last
+  thing written in their history, so somebody who had passed the medical check read as being at it
+  while the security check was still open. It now reads the open stage records, as the recruitment
+  screens do, and names one stage: «الفحص الأمني» until that is passed, then «الكشف الطبي». An accepted
+  offer reads «جاهز للتعيين». «قدّم من قبل» on a candidate's page uses the same answer.
 
 - **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
   menu, at `/inquiry`, and it only reads.
@@ -140,6 +416,116 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
+  «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
+  with a tick. Compliance and Risks is now a clipboard with a tick and a warning sign, Security
+  Administration a guard inside a shield, after the owner's own pictures. An installation takes them
+  once, on its next start; an icon an administrator chooses afterwards is left alone. Reopen the app
+  once: a page still open from before draws a building for both.
+
+- **«لوحة المتابعة والتقارير» of Security: its sections stand apart.** The headings «الأرقام القائمة اليوم»
+  and «خلال الفترة», and the note at the foot, touched the cards above them. They now keep the gap the
+  module home pages keep between their sections.
+
+- **«استعلام عن أشخاص» wears ECMS's own look** (the owner, 2026-12-23: «يبقي ماشى مع باقي الشركة من حيث
+  الألوان والتصميم .. مع الحفاظ على الـ UI»). The lavender floor, the round panels and the lit figures
+  gave way to the app's colours, cards, font and icons, light and dark. Everything is where it was.
+
+- **Attendance is a check-in and a check-out, with no working times in force** (the owner, 2026-12-23:
+  «مش عايز مواعيد حضور وانصراف تبقي فعاله .. المهم ان الشخص يبصم حضور وانصراف فقط»;
+  [attendance-module-design.md §19](docs/12-planning/attendance-module-design.md)).
+  - One new setting, «احتساب الحضور وفق مواعيد العمل» (`hr.attendance.workingTimesEnabled`), **off by
+    default**. Off, shifts, the departments' hours and the default 09:00–17:00 measure nobody: no
+    lateness, early leave, shortfall or new overtime. They stay stored, and apply again when it is
+    switched on.
+  - «مواعيد العمل · 09:00–17:00» left the home page's punch card. The attendance screens show no late
+    or overtime counters, columns or marks, except on a day that still carries one, and the correction
+    and decision dialogs no longer propose nine to five. «الورديات», «إسناد الورديات» and «ساعات العمل»
+    say that they are not in force.
+  - A working day with no scan reads «لم يحضر بعد», and «لا يوجد تسجيل» from midnight, never «لا يوجد
+    جدول». It reaches the status officers' list from midnight, not at the end of the shift.
+  - A check-out after midnight closes the evening's check-in, on the phone and at a reader that sends
+    the direction, with no shift assigned.
+  - **Payroll:** late, early-leave and new overtime minutes are 0 for every day not frozen yet, the
+    days already worked this month included. Overtime already approved is kept (it can be lowered, not
+    raised), and a frozen month does not move. Switched back on, the hours apply to every day not
+    frozen yet, the days worked while it was off included.
+  - The exported file leaves out its required, late, shortfall, early-leave and calculated-overtime
+    columns, unless payroll has closed a day in its range. A correction is filed for the day of the
+    check-in typed in it.
+
+- **Node.js 22 → 24** (2026-12-23), for the API, the worker, CI and the builds. Support for 22 ends
+  on 2027-04-30; 24 is supported until 2028-04-30.
+  - `.nvmrc` is 24, and Railway and CI read it, so there is no setting to change on either. The
+    build target, the devcontainer and `@types/node` follow.
+  - Node 24 brings npm 11, which now lists the packages that run a script when they are installed.
+    It still runs them; the list is a notice.
+  - Node 24 no longer closes a file whose reader left before it was ready. The recruitment files'
+    route (`GET /hr/recruitment-files/:fileId/content`) closes it itself, so a picture nobody waited
+    for does not stay open on the server.
+  - **For developers.** `nvm use`, then `npm ci`. In a Claude cloud session, whose default is still
+    22, every command starts with `export PATH=/opt/node24/bin:$PATH &&`.
+
+- **Sixteen libraries moved to their latest minor or patch** (owner, 2026-12-24: «رقّي التحديثات
+  الصغيرة»). Nothing changes on any screen. No package was added, `npm audit` still finds nothing,
+  and every new version carries npm's signature.
+  - **Server.** `mongoose` 9.13.4 → 9.13.6: an upsert whose filter names one field of a nested object
+    now also writes the defaults of the fields beside it. `bullmq` 6.7.13 → 6.9.1: a run that ends
+    late no longer stops the lock renewal of a newer run of the same job. Jobs and schedules stay as
+    they are in Redis, and the app and the worker can be deployed in any order.
+    `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` 3.1083.0 → 3.1197.0.
+  - **Web.** `@reduxjs/toolkit` 2.17.0, `react-redux` 9.3.2, `@tanstack/react-query` 5.108.9,
+    `react-router-dom` 7.18.8, `simple-icons` 16.41.0 and the three `@fontsource` fonts 5.3.1.
+  - **Build and tests.** `vite` 8.4.6, `pino-pretty` 13.2.0, `fake-indexeddb` 6.2.9 and
+    `@types/leaflet` 1.9.23.
+  - Left out, as on 2026-12-22: `@azure/storage-blob` 12.34 brings `apache-arrow` into production,
+    whose files are on the Railway volume, not on Azure.
+
+- **The build and test tools «البرمجيات والإصدارات» showed as behind** (owner, 2026-12-23). A full
+  `npm audit`, dev included, goes from 4 vulnerable packages to none. Nothing changes on any screen.
+  - **`@vitejs/plugin-react` 4.7.0 → 6.4.0, and `vite` 7.3.8 → 8.4.5 with it**: version 6 works with
+    Vite 8 only. Vite 8 builds with Rolldown and minifies the CSS with Lightning CSS; the web build
+    takes about a third of the time. The oldest browsers the build is made for move up: Chrome and
+    Edge 111 (were 107), Firefox 114 (was 104), Safari 16.4 (was 16.0).
+  - The new CSS minifier is stricter, and met two faults of ours. The applicant form's label rule
+    made Tailwind write selectors no browser can read, and the build stopped on them. A class quoted
+    in a spec's regular expression became a broken rule that **silently dropped the four rules after
+    it**, the right-to-left text alignment among them, with every gate green; Tailwind no longer
+    reads the specs. Chromium keeps every rule the app uses, as before.
+  - **`tsup` 8.5.1 → 9.0.0** and **`autoprefixer` 10.5.2 → 10.7.1**, which had waited for the secret
+    scan: `caniuse-lite`'s version reads as a phone number. Three allowlist entries, for its lines in
+    `package-lock.json` alone, cover it from now on; the scan's rules are as they were.
+  - **`mongodb-memory-server` 10.4.3 → 12.1.0.** Left to itself it would test on MongoDB 8.3, newer
+    than production, so the root `package.json` names the server (`config.mongodbMemoryServer`):
+    8.0.40, production's 8.0 series, where it was 7.0.24. It asks for driver 7 itself now, so the
+    override that gave it one is gone.
+  - **`semver` 6.3.1 is gone.** Two copies left with Babel, which nothing uses any more; the last is
+    6.3.2, which closes the advisory. The api's own copy was already the latest.
+  - **Pillow stays 13.0.0, the latest.** PyPI lists one advisory against it, GHSA-rr9w-vmjp-9cg9, with
+    no fixed release yet. It is in `ImageMath`, which neither the OCR service nor PaddleOCR calls.
+  - **For developers.** `npm ci`; it downloads the new test server once.
+
+- **`bullmq` 5.79.3 → 6.7.13** (2026-12-23), the second of its two deploys. Nothing changes in what
+  runs or when: the recurring tasks were moved to the API version 6 keeps by the entry below.
+  - **It closes the last three advisories in production**, all moderate and all through `bullmq`:
+    `npm audit --omit=dev` finds none now. BullMQ and the API share one `ioredis` (5.11.1) from here.
+  - **Before the deploy**, the worker's last `scheduler armed` line must show `busy` 0 and `failed` 0
+    ([Railway deployment §4e](docs/09-guides/railway-deployment.md)). Rolling back to the release
+    before is safe.
+
+- **The recurring tasks are armed as BullMQ job schedulers** (2026-12-23), the first of the two
+  deploys that take BullMQ to 6, which no longer has the API they were armed with. The package stays
+  on 5 here.
+  - What runs and when does not change. The worker's next start converts each task in place: no run
+    is lost or doubled, one already due goes first, and rolling this release back is safe.
+  - The worker's log line `scheduler armed` now also counts what it kept, armed, removed and could
+    not arm. How to read it, and when the second deploy may follow:
+    [Railway deployment §4e](docs/09-guides/railway-deployment.md),
+    [ADR-009, amended](docs/03-decisions/ADR-009-bullmq-jobs.md).
+  - **For developers.** The API's integration tests have one spec that needs a real Redis,
+    `queue-schedules.spec.ts`: `redis-server` on PATH, or `QUEUE_TEST_REDIS_URL`
+    ([CONTRIBUTING §3](CONTRIBUTING.md)). CI gives it a container of its own.
+
 - **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
   linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
@@ -179,12 +565,13 @@ its entry here in the same PR.
     codes, and the HTTP status that image previews go by is unchanged.
   - **For developers.** `csvEscape` and `guardCsvFormula` now live in
     `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
-    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
-    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
-    Nothing calls it before P3.4. A list written to a file is downloaded with
-    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
-    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
-    takes a file name made from that.
+    them, and no file they write changed with the move; P3.7, below, then made both stricter. New
+    `fileService.statesOf(ids)`: the state and link facts of files a module holds by id
+    (`FileState`), read without the caller's file permissions: HR's «استعلام عن أشخاص» and P3.4's
+    quotations read it. A list written to a file is downloaded with the new `downloadExport`, which
+    sends the branch; `downloadBlob` is for one named file. The attendance export answers with
+    `X-Active-Branch`, the branch it was cut to, and `downloadExport` takes a file name made from
+    that.
   - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
     stored.
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
@@ -367,9 +754,95 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): quotations are recorded, compared and awarded on
+  screen.** This is P3.W2 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the
+  web, on the API of P3.4, P3.6 and P3.7.
+  - The record of a request for quotation shows «عروض الأسعار» once it is issued: a row for each
+    quotation, with its total, the day it stays valid to, its file and whether the file's scan is
+    clean. A quotation is recorded and edited on a page of its own, with the supplier's file beside its
+    prices. The page adds the lines up as they are typed and says by how much they differ from the
+    total on the paper; a quotation whose figures do not agree is not sent. A file can be replaced, and
+    a quotation withdrawn with its reason.
+  - «مقارنة العروض» puts the offers for each line side by side, with the lowest price marked, why
+    an offer cannot be chosen beside its supplier, the lines with no standing offer by name, and the
+    number of quotations the policy asks for next to the number that count. The dialogs that issue a
+    request and close its bidding say that number too.
+  - «ترسية طلب العروض» chooses one offer for each line, or «دون ترسية». It opens on the lowest offer
+    where one can be chosen, and leaves a tie, and a lowest that cannot be chosen, to the reader. It
+    asks for «مبررات الاختيار» when another offer is chosen and for a reason when fewer quotations count
+    than the policy asks. If a quotation changes meanwhile, the choices stay, but for one that can no
+    longer be awarded, and the line says so. If the server fails or its answer is lost, the request is
+    read again, and when it is found awarded the page says by whom: the reader, or another user.
+  - The award sheet prints from the close of bidding, on the department's letterhead, with three
+    signature blocks. Its signed copy, «محضر الترسية الموقّع», is filed on the record, replaced or
+    taken off. Until an award it says which offers have expired, beside the lowest it marks.
+  - Unit prices, line totals and their sum are before tax and say so. So is a quotation's discount or
+    addition, as the comparison, the quotation's page and the award sheet say. A quotation's own total
+    includes its tax.
+  - When a request for quotation or a purchase request is not found while one branch is chosen in the top
+    bar, its page says that it may belong to another branch, and to choose «الشركة كلها» / "The whole
+    company" there, or «كل فروعي» / "All my sites". Choosing it opens the record. The page that records or
+    edits a quotation says the same.
+  - The comparison's file is taken by a button that only a holder of `administrationRfq.export` sees:
+    among the ready-made roles, the internal auditor's alone.
+  - Rollback (RK-30): revert the change. It adds no key, collection or migration. Quotations, awards and
+    signed copies already made stay, and are reached again when it is put back.
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy's page, «سياسة المشتريات».**
+  This is P3.W3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web,
+  and one row of the sidebar with its tile on the department's home. The API, the key and the data are
+  P3.5's.
+  - «شرائح القيمة» lists the value bands: up to which amount, and how many valid quotations before
+    an award. Bands are added and removed up to ten, the last one always for any higher amount. A
+    missing or wrong value is marked on its own band and nothing is sent.
+  - «توقيعات مستندات المشتريات» holds the title and the name of each of the three people who sign the
+    request for quotation and the award sheet, and has its own save. A name left blank prints a line
+    to sign by hand. Requests already issued keep the titles and names they were issued with.
+  - Two people may have the page open. When the bands were saved elsewhere meanwhile, the second to
+    save is told so, keeps what they typed, and chooses between saving over the other bands and
+    showing them. A save of the signatures sends only what was changed, so nobody's name is written
+    back by someone else's save.
+  - When a save fails or its answer is lost, the page says so and reads the policy again. If the last
+    save turns out to be stored, the page says it was saved; if only an earlier one was, the last one's
+    failure stays on the page.
+  - The page is for whoever holds `administrationProcurementPolicy.manage` for the whole company. A
+    holder at one branch sees the row, and the page says that they have no permission.
+  - Rollback (RK-30): revert the change. The bands and the names already saved stay and keep working
+    through the API. The sidebar keeps the row, which then opens the page for an address that does not
+    exist.
+
+- **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
+  P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
+  API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
+  - **An approved purchase request** is told, beside its requester, to whoever may start a request for
+    quotation across the company and may open the purchase request: the procurement officer now hears of
+    it, as the manager did. Whoever was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company and may open the request for quotation is
+    told that the offers wait for them, «طلب عروض أسعار بانتظار الترسية» / "Request for quotation
+    awaiting award", the person who closed it included when they may award too. When there is no offer
+    left to award, because none was recorded or each was withdrawn, has expired or had its file deleted,
+    nobody is told.
+  - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
+    06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
+    the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
+    "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
+    pause it or run it now. Its first run also reminds of requests already past their day.
+  - "Across the company" is a role granted with the data scope "Whole company" / «الشركة كلها», which is
+    how the procurement roles are to be given. Someone who holds one of these keys at the scope "Branch"
+    is not told, even where its reach is "Every site" / «كل الفروع», nor is someone who holds it by
+    delegation.
+  - A notice opens its record under the branch chosen in the top bar. If the record belongs to another
+    branch, the page says that it may, and what to choose there: «الشركة كلها» / "The whole company", or
+    «كل فروعي» / "All my sites" for an account of several branches. Choosing it opens the record. The
+    sentence is P3.W2's, above.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
+    "no handler registered for job" each morning; then revert the change. An approved purchase request
+    is then told to the holders of its cancel key again, and a notice already sent for a request for
+    quotation opens the inbox. The notices sent and the two templates stay.
+
 - **Administrative Affairs («الشئون الإدارية»): the comparison of offers leaves as a file.** This is P3.7
-  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button comes with
-  the comparison's screen (P3.W2).
+  of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the API. The button is
+  P3.W2's, above.
   - `GET /administration/rfqs/:id/comparison/export` answers the comparison as a CSV file that Excel
     opens, in whatever status the request is: one row per offer, with its line, its supplier, the
     quantities, the prices in pounds, its quotation's adjustment and notes, and every mark the
@@ -386,16 +859,17 @@ its entry here in the same PR.
     the award.
   - An offer whose file was found infected and then archived is marked for both, and refused for both.
   - Text in an exported file can no longer start a formula after a semicolon, a tab or a line break, in
-    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and in
-    ATM's register and HR's attendance exports, where such a formula gains an apostrophe before it, as
-    does a line of a note that begins with a dash. In this file, ATM's register, the audit trail's and
-    HR's attendance decisions, text that holds a semicolon or a tab is quoted, so it stays in its cell.
+    a spreadsheet that splits the file there, nor by beginning with a line break: in this file and
+    in ATM's register and HR's attendance days' export, where such a formula gains an apostrophe
+    before it, as does a line of a note that begins with a dash. In this file, ATM's register, the
+    audit trail's and HR's attendance decisions, text that holds a semicolon or a tab is quoted, so
+    it stays in its cell.
   - Rollback (RK-30): revert the change. Reasons already kept stay on their requests, unread. The next
     start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
-  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
-  No screen reads it yet (P3.W2).
+  P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the
+  API. Its screens are P3.W2's, above.
   - `GET /administration/rfqs/:id/comparison`, under `administrationRfq.view`, sets the offers side by
     side, line by line, in whatever status the request is. It marks each line's lowest price, and says
     which offers have expired, cover less than was asked for, or cannot be chosen because their file
@@ -412,7 +886,7 @@ its entry here in the same PR.
     الموقعة», kept without limit. It can be filed again or withdrawn.
   - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
     procurement manager's role gains it alone, so whoever holds that role has it from the first start.
-  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - A new event for automation: `administration.rfq.awarded`. An award sends no notice.
   - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
     awarded, and the signed copies stay in Files, where no screen or route of the module opens them
     until this is back. The next start takes the key off the ready-made role.
@@ -443,8 +917,8 @@ its entry here in the same PR.
     until the screens are back; the sidebar keeps the new row, which then opens no page.
 
 - **Administrative Affairs («الشئون الإدارية»): suppliers' quotations are recorded.** This is P3.4 of
-  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
-  screen reads it yet (P3.W2), and nothing compares or awards the offers before P3.6.
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. Its
+  screens are P3.W2's, above, and P3.6 compares and awards the offers.
   - Under `/administration/rfqs/:id/quotations`: the list, the upload of a supplier's paper, the
     recording, its correction, a new file for it, its withdrawal with a reason, and the file itself.
     `administrationRfq.view` reads and `administrationRfq.edit` writes; no key is added.
@@ -453,8 +927,9 @@ its entry here in the same PR.
     that does not add up, an adjustment without a note, and more than was asked for; everything wrong
     is named at once. A supplier has one standing quotation per request, and a file backs one.
   - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
-    file replaced only if it was found infected. A file archived or deleted in Files takes no new
-    version: the replacement is shown disabled, with its reason.
+    file replaced, on the request's own screens and routes, only if it was found infected. A file
+    archived or deleted in Files takes no new version: while bidding is open the replacement is
+    shown disabled, with its reason, and afterwards it is not offered.
   - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
     الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
     and not 500, here and on the suppliers' and the purchase requests' uploads.
@@ -467,8 +942,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
   printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
-  contracts, the API and one part of the system settings page. No screen of the module reads it yet
-  (P3.W1).
+  contracts, the API and one part of the system settings page. Its screens are P3.W1's, above.
   - `POST /administration/rfqs/:id/issue`, under `administrationRfq.create`, sends a draft to its
     suppliers: it takes the year's next number, «RFQ-2026-000001», and its words are fixed from then
     on. A draft that lacks a line, a supplier, a subject or a response time to come is refused, with
@@ -478,20 +952,20 @@ its entry here in the same PR.
     required. A draft is still cancelled without one. The cancel frees the purchase requests it held.
   - `POST …/print`, under `.view`, answers what the request's paper says for one invited supplier: no
     price, and no other supplier. A draft's has no number, and a cancelled request's says when it
-    was cancelled, without the reason. Printing changes nothing. The award sheet comes with P3.6.
+    was cancelled, without the reason. Printing changes nothing. The award sheet is P3.6's, above.
   - Six settings name who signs: a title and a name for the procurement officer, the procurement
     manager and the Administrative Affairs manager. They are in the system settings page under the
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding tells nobody yet (P3.8).
+    Closing the bidding sends none: it is a notice, P3.8's, above.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
 
 - **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
   P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
-  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  the API. Its page is P3.W3's, and P3.6's award is judged by it, both above.
   - One policy for the whole company says how many quotations a purchase needs before its supplier is
     chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
     last one with no limit. It starts as one band, three quotations for any amount. The first start
@@ -512,8 +986,8 @@ its entry here in the same PR.
     settings. The next start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
-  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
-  screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. Its
+  screens are P3.W1's, above, and P3.3 sends a request.
   - Under `/administration/rfqs`: a register (by status, by the start of a number or any part of the
     subject, newest first), the record, and a draft's create, edit and cancel. A draft is made from
     chosen lines of approved purchase requests, of any department and branch, and belongs to the
@@ -536,8 +1010,7 @@ its entry here in the same PR.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
   This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
-  contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is
-  added.
+  contracts and the API. Its screen is P3.W1's, above. No key, page, collection or index is added.
   - `GET /administration/purchase-requests/awaiting-sourcing`, under
     `administrationPurchaseRequest.view` and its scope, lists the approved requests that orders have
     not claimed in full, the oldest approval first, by page (50 requests unless asked otherwise).
@@ -545,7 +1018,7 @@ its entry here in the same PR.
   - A line's quantity there is what is left of it: what was asked for, less what the approvers cut
     and less what is ordered. A line with nothing left is not listed. Nothing is ordered before
     Phase 4, so until then only the cuts lower it.
-  - The read a request for quotation will take its lines from, inside the server only, for P3.2.
+  - The read a request for quotation takes its lines from, inside the server only.
   - Rollback (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
 
 - **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
@@ -596,6 +1069,135 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
+  بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  - The phone's key is kept by one browser, so another browser on the same phone, an iPhone's
+    home-screen app, or a browser whose data was cleared had none, and only HR could help. The card now
+    offers «هذا موبايلي المسجّل»: the employee confirms with the fingerprint and records attendance at
+    once.
+  - Another phone still cannot: it does not hold the fingerprint made at the registration. HR removes the
+    registered phone first, as before. The exception is the employee's own Apple devices, when iCloud
+    copies the fingerprint credential between them.
+  - A phone whose storage failed to answer once was taken for another phone; it is now asked again.
+  - Each replaced key is in the audit log.
+
+- **«تعذّر الوصول إلى الخادم» on the sign-in page, when the server was there** (owner, 2026-12-24: «ناس كتير
+  بيظهرلها كدا»). A sign-in page left open while the phone changed network sent its first request on a
+  connection that no longer existed, so the first tap failed and the second signed in. The page now
+  makes the second attempt itself, with a password or a passkey, once the server answers, and shows
+  the message only when it does not.
+
+- **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
+  read the manager's login as if it were an employee: a review's default evaluator was nobody who could
+  submit it, and a notification rule set to tell the manager told nobody.
+
+- **Two people pressing «Sync now» on one fingerprint machine at the same moment no longer queue it
+  twice** (found 2026-12-23, when its test failed on `main` and held back a deployment). In a test,
+  about one such meeting in three hundred left two commands, and the branch server reads the whole
+  machine for each. The database now refuses the second one (`ux_open_command` on `it_fp_commands`),
+  and that press is answered with the first. The same holds for «Set clock» and for the actions on a
+  person.
+
+- **Fingerprint machines: a restore, a removal or a move no longer stays stuck when its command is
+  lost** (found 2026-12-24, reading the code).
+  - «إعادته إلى الجهاز» that the branch server never answered was refused for good afterwards («already being
+    put back»). It can now be asked again once that command has expired.
+  - Taking a machine off the dashboard cancelled its commands without telling what they were for. A
+    leaver's removal then stayed open, could be neither skipped nor asked again, and the person
+    stayed on the machine if it came back; it now waits, and is made again when the branch server
+    reports the machine (it fails, with the reason, when the server reports without it). A move
+    between branches whose part on that machine was still waiting ends at once, instead of after 24
+    hours, and can be started again.
+  - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
+    ago, so what is stuck already is released after the deployment. A removal goes through every
+    check again before anything is asked of the machine.
+  - One check was missing for a removal that waits: whose the id is by then. It went ahead when HR had
+    since registered an «unknown» id, or linked a leaver's id to somebody else, even if that person
+    works here. Such a removal is now cancelled, and the row says whose id it is.
+
+- **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
+  2026-12-23). When two reports of one branch server overlapped, the older word could be written over
+  the outcome, and the command showed as running for up to two hours. For every action but «Machine
+  settings», a new press was answered with that one, and if somebody had pressed again in between,
+  the branch server's whole report failed.
+
+- **A download given up halfway no longer leaves its file open on the server.** A signed download
+  whose reader left before the last byte (a page closed, a picture scrolled past) kept the file open
+  until the api restarted, and a process may hold only so many. The recruitment pictures were fixed
+  with the move to Node.js 24; both now go through one helper (`infrastructure/http/send-file.ts`).
+  The card of a hand-added person is closed too when its audit row cannot be written.
+
+- **Employees refused at «تفعيل الحساب» with the right details** (found in the logs, 2026-12-23;
+  «ابدأ مشكلة التفعيل»). In two days the page refused more than two thousand attempts and let 900
+  through. One in three of those who got in had been refused first, mostly over how the code was
+  written, and one visit in five gave up.
+  - A code is now read as people know it: in Arabic digits, without the leading zero a fingerprint
+    machine drops (`102815` for `0102815`), with a dash or a space in it, or by its last four digits
+    alone. The sign-in page reads it the same way.
+  - The sign-in page's example was `01-00001`, a shape no code has. Both pages now show a real one.
+  - Each cause has its own sentence. An account that is already activated is told to sign in, too
+    many attempts are told to wait 15 minutes, and a lost connection says so. All of them used to
+    read «these details do not match», and pointed at a «نسيت كلمة المرور» page that does not exist.
+  - An empty box is marked on both pages. It used to be sent, and the sign-in page answered it with
+    «an unexpected error». A national ID or a mobile with a digit missing is marked too, and no longer
+    uses up an attempt.
+  - The sign-in page sends somebody whose account is not activated to «تفعيل الحساب» on the same page,
+    rather than to a setup link they may never have received.
+  - The log says why each attempt was refused, without what was typed or whose it was.
+
+- **Staff signed out for no reason, mostly on phones** (found in the logs, 2026-12-23; «ابدأ مشكلة
+  الخروج»). Every renewal of a session replaced its token and gave the old one up at once. A phone
+  closed, reloaded or cut off before it kept the new one came back with the old, which read as
+  a stolen cookie: the session closed and a security alert was raised, more than 50 times a day once
+  the whole staff was signing in from phones.
+  - The token before the current one is now taken too, until the current one is itself exchanged,
+    and the current one is exchanged at most once a minute. An older cookie still closes the session,
+    and so does the previous one taken more than ten times in ten minutes.
+  - The cost: a stolen cookie is found out later. The second to come with it is let in too, and the
+    session closes when the first comes back; a copy used only once, before its owner renews, is no
+    longer found out. In full: [ADR-006, amended](docs/03-decisions/ADR-006-jwt-refresh-tokens.md).
+  - Tabs that renew at the same moment are all answered; some used to be signed out.
+  - A stolen cookie is reported once per session, not at every page load of a browser that kept it.
+    The log line says how old the cookie was (`tokensBehind`), and another counts the phones that
+    came back with the previous one (`refresh: the previous token was taken`).
+
+- **HR: approving an attendance correction no longer deletes the nights beside it** (the owner,
+  2026-12-23: «صلّح طلبات التصحيح»). An approval cancelled every scan within twelve hours of the
+  corrected times, so correcting one night of somebody on 20:00–08:00 took the check-out of the night
+  before and the check-in of the night after. It now replaces the corrected day's own scans only, for
+  an employee's request and for HR's direct edit
+  ([attendance design §7](docs/12-planning/attendance-module-design.md)).
+  - A night left on «حضور» in the morning is put right on both dates: the press that showed as a
+    check-in on the next one goes with the night.
+  - A corrected day shows the two times that were approved, whatever scans the branch sends after.
+  - The correction is applied to the day its times are for. A request opened on one day and typed for
+    another changed the wrong one. A night begun just before or after midnight is not written over
+    another complete night: it goes to the date beside it, or is refused if that one has its own. A
+    check-out two dates after the check-in is refused.
+  - Scans that earlier approvals cancelled stay cancelled. A day they left short needs its own
+    correction.
+
+- **The server no longer refuses Huawei Browser's fingerprint** (the owner, 2026-12-23: «فشل بسبب
+  إن مفيش خدمات جوجل عليها»). On those phones, with or without Google services, the fingerprint was
+  made and the registration sent, and every one was refused for a member the browser sends empty
+  (`authenticatorData`), a copy the server never reads. It is now taken, for sign-in and for phone
+  check-in alike. Origin, challenge, the fingerprint and the attestation are checked as before.
+  - The log names the fields a refused request failed on, and the check a refused fingerprint
+    registration failed, never a value.
+- **The sign-in page says what to do when a device has no fingerprint set up yet** (the owner,
+  2026-12-23). The message after a prompt that ended with nothing now tells a first-time user to sign
+  in with the password and turn it on from the Security page. Adding a device has its own sentence.
+
+- **A paused scheduled task stops** (found while moving the recurring tasks, 2026-12-23). Pausing
+  one marked it paused and left it firing, because the call that takes it off its schedule named it
+  wrongly and removed nothing. A task paused before this release stops at the worker's next start;
+  resume any that should still run. The same start clears two more that went on firing: the old time
+  of a task whose time was changed in the code, and a task the code no longer has.
+
+- **HR: «المنتهية خدمتهم» on the employees page listed the people still employed** (found while
+  building the Excel export, 2026-12-23). The screen sends the text «false», which the server read
+  as true. It now lists the people who have left, and the export follows it.
 
 - **Phone check-in: «لم يتم التحقق من البصمة. حاول مرة أخرى.» after a fingerprint the phone had
   accepted** (the owner, 2026-12-23). While the fingerprint prompt was open, the card could ask the

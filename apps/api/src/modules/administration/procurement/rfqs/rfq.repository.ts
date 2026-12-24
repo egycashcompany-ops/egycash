@@ -2,6 +2,7 @@ import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   RFQ_CITES_LINES,
   RFQ_CONTENT_EDITABLE,
+  RFQ_TAKES_QUOTATIONS,
   type AdministrationRfqGuardSet,
   type AdministrationRfqStatus,
 } from '@ecms/contracts';
@@ -15,11 +16,8 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
-import {
-  AdministrationRfqModel,
-  type AdministrationRfqDoc,
-  type AdministrationRfqFileLinkSub,
-} from './rfq.model';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
+import { AdministrationRfqModel, type AdministrationRfqDoc } from './rfq.model';
 import { invalidTransition } from './rfq-rules';
 
 /** What a citation is read from: the RFQ's number and status, its sources, and what it awarded. */
@@ -27,6 +25,9 @@ export type RfqCitationRow = Pick<
   AdministrationRfqDoc,
   '_id' | 'number' | 'status' | 'lines' | 'awards'
 >;
+
+/** The rows one page of the daily sweep reads (P3 plan §11): a shorter page ends its run. */
+export const ISSUED_RFQ_PAGE = 100;
 
 class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
   /** Awaited before every write: `ux_number` is what two issues taking one number would meet. */
@@ -99,7 +100,7 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
   async linkSignedCopy(
     id: string,
     read: { version: number; from: AdministrationRfqGuardSet },
-    awardSignedCopy: AdministrationRfqFileLinkSub | null,
+    awardSignedCopy: AdministrationFileLinkSub | null,
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationRfqDoc | null> {
@@ -158,6 +159,25 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
       .select({ number: 1, status: 1, lines: 1, awards: 1 })
       .sort({ _id: 1 })
       .lean<RfqCitationRow[]>()
+      .exec();
+  }
+
+  /**
+   * One page of the issued RFQs, those whose bidding is open, after `lastId` in `_id` order and
+   * unscoped: the daily sweep acts for nobody (P3 plan §11). An `_id` cursor neither skips nor
+   * repeats an RFQ when an act moves another out of the set between two pages; an offset would skip.
+   */
+  async issuedAfter(lastId: Types.ObjectId | null): Promise<AdministrationRfqDoc[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          status: { $in: statusesWhere(RFQ_TAKES_QUOTATIONS) },
+          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+        }),
+      )
+      .sort({ _id: 1 })
+      .limit(ISSUED_RFQ_PAGE)
+      .lean<AdministrationRfqDoc[]>()
       .exec();
   }
 

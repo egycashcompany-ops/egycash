@@ -32,6 +32,7 @@ import {
 } from '@ecms/contracts';
 import { type PipelineStage } from 'mongoose';
 import { cairoCalendarDate } from './cairo-day';
+import { ensureCounter } from './counter.model';
 
 export interface MasterCodeSeries {
   kind: AdministrationMasterKind;
@@ -160,3 +161,15 @@ export const numberFloorFrom = (
   const parsed = parseAdministrationNumber(top);
   return parsed?.kind === series.kind && parsed.year === series.year ? parsed.seq : 0;
 };
+
+/**
+ * A document's yearly counters: what makes a series' counter exist and raises it to the highest
+ * number of its year already taken, never lowering it — OUTSIDE the transaction that takes the next
+ * one (P2 plan §6.3). A counter lost while documents exist comes back above their numbers. Each
+ * document's service makes its own, from the repository that reads its `number`.
+ */
+export const seriesCounterOf =
+  (repository: { highestNumber: (series: DocumentNumberSeries) => Promise<number> }) =>
+  async (series: DocumentNumberSeries): Promise<void> => {
+    await ensureCounter(series.key, await repository.highestNumber(series));
+  };

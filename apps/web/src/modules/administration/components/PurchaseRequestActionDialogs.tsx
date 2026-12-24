@@ -58,7 +58,7 @@ import {
   returnBody,
   submitBody,
 } from '../lib/purchase-request-form';
-import { cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
+import { cancelGoneFor, cancelNeedsReason, remainingQty } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
   requestRefusalAlert,
@@ -540,7 +540,8 @@ export const CancelPurchaseRequestDialog = ({
       : [],
     open,
   );
-  useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);
+  const gone = t(`${P}.refusals.${cancelGoneFor(request, act)}`);
+  useClosedWhenActGone(open, failure, request, act, gone, onClose);
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   // The sentences, so the alert can draw the RFQs they name.
   const refusal = waits

@@ -76,8 +76,8 @@ const MY_SUMMARY: OfflineRead = {
 /** Entry 4: my days, the two months (`/hr/attendance/days/me/period`). */
 const MY_ATTENDANCE_PERIOD: OfflineRead = {
   id: 'hr.myAttendancePeriod',
-  // 2: `arrivedLateMinutes` and `completedShift` joined each day.
-  shapeVersion: 2,
+  // 3: `arrivedLateMinutes` and `completedShift` joined each day (2 was a scan's `place`).
+  shapeVersion: 3,
   matches: (queryKey, _me, now) =>
     myMonthKeys('attendanceEmployeePeriod', now).some((key) => sameKey(queryKey, key)),
   prefetch: async (client, _me, now) => {
@@ -133,7 +133,7 @@ const MY_LEAVE_BALANCES: OfflineRead = {
 /** Entry 6: the leave-type catalog, which labels the balances (`/hr/leave-types`). */
 const LEAVE_TYPES: OfflineRead = {
   id: 'hr.leaveTypes',
-  shapeVersion: 1,
+  shapeVersion: 2,
   matches: exactly(['hr', 'leaveTypes', 'list', {}]),
   prefetch: async (client) => {
     const { leaveTypesQuery } = await import('./leave-management/api/leave-queries');

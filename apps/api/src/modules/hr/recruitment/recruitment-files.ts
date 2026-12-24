@@ -19,13 +19,12 @@
 // Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
 // supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
-import { pipeline } from 'node:stream/promises';
+import { type Readable } from 'node:stream';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { authenticate, authContext } from '../../../platform/auth';
 import { fileService } from '../../../platform/files';
-import { asyncHandler, validate, validated } from '../../../platform/web';
-import { logger } from '../../../infrastructure/logging/logger';
+import { asyncHandler, sendFile, validate, validated } from '../../../platform/web';
 import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector, type AuthContext } from '../../../shared/types';
 import { applicantService } from './applicants';
@@ -92,7 +91,7 @@ const manualCardOf = (
 export const readRecruitmentFile = async (
   ctx: AuthContext,
   fileId: string,
-): Promise<{ stream: NodeJS.ReadableStream; mime: string; name: string }> => {
+): Promise<{ stream: Readable; mime: string; name: string }> => {
   const elevated = withDownload(ctx);
   const meta = await fileService.getById(fileId, undefined, elevated);
   const batch = await assertOwnerVisible(ctx, {
@@ -106,7 +105,13 @@ export const readRecruitmentFile = async (
   if (manual !== null && !canViewManualIdCard(ctx)) throw new NotFoundError();
   const { doc, stream } = await fileService.openStream(elevated, fileId);
   if (batch !== null && manual !== null) {
-    await evaluationBatchService.recordManualCardViewed(batch, manual.entryId, manual.entry);
+    // No card is shown without its row in the audit trail, and the file opened for it is closed.
+    await evaluationBatchService
+      .recordManualCardViewed(batch, manual.entryId, manual.entry)
+      .catch((error: unknown) => {
+        stream.on('error', () => undefined).destroy();
+        throw error;
+      });
   }
   return { stream, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };
@@ -129,12 +134,8 @@ export const buildRecruitmentFilesRouter = (): Router => {
       );
       res.setHeader('Cache-Control', 'private, no-store');
       // No Content-Length: it could only come from the file's record, and a record that is wrong
-      // would cut the picture short. Once the bytes have started there is no error page to send:
-      // the connection is dropped, so the reader sees a failed download and never half a file.
-      await pipeline(file.stream, res).catch((error: unknown) => {
-        const left = (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE';
-        if (!left) logger.error({ err: error, fileId: params.fileId }, 'recruitment file read failed midway');
-      });
+      // would cut the picture short.
+      await sendFile(res, file.stream, params.fileId);
     }),
   );
   return router;

@@ -1,14 +1,14 @@
 // One purchase request's record (P2 plan §9.5): what was asked for, by whom, for when and why; the
-// lines with what approvers lowered; the approval chain as it stands; the rounds a return archived;
-// and how it ended; and its files (P2.W2). Written after the module's supplier record, with the
-// platform's approval panel standing where HR leave's record puts it: in the grid's third column,
-// beside what it decides.
+// lines with what was cut or cancelled of them; the approval chain as it stands; the rounds a return
+// archived; and how it ended; and its files (P2.W2). Written after the module's supplier record,
+// with the platform's approval panel standing where HR leave's record puts it: in the grid's third
+// column, beside what it decides.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`, P2 plan §4.4): enabled, or disabled
 // and titled with its reason's words — never derived here from the status or the reader's keys. A
 // decision and a return stand in the approval panel while it offers them; otherwise a listed one
-// comes up to the header, so every act listed is drawn once (`requestActs`). Each act but the edit,
-// which is a route (P2 plan §9.2), is a dialog here, handed the live record.
+// comes up to the header, so every listed act that has a button is drawn once (`requestActs`). Each
+// act but the edit, which is a route (P2 plan §9.2), is a dialog here, handed the live record.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve` (design §13.4 note ³): an approver who holds the
 // approve key alone opens it from a notice, so the register's crumb is a link only for a `.view`
@@ -22,10 +22,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  type AdministrationPurchaseRequestAction,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestLineDto,
-  type DirectoryProfileDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -40,7 +38,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import {
@@ -51,10 +48,12 @@ import {
 } from '../components/PurchaseRequestActionDialogs';
 import { PurchaseRequestAttachments } from '../components/PurchaseRequestAttachments';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
+import { RecordErrorState } from '../components/RecordErrorState';
 import { readRefused } from '../lib/refusals';
 import {
   ROUND_OUTCOME_TONE,
   formatYmd,
+  nameOf,
   remainingQty,
   requestActs,
   roundStepCaption,
@@ -97,17 +96,8 @@ const Fact = ({
   );
 };
 
-/**
- * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
- * decider; null — the fact's dash — for an account gone or a name not yet read.
- */
-const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
-  profile === null || profile === undefined
-    ? null
-    : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;
-
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
-type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
+type OpenAct = Exclude<RequestAct['key'], 'edit'> | null;
 
 /** The rounds a return archived (P2 plan §8.6): the trail reads the current round only. */
 const EarlierRounds = ({
@@ -196,7 +186,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   if (request === undefined || readRefused(error)) {
     return (
       <PageContainer>
-        <ErrorState error={error} onRetry={() => void refetch()} />
+        <RecordErrorState error={error} onRetry={() => void refetch()} />
       </PageContainer>
     );
   }

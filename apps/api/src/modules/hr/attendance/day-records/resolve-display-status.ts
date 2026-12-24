@@ -68,6 +68,13 @@ export interface DayResolutionInput {
    * employee was not employed on the date, which is the one case that yields no line at all.
    */
   derived: AttendanceDayStatus | null;
+  /**
+   * The derivation answers over a settled row too: working times are switched off and payroll has
+   * not frozen the day. A row written while they were in force still says «متأخر», which is a
+   * judgement nobody is making any more; the live reading of the same scans says what a recompute
+   * would now store.
+   */
+  live?: boolean;
 }
 
 /**
@@ -79,7 +86,7 @@ export interface DayResolutionInput {
  *     somebody's employment, and so does this. It is the ONLY null, and that is the fix: it used
  *     to be returned for a missing row too, which is how a hundred people became five.
  *
- *  2. **A settled row is the answer.** Everything except the three in `RE_RESOLVED` is a conclusion
+ *  2. **A settled row is the answer** — unless `live`, which see. Everything except the three in `RE_RESOLVED` is a conclusion
  *     drawn from evidence — a presence, a leave, a holiday, a weekend — and evidence does not change
  *     as the clock moves.
  *
@@ -98,15 +105,18 @@ export interface DayResolutionInput {
 export const resolveDayStatus = ({
   stored,
   derived,
+  live = false,
 }: DayResolutionInput): AttendanceDayStatus | null => {
   // 1 — not employed on this date.
   if (derived === null) return null;
 
   // 2 — settled by evidence.
-  if (stored !== null && !RE_RESOLVED.includes(stored)) return stored;
+  if (stored !== null && !live && !RE_RESOLVED.includes(stored)) return stored;
 
-  // 4 — an inferred absence is reported as the gap it is.
-  if (derived === 'absent' && (stored === null || stored === 'dayOff')) return 'noRecord';
+  // 4 — an inferred absence is reported as the gap it is; a row that said «لا يوجد تسجيل» keeps it.
+  if (derived === 'absent' && (stored === null || stored === 'dayOff' || stored === 'noRecord')) {
+    return 'noRecord';
+  }
 
   // 3 — the live derivation.
   return derived;

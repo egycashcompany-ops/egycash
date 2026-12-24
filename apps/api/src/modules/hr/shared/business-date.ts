@@ -1,7 +1,7 @@
 // HR business dates (Leave design R10): the business calendar is Africa/Cairo; storage is
 // UTC-midnight date-only. Every "today"/dueness comparison in the leave domain (and later
 // Attendance) goes through these helpers so a UTC server never off-by-ones a Cairo date.
-import { cairoCalendarDate } from '@ecms/contracts';
+import { cairoCalendarDate, leaveYearEnd, leaveYearOf, leaveYearStart } from '@ecms/contracts';
 
 /**
  * UTC-midnight Date of the Cairo calendar date the instant falls on. MOVED to contracts (the fleet
@@ -31,5 +31,9 @@ export const dateOnlyIso = (dateOnly: Date): string => dateOnly.toISOString().sl
 export const calendarDaysInclusive = (from: Date, to: Date): number =>
   Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000)) + 1;
 
-/** The leave-year a date-only value belongs to (calendar year, decision L3). */
-export const leaveYearOf = (dateOnly: Date): number => dateOnly.getUTCFullYear();
+/** The leave year, 25 December to 24 December (decision L12). In contracts: the web reads it too. */
+export { leaveYearEnd, leaveYearOf, leaveYearStart };
+
+/** The months of its leave year left from a day, its own counted whole. They run from the 25th. */
+export const leaveMonthsLeft = (dateOnly: Date): number =>
+  12 - ((dateOnly.getUTCMonth() + (dateOnly.getUTCDate() >= 25 ? 1 : 0)) % 12);

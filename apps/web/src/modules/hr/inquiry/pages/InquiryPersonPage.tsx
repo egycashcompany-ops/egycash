@@ -1,5 +1,6 @@
 // One person's whole story: where they stand now and why, the road they walked in each chapter of
-// it, and their details — with links to the files the records live in. Read only.
+// it, and their details — with links to the files the records live in. Read only, but for the notes
+// beside the road.
 import { Link, useParams } from 'react-router-dom';
 import { InquiryGroupSchema, type InquiryGroup, type InquiryPersonDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -19,6 +20,7 @@ import { GroupTag } from '../components/GroupTag';
 import { journeyOf } from '../components/journey';
 import { JourneyRing } from '../components/JourneyRing';
 import { InquiryFloor } from '../components/look';
+import { NotesPanel } from '../components/NotesPanel';
 import { PastStory } from '../components/PastStory';
 import { chaptersOf, nameOf, newestOf } from '../components/person';
 import { useStandingWords } from '../components/standing-words';
@@ -93,35 +95,51 @@ const Hero = ({ person }: { person: InquiryPersonDto }): JSX.Element | null => {
   );
 };
 
-const Person = ({ person }: { person: InquiryPersonDto }): JSX.Element => {
+const Person = ({
+  person,
+  group,
+  id,
+}: {
+  person: InquiryPersonDto;
+  group: InquiryGroup;
+  id: string;
+}): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((s) => s.locale.locale);
   const [employee] = person.employees;
   const [latest] = person.applications;
+  const name = localized(nameOf(person), locale);
   return (
-    <InquiryFloor title={localized(nameOf(person), locale)} back="/inquiry" cards="path">
+    <InquiryFloor title={name} back="/inquiry" cards="path">
       <Hero person={person} />
-      {person.employees.map((e) => (
-        <EmployeeStory key={e.id} employee={e} />
-      ))}
-      {person.applications.map((a, index) => (
-        <ApplicationStory
-          key={a.applicant.id}
-          application={a}
-          reasonSaid={index === 0 && employee === undefined}
-        />
-      ))}
-      {person.past.map((record) => (
-        <PastStory key={record.id} record={record} />
-      ))}
-      {person.unconfirmedPast > 0 && latest !== undefined && (
-        <section className="iq-panel iq-body flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-semibold">{t('inquiry.unconfirmed')}</p>
-          <Link to={`/applicants/${latest.applicant.id}`} className="iq-link">
-            {t('inquiry.review')}
-          </Link>
-        </section>
-      )}
+      <div className="iq-story">
+        <div className="iq-beside">
+          <div className="iq-chapters">
+            {person.employees.map((e) => (
+              <EmployeeStory key={e.id} employee={e} />
+            ))}
+            {person.applications.map((a, index) => (
+              <ApplicationStory
+                key={a.applicant.id}
+                application={a}
+                reasonSaid={index === 0 && employee === undefined}
+              />
+            ))}
+            {person.past.map((record) => (
+              <PastStory key={record.id} record={record} />
+            ))}
+            {person.unconfirmedPast > 0 && latest !== undefined && (
+              <section className="iq-panel iq-body flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-semibold">{t('inquiry.unconfirmed')}</p>
+                <Link to={`/applicants/${latest.applicant.id}`} className="iq-link">
+                  {t('inquiry.review')}
+                </Link>
+              </section>
+            )}
+          </div>
+          <NotesPanel group={group} id={id} notes={person.notes} />
+        </div>
+      </div>
       {employee !== undefined ? (
         <PersonalView personal={employee.personal} />
       ) : (
@@ -134,7 +152,7 @@ const Person = ({ person }: { person: InquiryPersonDto }): JSX.Element => {
 const Loaded = ({ group, id }: { group: InquiryGroup; id: string }): JSX.Element => {
   const t = useT();
   const { data, isError, error, refetch } = useInquiryPerson(group, id);
-  if (data !== undefined) return <Person person={data} />;
+  if (data !== undefined) return <Person person={data} group={group} id={id} />;
   return (
     <InquiryFloor title={t('inquiry.title')} back="/inquiry">
       <div className="iq-panel iq-body">

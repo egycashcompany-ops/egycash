@@ -83,8 +83,8 @@ weighed in §3.15:
 | Service worker | Caches the HTML shell (network first, re-cached at every successful navigation) and hashed `/assets/` (cache first, only once fetched), and deliberately **no API response**: «A cached API response is one user's data sitting in a shared browser profile». Pinned by specs. | `apps/web/public/sw.js:9-23,40-42,67-83`; `apps/web/src/platform/app/service-worker.spec.ts:167-178`; `apps/web/src/platform/app/installable.spec.ts:117-123,184-219` |
 | Tokens | Access JWT (15 min) in memory only; refresh token in `ecms_refresh`, httpOnly, Secure, SameSite=Strict, path `${BASE_PATH}/api/v1/auth`, 7-day sliding. JS can neither read nor clear it. | `api-client.ts:1-25`; `apps/api/src/platform/auth/auth.controller.ts:33-51`; `apps/api/src/infrastructure/config/env.ts:136-137` |
 | Inactivity | `auth.session.idleMinutes`, 10–1440, default 30, no off switch. The server revokes a stale session at its next renewal (`idle-timeout`, `AUTH_SESSION_IDLE`); only a person's renewal moves `lastUsedAt` (a refresh sent with `presence: false` rotates the token without counting as activity, ADR-039 decision 6). The web guard counts down and signs out locally, offline too; online its sign-out is a plain `POST /auth/logout`, recorded as `logout`. | `apps/api/src/platform/auth/auth.settings.ts:25`; `apps/api/src/platform/auth/auth.service.ts:845-884,949-955`; `apps/web/src/platform/auth/IdleSessionGuard.tsx` (`endSession`) |
-| Why a session ended | A session already revoked answers `AUTH_SESSION_REVOKED` **whatever its reason**, checked before the inactivity rule; a concurrent rotation also answers `AUTH_SESSION_REVOKED`; rows are TTL-deleted at `expiresAt`. A refresh code therefore cannot tell «stepped away» from «phone reported lost». Nothing is pushed to devices. | `auth.service.ts:837-842,921-924`; `apps/api/src/platform/auth/session.model.ts:53`; `apps/api/src/platform/notifications/notification.socket.ts:23-49` |
-| Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing, and so does a wait for it longer than `REFRESH_LOCK_WAIT_MS` (15 s), while the rotation holding it is never cut short; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). A presented used token still has no grace window. | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
+| Why a session ended | A session already revoked answers `AUTH_SESSION_REVOKED` **whatever its reason**, checked before the inactivity rule; until 2026-12-23 so did the loser of two rotations at once, which is now taken on the previous token (ADR-006, amended); rows are TTL-deleted at `expiresAt`. A refresh code therefore cannot tell «stepped away» from «phone reported lost». Nothing is pushed to devices. | `auth.service.ts:837-842,921-924`; `apps/api/src/platform/auth/session.model.ts:53`; `apps/api/src/platform/notifications/notification.socket.ts:23-49` |
+| Refresh across tabs | Serialized across tabs by S1's refresh lock, made with this design: `refreshOnce` runs each rotation inside `navigator.locks.request('ecms-auth-refresh')`, held for one request; a lock the browser refuses answers `unavailable` and sends nothing, and so does a wait for it longer than `REFRESH_LOCK_WAIT_MS` (15 s), while the rotation holding it is never cut short; without Web Locks each tab keeps its own single flight, as before. Before the lock, on 2026-11-25, every tab refreshed at once, the parallel rotations read as token reuse, and 13 sessions were revoked (recorded at `auth.service.ts:1027-1030`; the cross-tab race was the known limitation in `docs/12-planning/auth-account-lifecycle-design.md`'s review trail). Since 2026-12-23 the last used token is taken until the new one is exchanged; an older one still closes the session (ADR-006, amended). | `api-client.ts` (`REFRESH_LOCK`, `refreshOnce`, `sharedRefresh`); `apps/web/src/shared/lib/api-client.spec.ts` («renewals take turns across tabs»); `auth.service.ts:800-833` |
 | Mutations offline | Before S1 (commit `fb475b7b`), no `networkMode` anywhere, so all 393 `useMutation` sites paused after the browser's `offline` event and fired on `online` — approvals and money screens included: an implicit default, held in memory and lost on reload. S1 (ADR-044, built with this design) runs every mutation with `networkMode: 'always'`, so one sent without a network fails at once and is never replayed (§3.8). | `apps/web/src/shared/lib/query-client.ts:15-33` at `fb475b7b`; `@tanstack/query-core` 5.101.2 `onlineManager.js`, `retryer.js:10-11,42-43` |
 | A screen never opened online | Its lazy chunk is not cached. Before S1 the failed import was read as a stale deploy and the page reloaded — offline, into `/login`. S1 makes no reload until the api answers, and shows `pageNotSaved` instead (§3.8). | `apps/web/src/platform/app/stale-build.ts`; `apps/web/src/platform/app/ErrorBoundary.tsx`; `apps/web/src/main.tsx`; `App.tsx:25-71` |
 | Sign-out | Scattered: Topbar, the idle guard, `onAuthLost`, the login page (which clears the cache at sign-in), two portal shells. Offline, `/auth/logout` cannot be reached, so the server session and the cookie survive. Per-account `localStorage` keys survive sign-out. S1 item 4 makes the deliberate sign-out one platform step for every account (§3.8). | As at `edd83b12`, before S1 item 4: `apps/web/src/platform/layout/Topbar.tsx:41-51`; `IdleSessionGuard.tsx:88-92`; `main.tsx:21-24`; `apps/web/src/platform/auth/LoginPage.tsx:51-58`; `apps/web/src/platform/navigation/NavPrefs.tsx:12-22`; `apps/web/src/platform/auth/passkeys.ts:117` |
@@ -835,7 +835,9 @@ contract type and so its own shape version: `platform.myApplications` (row 2), `
 `hr.myAttendancePeriod`, `hr.myAttendanceSummary`, `hr.myRegularizations`, `hr.myLeaveBalances` and
 `hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1 — 2 since «الأرقام» (8 December
 2026), when `MeDto` gained `digits`: a copy saved before then reads `afterUpdate` until one online
-open writes `me` again.
+open writes `me` again. `hr.myAttendancePeriod` is at 2 since 23 December 2026, when a scan gained
+`place`, the person's own position at their own phone punch. `hr.leaveTypes` is at 2 since the same
+day, when the type lost its notice, past-days, yearly and per-time limits.
 
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache
@@ -1014,11 +1016,10 @@ substitute for a missed check-in, never an offline check-in. Rule 1 is enforced,
   never be replayed.
 
 Not queued:
-- **Leave.** A request held up to 72 hours can cross the 3-day notice or the backdating limit
-  before it reaches the server, and only HR filing on someone's behalf may override those soft
-  rules (decision L8 of [leave-management-design](./leave-management-design.md)), so the employee
-  could not put it right. The form also needs the eligibility preflight, which is an online answer,
-  and a resend after a lost reply would be refused as overlapping the request it created (422).
+- **Leave.** The form needs the eligibility preflight, which is an online answer, and a resend after
+  a lost reply would be refused as overlapping the request it created (422). The notice and
+  backdating limits that were a reason too are gone (decision L13 of
+  [leave-management-design](./leave-management-design.md)).
 - The IT vehicle check: §8 Q4.
 
 **An item** is a `queue:<id>` record, encrypted like every record:
@@ -1258,12 +1259,11 @@ cannot hold every other tab's renewals and page loads with it. The rotation that
 never cut short, because ended while it may still reach the server, its reply would be lost (below).
 It is in `api-client.ts` for every user, made with this design (S1, §7).
 
-**A lost reply still reads as reuse.** If a rotated token's reply is lost (the request reached the
-server, the answer did not come back), the phone keeps the old cookie, and its next refresh is
-answered as reuse: the session is revoked and a SECURITY alert is raised, as today
-(`auth.service.ts:800-833`, which has no grace window). The reconnect sequence refreshes once, under
-the lock. Because `refresh-reuse` does not revoke the grant (below), such a loss costs a sign-in,
-never the copy or the queue.
+**A lost reply no longer reads as reuse** (since 2026-12-23, ADR-006 amended). If a rotated token's
+reply is lost (the request reached the server, the answer did not come back), the phone keeps the old
+cookie, and the server takes it until the new one is exchanged. The reconnect sequence refreshes once,
+under the lock. A cookie further behind still closes the session as `refresh-reuse`; because that does
+not revoke the grant (below), it costs a sign-in, never the copy or the queue.
 
 **The sequence.** It runs once across tabs, under `navigator.locks.request('ecms-offline-reconnect')`,
 with the outcome broadcast. It runs at every app open with a copy or a pending wipe report, on
@@ -2144,7 +2144,7 @@ is needed.
 | Someone who can write the origin's storage | Out of model: they could rewrite the cached app code too | — |
 | Stale RBAC on the phone | Own data only; a fixed list of offline routes; every queued item re-authorized at send; `permissionsChanged` deletes the reads | Offline `<Can>` gates may show a button the server will refuse (a 403 shown to the person). `permissionVersion` rises on any change to a widely held role, and on a deploy whose start-up role syncs change one (§3.8), so such a change empties the reads of every holder's copy at their next contact, even when the copy's own data is unchanged |
 | Duplicate submission on replay | `clientRequestId` with a unique index, the repeat answered first | — |
-| Reconnect storm revoking sessions | Cross-tab Web Lock on every refresh; the mode requires Web Locks; no wipe decided from a refresh code; `refresh-reuse` keeps the grant | A reply lost on a weak network still revokes the session as reuse and raises an alert, as today; it costs a sign-in |
+| Reconnect storm revoking sessions | Cross-tab Web Lock on every refresh; the mode requires Web Locks; no wipe decided from a refresh code; `refresh-reuse` keeps the grant | A cookie more than one token behind still revokes the session as reuse and raises an alert; it costs a sign-in. One reply lost on a weak network no longer does (ADR-006, amended 2026-12-23) |
 | Offline sign-out leaving a live cookie | The platform's pending sign-out (S1 item 4): at the next online open, a refresh with `presence: false` and a logout, before the bootstrap, which never runs while it is pending; a new sign-in drops it. The wipe report, separately, revokes the grant (§3.8) | — |
 | Approvals or money replayed later | `networkMode: 'always'` (ADR-044); the closed registry; no `employeeId` in a queued body; the punch isolation spec | — |
 | The check endpoint as an oracle | Secret-bearing, hashed, constant-time; an unknown grant and a wrong secret answer the same `wipe`; rate-limited | — |
@@ -2319,8 +2319,8 @@ path is given; §7 says which slice adds each.
   - the partial index ignores existing rows.
 
 **Web test infrastructure.** The web suite runs in node with no DOM
-(`apps/web/vitest.config.ts:1-16`). Node 22 gives WebCrypto and `BroadcastChannel`, but not
-IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
+(`apps/web/vitest.config.ts:1-16`). Node 24 gives WebCrypto, `BroadcastChannel` and
+`navigator.locks`, but not IndexedDB, `localStorage` or `navigator.credentials`. So:
 - IndexedDB comes from `fake-indexeddb` `^6.2.8`, a dev dependency of `apps/web` added with the
   root `package-lock.json` (S3a.1), for the specs of `idb.ts`, `device-key.ts`, `copy-store.ts`,
   `persist.ts` and `wipe.ts`. Each of those specs starts with `import 'fake-indexeddb/auto'`; no
@@ -2330,7 +2330,8 @@ IndexedDB, `localStorage`, `navigator.locks` or `navigator.credentials`. So:
   `credentials.get`, `matchMedia`), and their specs pass the in-memory fakes of
   `platform/offline/test-fakes.ts`, which only specs import;
 - `apps/web/src/shared/lib/api-client.spec.ts` stubs `navigator.locks` with `vi.stubGlobal`, as it
-  stubs `fetch`.
+  stubs `fetch`. The path without Web Locks needs a `navigator` stubbed without them: Node 24 has
+  real ones (Node 22 had none).
 
 **Web specs** (all new unless marked existing):
 - `apps/web/src/shared/lib/idb.spec.ts`: `inTransaction` settles when the transaction completes;

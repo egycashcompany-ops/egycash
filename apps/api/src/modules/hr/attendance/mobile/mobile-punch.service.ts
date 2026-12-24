@@ -7,7 +7,8 @@
 //
 // NO APPROVAL (owner, 2026-11-30: «موضوع اعتماد الموبايل دا مش فعال قوي.. الغيه .. هو يسجل
 // بالموبايل واحنا نسجل موبايله وخلاص»). The first phone a person registers is theirs at once; while
-// it is, another is refused (`MOBILE_DEVICE_ALREADY_REGISTERED`) until HR removes it.
+// it is, another is refused (`MOBILE_DEVICE_ALREADY_REGISTERED`) until HR removes it. The same phone
+// in a browser that does not hold its key is not another phone: it confirms itself (`confirmDevice`).
 //
 // THE PUNCH, in the order its checks run. Every refusal from step 2 on is KEPT in
 // `hr_attendance_punch_attempts` and answered 422 `MOBILE_PUNCH_REFUSED`, the reason in
@@ -57,6 +58,7 @@ import {
   HrAttendanceEvents,
   HrAttendanceSettingKeys,
   round6,
+  type ConfirmMobileDevice,
   type Locale,
   type LocalizedString,
   type MobileDeviceCreationOptionsDto,
@@ -84,11 +86,14 @@ import { employeeRepository, type EmployeeDoc } from '../../employee-management/
 import { dateOnlyIso } from '../../shared/business-date';
 import { shiftAssignmentService } from '../assignments';
 import {
-  attributePunches,
   countedPair,
   dayRecordService,
   defaultPatternFor,
-  punchWindowFor,
+  departmentHoursMap,
+  arrivalOn,
+  loadWindowFor,
+  punchesOfDate,
+  workingTimesEnabled,
   type EnginePunch,
   type EngineShift,
 } from '../day-records';
@@ -172,6 +177,14 @@ const phoneTaken = (): AppError =>
     409,
     'This phone is registered to another employee — HR removes that registration first',
   );
+
+const unusableKey = (): AppError =>
+  new ValidationError([
+    { field: 'publicKey', code: 'invalid', message: 'Not a usable P-256 public key' },
+  ]);
+
+/** What a phone's own confirmation challenge may answer: never a punch, nor a punch's this. */
+const CONFIRM_PURPOSE = 'device-confirm';
 
 /** The lease that makes «one client report per person, kind and reason» atomic. */
 const clientRefusalLeaseKey = (input: {
@@ -257,13 +270,19 @@ class MobilePunchService {
     return employee;
   }
 
+  /** The shift assigned for the date — nobody's while working times are switched off. */
   private async shiftOn(employeeId: string, date: Date): Promise<ShiftDoc | null> {
+    if (!(await workingTimesEnabled())) return null;
     const shiftId = await shiftAssignmentService.resolveShiftIdForDate(employeeId, date);
     return shiftId === null ? null : shiftRepository.findById(shiftId);
   }
 
-  /** The department's working hours, else the branch's default pattern — dated nothing. */
-  private patternOf(employee: EmployeeDoc): Promise<EngineShift | null> {
+  /**
+   * The department's working hours, else the branch's default pattern — dated nothing, and nobody's
+   * while working times are switched off.
+   */
+  private async patternOf(employee: EmployeeDoc): Promise<EngineShift | null> {
+    if (!(await workingTimesEnabled())) return null;
     return defaultPatternFor(
       String(employee.employment.branchId),
       employee.employment.departmentId == null ? null : String(employee.employment.departmentId),
@@ -313,17 +332,29 @@ class MobilePunchService {
 
   /**
    * Every punch the day row counts on the work date — read from the engine's window for the date
-   * (`punchWindowFor`) and attributed by the engine's rule (`attributePunches`: by direction, and a
-   * phone punch only on the work date it was written for).
+   * (`loadWindowFor`) and attributed by the engine's rule (`punchesOfDate`: by direction, and a
+   * phone punch only on the work date it was written for). With no expectation, by the scans
+   * themselves (`punchesByScan`), as the day row does.
    */
   private async punchesFor(
     employee: EmployeeDoc,
     workDate: Date,
     shift: EngineShift | null,
   ): Promise<CountedRow[]> {
-    const { from, to } = punchWindowFor(workDate, shift);
+    const { from, to } = loadWindowFor(workDate, shift);
     const rows = await punchRepository.listForWindow(employee._id, from, to);
-    return attributePunches(workDate, shift, rows.map(toCountedRow));
+    const punches = rows.map(toCountedRow);
+    return punchesOfDate(workDate, shift, punches, {
+      departmentHours: await this.departmentHours(employee),
+      minPunchGapMinutes: await this.minPunchGapMinutes(),
+    });
+  }
+
+  /** The hours stored for the person's department: how long a check-in of theirs can stay open. */
+  private async departmentHours(employee: EmployeeDoc): Promise<number | null> {
+    const { departmentId } = employee.employment;
+    if (departmentId == null) return null;
+    return (await departmentHoursMap())[String(departmentId)]?.hours ?? null;
   }
 
   /**
@@ -342,6 +373,11 @@ class MobilePunchService {
     const yesterdayPunches = yesterdayStillOpen(now, yesterdayExpected.shift, todayExpected.shift)
       ? await this.punchesFor(employee, yesterday, yesterdayExpected.shift)
       : null;
+    // With no hours to end yesterday by, today's own arrival can (`phoneCheckInOpen`).
+    const arrivedTodayAt =
+      yesterdayExpected.shift === null
+        ? arrivalOn(today, await this.punchesFor(employee, today, todayExpected.shift))
+        : null;
     const workDate = workDateFor({
       now,
       yesterdayShift: yesterdayExpected.shift,
@@ -353,6 +389,8 @@ class MobilePunchService {
               ...countedPair(yesterdayPunches, minPunchGapMinutes),
               phoneRecorded: phoneRecordedOf(yesterdayPunches),
             },
+      departmentHours: await this.departmentHours(employee),
+      arrivedTodayAt,
     });
     if (workDate.getTime() === yesterday.getTime()) {
       return {
@@ -548,11 +586,7 @@ class MobilePunchService {
         : mobilePunchRefused('fingerprintFailed');
     }
     // A key that cannot verify would refuse every punch it signs: refused now, not then.
-    if (devicePublicKeyObject(input.publicKey) === null) {
-      throw new ValidationError([
-        { field: 'publicKey', code: 'invalid', message: 'Not a usable P-256 public key' },
-      ]);
-    }
+    if (devicePublicKeyObject(input.publicKey) === null) throw unusableKey();
     if ((await mobileDeviceRepository.findActiveForEmployeeSystem(employeeId)) !== null) {
       throw alreadyRegistered();
     }
@@ -603,6 +637,122 @@ class MobilePunchService {
       ],
     });
     return this.answer(ctx, employee, await this.currentDay(employee, now), now);
+  }
+
+  // ── The registered phone, in a browser that does not hold its key ─────────
+
+  /**
+   * The challenge the registered phone confirms itself against, naming its own fingerprint
+   * credential — and only as the phone's own (`internal`): not a passkey reached on another phone
+   * by a QR code.
+   */
+  async confirmOptions(ctx: AuthContext, client: MobileClient): Promise<MobilePunchOptionsDto> {
+    const employee = await this.own(ctx);
+    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+      throw mobilePunchRefused('notAPhone');
+    }
+    const device = await mobileDeviceRepository.findActiveForEmployeeSystem(String(employee._id));
+    if (device === null) throw mobilePunchRefused('deviceNotRegistered');
+    return attendanceCredentials.authenticationOptions({
+      owner: ownerOf(ctx),
+      purpose: CONFIRM_PURPOSE,
+      credential: { id: device.credentialId, transports: ['internal'] },
+    });
+  }
+
+  /**
+   * «هذا موبايلي المسجّل»: the key lives in one browser's storage and the fingerprint credential in
+   * the phone, so a registered phone opened in another browser, or whose browser lost its storage,
+   * is still told apart from any other phone — by the credential made at its registration. Once
+   * that answers, this browser's key takes the registration's place, and HR has nothing to do.
+   *
+   * Every punch still needs both the credential and the key. What this gives up is only the case the
+   * key alone covered: a credential the platform copies to the person's other devices (an iPhone's,
+   * through iCloud Keychain) can move the registration to one of them. It is the person's own
+   * device, one at a time, and every move is in the audit log.
+   */
+  async confirmDevice(
+    ctx: AuthContext,
+    client: MobileClient,
+    input: ConfirmMobileDevice,
+  ): Promise<MyMobileAttendanceDto> {
+    const employee = await this.own(ctx);
+    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+      throw mobilePunchRefused('notAPhone');
+    }
+    // The challenge is consumed here, whatever follows.
+    const challenge = await attendanceCredentials.takeChallenge({
+      owner: ownerOf(ctx),
+      purpose: CONFIRM_PURPOSE,
+    });
+    if (challenge === null) throw challengeExpired();
+    const device = await mobileDeviceRepository.findActiveForEmployeeSystem(String(employee._id));
+    if (device === null) throw mobilePunchRefused('deviceNotRegistered');
+    // Some browsers offer the QR code whatever the transports say: the registered phone, near by,
+    // would then answer for this one.
+    if (input.assertion.authenticatorAttachment === 'cross-platform') {
+      throw mobilePunchRefused('deviceMismatch');
+    }
+    if (!(await this.fingerprintAnswered(ctx, device, challenge, input.assertion))) {
+      throw mobilePunchRefused('fingerprintFailed');
+    }
+    // A key that cannot verify would refuse every punch it signs: refused now, not then.
+    if (devicePublicKeyObject(input.publicKey) === null) throw unusableKey();
+
+    await mobileAttendanceIndexesReady();
+    const outcome = await mobileDeviceRepository.rebindKey(
+      device._id,
+      { keyId: input.keyId, publicKey: input.publicKey, label: input.label },
+      ctx.userId,
+    );
+    // HR removed the phone while the prompt was open.
+    if (outcome === null) throw mobilePunchRefused('deviceNotRegistered');
+    // The one rule a key can meet: it is another employee's registered phone.
+    if ('duplicate' in outcome) throw phoneTaken();
+    if (outcome.replaced.keyId !== input.keyId) {
+      await auditService.record({
+        entityRef: {
+          moduleId: 'hr',
+          entityType: 'attendanceMobileDevice',
+          entityId: String(device._id),
+        },
+        action: 'update',
+        changes: [
+          { field: 'keyId', old: outcome.replaced.keyId, new: input.keyId },
+          { field: 'label', old: outcome.replaced.label, new: input.label },
+        ],
+      });
+    }
+    const now = new Date();
+    return this.answer(ctx, employee, await this.currentDay(employee, now), now);
+  }
+
+  /**
+   * Did the registered phone's credential answer `challenge`, with the fingerprint? Its counter is
+   * kept whatever the caller decides next: the authenticator has already moved on.
+   */
+  private async fingerprintAnswered(
+    ctx: AuthContext,
+    device: MobileDeviceDoc,
+    challenge: string,
+    response: MobilePunch['assertion'],
+  ): Promise<boolean> {
+    const fingerprint = await attendanceCredentials.verifyAssertion({
+      userId: ctx.userId,
+      challenge,
+      response,
+      credential: {
+        id: device.credentialId,
+        publicKey: device.credentialPublicKey,
+        counter: device.counter,
+        transports: device.transports,
+      },
+    });
+    if (!fingerprint.verified) return false;
+    if (fingerprint.newCounter !== device.counter) {
+      await mobileDeviceRepository.updateCounter(device._id, fingerprint.newCounter);
+    }
+    return true;
   }
 
   // ── The punch ─────────────────────────────────────────────────────────────
@@ -670,20 +820,8 @@ class MobilePunchService {
     if (device === null) return refuse('deviceNotRegistered');
 
     // 3. The fingerprint.
-    const fingerprint = await attendanceCredentials.verifyAssertion({
-      userId: ctx.userId,
-      challenge,
-      response: input.assertion,
-      credential: {
-        id: device.credentialId,
-        publicKey: device.credentialPublicKey,
-        counter: device.counter,
-        transports: device.transports,
-      },
-    });
-    if (!fingerprint.verified) return refuse('fingerprintFailed');
-    if (fingerprint.newCounter !== device.counter) {
-      await mobileDeviceRepository.updateCounter(device._id, fingerprint.newCounter);
+    if (!(await this.fingerprintAnswered(ctx, device, challenge, input.assertion))) {
+      return refuse('fingerprintFailed');
     }
 
     // 4. The phone's own key signed this challenge, this kind and this position.

@@ -22,8 +22,9 @@ import {
   type AwardAdministrationRfq,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
-import type { PlacementProblem } from '../../people/index';
+import { placementRefusal, type PlacementProblem } from '../../people/index';
 import { availableActions, findTransition } from '../../shared/lifecycle';
+import { bandFor } from '../procurement-policy/index';
 import type { SourceableLine } from '../purchase-requests/index';
 import { INVALIDITIES, type RfqComparison } from './rfq-comparison';
 import { RFQ_ACTS, RFQ_ACT_KEYS, RFQ_TRANSITIONS } from './rfq-lifecycle';
@@ -46,13 +47,8 @@ export const invalidTransition = (status: AdministrationRfqStatus): AppError => 
  * so what their placement lacks refuses it, under the codes a purchase request's create answers
  * with.
  */
-export const creatorRefusal = (problem: PlacementProblem): AppError => {
-  const message = 'an RFQ is drafted by a current employee placed in an open department';
-  const details = [{ field: 'requester', code: problem, message }];
-  return problem === 'exited'
-    ? new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, { details })
-    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
-};
+export const creatorRefusal = (problem: PlacementProblem): AppError =>
+  placementRefusal(problem, 'an RFQ is drafted by a current employee placed in an open department');
 
 /** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
 interface Problem<C extends string> {
@@ -158,13 +154,6 @@ export const closeRefusal = (rfq: { responseDueAt: Date | null }, at: Date): App
 /** The policy's bands as they are stored: ascending, the last one open. */
 type QuotationBands = readonly { upToMinor: number | null; minimumQuotations: number }[];
 
-/** The minimum of the first band that reaches `totalMinor`, its limit included (OD-23 A). */
-export const minimumFor = (bands: QuotationBands, totalMinor: number): number => {
-  const band = bands.find(({ upToMinor }) => upToMinor === null || totalMinor <= upToMinor);
-  if (band === undefined) throw new Error('the procurement policy has no open band');
-  return band.minimumQuotations;
-};
-
 /** What an award writes on its RFQ beside its stamps (P3 plan §6.1): what it chose and why. */
 export type RfqAward = Required<
   Pick<
@@ -245,7 +234,7 @@ export const judgeAward = (
 
   const valid = quotations.filter((one) => one.valid === true);
   const awardedTotalMinor = sumMinorUnits(chosen.map(({ lineTotalMinor }) => lineTotalMinor));
-  const requiredQuotations = minimumFor(facts.bands, awardedTotalMinor);
+  const requiredQuotations = bandFor(facts.bands, awardedTotalMinor).minimumQuotations;
   const whole = chosen.length > 0 && chosen.length === input.selections.length;
   if (whole && valid.length < requiredQuotations && input.shortfallReason === undefined) {
     problems.push({ field: 'shortfallReason', code: 'required' });

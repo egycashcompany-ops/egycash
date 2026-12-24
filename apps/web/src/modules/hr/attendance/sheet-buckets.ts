@@ -28,6 +28,13 @@ export const SHEET_BUCKETS = [
 ] as const;
 export type SheetBucket = (typeof SHEET_BUCKETS)[number];
 
+/** What only exists where somebody's day is measured against hours. */
+export const MEASURED: readonly SheetBucket[] = ['late', 'lateDone', 'earlyLeaveCol', 'noSchedule'];
+
+/** With no hours in force nobody is «on time»: they are present. */
+export const bucketName = (key: SheetBucket, measured: boolean): SheetBucket | 'present' =>
+  key === 'onTime' && !measured ? 'present' : key;
+
 /** People already counted as on time or late, asked about by how their day ended. */
 export const ENDINGS: readonly SheetBucket[] = ['earlyLeaveCol', 'noCheckOut'];
 

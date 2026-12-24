@@ -1,11 +1,11 @@
 // HR — «استعلام عن أشخاص»: one search over everybody HR has a record of, and one person's whole story.
-// Read only: nothing here changes a record.
+// Nothing here changes a record; the notes readers write about a person are kept beside it.
 //
 // Three groups, each still behind the key that has always opened it: applicants and the people who
 // applied before ECMS (`applicant.view`), employees (`employee.view`). `inquiry.view` opens the page
 // and adds nothing to what its holder may already read.
 import { z } from 'zod';
-import { utf16Max } from '../common/zod-compat.js';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, type LocalizedString } from '../common/index.js';
 import { type ApplicantDto, type ApplicantStatus } from './hr-recruitment.js';
 import { type EmployeeDto, type EmployeeStatus } from './hr-employee.js';
@@ -52,6 +52,36 @@ export const InquiryPersonParamSchema = z
   .strict();
 export type InquiryPersonParam = z.infer<typeof InquiryPersonParamSchema>;
 
+/** A note about the person behind a record: free text, no other field. */
+export const INQUIRY_NOTE_MAX = 2000;
+const noteText = z.string().trim().min(1).check(utf16Max(INQUIRY_NOTE_MAX));
+export const CreateInquiryNoteSchema = z.object({ text: noteText }).strict();
+export type CreateInquiryNote = z.infer<typeof CreateInquiryNoteSchema>;
+export const UpdateInquiryNoteSchema = z
+  .object({ text: noteText, version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type UpdateInquiryNote = z.infer<typeof UpdateInquiryNoteSchema>;
+export const InquiryNoteParamSchema = z
+  .object({ noteId: z.string().regex(/^[0-9a-f]{24}$/i) })
+  .strict();
+export type InquiryNoteParam = z.infer<typeof InquiryNoteParamSchema>;
+
+export interface InquiryNoteDto {
+  id: string;
+  text: string;
+  /** Who wrote it, by their name today; null when their account is gone. */
+  by: LocalizedString | null;
+  at: string;
+  /** When its text was last changed; null when it never was. */
+  editedAt: string | null;
+  /** The reader wrote it: only its writer changes or deletes a note. */
+  mine: boolean;
+  version: number;
+}
+
+/** How many notes a row of the list carries; the person's page has them all. */
+export const INQUIRY_ROW_NOTES = 3;
+
 export interface InquiryGroupCountDto {
   total: number;
   /** One number per state of the group (`INQUIRY_STATES`). */
@@ -85,7 +115,10 @@ export type InquiryRowDto =
       group: 'applicants';
       code: string;
       status: ApplicantStatus;
-      /** The stage they are at, or the one that ended it. */
+      /**
+       * The stage they are at, or the one that ended it. Of two checks open side by side, the first.
+       * Null when nothing has been opened.
+       */
       stage: ApplicationStageDto | null;
     })
   | (InquiryRowBase & { group: 'employees'; code: string; status: EmployeeStatus })
@@ -94,6 +127,11 @@ export type InquiryRowDto =
       outcome: PastApplicationOutcome;
       rejectedAt: PastApplicationPhase | null;
     });
+
+/** A row of the list, with the notes on the person behind it: how many, and the newest of them. */
+export type InquiryListRowDto = InquiryRowDto & {
+  notes: { count: number; latest: InquiryNoteDto[] };
+};
 
 /**
  * `declined`: the person refused the offer. `closed`: it ended with no decision on them —
@@ -116,9 +154,10 @@ export interface InquiryStepDto {
 export interface InquiryApplicationDto {
   applicant: ApplicantDto;
   steps: InquiryStepDto[];
-  /** Where and why it ended; null while it is running. */
+  /** Where they stand, as the list says it. */
+  stage: ApplicationStageDto | null;
+  /** Why it ended, when and by whom; null while it is running. */
   ending: {
-    stage: ApplicationStageDto | null;
     reason: string | null;
     by: LocalizedString | null;
     at: string | null;
@@ -138,4 +177,6 @@ export interface InquiryPersonDto {
   past: PastApplicationDto[];
   /** Old records carrying the same name that nobody has confirmed. Counted, never joined. */
   unconfirmedPast: number;
+  /** What readers wrote about them, on any of these records. Newest first. */
+  notes: InquiryNoteDto[];
 }

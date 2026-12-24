@@ -38,6 +38,8 @@ const SOURCES = [
   'mobile/pages/RefusedAttemptsPage.tsx',
   'mobile/components/MobilePunchCardView.tsx',
   'mobile/components/AttemptDetailDialog.tsx',
+  'mobile/components/PhonePosition.tsx',
+  'mobile/components/PunchPlaceDialog.tsx',
   'fingerprint/pages/FingerprintRegistrationPage.tsx',
   'fingerprint/components/BranchTiles.tsx',
   'fingerprint/components/FingerStep.tsx',
@@ -152,10 +154,15 @@ describe('Attendance routes', () => {
 
   // The overtime dialog releases MINUTES and shows the derived ceiling; the server holds the same
   // bound. A screen that let a user ask for more would only produce a 422.
-  it('bounds the overtime dialog by the derived minutes', () => {
+  // Where nothing is derived any more (working times off) what was approved is the bound: it can be
+  // lowered, never raised.
+  it('bounds the overtime dialog by the derived minutes, or by what was approved', () => {
     const dialog = SOURCES.find(([file]) => file.endsWith('OvertimeApprovalDialog.tsx'))?.[1] ?? '';
-    expect(dialog).toContain('parsed > day.overtimeMinutes');
-    expect(dialog).toContain('max={day.overtimeMinutes}');
+    expect(dialog).toContain('parsed > ceiling');
+    expect(dialog).toContain('max={ceiling}');
+    expect(dialog).toContain('Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes)');
+    // And it does not say the engine derived what was only approved.
+    expect(dialog).toContain('day.approvedOvertimeMinutes > day.overtimeMinutes');
   });
 
   // My Attendance must never read the scoped endpoints: `/me` is the whole own-scope guarantee.

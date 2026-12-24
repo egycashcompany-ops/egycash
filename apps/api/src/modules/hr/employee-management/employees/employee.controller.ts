@@ -13,7 +13,9 @@ import {
   type DirectRegisterEmployee,
   type RegisterExternalEmployee,
   type EmployeeCodeCheckQuery,
+  type EmployeeDto,
   type EmployeeLoginDto,
+  type ExportEmployeesQuery,
   type JobTitlePlacementQuery,
   type LinkEmployeeUser,
   type ListEmployeesQuery,
@@ -30,9 +32,12 @@ import { authContext } from '../../../../platform/auth';
 import { userService } from '../../../../platform/users';
 import { ValidationError } from '../../../../shared/errors';
 import { hasPermission, scopeSelector } from '../../../../shared/types';
+import { reportingLinesService } from '../../reporting-lines/reporting-lines.service';
+import { type EmployeeDoc } from './employee.model';
 import { employeeService } from './employee.service';
 import { toEmployeeDto, toMyEmployeeSummaryDto, toRehireCheckResultDto } from './employee.mapper';
 import { resolvePlacements } from './employee-placement';
+import { exportEmployeeRows } from './employee-export';
 import { employeeIdCardService } from './employee-id-card.service';
 import { executeEmployeePurge, planEmployeePurge } from './employee-purge';
 
@@ -119,6 +124,15 @@ export const listEmployees = async (req: Request, res: Response): Promise<void> 
   okPage(res, page, (d) => toEmployeeDto(d, visible, placement.for(d)));
 };
 
+/** The list's matches for the Excel file, the national IDs whole (`employee-export.ts`). */
+export const exportEmployees = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { query } = validated<never, ExportEmployeesQuery>(req);
+  // National IDs and phones in bulk: nobody's to cache.
+  res.setHeader('Cache-Control', 'private, no-store');
+  ok(res, await exportEmployeeRows(ctx, query, scopeSelector(ctx, 'employee.export')));
+};
+
 /** Exited-employee match for a national id — the Rehire prompt / duplicate guard (F2). */
 export const rehireCheck = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, RehireCheckQuery>(req);
@@ -143,12 +157,23 @@ export const getJobTitlePlacements = async (req: Request, res: Response): Promis
   ok(res, await employeeService.jobTitlePlacements(query.branchId));
 };
 
+/** One person's profile: the only answer that names their manager, worked out company-wide. */
+const toProfile = async (
+  doc: EmployeeDoc,
+  visible: ReturnType<typeof visibility>,
+): Promise<EmployeeDto> => {
+  const [placement, reporting] = await Promise.all([
+    resolvePlacements([doc]),
+    reportingLinesService.profileOf(String(doc._id)),
+  ]);
+  return toEmployeeDto(doc, visible, placement.for(doc), reporting);
+};
+
 export const getEmployee = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
   const doc = await employeeService.getById(params.id, scopeSelector(ctx, 'employee.view'));
-  const placement = await resolvePlacements([doc]);
-  ok(res, toEmployeeDto(doc, visibility(req), placement.for(doc)));
+  ok(res, await toProfile(doc, visibility(req)));
 };
 
 /** Post-hire personal-data edits — plain audited updates, not personnel actions (I4). */
@@ -284,8 +309,7 @@ export const listSubordinates = async (req: Request, res: Response): Promise<voi
 export const getMyEmployeeProfile = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const doc = await employeeService.getMine(ctx.userId);
-  const placement = await resolvePlacements([doc]);
-  ok(res, toEmployeeDto(doc, visibility(req), placement.for(doc)));
+  ok(res, await toProfile(doc, visibility(req)));
 };
 
 /**

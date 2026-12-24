@@ -12,16 +12,22 @@ import {
   type ApplicantDto,
   type EmployeeDto,
   type InquiryApplicationDto,
+  type InquiryListRowDto,
+  type InquiryNoteDto,
   type InquiryPersonDto,
   type PastApplicationDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { translate } from '../../../platform/localization/i18n';
+import { formatDate } from '../../../shared/lib/format';
 import { ApplicationStory } from './components/ApplicationStory';
 import { GroupDoors, NOTHING_PICKED, STATE_LABEL } from './components/GroupDoors';
 import { journeyOf } from './components/journey';
 import { chaptersOf, nameOf, newestOf } from './components/person';
 import { layoutKey, readLayout } from './components/layout-pick';
+import { NotesPanel } from './components/NotesPanel';
+import { NoteText } from './components/NoteText';
+import { placePeek } from './components/peek-place';
 import { PeopleList } from './components/PeopleList';
 import { ShownNow } from './components/ShownNow';
 
@@ -81,9 +87,16 @@ describe('the doors', () => {
   });
 });
 
+const base = {
+  name: { ar: 'سامي', en: 'Sami' },
+  job: null,
+  branch: null,
+  photo: null,
+  notes: { count: 0, latest: [] },
+};
+
 describe('the people', () => {
   it('stand under one title for what they are, and say where they stand', () => {
-    const base = { name: { ar: 'سامي', en: 'Sami' }, job: null, branch: null, photo: null };
     const html = render(
       <PeopleList
         rows={[
@@ -145,8 +158,8 @@ const story = (over: Partial<InquiryApplicationDto>): string =>
             reason: 'سبب الرفض',
           },
         ],
+        stage: { kind: 'screening', name: null },
         ending: {
-          stage: { kind: 'screening', name: null },
           reason: 'سبب الرفض',
           by: { ar: 'منى', en: 'Mona' },
           at: '2026-01-02T08:00:00.000Z',
@@ -165,8 +178,22 @@ describe('an application', () => {
     expect(html).toContain('/applicants/a1');
   });
 
+  it('has a column of reasons only when there is one to read', () => {
+    const header = `>${ar('inquiry.col.reason')}</span>`;
+    expect(story({})).toContain(header);
+    const step = {
+      id: 's1',
+      stage: { kind: 'screening' as const, name: null },
+      result: 'passed' as const,
+      at: null,
+      by: null,
+      reason: null,
+    };
+    expect(story({ steps: [step], ending: null })).not.toContain(header);
+  });
+
   it('says that no reason was written rather than leaving it blank', () => {
-    const html = story({ steps: [], ending: { stage: null, reason: null, by: null, at: null } });
+    const html = story({ steps: [], stage: null, ending: { reason: null, by: null, at: null } });
     expect(html).toContain(ar('pastApplications.history.noReason'));
   });
 });
@@ -181,9 +208,10 @@ describe('a person', () => {
         personal: { fullNameAr: 'سامي', fullNameEn: 'Sami' },
       } as EmployeeDto,
     ],
-    applications: [{ applicant, steps: [], ending: null }],
+    applications: [{ applicant, steps: [], stage: null, ending: null }],
     past: [{ id: 'p1', fullName: 'سامي فؤاد', examinedOn: null } as PastApplicationDto],
     unconfirmedPast: 0,
+    notes: [],
   };
 
   it('is told oldest first, an undated old record leading', () => {
@@ -198,8 +226,8 @@ describe('a person', () => {
         {
           applicant,
           steps: [],
+          stage: { kind: 'interview', name: null },
           ending: {
-            stage: { kind: 'interview', name: null },
             reason: null,
             by: null,
             at: null,
@@ -214,5 +242,97 @@ describe('a person', () => {
   it('is named by the newest record, with the Arabic name when there is no English one', () => {
     expect(nameOf(person)).toEqual({ ar: 'سامي', en: 'Sami' });
     expect(nameOf({ ...person, employees: [] })).toEqual({ ar: 'سامي فؤاد', en: 'سامي فؤاد' });
+  });
+});
+
+describe('the notes', () => {
+  const note: InquiryNoteDto = {
+    id: 'n1',
+    text: 'يسكن بالقرب من الفرع',
+    by: { ar: 'منى', en: 'Mona' },
+    at: '2026-12-18T08:00:00.000Z',
+    editedAt: null,
+    mine: true,
+    version: 0,
+  };
+  const row = (notes: InquiryListRowDto['notes']): string =>
+    render(
+      <PeopleList
+        rows={[{ ...base, id: '1', group: 'employees', code: 'E1', status: 'active', notes }]}
+      />,
+    );
+
+  it('mark a person on the list only when there are some, with how many', () => {
+    expect(row({ count: 0, latest: [] })).not.toContain('<button');
+    const html = row({ count: 4, latest: [note] });
+    expect(html).toContain(ar('inquiry.notes.of', { name: 'سامي', n: '4' }));
+    // Read on hover or a press, not before: a screen reader is not read every note on the page.
+    expect(html).not.toContain(note.text);
+    // The mark is beside the link to the person, never inside it.
+    expect(html).toMatch(/<\/a><button/);
+  });
+
+  it('are read on the person’s page with nothing to press, and counted', () => {
+    const panel = (notes: InquiryNoteDto[]): string =>
+      render(<NotesPanel group="applicants" id="a1" notes={notes} />);
+    expect(panel([])).toContain(ar('inquiry.notes.none'));
+    expect(panel([])).not.toContain('iq-count');
+    const html = panel([
+      note,
+      { ...note, id: 'n2', text: 'لا يفضّل الورديات الليلية', mine: false },
+    ]);
+    expect(html).toContain(note.text);
+    expect(html).toContain('لا يفضّل الورديات الليلية');
+    expect(html).toContain('>2</span>');
+    // Only the writer of a note may change it.
+    expect(html.split(`>${ar('common.edit')}<`)).toHaveLength(2);
+  });
+
+  it('say who wrote each and when, and that it was changed', () => {
+    const html = render(<NoteText note={note} />);
+    expect(html).toContain('منى');
+    expect(html).toContain(formatDate(note.at, 'ar'));
+    expect(html).not.toContain(ar('inquiry.notes.edited'));
+    const later = { ...note, by: null, editedAt: note.at };
+    expect(render(<NoteText note={later} />)).toContain(ar('inquiry.notes.edited'));
+  });
+});
+
+describe('where the notes open', () => {
+  const view = { width: 1000, height: 800 };
+  const card = { top: 100, bottom: 260, left: 600, right: 920 };
+
+  it('is under the card and as wide', () => {
+    expect(placePeek({ anchor: card, height: 200, view, rtl: true })).toEqual({
+      top: 268,
+      left: 600,
+      width: 320,
+    });
+  });
+
+  it('is over it near the foot of the screen', () => {
+    const low = { ...card, top: 560, bottom: 720 };
+    expect(placePeek({ anchor: low, height: 200, view, rtl: true }).top).toBe(352);
+  });
+
+  it('is at the end of a line, where the mark is, in both directions', () => {
+    const line = { top: 100, bottom: 180, left: 40, right: 960 };
+    expect(placePeek({ anchor: line, height: 200, view, rtl: true })).toMatchObject({
+      left: 40,
+      width: 420,
+    });
+    expect(placePeek({ anchor: line, height: 200, view, rtl: false }).left).toBe(540);
+  });
+
+  it('stays on a phone’s screen', () => {
+    const phone = { width: 390, height: 800 };
+    const { left, width } = placePeek({
+      anchor: { top: 100, bottom: 260, left: 16, right: 374 },
+      height: 200,
+      view: phone,
+      rtl: true,
+    });
+    expect(left).toBeGreaterThanOrEqual(8);
+    expect(left + width).toBeLessThanOrEqual(382);
   });
 });

@@ -8,7 +8,15 @@ import { type AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ stream: null as unknown, size: 0, logged: vi.fn() }));
+const h = vi.hoisted(() => ({
+  stream: null as unknown,
+  size: 0,
+  opening: vi.fn(),
+  logged: vi.fn(),
+  /** What the file belongs to; a hand-added person's card is a batch's, and its reading is audited. */
+  owner: 'applicant',
+  audit: vi.fn(),
+}));
 
 vi.mock('../../../infrastructure/logging/logger', () => ({ logger: { error: h.logged, warn: vi.fn(), info: vi.fn() } }));
 vi.mock('../../../platform/auth', () => ({
@@ -17,16 +25,28 @@ vi.mock('../../../platform/auth', () => ({
 }));
 vi.mock('../../../platform/files', () => ({
   fileService: {
-    getById: async () => ({ entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: 'a' }, tags: [] }),
-    openStream: async () => ({
-      doc: { mime: 'image/jpeg', displayName: 'بطاقة', extension: '.jpg', size: h.size },
-      stream: h.stream,
+    getById: async () => ({
+      entityRef: { moduleId: 'hr', entityType: h.owner, entityId: 'a' },
+      tags: h.owner === 'applicant' ? [] : ['manual-card'],
     }),
+    openStream: async () => {
+      await h.opening();
+      return {
+        doc: { mime: 'image/jpeg', displayName: 'بطاقة', extension: '.jpg', size: h.size },
+        stream: h.stream,
+      };
+    },
   },
 }));
 vi.mock('./applicants', () => ({ applicantService: { getById: async () => ({}) } }));
-vi.mock('./evaluation-batches', () => ({ evaluationBatchService: {}, MANUAL_CARD_TAG: 'manual-card' }));
-vi.mock('./evaluation-batches/evaluation-batch.access', () => ({ batchViewScope: vi.fn(), canViewManualIdCard: vi.fn() }));
+vi.mock('./evaluation-batches', () => ({
+  evaluationBatchService: {
+    getById: async () => ({ manualEntries: [] }),
+    recordManualCardViewed: () => h.audit(),
+  },
+  MANUAL_CARD_TAG: 'manual-card',
+}));
+vi.mock('./evaluation-batches/evaluation-batch.access', () => ({ batchViewScope: vi.fn(), canViewManualIdCard: () => true }));
 
 const { buildRecruitmentFilesRouter } = await import('./recruitment-files');
 
@@ -39,7 +59,10 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${'a'.repeat(24)}/content`;
 });
 afterAll(() => new Promise((resolve) => server.close(resolve)));
-beforeEach(() => h.logged.mockClear());
+beforeEach(() => {
+  h.logged.mockClear();
+  h.owner = 'applicant';
+});
 
 describe('reading a recruitment file', () => {
   it('gives every byte, whatever size its record claims', async () => {
@@ -76,5 +99,43 @@ describe('reading a recruitment file', () => {
     reader.abort();
     await vi.waitFor(() => expect(endless.destroyed).toBe(true));
     expect(h.logged).not.toHaveBeenCalled();
+  });
+
+  it('closes the file, and logs nothing, when the reader left before it was ready', async () => {
+    // Closing it raises an error too, as a file that could not be opened does.
+    const photo = new Readable({
+      read() {
+        this.push(randomBytes(65_536));
+      },
+      destroy(_error, done) {
+        done(new Error('the disk is gone'));
+      },
+    });
+    h.stream = photo;
+    const reader = new AbortController();
+    const left = new Promise<void>((resolve) => {
+      server.once('request', (_req, res) => res.once('close', () => resolve()));
+    });
+    h.opening.mockImplementationOnce(() => {
+      reader.abort();
+      return left;
+    });
+    await expect(fetch(url, { signal: reader.signal })).rejects.toThrow();
+    await vi.waitFor(() => expect(photo.destroyed).toBe(true));
+    expect(h.logged).not.toHaveBeenCalled();
+  });
+
+  it('closes a hand-added person’s card, and shows none of it, when its audit row fails', async () => {
+    h.owner = 'evaluationBatch';
+    h.audit.mockRejectedValueOnce(new Error('no audit'));
+    const card = Readable.from([randomBytes(1000)]);
+    h.stream = card;
+    const response = await fetch(url);
+    expect(response.status).toBe(500);
+    expect(card.destroyed).toBe(true);
+
+    h.audit.mockResolvedValueOnce(undefined);
+    h.stream = Readable.from([randomBytes(1000)]);
+    expect((await fetch(url)).status).toBe(200);
   });
 });

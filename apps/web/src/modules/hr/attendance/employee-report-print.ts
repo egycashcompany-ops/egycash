@@ -25,6 +25,11 @@ const compose = (doc: EmployeeReport, words: ViewLabels): string => {
   const { t, locale } = words;
   const time = shortDuration;
   const k = doc.kpis;
+  // What sets a day against hours is written only where somebody had hours.
+  const measured =
+    k.lateDays > 0 ||
+    k.shortfallTotal > 0 ||
+    doc.days.some((d) => d.expected !== null || (d.overtime ?? 0) > 0);
   return composePaper(
     {
       fileName: doc.fileName,
@@ -36,17 +41,28 @@ const compose = (doc: EmployeeReport, words: ViewLabels): string => {
           value: num(k.daysPresent),
           note: ofWorkingDays(k.daysExpected, t),
         },
-        {
-          label: t('lateDays'),
-          value: num(k.lateDays),
-          ...(k.lateDays > 0 ? { note: lateNote(k, words) } : {}),
-        },
+        ...(measured
+          ? [
+              {
+                label: t('lateDays'),
+                value: num(k.lateDays),
+                ...(k.lateDays > 0 ? { note: lateNote(k, words) } : {}),
+              },
+            ]
+          : []),
         { label: t('absentDays'), value: num(k.absentDays) },
         { label: t('missingScanDays'), value: num(k.incompleteDays) },
         { label: t('hoursPerDay'), value: k.avgWorked === null ? '—' : time(k.avgWorked) },
-        { label: t('missingHours'), value: time(k.shortfallTotal) },
+        ...(measured ? [{ label: t('missingHours'), value: time(k.shortfallTotal) }] : []),
       ]),
-      head: [t('day'), t('arrived'), t('left'), t('hoursWorked'), t('balance'), t('status')],
+      head: [
+        t('day'),
+        t('arrived'),
+        t('left'),
+        t('hoursWorked'),
+        ...(measured ? [t('balance')] : []),
+        t('status'),
+      ],
       rows: doc.days.map((d) => {
         const late = d.lateMinutes ?? 0;
         const early =
@@ -59,13 +75,15 @@ const compose = (doc: EmployeeReport, words: ViewLabels): string => {
           cell(clock(d.inAt), late > 0 ? t('lateBy', { time: time(late) }) : '', 'warn'),
           cell(clock(d.outAt), early > 0 ? t('earlyBy', { time: time(early) }) : '', 'warn'),
           cell(d.worked === null ? '—' : time(d.worked)),
-          cell(
-            d.worked === null || (short === 0 && over === 0)
-              ? '—'
-              : short > 0
-                ? t('shortBy', { time: time(short) })
-                : t('overBy', { time: time(over) }),
-          ),
+          !measured
+            ? ''
+            : cell(
+                d.worked === null || (short === 0 && over === 0)
+                  ? '—'
+                  : short > 0
+                    ? t('shortBy', { time: time(short) })
+                    : t('overBy', { time: time(over) }),
+              ),
           cell(
             done === null ? stateWord(d.status, words, d.date === doc.today) : t('lateDoneOne'),
             [done, ...d.tags].filter(Boolean).join(' · '),

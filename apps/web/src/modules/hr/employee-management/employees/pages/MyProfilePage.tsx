@@ -189,6 +189,7 @@ const MyProfileOnline = (): JSX.Element => {
           <EmploymentView
             employment={employee.employment}
             placement={employee.placement}
+            reporting={employee.reporting}
             compensationVisible={employee.compensationVisible}
           />
         </div>

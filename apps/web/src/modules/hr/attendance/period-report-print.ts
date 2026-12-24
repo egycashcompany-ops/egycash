@@ -12,6 +12,8 @@ export interface PeriodReport {
   /** The branches and the sections it is of. */
   narrowed: readonly string[];
   people: readonly AttendancePeriodLineDto[];
+  /** Working times are in force. */
+  workingTimes: boolean;
 }
 
 const compose = (doc: PeriodReport, words: ViewLabels): string => {
@@ -20,6 +22,10 @@ const compose = (doc: PeriodReport, words: ViewLabels): string => {
   const sum = (of: (line: AttendancePeriodLineDto) => number): number =>
     doc.people.reduce((total, line) => total + of(line), 0);
   const orDash = (n: number, text: string): string => (n === 0 ? '—' : text);
+  // Off, what sets a day against hours is written only where a day still carries it.
+  const measured =
+    doc.workingTimes ||
+    sum((p) => p.lateDays + p.shortfallMinutesTotal + p.overtimeMinutesTotal) > 0;
   const late = {
     lateMinutesTotal: sum((p) => p.lateMinutesTotal),
     lateDoneDays: sum((p) => p.lateDoneDays),
@@ -39,11 +45,15 @@ const compose = (doc: PeriodReport, words: ViewLabels): string => {
             t,
           ),
         },
-        {
-          label: t('lateDays'),
-          value: num(sum((p) => p.lateDays)),
-          note: lateNote(late, words),
-        },
+        ...(measured
+          ? [
+              {
+                label: t('lateDays'),
+                value: num(sum((p) => p.lateDays)),
+                note: lateNote(late, words),
+              },
+            ]
+          : []),
         { label: t('absentDays'), value: num(sum((p) => p.absentDays)) },
         { label: t('missingScanDays'), value: num(sum((p) => p.incompleteDays)) },
         { label: t('totalHours'), value: shortDuration(sum((p) => p.totalWorkedMinutes)) },
@@ -53,12 +63,11 @@ const compose = (doc: PeriodReport, words: ViewLabels): string => {
         t('employee'),
         t('branch'),
         t('daysPresent'),
-        t('lateDays'),
+        ...(measured ? [t('lateDays')] : []),
         t('absentDays'),
         t('missingScanDays'),
         t('hoursWorked'),
-        t('missingHours'),
-        t('overtime'),
+        ...(measured ? [t('missingHours'), t('overtime')] : []),
       ],
       rows: doc.people.map(
         (p, i) =>
@@ -70,12 +79,16 @@ const compose = (doc: PeriodReport, words: ViewLabels): string => {
               p.employeeDepartment === null ? '' : localized(p.employeeDepartment, locale),
             ),
             cell(num(p.daysPresent), ofWorkingDays(p.daysExpected, t)),
-            cell(orDash(p.lateDays, num(p.lateDays)), lateNote(p, words), 'warn'),
+            measured ? cell(orDash(p.lateDays, num(p.lateDays)), lateNote(p, words), 'warn') : '',
             cell(orDash(p.absentDays, num(p.absentDays)), '', p.absentDays > 0 ? 'bad' : ''),
             cell(orDash(p.incompleteDays, num(p.incompleteDays))),
             cell(orDash(p.totalWorkedMinutes, shortDuration(p.totalWorkedMinutes))),
-            cell(orDash(p.shortfallMinutesTotal, shortDuration(p.shortfallMinutesTotal))),
-            cell(orDash(p.overtimeMinutesTotal, shortDuration(p.overtimeMinutesTotal))),
+            ...(measured
+              ? [
+                  cell(orDash(p.shortfallMinutesTotal, shortDuration(p.shortfallMinutesTotal))),
+                  cell(orDash(p.overtimeMinutesTotal, shortDuration(p.overtimeMinutesTotal))),
+                ]
+              : []),
           ].join('')}</tr>`,
       ),
       wide: true,

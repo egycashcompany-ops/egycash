@@ -1,9 +1,10 @@
 // Request detail (frozen design §11): approval-chain stepper + status-aware actions —
 // approve/reject (current manager or HR — the server authorizes by relationship, R9),
-// cancel, early return, attachments. Visibility itself is server-enforced.
+// cancel, early return, attachments. «البديل» (leave design §17): the colleague named answers here,
+// and whoever may decide names or changes one. Visibility itself is server-enforced.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { LEAVE_ATTACHMENT_MIMES, type Locale } from '@ecms/contracts';
+import { isPastPeriodLeave, LEAVE_ATTACHMENT_MIMES, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { ApprovalChainPanel } from '../../../../platform/approvals/ApprovalChainPanel';
 import { useAppSelector } from '../../../../store';
@@ -19,19 +20,38 @@ import {
 import { Field, Input, Textarea } from '../../../../shared/ui/form';
 import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import {
+  useAnswerLeaveSubstitute,
+  useAssignLeaveSubstitute,
   useAttachToLeaveRequest,
   useCancelLeaveRequest,
   useDecideLeaveRequest,
+  useLeaveInvalidation,
   useLeaveRequest,
+  useLeaveSubstituteCandidates,
   useLeaveTypes,
   useReturnLeaveRequest,
 } from '../api/leave-queries';
 import { LeaveAttachments } from '../components/LeaveAttachments';
 import { LeaveStatusBadge } from '../components/LeaveStatusBadge';
+import { SubstitutePicker } from '../components/SubstitutePicker';
 import { typeLabel } from '../components/typeLabel';
 import { mayDecideOn, showsDeskCard, showsHandedToHr } from '../lib/leave-request-view';
+import { leaveRefusalText } from '../lib/leave-refusal';
+import {
+  managerNamesSubstitute,
+  readsAsSubstitute,
+  substituteStateKey,
+} from '../lib/leave-substitute';
 
-type Act = 'approve' | 'reject' | 'cancel' | 'return' | null;
+type Act =
+  | 'approve'
+  | 'reject'
+  | 'cancel'
+  | 'return'
+  | 'acceptSubstitute'
+  | 'declineSubstitute'
+  | 'assignSubstitute'
+  | null;
 
 export const LeaveRequestDetailPage = (): JSX.Element => {
   const t = useT();
@@ -41,10 +61,15 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
   const [act, setAct] = useState<Act>(null);
   const [comment, setComment] = useState('');
   const [returnDate, setReturnDate] = useState('');
+  const [substituteId, setSubstituteId] = useState('');
   const decide = useDecideLeaveRequest();
   const cancel = useCancelLeaveRequest();
   const doReturn = useReturnLeaveRequest();
   const attach = useAttachToLeaveRequest();
+  const answer = useAnswerLeaveSubstitute();
+  const assign = useAssignLeaveSubstitute();
+  const refresh = useLeaveInvalidation();
+  const candidates = useLeaveSubstituteCandidates(id, act === 'assignSubstitute');
   const { data: types } = useLeaveTypes();
 
   if (isLoading) return <PageContainer><LoadingState /></PageContainer>;
@@ -74,17 +99,34 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
    * request, as it always was.
    */
   const mayDecide = mayDecideOn(request);
-  const busy = decide.isPending || cancel.isPending || doReturn.isPending;
+  // The colleague named to cover answers, and does nothing else here.
+  const asSubstitute = readsAsSubstitute(request);
+  const { substitute } = request;
+  const named = substitute !== null && substitute.employeeId !== null;
+  // A name no longer on the list, as when they filed leave of their own meanwhile, is chosen again.
+  const chosen = candidates.data?.some((c) => c.employeeId === substituteId) === true;
+  const busy =
+    decide.isPending ||
+    cancel.isPending ||
+    doReturn.isPending ||
+    answer.isPending ||
+    assign.isPending;
   const activeError =
     (decide.isError ? decide.error : null) ??
     (cancel.isError ? cancel.error : null) ??
     (doReturn.isError ? doReturn.error : null) ??
     (attach.isError ? attach.error : null);
+  // The substitute's two actions are refused in their dialog; the page is read again as it closes.
+  const substituteRefusal = answer.error ?? assign.error;
 
   const close = (): void => {
     setAct(null);
     setComment('');
     setReturnDate('');
+    setSubstituteId('');
+    if (substituteRefusal !== null || candidates.isError) refresh();
+    answer.reset();
+    assign.reset();
   };
   const run = (): void => {
     if (act === 'approve' || act === 'reject') {
@@ -106,6 +148,25 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
         { id, body: { actualReturnDate: new Date(returnDate), version: request.version } },
         { onSuccess: close },
       );
+    } else if (act === 'acceptSubstitute' || act === 'declineSubstitute') {
+      answer.mutate(
+        {
+          id,
+          body: {
+            accept: act === 'acceptSubstitute',
+            ...(comment.trim() === '' ? {} : { comment: comment.trim() }),
+          },
+        },
+        { onSuccess: close },
+      );
+    } else if (act === 'assignSubstitute' && chosen && substitute !== null) {
+      assign.mutate(
+        {
+          id,
+          body: { employeeId: substituteId, state: substitute.state, version: request.version },
+        },
+        { onSuccess: close },
+      );
     }
   };
 
@@ -122,11 +183,35 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 <Button size="sm" variant="danger" onClick={() => setAct('reject')}>{t('leave.actions.reject')}</Button>
               </>
             )}
-            {(pending || request.status === 'approved') && (
+            {request.viewer?.mayAnswerSubstitute === true && (
+              <>
+                {/* Beside the decision itself, for a manager named to cover, these two are quieter. */}
+                <Button
+                  size="sm"
+                  variant={mayDecide ? 'secondary' : 'primary'}
+                  onClick={() => setAct('acceptSubstitute')}
+                >
+                  {t('leave.actions.acceptSubstitute')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={mayDecide ? 'secondary' : 'danger'}
+                  onClick={() => setAct('declineSubstitute')}
+                >
+                  {t('leave.actions.declineSubstitute')}
+                </Button>
+              </>
+            )}
+            {request.viewer?.mayAssignSubstitute === true && (
+              <Button size="sm" variant="secondary" onClick={() => setAct('assignSubstitute')}>
+                {t(named ? 'leave.actions.changeSubstitute' : 'leave.actions.assignSubstitute')}
+              </Button>
+            )}
+            {!asSubstitute && (pending || request.status === 'approved') && (
               <Button size="sm" variant="secondary" onClick={() => setAct('cancel')}>{t('leave.actions.cancel')}</Button>
             )}
-            {/* A status officer's leave is final once recorded, and the server refuses its return. */}
-            {request.status === 'active' && request.recordedBy !== 'statusOfficer' && (
+            {/* A leave recorded for an absence is final, and the server refuses its return. */}
+            {!asSubstitute && request.status === 'active' && request.recordedBy === null && (
               <Button size="sm" variant="secondary" onClick={() => setAct('return')}>{t('leave.actions.return')}</Button>
             )}
           </div>
@@ -150,6 +235,40 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               </dd>
               <dt className="text-slate-500">{t('leave.columns.days')}</dt>
               <dd><strong>{toReaderNumeral(request.days, locale)}</strong></dd>
+              {isPastPeriodLeave({ startDate: request.startDate, filedAt: request.createdAt }) && (
+                <>
+                  <dt className="text-slate-500">{t('leave.detail.note')}</dt>
+                  <dd className="text-amber-700 dark:text-amber-400">
+                    {t('leave.detail.pastPeriod', { date: formatDate(request.createdAt, locale) })}
+                  </dd>
+                </>
+              )}
+              {substitute !== null && (
+                <>
+                  <dt className="text-slate-500">{t('leave.request.substitute')}</dt>
+                  <dd>
+                    {substitute.employeeName === null ? (
+                      t(substituteStateKey(request, substitute))
+                    ) : (
+                      <>
+                        {substitute.employeeName}{' '}
+                        <span className="font-mono text-xs text-slate-500" dir="ltr">
+                          {substitute.employeeCode}
+                        </span>{' '}
+                        — {t(substituteStateKey(request, substitute))}
+                      </>
+                    )}
+                    {substitute.comment !== null && (
+                      <span className="block text-xs text-slate-500">{substitute.comment}</span>
+                    )}
+                    {managerNamesSubstitute(request) && (
+                      <span className="block text-xs text-amber-700 dark:text-amber-400">
+                        {t('leave.substitute.managerNames')}
+                      </span>
+                    )}
+                  </dd>
+                </>
+              )}
               {request.reason !== null && (
                 <>
                   <dt className="text-slate-500">{t('leave.detail.reason')}</dt>
@@ -175,7 +294,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 </>
               )}
             </dl>
-            {(pending || request.attachments.length > 0) && (
+            {!asSubstitute && (pending || request.attachments.length > 0) && (
               <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
                 <h3 className="mb-3 text-sm font-semibold">{t('leave.detail.attachments')}</h3>
                 {/* Why «اعتماد» is refused until a file is here: the type needs one (sick leave). */}
@@ -263,20 +382,38 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
         </div>
       </div>
 
-      {activeError !== null && <p className="mt-3 text-sm text-red-600">{(activeError as Error).message}</p>}
+      {activeError !== null && <p className="mt-3 text-sm text-red-600">{leaveRefusalText(activeError, locale)}</p>}
 
       <Dialog
         open={act !== null}
-        onClose={close}
-        title={act === null ? '' : t(`leave.confirm.${act}`)}
+        // Held while the action runs: its refusal is said here.
+        onClose={busy ? () => undefined : close}
+        // Room for the open list of colleagues, which the dialog's edge would cut.
+        tall={act === 'assignSubstitute' && (candidates.data?.length ?? 0) > 0}
+        title={
+          act === null
+            ? ''
+            : t(
+                act === 'assignSubstitute' && named
+                  ? 'leave.actions.changeSubstitute'
+                  : `leave.confirm.${act}`,
+              )
+        }
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
+            <Button variant="secondary" onClick={close} disabled={busy}>{t('common.cancel')}</Button>
             <Button
               onClick={run}
               loading={busy}
-              variant={act === 'reject' || act === 'cancel' ? 'danger' : 'primary'}
-              disabled={act === 'return' && returnDate === ''}
+              variant={
+                act === 'reject' || act === 'cancel' || act === 'declineSubstitute'
+                  ? 'danger'
+                  : 'primary'
+              }
+              disabled={
+                (act === 'return' && returnDate === '') ||
+                (act === 'assignSubstitute' && !chosen)
+              }
             >
               {t('common.confirm')}
             </Button>
@@ -288,10 +425,25 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
             <Field label={t('leave.detail.actualReturn')}>
               <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
             </Field>
+          ) : act === 'assignSubstitute' ? (
+            <SubstitutePicker
+              candidates={candidates}
+              value={substituteId}
+              onChange={(employeeId) => {
+                setSubstituteId(employeeId);
+                // A refusal answers the colleague that was sent; this is another one.
+                if (assign.isError) assign.reset();
+              }}
+            />
           ) : (
             <Field label={t('leave.detail.comment')}>
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
             </Field>
+          )}
+          {substituteRefusal !== null && (
+            <p role="alert" className="text-sm text-red-600">
+              {leaveRefusalText(substituteRefusal, locale)}
+            </p>
           )}
         </div>
       </Dialog>

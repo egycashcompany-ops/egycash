@@ -24,8 +24,12 @@ export const OvertimeApprovalDialog = ({
   const approve = useApproveOvertime();
   const [minutes, setMinutes] = useState(String(day.approvedOvertimeMinutes));
 
+  // The server's ceiling: what was approved before working times were switched off, on a day nothing
+  // is derived for any more, can be lowered and not raised.
+  const ceiling = Math.max(day.overtimeMinutes, day.approvedOvertimeMinutes);
+  const lowerOnly = day.approvedOvertimeMinutes > day.overtimeMinutes;
   const parsed = Number(minutes);
-  const invalid = Number.isNaN(parsed) || parsed < 0 || parsed > day.overtimeMinutes;
+  const invalid = Number.isNaN(parsed) || parsed < 0 || parsed > ceiling;
 
   const submit = (): void => {
     if (invalid) return;
@@ -53,15 +57,15 @@ export const OvertimeApprovalDialog = ({
     >
       <div className="space-y-3">
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          {t('attendance.overtime.derived', {
-            minutes: formatMinutes(day.overtimeMinutes, locale),
+          {t(lowerOnly ? 'attendance.overtime.lowerOnly' : 'attendance.overtime.derived', {
+            minutes: formatMinutes(ceiling, locale),
           })}
         </p>
         <Field label={t('attendance.overtime.minutes')}>
           <Input
             type="number"
             min={0}
-            max={day.overtimeMinutes}
+            max={ceiling}
             value={minutes}
             onChange={(e) => setMinutes(e.target.value)}
             aria-label={t('attendance.overtime.minutes')}
@@ -69,7 +73,7 @@ export const OvertimeApprovalDialog = ({
         </Field>
         {invalid && (
           <p role="alert" className="text-sm text-red-600">
-            {t('attendance.overtime.ceiling')}
+            {t(lowerOnly ? 'attendance.overtime.lowerCeiling' : 'attendance.overtime.ceiling')}
           </p>
         )}
         {approve.isError && (

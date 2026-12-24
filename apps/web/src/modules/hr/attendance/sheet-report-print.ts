@@ -1,10 +1,22 @@
 // The daily sheet as a PDF: the day in a few figures, then every line its filters leave. The browser lays
 // it out and its print dialog saves it, as with the rest of the company's papers
 // (`shared/lib/print-window.ts`); no script goes in the document.
-import type { AttendanceSheetRowDto, AttendanceTimeOriginDto, Locale } from '@ecms/contracts';
+import {
+  arrivedLate,
+  type AttendanceSheetRowDto,
+  type AttendanceTimeOriginDto,
+  type Locale,
+} from '@ecms/contracts';
 import { formatDate, withLatinFigures } from '../../../shared/lib/format';
 import { cell, composePaper, esc, figures } from './report-paper';
-import { cameIn, isIn, SHEET_BUCKETS, type SheetBucket } from './sheet-buckets';
+import {
+  bucketName,
+  cameIn,
+  isIn,
+  MEASURED,
+  SHEET_BUCKETS,
+  type SheetBucket,
+} from './sheet-buckets';
 import { shiftDone, stateWord } from './views/stamps';
 import { clock, num, shortDuration, timeSpan } from './views/view-format';
 import type { ViewLabels } from './views/view-labels';
@@ -53,7 +65,7 @@ const SHARED: readonly SheetBucket[] = ['onTime', 'late', 'lateDone', 'absent'];
 /** Told even at zero: «nobody is absent» is an answer. */
 const ALWAYS: readonly SheetBucket[] = ['onTime', 'late', 'absent'];
 
-const summaryOf = (doc: SheetReport, t: ViewLabels['t']): string => {
+const summaryOf = (doc: SheetReport, t: ViewLabels['t'], measured: boolean): string => {
   const big = (count: number, label: string): string =>
     `<div class="big"><b>${esc(num(count))}</b><span>${esc(label)}</span></div>`;
   const everybody = doc.rows.length;
@@ -65,9 +77,15 @@ const summaryOf = (doc: SheetReport, t: ViewLabels['t']): string => {
     (key) =>
       `<i style="width:${((counts[key] / everybody) * 100).toFixed(2)}%;background:${COLORS[key] ?? ''}"></i>`,
   );
-  const told = TOLD.filter((key) => counts[key] > 0 || ALWAYS.includes(key));
+  const told = TOLD.filter(
+    (key) => counts[key] > 0 || (ALWAYS.includes(key) && (measured || !MEASURED.includes(key))),
+  );
   return `${big(cameIn(counts), t('cameIn', { total: num(everybody) }))}<div class="rest"><div class="share">${share.join('')}</div>${figures(
-    told.map((key) => ({ label: t(key), value: num(counts[key]), color: COLORS[key] ?? '' })),
+    told.map((key) => ({
+      label: t(bucketName(key, measured)),
+      value: num(counts[key]),
+      color: COLORS[key] ?? '',
+    })),
   )}</div>`;
 };
 
@@ -77,6 +95,11 @@ const compose = (doc: SheetReport, w: SheetReportWords): string => {
   const time = shortDuration;
   const by = (origin: AttendanceTimeOriginDto | null | undefined): string =>
     origin == null ? '' : [t(`source.${origin.source}`), origin.area].filter(Boolean).join(' - ');
+  // As in the CSV: what sets a day against hours is written only where somebody had hours.
+  const measured = doc.rows.some((row) => row.expectedStartAt !== null || arrivedLate(row));
+  const extra = doc.rows.some(
+    (row) => (row.figures.overtimeMinutes ?? 0) + (row.day?.approvedOvertimeMinutes ?? 0) > 0,
+  );
   const rows = doc.rows.map((row, i) => {
     const r = toSheetRow(row, { today: cairoToday(), locale, label: w.mark });
     const late = r.lateMinutes ?? 0;
@@ -88,7 +111,7 @@ const compose = (doc: SheetReport, w: SheetReportWords): string => {
       cell(num(i + 1)),
       cell(r.name, r.code, 'name'),
       cell(r.branch ?? '—', r.department ?? ''),
-      cell(r.expected === null ? '—' : timeSpan(r.expected.start, r.expected.end)),
+      measured ? cell(r.expected === null ? '—' : timeSpan(r.expected.start, r.expected.end)) : '',
       cell(
         clock(r.inAt),
         [late > 0 && t('lateBy', { time: time(late) }), by(r.inBy)].filter(Boolean).join(' · '),
@@ -104,10 +127,12 @@ const compose = (doc: SheetReport, w: SheetReportWords): string => {
         short > 0 ? t('shortBy', { time: time(short) }) : '',
         short > 0 ? 'warn' : '',
       ),
-      cell(
-        r.overtimeDerived > 0 ? time(r.overtimeDerived) : '—',
-        r.overtimeApproved > 0 ? t('overApproved', { time: time(r.overtimeApproved) }) : '',
-      ),
+      measured || extra
+        ? cell(
+            r.overtimeDerived > 0 ? time(r.overtimeDerived) : '—',
+            r.overtimeApproved > 0 ? t('overApproved', { time: time(r.overtimeApproved) }) : '',
+          )
+        : '',
       cell(
         done === null ? stateWord(r.status, words, doc.live) : t('lateDoneOne'),
         [done, ...r.tags].filter(Boolean).join(' · '),
@@ -127,16 +152,16 @@ const compose = (doc: SheetReport, w: SheetReportWords): string => {
       fileName: doc.fileName,
       title: t('reportTitle'),
       about: [day, ...doc.narrowed],
-      summary: summaryOf(doc, t),
+      summary: summaryOf(doc, t, measured),
       head: [
         '#',
         t('employee'),
         t('branch'),
-        t('expected'),
+        ...(measured ? [t('expected')] : []),
         t('arrived'),
         t('left'),
         t('hoursWorked'),
-        t('overtime'),
+        ...(measured || extra ? [t('overtime')] : []),
         t('status'),
       ],
       rows,

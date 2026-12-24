@@ -5,7 +5,6 @@ import { Types, type QueryFilter } from 'mongoose';
 import {
   LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
-  type LeaveRequestStatus,
   type ListLeaveRequestsQuery,
   type Paginated,
 } from '@ecms/contracts';
@@ -31,27 +30,66 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
   }
 
   /**
-   * Blocking requests of an employee overlapping [from, to], excluding one id (R2 recheck). A
-   * caller may count more statuses than the blocking ones: the status officer's leave also
-   * counts `completed`, because one for a past day completes in the same call (status officers
-   * design §4.6).
+   * Requests that already take a day of [from, to]. A completed leave counts too: a past day can be
+   * filed like any other (L13), and one already taken would be deducted twice. After an early
+   * return it holds the days before the return, and none when the return was on its first day.
    */
+  private takingDaysOf(from: Date, to: Date): QueryFilter<LeaveRequestDoc> {
+    return {
+      status: { $in: [...LEAVE_BLOCKING_STATUSES, 'completed'] },
+      startDate: { $lte: to },
+      endDate: { $gte: from },
+      $or: [
+        { actualReturnDate: null },
+        {
+          actualReturnDate: { $gt: from },
+          $expr: { $gt: ['$actualReturnDate', '$startDate'] },
+        },
+      ],
+      isDeleted: false,
+    };
+  }
+
+  /** An employee's requests that take a day of [from, to], excluding one id (R2 recheck). */
   async findOverlapping(
     employeeId: string,
     from: Date,
     to: Date,
     excludeId?: string,
-    statuses: readonly LeaveRequestStatus[] = LEAVE_BLOCKING_STATUSES,
   ): Promise<LeaveRequestDoc[]> {
     const filter: QueryFilter<LeaveRequestDoc> = {
+      ...this.takingDaysOf(from, to),
       employeeId: new Types.ObjectId(employeeId),
-      status: { $in: [...statuses] },
-      startDate: { $lte: to },
-      endDate: { $gte: from },
-      isDeleted: false,
     };
     if (excludeId !== undefined) filter._id = { $ne: new Types.ObjectId(excludeId) };
     return this.model.find(filter).sort({ _id: 1 }).lean<LeaveRequestDoc[]>().exec();
+  }
+
+  /** Of the given employees, the ids with leave, asked for or taken, on a day of [from, to]. */
+  async employeeIdsAway(
+    employeeIds: readonly Types.ObjectId[],
+    from: Date,
+    to: Date,
+  ): Promise<Set<string>> {
+    if (employeeIds.length === 0) return new Set();
+    const ids = await this.model
+      .distinct('employeeId', { ...this.takingDaysOf(from, to), employeeId: { $in: employeeIds } })
+      .exec();
+    return new Set(ids.map(String));
+  }
+
+  /** Pending requests that wait for this employee's answer as the substitute, oldest first. */
+  async findAwaitingSubstitute(employeeId: string): Promise<LeaveRequestDoc[]> {
+    return this.model
+      .find({
+        'substitute.employeeId': new Types.ObjectId(employeeId),
+        'substitute.state': 'pending',
+        status: { $in: [...LEAVE_PENDING_STATUSES] },
+        isDeleted: false,
+      })
+      .sort({ createdAt: 1 })
+      .lean<LeaveRequestDoc[]>()
+      .exec();
   }
 
   /** Approved requests whose Cairo start date has arrived (activation task). */

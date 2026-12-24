@@ -3,7 +3,7 @@
 // payload an object literal with one key per line, the form the platform's publisher scan reads its
 // keys in (design §8.1). Facts only: ids, the number, the branch a filter needs, a count; no name,
 // no free text, no amount. Nothing that happens to a draft is an event, its cancel included. The
-// close of bidding announces nothing: it is a notice (P3.8), not an event.
+// close of bidding announces nothing: it sends a notice (`rfq-notices.ts`), not an event.
 import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
 import type { AdministrationRfqDoc } from './rfq.model';

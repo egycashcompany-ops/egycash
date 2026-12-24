@@ -38,6 +38,7 @@ type Translate = ReturnType<typeof useT>;
 export interface MobilePunchCardViewProps {
   view: PunchCardView;
   onRegister: () => void;
+  onConfirm: () => void;
   onPunch: () => void;
   onAllowLocation: () => void;
   onRetryLocation: () => void;
@@ -325,7 +326,7 @@ const BusyLine = ({ busy }: { busy: PunchBusy | null }): JSX.Element | null => {
   const hint =
     busy === 'verifying'
       ? t('attendance.mobile.busy.verifyingHint')
-      : busy === 'registering'
+      : busy === 'registering' || busy === 'confirming'
         ? t('attendance.mobile.busy.registeringHint')
         : null;
   if (hint === null) return null;
@@ -652,8 +653,8 @@ const Body = ({
       );
 
     case 'otherPhone':
-      // Nothing to press: the registered phone is changed by HR removing it, after which this
-      // card offers the registration again.
+      // The registered phone in another browser confirms itself with its fingerprint. Another phone
+      // cannot: it waits for HR to remove the registered one, and then registers.
       return (
         <div className="space-y-3">
           <Note
@@ -662,10 +663,28 @@ const Body = ({
             title={t('attendance.mobile.otherPhone.title')}
           >
             <RegisteredPhone label={view.registeredLabel} />
+            <p className="mt-2">{t('attendance.mobile.otherPhone.body')}</p>
             <p className="mt-2" data-change-phone="true">
-              {t('attendance.mobile.otherPhone.body')}
+              {t('attendance.mobile.otherPhone.changed')}
             </p>
           </Note>
+          <ProblemAlert problem={view.problem} />
+          {props.offline === true ? (
+            <OfflineNote onRegularize={props.onRegularize} />
+          ) : (
+            <BigButton
+              tone="brand"
+              icon={<FingerprintIcon className="h-6 w-6" />}
+              busy={view.busy !== null}
+              disabled={view.busy !== null}
+              onClick={props.onConfirm}
+            >
+              {view.busy === null
+                ? t('attendance.mobile.otherPhone.action')
+                : busyLabel(view.busy, t)}
+            </BigButton>
+          )}
+          <BusyLine busy={view.busy} />
           <CountedSoFar day={view} locale={locale} />
         </div>
       );

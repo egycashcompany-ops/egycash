@@ -261,6 +261,7 @@ describe('a day of an employee period', () => {
             deviceId: 'GED7241700280',
             deviceName: 'K40 Pro',
             branchName: null,
+            place: null,
           },
         ],
       }),
@@ -268,6 +269,42 @@ describe('a day of an employee period', () => {
     );
     expect(mapped.tags).toEqual(['attendanceView.provisional']);
     expect(mapped.status).toBe('present');
+  });
+
+  it('names the area of a phone scan and hands the page the scan to open; a device scan has none', () => {
+    const phone = {
+      at: '2026-11-02T06:40:00.000Z',
+      direction: 'in',
+      source: 'mobile',
+      role: 'arrival',
+      deviceId: null,
+      deviceName: null,
+      branchName: null,
+      place: {
+        areaId: 'area-1',
+        areaName: 'المقر الرئيسي',
+        lat: 30.0444,
+        lng: 31.2357,
+        accuracyMeters: 12,
+      },
+    } as const;
+    const device = { ...phone, source: 'device', role: 'repeat', deviceId: 'K1', place: null } as const;
+    const opened: unknown[] = [];
+    const over = resolvedDay({ punches: [phone, device] });
+    const [first, second] =
+      toEmployeeDay('2026-11-02', over, {
+        today: '2026-11-18',
+        label,
+        onShowPlace: (scan) => opened.push(scan),
+      }).scans ?? [];
+    expect(first?.place?.area).toBe('المقر الرئيسي');
+    first?.place?.onOpen?.();
+    expect(opened).toEqual([phone]);
+    expect(second?.place).toBeUndefined();
+
+    // A page that opens no map still names the area.
+    const plain = toEmployeeDay('2026-11-02', over, { today: '2026-11-18', label }).scans?.[0];
+    expect(plain?.place).toEqual({ area: 'المقر الرئيسي' });
   });
 
   it('carries the expectation the server resolved for the date', () => {

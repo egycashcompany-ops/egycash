@@ -16,12 +16,10 @@ import { PR_SOURCEABLE } from '@ecms/contracts';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { InternalError, StaleDocumentError } from '../../../../shared/errors';
 import { statusesWhere } from '../../shared/lifecycle';
+import { everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { orderStatusOf } from './purchase-request-lifecycle';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
-import {
-  administrationPurchaseRequestRepository as repository,
-  type LineMove,
-} from './purchase-request.repository';
+import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
 /** A quantity of one request line that an order takes, or gives back. */
 export interface PurchaseRequestQuantity {
@@ -68,42 +66,6 @@ const movesByRequest = (
     ]);
 };
 
-/**
- * That each line exists and still has open what is claimed of it. An `$expr` that finds the line by
- * its id, since `$elemMatch` cannot compare two fields of one element; it counts the lines that pass,
- * so a line that is not there fails too, where a comparison with a missing value would let it by.
- */
-const everyLineOpen = (
-  moves: readonly LineMove[],
-): QueryFilter<AdministrationPurchaseRequestDoc> => ({
-  $expr: {
-    $and: moves.map(({ lineId, qty }) => ({
-      $eq: [
-        {
-          $size: {
-            $filter: {
-              input: '$lines',
-              as: 'line',
-              cond: {
-                $and: [
-                  { $eq: ['$$line._id', lineId] },
-                  {
-                    $lte: [
-                      { $add: ['$$line.orderedQty', qty] },
-                      { $subtract: ['$$line.qty', '$$line.cancelledQty'] },
-                    ],
-                  },
-                ],
-              },
-            },
-          },
-        },
-        1,
-      ],
-    })),
-  },
-});
-
 /** That each line still holds at least what is given back. */
 const everyLineHolds = (
   moves: readonly LineMove[],
@@ -138,7 +100,7 @@ export const claimPurchaseRequestLines = async (
   for (const [id, moves] of movesByRequest(quantities)) {
     const condition = {
       status: { $in: statusesWhere(PR_SOURCEABLE) },
-      ...everyLineOpen(moves),
+      ...everyLineHasRoom(moves, 'orderedQty', 'cancelledQty'),
     } as QueryFilter<AdministrationPurchaseRequestDoc>;
     const request = await move(id, condition, moves, session);
     if (request === null) throw new PurchaseRequestClaimMissed();

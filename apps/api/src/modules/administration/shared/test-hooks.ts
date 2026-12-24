@@ -21,6 +21,7 @@ export type AdministrationHookPoint =
   | 'purchaseOrder.print.beforeWrite'
   | 'purchaseOrder.signedCopy.beforeWrite'
   | 'purchaseOrder.cancel.beforeWrite'
+  | 'purchaseOrder.cancelRemainder.beforeWrite'
   | 'rfq.closeBidding.beforeWrite'
   | 'rfq.cancel.beforeWrite'
   | 'rfq.award.beforeWrite'

@@ -5,7 +5,8 @@
 // From P4.5 its submission — numbered, its quantities claimed, on the chain of the band its net total
 // falls in, all of it or nothing — and its ways out: decided rung by rung, returned, or cancelled, each
 // giving back what it held. From P4.6 its paper, previewed until it is approved and counted from then
-// on; its issue to its supplier; and the copy that comes back signed.
+// on; its issue to its supplier; and the copy that comes back signed. From P4.7 the cancel of what is
+// left of it, and the register taken away as a file.
 //
 // What a mocked spec cannot see: the award read from the RFQ and its quotations as they were stored;
 // quantities the live orders of an award hold together, whoever may open them; scope by real grants,
@@ -13,6 +14,8 @@
 // on the same offer, the same request or the same counter.
 //
 // A close is P5's: a case that needs a closed order plants it. After every case the claims the requests carry are the quantities the live orders hold.
+import { Readable } from 'node:stream';
+import ExcelJS from 'exceljs';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -40,9 +43,11 @@ import {
 } from '@ecms/contracts';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { directoryProfileService } from '../../src/platform/directory';
 import { FileModel } from '../../src/platform/files/file.model';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
+import { UserModel } from '../../src/platform/users/user.model';
 import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { AdministrationPurchaseOrderModel } from '../../src/modules/administration/procurement/purchase-orders/purchase-order.model';
 import { administrationPurchaseOrderRepository } from '../../src/modules/administration/procurement/purchase-orders/purchase-order.repository';
@@ -79,6 +84,7 @@ const APPROVE = 'administrationPurchaseOrder.approve';
 const PRINT = 'administrationPurchaseOrder.print';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const CLOSE = 'administrationPurchaseOrder.close';
+const EXPORT = 'administrationPurchaseOrder.export';
 const OVERRIDE = 'approval.override';
 const RFQ_VIEW = 'administrationRfq.view';
 const RFQ_AWARD = 'administrationRfq.award';
@@ -328,6 +334,18 @@ const submit = (who: Person, order: Read) =>
   as(who.token).post(`/purchase-orders/${order.id}/submit`, { version: order.version });
 const cancel = (who: Person, order: Read, body: Record<string, unknown> = {}) =>
   as(who.token).post(`/purchase-orders/${order.id}/cancel`, { version: order.version, ...body });
+/** `lines` as the place of each of the order's lines and the quantity cut of it. */
+const cancelRemainder = (
+  who: { token: string },
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'id' | 'version' | 'lines'>,
+  lines: [at: number, qty: number][],
+  reason = 'اعتذر عن الباقي',
+) =>
+  as(who.token).post(`/purchase-orders/${order.id}/cancel-remainder`, {
+    version: order.version,
+    reason,
+    lines: lines.map(([at, qty]) => ({ lineId: order.lines[at]?.lineId, qty })),
+  });
 const decide = (who: { token: string }, order: Read, decision: string, comment?: string) =>
   as(who.token).post(`/purchase-orders/${order.id}/decide`, {
     version: order.version,
@@ -641,7 +659,16 @@ beforeAll(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
-  const acts = ['submit', 'decide', 'return', 'print', 'issue', 'signedCopy', 'cancel'] as const;
+  const acts = [
+    'submit',
+    'decide',
+    'return',
+    'print',
+    'issue',
+    'signedCopy',
+    'cancel',
+    'cancelRemainder',
+  ] as const;
   for (const act of acts) {
     setAdministrationHookForTests(`purchaseOrder.${act}.beforeWrite`, null);
   }
@@ -1776,7 +1803,12 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
       approvalTrail: { currentStep: null, viewerMayDecide: false, viewerMayOverride: false },
     });
     expect(approvedBy.approvedAt).not.toBeNull();
-    expect(actsOf(await read(order, manager))).toEqual(['print:on', 'issue:on', 'cancel:on']);
+    expect(actsOf(await read(order, manager))).toEqual([
+      'print:on',
+      'issue:on',
+      'cancel:on',
+      'cancelRemainder:on',
+    ]);
     expect(await orderedOf(from.pr), 'an approved order still holds').toEqual([
       'fullyOrdered',
       10,
@@ -2152,7 +2184,7 @@ describe('a cancel once submitted (PO10 to PO12)', () => {
       ]),
       'issued',
     );
-    // Seven of the ten, as the remainder's cancel will leave them (P4.7): the newer need's four, then
+    // Seven of the ten, as the remainder's cancel leaves them (P4.7): the newer need's four, then
     // three of the older's.
     await unitOfWork((session) =>
       giveBackPurchaseRequestLines([source(newer, 4), source(older, 3)], session),
@@ -2176,6 +2208,310 @@ describe('a cancel once submitted (PO10 to PO12)', () => {
       ]);
     }
     await plant(order, { status: 'approved' });
+  });
+});
+
+describe('a cancel of what is left (OD-26 A; P4 plan §4.2, §4.4, §7.5)', () => {
+  /** One order of an award of the reams, which two requests need: six by the older, four by the newer. */
+  const shared = async (status: 'approved' | 'issued' = 'issued') => {
+    const [older, newer] = [
+      await approved(undefined, focalA, 1),
+      await approved(undefined, focalA, 2),
+    ];
+    const from = await award({
+      pr: older,
+      lines: [
+        { sources: [source(older, 6), source(newer, 4)] },
+        { sources: [source(older, 4, 1)] },
+      ],
+    });
+    const lines = [
+      {
+        quotationLineId: from.palms.lines[0]?.lineId,
+        sources: [source(older, 6), source(newer, 4)],
+        deliveryWarehouseId: storeA.id,
+      },
+      lineOf(from, from.palms, 4, 1, { deliveryWarehouseId: storeB.id }),
+    ];
+    return { from, older, newer, order: await submitted(await drafted(from, lines), status) };
+  };
+
+  it('cuts the lines it names and leaves the order as it was approved, giving back to the newest need first; what is left, the cancel gives back', async () => {
+    const { from, older, newer, order } = await shared();
+    expect(actsOf(await read(order, manager))).toEqual([
+      'print:on',
+      'signedCopy:on',
+      'cancel:on',
+      'cancelRemainder:on',
+    ]);
+    const told = eventsOf(order);
+    const cut = answered<AdministrationPurchaseOrderDetailDto>(
+      await cancelRemainder(manager, order, [[0, 5]], 'اعتذر عن الباقي'),
+    );
+    expect(cut).toMatchObject({
+      status: 'issued',
+      version: order.version + 1,
+      number: order.number,
+      netTotal: order.netTotal,
+      finalTotal: order.finalTotal,
+      cancelledTotal: 250,
+      cancelledAt: null,
+      cancelReason: null,
+      remainderCancelledByUserId: manager.id,
+      remainderCancelReason: 'اعتذر عن الباقي',
+    });
+    expect(cut.remainderCancelledAt).not.toBeNull();
+    expect(cut.lines.map(({ qty, cancelledQty }) => [qty, cancelledQty])).toEqual([
+      [10, 5],
+      [4, 0],
+    ]);
+    // The newer need's four, then one of the older's.
+    expect(await orderedOf(newer)).toEqual(['notOrdered', 0, 0]);
+    expect(await orderedOf(older)).toEqual(['partiallyOrdered', 5, 4]);
+    // It ends nothing, so it is no event (P4 plan §10.3); the trail says all of it.
+    expect(eventsOf(order)).toEqual(told);
+    const row = (await trail(order)).at(-1);
+    expect(row).toMatchObject({ action: 'cancel', by: manager.id });
+    expect(row?.changes).toEqual([
+      { field: 'scope', old: null, new: 'remainder' },
+      { field: 'lines', old: null, new: [{ itemCode: paper.code, qty: 5 }] },
+      { field: 'reason', old: null, new: 'اعتذر عن الباقي' },
+      {
+        field: 'givenBack',
+        old: null,
+        new: [
+          expect.objectContaining({ purchaseRequest: older.number, qty: 1 }),
+          expect.objectContaining({ purchaseRequest: newer.number, qty: 4 }),
+        ],
+      },
+    ]);
+    expect(await printed(order)).toMatchObject({
+      status: 'issued',
+      cancelledTotal: 250,
+      lines: [{ qty: 10, cancelledQty: 5 }, { cancelledQty: 0 }],
+    });
+
+    // What it freed is bought again, of the same award.
+    const again = await submitted(
+      await drafted(from, [
+        {
+          quotationLineId: from.palms.lines[0]?.lineId,
+          sources: [source(older, 1), source(newer, 4)],
+          deliveryWarehouseId: storeA.id,
+        },
+      ]),
+      'approved',
+    );
+    expect(await orderedOf(newer)).toEqual(['partiallyOrdered', 4, 0]);
+
+    // A second one goes on where the first stopped, over two lines at once.
+    const twice = answered<AdministrationPurchaseOrderDetailDto>(
+      await cancelRemainder(manager, cut, [
+        [0, 2],
+        [1, 4],
+      ]),
+    );
+    expect(twice).toMatchObject({ cancelledTotal: 1150, version: cut.version + 1 });
+    expect(await orderedOf(older)).toEqual(['partiallyOrdered', 4, 0]);
+    // Three are left to it, which the cancel gives back; what the other order holds stays its own.
+    answered(await cancel(manager, twice, { reason: 'اعتذر المورد' }));
+    expect((await trail(order)).at(-1)?.changes.at(-1)?.new).toEqual([
+      expect.objectContaining({ purchaseRequest: older.number, qty: 3 }),
+    ]);
+    expect(await orderedOf(older)).toEqual(['partiallyOrdered', 1, 0]);
+    expect(await orderedOf(newer)).toEqual(['partiallyOrdered', 4, 0]);
+    expect((await read(again)).lines[0]?.cancelledQty).toBe(0);
+  });
+
+  it('may come before the order is sent: the issue then names no store whose lines are all gone', async () => {
+    const { older, order } = await shared('approved');
+    const cut = answered<AdministrationPurchaseOrderDetailDto>(
+      await cancelRemainder(manager, order, [[1, 4]]),
+    );
+    expect(cut).toMatchObject({ status: 'approved', cancelledTotal: 800 });
+    expect(await orderedOf(older)).toEqual(['partiallyOrdered', 6, 0]);
+    answered(await issue(officer, cut));
+    expect(eventsOf(order).at(-1)).toMatchObject({
+      name: AdministrationEvents.PurchaseOrderIssued,
+      payload: { deliveryWarehouseIds: [storeA.id], deliveryBranchIds: [world.branchAId] },
+    });
+  });
+
+  it('says every line it may not cut in one answer, and never leaves an order of nothing: that is the cancel', async () => {
+    const { order } = await shared();
+    const [first, second] = order.lines.map(({ lineId }) => lineId);
+    const sent = (lines: { lineId: string | undefined; qty: number }[]) =>
+      as(manager.token).post(`/purchase-orders/${order.id}/cancel-remainder`, {
+        version: order.version,
+        reason: 'x',
+        lines,
+      });
+    refused(
+      await sent([
+        { lineId: String(new Types.ObjectId()), qty: 1 },
+        { lineId: first, qty: 11 },
+        { lineId: first?.toUpperCase(), qty: 1 },
+        { lineId: second, qty: 5 },
+      ]),
+      422,
+      BLOCKED,
+      [
+        'lines.0.lineId:unknownLine',
+        'lines.1.qty:qtyTooLarge:10',
+        'lines.2.lineId:duplicateLine',
+        'lines.3.qty:qtyTooLarge:4',
+      ],
+    );
+    const whole = [
+      { lineId: first, qty: 10 },
+      { lineId: second, qty: 4 },
+    ];
+    refused(await sent(whole), 422, BLOCKED, ['lines:nothingLeft']);
+    // Down to the last one, which only the cancel takes: nothing is offered of it any more.
+    const last = answered<AdministrationPurchaseOrderDetailDto>(
+      await sent([
+        { lineId: first?.toUpperCase(), qty: 9 },
+        { lineId: second, qty: 4 },
+      ]),
+    );
+    expect(actsOf(last)).toEqual(['print:on', 'signedCopy:on', 'cancel:on']);
+    refused(await cancelRemainder(manager, last, [[0, 1]]), 422, BLOCKED, ['lines:nothingLeft']);
+    refused(await cancelRemainder(manager, last, [[1, 1]]), 422, BLOCKED, [
+      'lines.0.qty:qtyTooLarge:0',
+    ]);
+    expect(await trail(order)).toHaveLength(5);
+  });
+
+  it('is of an order approved or sent alone, at the version it was read at, with a reason and the lines it cuts', async () => {
+    const order = await submitted(await drafted(await award()));
+    refused(await cancelRemainder(manager, order, [[0, 1]]), 422, NOT_IN_STATUS, [
+      'status:pendingApproval',
+    ]);
+    for (const status of ['draft', 'closed', 'rejected', 'cancelled']) {
+      await plant(order, { status });
+      refused(await cancelRemainder(manager, order, [[0, 1]]), 422, NOT_IN_STATUS, [
+        `status:${status}`,
+      ]);
+    }
+    await plant(order, { status: 'approved' });
+    refused(
+      await cancelRemainder(manager, { ...order, version: order.version - 1 }, [[0, 1]]),
+      409,
+      'STALE_DOCUMENT',
+    );
+    const lines = [{ lineId: order.lines[0]?.lineId, qty: 1 }];
+    for (const body of [
+      { lines },
+      { reason: ' ', lines },
+      { reason: 'x' },
+      { reason: 'x', lines: [] },
+      { reason: 'x', lines: [{ ...lines[0], qty: 0 }] },
+    ]) {
+      const res = await as(manager.token).post(`/purchase-orders/${order.id}/cancel-remainder`, {
+        version: order.version,
+        ...body,
+      });
+      refused(res, 400, 'VALIDATION_FAILED');
+    }
+    expect(await stored(order.id)).toMatchObject({
+      __v: order.version,
+      remainderCancelledAt: null,
+    });
+  });
+
+  it('is the closer’s, within their reach: not the officer who issues, nor another branch’s', async () => {
+    const order = await submitted(await drafted(await award()), 'issued');
+    for (const who of [officer, affairs, auditor, firstApprover]) {
+      refused(await cancelRemainder(who, order, [[0, 1]]), 403, 'FORBIDDEN');
+    }
+    const far = await signIn('closer-b', [VIEW, CLOSE], 'branch', atB);
+    refused(await cancelRemainder(far, order, [[0, 1]]), 404, 'NOT_FOUND');
+    const clerk = await signIn('closer-dept', [VIEW, CLOSE], 'department', atA);
+    expect(actsOf(await read(order, clerk))).toEqual([
+      'cancel:outOfReach',
+      'cancelRemainder:outOfReach',
+    ]);
+    refused(await cancelRemainder(clerk, order, [[0, 1]]), 403, 'FORBIDDEN');
+    refused(
+      await as(manager.token, world.branchBId).post(
+        `/purchase-orders/${order.id}/cancel-remainder`,
+        {
+          version: order.version,
+          reason: 'x',
+          lines: [{ lineId: order.lines[0]?.lineId, qty: 1 }],
+        },
+      ),
+      404,
+      'NOT_FOUND',
+    );
+    const near = await signIn('closer-a', [VIEW, CLOSE], 'branch', atA);
+    answered(await cancelRemainder(near, order, [[0, 1]]));
+  });
+
+  it('two at once on one line take no more than was left of it: the second is told', async () => {
+    const { older, newer, order } = await shared();
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
+      answered(await cancelRemainder(manager, order, [[0, 6]]));
+    });
+    refused(await cancelRemainder(manager, order, [[0, 6]]), 422, BLOCKED, [
+      'lines.0.qty:qtyTooLarge:4',
+    ]);
+    expect((await read(order)).lines[0]?.cancelledQty).toBe(6);
+    expect([await orderedOf(older), await orderedOf(newer)]).toEqual([
+      ['partiallyOrdered', 4, 4],
+      ['notOrdered', 0, 0],
+    ]);
+    // Where both would fit the second reads the order again, and may then send the same.
+    const now = await read(order);
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
+      answered(await cancelRemainder(manager, now, [[0, 1]]));
+    });
+    refused(await cancelRemainder(manager, now, [[0, 1]]), 409, 'STALE_DOCUMENT');
+    answered(await cancelRemainder(manager, await read(order), [[0, 1]]));
+    expect((await read(order)).lines[0]?.cancelledQty).toBe(8);
+  });
+
+  it('holds each line to what is left of it as well as the order to its version, for a write that counted none', async () => {
+    const { order } = await shared();
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', () =>
+      plant(order, { 'lines.0.receivedQty': 8 }),
+    );
+    // As P5's receipts will count them: eight arrived, so two are still to come.
+    refused(
+      await cancelRemainder(manager, order, [
+        [0, 3],
+        [1, 1],
+      ]),
+      422,
+      BLOCKED,
+      ['lines.0.qty:qtyTooLarge:2'],
+    );
+    expect((await read(order)).lines.map(({ cancelledQty }) => cancelledQty)).toEqual([0, 0]);
+    await plant(order, { 'lines.0.receivedQty': 0 });
+  });
+
+  it('against the cancel or the issue of the same order: whichever lands first, the other is told, and nothing is given back twice', async () => {
+    const { older, order } = await shared();
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
+      answered(await cancel(manager, order, { reason: 'اعتذر المورد' }));
+    });
+    refused(await cancelRemainder(manager, order, [[0, 5]]), 422, NOT_IN_STATUS, [
+      'status:cancelled',
+    ]);
+    expect(await orderedOf(older)).toEqual(['notOrdered', 0, 0]);
+
+    const { order: other } = await shared('approved');
+    setAdministrationHookForTests('purchaseOrder.cancel.beforeWrite', async () => {
+      answered(await cancelRemainder(manager, other, [[0, 5]]));
+    });
+    refused(await cancel(manager, other, { reason: 'اعتذر المورد' }), 409, 'STALE_DOCUMENT');
+    const cut = await read(other);
+    setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
+      answered(await issue(officer, cut));
+    });
+    refused(await cancelRemainder(manager, cut, [[0, 1]]), 409, 'STALE_DOCUMENT');
+    expect(await stored(other.id)).toMatchObject({ status: 'issued' });
+    expect((await read(other)).lines[0]?.cancelledQty).toBe(5);
   });
 });
 
@@ -3004,6 +3340,211 @@ describe('the register (P4 plan §4.1)', () => {
   });
 });
 
+describe('the register taken away as a file (P4 plan §8.5; OD-60 A)', () => {
+  /** What Excel would hold: the headings, then a row per line, each cell the text it was sent as. */
+  const sheetOf = async (res: Answer): Promise<Record<string, string>[]> => {
+    expect(res.status, res.text).toBe(200);
+    const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]), {
+      map: (cell: string) => cell,
+    });
+    const [headers = [], ...rows] = sheet
+      .getSheetValues()
+      .slice(1)
+      .map((row) => (row as string[]).slice(1));
+    return rows.map((row) => Object.fromEntries(headers.map((name, at) => [name, row[at] ?? ''])));
+  };
+  const exported = (query: string, who: { token: string } = auditor, activeBranchId?: string) =>
+    as(who.token, activeBranchId).get(`/purchase-orders/export?${query}`);
+  /** The trail's rows of the exports asked with `filter`, once `n` landed: each does after its file. */
+  const exportsOf = async (filter: Record<string, unknown>, n: number) => {
+    const rows = async () =>
+      (await trail({ id: 'export' })).filter(({ changes }) =>
+        changes.some(
+          ({ field, new: said }) => field === 'filter' && said === JSON.stringify(filter),
+        ),
+      );
+    await vi.waitFor(async () => expect(await rows()).toHaveLength(n), {
+      timeout: 10_000,
+      interval: 20,
+    });
+    return rows();
+  };
+  const NET = 'Order net total before tax (EGP), on the order’s first row';
+  const TOTAL = 'Order total (EGP), on the order’s first row';
+  let from: Award;
+  let sent: Claimed;
+
+  beforeAll(async () => {
+    from = await award({ buyer: buyerB });
+    sent = await submitted(
+      await drafted(
+        from,
+        [
+          lineOf(from, from.palms, 6),
+          lineOf(from, from.palms, 3, 1, { deliveryWarehouseId: storeB.id }),
+        ],
+        { tax: 100, adjustment: -50, adjustmentNote: 'خصم الكمية' },
+      ),
+      'issued',
+    );
+    sent = {
+      ...sent,
+      ...answered<AdministrationPurchaseOrderDetailDto>(
+        await cancelRemainder(manager, sent, [[0, 2]]),
+      ),
+      number: sent.number,
+    };
+    await drafted(from, []);
+    await drafted(from, [lineOf(from, from.palms, 1)], {}, buyerB);
+    // The fixtures give everybody one name.
+    await UserModel.updateOne(
+      { _id: buyerB.id },
+      { $set: { 'profile.firstName': { ar: 'هالة', en: 'Hala' } } },
+    );
+  });
+
+  it('holds every order the filters find, newest first, a row per line, and says who took it', async () => {
+    const res = await exported(`rfqId=${from.rfq.id}`);
+    expect(res.headers).toMatchObject({
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="purchase-orders-${cairoYmd(new Date())}.csv"`,
+      'cache-control': 'private, no-store',
+    });
+    expect(res.text.startsWith('\uFEFF')).toBe(true);
+    const rows = await sheetOf(res);
+    expect(
+      rows.map((row) => [
+        row['Purchase order'],
+        row.Status,
+        row.Branch,
+        row['Line number'],
+        row.Quantity,
+        row['Cancelled quantity'],
+        row[NET],
+        row[TOTAL],
+      ]),
+    ).toEqual([
+      ['', 'Draft', 'Branch B', '1', '1', '0', '50.00', '50.00'],
+      // A draft with no line yet is in the register, so it is in its file.
+      ['', 'Draft', 'Branch A', '', '', '', '0.00', '0.00'],
+      [sent.number, 'Issued', 'Branch A', '1', '6', '2', '900.00', '950.00'],
+      [sent.number, 'Issued', 'Branch A', '2', '3', '0', '', ''],
+    ]);
+    expect(rows[2]).toMatchObject({
+      Date: cairoYmd(new Date()),
+      'Supplier code': palm.code,
+      Supplier: palm.name.en,
+      RFQ: from.rfq.number,
+      'Supplier’s reference': 'PQ-7',
+      'Item code': paper.code,
+      Item: paper.name.en,
+      Unit: 'Ream',
+      'Unit price before tax (EGP)': '50.00',
+      'Line total before tax (EGP)': '300.00',
+      'Delivery warehouse': storeA.name.en,
+      'Delivery date': DUE,
+      'Purchase requests': from.pr.number,
+      'Order adjustment (EGP), on the order’s first row': '-50.00',
+      'Order tax (EGP), on the order’s first row': '100.00',
+    });
+    expect(rows[3]?.['Delivery warehouse']).toBe(storeB.name.en);
+    expect(rows.map((row) => row.Buyer)).toEqual(['Hala T', 'T T', 'T T', 'T T']);
+
+    const [taken] = await exportsOf({ rfqId: from.rfq.id }, 1);
+    expect(taken).toMatchObject({ action: 'export', by: auditor.id });
+    expect(taken?.changes.slice(0, 2)).toMatchObject([
+      { field: 'rowCount', new: 4 },
+      { field: 'completed', new: true },
+    ]);
+  });
+
+  it('takes the register’s filters, as the register takes them, and no page', async () => {
+    const numbersOf = async (query: string) =>
+      (await sheetOf(await exported(`rfqId=${from.rfq.id}&${query}`))).map(
+        (row) => row['Purchase order'],
+      );
+    expect(await numbersOf('status=issued')).toEqual([sent.number, sent.number]);
+    expect(await numbersOf(`supplierId=${nile.id}`)).toEqual([]);
+    expect(await numbersOf(`search=${sent.number}`)).toEqual([sent.number, sent.number]);
+    expect(await numbersOf(`purchaseRequestId=${from.pr.id}`)).toHaveLength(3);
+    expect(await numbersOf(`to=2026-01-01`)).toEqual([]);
+    for (const query of ['page=1', 'pageSize=25', 'status=evaluating', 'branchId=x']) {
+      refused(await exported(query), 400, 'VALIDATION_FAILED');
+    }
+  });
+
+  it('is its own key’s, within its own reach: neither `.view` nor the buyers’ keys take it', async () => {
+    const mine = `rfqId=${from.rfq.id}`;
+    const reader = await signIn('export-reader', [VIEW], 'organization', atA);
+    const outsider = { token: world.outsiderToken };
+    for (const who of [reader, officer, manager, affairs, outsider]) {
+      refused(await exported(mine, who), 403, 'FORBIDDEN');
+    }
+    const branches = async (who: { token: string }, activeBranchId?: string) => [
+      ...new Set((await sheetOf(await exported(mine, who, activeBranchId))).map((r) => r.Branch)),
+    ];
+    // The key needs no other, and reaches what its own grant does, whatever `.view` beside it does.
+    const near = await signIn('export-b', [EXPORT], 'branch', atB);
+    expect(await branches(near)).toEqual(['Branch B']);
+    refused(await as(near.token).get('/purchase-orders'), 403, 'FORBIDDEN');
+    await holdsEverywhere(near, VIEW);
+    const now = { token: await world.login(near.email) };
+    expect((await listed({ ...near, ...now })).map(({ id }) => id)).toContain(sent.id);
+    expect(await branches(now)).toEqual(['Branch B']);
+    // The top bar narrows an organization's, and an `own` grant reaches no order (design §7.2).
+    expect(await branches(auditor, world.branchAId)).toEqual(['Branch A']);
+    const own = await signIn('export-own', [EXPORT], 'own', atA);
+    expect(await branches(own)).toEqual([]);
+  });
+
+  it('HEAD answers the headers and reads no less strictly, and a read that fails is an error: neither is in the trail', async () => {
+    const mine = `purchaseRequestId=${from.pr.id}`;
+    const head = (who: { token: string }) =>
+      request(world.app)
+        .head(`/api/v1/administration/purchase-orders/export?${mine}`)
+        .set('Authorization', `Bearer ${who.token}`);
+    const res = await head(auditor);
+    expect(res.status).toBe(200);
+    expect(res.headers).toMatchObject({
+      'content-type': 'text/csv; charset=utf-8',
+      'cache-control': 'private, no-store',
+    });
+    expect(res.text ?? '').toBe('');
+    expect((await head(officer)).status).toBe(403);
+    vi.spyOn(directoryProfileService, 'resolve').mockRejectedValueOnce(new Error('gone'));
+    const failed = await exported(mine);
+    expect(failed.status).toBe(500);
+    expect(failed.headers['content-type']).toContain('application/json');
+    expect(failed.headers['content-disposition']).toBeUndefined();
+    // The one row is of the file that was then taken.
+    expect((await exported(mine)).status).toBe(200);
+    await exportsOf({ purchaseRequestId: from.pr.id }, 1);
+  });
+  it('is in the reader’s language', async () => {
+    const speak = async (locale: 'ar' | 'en'): Promise<void> => {
+      const res = await request(world.app)
+        .patch('/api/v1/auth/me/preferences')
+        .set('Authorization', `Bearer ${auditor.token}`)
+        .send({ locale });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    await speak('ar');
+    try {
+      const token = await world.login(auditor.email);
+      const rows = await sheetOf(await exported(`rfqId=${from.rfq.id}&status=issued`, { token }));
+      expect(rows[0]).toMatchObject({
+        'رقم أمر الشراء': sent.number,
+        الحالة: 'صادر',
+        الفرع: 'فرع أ',
+        المورد: palm.name.ar,
+        الوحدة: 'رزمة',
+      });
+    } finally {
+      await speak('en');
+    }
+  });
+});
+
 describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => {
   let from: Award;
   let inA: AdministrationPurchaseOrderDetailDto;
@@ -3080,6 +3621,7 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
       as(who.token).patch(`/purchase-orders/${inA.id}`, { version: inA.version }),
       as(who.token).post(`/purchase-orders/${inA.id}/submit`, { version: inA.version }),
       as(who.token).post(`/purchase-orders/${inA.id}/cancel`, { version: inA.version }),
+      cancelRemainder(who, inA, [[0, 1]]),
       as(who.token).get(`/purchase-orders/award?rfqId=${from.rfq.id}`),
       print(who, inA),
       issue(who, inA),
@@ -3117,7 +3659,7 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
       .lean()
       .exec();
     const id = String(order?._id);
-    const lines = [lineOf(from, from.palms, 1)];
+    const lines = [lineOf(from, from.palms, 2)];
     done(await edit(blind, { id, version: 0 }, { notes: 'دون عرض', lines }));
     done(await submit(blind, { id, version: 1 }));
     answered(await decide(affairs, { id, version: 2 }, 'approved'));
@@ -3127,8 +3669,16 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
     done(await fileCopy(blind, { id, version: 4 }));
     refused(await readCopy(blind, { id }), 403, 'FORBIDDEN');
     done(await withdrawCopy(blind, { id, version: 5 }));
-    done(await as(blind.token).post(`/purchase-orders/${id}/cancel`, { version: 6, reason: 'x' }));
-    expect(await stored(id)).toMatchObject({ status: 'cancelled', notes: 'دون عرض', __v: 7 });
+    const lineId = String((await stored(id))?.lines[0]?._id);
+    done(
+      await as(blind.token).post(`/purchase-orders/${id}/cancel-remainder`, {
+        version: 6,
+        reason: 'x',
+        lines: [{ lineId, qty: 1 }],
+      }),
+    );
+    done(await as(blind.token).post(`/purchase-orders/${id}/cancel`, { version: 7, reason: 'x' }));
+    expect(await stored(id)).toMatchObject({ status: 'cancelled', notes: 'دون عرض', __v: 8 });
   });
 });
 

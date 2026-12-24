@@ -4,6 +4,7 @@
 import {
   cairoYmd,
   fromMinorUnits,
+  scaleMinorUnits,
   sumMinorUnits,
   type AdministrationApprovalRoundDto,
   type AdministrationAvailableActionDto,
@@ -765,6 +766,18 @@ export const toAdministrationPurchaseOrderWarehouseDto = (
     ? null
     : { code: warehouse.code, name: warehouse.name, branchName: warehouse.branchName ?? null };
 
+/** What an order's cancelled quantities come to, at its prices (P4 plan §6.2): its totals stay. */
+export const purchaseOrderCancelledTotal = (
+  lines: readonly Pick<AdministrationPurchaseOrderLineSub, 'unitPriceMinor' | 'cancelledQty'>[],
+): number =>
+  fromMinorUnits(
+    sumMinorUnits(
+      lines.map(({ unitPriceMinor, cancelledQty }) =>
+        scaleMinorUnits(unitPriceMinor, cancelledQty),
+      ),
+    ),
+  );
+
 const purchaseOrderLineOf = (
   line: AdministrationPurchaseOrderLineSub,
 ): AdministrationPurchaseOrderLineDto => {
@@ -827,6 +840,7 @@ export const toAdministrationPurchaseOrderDetailDto = (
   adjustment: fromMinorUnits(doc.adjustmentMinor),
   adjustmentNote: doc.adjustmentNote,
   tax: fromMinorUnits(doc.taxMinor),
+  cancelledTotal: purchaseOrderCancelledTotal(doc.lines),
   expiredOfferNote: doc.expiredOfferNote,
   award:
     award === null
@@ -874,6 +888,9 @@ export const toAdministrationPurchaseOrderDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason,
   availableActions: actions,
 });
 

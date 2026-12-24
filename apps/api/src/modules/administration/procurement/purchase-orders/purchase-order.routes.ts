@@ -3,17 +3,20 @@
 // RFQ's award, on the caller's own branch, and sends one for approval, `.edit` changes a draft, and
 // either reads what may still be ordered of an award; `.approve`, or the platform's override, decides
 // and returns; `.print` prints; `.issue` sends one to its supplier, and files the copy that comes back
-// signed, which whoever opens the order reads; `.close` cancels. No order is deleted: it ends in a
-// terminal status, and the one DELETE here withdraws that copy.
+// signed, which whoever opens the order reads; `.close` cancels one, or what is left of it; and
+// `.export` takes the register away as a file. No order is deleted: it ends in a terminal status, and
+// the one DELETE here withdraws that copy.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   ADMINISTRATION_SIGNED_PAPER_MAX_MB,
   AdministrationPurchaseOrderAwardQuerySchema,
   AdministrationPurchaseOrderSignedCopyVersionSchema,
+  CancelAdministrationPurchaseOrderRemainderSchema,
   CancelAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
   DecideAdministrationPurchaseOrderSchema,
+  ExportAdministrationPurchaseOrdersQuerySchema,
   IssueAdministrationPurchaseOrderSchema,
   ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema,
   ListAdministrationPurchaseOrdersQuerySchema,
@@ -29,8 +32,10 @@ import { asyncHandler, validate } from '../../../../platform/web';
 import { multipartUpload } from '../../shared/file-upload';
 import {
   cancelAdministrationPurchaseOrder,
+  cancelAdministrationPurchaseOrderRemainder,
   createAdministrationPurchaseOrder,
   decideAdministrationPurchaseOrder,
+  exportAdministrationPurchaseOrders,
   fileAdministrationPurchaseOrderSignedCopy,
   getAdministrationPurchaseOrder,
   getAdministrationPurchaseOrderAward,
@@ -56,7 +61,14 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     validate({ query: ListAdministrationPurchaseOrdersQuerySchema }),
     asyncHandler(listAdministrationPurchaseOrders),
   );
-  // This one and the next before `/:id`, which would read each as an id.
+  // This one and the two after it before `/:id`, which would read each as an id.
+  router.get(
+    '/export',
+    authenticate,
+    authorize('administrationPurchaseOrder.export'),
+    validate({ query: ExportAdministrationPurchaseOrdersQuerySchema }),
+    asyncHandler(exportAdministrationPurchaseOrders),
+  );
   router.get(
     '/awaiting-decision',
     authenticate,
@@ -156,6 +168,13 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     authorize('administrationPurchaseOrder.close'),
     validate({ params: IdParamSchema, body: CancelAdministrationPurchaseOrderSchema }),
     asyncHandler(cancelAdministrationPurchaseOrder),
+  );
+  router.post(
+    '/:id/cancel-remainder',
+    authenticate,
+    authorize('administrationPurchaseOrder.close'),
+    validate({ params: IdParamSchema, body: CancelAdministrationPurchaseOrderRemainderSchema }),
+    asyncHandler(cancelAdministrationPurchaseOrderRemainder),
   );
   return router;
 };

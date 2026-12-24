@@ -97,8 +97,8 @@ describe('a HEAD request', () => {
 });
 
 describe('the streamed exports', () => {
-  // The audit export has its own behavioural spec; the ATM register export has none, so this holds
-  // both to the shared loop that is tested above.
+  // The audit export and the purchase orders' have a behavioural spec each; the ATM register export
+  // has none, so this holds them all to the shared loop that is tested above.
   //
   // THE ATTENDANCE EXPORT LEFT THIS LIST on 18 November, and not by being excused. It stopped
   // being a query over day documents: it resolves each date through the same service call the
@@ -107,7 +107,11 @@ describe('the streamed exports', () => {
   // behavioural spec it lacked — `hr-attendance.spec.ts` takes a real export apart cell by cell,
   // which is a stronger guard than any of these string matches.
   const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
-  it.each(['platform/audit/audit.export.ts', 'modules/atm/register/register-export.ts'])(
+  it.each([
+    'platform/audit/audit.export.ts',
+    'modules/atm/register/register-export.ts',
+    'modules/administration/procurement/purchase-orders/purchase-order-export.ts',
+  ])(
     '%s reads its cursor through streamRows, audits every outcome and answers HEAD alone',
     (file) => {
       const code = readFileSync(join(src, file), 'utf8');

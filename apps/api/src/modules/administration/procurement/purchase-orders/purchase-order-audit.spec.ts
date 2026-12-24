@@ -34,6 +34,7 @@ const {
   auditPurchaseOrderEdited,
   auditPurchaseOrderIssued,
   auditPurchaseOrderPrinted,
+  auditPurchaseOrderRemainderCancelled,
   auditPurchaseOrderReturned,
   auditPurchaseOrderSignedCopy,
   auditPurchaseOrderSubmitted,
@@ -260,6 +261,41 @@ describe('one row and one signal per act', () => {
     ]);
     expect(signals()).toEqual([SIGNAL, SIGNAL]);
     expect(mocks.signalRequest).not.toHaveBeenCalled();
+  });
+
+  it('a cancel of what is left: a `cancel` row that says its scope, each line cut, why, and what went back', async () => {
+    const issued = order({ status: 'issued' });
+    await auditPurchaseOrderRemainderCancelled(
+      issued,
+      {
+        reason: 'اعتذر عن الباقي',
+        cuts: [
+          { itemCode: 'ITM-00001', qty: 5 },
+          { itemCode: 'ITM-00002', qty: 1 },
+        ],
+      },
+      MOVED,
+    );
+    // No status: the order stays where it is, and one search for a remainder finds this one act.
+    expect(rows()).toEqual([
+      [
+        'cancel',
+        ['scope', null, 'remainder'],
+        [
+          'lines',
+          null,
+          [
+            { itemCode: 'ITM-00001', qty: 5 },
+            { itemCode: 'ITM-00002', qty: 1 },
+          ],
+        ],
+        ['reason', null, 'اعتذر عن الباقي'],
+        ['givenBack', null, TOLD],
+      ],
+    ]);
+    expect(signals()).toEqual([SIGNAL]);
+    expect(mocks.signalRequest.mock.calls).toEqual(BOTH);
+    expect(mocks.signalRfq).not.toHaveBeenCalled();
   });
 
   it('a submission: a `statusChange` row of its number, its band’s type, its totals and what it claimed', async () => {

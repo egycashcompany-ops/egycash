@@ -544,6 +544,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       'decide',
       'returnForAmendment',
       'cancel',
+      'cancelRemainder',
     ]);
     for (const body of acts) {
       const waits = body.indexOf('await administrationPurchaseRequestService.ready();');

@@ -354,9 +354,11 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scope',
         'id, scope',
         'id, scope',
+        'id, scope',
       ],
-      // A submission reads its order again when it lost to another act (P4.5b).
-      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE'],
+      // A submission reads its order again when it lost to another act (P4.5b); the second cancel is
+      // of what is left (P4.7).
+      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
       moves: 3,
     },
   } as const;
@@ -445,6 +447,22 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
     expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, ISSUE))');
     expect(files).toContain('keyReachesBranch(ctx, ISSUE, String(order.branchId))');
+  });
+
+  it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {
+    const service = read(ORDER.replace('.repository.ts', '.service.ts'));
+    expect(service).toMatch(
+      /repository\.cancelRemainderWrite\(\s*id,[\s\S]*?\{ set, cuts \},\s*ctx\.userId,\s*scope,\s*session,\s*\)/,
+    );
+    expect(service).toContain(
+      'return repository.toExport(this.registerFilter(query), scopeSelector(ctx, EXPORT));',
+    );
+    const repository = read(ORDER);
+    expect(repository).toMatch(/async cancelRemainderWrite\([\s\S]*?this\.baseFilter\(scope, \{/);
+    // The orders and their buyers are both found through the one filter.
+    expect(repository).toMatch(
+      /toExport\([\s\S]*?const found = this\.baseFilter\(scope, filter\);[\s\S]*?\.find\(found\)[\s\S]*?\.distinct\('createdBy', found\)/,
+    );
   });
 
   it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {

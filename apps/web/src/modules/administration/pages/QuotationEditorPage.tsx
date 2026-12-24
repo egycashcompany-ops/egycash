@@ -59,6 +59,7 @@ import {
   useUpdateQuotation,
   useUploadQuotationFile,
 } from '../api/rfqs-queries';
+import { Figure } from '../components/DocumentFacts';
 import { ScanChip } from '../components/ModuleFileViewer';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { QuotationFileViewer } from '../components/QuotationsCard';
@@ -124,16 +125,6 @@ interface RefusedSave {
   error: unknown;
   upload: File | null;
 }
-
-/** A figure the form works out, beside its name. */
-const Figure = ({ label, value }: { label: string; value: string }): JSX.Element => (
-  <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-    <span>{label}</span>
-    <span className="whitespace-nowrap font-medium tabular-nums text-slate-800 dark:text-slate-100">
-      {value}
-    </span>
-  </p>
-);
 
 const EditorForm = ({
   rfq,
@@ -529,7 +520,8 @@ const EditorForm = ({
           >
             <p className="min-w-0 sm:flex-1">{alert}</p>
             {showsQuotations && (
-              <Link to={recordPath} className={LINK}>
+              // In a tab of its own, so what is typed waits here.
+              <Link to={recordPath} target="_blank" rel="noreferrer" className={LINK}>
                 {t(`${P}.title`)}
               </Link>
             )}

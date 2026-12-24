@@ -8,7 +8,8 @@ those areas can find them. Citations are against `4c0fa1b0`, except row 12, whic
 its own tree, row 13, which P2.W1's review found on `94b68357`, row 14, which P2's answered questions found on
 `02f6e8fc`, row 15, which Phase 3's P3.8 found in review and cites against its own tree, row 16, which Phase 3's close
 found (2026-12-23) and whose test came with it, and rows 17 to 23, which Phase 3's other slices found and which were
-read again at its close, these eight on `2b7d7826`.
+read again at its close, these eight on `2b7d7826`; row 24, which Phase 4's P4.W2 found in review, is cited against its
+own tree.
 
 | # | Area | Finding | Evidence |
 |---|---|---|---|
@@ -35,3 +36,4 @@ read again at its close, these eight on `2b7d7826`.
 | 21 | Web number boxes | The shared whole-number box turns 1.5 into 15 as it is typed: the point is refused by itself and the 5 joins the 1. A pasted `1,5` becomes 15 too, the comma being read as a thousands mark wherever it stands. Every box with `rule="integer"` does it | `apps/web/src/shared/lib/input-rules.ts:39-41`, `:56-57` |
 | 22 | Web tables | The tick boxes of the shared `DataTable` are named «select row» and «select all» to a screen reader, in Arabic too | `apps/web/src/shared/ui/DataTable.tsx:450`, `:522` |
 | 23 | Approvals panel | The line that names the key a decision was made with when it overrode the chain (`approval.override`) is a block with `dir="ltr"`, so on an Arabic page it stands at the left edge, away from the decision it belongs to | `apps/web/src/platform/approvals/ApprovalChainPanel.tsx:110` |
+| 24 | Web tables | A sentence given to the shared `DataTable` as its `empty` text stands in a cell with no padding and does not wrap to the screen: on a phone 390 px wide, the end of a longer one, such as the purchase orders' «لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته», is cut until the empty table is dragged sideways. Every register that passes a sentence does it | `apps/web/src/shared/ui/DataTable.tsx:371` |

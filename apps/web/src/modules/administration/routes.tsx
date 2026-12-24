@@ -5,7 +5,8 @@
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
-// procurement policy and P4.W1 the purchase orders, each route behind the key its endpoint takes:
+// procurement policy, P4.W1 the purchase orders and P4.W2 their editor, each route behind the key its
+// endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -33,18 +34,23 @@
 //   /administration/rfqs/:id/quotations/:quotationId/edit  administrationRfq.view,     P3.W2
 //                                                nesting .edit (from the record)
 //   /administration/purchase-orders              administrationPurchaseOrder.view      P4.W1
+//   /administration/purchase-orders/new          administrationPurchaseOrder.view,     P4.W2
+//                                                nesting .create (from an RFQ's record)
 //   /administration/purchase-orders/:id          administrationPurchaseOrder.view      P4.W1
 //                                                or .approve (from the register, a request's
 //                                                record or an RFQ's)
+//   /administration/purchase-orders/:id/edit     administrationPurchaseOrder.view,     P4.W2
+//                                                nesting .edit (from the record)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request, a request for quotation and a supplier's quotation are the three documents whose editor is
-// a page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4); their acts — submit,
-// decide, return and cancel, issue and close the bidding, replace a quotation's file and withdraw it —
-// are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines.
-// A quotation has one, and is read on its RFQ's record alone. Every key is this module's own: no route
-// gates on another module's key.
+// request, a request for quotation, a supplier's quotation and a purchase order are the four documents
+// whose editor is a page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan
+// §9.4); their acts — submit, decide, return and cancel, issue and close the bidding, replace a
+// quotation's file and withdraw it — are dialogs on the record. A request for quotation has no `new`: it
+// is made from the queue's lines. A quotation has one, and is read on its RFQ's record alone. An order's
+// `new` names the award it is written from in its address. Every key is this module's own: no route gates
+// on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -57,6 +63,7 @@ import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { ProcurementPolicyPage } from './pages/ProcurementPolicyPage';
 import { PurchaseOrderDetailPage } from './pages/PurchaseOrderDetailPage';
+import { PurchaseOrderEditorPage } from './pages/PurchaseOrderEditorPage';
 import { PurchaseOrdersPage } from './pages/PurchaseOrdersPage';
 import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
@@ -237,6 +244,17 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
+        {/* The literal `new` before `:id`, which would swallow it. */}
+        <Route
+          path="purchase-orders/new"
+          element={
+            <RequirePermission permission="administrationPurchaseOrder.view">
+              <RequirePermission permission="administrationPurchaseOrder.create">
+                <PurchaseOrderEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
         {/* Whoever approves orders opens what they decide, as a purchase request's approver does. */}
         <Route
           path="purchase-orders/:id"
@@ -245,6 +263,16 @@ export default function AdministrationRoutes(): JSX.Element {
               anyOf={['administrationPurchaseOrder.view', 'administrationPurchaseOrder.approve']}
             >
               <PurchaseOrderDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="purchase-orders/:id/edit"
+          element={
+            <RequirePermission permission="administrationPurchaseOrder.view">
+              <RequirePermission permission="administrationPurchaseOrder.edit">
+                <PurchaseOrderEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

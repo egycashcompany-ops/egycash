@@ -778,6 +778,20 @@ export const ATTENDANCE_SHEET_SORTS = [
 export const AttendanceSheetSortSchema = z.enum(ATTENDANCE_SHEET_SORTS);
 export type AttendanceSheetSort = z.infer<typeof AttendanceSheetSortSchema>;
 
+/**
+ * The sheet's departments and sections. The page sends one of them as every branch copy of it, so a few
+ * choices over the whole company pass the 50 a hand-made filter reaches.
+ */
+const sheetUnits = listQuery(objectId(), 200);
+
+export const AttendanceSheetArrivalSchema = z.enum(['onTime', 'late', 'lateDone']);
+export type AttendanceSheetArrival = z.infer<typeof AttendanceSheetArrivalSchema>;
+
+/** The two ways a person checks in: a finger on the branch's machine, or a phone inside an approved area. */
+export const ATTENDANCE_SHEET_METHODS = ['fingerprint', 'phone'] as const;
+export const AttendanceSheetMethodSchema = z.enum(ATTENDANCE_SHEET_METHODS);
+export type AttendanceSheetMethod = z.infer<typeof AttendanceSheetMethodSchema>;
+
 export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
   date: z.coerce.date(),
   /**
@@ -788,7 +802,19 @@ export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
   sortBy: AttendanceSheetSortSchema.default('checkIn'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   branchId: listQuery(objectId()),
-  sectionId: listQuery(objectId()),
+  departmentId: sheetUnits,
+  sectionId: sheetUnits,
+  /**
+   * Of the days still open («حضر فقط»), those that began late, or those that began on time. A day
+   * gets the status «متأخر» only once both its ends are known, so while a day is being lived this is
+   * the only way to ask who came late. It narrows `checkedIn` rows alone; the rest follow `status`.
+   */
+  arrival: AttendanceSheetArrivalSchema.optional(),
+  /** How the person checked in. Somebody who has not, or whose time HR typed in, is under neither. */
+  method: AttendanceSheetMethodSchema.optional(),
+  /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
+  cameFrom: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
+  cameTo: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
   /**
    * The quick status filter, on the RESOLVED status — which is not a stored field, so the server
    * resolves the whole branch-day before paging rather than filtering rows in the database. That
@@ -816,18 +842,52 @@ export const AttendanceSheetSummaryQuerySchema = z
   .object({
     date: z.coerce.date(),
     branchId: listQuery(objectId()),
-    sectionId: listQuery(objectId()),
+    departmentId: sheetUnits,
+    sectionId: sheetUnits,
     search: z.string().trim().min(1).check(utf16Max(100)).optional(),
+    method: AttendanceSheetMethodSchema.optional(),
+    /** Whose arrivals and places to answer, as on the sheet. The counts are of everybody all the same. */
+    status: listQuery(AttendanceDayStatusSchema),
+    arrival: AttendanceSheetArrivalSchema.optional(),
   })
   .strict();
 export type AttendanceSheetSummaryQuery = z.infer<typeof AttendanceSheetSummaryQuerySchema>;
 
-/** Arrivals in one quarter of an hour — the shape the sheet's arrival chart is drawn from. */
+/** Arrivals in one five minutes — the shape the sheet's arrival chart is drawn from. */
 export interface AttendanceArrivalSlotDto {
-  /** Start of the 15-minute slot, minutes after Cairo midnight (so 9:15 is 555). */
+  /** Start of the 5-minute slot, minutes after Cairo midnight (so 9:15 is 555). */
   slot: number;
   /** How many people's FIRST check-in of the day landed in it. */
   count: number;
+  /** How many of them were late, and did not complete their hours (or have not yet). */
+  late: number;
+  /** How many were late and stayed on until their hours were done. */
+  lateDone: number;
+}
+
+/** How many of the people asked for are in one branch, or in one department when all are in one branch. */
+export interface AttendanceSheetPlaceDto {
+  /** The branch to narrow to; `null` for a department. */
+  branchId: string | null;
+  name: LocalizedString;
+  count: number;
+  /** Everybody the sheet covers there. */
+  total: number;
+}
+
+/** A department some of whose people are due at an hour. */
+export interface AttendanceShiftStartDepartmentDto {
+  name: LocalizedString;
+  /** Its branches that start then, when others start at another hour. Null: all start then. */
+  branches: LocalizedString[] | null;
+}
+
+/** An hour people are due to start at, from «ساعات العمل» in HR settings or a shift of their own. */
+export interface AttendanceShiftStartDto {
+  /** Minutes after midnight. */
+  at: number;
+  /** The departments of the people due then. */
+  departments: AttendanceShiftStartDepartmentDto[];
 }
 
 export interface AttendanceSheetSummaryDto {
@@ -835,8 +895,13 @@ export interface AttendanceSheetSummaryDto {
   /** Everybody the sheet covers for this date, before any status filter. */
   total: number;
   byStatus: Record<AttendanceDayStatus, number>;
+  /** Who came late, by `arrivalOf`: those who did not complete their hours, and those who did. */
+  cameLate: number;
+  cameLateDone: number;
+  /** How many checked in each way. Never narrowed by `method`, which is chosen from these. */
+  byMethod: Record<AttendanceSheetMethod, number>;
   /**
-   * First check-ins per quarter hour, over the WHOLE filtered day rather than the page on screen.
+   * First check-ins per five minutes, over the WHOLE filtered day rather than the page on screen.
    *
    * It is aggregated here, beside the counts, for the same reason the counts are: a chart drawn
    * from one page of fifty rows would redraw itself every time the reader turned a page, and the
@@ -844,6 +909,8 @@ export interface AttendanceSheetSummaryDto {
    * Slots with nobody in them are omitted; the chart draws the gaps.
    */
   arrivals: AttendanceArrivalSlotDto[];
+  /** Where the people asked for are, the most first. */
+  places: AttendanceSheetPlaceDto[];
   /**
    * When the working day starts and the grace after it, Cairo minutes — the roster MOST of the
    * people on this sheet are held to, resolved from their shift or their branch's default pattern.
@@ -853,6 +920,8 @@ export interface AttendanceSheetSummaryDto {
    * that nobody in the company has made.
    */
   dayStart: number | null;
+  /** Every hour somebody here is due to start at, earliest first. */
+  shiftStarts: AttendanceShiftStartDto[];
   graceMinutes: number;
   /**
    * The most recent scan on this date inside the same scope, or null when nothing has arrived.
@@ -953,6 +1022,8 @@ export interface AttendanceEmployeeSummaryDto {
    * often was somebody not at their desk at nine».
    */
   lateDays: number;
+  /** Of the late days, those whose hours were completed all the same. */
+  lateDoneDays: number;
   lateMinutesTotal: number;
   /** The owner's «إجمالي النقص»: every day's shortfall added up over the period. */
   shortfallMinutesTotal: number;
@@ -1010,6 +1081,10 @@ export interface AttendanceEmployeeDayDto {
    * was simply missing is the defect this whole shape exists to end.
    */
   figures: AttendanceDayFigures;
+  /** As on the sheet's line: how late they arrived, whatever they worked afterwards. */
+  arrivedLateMinutes: number | null;
+  /** The hours due were worked, whenever they began. */
+  completedShift: boolean;
   /** What they were due that date, resolved at read time; null when nobody has said. */
   expectedStartAt: string | null;
   expectedEndAt: string | null;
@@ -1068,6 +1143,59 @@ export interface AttendancePunchPlace {
   accuracyMeters: number;
 }
 
+/** How a counted time was recorded. */
+export interface AttendanceTimeOriginDto {
+  source: AttendancePunchSource;
+  /** The approved area a phone check-in was accepted inside; `null` for every other source. */
+  area: string | null;
+}
+
+/** How the day's two shown times were recorded; `null` where there is no time. */
+export interface AttendanceRecordedBy {
+  arrivalBy: AttendanceTimeOriginDto | null;
+  departureBy: AttendanceTimeOriginDto | null;
+}
+
+/** The one method a day is counted under: how the person came in or, with no arrival, how they left. */
+export const sheetMethodOf = (day: AttendanceRecordedBy): AttendanceSheetMethod | null => {
+  const source = (day.arrivalBy ?? day.departureBy)?.source;
+  return source === 'mobile' ? 'phone' : source === 'device' ? 'fingerprint' : null;
+};
+
+/** On time, late, or late and stayed on until the hours were done. Everybody who came is one of them. */
+export const arrivalOf = (day: {
+  status: AttendanceDayStatus;
+  arrivedLateMinutes: number | null;
+  completedShift: boolean;
+}): AttendanceSheetArrival =>
+  arrivedLate(day) ? (day.completedShift ? 'lateDone' : 'late') : 'onTime';
+
+/** Somebody late is late, even when they stayed on and completed their hours. */
+export const arrivedLate = (day: {
+  status: AttendanceDayStatus;
+  arrivedLateMinutes: number | null;
+}): boolean =>
+  day.status === 'late' || day.status === 'lateAndEarly' || (day.arrivedLateMinutes ?? 0) > 0;
+
+/** The day's status as attendance shows it: a completed day that began late reads as late. */
+export const statusByArrival = (day: {
+  status: AttendanceDayStatus;
+  arrivedLateMinutes: number | null;
+}): AttendanceDayStatus => {
+  if (!arrivedLate(day)) return day.status;
+  if (day.status === 'present') return 'late';
+  return day.status === 'earlyLeave' ? 'lateAndEarly' : day.status;
+};
+
+/** How late they arrived, in minutes: the day's own figure, or the arrival where that was forgiven. */
+export const lateMinutesOf = (day: {
+  figures: AttendanceDayFigures;
+  arrivedLateMinutes: number | null;
+}): number | null =>
+  (day.figures.lateMinutes ?? 0) > 0
+    ? day.figures.lateMinutes
+    : (day.arrivedLateMinutes ?? day.figures.lateMinutes);
+
 /**
  * One line of the daily sheet: an EMPLOYEE, what was expected of them, and the day row if one
  * exists yet.
@@ -1084,7 +1212,7 @@ export interface AttendancePunchPlace {
  * stored copy goes stale the moment HR edits the pattern mid-day and would then be consulted for
  * exactly the date it is wrong about. Both are null when nobody said when this person was due.
  */
-export interface AttendanceSheetRowDto {
+export interface AttendanceSheetRowDto extends AttendanceRecordedBy {
   employeeId: string;
   employeeCode: string;
   employeeName: string;
@@ -1129,6 +1257,15 @@ export interface AttendanceSheetRowDto {
    */
   figures: AttendanceDayFigures;
   /**
+   * How long after the hour they were due the person arrived, whatever they worked afterwards. Minutes;
+   * 0 inside the grace; `null` when they did not come, or when nobody said when they work. It is not one
+   * of the `figures`: those forgive a late arrival once the day's hours are done, and payroll reads them.
+   * It never reads this.
+   */
+  arrivedLateMinutes: number | null;
+  /** The hours due were worked, whenever they began. */
+  completedShift: boolean;
+  /**
    * Where they sit, resolved to names by the server — the same reason `employeeDepartment` is
    * here: a client that had to name a branch or a job title would need two more catalogues AND the
    * keys that guard them, and a reader of attendance alone would see blanks.
@@ -1148,6 +1285,49 @@ export interface AttendanceSheetRowDto {
   /** Times the person pressed Check-in / Check-out that day (CSV columns; never shown as a warning). */
   checkInCount: number;
   checkOutCount: number;
+}
+
+/**
+ * The sheet as the PDF report prints it: every line of one date under the same filters, search and
+ * order as the CSV, and not only the page on screen.
+ */
+export interface AttendanceSheetReportDto {
+  rows: AttendanceSheetRowDto[];
+  /** The command bar's branch, when the report holds that branch alone; the reader is told so. */
+  narrowedTo: string | null;
+}
+
+/** One employee's dates as their PDF report prints them: the lines of the CSV of the same period. */
+export interface AttendanceEmployeeReportDto {
+  days: AttendanceEmployeeDayDto[];
+  summary: AttendanceEmployeeSummaryDto;
+}
+
+/** One employee's line of a period report: their days added up, as their own page adds them. */
+export interface AttendancePeriodLineDto {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  employeeBranch: LocalizedString | null;
+  employeeDepartment: LocalizedString | null;
+  daysPresent: number;
+  daysExpected: number;
+  lateDays: number;
+  /** Of the late days, those whose hours were completed all the same. */
+  lateDoneDays: number;
+  lateMinutesTotal: number;
+  absentDays: number;
+  incompleteDays: number;
+  totalWorkedMinutes: number;
+  shortfallMinutesTotal: number;
+  overtimeMinutesTotal: number;
+}
+
+/** A week or a month of the people of some branches and sections, a line to each. */
+export interface AttendancePeriodReportDto {
+  employees: AttendancePeriodLineDto[];
+  /** The command bar's branch, when the report holds that branch alone. */
+  narrowedTo: string | null;
 }
 
 /**
@@ -1191,9 +1371,16 @@ export const ExportAttendanceQuerySchema = z
     from: z.coerce.date(),
     to: z.coerce.date(),
     employeeId: objectId().optional(),
-    /** The daily sheet's own filters, so the file is the sheet: several branches and sections, ORed. */
+    /** The daily sheet's own filters, so the file is the sheet: several branches, departments and sections, ORed. */
     branchId: listQuery(objectId()),
-    sectionId: listQuery(objectId()),
+    departmentId: sheetUnits,
+    sectionId: sheetUnits,
+    /** The sheet's own question about the days still open. */
+    arrival: AttendanceSheetArrivalSchema.optional(),
+    method: AttendanceSheetMethodSchema.optional(),
+    /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
+    cameFrom: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
+    cameTo: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
     /**
      * Several statuses, as the sheet's own buckets pass them — it used to take one. A reader who
      * has filtered the screen to «غائب، لا يوجد تسجيل» and presses export means both.

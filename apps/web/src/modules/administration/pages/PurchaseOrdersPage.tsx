@@ -267,6 +267,12 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     },
   ];
 
+  /** Whoever may write an order is told where one starts: at an award, on its RFQ. */
+  const startsOne = can('administrationPurchaseOrder.create') && can('administrationRfq.view');
+  const empty = t(
+    `${P}.empty.${hasActiveFilters ? 'filtered' : startsOne ? 'noneCreate' : 'none'}`,
+  );
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -411,7 +417,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(order) => navigate(`/administration/purchase-orders/${order.id}`)}
-            empty={t(hasActiveFilters ? `${P}.empty.filtered` : `${P}.empty.none`)}
+            empty={empty}
             stickyHead
           />
         </div>

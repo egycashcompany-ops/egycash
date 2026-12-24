@@ -23,6 +23,9 @@ export const listWarehouses = (
 ): Promise<Paginated<AdministrationWarehouseDto>> =>
   getPage<AdministrationWarehouseDto>(`/administration/warehouses${buildQuery(params)}`);
 
+/** The warehouse picker's few rows for what was typed — the item picker's eight. */
+export const WAREHOUSE_PICKER_ROWS = 8;
+
 /** One warehouse, retired or not — what a form re-reads after a stale save. */
 export const getWarehouse = (id: string): Promise<AdministrationWarehouseDto> =>
   get<AdministrationWarehouseDto>(`/administration/warehouses/${id}`);

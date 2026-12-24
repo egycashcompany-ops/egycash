@@ -16,11 +16,14 @@ import {
   type AttendanceSheetRowDto,
   type ListAttendanceDaysQuery,
   type ListAttendanceSheetQuery,
-  type AttendanceArrivalSlotDto,
   type AttendanceEmployeeSummaryDto,
   type AttendanceEmployeeSummaryQuery,
   type AttendanceSheetSummaryDto,
+  type AttendanceShiftStartDto,
+  type AttendanceRecordedBy,
+  type AttendanceTimeOriginDto,
   type AttendanceSheetSummaryQuery,
+  arrivalOf,
   type AttendanceEmployeeDayDto,
   type AttendanceDayStatus,
   type LocalizedString,
@@ -59,6 +62,7 @@ import { attendanceAreaRepository } from '../mobile/attendance-area.repository';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import {
   cairoInstant,
+  countedPair,
   deriveDay,
   punchTally,
   scanRoles,
@@ -75,8 +79,17 @@ import {
 } from './expectations';
 import { loadWindowFor, punchesOfDate } from './scan-pairing';
 import { periodFigures } from './period-figures';
+import {
+  arrivalSlots,
+  arrivedLateMinutes,
+  completedShift,
+  countMethods,
+  filterSheetRows,
+  placesOf,
+  shiftStartsOf,
+} from './sheet-filter';
 import { sortSheetRows } from './sheet-order';
-import { resolveDayStatus } from './resolve-display-status';
+import { absentWithoutScan, resolveDayStatus } from './resolve-display-status';
 import { loadDayInputs, employedOn, COVERING_LEAVE_STATUSES } from './day-inputs';
 import { unlinkedScansOn } from '../quarantine/attendance-quarantine.store';
 import { liveDecisionFor } from '../decisions/live-decision';
@@ -102,6 +115,8 @@ interface ResolvedSheetDay {
   employeeIds: Types.ObjectId[];
   /** Cairo minutes after midnight, or null when nobody on the sheet has a roster at all. */
   dayStart: number | null;
+  /** Every hour somebody here is due to start at, earliest first. */
+  shiftStarts: AttendanceShiftStartDto[];
   graceMinutes: number;
 }
 
@@ -153,33 +168,6 @@ const rosterOf = (
   return best === null
     ? { dayStart: null, graceMinutes: 0 }
     : { dayStart: best.start, graceMinutes: best.grace };
-};
-
-/** The Cairo minute-of-day an instant falls on — the business clock, never the server's zone. */
-const cairoMinutesOf = (at: Date): number => {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Cairo',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(at);
-  const part = (type: 'hour' | 'minute'): number =>
-    Number(parts.find((p) => p.type === type)?.value ?? '0');
-  return part('hour') * 60 + part('minute');
-};
-
-/** Every row's FIRST check-in, counted into its quarter hour. Empty quarters are left out. */
-const arrivalSlots = (rows: AttendanceSheetRowDto[]): AttendanceArrivalSlotDto[] => {
-  const counts = new Map<number, number>();
-  for (const row of rows) {
-    const firstIn = row.day?.firstInAt ?? null;
-    if (firstIn === null) continue;
-    const slot = Math.floor(cairoMinutesOf(new Date(firstIn)) / 15) * 15;
-    counts.set(slot, (counts.get(slot) ?? 0) + 1);
-  }
-  return [...counts.entries()]
-    .map(([slot, count]) => ({ slot, count }))
-    .sort((a, b) => a.slot - b.slot);
 };
 
 /** Leave that covers a day for the engine: decided-and-running, or already lived. */
@@ -254,6 +242,17 @@ const emptyPage = (query: { page: number; pageSize: number }): Paginated<Attenda
   items: [],
   meta: { page: query.page, pageSize: query.pageSize, totalItems: 0, totalPages: 0 },
 });
+
+/**
+ * How a shown time was recorded. A time no scan of the day holds was set by a manager's decision, so it
+ * is «manual» and never credited to a machine. `area` is the area's id until the sheet names it.
+ */
+const originOf = (shown: Date | null, punch: EnginePunch | null): AttendanceTimeOriginDto | null =>
+  shown === null
+    ? null
+    : punch === null || punch.at.getTime() !== shown.getTime()
+      ? { source: 'manual', area: null }
+      : { source: punch.source, area: punch.place?.areaId ?? null };
 
 class DayRecordService {
   /**
@@ -396,15 +395,22 @@ class DayRecordService {
       const stored = storedByDate.get(dateOnlyIso(d)) ?? null;
       const derived = deriveDay(assembled.input);
       const live = readsLive(stored, inputs.workingTimes);
-      const status = resolveDayStatus({
+      const resolved = resolveDayStatus({
         stored: stored === null ? null : stored.status,
         derived: derived === null ? null : derived.status,
         live,
       });
-      if (status === null) continue;
+      if (resolved === null) continue;
+      const status = absentWithoutScan(resolved, {
+        scans: assembled.punches.length,
+        due: assembled.expectation?.start ?? cairoInstant(d, '00:00'),
+        now,
+        frozen: stored !== null && stored.frozenAt !== null,
+      });
       // The times come from the stored row when there is one and from the derivation otherwise, so
       // a date whose punches arrived but whose recompute has not run still shows its real hours.
       const times = live ? derived : (stored ?? derived);
+      const figures = times === null ? NO_FIGURES : figuresOf(times);
       out.push({
         date: dateOnlyIso(d),
         status,
@@ -414,19 +420,17 @@ class DayRecordService {
         // ONE blanking rule, applied here as it is on the sheet: a day with no check-out reports
         // nothing rather than a confident zero. `times` is the stored row or the derivation, and
         // both now carry the shortfall and what the day required, so either answers in full.
-        figures:
-          times === null
-            ? NO_FIGURES
-            : figuresOf({
-                firstInAt: times.firstInAt,
-                lastOutAt: times.lastOutAt,
-                workedMinutes: times.workedMinutes,
-                lateMinutes: times.lateMinutes,
-                shortfallMinutes: times.shortfallMinutes,
-                earlyLeaveMinutes: times.earlyLeaveMinutes,
-                overtimeMinutes: times.overtimeMinutes,
-                requiredMinutes: times.requiredMinutes,
-              }),
+        figures,
+        arrivedLateMinutes: arrivedLateMinutes(
+          status,
+          times?.firstInAt ?? null,
+          assembled.expectation,
+        ),
+        completedShift: completedShift(
+          times?.firstInAt ?? null,
+          times?.lastOutAt ?? null,
+          figures,
+        ),
         expectedStartAt:
           assembled.expectation === null ? null : assembled.expectation.start.toISOString(),
         expectedEndAt:
@@ -590,6 +594,8 @@ class DayRecordService {
         firstInAt: day.firstInAt === null ? null : new Date(day.firstInAt),
         lastOutAt: day.lastOutAt === null ? null : new Date(day.lastOutAt),
         figures: day.figures,
+        arrivedLateMinutes: day.arrivedLateMinutes,
+        completedShift: day.completedShift,
       })),
     );
 
@@ -727,6 +733,7 @@ class DayRecordService {
     query: {
       date: Date;
       branchId?: readonly string[] | undefined;
+      departmentId?: readonly string[] | undefined;
       sectionId?: readonly string[] | undefined;
       search?: string | undefined;
     },
@@ -734,6 +741,7 @@ class DayRecordService {
   ): Promise<ResolvedSheetDay> {
     const workDate = toDateOnly(query.date);
     const branchFilter = query.branchId === undefined ? [] : [...query.branchId];
+    const departmentFilter = query.departmentId === undefined ? [] : [...query.departmentId];
     const sectionFilter = query.sectionId === undefined ? [] : [...query.sectionId];
 
     let employees: EmployeeDoc[];
@@ -744,6 +752,8 @@ class DayRecordService {
       if (own === null) throw new NotFoundError('no employee is linked to this login');
       const excluded =
         (branchFilter.length > 0 && !branchFilter.includes(String(own.employment.branchId))) ||
+        (departmentFilter.length > 0 &&
+          !departmentFilter.includes(String(own.employment.departmentId ?? ''))) ||
         (sectionFilter.length > 0 &&
           !sectionFilter.includes(String(own.employment.sectionId ?? '')));
       employees = excluded ? [] : [own];
@@ -757,6 +767,7 @@ class DayRecordService {
         {
           employed: true,
           ...(branchFilter.length === 0 ? {} : { branchId: branchFilter }),
+          ...(departmentFilter.length === 0 ? {} : { departmentId: departmentFilter }),
           ...(sectionFilter.length === 0 ? {} : { sectionId: sectionFilter }),
           // Name or code, matched by the directory's own rule — Arabic normalized, so a search
           // typed without diacritics still finds the person.
@@ -767,7 +778,7 @@ class DayRecordService {
       );
     }
     if (employees.length === 0) {
-      return { rows: [], employeeIds: [], dayStart: null, graceMinutes: 0 };
+      return { rows: [], employeeIds: [], dayStart: null, shiftStarts: [], graceMinutes: 0 };
     }
 
     // THE WHOLE DAY'S INPUTS IN ONE BATCH — the punches included, which is the change that makes
@@ -810,13 +821,20 @@ class DayRecordService {
       const day = dayByEmployee.get(employeeId) ?? null;
       const derived = deriveDay(assembled.input);
       const live = readsLive(day, inputs.workingTimes);
-      const status = resolveDayStatus({
+      const resolved = resolveDayStatus({
         stored: day === null ? null : day.status,
         derived: derived === null ? null : derived.status,
         live,
       });
-      if (status === null) continue;
+      if (resolved === null) continue;
+      const status = absentWithoutScan(resolved, {
+        scans: assembled.punches.length,
+        due: expectation?.start ?? cairoInstant(workDate, '00:00'),
+        now,
+        frozen: day !== null && day.frozenAt !== null,
+      });
       const times = live ? derived : (day ?? derived);
+      const figures = times === null ? NO_FIGURES : figuresOf(times);
       rows.push({
         employeeId,
         employeeCode: employee.code,
@@ -852,10 +870,30 @@ class DayRecordService {
         // recompute has concluded the day, the derivation when it has not. The figures used to be
         // split across those two fields and a client had to pick; now the server picks once, by
         // the one rule, and a day with no check-out reports blanks rather than «0:00».
-        figures: times === null ? NO_FIGURES : figuresOf(times),
+        figures,
+        arrivedLateMinutes: arrivedLateMinutes(
+          status,
+          times?.firstInAt ?? null,
+          expectation,
+        ),
+        completedShift: completedShift(
+          times?.firstInAt ?? null,
+          times?.lastOutAt ?? null,
+          figures,
+        ),
         // How many times the readers saw this finger today — the scans themselves, before the
         // re-tap collapse, because «six scans» is a fact about the door and the collapse is an
         // interpretation of it. HR asked for it on the export to tell a quiet day from a busy one.
+        ...((): AttendanceRecordedBy => {
+          const { arrival, departure } = countedPair(
+            assembled.punches,
+            assembled.input.minPunchGapMinutes,
+          );
+          return {
+            arrivalBy: originOf(times?.firstInAt ?? null, arrival),
+            departureBy: originOf(times?.lastOutAt ?? null, departure),
+          };
+        })(),
         punchCount: assembled.punches.length,
         ...(() => {
           const tally = punchTally(assembled.punches, assembled.input.minPunchGapMinutes);
@@ -863,7 +901,32 @@ class DayRecordService {
         })(),
       });
     }
-    return { rows, employeeIds: employees.map((employee) => employee._id), ...rosterOf(expectations) };
+    // The areas are named once for the whole sheet: until here each phone time holds the area's id.
+    const origins = rows.flatMap((row) => [row.arrivalBy, row.departureBy]);
+    const names = await attendanceAreaRepository.namesByIdsSystem(
+      origins.flatMap((origin) => (origin?.area == null ? [] : [origin.area])),
+    );
+    for (const origin of origins)
+      if (origin?.area != null) origin.area = names.get(origin.area) ?? null;
+    return {
+      rows,
+      employeeIds: employees.map((employee) => employee._id),
+      ...rosterOf(expectations),
+      shiftStarts: shiftStartsOf(
+        employees.flatMap((employee) => {
+          const due = expectations.get(String(employee._id)) ?? null;
+          if (due === null) return [];
+          const { department, branch } = placements.for(employee);
+          return [
+            {
+              at: minutesOfClock(due.shift.startTime),
+              department: department?.name ?? null,
+              branch: branch?.name ?? null,
+            },
+          ];
+        }),
+      ),
+    };
   }
 
   /**
@@ -889,9 +952,7 @@ class DayRecordService {
   ): Promise<Paginated<AttendanceSheetRowDto>> {
     const { rows: resolved } = await this.resolveSheetDay(query, scope);
     // The quick filter, applied AFTER resolution because that is the only place the status exists.
-    const wanted = query.status === undefined ? [] : query.status;
-    const filtered =
-      wanted.length === 0 ? resolved : resolved.filter((row) => wanted.includes(row.status));
+    const filtered = filterSheetRows(resolved, query);
 
     // ORDERED HERE, over the WHOLE day, and before a single row is cut away. Sorting the page
     // instead would make every page its own little sorted island: page 2 of «by check-in» would
@@ -924,11 +985,15 @@ class DayRecordService {
     scope?: ScopeSelector,
   ): Promise<AttendanceSheetSummaryDto> {
     const workDate = toDateOnly(query.date);
-    const day = await this.resolveSheetDay(query, scope);
+    const everybody = await this.resolveSheetDay(query, scope);
+    const day = { ...everybody, rows: filterSheetRows(everybody.rows, { method: query.method }) };
     const byStatus = Object.fromEntries(
       ATTENDANCE_DAY_STATUSES.map((status) => [status, 0]),
     ) as Record<AttendanceDayStatus, number>;
     for (const row of day.rows) byStatus[row.status] += 1;
+    const arrivals = day.rows.map(arrivalOf);
+    // The people the reader is asking about: only the graph is of them, never the counts.
+    const asked = filterSheetRows(day.rows, { status: query.status, arrival: query.arrival });
 
     // THE LAST SCAN COMES FROM THE PUNCHES, not from the derived rows. A punch is a fact the
     // moment it is imported; the row it belongs to is rewritten a second later by the recompute.
@@ -954,8 +1019,13 @@ class DayRecordService {
       date: dateOnlyIso(workDate),
       total: day.rows.length,
       byStatus,
-      arrivals: arrivalSlots(day.rows),
+      cameLate: arrivals.filter((one) => one === 'late').length,
+      cameLateDone: arrivals.filter((one) => one === 'lateDone').length,
+      byMethod: countMethods(everybody.rows),
+      arrivals: arrivalSlots(asked),
+      places: placesOf(asked, day.rows),
       dayStart: day.dayStart,
+      shiftStarts: day.shiftStarts,
       graceMinutes: day.graceMinutes,
       lastPunchAt: lastPunchAt === null ? null : lastPunchAt.toISOString(),
       unlinkedScans: {

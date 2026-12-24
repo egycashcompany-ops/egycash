@@ -196,6 +196,9 @@ Order of resolution (first match wins — the sequence is the specification):
 6. No punches → `absent`.
 7. Punch in but no punch out → `incomplete` (D6).
 8. Otherwise compute minutes and classify `present` / `late` / `earlyLeave` / `lateAndEarly`.
+   A late arrival whose required hours were completed is stored `present`, with no late minutes, and
+   payroll reads it so. Attendance shows and counts it as late (owner, 2026-12-24): each resolved day
+   carries `arrivedLateMinutes`, and `statusByArrival` in the contracts names the day from it.
 
 Properties the implementation must hold, each of which becomes a test:
 
@@ -304,6 +307,9 @@ regularizations,overtime,export}`.
 | **POST** | **`/attendance/regularizations/:id/cancel`** | **own scope** | **added, AT-5** |
 | POST | `/attendance/overtime/:id/approve` | `attendance.approveOvertime` | v1.1 |
 | GET | `/attendance/export` | `attendance.export` | v1.1 |
+| GET | `/attendance/export/sheet` | `attendance.export` | one date of the daily sheet as rows, for its PDF report; audited like the CSV |
+| GET | `/attendance/export/employee` | `attendance.export` | one employee's days and their sums, for their PDF; audited |
+| GET | `/attendance/export/period` | `attendance.export` | a week or a month of branches, departments and sections, a line per person, for its PDF; 92 days at most, audited |
 
 There is deliberately **no freeze endpoint** in this table: the freeze is invoked internally by
 the Payroll Run (§4, D-PR-07 Option A), so it carries the run's own grant rather than one of its
@@ -337,6 +343,7 @@ gains `attendance.view` (own) and `attendance.requestRegularization`.
 D13 (§18) adds three resources of their own, one per phone check-in screen: `attendanceArea.view` ·
 `attendanceArea.manage` · `attendanceMobileDevice.view` · `attendanceMobileDevice.revoke` ·
 `attendanceAttempt.view`. None goes to ESS: the employee's own phone endpoints need no key.
+«الحسابات والبصمة» (§18) adds `attendanceAccount.view`, which does not go to ESS either.
 
 ---
 
@@ -894,6 +901,26 @@ naming the other shape's fields is refused. Area writes are audited as `hr.atten
 removal of a phone as `hr.attendanceMobileDevice` (`statusChange`), and both are realtime topics
 on their screen's read key; a refused attempt is not audited — it is itself the record.
 
+**«الحسابات والبصمة»** (owner, 2026-12-24: «عايز شاشة للـ HR تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل
+وفعل وكام واحد بصم وكام واحد مبصمش / وبيانات الحسابات دي بدون أى Action عليهم»). `/attendance/accounts` ·
+`GET /hr/attendance/accounts`, one key, `attendanceAccount.view`, on the employee's branch.
+
+- **It only reads.** There is no write route behind it and no action on a row. Resending a link,
+  resetting a password and suspending an account stay on «المستخدمون», behind `user.*`.
+- **Who is on it:** everybody employed now who has a login. An employee without one is on neither side
+  of the count, even if they punched at the reader: the roster upload, for one, makes no login.
+- **«مُفعّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
+  password, so «لم يُفعَّل بعد» includes people who never opened the link. A login HR reset waits again
+  and counts there too; a suspended one keeps the state it had and says it cannot sign in.
+- **«بصم»** is a punch the person made on the day shown (today unless another is picked): on the phone,
+  at the reader or on the web. A time HR typed in and an approved correction do not count, and neither
+  do they undo a scan: whoever scanned and had the day corrected did punch. The day a punch belongs to
+  is the daily sheet's (`loadDayInputs`), so a night shift's check-out counts on the evening it closes;
+  a replaced scan belongs to the day that shows its replacement.
+- The people are today's, whatever the day: somebody hired after the day shown is under «لم يبصموا».
+- The five figures cover everybody the branch and the search match; the other filters narrow the rows
+  only.
+
 ---
 
 ## 19. D14 — working times are off. **SETTLED (owner ruling, 2026-12-23).**
@@ -910,11 +937,17 @@ switching it on brings all three back as they were left. A screen reads it at
 | While it is off | |
 |---|---|
 | **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
-| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
+| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. That is what is stored; the daily sheet and a person's record show it «غائب» (below). |
 | **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first and whichever side of midnight. Presses are read after the re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day reads them: a check-out pressed by mistake on arrival closes nothing. A check-in pressed beside the leaving is read by what follows it that date: a check-out makes it an arrival, a check-in makes it the leaving, and with nothing after it, it is the leaving only if it came before the check-out of a night of 14 hours or less. Before 03:00 a check-in is nobody's arrival: when the last button before it was the evening's check-in, up to 14 hours earlier, it is the evening's too. |
 | **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), so somebody who forgot yesterday afternoon's check-out is offered this morning's check-in. A check-in at a reader this morning does not take the check-out off the card inside those 14 hours, since a reader left on «حضور» at the exit writes one too; past them, a guard in for the new duty has half an hour to check out of the old one. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
 | **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
 | **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+
+**Nobody scanned, so they are absent** (owner, 2026-12-24), whichever way the switch stands. The daily sheet,
+a person's record and their files show and count a working day with no scan as «غائب», from the hour work was
+due to start or, with no hours in force, from the start of the day (`absentWithoutScan`). A scan, a leave or
+a manager's decision changes it. What is stored does not change, so whether such a day is deducted is still
+`hr.attendance.countAbsence`, and a day payroll closed keeps its own word.
 
 **Rows derived while it was on, and not frozen, are read without their hours at once**
 (`day-record.service.ts`): the sheet, the employee's month and what Operations asks through the
@@ -933,7 +966,7 @@ from a forgotten check-out and an arrival. And a 24-hour guard who presses the w
 way out cannot be told from one starting the next duty. Those days are left to a correction, which
 settles the evening and clears that check-in from the morning after it (§7); the guard's stays.
 
-**The screens** draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
+**The screens** (and the PDF reports) draw what measures a day against hours (the late and «لا يوجد جدول» counters, the
 overtime column, the late and shortfall orders, punctuality, the limit lines, the expected span) only
 while the switch is on, or where a day still carries such a figure. The exported file follows the same
 rule: its required, late, shortfall, early-leave and calculated-overtime columns are written only when

@@ -38,6 +38,8 @@ const state = vi.hoisted(() => ({
   held: [] as unknown[],
   own: 0,
   asked: 0,
+  /** Whether a press of the decision is out: the first state its dialog asks for (`usePress`). */
+  sending: false,
   effects: [] as (() => unknown)[],
   /** How many of the last drawing's effects are the dialog's own. */
   before: 0,
@@ -49,6 +51,7 @@ vi.mock('react', async (importOriginal) => {
     useEffect: (effect: () => unknown) => void state.effects.push(effect),
     useState: (initial: unknown) => {
       const at = state.asked++;
+      if (at < 0) return [state.sending, (next: boolean) => (state.sending = next)];
       if (at >= state.own) return actual.useState(initial);
       if (!(at in state.held)) state.held[at] = initial;
       return [state.held[at], (next: unknown) => (state.held[at] = next)];
@@ -101,7 +104,7 @@ const drawn = (
 ): string => {
   const Dialog = DIALOG[which];
   state.own = FAILURE[which] + 1;
-  state.asked = 0;
+  state.asked = which === 'decide' ? -1 : 0;
   state.effects = [];
   return renderScreen({
     element: (
@@ -153,6 +156,7 @@ const lost = new ApiError(ErrorCodes.INTERNAL, 'server english', 503);
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   state.held = [];
+  state.sending = false;
 });
 
 describe('the decision on an order', () => {
@@ -211,6 +215,26 @@ describe('the decision on an order', () => {
     expect(alertBox(drawn('decide', now))).toBeNull();
     await pressed('decide', now);
     expect(decide.mock.lastCall?.[1]).toMatchObject({ version: 10, decision: 'approved' });
+  });
+
+  it('stands while it is being sent, though the page has the order it made before the answer', async () => {
+    const after = { ...WAITING, version: 8 };
+    let answer = (_order: AdministrationPurchaseOrderDetailDto): void => undefined;
+    decide.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    state.held = [chosen('approved'), 'موافق'];
+    const press = pressed('decide');
+    await vi.waitFor(() => expect(decide).toHaveBeenCalledOnce());
+    const html = drawn('decide', after);
+    expect(alertBox(html)).toBeNull();
+    expect(html).toContain('aria-checked="true"');
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
+    answer(after);
+    await press;
+    // Told and closed: nothing is said of the version it moved, and nothing of it waits.
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(alertBox(drawn('decide', after))).toBeNull();
+    settled('decide', after, false);
+    expect(state.held.slice(0, 2)).toEqual([null, '']);
   });
 
   it('is sent with the version on the page and the words as typed, or none', async () => {
@@ -312,6 +336,13 @@ describe('a press of either that was refused', () => {
         if (which === 'decide') expect(state.held[0]).toBeNull();
       }
     }
+    // So do those of a decision the order moved under before it was pressed.
+    state.held = [...TYPED.decide];
+    settled('decide', { ...WAITING, version: 8 }, false);
+    expect(state.held).toEqual([null, TYPED.decide[1], null]);
+    state.held = [...TYPED.decide];
+    settled('decide', WAITING, false);
+    expect(state.held).toEqual([null, '', null]);
   });
 
   it('closes, saying the order moved on, once its re-read lists the act no more', () => {

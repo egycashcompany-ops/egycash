@@ -1,13 +1,14 @@
 // What a dialog of a document's acts holds from one drawing to the next (P4.W3): a refused press, which goes
 // as the dialog closes and is not taken in once it has closed, so that the next opening is not drawn over
-// it; and a choice, which stands on the version it was made on alone, but while it is being sent. And the
-// way to a box that keeps a press from being sent.
+// it; a press, which is out until all that it does has ended; and a choice, which stands on the version it
+// was made on alone, but while it is being sent. And the way to a box that keeps a press from being sent.
 //
 // The suite runs in node with no DOM. The hooks are called as a component would call them, over a React
 // whose `useState` and `useRef` keep what they hold in `kept` from one drawing to the next, and whose
 // `useEffect` runs its effect at once where a dependency changed.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import { usePress } from './AdministrationDialogFrame';
 import { goToBox, useChoiceOn, useRefusedPress } from './act-dialogs';
 
 const kept = vi.hoisted(() => ({ cells: [] as unknown[], at: 0, deps: [] as unknown[][] }));
@@ -68,6 +69,34 @@ describe('a refused press', () => {
   });
 });
 
+describe('a press', () => {
+  const drawn = () => drawing(usePress);
+
+  it('is out from the click until what it does has ended, however it ends', async () => {
+    for (const ends of ['answered', 'refused'] as const) {
+      const said: string[] = [];
+      let answer = (): void => undefined;
+      const send = vi.fn(async () => {
+        await new Promise<void>((resolve, reject) => {
+          answer = ends === 'answered' ? resolve : () => reject(new Error(ends));
+        });
+        said.push('told');
+      });
+      expect(drawn()[0], ends).toBe(false);
+      const pressed = drawn()[1](send).catch(() => said.push('told'));
+      expect(drawn()[0], ends).toBe(true);
+      // A second click, before or after it is drawn, sends nothing.
+      await drawn()[1](send);
+      expect(send, ends).toHaveBeenCalledOnce();
+      expect(drawn()[0], ends).toBe(true);
+      answer();
+      await pressed;
+      expect(said, ends).toEqual(['told']);
+      expect(drawn()[0], ends).toBe(false);
+    }
+  });
+});
+
 describe('a choice', () => {
   const drawn = (version: number, sending = false) =>
     drawing(() => useChoiceOn<string>(version, sending));
@@ -93,12 +122,15 @@ describe('a choice', () => {
 describe('the way to the box that keeps a press from being sent', () => {
   it('is the focus, which brings it into view', () => {
     const focus = vi.fn();
-    const querySelector = vi.fn((_selector: string) => ({ focus }));
-    goToBox({ querySelector } as unknown as ParentNode, '[data-cut-line="l-2"]');
-    expect(querySelector).toHaveBeenCalledExactlyOnceWith('[data-cut-line="l-2"] input');
+    const querySelector = vi.fn((_selector: string): { focus: () => void } | null => ({ focus }));
+    vi.stubGlobal('document', { querySelector });
+    goToBox('[data-cut-line="l-2"]');
+    expect(querySelector).toHaveBeenCalledExactlyOnceWith(
+      '[role="dialog"] [data-cut-line="l-2"] input',
+    );
     expect(focus).toHaveBeenCalledOnce();
-    querySelector.mockReturnValue(null as never);
-    expect(() => goToBox({ querySelector } as unknown as ParentNode, 'x')).not.toThrow();
-    expect(() => goToBox(null, 'x')).not.toThrow();
+    querySelector.mockReturnValue(null);
+    expect(() => goToBox('x')).not.toThrow();
+    vi.unstubAllGlobals();
   });
 });

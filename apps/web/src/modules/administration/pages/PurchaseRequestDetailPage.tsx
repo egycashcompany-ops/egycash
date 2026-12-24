@@ -104,8 +104,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const acts = requestActs(request);
   const reasonOf = (act: RequestAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
-  /** Why the approval panel's buttons are held, under them too: a title is read with a mouse alone. */
-  const panelReasons = [...new Set(acts.panel.flatMap((act) => reasonOf(act) ?? []))];
+  /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
+  const chainReasons = [
+    ...new Set(
+      [...acts.panel, ...acts.header].flatMap((act) =>
+        act.key === 'decide' || act.key === 'return' ? (reasonOf(act) ?? []) : [],
+      ),
+    ),
+  ].map((reason) => (
+    <p key={reason} data-chain-reason="" className="text-xs text-slate-500 dark:text-slate-400">
+      {reason}
+    </p>
+  ));
   const actButton = (act: RequestAct): JSX.Element => {
     const why = reasonOf(act);
     const common = {
@@ -253,7 +263,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
           { label: title },
         ]}
         aside={<PurchaseRequestStatusBadge status={request.status} />}
-        {...(acts.header.length === 0 ? {} : { actions: <>{acts.header.map(actButton)}</> })}
+        {...(acts.header.length === 0
+          ? {}
+          : {
+              actions: (
+                <>
+                  {acts.header.map(actButton)}
+                  {acts.panel.length === 0 && chainReasons.length > 0 && (
+                    <div className="basis-full sm:text-end">{chainReasons}</div>
+                  )}
+                </>
+              ),
+            })}
       />
 
       {/* As the RFQ's record says it: the editor's alert, whose retry reads the request again too. */}
@@ -448,15 +469,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     actions: (
                       <div className="space-y-2">
                         <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
-                        {panelReasons.map((reason) => (
-                          <p
-                            key={reason}
-                            data-panel-reason=""
-                            className="text-xs text-slate-500 dark:text-slate-400"
-                          >
-                            {reason}
-                          </p>
-                        ))}
+                        {chainReasons}
                       </div>
                     ),
                   })}

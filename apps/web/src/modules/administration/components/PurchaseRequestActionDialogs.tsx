@@ -29,7 +29,7 @@
 // dialog closed once its act is gone — is `components/act-dialogs.ts`, for the RFQ's dialogs too
 // (P3.W1). What a decision asks is `DecideFields.tsx`, an order's too, and the cancel of what is left
 // to buy is `CancelRemainderDialog.tsx`, beside an order's (P4.W3).
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PO_COUNTS_AS_ORDERED,
@@ -70,7 +70,7 @@ import {
   requestRefusalWords,
   type RefusalSentence,
 } from '../lib/refusals';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
@@ -80,6 +80,7 @@ import {
   rereadFailed,
   useChoiceOn,
   useClosedWhenActGone,
+  useRefusedPress,
 } from './act-dialogs';
 
 const P = 'administration.purchaseRequests';
@@ -249,28 +250,27 @@ export const DecidePurchaseRequestDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const decide = useDecidePurchaseRequest();
+  const [sending, press] = usePress();
   const {
     choice: decision,
     overtaken,
     choose,
-  } = useChoiceOn<ApprovalDecision>(request.version, decide.isPending);
+  } = useChoiceOn<ApprovalDecision>(request.version, sending);
   const [comment, setComment] = useState('');
   /** What each line is lowered by, as typed, by line id. */
   const [cuts, setCuts] = useState<Record<string, string>>({});
   /** The lines the refused press cut, in the order sent: a cut's refusal names its index there. */
   const [sentCuts, setSentCuts] = useState<string[]>([]);
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     choose(null);
     // A moved version sends the reader to the page and back here: what they typed waits for them.
-    if (!isStaleRefusal(failure?.error)) setComment('');
+    if (!(overtaken || isStaleRefusal(failure?.error))) setComment('');
     setCuts({});
     setSentCuts([]);
-    setFailure(null);
   }, [open]);
 
-  const boxes = useRef<HTMLOListElement | null>(null);
   const rejecting = decision === 'rejected';
   const approving = decision === 'approved';
   const required = useRequiredFields(
@@ -292,25 +292,27 @@ export const DecidePurchaseRequestDialog = ({
     return key === undefined ? undefined : t(key);
   };
 
-  const save = async (): Promise<void> => {
-    if (decision === null) return;
-    // Null while a cut is out of its line's bounds, which its box says: the reader is taken there.
-    const body = decisionBody(decision, comment, request, cuts);
-    if (body === null) {
-      const over = request.lines.find((line) => cutProblem(line, cuts[line.lineId]) !== null);
-      goToBox(boxes.current, `[data-cut-line="${over?.lineId ?? ''}"]`);
-      return;
-    }
-    setFailure(null);
-    setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
-    try {
-      const answered = await decide.mutateAsync({ id: request.id, body });
-      sayRequestOutcome(t, t(`${P}.outcomes.decided`), answered);
-      onClose();
-    } catch (error) {
-      setFailure({ error, request });
-    }
-  };
+  const save = (): Promise<void> =>
+    press(async () => {
+      if (decision === null) return;
+      // Null while a cut is out of its line's bounds, which its box says: the reader is taken there.
+      const body = decisionBody(decision, comment, request, cuts);
+      if (body === null) {
+        const over = request.lines.find((line) => cutProblem(line, cuts[line.lineId]) !== null);
+        goToBox(`[data-cut-line="${over?.lineId ?? ''}"]`);
+        return;
+      }
+      setFailure(null);
+      setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
+      try {
+        const answered = await decide.mutateAsync({ id: request.id, body });
+        sayRequestOutcome(t, t(`${P}.outcomes.decided`), answered);
+        choose(null);
+        onClose();
+      } catch (error) {
+        setFailure({ error, request });
+      }
+    });
 
   return (
     <AdministrationDialogFrame
@@ -320,7 +322,7 @@ export const DecidePurchaseRequestDialog = ({
       title={t(`${P}.dialogs.decide.title`)}
       required={required}
       onSave={save}
-      busy={decide.isPending || waits}
+      busy={sending || waits}
       error={
         waits
           ? null
@@ -357,7 +359,7 @@ export const DecidePurchaseRequestDialog = ({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t(`${P}.dialogs.decide.cutsHint`)}
             </p>
-            <ol ref={boxes} className="space-y-3">
+            <ol className="space-y-3">
               {request.lines.map((line) => {
                 const typed = cuts[line.lineId] ?? '';
                 const problem = cutProblem(line, typed);

@@ -1,7 +1,9 @@
-// The module's dialog frame, on the one thing its dialogs cannot say of themselves (P4.W3): a double click on
-// the confirm is one press. `busy` is drawn a moment after the press, so until then the button takes a second
-// click, which sent the act twice; the API refused the second, and the dialog told of a refusal.
+// The module's dialog frame, on the one thing its dialogs cannot say of themselves (P4.W3): a press is made
+// once, and holds the confirm until it has been answered and told. `busy` is drawn a moment after the click
+// and gone a moment before the answer is told, and a click in either sent the act twice: the first the API
+// refused, and the second, on a record read again in between, cancelled a part of an order once more.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import { renderScreen } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
@@ -11,20 +13,40 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
-/** The confirm's click, as the last drawing gave it. */
-const drawn = vi.hoisted(() => ({ confirm: null as (() => void) | null }));
+/** The confirm's click and whether it waits, as the last drawing gave them. */
+const drawn = vi.hoisted(() => ({
+  confirm: null as (() => void) | null,
+  waits: false,
+  /** Whether a press is out: the frame's own state, its first, kept from one drawing to the next. */
+  out: false,
+  asked: 0,
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) =>
+      drawn.asked++ === 0
+        ? [drawn.out, (next: boolean) => (drawn.out = next)]
+        : actual.useState(initial),
+  };
+});
 vi.mock('../../../shared/ui/Button', async (importOriginal) => {
   const actual = await importOriginal<typeof ButtonModule>();
   return {
     ...actual,
     Button: (props: Record<string, unknown>) => {
-      if ('data-administration-save' in props) drawn.confirm = props.onClick as () => void;
+      if ('data-administration-save' in props) {
+        drawn.confirm = props.onClick as () => void;
+        drawn.waits = props.loading as boolean;
+      }
       return null;
     },
   };
 });
 
 const frameOver = (onSave: () => unknown): (() => void) => {
+  drawn.asked = 0;
   renderScreen({
     element: (
       <AdministrationDialogFrame
@@ -53,6 +75,7 @@ const frameOver = (onSave: () => unknown): (() => void) => {
 };
 beforeEach(() => {
   drawn.confirm = null;
+  drawn.out = false;
 });
 
 describe('the confirm of a dialog', () => {
@@ -67,6 +90,20 @@ describe('the confirm of a dialog', () => {
     await vi.waitFor(() => {
       click();
       expect(save).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('waits from the click until the press has ended, though nothing else holds it', async () => {
+    let answer = (): void => undefined;
+    const save = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    frameOver(save)();
+    // `busy` is false in every drawing here, as it is in the one between the answer and its telling.
+    frameOver(save);
+    expect(drawn.waits).toBe(true);
+    answer();
+    await vi.waitFor(() => {
+      frameOver(save);
+      expect(drawn.waits).toBe(false);
     });
   });
 

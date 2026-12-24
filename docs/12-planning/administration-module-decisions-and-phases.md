@@ -6079,17 +6079,18 @@ Repository-wide findings outside this module are listed for the owner in
   - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
     order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
     as done and points to the page. The cancel of a part can be done twice, so there the reading must also show the
-    quantities that were sent. On the order as read again a press would cancel as much once more, so the dialog closes as
-    that reading shows the cancel, and never offers its confirm over it. Before the reading answers, the confirm waits: a
-    press then carries the old version, which the API refuses.
+    quantities that were sent, and only after a press that no answer came to. On the order as read again a press would
+    cancel as much once more, so the dialog closes as that reading shows the cancel, and never offers its confirm over
+    it. Before the reading answers, the confirm waits: a press then carries the old version, which the API refuses.
   - *A decision is made on the order as the page shows it.* Its dialog reads the live order, and its press carries the
     version on the page: an order returned, changed and submitted again under the open dialog would have been approved
     as it had become. The dialog now says that the order changed and asks for the choice again. The purchase request's
     decision (P2) had the same gap, and has the same answer.
-  - *One press at a time,* in every dialog of the module: a double click sent the act twice, and the API refused the
-    second.
-  - *Why a decision is held is written under the panel's buttons,* on the order and on the request, beside the button's
-    title, which a phone never shows.
+  - *One press at a time,* in every dialog on the module's frame: the confirm waits from the click until the press has
+    been answered and told. A double click sent the act twice, and the API refused the second. A click after the answer
+    and before its telling carried the version just read, and could have cancelled a part twice.
+  - *Why a decision is held is written under its buttons,* in the approval panel or the page's header, on the order and
+    on the request, beside the button's title, which a phone never shows.
   - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
     rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
     since" counts Cairo days from when the current step began to wait; the order of the list is that of submission, so

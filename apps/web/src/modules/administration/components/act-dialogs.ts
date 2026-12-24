@@ -86,7 +86,8 @@ export const useRefusedPress = <T>(open: boolean): [T | null, (refused: T | null
 
 /**
  * What the reader chose, for as long as the page shows the version they chose it on, and while it is being
- * sent. `overtaken` says that a choice was there and the record has moved since: it is made anew.
+ * sent (`usePress`): the act itself moves the version, and the page may show that before the answer comes.
+ * `overtaken` says that a choice was there and the record has moved since: it is made anew.
  */
 export const useChoiceOn = <T>(
   version: number,
@@ -102,11 +103,11 @@ export const useChoiceOn = <T>(
 };
 
 /**
- * Takes the reader to the box, in one of a dialog's `rows`, that keeps the press from being sent: the row
- * says why, and may stand far above the confirm.
+ * Takes the reader to the box that keeps a press from being sent: its `row` in the open dialog says why, and
+ * may stand far above the confirm.
  */
-export const goToBox = (rows: ParentNode | null, row: string): void =>
-  rows?.querySelector<HTMLElement>(`${row} input`)?.focus();
+export const goToBox = (row: string): void =>
+  document.querySelector<HTMLElement>(`[role="dialog"] ${row} input`)?.focus();
 
 /**
  * Whether an act's dialog, refused while open, has nothing left to send: the record as its re-read

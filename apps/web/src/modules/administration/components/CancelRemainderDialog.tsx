@@ -15,6 +15,7 @@
 // dialog closes as that reading shows the cancel, in this reader's name and of what they sent, and its
 // confirm is never offered over it. Before the reading answers the confirm waits, since the version it
 // would carry can only be refused; one that comes to nothing gives it back, and the version guards it.
+// Where every press was answered, none landed: a cancel in the reader's name is one they made elsewhere.
 //
 // WHAT KEEPS A PRESS FROM BEING SENT IS SHOWN: a box that asks for more than is left takes the focus, as
 // it may stand far above the confirm; and with no box left on any line, the confirm is held and the
@@ -22,7 +23,7 @@
 //
 // AN RFQ THAT HOLDS A CHOSEN LINE is named in the refusal, and links to its record for whoever may open
 // it. Neither the refusal nor the record says which line it holds.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   type AdministrationAvailableActionDto,
   type CancelAdministrationPurchaseOrderRemainder,
@@ -112,6 +113,8 @@ interface RefusedRemainder {
   error: unknown;
   record: Pick<RemainderRecord, 'remainderCancelledAt' | 'version'>;
   sent: (SentCut & { itemName: string })[];
+  /** Whether it, or one pressed before it in this opening, may have landed: no answer to it came. */
+  unanswered: boolean;
 }
 
 const RemainderDialog = ({
@@ -167,7 +170,7 @@ const RemainderDialog = ({
   const [failure, setFailure] = useRefusedPress<RefusedRemainder>(open);
   /** What they sent, cancelled in this reader's name since they pressed. */
   const landed =
-    failure !== null &&
+    failure?.unanswered === true &&
     readerId !== undefined &&
     record.remainderCancelledByUserId === readerId &&
     record.remainderCancelledAt !== failure.record.remainderCancelledAt &&
@@ -186,7 +189,6 @@ const RemainderDialog = ({
     setTyped({});
     setTicked(false);
   }, [open]);
-  const boxes = useRef<HTMLOListElement | null>(null);
 
   const hasBox = (row: RemainderRow): boolean => row.left > 0 || (typed[row.lineId] ?? '') !== '';
   const cuts = remainderCuts(rows, typed, all);
@@ -249,7 +251,7 @@ const RemainderDialog = ({
     const body = remainderBody(record.version, reason, rows, typed, all);
     if (body === null) {
       const over = rows.find((line) => remainderTooLarge(line, remainderValue(line, typed, all)));
-      goToBox(boxes.current, `[data-remainder-line="${over?.lineId ?? ''}"]`);
+      goToBox(`[data-remainder-line="${over?.lineId ?? ''}"]`);
       return;
     }
     setFailure(null);
@@ -265,6 +267,7 @@ const RemainderDialog = ({
           const of = rows.find(({ lineId }) => lineId === line.lineId);
           return { ...line, before: of?.cancelled ?? 0, itemName: of?.itemName ?? '' };
         }),
+        unanswered: maybeStored(error) || failure?.unanswered === true,
       });
     }
   };
@@ -341,9 +344,7 @@ const RemainderDialog = ({
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{words.body}</p>
       {issued && <IssuedNotice />}
-      <ol ref={boxes} className="space-y-3">
-        {rows.map(row)}
-      </ol>
+      <ol className="space-y-3">{rows.map(row)}</ol>
       {nothing !== null && (
         <p
           role="status"

@@ -15,7 +15,9 @@
 // (P2 plan §9.5, P4 plan §7.7); or, once a purchase order is issued, until the reader ticks that
 // nothing of what they cancel has arrived. A missing value still leaves the button enabled and names
 // itself.
-// ONE PRESS AT A TIME: `busy` is drawn a moment after the press, so a double click would send it twice.
+// ONE PRESS AT A TIME (`usePress`): the confirm waits from the click until the press has been answered and
+// the dialog has said so, not only while `busy`. The request is out a moment after the click, and answered a
+// moment before the dialog knows: pressed again in either, the act was sent twice.
 // Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands twice.
 //
 // A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll — a
@@ -32,7 +34,7 @@
 // dialog opened, if that is still on the page (`useOpenerFocus`, which the module's dialogs drawn on
 // the shared `Dialog` itself — a file's viewer and its removal — call too). Tab is not kept inside:
 // that is the platform's fix, not a third trap.
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -101,6 +103,30 @@ export const useOpenerFocus = (
   };
 };
 
+/**
+ * A press, out until what it does has ended: whether one is, and the way to make it, which sends nothing
+ * while one is. A mutation's own `isPending` ends before the code that awaits it goes on, and a drawing may
+ * come between the two, over a record that shows the act already.
+ */
+export const usePress = (): [boolean, (send: () => unknown) => Promise<void>] => {
+  const [out, setOut] = useState(false);
+  const pressing = useRef(false);
+  return [
+    out,
+    async (send) => {
+      if (pressing.current) return;
+      pressing.current = true;
+      setOut(true);
+      try {
+        await send();
+      } finally {
+        pressing.current = false;
+        setOut(false);
+      }
+    },
+  ];
+};
+
 export const AdministrationDialogFrame = ({
   open,
   onClose,
@@ -162,16 +188,7 @@ export const AdministrationDialogFrame = ({
     const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
-  const pressing = useRef(false);
-  const press = async (): Promise<void> => {
-    if (pressing.current) return;
-    pressing.current = true;
-    try {
-      await onSave();
-    } finally {
-      pressing.current = false;
-    }
-  };
+  const [pressed, press] = usePress();
   return (
     <Dialog
       open={open}
@@ -188,9 +205,9 @@ export const AdministrationDialogFrame = ({
           </Button>
           <Button
             variant={saveVariant}
-            loading={busy}
+            loading={busy || pressed}
             disabled={saveDisabled}
-            onClick={required.guard(press)}
+            onClick={required.guard(() => press(onSave))}
             data-administration-save=""
           >
             {saveLabel ?? t('common.save')}

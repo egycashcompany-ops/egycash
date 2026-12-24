@@ -45,7 +45,7 @@ import {
   stillOrdered,
 } from '../lib/purchase-order-view';
 import { isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { Fact } from './DocumentFacts';
 import {
@@ -114,11 +114,12 @@ export const DecidePurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const decide = useDecidePurchaseOrder();
+  const [sending, press] = usePress();
   const {
     choice: decision,
     overtaken,
     choose,
-  } = useChoiceOn<ApprovalDecision>(order.version, decide.isPending);
+  } = useChoiceOn<ApprovalDecision>(order.version, sending);
   const [comment, setComment] = useState('');
   const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
   const landed = failure !== null && decidedByReader(order, readerId);
@@ -126,7 +127,7 @@ export const DecidePurchaseOrderDialog = ({
     if (open) return;
     choose(null);
     // A moved version sends the reader to the page and back here: what they typed waits for them.
-    if (landed || !isStaleRefusal(failure?.error)) setComment('');
+    if (landed || !(overtaken || isStaleRefusal(failure?.error))) setComment('');
   }, [open]);
   const rejecting = decision === 'rejected';
   const required = useRequiredFields(
@@ -156,24 +157,26 @@ export const DecidePurchaseOrderDialog = ({
   const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
   const said = overtaken ? t(`${P}.refusals.stale`) : actAlert(failure, unread, order, locale, t);
 
-  const save = async (): Promise<void> => {
-    if (decision === null) return;
-    setFailure(null);
-    try {
-      const answered = await decide.mutateAsync({
-        id: order.id,
-        body: {
-          version: order.version,
-          decision,
-          comment: comment.trim() === '' ? null : comment,
-        },
-      });
-      sayPurchaseOrderOutcome(t, t(`${REQUEST}.outcomes.decided`), answered);
-      onClose();
-    } catch (error) {
-      setFailure({ error, order });
-    }
-  };
+  const save = (): Promise<void> =>
+    press(async () => {
+      if (decision === null) return;
+      setFailure(null);
+      try {
+        const answered = await decide.mutateAsync({
+          id: order.id,
+          body: {
+            version: order.version,
+            decision,
+            comment: comment.trim() === '' ? null : comment,
+          },
+        });
+        sayPurchaseOrderOutcome(t, t(`${REQUEST}.outcomes.decided`), answered);
+        choose(null);
+        onClose();
+      } catch (error) {
+        setFailure({ error, order });
+      }
+    });
   const money = (amount: number): string => formatMoney(amount, order.currency, locale);
 
   return (
@@ -183,7 +186,7 @@ export const DecidePurchaseOrderDialog = ({
       title={t(`${P}.dialogs.decide.title`)}
       required={required}
       onSave={save}
-      busy={decide.isPending || waits}
+      busy={sending || waits}
       error={waits ? null : said}
       saveLabel={
         decision === null

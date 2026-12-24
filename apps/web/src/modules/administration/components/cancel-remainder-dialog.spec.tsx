@@ -320,7 +320,7 @@ describe('the cancel of a part of an order', () => {
     expect(ofOrder).not.toHaveBeenCalled();
     expect(state.held[FAILURE]).toBeNull();
     // It may stand far above the confirm: the reader is taken to it.
-    expect(goToBox).toHaveBeenCalledExactlyOnceWith(null, `[data-remainder-line="${PAPER}"]`);
+    expect(goToBox).toHaveBeenCalledExactlyOnceWith(`[data-remainder-line="${PAPER}"]`);
   });
 
   it('holds the confirm, saying why, once no line has anything left to cancel', () => {
@@ -506,7 +506,7 @@ describe('a refused press', () => {
       [lost, now, 'سبب'],
     ] as const) {
       const sent = [{ lineId: PAPER, qty: 3, before: 2 }];
-      state.held = [typed, 'سبب', true, { error, record: ORDER, sent }];
+      state.held = [typed, 'سبب', true, { error, record: ORDER, sent, unanswered: error === lost }];
       drawn(record, { open: false });
       settle();
       expect(state.held).toEqual([{}, kept, false, null]);
@@ -541,7 +541,7 @@ describe('a refused press', () => {
 describe('a press the server never confirmed', () => {
   /** Three of the paper, of which two had been cancelled. */
   const sent = [{ lineId: PAPER, qty: 3, before: 2, itemName: 'ورق تصوير' }];
-  const refusedPress = { error: lost, record: ORDER, sent };
+  const refusedPress = { error: lost, record: ORDER, sent, unanswered: true };
   /** The order after a cancel of `qty` of the paper. */
   const cancelledBy = (
     remainderCancelledByUserId: string,
@@ -558,7 +558,7 @@ describe('a press the server never confirmed', () => {
     ...over,
   });
 
-  it('is not pressed again before the record is read: it would cancel as much once more', () => {
+  it('waits for the record to be read: a press before that carries the old version, only to be refused', () => {
     state.held = [{ [PAPER]: '3' }, 'سبب', false, refusedPress];
     expect(alertBox(drawn(ORDER, { rereading: true }))).toBeNull();
     expect(frame.mock.lastCall?.[0].busy).toBe(true);
@@ -585,6 +585,7 @@ describe('a press the server never confirmed', () => {
       error: lost,
       record: REQUESTED,
       sent: [{ lineId: R_PAPER, qty: 5, before: 1, itemName: 'ورق تصوير' }],
+      unanswered: true,
     };
     drawnRequest({
       ...REQUESTED,
@@ -623,8 +624,32 @@ describe('a press the server never confirmed', () => {
     expect(told).toHaveBeenCalledOnce();
   });
 
-  it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', async () => {
+  it('is known by a press no answer came to, made in this opening: where all were answered, none landed', async () => {
+    // As much of the same line, in their name: cancelled in another tab, which their 409 then tells of.
     ofOrder.mockRejectedValue(stale);
+    state.held = [{ [PAPER]: '3' }, 'سبب'];
+    drawn();
+    await press();
+    const html = drawn(cancelledBy('u-1'));
+    expect(settle()).toBe(0);
+    expect(alertBox(html)).toBe(ar(`${P}.refusals.stale`));
+    expect(frame.mock.lastCall?.[0].busy).toBe(false);
+    // The first press was lost, and the record not read since: the second one's 409 tells of the first.
+    ofOrder.mockRejectedValueOnce(lost);
+    state.held = [{ [PAPER]: '3' }, 'سبب'];
+    drawn();
+    await press();
+    drawn(ORDER, { unread: true });
+    await press();
+    expect(ofOrder).toHaveBeenCalledTimes(3);
+    drawn(cancelledBy('u-1'));
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
+    expect(settle()).toBe(1);
+    expect(told).toHaveBeenCalledOnce();
+  });
+
+  it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', async () => {
+    ofOrder.mockRejectedValue(lost);
     // One unit in their name, of the three sent; and three of another line.
     for (const other of [
       cancelledBy('u-1', {}, 1),

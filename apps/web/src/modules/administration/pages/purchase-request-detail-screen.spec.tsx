@@ -329,7 +329,7 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     expect(actsDrawn(html)).toEqual(['cancel:on', 'decide:on', 'return:on']);
     // The panel marks the rung it waits on.
     expect(panel).toContain(ar('approvals.waitingHere'));
-    expect(html).not.toContain('data-panel-reason');
+    expect(html).not.toContain('data-chain-reason');
     // Held, it says why under them, once: no phone shows a button's title (P4.W3).
     const why = 'separationOfDuties';
     const held = render(
@@ -338,7 +338,7 @@ describe('the record’s acts — what the server listed, and nothing else', () 
       }),
       [VIEW, APPROVE],
     );
-    expect(held.match(/data-panel-reason=""[^>]*>[^<]*/gu)).toEqual([
+    expect(held.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
       expect.stringContaining(ar(`${P}.reasons.${why}`)),
     ]);
   });
@@ -356,7 +356,11 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     );
     expect(actsDrawn(html)).toEqual(['decide:off', 'return:off']);
     expect(panelOf(html)).not.toContain('data-request-act');
+    // Why stands under them there too, once.
     expect(html).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+    expect(html.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.notYourStep`)),
+    ]);
   });
 
   it('offers the cancel of what is left to buy on a request partly ordered, in a dialog of its own (P4.W3)', () => {

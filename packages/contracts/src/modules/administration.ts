@@ -272,13 +272,23 @@ export type AdministrationApprovalChainProblem =
   (typeof ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS)[number];
 
 /**
+ * Why a document has no Unit to be decided at (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`,
+ * field 'departmentId', on its submission, a decision and a return; design §7.6): the department copy
+ * it was raised in no longer lies in its branch.
+ */
+export const ADMINISTRATION_APPROVAL_UNIT_PROBLEMS = ['copyMoved'] as const;
+export type AdministrationApprovalUnitProblem =
+  (typeof ADMINISTRATION_APPROVAL_UNIT_PROBLEMS)[number];
+
+/**
  * Which separation-of-duties pair keeps the caller off a decision or a return
  * (`ADMINISTRATION_SEPARATION_OF_DUTIES`' detail `code`, field 'actor'; design §6.6, OD-21 B): A1,
  * the document's requester, creator or submitter, on every decision and every return; B1, the
- * decider of another rung of the current round, on every decision. Both bind override holders and
- * delegates too. A document's later pairs (A2, A3, B2–B4) join with the phases that check them.
+ * decider of another rung of the current round, on every decision; B3, whoever chose the offer that a
+ * purchase order buys, on every decision of it (P4.5a). They bind override holders and delegates too.
+ * A document's later pairs (A2, A3, B2, B4) join with the phases that check them.
  */
-export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1'] as const;
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 
@@ -323,7 +333,8 @@ export interface AdministrationSignatoryDto {
 // in the slice that emits it, `stable` on arrival (design §8.1): nothing waits here `planned` for a
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
-// its cancel together (P3.3), its award with that act (P3.6).
+// its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
+// and cancel together (P4.5a).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -333,6 +344,9 @@ export const AdministrationEvents = {
   RfqIssued: 'administration.rfq.issued',
   RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
+  PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+  PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -436,6 +450,53 @@ export const AdministrationRfqCancelledPayloadV1 = z.object({
   status: z.literal('cancelled'),
 });
 export type AdministrationRfqCancelledPayload = z.infer<typeof AdministrationRfqCancelledPayloadV1>;
+
+/** What every event of a purchase order says of it: ids, its number and its line count, no amount. */
+const purchaseOrderFacts = {
+  purchaseOrderId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  supplierId: objectId(),
+};
+
+/**
+ * A purchase order's chain settled it (design §5.6 rows 3 and 4; phase-4 §10.3): approved, or
+ * rejected, which is final and gave its quantities back. A rung that does not settle is no event, nor
+ * is a return. The rejection's reason stays on the record.
+ */
+export const AdministrationPurchaseOrderApprovedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('approved'),
+});
+export type AdministrationPurchaseOrderApprovedPayload = z.infer<
+  typeof AdministrationPurchaseOrderApprovedPayloadV1
+>;
+export const AdministrationPurchaseOrderRejectedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('rejected'),
+});
+export type AdministrationPurchaseOrderRejectedPayload = z.infer<
+  typeof AdministrationPurchaseOrderRejectedPayloadV1
+>;
+
+/**
+ * A purchase order cancelled once it had been submitted (rows 10 to 12): the branches it was to be
+ * delivered to, what had arrived of it, and whether it was closed short, which no cancel is before
+ * P5's receipts. A draft's cancel is no event. The reason stays on the record, never here.
+ *
+ * The receipt status is spelled out for the reason the request's order status is, above; the
+ * contracts' spec holds the two lists equal.
+ */
+export const AdministrationPurchaseOrderCancelledPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryBranchIds: z.array(objectId()),
+  receiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  shortClosed: z.boolean(),
+});
+export type AdministrationPurchaseOrderCancelledPayload = z.infer<
+  typeof AdministrationPurchaseOrderCancelledPayloadV1
+>;
 
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 

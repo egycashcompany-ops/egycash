@@ -1,6 +1,7 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
-// quotation, when its cancel needs a reason, and what its record offers. No database and no clock.
+// quotation, when its cancel needs a reason, and what its record offers, whose decision and return are
+// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
 import { MONEY_MAX_AMOUNT } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
@@ -307,17 +308,32 @@ describe('a cancel’s reason (P4 plan §4.2)', () => {
 });
 
 describe('what the record offers (P4 plan §4.4)', () => {
+  const [BUYER, AWARDER, APPROVER] = ['buyer', 'awarder', 'approver'];
   const offers = (
     status: Parameters<typeof purchaseOrderActions>[0]['status'],
     held: string[],
     reached = held,
+    { userId = APPROVER, ...over }: Partial<Parameters<typeof purchaseOrderActions>[1]> = {},
   ) =>
-    purchaseOrderActions({
-      status,
-      holds: (key) => held.includes(key),
-      reaches: (key) => reached.includes(key),
-    }).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
+    purchaseOrderActions(
+      {
+        status,
+        createdBy: BUYER,
+        submittedBy: BUYER,
+        awardedByUserId: AWARDER,
+        approvalSteps: [],
+      },
+      {
+        userId,
+        holds: (key) => held.includes(key),
+        reaches: (key) => reached.includes(key),
+        loads: (key) => held.includes(key),
+        place: { viewerMayDecide: true, viewerMayOverride: false },
+        ...over,
+      },
+    ).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
   const EDIT = 'administrationPurchaseOrder.edit';
+  const APPROVE = 'administrationPurchaseOrder.approve';
   const CLOSE = 'administrationPurchaseOrder.close';
 
   it('is each act of a draft whose key the reader holds, disabled where the key does not reach', () => {
@@ -331,9 +347,33 @@ describe('what the record offers (P4 plan §4.4)', () => {
     expect(offers('draft', [])).toEqual([]);
   });
 
-  it('is nothing yet once the order left the draft', () => {
-    for (const status of ['pendingApproval', 'approved', 'issued', 'closed', 'rejected'] as const) {
-      expect(offers(status, [EDIT, CLOSE]), status).toEqual([]);
+  it('is the cancel alone of an order approved or sent, and nothing of one that ended', () => {
+    const cancel = { key: 'cancel', permission: CLOSE, enabled: true, reason: null };
+    for (const status of ['approved', 'issued'] as const) {
+      expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([cancel]);
     }
+    for (const status of ['closed', 'rejected', 'cancelled'] as const) {
+      expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([]);
+    }
+  });
+
+  it('offers a decision and a return of an order that waits, by the key that finds it and not by its reach', () => {
+    const act = (key: string, over: object = {}) => ({
+      key,
+      permission: APPROVE,
+      enabled: true,
+      reason: null,
+      ...over,
+    });
+    expect(offers('pendingApproval', [APPROVE], [])).toEqual([act('decide'), act('return')]);
+    // Whoever chose the offer may send the order back, and may not approve their own choice (B3).
+    expect(offers('pendingApproval', [APPROVE], [], { userId: AWARDER })).toEqual([
+      act('decide', { enabled: false, reason: 'separationOfDuties' }),
+      act('return'),
+    ]);
+    expect(offers('pendingApproval', [APPROVE], [], { userId: BUYER })).toEqual([
+      act('decide', { enabled: false, reason: 'separationOfDuties' }),
+      act('return', { enabled: false, reason: 'separationOfDuties' }),
+    ]);
   });
 });

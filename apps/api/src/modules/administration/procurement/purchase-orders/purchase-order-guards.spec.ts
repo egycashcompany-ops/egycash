@@ -62,7 +62,7 @@ describe('spec 9: one writer of an order’s status', () => {
 
   it('inside the feature every write is the service’s, and the repository has one of its own', () => {
     const calls =
-      /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|moveStatus|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
@@ -73,11 +73,14 @@ describe('spec 9: one writer of an order’s status', () => {
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status in two places so far: a create’s draft and the cancel', () => {
-    expect([...service.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
-      'draft',
-      'cancelled',
-    ]);
+  it('writes a status where an act of the table does: a create, a decision that settles, a return and a cancel', () => {
+    const written = (act: string) =>
+      [...method(act).matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
+    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(5);
+    expect(written('create')).toEqual(['draft']);
+    expect(written('decide')).toEqual(['approved', 'rejected']);
+    expect(written('returnForAmendment')).toEqual(['draft']);
+    expect(written('cancel')).toEqual(['cancelled']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
   });
@@ -98,18 +101,28 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       'if (!from[before.status]) throw invalidTransition(before.status);',
     );
     expect(repository).toContain('status: { $in: statusesWhere(read.from) },');
-    for (const [act, key] of [
-      ['update', 'EDIT'],
-      ['cancel', 'CLOSE'],
+    for (const [act, key, set] of [
+      ['update', 'EDIT', 'PO_CONTENT_EDITABLE'],
+      ['cancel', 'CLOSE', 'PO_CANCELLABLE'],
     ] as const) {
       expect(method(act), act).toContain(
-        `const { before, scope } = await this.loadFor(${key}, PO_CONTENT_EDITABLE, id, input, ctx);`,
+        `const { before, scope } = await this.loadFor(${key}, ${set}, id, input, ctx);`,
       );
     }
-    expect(method('cancel')).toContain('{ version: input.version, from: PO_CONTENT_EDITABLE },');
-    expect(method('cancel')).toContain(
-      'if (after === null) throw await this.moveMiss(id, PO_CONTENT_EDITABLE, scope);',
+    expect(method('cancel')).toContain('{ version: input.version, from: PO_CANCELLABLE },');
+    expect(method('cancel')).toContain('() => this.moveMiss(id, PO_CANCELLABLE, scope),');
+    // A decision and a return, of what waits on one: as it is read, as it is written, and as a miss.
+    expect(helper('loadOnChain')).toContain(
+      'if (!PO_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);',
     );
+    expect(repository).toContain(
+      'protected readonly awaitingDecision = statusesWhere(PO_APPROVAL_PENDING);',
+    );
+    for (const act of ['decide', 'returnForAmendment']) {
+      expect(method(act), act).toContain(
+        '() => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),',
+      );
+    }
   });
 
   it('no filter spells a status: the repository names none, and each question its own set', () => {
@@ -155,17 +168,30 @@ describe('what an order takes from the award, and not from the body (OD-27 A)', 
 });
 
 describe('spec 10: every write is version-checked, and answers in one order (P4 plan §4.2)', () => {
-  it('the edit and the cancel carry the body’s version and the act’s own scope', () => {
+  it('every write carries the body’s version and the act’s own scope', () => {
     const updates = service.split('repository.updateById(').slice(1);
     expect(updates).toHaveLength(1);
     expect(updates[0]).toMatch(
       /^id, set, \{\s*by: ctx\.userId,\s*version: input\.version,\s*scope,/,
     );
-    const moves = service.split('repository.moveStatus(').slice(1);
-    expect(moves).toHaveLength(1);
-    expect(moves[0]?.slice(0, moves[0].indexOf(');'))).toMatch(
-      /version: input\.version[\s\S]*ctx\.userId,\s*scope\b/,
-    );
+    const conditional = [
+      ...service.matchAll(
+        /repository\.(moveStatus|appendDecision|archiveRound)\(([\s\S]*?)\n {8}\),/g,
+      ),
+    ];
+    expect(conditional.map((write) => write[1])).toEqual([
+      'appendDecision',
+      'archiveRound',
+      'moveStatus',
+    ]);
+    for (const [, name, sent] of conditional) {
+      expect(sent, name).toMatch(
+        /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*session,$/,
+      );
+      // The chain's two hold the round's length too, so nothing lands on a round that moved on.
+      if (name !== 'moveStatus')
+        expect(sent, name).toContain('entries: before.approvalSteps.length');
+    }
     const filter = /async moveStatus\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
       repository,
     )?.[1];
@@ -232,19 +258,90 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     ]);
   });
 
-  it('a cancel asks its reason after the load, writes the order once, and is audited after', () => {
+  it('a cancel asks its reason after the load, writes the order once, and is told after', () => {
     inOrder(method('cancel'), [
       'this.loadFor(',
       'cancelReasonRefusal(',
       'repository.ensureCollection()',
       "runAdministrationHook('purchaseOrder.cancel.beforeWrite')",
+      'this.writeAndGiveBack(',
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditPurchaseOrderCancelled(',
+      'announcePurchaseOrderCancelled(',
+    ]);
+    // A draft's cancel is no event.
+    expect(method('cancel')).toContain(
+      'if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);',
+    );
+  });
+
+  it('a decision and a return are loaded under `.approve`, then the override, and neither asks a key to reach the branch', () => {
+    const load = helper('loadOnChain');
+    expect(load).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
+    inOrder(load, [
+      'repository.findById(id, scope)',
+      'approvalNotPending(before.status)',
+      'assertCurrentVersion(before, version)',
+      'throw new NotFoundError(',
+    ]);
+    // A rung may be held at a level below the branch (P4 plan §4.2).
+    expect(load).not.toContain('keyReachesBranch');
+  });
+
+  it('a decision answers the pairs, its reason, then the engine once, and writes what it answered', () => {
+    inOrder(method('decide'), [
+      'this.loadOnChain(',
+      "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
+      'rejectionReasonRefusal(input)',
+      'purchaseOrderSubject(before)',
+      'decideOnChain(',
+      'storedEntriesOf(',
+      'repository.ensureCollection()',
+      "runAdministrationHook('purchaseOrder.decide.beforeWrite')",
+      'this.writeAndGiveBack(',
+      'repository.appendDecision(',
+      'auditPurchaseOrderDecided(',
+      'announcePurchaseOrderApproved(',
+      'announcePurchaseOrderRejected(',
+    ]);
+    expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
+  });
+
+  it('a return answers pair A1, then the reader’s place on the chain, then its write', () => {
+    inOrder(method('returnForAmendment'), [
+      'this.loadOnChain(',
+      "separationOfDutiesRefusal(before, ctx.userId, 'return')",
+      'trailOnChain(await purchaseOrderSubject(before), ctx)',
+      'approvalNotYourStep()',
+      'repository.ensureCollection()',
+      "runAdministrationHook('purchaseOrder.return.beforeWrite')",
+      'this.writeAndGiveBack(',
+      'repository.archiveRound(',
+      'auditPurchaseOrderReturned(',
     ]);
   });
 
-  it('a draft holds nothing: no act of it opens a transaction, nor touches a request or an RFQ', () => {
-    expect(service).not.toMatch(/unitOfWork\(|touchAwarded|claimOrdered|giveBack/);
+  it('what an order held goes back in the transaction that ends it, and a miss throws there (P4 plan §7.5)', () => {
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(1);
+    const write = helper('writeAndGiveBack');
+    inOrder(write, [
+      'unitOfWork(async (session)',
+      'await write(session)',
+      'if (after === null) throw await miss();',
+      'giveBackPurchaseRequestLines(held, session)',
+    ]);
+    // The rejection alone gives back of a decision; a return and a cancel always do.
+    expect(method('decide')).toContain(
+      "settled.status === 'rejected' ? heldSourcesOf(before) : [],",
+    );
+    for (const act of ['returnForAmendment', 'cancel']) {
+      expect(method(act), act).toMatch(/this\.writeAndGiveBack\(\s*heldSourcesOf\(before\),/);
+    }
+    // Nothing claims yet (P4.5b), and no draft's act writes a request or an RFQ.
+    expect(service).not.toMatch(/touchAwarded|claimOrdered/);
+    for (const act of ['create', 'update']) {
+      expect(method(act), act).not.toMatch(/writeAndGiveBack|heldSourcesOf/);
+    }
   });
 });

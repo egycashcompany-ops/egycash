@@ -994,7 +994,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P4.4’s six, each under its keys and its schema, and deletes no order', () => {
+  it('serves P4.4’s six and P4.5a’s three, each under its keys and its schema, and deletes no order', () => {
     expect(
       routes.map((r) =>
         [
@@ -1006,12 +1006,16 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationPurchaseOrder.view ListAdministrationPurchaseOrdersQuerySchema',
-      // Before `/:id`, which would read it as an id.
+      // These two before `/:id`, which would read each as an id.
+      'GET /awaiting-decision administrationPurchaseOrder.approve ListAdministrationPurchaseOrdersAwaitingDecisionQuerySchema',
       'GET /award administrationPurchaseOrder.create,administrationPurchaseOrder.edit AdministrationPurchaseOrderAwardQuerySchema',
       // One record for whoever views orders and whoever decides them.
       'GET /:id administrationPurchaseOrder.view,administrationPurchaseOrder.approve ',
       'POST / administrationPurchaseOrder.create CreateAdministrationPurchaseOrderSchema',
       'PATCH /:id administrationPurchaseOrder.edit UpdateAdministrationPurchaseOrderSchema',
+      // The platform's override stands in for `.approve` (ADR-041 decision 6).
+      'POST /:id/decide administrationPurchaseOrder.approve,approval.override DecideAdministrationPurchaseOrderSchema',
+      'POST /:id/return administrationPurchaseOrder.approve,approval.override ReturnAdministrationPurchaseOrderSchema',
       'POST /:id/cancel administrationPurchaseOrder.close CancelAdministrationPurchaseOrderSchema',
     ]);
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');

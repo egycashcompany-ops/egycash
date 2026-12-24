@@ -7,13 +7,17 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type CancelAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
+  type DecideAdministrationPurchaseOrder,
+  type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
+  type ReturnAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { type AuthContext } from '../../../../shared/types';
 import {
+  toAdministrationPurchaseOrderAwaitingDecisionDto,
   toAdministrationPurchaseOrderAwardDto,
   toAdministrationPurchaseOrderDetailDto,
   toAdministrationPurchaseOrderDto,
@@ -26,12 +30,18 @@ type IdParam = { id: string };
 const detail = async (
   doc: AdministrationPurchaseOrderDoc,
   ctx: AuthContext,
-): Promise<AdministrationPurchaseOrderDetailDto> =>
-  toAdministrationPurchaseOrderDetailDto(
+): Promise<AdministrationPurchaseOrderDetailDto> => {
+  const [record, trail] = await Promise.all([
+    service.recordOf(doc, ctx),
+    service.trailFor(doc, ctx),
+  ]);
+  return toAdministrationPurchaseOrderDetailDto(
     doc,
-    await service.recordOf(doc, ctx),
-    service.actionsFor(doc, ctx),
+    record,
+    trail,
+    service.actionsFor(doc, ctx, trail),
   );
+};
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */
 const answerWrite = async (
@@ -53,6 +63,19 @@ export const listAdministrationPurchaseOrders = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseOrdersQuery>(req);
   okPage(res, await service.list(query, authContext(req)), toAdministrationPurchaseOrderDto);
+};
+
+/** What awaits a decision within the reader's `.approve` reach. */
+export const listAdministrationPurchaseOrdersAwaitingDecision = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ListAdministrationPurchaseOrdersAwaitingDecisionQuery>(req);
+  okPage(
+    res,
+    await service.awaitingDecision(query, authContext(req)),
+    toAdministrationPurchaseOrderAwaitingDecisionDto,
+  );
 };
 
 export const getAdministrationPurchaseOrderAward = async (
@@ -91,6 +114,24 @@ export const updateAdministrationPurchaseOrder = async (
   const { body, params } = validated<UpdateAdministrationPurchaseOrder, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
+};
+
+export const decideAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<DecideAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.decide(params.id, body, ctx));
+};
+
+export const returnAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<ReturnAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.returnForAmendment(params.id, body, ctx));
 };
 
 export const cancelAdministrationPurchaseOrder = async (

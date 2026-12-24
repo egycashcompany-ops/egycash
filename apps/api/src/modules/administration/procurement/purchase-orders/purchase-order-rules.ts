@@ -15,7 +15,9 @@ import {
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
 import { placementRefusal, type PlacementProblem } from '../../people/index';
+import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import { availableActions, findTransition } from '../../shared/lifecycle';
+import type { PairFacts } from '../../shared/separation-of-duties';
 import type { SourceableLine } from '../purchase-requests/index';
 import {
   PURCHASE_ORDER_ACTS,
@@ -344,15 +346,25 @@ export const cancelReasonRefusal = (
 
 /**
  * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
- * they hold, disabled with `outOfReach` when that key does not write to the order's branch.
+ * they hold, disabled with `outOfReach` when that key does not write to the order's branch. A decision
+ * and a return ask instead that the key read the order, since a rung may be held below the branch.
  */
-export const purchaseOrderActions = (facts: {
-  status: AdministrationPurchaseOrderStatus;
-  holds: (key: string) => boolean;
-  reaches: (key: string) => boolean;
-}): AdministrationAvailableActionDto[] =>
-  availableActions(PURCHASE_ORDER_ACTS, facts.status, (act) => {
+export const purchaseOrderActions = (
+  document: PairFacts & { status: AdministrationPurchaseOrderStatus },
+  facts: {
+    userId: string;
+    holds: (key: string) => boolean;
+    reaches: (key: string) => boolean;
+    loads: (key: string) => boolean;
+    /** The reader's place on the chain; null while the order holds no pin. */
+    place: ViewerPlace | null;
+  },
+): AdministrationAvailableActionDto[] =>
+  availableActions(PURCHASE_ORDER_ACTS, document.status, (act) => {
     const key = PURCHASE_ORDER_ACT_KEYS[act];
+    if (act === 'decide' || act === 'return') {
+      return judgeChainAct(act, { document, approve: key, ...facts });
+    }
     if (!facts.holds(key)) return null;
     const reason: AdministrationPurchaseOrderActionReason | null = facts.reaches(key)
       ? null

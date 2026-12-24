@@ -1034,7 +1034,9 @@ export const ErrorCodes = {
    * field as listed there; on an RFQ's award, one of `ADMINISTRATION_RFQ_AWARD_PROBLEMS`, the same
    * way. On a purchase order's create or draft edit, one of
    * `ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS`, the same way; the award it may order from also
-   * answers 'rfqId' with 'notAwarded'. Later acts add theirs as they ship.
+   * answers 'rfqId' with 'notAwarded'. Its decision and its return answer
+   * `ADMINISTRATION_APPROVAL_UNIT_PROBLEMS`, 'departmentId' with 'copyMoved', as a request's do. Later
+   * acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1065,8 +1067,8 @@ export const ErrorCodes = {
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
-   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7); or a
-   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
+   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7) or of a
+   * purchase order that carries one (§5.6 rows 9–12); or a quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
    * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
@@ -1074,8 +1076,9 @@ export const ErrorCodes = {
    * 403 — a separation-of-duties pair keeps the caller off this act (design §6.6, OD-21 B), whatever
    * key, override or delegation they hold; nothing was written. One detail, `field` 'actor', `code`
    * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
-   * submitted the document, so decides and returns none of it) or 'B1' (the caller already decided
-   * another rung of the current round). Another person within reach decides it.
+   * submitted the document, so decides and returns none of it), 'B1' (the caller already decided
+   * another rung of the current round) or 'B3' (the caller chose the offer a purchase order buys, so
+   * decides none of its rungs). Another person within reach decides it.
    */
   ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**

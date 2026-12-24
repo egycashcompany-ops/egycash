@@ -26,6 +26,52 @@ export const heldBySource = ({ sources, cancelledQty }: SourcedLine): number[] =
   return held;
 };
 
+/** What one source of an order holds of a request's line, named as its paper names it. */
+export interface HeldSource {
+  purchaseRequestId: string;
+  purchaseRequestNumber: string | null;
+  prLineId: string;
+  itemCode: string;
+  qty: number;
+}
+
+/** What an order gives back as it ends: what each of its sources still holds, and a draft nothing. */
+export const heldSourcesOf = ({
+  status,
+  lines,
+}: {
+  status: AdministrationPurchaseOrderStatus;
+  lines: readonly {
+    itemCode: string;
+    cancelledQty: number;
+    sources: readonly {
+      purchaseRequestId: unknown;
+      purchaseRequestNumber: string | null;
+      prLineId: unknown;
+      qty: number;
+    }[];
+  }[];
+}): HeldSource[] =>
+  !PO_COUNTS_AS_ORDERED[status]
+    ? []
+    : lines.flatMap((line) => {
+        const held = heldBySource(line);
+        return line.sources.flatMap((source, i) => {
+          const qty = held[i] ?? 0;
+          return qty === 0
+            ? []
+            : [
+                {
+                  purchaseRequestId: String(source.purchaseRequestId),
+                  purchaseRequestNumber: source.purchaseRequestNumber,
+                  prLineId: String(source.prLineId),
+                  itemCode: line.itemCode,
+                  qty,
+                },
+              ];
+        });
+      });
+
 /** An order as its award counts it. */
 export interface OrderOfAward {
   status: AdministrationPurchaseOrderStatus;

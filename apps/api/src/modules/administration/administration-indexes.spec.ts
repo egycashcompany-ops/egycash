@@ -531,6 +531,21 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
       '\n  readonly ready = repository.ensureCollection;\n',
     );
+    // Each act of an order that may give back waits in its own body, before the shared write opens one.
+    const orders = read(join('procurement', 'purchase-orders', 'purchase-order.service.ts'));
+    const acts = orders
+      .split('\n  async ')
+      .filter((body) => body.includes('this.writeAndGiveBack('));
+    expect(acts.map((body) => body.slice(0, body.indexOf('(')))).toEqual([
+      'decide',
+      'returnForAmendment',
+      'cancel',
+    ]);
+    for (const body of acts) {
+      const waits = body.indexOf('await administrationPurchaseRequestService.ready();');
+      expect(waits).toBeGreaterThan(0);
+      expect(waits).toBeLessThan(body.indexOf('this.writeAndGiveBack('));
+    }
   });
 
   it('a signed copy waits for its document’s collection before a byte is stored (P3.6; P4.1)', () => {

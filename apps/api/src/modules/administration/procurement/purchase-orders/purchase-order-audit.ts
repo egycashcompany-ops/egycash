@@ -1,10 +1,15 @@
 // What an order's writes leave behind, after the write (design §10.1–§10.2; P4 plan §10): one audit
 // row per act, then one `update` signal WITH the order's branch — the audit row announces itself to
 // the organization-wide room only, since it names no branch, and a buyer whose key is a branch's
-// joins that branch's room. The RFQ's shape.
+// joins that branch's room. The RFQ's shape. An act that gives back also signals each request it wrote,
+// on the request's own branch: its requester holds no key to orders, and nothing else would refresh
+// what they see of it.
+import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
+import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
+import type { HeldSource } from './purchase-order-progress';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -93,19 +98,106 @@ export const auditPurchaseOrderEdited = async (
   signalPurchaseOrder(id, String(after.branchId));
 };
 
-/** An order cancelled: one `cancel` row — the status's move and the reason — then its signal. */
-export const auditPurchaseOrderCancelled = async (
-  before: AdministrationPurchaseOrderDoc,
+/** What an act gave back: what its order's sources held, and the requests that were written. */
+export interface GivenBack {
+  held: readonly HeldSource[];
+  requests: readonly MovedPurchaseRequest[];
+}
+
+/** What went back, by request, for the act's row; nothing when the order held nothing. */
+const givenBackChange = ({ held }: GivenBack): AuditChange[] =>
+  held.length === 0
+    ? []
+    : [
+        {
+          field: 'givenBack',
+          old: null,
+          new: held.map(
+            ({ purchaseRequestId, purchaseRequestNumber, prLineId, itemCode, qty }) => ({
+              purchaseRequest: purchaseRequestNumber ?? purchaseRequestId,
+              prLineId,
+              itemCode,
+              qty,
+            }),
+          ),
+        },
+      ];
+
+/** One row of an act on a submitted order, then its signal and each written request's. */
+const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
+  action: 'approvalDecision' | 'statusChange' | 'cancel',
+  changes: AuditChange[],
+  given: GivenBack,
 ): Promise<void> => {
   const id = String(after._id);
   await auditService.record({
     entityRef: purchaseOrderEntityRef(id),
-    action: 'cancel',
-    changes: diffChanges(
+    action,
+    changes: [...changes, ...givenBackChange(given)],
+  });
+  signalPurchaseOrder(id, String(after.branchId));
+  for (const { id: requestId, branchId } of given.requests) {
+    signalPurchaseRequest(requestId, branchId);
+  }
+};
+
+/**
+ * A decision (ADR-041 decision 7): one `approvalDecision` row, written by the order since its types
+ * are registered `{ audit: 'host' }` — the status where the rung settled it, the engine's own changes,
+ * the band's type and the comment.
+ */
+export const auditPurchaseOrderDecided = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  decision: { auditChanges: readonly AuditChange[]; comment: string | null },
+  given: GivenBack,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'approvalDecision',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      ...decision.auditChanges,
+      { field: 'requestType', old: null, new: before.approvalRequestType },
+      { field: 'comment', old: null, new: decision.comment },
+    ],
+    given,
+  );
+};
+
+/** A return: one `statusChange` row — why, and which round it ended. */
+export const auditPurchaseOrderReturned = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  { reason, round }: { reason: string; round: number },
+  given: GivenBack,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'reason', old: null, new: reason },
+      { field: 'round', old: null, new: round },
+    ],
+    given,
+  );
+};
+
+/** An order cancelled: one `cancel` row — the status's move and the reason. */
+export const auditPurchaseOrderCancelled = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  given: GivenBack,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    diffChanges(
       { status: before.status, reason: null },
       { status: after.status, reason: after.cancelReason },
     ),
-  });
-  signalPurchaseOrder(id, String(after.branchId));
+    given,
+  );
 };

@@ -23,6 +23,7 @@ import {
   type AdministrationPurchaseRequestSubmitProblem,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { type ActDef, type TransitionDef, type TransitionTable } from '../../shared/lifecycle';
 
 /** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
@@ -35,8 +36,6 @@ const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const CANCEL = 'administrationPurchaseRequest.cancel';
-/** The platform's override key (ADR-041 decision 6), the approve key's substitute. */
-export const APPROVAL_OVERRIDE = 'approval.override';
 
 /** Design §5.4's nine rows, in its order. */
 export const PURCHASE_REQUEST_TRANSITIONS: TransitionTable<

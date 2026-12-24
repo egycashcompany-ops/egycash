@@ -1429,7 +1429,7 @@ export const leaverBlockerText = (row: ItFpLeaverRowDto, locale: Locale): string
 export const removalStatusText = (removal: ItFpRemovalDto | null, locale: Locale, t: T): string =>
   removal === null
     ? ''
-    : removal.status === 'done' && (removal.restoring || removal.restoredAt !== null)
+    : removal.restoring || putBack(removal)
       ? t(`it.fp.lv.rm.${stateKey(removal)}`)
       : itFpRemovalStatusLabel[removal.status][locale === 'ar' ? 'ar' : 'en'];
 

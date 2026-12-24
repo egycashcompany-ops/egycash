@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { itFpRemovalsAtOnce } from './it-fingerprint-fleet.js';
 import {
   itFpNobodyThere,
+  itFpNoConnection,
   itFpNotInTime,
   itFpRemovalReason,
   itFpUnreachable,
@@ -85,6 +86,9 @@ describe('the reason a removal’s sentence gives', () => {
       expect(itFpUnreachable(said)).toBe(true);
     }
     expect(itFpUnreachable('The machine refused to give this person')).toBe(false);
+    // A line that failed is about the machine; a silence can be about the person asked for.
+    expect(itFpNoConnection('Could not reach 10.0.0.21:4370')).toBe(true);
+    expect(itFpNoConnection('timed out')).toBe(false);
   });
 });
 
@@ -98,7 +102,15 @@ describe('what the machine says of somebody it does not hold', () => {
     ]) {
       expect(itFpNobodyThere(said)).toBe(true);
     }
-    for (const said of ['timed out', 'The machine refused', 'Machine not found', '', null]) {
+    for (const said of [
+      'timed out',
+      'The machine refused',
+      'Machine not found',
+      'person 4831 failed: machine not found',
+      'Invalid handle: device not found',
+      '',
+      null,
+    ]) {
       expect(itFpNobodyThere(said)).toBe(false);
     }
   });

@@ -74,6 +74,7 @@ import {
   type ItFpTransferDoc,
 } from './fleet.model';
 import { itFpLeaversService } from './leavers.service';
+import { GONE_MS, REMOVAL_STUCK_MS } from './removal-queue';
 
 const EXPIRE_MS = IT_FP_COMMAND_EXPIRE_MINUTES * 60_000;
 const PAYLOAD_TTL_MS = IT_FP_PAYLOAD_TTL_HOURS * 3_600_000;
@@ -82,14 +83,7 @@ const PAYLOAD_TTL_MS = IT_FP_PAYLOAD_TTL_HOURS * 3_600_000;
  * is closed after this, so the machine can be asked again; a real sync or export ends in minutes.
  */
 const STUCK_MS = 2 * 3_600_000;
-/**
- * A REMOVAL's command is counted from when it was handed over, never from when it was made: it
- * waits in ECMS for as long as it takes (`leavers.service.ts`). Handed over and not confirmed, it
- * ends after `EXPIRE_MS`; confirmed, after this, which is longer than the six hours a branch
- * server keeps a request itself, or sooner when that machine has answered nothing for
- * `SILENT_MS` (its PC restarted and forgot what it had).
- */
-const REMOVAL_STUCK_MS = 6.5 * 3_600_000;
+/** A removal's command answered nothing for this long, by a machine that answered nothing either. */
 const SILENT_MS = 30 * 60_000;
 /** Made and still here after this, its branch server has gone quiet: it is taken back unasked. */
 const NOT_HANDED_MS = 2 * 60_000;
@@ -504,6 +498,16 @@ class ItFingerprintFleetService {
         { upsert: true },
       ).exec();
     }
+    // A machine that was missing for less than an hour when its branch went quiet has been missing
+    // no longer than that: the time nobody reported says nothing about the machine.
+    if (wasAway && previous?.lastReportAt != null) {
+      const quiet = now.getTime() - previous.lastReportAt.getTime();
+      await ItFpMachineModel.updateMany(
+        { serverId: report.serverId, isGone: true, goneAt: { $gt: new Date(previous.lastReportAt.getTime() - GONE_MS) } },
+        [{ $set: { goneAt: { $add: ['$goneAt', quiet] } } }],
+        { updatePipeline: true },
+      ).exec();
+    }
     await ItFpMachineModel.updateMany({ serverId: report.serverId, key: { $nin: keys }, isGone: false }, { $set: { isGone: true, goneAt: now } }).exec();
 
     // 2. The outcomes of earlier commands.
@@ -580,6 +584,7 @@ class ItFingerprintFleetService {
       { $set: { people: body.people, storedPeopleHash: body.peopleHash, peopleCount: body.people.length, peopleAt: new Date() } },
     ).exec();
     if (res.matchedCount === 0) throw new NotFoundError('unknown machine');
+    await itFpLeaversService.settleStopped([body.machineKey], new Date());
   }
 
   /** One machine's scans of one day, sent because a machine page asked for them. */

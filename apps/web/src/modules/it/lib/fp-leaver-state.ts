@@ -9,7 +9,9 @@
 // changed since is laid over it here, from what the page keeps asking the server.
 import {
   IT_FP_REMOVAL_ACTIVE_STATUSES,
+  itFpLastDidAt,
   itFpPutBackByAdmin,
+  itFpPutBackFrom,
   itFpTookNobodyOff,
   type ItFpLeaverRowDto,
   type ItFpRemovalDto,
@@ -49,8 +51,12 @@ export const currentRemovals = (
     const hadOpen = onItsWay(had ?? null);
     if (open === hadOpen ? newer(r, had) : open) current.set(keyOf(r), r);
   }
-  // One that found them off the machine already gives way to the one that took them off.
-  for (const [key, r] of current) if (itFpTookNobodyOff(r)) current.set(key, tookOff.get(key) ?? r);
+  // One that found them off the machine already gives way to the one that took them off, when that
+  // one ended after it was asked for. An earlier one did not: they were on the machine again since.
+  for (const [key, r] of current) {
+    const by = tookOff.get(key);
+    if (itFpTookNobodyOff(r) && by !== undefined && itFpLastDidAt(by) >= r.createdAt) current.set(key, by);
+  }
   return current;
 };
 
@@ -70,26 +76,26 @@ export const rowsNow = (
   checkedAt: string,
 ): ItFpLeaverRowDto[] => {
   const current = currentRemovals(removals.values());
-  const lastDone = new Map<string, ItFpRemovalDto>();
+  const wentThrough = new Map<string, ItFpRemovalDto[]>();
   for (const r of removals.values()) {
-    if (r.status === 'done' && !itFpTookNobodyOff(r) && newer(r, lastDone.get(keyOf(r)))) lastDone.set(keyOf(r), r);
+    if (r.status === 'done') wentThrough.set(keyOf(r), [...(wentThrough.get(keyOf(r)) ?? []), r]);
   }
   return rows.map((row) => {
     const removal = current.get(row.rowKey) ?? row.removal;
-    const done = lastDone.get(row.rowKey);
-    // The check knew the newest one that went through; only that one, or a later one, changes it.
+    const did = wentThrough.get(row.rowKey) ?? [];
+    // The check knew them all, the page may not: only the one the check named, or something done
+    // since, changes what it said.
     const says =
-      done !== undefined &&
-      (row.autoHold === null ||
-        done.id === row.autoHold.removalId ||
-        new Date(done.createdAt) > new Date(checkedAt));
+      did.length > 0 &&
+      (row.autoHold === null || did.some((r) => r.id === row.autoHold?.removalId || itFpLastDidAt(r) > checkedAt));
+    const from = itFpPutBackFrom(did);
     const autoHold = !says
       ? row.autoHold
-      : itFpPutBackByAdmin(done)
+      : from !== null && itFpPutBackByAdmin(from)
         ? {
-            removalId: done.id,
-            at: done.restoredAt ?? done.earlierRestores.at(-1)?.at ?? null,
-            by: done.restoredBy?.name ?? null,
+            removalId: from.id,
+            at: from.restoredAt ?? from.earlierRestores.at(-1)?.at ?? null,
+            by: from.restoredBy?.name ?? null,
           }
         : null;
     return { ...row, removal, autoHold };

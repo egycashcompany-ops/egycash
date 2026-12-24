@@ -416,6 +416,8 @@ export interface ItFpRemovalDoc extends BaseDocFields {
   misses: number;
   /** When it was last tried for nothing. */
   missedAt?: Date | null;
+  /** «Stop» was pressed while it was in progress: it may finish, and is not asked for again. */
+  stopAskedAt?: Date | null;
   /** Automatic only: the moment the grace period ends — «will be removed on …». */
   dueAt: Date | null;
   /** The `export_person` reading the fingerprints, then the `delete_person` removing the person. */
@@ -460,6 +462,7 @@ const removalSchema = new Schema<ItFpRemovalDoc>(
     startedAt: { type: Date, default: null },
     misses: { type: Number, required: true, default: 0 },
     missedAt: { type: Date, default: null },
+    stopAskedAt: { type: Date, default: null },
     dueAt: { type: Date, default: null },
     exportCommandId: { type: Schema.Types.ObjectId, default: null },
     deleteCommandId: { type: Schema.Types.ObjectId, default: null },

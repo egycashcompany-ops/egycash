@@ -68,18 +68,25 @@ export type ItFpRemovalReason = (typeof IT_FP_REMOVAL_REASONS)[number];
 
 /** The branch server held the request and dropped it before the machine was asked anything. */
 const NOT_IN_TIME = /did not pick this up|did not get to this in time/iu;
+/** The line to the machine failed: that is about the machine, never about the person asked for. */
+const NO_CONNECTION =
+  /could ?n[o']t (reach|connect)|can(no|')t (reach|connect)|unreachable|no route to host|connection (refused|reset|timed out|aborted|lost)/iu;
 /** The machine itself did not answer. A machine that answers and refuses is not one of these. */
-const UNREACHABLE =
-  /could ?n[o']t (reach|connect)|can(no|')t (reach|connect)|unreachable|no route to host|connection (refused|reset|timed out|aborted|lost)|timed ?out|did not answer|not responding/iu;
+const UNREACHABLE = new RegExp(
+  `${NO_CONNECTION.source}|timed ?out|did not answer|not responding`,
+  'iu',
+);
 
 /** Asked to delete somebody the machine does not hold: they are off it, whoever took them off. */
 const NOBODY_THERE =
-  /nobody with (that|this)|no such (person|user)|(person|user|id)\b[^.]{0,30}(not found|does not exist|(is )?not on the machine)/iu;
+  /nobody with (that|this)|no such (person|user)|\b(person|user|id)\b(\s+#?\d+)?\s+((was |is )?not found|does not exist|(is )?not on the machine)/iu;
 
 export const itFpNobodyThere = (text: string | null | undefined): boolean =>
   NOBODY_THERE.test(text ?? '');
 export const itFpNotInTime = (text: string | null | undefined): boolean =>
   NOT_IN_TIME.test(text ?? '');
+export const itFpNoConnection = (text: string | null | undefined): boolean =>
+  NO_CONNECTION.test(text ?? '');
 export const itFpUnreachable = (text: string | null | undefined): boolean =>
   !itFpNotInTime(text) && UNREACHABLE.test(text ?? '');
 

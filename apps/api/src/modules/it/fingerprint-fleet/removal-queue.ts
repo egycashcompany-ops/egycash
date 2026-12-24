@@ -18,6 +18,14 @@ export const RETRY_MS = 30_000;
 const LAST_FEW = 3;
 /** Missing from its branch server's reports for less than this, a machine is away; longer, it is gone. */
 export const GONE_MS = 60 * 60_000;
+/**
+ * A REMOVAL's command is counted from when it was handed over, never from when it was made: it
+ * waits in ECMS for as long as it takes (`leavers.service.ts`). Handed over and not confirmed, it
+ * ends after `EXPIRE_MS`; confirmed, after this, which is longer than the six hours a branch
+ * server keeps a request itself, or sooner when that machine has answered nothing for
+ * `SILENT_MS` (its PC restarted and forgot what it had).
+ */
+export const REMOVAL_STUCK_MS = 6.5 * 3_600_000;
 /** Two finishes further apart than this had a pause between them, which says nothing about speed. */
 const GAP_MAX_MS = 5 * 60_000;
 /** How many of the last finished ones the time left is worked out from. */
@@ -77,7 +85,7 @@ export const standsStill = (
  * machine went away. What counts is that it answered SOMEBODY ELSE since this person was last
  * tried. Such a person goes to the back of the queue each time and ends up alone in it, with
  * nobody left to compare them with; so among the last few, one that was passed over before is
- * counted again, unless the machine is known to be down.
+ * counted again, unless the machine is known to be away.
  */
 export const isTheirOwn = (of: {
   answeredAt: Date | null;
@@ -87,9 +95,12 @@ export const isTheirOwn = (of: {
   /** Everybody else still on their way at this machine, and how many of them were never passed over. */
   others: { count: number; untried: number };
   live: QueueMachineFacts['live'];
+  /** This very try says so: the line to the machine failed, or the branch's connector is not running. */
+  away: boolean;
 }): boolean => {
   if (of.answeredAt !== null && of.answeredAt > of.since) return true;
-  if (of.misses === 0 || (of.live !== null && LIVE_DOWN.includes(of.live.state))) return false;
+  if (of.misses === 0 || of.away || (of.live !== null && LIVE_DOWN.includes(of.live.state)))
+    return false;
   return of.others.untried === 0 && of.others.count < LAST_FEW;
 };
 
@@ -128,7 +139,9 @@ export const queuePause = (
     // would not do: a connection that came up once after it would end every pause to come.
     const triedAt = tryAt === null ? pausedAt : new Date(tryAt.getTime() - PROBE_MS);
     const last = triedAt > pausedAt ? triedAt : pausedAt;
-    const back = m.live?.state === 'listening' && (timeOf(m.live.at) ?? last) > last;
+    // A time later than now is the branch PC's clock running ahead, and proves nothing.
+    const at = m.live?.state === 'listening' ? timeOf(m.live.at) : null;
+    const back = at !== null && at > last && at <= now;
     return back
       ? null
       : { reason: 'machineOffline', since: pausedAt, detail: m.removalsPausedWhy ?? null, probe };

@@ -104,9 +104,9 @@ export const usePastRemovals = (checkedAt: string | undefined) =>
   });
 
 /** One person's removals, however old: the lists above hold the newest five hundred each. */
-export const useFoundRemovals = (search: string) =>
+export const useFoundRemovals = (search: string, checkedAt: string | undefined) =>
   useQuery({
-    queryKey: [...KEY, 'removals', 'found', search],
+    queryKey: [...KEY, 'removals', 'found', search, checkedAt],
     queryFn: () => getRemovals({ search }),
     enabled: search !== '',
     placeholderData: keepPreviousData,

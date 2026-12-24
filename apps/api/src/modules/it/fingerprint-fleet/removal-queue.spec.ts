@@ -77,6 +77,10 @@ describe('when a machine’s queue stands still', () => {
       queuePause(machine({ ...paused, live: live('listening', ago(900)) }), server, now),
     ).not.toBeNull();
     expect(queuePause(machine({ ...paused, removalsAnsweredAt: ago(5) }), server, now)).toBeNull();
+    // The branch PC's clock is ahead: that time has not come, so it says nothing.
+    expect(
+      queuePause(machine({ ...paused, live: live('listening', ago(-600)) }), server, now),
+    ).not.toBeNull();
   });
 
   it('a live light that is down pauses it, unless the machine is answering removals all the same', () => {
@@ -121,6 +125,7 @@ describe('whose trouble a try for nothing is', () => {
       misses: 0,
       others: { count: 0, untried: 0 },
       live: null,
+      away: false,
       ...over,
     });
 
@@ -141,6 +146,8 @@ describe('whose trouble a try for nothing is', () => {
     expect(tried({ misses: 1, others: { count: 3, untried: 0 } })).toBe(false);
     expect(tried({ misses: 1, others: { count: 1, untried: 1 } })).toBe(false);
     expect(tried({ misses: 1, live: live('reconnecting') })).toBe(false);
+    // The line to the machine failed, or the connector is not running: nothing was asked about them.
+    expect(tried({ misses: 1, away: true })).toBe(false);
   });
 });
 

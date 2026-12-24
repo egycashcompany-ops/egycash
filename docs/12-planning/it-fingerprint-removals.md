@@ -29,9 +29,13 @@ So the rest wait in ECMS, where nothing expires.
 - **How many at once, per machine:** 10; 3 while its branch server is on 1.1.3 or older, or reports no
   version (`itFpRemovalsAtOnce`). A restore is not counted.
 - **The rules are read again** (exited, not rehired, not an admin, no scan in the last 14 days, the id
-  still theirs) before the backup and before the deletion, and once more when a command that was made
-  earlier is handed over (`notToHandOver`). A person they no longer allow is closed as `cancelled`,
-  with the reason.
+  still theirs) before the backup and before the deletion, once more when a command that was made
+  earlier is handed over, and every time a deletion is handed over again (`notToHandOver`). A person
+  they no longer allow is closed as `cancelled`, with the reason.
+- **«No scan» counts the scans HR could not place.** Somebody matched by their code only, or whose link
+  HR took off, has no punches: the import holds their scans under the ID itself
+  (`hr_attendance_quarantine`). Those are read for every ID, on every device; one that HR gave this
+  person on this machine only is read on this machine, because it can be somebody else's elsewhere.
 - **No backup, no deletion.** The deletion is only ever made from a removal that holds its own backup.
 - **One at a time per person per machine:** `ux_open_removal` refuses a second open removal. Asking by
   hand for somebody the automatic mode had planned or was skipping closes that one («Asked for by hand
@@ -55,32 +59,41 @@ fails that person: «The branch server did not get to this in time. Nothing was 
 The machine's queue pauses and nobody fails. The page says which it is: the branch server is offline,
 its connector is not running, the machine does not answer, or it is turned off there. A machine that
 did not answer is tried every two minutes with one person, and an answer opens its queue again. One
-that is missing from its branch server's reports is waited for, for an hour; after that, or when
+that is missing from its branch server's reports is waited for, for an hour of reports (the time a
+branch was off is not counted); after that, or when
 somebody took it off, its people fail and say so.
 
 **A green live light is no proof that a machine answers.** A try that came to nothing counts against
 the person only when the machine answered somebody else since they were last tried, or when they are
-among the last three and that happened to them before (`isTheirOwn`). Five of those in a row and that
+among the last three and that happened to them before (`isTheirOwn`). A failed connection, or a
+connector that is not running, is never the last three's own trouble. Five of those in a row and that
 person fails, alone.
 
 **A deletion that worked and whose answer was lost** is asked for again after thirty seconds. By then
 the machine's new list, or its answer «nobody with that ID», says that the person is off it, and the
-removal ends as done with its fingerprints kept.
+removal ends as done with its fingerprints kept. When it was stopped, or failed, before that, the
+machine's next list settles it the same way (`settleStopped`), so they can still be put back.
 
 ## 5. Stop and «Retry all failed»
 
-- **Stop** cancels who has not started, and those in progress finish. A deletion the machine had
-  already done when it was stopped is written down as done.
+- **Stop** cancels who has not started, and those in progress finish. It is remembered on them
+  (`stopAskedAt`): when their request comes to nothing they are cancelled, not asked for again. A
+  deletion the machine had already done when it was stopped is written down as done.
 - **Retry all failed** takes the failed rows of one machine, or of the list on screen. The server
   first answers how many would go and why the others would not (`preview`), and writes nothing. The
   press then uses the same queue and the same checks. A failed removal with a later one is left alone.
+- **A failed removal whose fingerprints were saved more than a day ago** stays as it is, and the person
+  gets a new removal with a new backup: they may have come back and registered other fingers since.
+- **Saved fingerprints cannot be deleted by hand** while the branch server may still carry out the
+  deletion they were saved for.
 
 ## 6. Put back, and removed again
 
 - A person put back is on the machine and is ticked, selected and removed like anybody else. Removing
   them again makes a new removal with its own backup; the earlier one keeps its backup and its
   restores.
-- They can be put back from their last removal that kept a backup.
+- They can be put back from their last removal that kept a backup. Whether they are back is decided by
+  time (`itFpPutBackFrom`): the last put-back against the last time anything took them off.
 - **The automatic mode leaves them** until an admin removes them by hand or presses «إلغاء الاستثناء»
   (`autoSkipClearedAt`). This is worked out from the removal, not stored: it holds for everybody put
   back before 2026-12-24 too. A later removal by hand that failed or was stopped changes nothing about

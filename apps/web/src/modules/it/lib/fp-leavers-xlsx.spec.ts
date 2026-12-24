@@ -176,4 +176,16 @@ describe('«فحص من انتهت خدمتهم» — the Excel file is Latin fo
     expect(all).toContain('2026-05-31');
     expect(all).toContain('4 · 2026-12-12');
   });
+
+  it('says somebody is back, and since when, though putting them back once more failed', async () => {
+    const back: ItFpRemovalDto = {
+      ...removal,
+      earlierRestores: [
+        { at: '2026-12-14T09:00:00.000Z', by: { id: 'u-700', name: 'مسؤول المثال' } },
+      ],
+    };
+    const last = (await sheets(leaversBook(check, rows, [back], t, 'ar'))).at(-1);
+    expect(last).toContain(t('it.fp.lv.rm.putBack'));
+    expect(last).toContain('2026-12-14');
+  });
 });

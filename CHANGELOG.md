@@ -1267,11 +1267,14 @@ its entry here in the same PR.
     rules are read again as each command is handed over, not only when it is made.
   - The page shows each machine's progress and a rough time left, and keeps them after a refresh. It has
     «إيقاف» (those not started stay, those in progress finish) and «إعادة محاولة كل ما فشل», which first
-    says how many will go.
-  - The removals' database indexes are built at every start, the one that refuses a second open removal
-    of the same person included.
+    says how many will go. A stop is remembered: somebody in progress whose request comes to nothing is
+    not asked for again.
   - Reasons are in the page's language, with the original text under «التفاصيل». «version 0.4 or later»
     is gone: the connector was running.
+- **A leaver who still scans is no longer offered for removal when HR has no link for their fingerprint**
+  (2026-12-24). «No scan in the last 14 days» read only the scans HR had placed. Somebody matched by
+  their code alone, or whose link was taken off, has theirs in the unmatched list, so the check, the
+  buttons and the automatic mode took them for absent. Both are read now.
 - **Somebody put back on a fingerprint machine can be removed again** (owner, 2026-12-24). Their last
   finished removal was read as where they stand now, so the row stayed locked and said «تم الحذف».
   - Only a removal waiting or in progress locks a row. The row says «أُعيد إلى الجهاز», and the next

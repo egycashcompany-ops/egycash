@@ -115,7 +115,7 @@ const removalSheet = (removals: readonly ItFpRemovalDto[], t: T, locale: Locale)
     removalStatusText(r, locale, t),
     removalReasonText(r, t),
     r.backupAt === null ? t('common.no') : `${r.backupFingers ?? 0} · ${day(r.backupAt)}`,
-    r.restoredAt === null ? '' : day(r.restoredAt),
+    day(r.restoredAt ?? r.earlierRestores.at(-1)?.at ?? null),
   ]),
 });
 

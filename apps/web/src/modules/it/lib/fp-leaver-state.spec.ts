@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItFpLeaverRowDto, ItFpRemovalDto } from '@ecms/contracts';
 import { mergeLive } from '../api/fingerprint-leavers-api';
-import { currentRemovals, failedOf, isAbout, originalText, removalsById, removedSince, restorable, rowsNow } from './fp-leaver-state';
+import { currentRemovals, failedOf, isAbout, originalText, removalsById, removedSince, restorable, rowsNow, selectable } from './fp-leaver-state';
 
 const CHECKED = '2026-12-24T09:00:00.000Z';
 const at = (time: string): string => `2026-12-24T${time}:00.000Z`;
@@ -63,9 +63,20 @@ describe('a row, as things move after the check', () => {
       autoHold: { removalId: 'r1' },
     });
     // Removed again by hand: the hold is over with it.
-    expect(now(held, removal({ id: 'r3', createdAt: at('09:10') }))?.autoHold).toBeNull();
+    expect(now(held, removal({ id: 'r3', createdAt: at('09:10'), finishedAt: at('09:11') }))?.autoHold).toBeNull();
     // An older one says nothing about it.
-    expect(now(held, removal({ id: 'r0', createdAt: at('07:00') }))?.autoHold).not.toBeNull();
+    expect(now(held, removal({ id: 'r0', createdAt: at('07:00'), finishedAt: at('07:02') }))?.autoHold).not.toBeNull();
+  });
+
+  it('names the removal they were last put back from, so that «clear the skip» clears that one', () => {
+    // On its way when the check was read, removed them after it, and they were put back from it.
+    const held = row({ autoHold: { removalId: 'r1', at: at('08:30'), by: 'Sample Admin' } });
+    const first = removal({ restoredAt: at('08:30') });
+    const second = removal({ id: 'r2', createdAt: at('08:50'), finishedAt: at('09:05'), restoredAt: at('09:20') });
+    expect(now(held, first, second)?.autoHold?.removalId).toBe('r2');
+    expect(now(held, first, { ...second, autoSkipClearedAt: at('09:30') })?.autoHold).toBeNull();
+    // Put back from the first one once more, the later fingerprints being deleted.
+    expect(now(row(), { ...first, restoredAt: at('09:40') }, { ...second, restoredAt: null })?.autoHold?.removalId).toBe('r1');
   });
 });
 
@@ -79,6 +90,14 @@ describe('a removal that found its person off the machine already', () => {
     }
     // With nothing before it, it is all there is to say.
     expect(currentRemovals([nobody]).get('m1|900')?.id).toBe('nobody');
+  });
+
+  it('does not give way to one from long before: they were on the machine again since', () => {
+    const old = removal({ id: 'old', createdAt: at('07:00'), finishedAt: at('07:05') });
+    const nobody = removal({ id: 'nobody', reason: 'alreadyOff', backupAt: null, createdAt: at('09:04'), finishedAt: at('09:05') });
+    const seen = now(row(), old, nobody);
+    expect(seen?.removal?.id).toBe('nobody');
+    expect(seen !== undefined && selectable(seen, CHECKED)).toBe(false);
   });
 });
 

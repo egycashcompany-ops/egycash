@@ -22,10 +22,7 @@ import { userService } from '../../src/platform/users';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
-import {
-  buildRemovalIndexes,
-  itFingerprintFleetService as fleet,
-} from '../../src/modules/it/fingerprint-fleet';
+import { itFingerprintFleetService as fleet } from '../../src/modules/it/fingerprint-fleet';
 import { ItFpRemovalModel } from '../../src/modules/it/fingerprint-fleet/fleet.model';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -265,26 +262,5 @@ describe('what they do', () => {
     const stop = await post('/stop', { machineKeys: [KEY] });
     expect(stop.status, JSON.stringify(stop.body)).toBe(200);
     expect(data<ItFpRemovalsStoppedDto>(stop)).toEqual({ stopped: 2, finishing: 3 });
-  });
-});
-
-describe('the indexes the queue stands on', () => {
-  it('are built at start-up even where nothing else builds them', async () => {
-    const names = async (): Promise<string[]> =>
-      (await ItFpRemovalModel.collection.listIndexes().toArray()).map((i) => String(i.name));
-    for (const name of ['ux_open_removal', 'ix_machine_queue']) {
-      await ItFpRemovalModel.collection.dropIndex(name);
-      expect(await names()).not.toContain(name);
-    }
-    await buildRemovalIndexes();
-    expect(await names()).toEqual(
-      expect.arrayContaining([
-        'ux_open_removal',
-        'ix_machine_queue',
-        'ix_person_newest',
-        'ix_machine_finished',
-        'ix_updated',
-      ]),
-    );
   });
 });

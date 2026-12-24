@@ -199,7 +199,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const openRemovals = useOpenRemovals();
   const pastRemovals = usePastRemovals(check.data?.checkedAt);
   const [person, setPerson] = useState('');
-  const found = useFoundRemovals(person.trim());
+  const found = useFoundRemovals(person.trim(), check.data?.checkedAt);
   const live = useRemovalsLive(check.data?.checkedAt);
   const remove = useRemoveLeavers();
   const stop = useStopRemovals();
@@ -243,12 +243,12 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     return steps;
   }, [check.data?.rows, check.data?.checkedAt, adminChanges]);
 
-  /** Every removal the page knows of: the check's, the two lists', then what changed since. */
+  /** Every removal the page knows of: the search's, the check's, the two lists', then what changed since. */
   const removals = useMemo(
     () =>
       removalsById(
-        (check.data?.rows ?? NO_ROWS).flatMap((r) => (r.removal === null ? [] : [r.removal])),
         found.data?.removals ?? NO_REMOVALS,
+        (check.data?.rows ?? NO_ROWS).flatMap((r) => (r.removal === null ? [] : [r.removal])),
         pastRemovals.data?.removals ?? NO_REMOVALS,
         openRemovals.data?.removals ?? NO_REMOVALS,
         Object.values(live.data?.changed ?? {}),

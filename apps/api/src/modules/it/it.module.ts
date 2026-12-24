@@ -55,7 +55,6 @@ import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
 import {
   buildFingerprintRegistrationRouter,
-  buildRemovalIndexes,
   buildItFingerprintFleetRouter,
   itFingerprintFleetService,
   itFpLeaversService,
@@ -723,11 +722,9 @@ export const itModule: ModuleManifest = {
     employeeTaskFileAuthorizer,
   ],
   // FR-23 — the employee tasks' notification templates, and Employee Self-Service widened with
-  // `itEmployeeTask.view`, on every start. HR boots first and creates that role. Then the
-  // indexes the fingerprint removals stand on. Neither step throws.
+  // `itEmployeeTask.view`, on every start. HR boots first and creates that role.
   seed: async () => {
     await seedItEmployeeTasks();
-    await buildRemovalIndexes();
   },
   eventSubscriptions: [
     {

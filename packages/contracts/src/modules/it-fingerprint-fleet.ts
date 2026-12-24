@@ -1060,8 +1060,7 @@ export interface ItFpRestoreDto {
  * «skipped by an admin»: it leaves them on the machine until somebody removes them by hand or
  * clears the skip.
  *
- * To be asked of the NEWEST removal of that person on that machine that went through. An older one
- * says nothing once they were removed again.
+ * To be asked of the removal `itFpPutBackFrom` names. Any other one says nothing about today.
  */
 export const itFpPutBackByAdmin = (
   r: Pick<ItFpRemovalDto, 'status' | 'restoredAt' | 'restoring' | 'earlierRestores' | 'autoSkipClearedAt'>,
@@ -1076,6 +1075,37 @@ export const itFpPutBackByAdmin = (
  */
 export const itFpTookNobodyOff = (r: Pick<ItFpRemovalDto, 'status' | 'reason' | 'backupAt'>): boolean =>
   r.status === 'done' && r.reason === 'alreadyOff' && r.backupAt === null;
+
+/** When a removal's person was last put back, or null. One still under way is the latest there is. */
+const putBackAt = (r: Pick<ItFpRemovalDto, 'restoredAt' | 'restoring' | 'earlierRestores'>): string | null =>
+  r.restoring ? '9999' : (r.restoredAt ?? r.earlierRestores.at(-1)?.at ?? null);
+
+type ItFpPersonHistory = Pick<
+  ItFpRemovalDto,
+  'status' | 'reason' | 'backupAt' | 'createdAt' | 'finishedAt' | 'restoredAt' | 'restoring' | 'earlierRestores'
+>;
+
+/** The last thing a removal that went through did: took its person off, or put them back. */
+export const itFpLastDidAt = (r: ItFpPersonHistory): string => putBackAt(r) ?? r.finishedAt ?? r.createdAt;
+
+/**
+ * Of ONE person's removals on ONE machine, the one an admin put them back from, when nothing took
+ * them off again after that. Null = they were never put back, or were removed since.
+ *
+ * By time, not by which removal is newest: somebody can be put back from an older one, when the
+ * fingerprints of the newest were deleted by hand.
+ */
+export const itFpPutBackFrom = <R extends ItFpPersonHistory>(removals: Iterable<R>): R | null => {
+  let from: R | null = null;
+  let takenOffAt = '';
+  for (const r of removals) {
+    if (r.status !== 'done' || itFpTookNobodyOff(r)) continue;
+    const off = r.finishedAt ?? r.createdAt;
+    if (off > takenOffAt) takenOffAt = off;
+    if (putBackAt(r) !== null && (from === null || itFpLastDidAt(r) > itFpLastDidAt(from))) from = r;
+  }
+  return from !== null && itFpLastDidAt(from) > takenOffAt ? from : null;
+};
 
 /** What one item of a bulk removal came to, in the same order the page sent them. */
 export interface ItFpRemovalOutcomeDto {

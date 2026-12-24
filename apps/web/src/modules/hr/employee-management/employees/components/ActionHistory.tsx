@@ -13,6 +13,7 @@ import { formatDate, localized } from '../../../../../shared/lib/format';
 import { useBranchNames } from '../../../../organization/shared/references';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { useCancelEmployeeAction, useEmployeeActions } from '../api/employee-queries';
+import { reportsOutcome } from '../lib/reports-outcome';
 
 /** Changes the history spells out as «from ← to», by the label of the field they move. */
 const BRANCH_FIELDS: Record<string, string> = {
@@ -41,6 +42,16 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
   const branchName = (id: unknown): string => {
     const branch = branchNames.find((b) => b.id === String(id));
     return branch === undefined ? '—' : localized(branch.name, locale);
+  };
+
+  const reportsLine = (action: EmployeeActionDto): JSX.Element | null => {
+    const outcome = reportsOutcome(action.changes);
+    if (outcome === null) return null;
+    return (
+      <span className="block text-xs text-slate-500">
+        {t(outcome.key, { n: outcome.count, code: outcome.code })}
+      </span>
+    );
   };
 
   const onCancel = async (action: EmployeeActionDto): Promise<void> => {
@@ -78,6 +89,7 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
                 })}
               </span>
             ))}
+          {reportsLine(a)}
         </span>
       ),
     },

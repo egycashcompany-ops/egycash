@@ -1,15 +1,12 @@
-// Who may be named an officer, or a direct manager in a group's filter (design E-4).
+// The people a group names, and who may act as an officer (design E-4).
 //
-// OFFICERS are EMPLOYEES — every serving employee, with a login or not. The owner: «عايز كل الموظفين
-// يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
-// حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله عادى». An officer acts
-// through whichever login is linked to them (`user.employeeId`, ADR-017), from the day it is active.
+// OFFICERS are named by job title (`officer-titles.ts`); the EMPLOYEES named before there were titles
+// stay until removed, and are shown here. An officer acts through whichever login is linked to them
+// (`user.employeeId`, ADR-017), from the day it is active.
 //
 // MANAGERS stay logins: the direct manager an employee's file names is a login
 // (`employment.managerId`), so a filter can only name a login there.
 //
-//   • the OFFICERS PICKER — serving employees for the text typed, each marked with whether they
-//     have an active account (`StatusOfficerOfficerDto`);
 //   • the MANAGERS PICKER — active employee logins of serving employees (`StatusOfficerPersonDto`);
 //   • the NAMES — the people a page of groups lists, in one read, whatever their status now;
 //   • the SERVING CHECK (`servingLogins`, `servingEmployeeOf`) — who may act as an officer now: an
@@ -32,7 +29,7 @@ import { jobTitleRepository } from '../../../../platform/organization';
 import { userService, type UserDoc } from '../../../../platform/users';
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
-import { SERVING_STATUSES, isServing } from '../../shared/serving';
+import { isServing } from '../../shared/serving';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
 
 /** The people reads are company-wide: an officer is not limited to the editor's branch. */
@@ -174,9 +171,7 @@ export const toStatusOfficerOfficer = (
 });
 
 /** The login linked to each of `employeeIds`, by employee id (lower-case). */
-export const loginsOfEmployees = async (
-  employeeIds: readonly string[],
-): Promise<Map<string, UserDoc>> => {
+const loginsOfEmployees = async (employeeIds: readonly string[]): Promise<Map<string, UserDoc>> => {
   const wanted = [...new Set(employeeIds.map((id) => id.toLowerCase()))].filter((id) =>
     Types.ObjectId.isValid(id),
   );
@@ -197,36 +192,6 @@ export const loginsOfEmployees = async (
 };
 
 class StatusOfficerPeopleService {
-  /**
-   * The officers picker: one page of serving employees matching the text typed, company-wide and by
-   * name, each with whether the login linked to them is active. A suspended employee is left out by
-   * the query itself, so a page is full and its count is right.
-   */
-  async officerCandidates(
-    query: ListStatusOfficerPeopleQuery,
-  ): Promise<Paginated<StatusOfficerOfficerDto>> {
-    const page = await employeeRepository.searchDirectory({
-      ...(query.search === undefined || query.search === '' ? {} : { search: query.search }),
-      status: 'employed',
-      statuses: [...SERVING_STATUSES],
-      sortBy: 'name',
-      sortDir: 'asc',
-      page: query.page,
-      pageSize: query.pageSize,
-    });
-    const rows = page.items;
-    const [logins, jobTitles] = await Promise.all([
-      loginsOfEmployees(rows.map((employee) => String(employee._id))),
-      jobTitlesOf(rows),
-    ]);
-    return {
-      items: rows.map((employee) =>
-        toStatusOfficerOfficer(employee, logins.get(String(employee._id).toLowerCase()), jobTitles),
-      ),
-      meta: page.meta,
-    };
-  }
-
   /** The officers `employeeIds` name, by employee id (lower-case), whatever their status now. */
   async officersByIds(
     employeeIds: readonly string[],
@@ -302,11 +267,11 @@ export const statusOfficerPeopleService = new StatusOfficerPeopleService();
 
 /**
  * Of `userIds`, the ones that are serving employee logins NOW (§0) — an active account linked to an
- * employee on probation, at work or on leave — each with the employee it belongs to. The one rule
- * the grant sync, every officer request and the morning reminder ask, so a suspended officer whose
- * login was kept is refused by all three alike. Ids come back lower-case.
+ * employee on probation, at work or on leave — each with the employee it belongs to. Asked of the
+ * caller on every officer request, so a suspended officer whose login was kept is refused. Ids come
+ * back lower-case.
  */
-export const servingLogins = async (userIds: readonly string[]): Promise<Map<string, string>> => {
+const servingLogins = async (userIds: readonly string[]): Promise<Map<string, string>> => {
   const valid = [...new Set(userIds.map((id) => id.toLowerCase()))].filter((id) =>
     Types.ObjectId.isValid(id),
   );
@@ -324,20 +289,12 @@ export const servingLogins = async (userIds: readonly string[]): Promise<Map<str
   return found;
 };
 
-/** The set form of `servingLogins`. */
-export const servingUserIds = async (userIds: readonly string[]): Promise<Set<string>> =>
-  new Set((await servingLogins(userIds)).keys());
-
 /**
  * The employee this login acts for as an officer — or null when it may not act now: not active,
  * nobody's employee, or the employee does not serve.
  */
 export const servingEmployeeOf = async (userId: string): Promise<string | null> =>
   (await servingLogins([userId])).get(userId.toLowerCase()) ?? null;
-
-/** The single form of `servingUserIds`: may this login act as an officer right now? */
-export const isServingEmployeeLogin = async (userId: string): Promise<boolean> =>
-  (await servingEmployeeOf(userId)) !== null;
 
 /** The employee a login belongs to, whatever either's status — or null for a login of nobody's. */
 export const employeeOfLogin = async (userId: string): Promise<string | null> => {

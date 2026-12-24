@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from '../../../../../shared/lib/format';
 import { lazy, Suspense, useState } from 'react';
 import { EmployeeStatusBadge } from '../components/EmployeeStatusBadge';
 import { EmploymentView } from '../components/EmploymentView';
+import { ReturningReports } from '../components/ReturningReports';
 import { EmployeeAccountCard } from '../components/EmployeeAccountCard';
 import { EmployeePhoto } from '../components/EmployeePhoto';
 import { ActionsMenu } from '../components/actions/ActionsMenu';
@@ -347,6 +348,12 @@ export const EmployeeProfilePage = (): JSX.Element => {
             date: formatDate(pendingExit.effectiveDate, locale),
           })}
         </div>
+      )}
+
+      {e.exit === null && (
+        <Can permission="employee.manageActions">
+          <ReturningReports employeeId={e.id} />
+        </Can>
       )}
 
       <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist">

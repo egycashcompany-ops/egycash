@@ -75,7 +75,7 @@ export const SoftwareOptionalFeatureSchema = /* @__PURE__ */ z.enum(SOFTWARE_OPT
 export type SoftwareOptionalFeature = z.infer<typeof SoftwareOptionalFeatureSchema>;
 
 /**
- * Logos, as Simple Icons slugs (simple-icons 16.39.0, every one checked present). The web app
+ * Logos, as Simple Icons slugs (simple-icons 16.41.0, every one checked present). The web app
  * imports exactly these, so a key nothing uses is a dead import and a missing one a compile error.
  * A row with no logo here (`logoKey: null`) shows a lettered badge instead.
  */

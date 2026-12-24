@@ -186,6 +186,11 @@ export interface ItFpCommandDoc extends BaseDocFields {
   /** What the kind carries besides the person (name, role, finger, machine settings). Never a comm key. */
   params: Record<string, unknown> | null;
   requestedByName: string | null;
+  /**
+   * What a second press would ask again, in one string (`command()` writes it): one OPEN command may
+   * hold it. Absent on the kinds that never fold, and on the commands ECMS makes for itself.
+   */
+  openKey?: string;
   sentAt: Date | null;
   finishedAt: Date | null;
 }
@@ -207,11 +212,25 @@ const commandSchema = new Schema<ItFpCommandDoc>(
     removalId: { type: Schema.Types.ObjectId, default: null },
     params: { type: Schema.Types.Mixed, default: null },
     requestedByName: { type: String, default: null },
+    openKey: { type: String },
     sentAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,
+);
+// Two presses at the same moment both find nothing open: the second WRITE is what has to be refused.
+// The statuses are `OPEN_STATUSES`, so a command that ended never blocks asking again.
+commandSchema.index(
+  { openKey: 1 },
+  {
+    unique: true,
+    name: 'ux_open_command',
+    partialFilterExpression: {
+      openKey: { $type: 'string' },
+      status: { $in: ['waiting', 'sent', 'queued', 'running'] },
+    },
+  },
 );
 commandSchema.index({ serverId: 1, status: 1 }, { name: 'ix_server_status' });
 commandSchema.index({ machineKey: 1, createdAt: -1 }, { name: 'ix_machine_recent' });
@@ -324,7 +343,8 @@ export const ItFpRecordsModel = model<ItFpRecordsDoc>('ItFpRecords', recordsSche
 // night would quietly drop every removal asked of it, and nobody would know until that person
 // walked in. So the removal waits here instead. Whenever its branch server is up, ECMS makes the
 // command the removal is owed next and points `exportCommandId` / `deleteCommandId` at it; if that
-// command expires, the removal goes back to `waiting` with one more `attempt` and is made again. It
+// command expires, or its machine is taken off the dashboard, the removal goes back to `waiting`
+// with one more `attempt` and is made again. It
 // ends only when the machine says the person is gone, the branch server refuses it for a reason
 // retrying cannot fix, or somebody cancels it.
 //

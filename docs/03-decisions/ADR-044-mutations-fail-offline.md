@@ -114,6 +114,17 @@ answer. This ADR needs nothing else from that design.
      previews (`apps/web/src/modules/hr/contracts/api/contract-queries.ts`; a candidate's print
      keeps the toast) and the notification rule's check
      (`apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`).
+   - **A sign-in is sent once more** (amended 2026-12-24). `POST /auth/login` and a passkey's
+     `authentication/verify` that met no answer are sent again, once and at once, if the API then
+     answers its probe (`resendUnanswered`, `apps/web/src/platform/auth/api.ts`). The person is
+     waiting on the button, so nothing is sent later than they meant. Its repeat harms nothing if
+     the first did arrive: a password opens another session, and a spent challenge is refused as
+     expired. It is not extended to the steps that take a code, a backup code being spent by the
+     first, nor to any other write. Why: a sign-in page left open while the phone changes network
+     sends its first request on a connection that no longer exists. In the morning rush of
+     2026-12-24 (07:28 to 08:12, Cairo) that is what the request log shows for at least 7 of some
+     120 password sign-ins from phones: the probe arrived alone, and the second tap, seconds later,
+     signed in.
 
 ## Alternatives considered
 
@@ -176,7 +187,8 @@ answer. This ADR needs nothing else from that design.
     is recorded as a request is sent, and its wording;
   - `apps/web/src/platform/offline/connectivity.spec.ts`: every transition;
   - `apps/web/src/platform/offline/OfflineBanner.spec.tsx`: the banner;
-  - `apps/web/src/platform/app/bootstrap.spec.ts`: the bootstrap query's mode.
+  - `apps/web/src/platform/app/bootstrap.spec.ts`: the bootstrap query's mode;
+  - `apps/web/src/platform/auth/sign-in-resend.spec.ts`: the sign-in sent once more (decision 5).
 - It changes nothing on the server and needs no answer from the owner, so it ships in slice S1
   without ADR-043. It supersedes no ADR. ADR-013 stands: `networkMode` and `onlineManager` are
   TanStack Query's own options.

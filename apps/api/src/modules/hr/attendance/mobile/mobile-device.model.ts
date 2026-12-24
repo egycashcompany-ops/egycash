@@ -4,7 +4,9 @@
 // binding made on the phone itself, the first time the employee registers it, and it holds two
 // things the phone proves again on every punch:
 //   • `keyId` / `publicKey` — the public half of an ECDSA P-256 key the browser made on the phone
-//     NON-EXTRACTABLE: it signs every punch and never leaves that phone;
+//     NON-EXTRACTABLE: it signs every punch and never leaves that phone. It is that BROWSER's: the
+//     same phone in another browser, or after its storage was cleared, confirms itself with the
+//     credential below and its new key takes this one's place (`rebindKey`);
 //   • `credentialId` / `credentialPublicKey` / `counter` — the WebAuthn credential made on the same
 //     phone with user verification required (the fingerprint).
 //

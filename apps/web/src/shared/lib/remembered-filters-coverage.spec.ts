@@ -130,6 +130,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/fleet/pages/CatalogsPage.tsx', ['kind']],
   ['modules/fleet/pages/DealershipPage.tsx', []],
   ['modules/hr/contracts/pages/InsuranceJobTitlesPage.tsx', []],
+  ['modules/hr/leave-management/pages/LeaveSubstitutesPage.tsx', []],
   // «لوحة تحكم الحركة»: `tab` is a view, and a link names its own tab. The period opens on «هذا
   // الشهر» on every visit — a chosen period stays in the address bar between tabs, for the rest of
   // the visit only (DECISIONS §0c); type, operation and codes are remembered, ONE state for «أرقام

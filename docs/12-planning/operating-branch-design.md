@@ -753,6 +753,9 @@ B's unsettled days stay with B's officers.
   Unit is not stored: `unitOf` rebuilds it from the working placement at every step, so it follows
   with no write, and the pinned rungs (`approvalChainShape`) are not touched. Decided requests keep their
   stamp.
+- **The substitute («البديل»)** came after this design (`leave-management-design.md` §17). The
+  colleagues offered (`substituteCandidates`), and the department and branch that say who is asked for
+  one (`leaveSubstituteDepartmentService.asks`), read the registered placement; PR 3 reads the working one in both.
 - **The restamp at PR 3's deploy.** The same rewrite, once, for every person whose pending requests'
   stamp differs from their working placement: the people seconded, or whose secondment ended, between
   #937 and PR 3. A go-live step, `restampPendingLeaveToWorkingPlacement` in a new file

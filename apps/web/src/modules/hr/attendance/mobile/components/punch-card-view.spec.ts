@@ -170,7 +170,7 @@ describe('the phone binding', () => {
     expect(ready(derivePunchCard(input())).kind).toBe('in');
   });
 
-  it('says this phone is not the registered one, and names the one that is', () => {
+  it('a browser without the registered phone’s key: names the phone, and what is under way', () => {
     expect(derivePunchCard(input({ localKeyId: OTHER_KEY }))).toEqual({
       state: 'otherPhone',
       workDate: '2026-11-29',
@@ -179,10 +179,21 @@ describe('the phone binding', () => {
       checkOut: null,
       next: 'in',
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
+      busy: null,
+      problem: null,
+    });
+    expect(
+      derivePunchCard(
+        input({ localKeyId: OTHER_KEY, busy: 'confirming', errorText: 'تعذّر الاتصال' }),
+      ),
+    ).toMatchObject({
+      state: 'otherPhone',
+      busy: 'confirming',
+      problem: { kind: 'message', text: 'تعذّر الاتصال' },
     });
   });
 
-  it('treats a phone that lost its key as another phone', () => {
+  it('is the same for a phone that lost its key: only its fingerprint can tell', () => {
     expect(derivePunchCard(input({ localKeyId: null })).state).toBe('otherPhone');
   });
 

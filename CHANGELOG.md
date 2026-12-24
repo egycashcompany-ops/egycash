@@ -988,6 +988,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«تعذّر الوصول إلى الخادم» on the sign-in page, when the server was there** (owner, 2026-12-24: «ناس كتير
+  بيظهرلها كدا»). A sign-in page left open while the phone changed network sent its first request on a
+  connection that no longer existed, so the first tap failed and the second signed in. The page now
+  makes the second attempt itself, with a password or a passkey, once the server answers, and shows
+  the message only when it does not.
+
 - **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
   read the manager's login as if it were an employee: a review's default evaluator was nobody who could
   submit it, and a notification rule set to tell the manager told nobody.

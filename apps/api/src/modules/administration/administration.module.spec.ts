@@ -24,7 +24,8 @@
 // the Affairs manager's bundle, and the approval type of each value band; P4.4: the orders' four
 // other keys, their router and collection, their topic, the keys four bundles gain (P4 plan §9), and
 // what an order registers with the items, the warehouses, the purchase requests and the RFQs as its
-// index loads.
+// index loads; P4.8: the third scheduled task, the orders' daily sweep
+// `administration.purchaseOrderApprovals`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +33,10 @@ import { ADMINISTRATION_POLICY_MAX_BANDS } from '@ecms/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
-import { purchaseOrderFileAuthorizer } from './procurement/purchase-orders/index';
+import {
+  purchaseOrderFileAuthorizer,
+  purchaseOrderSweeps,
+} from './procurement/purchase-orders/index';
 import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
@@ -137,10 +141,12 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_warehouses',
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
-    // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11).
+    // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11); P4.8:
+    // the purchase orders' (P4 plan §11.2).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
       'administration.rfqBiddingDue',
+      'administration.purchaseOrderApprovals',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -194,6 +200,22 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
     expect(task?.retry).toBeUndefined();
     const run = vi.spyOn(rfqSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
+  });
+
+  it('schedules the purchase orders’ daily sweep after them: its key, owner and hour, retried by default, run by the sweep (P4.8; P4 plan §11.2)', async () => {
+    const [, , task] = administrationModule.scheduledTasks ?? [];
+    expect(task).toMatchObject({
+      key: 'administration.purchaseOrderApprovals',
+      description:
+        'Remind approvers of purchase orders awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(purchaseOrderSweeps, 'run').mockResolvedValue();
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();

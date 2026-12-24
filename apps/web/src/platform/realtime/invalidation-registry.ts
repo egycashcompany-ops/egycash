@@ -774,11 +774,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'purchaseRequests'],
   ],
   // A purchase order moves its own screens, those of the requests it buys for — their record and the
-  // queue's hint — and its RFQ's record, which lists it (P4 plan §10.1).
+  // queue's hint — its RFQ's record, which lists it, and senior management's page, where one at the
+  // company's rung waits (P4 plan §10.1).
   'administration.purchaseOrder': [
     ['administration', 'purchaseOrders'],
     ['administration', 'purchaseRequests'],
     ['administration', 'rfqs'],
+    ['executive', 'decisions'],
   ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.

@@ -41,7 +41,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./purchase-request.repository', () => ({
-  PENDING_APPROVAL_PAGE: 100,
   administrationPurchaseRequestRepository: { pendingApprovalAfter: mocks.after, ...mocks.writes },
 }));
 vi.mock('../../../../platform/approvals', () => ({
@@ -468,13 +467,17 @@ describe('a run (P2 plan §11.2)', () => {
     );
   });
 
-  it('the page read is the repository’s: pending only, after the cursor, in `_id` order, 100 rows, unscoped', () => {
-    const source = read('purchase-request.repository.ts');
+  // One read for every document on a chain since the orders have a sweep too (P4.8).
+  it('the page read is the repositories’ base: pending only, after the cursor, in `_id` order, 100 rows, unscoped', () => {
+    expect(read('purchase-request.repository.ts')).toContain(
+      'awaitingDecision = statusesWhere(APPROVAL_PENDING)',
+    );
+    const source = read('../../shared/approval-host.ts');
     expect(source).toContain('export const PENDING_APPROVAL_PAGE = 100;');
     const method = source.slice(source.indexOf('async pendingApprovalAfter('));
     const body = method.slice(0, method.indexOf('\n  }\n'));
     expect(body).toContain('this.baseFilter(undefined, {');
-    expect(body).toContain('status: { $in: statusesWhere(APPROVAL_PENDING) }');
+    expect(body).toContain('status: { $in: [...this.awaitingDecision] }');
     expect(body).toContain('_id: { $gt: lastId }');
     expect(body).toContain('.sort({ _id: 1 })');
     expect(body).toContain('.limit(PENDING_APPROVAL_PAGE)');

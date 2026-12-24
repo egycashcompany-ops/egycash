@@ -142,6 +142,7 @@ import {
   notifyAwaitingDecision,
   notifyCancelled,
   notifyRejected,
+  notifyRemainderCancelled,
   notifyReturned,
   notifyStuck,
 } from './purchase-request-notices';
@@ -945,7 +946,7 @@ class AdministrationPurchaseRequestService {
    * under the cancel key's scope (404), which must cover its Unit (403); then its status (422), its
    * version (409) and the act's rules (422), what an RFQ still holds of a chosen line among them
    * (OD-28.3). One conditional write (C); its miss is answered from the request as it stands. After
-   * it, the `cancel` row and the signal.
+   * it, the `cancel` row and the signal, and the requester told.
    */
   async cancelRemainder(
     id: string,
@@ -994,6 +995,7 @@ class AdministrationPurchaseRequestService {
     if (after === null) throw await this.remainderMiss(id, input, scope);
 
     await auditPurchaseRequestRemainderCancelled(before, after, { reason: input.reason, cuts });
+    await notifyRemainderCancelled(after);
     return after;
   }
 

@@ -6097,6 +6097,28 @@ Repository-wide findings outside this module are listed for the owner in
     already.
   - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
     read it.
+- **P4.8 built** (2026-12-24). Whom an order's acts tell, its approvers' daily reminder, and its place on senior
+  management's page, as the P4 re-detail's §11 says: eleven templates, the scheduled task
+  `administration.purchaseOrderApprovals`, the desk `administration.purchaseOrder` and the figure
+  `purchaseOrdersAwaiting`. Where the code had to choose, or does other than the re-detail says:
+  - *The text of a request's cancelled remainder* says that quantities not yet ordered were cancelled, and not "what had
+    not been ordered yet", since part of what is left may be cancelled and the rest stay to be bought (§7.7). §11.1 is
+    corrected.
+  - *Whose requests an order tells of:* those it still holds something of when it is issued or cancelled. A request
+    whose whole part was cancelled out of the order first is no longer in it, and hears nothing of what follows.
+  - *One notice per request and order* holds because each of those acts happens once to an order. The three to a
+    requester therefore carry no key against repeats, unlike the reminder and the stuck notice, which a second run of
+    the task would send again.
+  - *The request's own rules are shared with the order:* who hears that nobody can decide, the key that tells a stop
+    once, and the page of waiting documents the daily run reads. They are now in `shared/notices.ts` and
+    `shared/approval-host.ts`.
+  - *A row on management's page* names the buyer in the place of the requester and no department, which an order has
+    none of. The supplier and the total go to whoever's own `.view` or `.approve` reaches the order (OD-73 A).
+  - *An order's own acts re-read management's page* where it is open in the same browser, as its signal does. The
+    figure is read anew every five minutes, as the others are.
+  - *Rollback* (RK-30): revert the change. The acts tell nobody again, and approvers find what waits on the awaiting
+    page. The templates already seeded stay, unused, and notices already sent stay readable; one that opens an order
+    loses its link.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

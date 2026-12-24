@@ -399,6 +399,18 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P3.8: the RFQ's two, the close of bidding's and its daily sweep's.
       RfqAwaitingAward: 'administration.rfq.awaitingAward',
       RfqBiddingDue: 'administration.rfq.biddingDue',
+      // P4.8: the purchase order's seven, and what an award and an order tell of the documents before.
+      PurchaseOrderAwaitingDecision: 'administration.purchaseOrder.awaitingDecision',
+      PurchaseOrderReminder: 'administration.purchaseOrder.reminder',
+      PurchaseOrderStuck: 'administration.purchaseOrder.stuck',
+      PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+      PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+      PurchaseOrderReturned: 'administration.purchaseOrder.returned',
+      PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+      RfqAwaitingOrder: 'administration.rfq.awaitingOrder',
+      PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
+      PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
+      PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
     });
   });
 });

@@ -1180,7 +1180,7 @@ Each goes to the audience its act names, read after the commit, and nobody is le
 | `rfq.awaitingOrder` | Request for quotation awaiting its purchase order / «طلب عروض أسعار بانتظار أمر الشراء» | {{number}} was awarded. Its purchase order can now be written. / «تمت الترسية على الطلب {{number}}، ويمكن الآن كتابة أمر الشراء.» |
 | `purchaseRequest.ordered` | What you requested has been ordered / «صدر أمر شراء لطلبك» | A purchase order was issued to a supplier for items of your request {{number}}. / «صدر أمر شراء لمورد ببنود من طلب الشراء {{number}}.» |
 | `purchaseRequest.orderCancelled` | An order for your request was cancelled / «أُلغي أمر شراء لطلبك» | A purchase order that held items of your request {{number}} was cancelled. The items are available to order again. / «أُلغي أمر شراء كان يضم بنودًا من طلب الشراء {{number}}، ويمكن شراء هذه البنود من جديد.» |
-| `purchaseRequest.remainderCancelled` | The rest of your request was cancelled / «أُلغي المتبقي من طلبك» | What had not been ordered yet of your request {{number}} was cancelled. / «أُلغي ما لم يُطلب شراؤه بعد من طلب الشراء {{number}}.» |
+| `purchaseRequest.remainderCancelled` | Quantities of your request were cancelled / «أُلغيت كميات من طلبك» | Quantities not yet ordered of your request {{number}} were cancelled. / «أُلغيت كميات لم يُطلب شراؤها بعد من طلب الشراء {{number}}.» (corrected 2026-12-24: part of what is left may be cancelled) |
 
 - **A notice opens its own record:** the order, the RFQ or the PR. `ENTITY_ROUTES` gains the order's.
 - **The audiences of central buying** come from `centralHolders` (`shared/notices.ts`), which keeps those who may open

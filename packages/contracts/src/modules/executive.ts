@@ -162,6 +162,14 @@ export const executiveAlerts = (
 export type ExecutiveDecisionDetail =
   | { kind: 'purchaseRequest'; lineCount: number; neededBy: string | null }
   | {
+      kind: 'purchaseOrder';
+      lineCount: number;
+      /** Null, as the total is, to a reader who may not open the order: what it costs is not theirs. */
+      supplierName: LocalizedString | null;
+      finalTotal: number | null;
+      currency: string;
+    }
+  | {
       kind: 'leaveRequest';
       leaveType: LocalizedString | null;
       startDate: string;
@@ -177,7 +185,7 @@ export interface ExecutiveDecisionNoteDto {
 }
 
 export interface ExecutiveDecisionDto {
-  /** The approval engine's request type. */
+  /** The desk it came from: its module's name for this kind of request, which may cover several types. */
   requestType: string;
   id: string;
   /** The request's own number, where its module numbers them. */

@@ -6,6 +6,8 @@
 //
 // A session is optional: the purchase request's decision moves no other document, so it opens no
 // transaction; an order's gives its quantities back to its requests in one.
+//
+// And the read of the documents' daily sweeps (P2 plan §11.2), since a second document has one (P4.8).
 import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { type BaseDocFields } from '../../../shared/base/base.model';
 import { BaseRepository } from '../../../shared/base/base.repository';
@@ -28,9 +30,31 @@ export interface ChainRead {
   entries: number;
 }
 
+/** The daily sweeps' page (P2 plan §11.2): a page shorter than this one is its last. */
+export const PENDING_APPROVAL_PAGE = 100;
+
 export abstract class ApprovalHostRepository<T extends ApprovalHostDoc> extends BaseRepository<T> {
   /** The statuses in which the document waits on its chain, from the contract's guard set. */
   protected abstract readonly awaitingDecision: readonly T['status'][];
+
+  /**
+   * One page of the documents waiting on their chains, after `lastId` in `_id` order, unscoped — a
+   * daily sweep acts for nobody (P2 plan §11.2). An `_id` cursor neither skips nor repeats a document
+   * when a decision moves another out of the set between two pages; an offset would skip.
+   */
+  async pendingApprovalAfter(lastId: Types.ObjectId | null): Promise<T[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          status: { $in: [...this.awaitingDecision] },
+          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+        } as QueryFilter<T>),
+      )
+      .sort({ _id: 1 })
+      .limit(PENDING_APPROVAL_PAGE)
+      .lean<T[]>()
+      .exec();
+  }
 
   /**
    * A decision's append: the entries the engine returned, what the settling rung sets, and what the

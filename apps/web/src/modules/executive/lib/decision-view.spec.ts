@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type ExecutiveDecisionDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { formatMoney } from '../../../shared/lib/format';
 import { decisionMeta, decisionTitle, waitedFor } from './decision-view';
 import { type Translate } from './figure-view';
 
@@ -33,11 +34,41 @@ const leave: ExecutiveDecisionDto = {
   },
 };
 
+const order: ExecutiveDecisionDto = {
+  ...purchase,
+  requestType: 'administration.purchaseOrder',
+  id: 'o1',
+  number: 'PO-9',
+  departmentName: null,
+  detail: {
+    kind: 'purchaseOrder',
+    lineCount: 2,
+    supplierName: { ar: 'النخيل للورق', en: 'Palm Paper' },
+    finalTotal: 5700,
+    currency: 'EGP',
+  },
+  path: '/administration/purchase-orders/o1',
+};
+
 describe('a request awaiting a decision', () => {
   it('names a purchase request by how much it asks for — it carries no amount', () => {
     expect(decisionTitle(t, 'en', purchase)).toBe('Purchase request, items: 3');
     const meta = decisionMeta(t, 'en', purchase, 'Cairo');
     expect(meta).toMatch(/^PR-7 · Sami · Fleet · Cairo · needed by /);
+  });
+
+  it('names a purchase order by its lines, then says its buyer, its supplier and its total', () => {
+    expect(decisionTitle(t, 'en', order)).toBe('Purchase order, lines: 2');
+    expect(decisionMeta(t, 'en', order, 'Cairo')).toBe(
+      `PO-9 · Sami · Cairo · Palm Paper · ${formatMoney(5700, 'EGP', 'en')}`,
+    );
+  });
+
+  it('says neither its supplier nor any amount to a reader who may not open it', () => {
+    const { detail } = order;
+    if (detail.kind !== 'purchaseOrder') throw new Error('not an order');
+    const hidden = { ...order, detail: { ...detail, supplierName: null, finalTotal: null } };
+    expect(decisionMeta(t, 'en', hidden, 'Cairo')).toBe('PO-9 · Sami · Cairo');
   });
 
   it('names a leave by its type and its person, and says the person once', () => {

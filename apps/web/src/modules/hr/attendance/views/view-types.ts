@@ -2,6 +2,15 @@
 // these shapes and passes them in. Times are minutes after the work day's midnight (Cairo), so a
 // night-shift check-out after midnight is simply > 1440. `null` means "no value", never zero.
 
+import type {
+  AttendanceArrivalSlotDto,
+  AttendanceSheetMethod,
+  AttendanceSheetPlaceDto,
+  AttendanceShiftStartDto,
+  AttendanceTimeOriginDto,
+} from '@ecms/contracts';
+import type { SheetBucket } from '../sheet-buckets';
+
 export type ViewStatus =
   | 'present'
   | 'late'
@@ -45,9 +54,14 @@ export interface SheetRow {
   jobTitle?: string | null;
   branch?: string | null;
   status: ViewStatus;
+  /** The filter this person is under, which is also the colour beside their name. */
+  bucket?: SheetBucket;
   expected: TimeSpan | null;
   inAt: number | null;
   outAt: number | null;
+  /** How each time was recorded: a finger on a machine, a phone inside an area, or HR. */
+  inBy?: AttendanceTimeOriginDto | null;
+  outBy?: AttendanceTimeOriginDto | null;
   /**
    * The day's figures, in minutes, and `null` MEANS NULL: nothing was measured, so nothing is
    * drawn. A day with a check-in and no check-out carries null in all three, which is why the
@@ -55,7 +69,14 @@ export interface SheetRow {
    * «ساعات العمل 0:00» against somebody still at work.
    */
   worked: number | null;
+  /** Minutes since the arrival, today only, for somebody still in before the end of their hours. */
+  soFar: number | null;
+  /** The minutes the day was to hold. */
+  required: number | null;
+  /** The engine's figure; on a day with no check-out yet, how long after the start they arrived. */
   lateMinutes: number | null;
+  /** The hours due were worked, whenever they began. */
+  completedShift: boolean;
   /** «انصراف مبكر» — the engine's figure, shown under the status pill beside the late minutes. */
   earlyLeaveMinutes: number | null;
   /** How much of the required day is missing — «النقص». Different from `lateMinutes`. */
@@ -65,46 +86,28 @@ export interface SheetRow {
   overtimeDerived: number;
   /** Short tags such as «بصمة يدوية» or «قرار مدير». Already localized. */
   tags: string[];
-  /** The row's existing buttons («اتخاذ قرار», «اعتماد الإضافي»). */
+  /** The button for what this day is waiting on, when it is waiting on something. */
+  needs?: React.ReactNode;
+  /** The row's other buttons («اتخاذ قرار», «اعتماد الإضافي»). */
   actions?: React.ReactNode;
 }
 
-/** The six counters above the sheet; each one is also a filter. */
-/**
- * The sheet's counters. The last three are what makes the band ADD UP TO THE TOTAL.
- *
- * It used to be the first five, which between them named eight of the statuses the server counts.
- * Everyone in the other five — and on a deployment with no default working pattern that is most of
- * the company — was counted by the server, shown in the table, and in NO counter at all: a band
- * reading «5» above a total of «100». Silence about ninety-five people.
- */
-export type SheetFilter =
-  | 'all'
-  | 'present'
-  | 'late'
-  | 'notYetIn'
-  | 'absent'
-  | 'onLeave'
-  // Nobody has said when these people work, so nothing can be said about their punctuality.
-  | 'noSchedule'
-  // ECMS has concluded nothing about their day — most often history that is not re-derived yet.
-  | 'noRecord'
-  // A day nobody owed work: the weekend, a public holiday, a decided rest day or «بدل».
-  | 'offDay';
+/** The sheet's tiles, each of them also a filter (`sheet-buckets.ts`). */
+export type SheetFilter = 'all' | SheetBucket;
 
 export interface SheetSummary {
   employees: number;
-  present: number;
-  late: number;
-  notYetIn: number;
-  absent: number;
-  onLeave: number;
-  /** Nobody has said when these people work. */
-  noSchedule: number;
-  /** ECMS has concluded nothing about their day. */
-  noRecord: number;
-  /** The weekend, a public holiday, a rest day, or a «بدل». */
-  offDay: number;
+  counts: Record<SheetBucket, number>;
+  /** How many checked in each way, whichever way is being asked for. */
+  byMethod: Record<AttendanceSheetMethod, number>;
+  /** When everybody came, five minutes at a time. */
+  arrivals: AttendanceArrivalSlotDto[];
+  /** The people asked for: when they came, and where they are, the most first. Not here yet: null. */
+  graph: { arrivals: AttendanceArrivalSlotDto[]; places: AttendanceSheetPlaceDto[] } | null;
+  /** Every hour somebody here is due to start at, and whose it is. */
+  shiftStarts: AttendanceShiftStartDto[];
+  /** When work starts for most of them, in minutes after midnight; `null` when nobody has hours. */
+  dayStart: number | null;
   /**
    * The scans this sheet CANNOT show: machine ids that map to no employee, so they have no line to
    * sit on and no bucket to be counted in. `null` where the reader may not see them.
@@ -138,6 +141,8 @@ export interface EmployeeKpis {
   avgWorked: number | null;
   totalWorked: number;
   lateDays: number;
+  /** Of those, the days whose hours were completed all the same. */
+  lateDoneDays: number;
   lateMinutesTotal: number;
   /** «إجمالي النقص» — the period's missing time, which is the figure a deduction reads. */
   shortfallTotal: number;
@@ -155,6 +160,8 @@ export interface EmployeeDay {
   /** Worked minutes; null when it cannot be counted (no check-out). */
   worked: number | null;
   lateMinutes: number | null;
+  /** The hours due were worked, whenever they began. */
+  completedShift: boolean;
   /**
    * «انصراف مبكر» — the expected end minus the departure, when the day fell short. The ENGINE
    * decides it (`derive-day.ts`): under the flexible-hours rule leaving before the hour costs
@@ -165,6 +172,8 @@ export interface EmployeeDay {
   earlyLeave: number | null;
   /** The day's missing time, or null when the day cannot be judged. */
   shortfall: number | null;
+  /** What the day held beyond the hours due, as the engine counts it. */
+  overtime?: number | null;
   tags: string[];
   /** Optional per-day action (e.g. «اتخاذ قرار»). */
   action?: React.ReactNode;
@@ -206,14 +215,7 @@ export interface ScanEntry {
  * server as `sortBy`, so `view-types.spec.ts` asserts they do.
  */
 export type SheetSortKey =
-  | 'checkIn'
-  | 'checkOut'
-  | 'worked'
-  | 'late'
-  | 'shortfall'
-  | 'name'
-  | 'code'
-  | 'status';
+  'checkIn' | 'checkOut' | 'worked' | 'late' | 'shortfall' | 'name' | 'code' | 'status';
 
 export interface SheetSort {
   by: SheetSortKey;

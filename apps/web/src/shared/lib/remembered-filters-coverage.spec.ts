@@ -179,7 +179,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // read as the company's on the next visit.
   ['modules/hr/attendance/accounts/pages/EmployeeAccountsPage.tsx', ['day', 'q']],
   ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
-  ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
+  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
   ['modules/hr/employee-loans/pages/EmployeeLoansAdminPage.tsx', ['tab']],

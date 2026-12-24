@@ -6148,7 +6148,7 @@ Repository-wide findings outside this module are listed for the owner in
   - *An answer keeps to the request it was given for,* whatever its module: the dialog may be closed, and opened
     again, while a press is out. The first one's answer is then told by a toast that names it. Before, it closed the
     second dialog, or said there that its request was no longer waiting. The page's follow-ups and appointments, which
-    are no request's, keep that fault (row 28 of the findings below).
+    are no request's, keep both faults; they are listed for their owners with P4.W4's findings.
   - *The printed brief* cuts a supplier's name at 24 letters, so that five orders keep the one page it promises.
   - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
     away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's

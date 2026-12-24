@@ -120,7 +120,7 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
     expect(dto.jobs[0]?.version).toBe(4);
   });
 
-  it('names the box a job answers to, a stopped job’s and a branch’s exception included', () => {
+  it('names the boxes a job answers to, a stopped job’s and a branch’s exception included', () => {
     const ops = { id: id(), code: 'DEP-1', name: { ar: 'العمليات', en: 'Operations' }, status: 'active' as const, version: 0 };
     const input = empty();
     input.departmentEntries = [ops];
@@ -136,9 +136,9 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
         id: 'p1',
         jobTitleId: 'j1',
         reporting: {
-          toPlaceId: 'p2',
+          toPlaceIds: ['p2', 'gone'],
           isTop: false,
-          exceptions: [{ branchId: 'b3', toPlaceId: 'gone' }],
+          exceptions: [{ branchId: 'b3', toPlaceIds: ['gone'] }],
           version: 2,
         },
       },
@@ -148,15 +148,17 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
     expect(others).toEqual([]); // a stopped job is still not on the chart
     expect(driver?.places[0]?.reporting).toEqual({
       isTop: false,
-      to: {
-        placeId: 'p2',
-        jobTitleId: 'j2',
-        job: { ar: 'مشرف', en: 'Supervisor' },
-        department: ops.name,
-        section: null,
-        shown: false,
-      },
-      exceptions: [{ branchId: 'b3', branch: { ar: 'فرع 3', en: 'Branch 3' }, to: null }],
+      targets: [
+        {
+          placeId: 'p2',
+          jobTitleId: 'j2',
+          job: { ar: 'مشرف', en: 'Supervisor' },
+          department: ops.name,
+          section: null,
+          shown: false,
+        },
+      ],
+      exceptions: [{ branchId: 'b3', branch: { ar: 'فرع 3', en: 'Branch 3' }, targets: [] }],
       version: 2,
     });
   });

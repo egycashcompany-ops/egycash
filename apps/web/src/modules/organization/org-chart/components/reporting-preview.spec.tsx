@@ -36,8 +36,17 @@ const group = (over: Partial<ReportingPreviewGroupDto>): ReportingPreviewGroupDt
   employeeCount: 3,
   gap: null,
   managers: people(['سالم']),
+  vacantJobs: [],
   handledBy: null,
   ...over,
+});
+const vacant = (job: string): ReportingPreviewGroupDto['vacantJobs'][number] => ({
+  placeId: job,
+  jobTitleId: job,
+  job: { ar: job, en: job },
+  department: { ar: 'العمليات', en: 'Operations' },
+  section: null,
+  shown: true,
 });
 const text = (preview: Partial<ReportingPreviewDto>): string => {
   const store = configureStore({
@@ -77,12 +86,30 @@ describe('the preview of a reporting line', () => {
     expect(more(3)).toContain('سالم (رئيس قسم) وآخران');
   });
 
-  it('says the job is vacant, and who receives the requests then', () => {
+  it('says which jobs are vacant, and who receives the requests then', () => {
     const said = text({
-      groups: [group({ gap: 'vacant', managers: people([]), handledBy: people(['نبيل']) })],
+      groups: [
+        group({
+          gap: 'vacant',
+          managers: people([]),
+          vacantJobs: [vacant('رئيس قسم الدعم'), vacant('مدير الفرع')],
+          handledBy: people(['نبيل']),
+        }),
+      ],
     });
-    expect(said).toContain('المسمى شاغر');
+    expect(said).toContain('القاهرة: شاغر: رئيس قسم الدعم — العمليات، مدير الفرع — العمليات');
     expect(said).toContain('تصل الطلبات إلى: نبيل (رئيس قسم)');
+    expect(said).not.toContain('بدون مدير مباشر');
+  });
+
+  it('names the managers of the jobs that are held, and the one that is not', () => {
+    const said = text({ groups: [group({ vacantJobs: [vacant('مدير الفرع')] })] });
+    expect(said).toContain('سالم (رئيس قسم) شاغر: مدير الفرع — العمليات');
+  });
+
+  it('says there is no manager when no job is chosen', () => {
+    const said = text({ groups: [group({ gap: 'noLine', managers: people([]) })] });
+    expect(said).toContain('بدون مدير مباشر');
   });
 
   it('says HR when nobody above can act', () => {

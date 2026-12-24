@@ -923,6 +923,18 @@ its entry here in the same PR.
   and that press is answered with the first. The same holds for «Set clock» and for the actions on a
   person.
 
+- **Fingerprint machines: a restore, a removal or a move no longer stays stuck when its command is
+  lost** (found 2026-12-24, reading the code).
+  - «إعادته إلى الجهاز» that the branch server never answered was refused for good afterwards («already being
+    put back»). It can now be asked again once that command has expired.
+  - Taking a machine off the dashboard cancelled its commands without telling what they were for. A
+    leaver's removal then stayed «in progress», could be neither skipped nor asked again, and the
+    person stayed on the machine if it came back; it now waits, and is made again when the branch
+    server reports the machine. A move between branches ends at once, and can be started again,
+    instead of after 24 hours.
+  - What is already stuck is released by the ten-minute sweep after the deployment. A removal goes
+    through every check again before anything is asked of the machine.
+
 - **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
   2026-12-23). When two reports of one branch server overlapped, the older word could be written over
   the outcome, and the command showed as running for up to two hours. For every action but «Machine

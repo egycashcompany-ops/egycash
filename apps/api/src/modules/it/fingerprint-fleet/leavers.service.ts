@@ -102,6 +102,8 @@ import {
 } from './leaver-match';
 
 const STALE_MS = IT_FP_PEOPLE_STALE_HOURS * 3_600_000;
+/** A command ended this long ago has told its removal, or never will (`releaseLost`). */
+const LOST_MS = 5 * 60_000;
 const OPEN: readonly string[] = IT_FP_REMOVAL_OPEN_STATUSES;
 const FINAL: readonly string[] = IT_FP_REMOVAL_FINAL_STATUSES;
 
@@ -1250,30 +1252,81 @@ class ItFpLeaversService {
   }
 
   /**
-   * A removal's command expired: the branch server never picked it up.
+   * ECMS ended a removal's command itself: nobody picked it up in time, its branch server never
+   * said how it ended, or its machine was taken off the dashboard.
    *
    * The removal is NOT lost. It goes back to waiting with one more attempt on the clock, and is
    * made again the next time that server reports — which is the difference between this queue and
    * a command, and the whole reason the queue exists.
+   *
+   * Only the command a removal is waiting on NOW moves it: an earlier one lost late says nothing
+   * about the one asked after it.
    */
-  async onCommandExpired(cmd: ItFpCommandDoc): Promise<void> {
+  async onCommandLost(cmd: Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>): Promise<void> {
     if (cmd.removalId === null) return;
-    const r = await ItFpRemovalModel.findById(cmd.removalId).select({ backup: 0 }).lean<ItFpRemovalDoc>().exec();
-    if (r === null || FINAL.includes(r.status)) return;
     if (cmd.kind === 'import_person') {
-      await ItFpRemovalModel.updateOne(
-        { _id: r._id },
-        { $set: { restoreCommandId: null, message: 'The branch server did not pick up the restore. Ask again.' } },
+      // A restore. Its removal is `done` and stays so; what ends is the restore, which would
+      // otherwise read as under way for good and refuse every new one.
+      const released = await ItFpRemovalModel.updateOne(
+        { _id: cmd.removalId, restoreCommandId: cmd._id, restoredAt: null },
+        { $set: { restoreCommandId: null, message: 'The branch server did not confirm the restore. Check the machine and ask again.' } },
       ).exec();
+      if (released.modifiedCount === 0) return;
+      await auditService.record({
+        entityRef: removalRef(String(cmd.removalId)),
+        action: 'restore',
+        changes: [{ field: 'restored', old: null, new: 'not confirmed' }],
+        actor: { userId: null, ip: null, userAgent: null },
+      });
       return;
     }
     await ItFpRemovalModel.updateOne(
-      { _id: r._id, status: { $in: ['backingUp', 'commanded'] } },
+      {
+        _id: cmd.removalId,
+        $or: [
+          { status: 'backingUp', exportCommandId: cmd._id },
+          { status: 'commanded', deleteCommandId: cmd._id },
+        ],
+      },
       {
         $set: { status: 'waiting', message: 'The branch server did not pick this up (offline?). It is still waiting.' },
         $inc: { attempts: 1 },
       },
     ).exec();
+  }
+
+  /**
+   * Removals and restores still waiting on a command that ECMS ended without telling them.
+   *
+   * Taking a machine off the dashboard, and an expired restore, used to leave them so (until
+   * 2026-12-24), and a process that stops between ending a command and telling its removal still
+   * can. Run by the sweep every ten minutes: they go on exactly as if they had been told, which for
+   * a removal means every rule is checked again before anything is asked of the machine.
+   */
+  async releaseLost(now: Date): Promise<void> {
+    const waitingOn = await ItFpRemovalModel.find({
+      $or: [
+        { status: { $in: ['backingUp', 'commanded'] } },
+        { status: 'done', restoreCommandId: { $ne: null }, restoredAt: null },
+      ],
+    })
+      .select({ status: 1, exportCommandId: 1, deleteCommandId: 1, restoreCommandId: 1 })
+      .lean<Pick<ItFpRemovalDoc, '_id' | 'status' | 'exportCommandId' | 'deleteCommandId' | 'restoreCommandId'>[]>()
+      .exec();
+    const ids = waitingOn.map((r) =>
+      r.status === 'backingUp' ? r.exportCommandId : r.status === 'commanded' ? r.deleteCommandId : r.restoreCommandId,
+    );
+    if (ids.length === 0) return;
+    const lost = await ItFpCommandModel.find({
+      _id: { $in: ids.filter((id) => id !== null) },
+      status: { $in: ['expired', 'cancelled'] },
+      finishedAt: { $lt: new Date(now.getTime() - LOST_MS) },
+    })
+      .select({ kind: 1, removalId: 1 })
+      .lean<Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>[]>()
+      .exec();
+    for (const c of lost) await this.onCommandLost(c);
+    if (lost.length > 0) logger.info({ released: lost.length }, 'fingerprint leavers: released what waited on an ended command');
   }
 
   /** The sealed fingerprints of a restore's `import_person`, opened for its branch server. */

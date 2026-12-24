@@ -343,7 +343,8 @@ export const ItFpRecordsModel = model<ItFpRecordsDoc>('ItFpRecords', recordsSche
 // night would quietly drop every removal asked of it, and nobody would know until that person
 // walked in. So the removal waits here instead. Whenever its branch server is up, ECMS makes the
 // command the removal is owed next and points `exportCommandId` / `deleteCommandId` at it; if that
-// command expires, the removal goes back to `waiting` with one more `attempt` and is made again. It
+// command expires, or its machine is taken off the dashboard, the removal goes back to `waiting`
+// with one more `attempt` and is made again. It
 // ends only when the machine says the person is gone, the branch server refuses it for a reason
 // retrying cannot fix, or somebody cancels it.
 //

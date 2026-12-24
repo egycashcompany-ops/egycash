@@ -9,7 +9,7 @@
 // branch server stays with the link account that reports for it, until that account can no longer
 // report: then a link account that reports for no other server may take it over («run Setup again»
 // with a new account), audited.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import { IT_FP_AGENT, ItFpAgentReportSchema, type ItFpAgentResult } from '@ecms/contracts';
@@ -205,6 +205,52 @@ describe('moving a person between branches', () => {
     );
     expect(await transferOf(transferId)).toMatchObject({
       status: 'done',
+      payload: null,
+      payloadExpiresAt: null,
+    });
+  });
+});
+
+describe('a machine taken off the dashboard in the middle of a move', () => {
+  /** «Remove from dashboard» is offered only while the branch server is offline. */
+  const forget = async (serverId: string): Promise<void> => {
+    await ItFpServerModel.collection.updateOne(
+      { serverId },
+      { $set: { lastReportAt: new Date(Date.now() - 3_600_000) } },
+    );
+    await fleet.forgetMachine(itUser, `${serverId}:1`, everywhere);
+  };
+
+  // Both machines are back, and nothing is open, for the cases after this one.
+  afterEach(async () => {
+    await fleet.report(oldAgent, report(OLD, 'Old branch'));
+    await fleet.report(newAgent, report(NEW, 'New branch'));
+    await fleet.expire(new Date(Date.now() + 3 * 3_600_000));
+  });
+
+  it('ends the move with the old machine, and the person can be moved again once it is back', async () => {
+    const { transferId, exportId } = await startMove();
+    await forget(OLD);
+    expect((await ItFpCommandModel.findById(exportId).lean().exec())?.status).toBe('cancelled');
+    const t = await transferOf(transferId);
+    expect(t).toMatchObject({ status: 'failed', payload: null });
+    expect(t?.message).toMatch(/taken off the dashboard/u);
+
+    await fleet.report(oldAgent, report(OLD, 'Old branch'));
+    const again = await startMove();
+    expect(again.transferId).not.toBe(transferId);
+  });
+
+  it('ends the move with the new machine, and holds the person’s fingerprints no longer', async () => {
+    const { transferId, exportId } = await startMove();
+    await fleet.report(oldAgent, report(OLD, 'Old branch', [exported(exportId, PERSON)]));
+    const importing = await transferOf(transferId);
+    expect(importing).toMatchObject({ status: 'importing' });
+    expect(importing?.payload).not.toBeNull();
+
+    await forget(NEW);
+    expect(await transferOf(transferId)).toMatchObject({
+      status: 'failed',
       payload: null,
       payloadExpiresAt: null,
     });

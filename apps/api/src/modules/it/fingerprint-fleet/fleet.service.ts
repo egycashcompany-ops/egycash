@@ -825,13 +825,7 @@ class ItFingerprintFleetService {
       const closed = await ItFpCommandModel.updateOne({ _id: c._id, status: c.status }, { $set: { status: 'expired', message, finishedAt: now } }).exec();
       // The branch server reported its end a moment ago: the command, and its move, are its own now.
       if (closed.modifiedCount === 0) continue;
-      if (c.transferId !== null) {
-        const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
-        if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, 'A branch server did not pick up its part of the move in time.', now);
-      }
-      // A removal is NOT lost when its command expires: it goes back to waiting, with one more
-      // attempt on the clock, and is made again the next time that branch server reports.
-      if (c.removalId !== null) await itFpLeaversService.onCommandExpired(c);
+      await this.commandLost(c, 'A branch server did not pick up its part of the move in time.', now);
     }
     const old = await ItFpTransferModel.find({ payload: { $ne: null }, payloadExpiresAt: { $lt: now } }).lean<ItFpTransferDoc[]>().exec();
     for (const t of old) await this.failTransfer(t, 'Held for 24 hours without reaching the new machine, so it was deleted.', now);
@@ -844,7 +838,24 @@ class ItFingerprintFleetService {
       .lean<ItFpTransferDoc[]>()
       .exec();
     for (const t of overdue) await this.failTransfer(t, 'The move did not finish within 24 hours, so it was ended. Start it again.', now);
-    if (serverId === undefined) await ItFpRecordsModel.deleteMany({ receivedAt: { $lt: new Date(now.getTime() - RECORDS_KEEP_MS) } }).exec();
+    if (serverId === undefined) {
+      await ItFpRecordsModel.deleteMany({ receivedAt: { $lt: new Date(now.getTime() - RECORDS_KEEP_MS) } }).exec();
+      await itFpLeaversService.releaseLost(now);
+    }
+  }
+
+  /**
+   * ECMS ended this command itself, with no outcome from its branch server (it expired, or its
+   * machine was taken off the dashboard). Whatever it was made for is told, or it would go on
+   * waiting for an outcome that never comes: a move ends, and says why; a removal is NOT lost, it
+   * waits for its branch server again; a restore can be asked again.
+   */
+  private async commandLost(c: ItFpCommandDoc, moveMessage: string, now: Date): Promise<void> {
+    if (c.transferId !== null) {
+      const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
+      if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, moveMessage, now);
+    }
+    if (c.removalId !== null) await itFpLeaversService.onCommandLost(c);
   }
 
   // ── Dashboard: reads ──────────────────────────────────────────────────────────────────────
@@ -1210,10 +1221,17 @@ class ItFingerprintFleetService {
       throw new BusinessRuleError(`The branch server of ${m.name} is online: delete the machine through it, so it is removed there too.`);
     }
     await ItFpMachineModel.updateOne({ key: m.key }, { $set: { isGone: true, updatedBy: new Types.ObjectId(ctx.userId) } }).exec();
-    await ItFpCommandModel.updateMany(
-      { machineKey: m.key, status: { $in: ['waiting', 'sent'] } },
-      { $set: { status: 'cancelled', message: 'The machine was removed from the dashboard.', finishedAt: new Date() } },
-    ).exec();
+    const now = new Date();
+    const unclaimed = { status: { $in: ['waiting', 'sent'] } };
+    const asked = await ItFpCommandModel.find({ machineKey: m.key, ...unclaimed }).lean<ItFpCommandDoc[]>().exec();
+    for (const c of asked) {
+      const closed = await ItFpCommandModel.updateOne(
+        { _id: c._id, ...unclaimed },
+        { $set: { status: 'cancelled', message: 'The machine was removed from the dashboard.', finishedAt: now } },
+      ).exec();
+      if (closed.modifiedCount === 0) continue;
+      await this.commandLost(c, `${m.name} was taken off the dashboard before the move was done. Start it again.`, now);
+    }
     await auditService.record({
       entityRef: { moduleId: 'it', entityType: 'fingerprintMachine', entityId: String(m._id) },
       action: 'delete',

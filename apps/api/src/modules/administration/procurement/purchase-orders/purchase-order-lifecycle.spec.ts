@@ -186,6 +186,30 @@ describe('the table (design §5.6)', () => {
   });
 });
 
+// P5 brings the receipts, and finds this failing: the rows get their writers, and the cancel of an
+// issued order the condition that design §5.6 gives it, that nothing of it was ever received.
+describe('what waits for P5’s receipts (P4 plan §7.2)', () => {
+  const of = (file: string): string => readFileSync(join(HERE, file), 'utf8');
+
+  it('rows 7, 8 and 13, the full receipt, the short-close and the reopening, have no act and no route', () => {
+    const waiting = ['receive', 'shortClose', 'reopen'];
+    expect([6, 7, 12].map((row) => TABLE[row]?.action)).toEqual(waiting);
+    expect(waiting.filter((act) => PURCHASE_ORDER_ACTS.some(({ key }) => key === act))).toEqual([]);
+    const paths = [...of('purchase-order.routes.ts').matchAll(/^ {4}'(\/[^']*)',$/gm)];
+    expect(paths.length, 'the scan read the routes').toBeGreaterThan(10);
+    expect(paths.filter(([, path = '']) => /receiv|receipt|close|reopen/i.test(path))).toEqual([]);
+  });
+
+  it('nothing writes `closed`, nor that anything of an order arrived', () => {
+    const files = ['purchase-order.service.ts', 'purchase-order.repository.ts'].map(of);
+    for (const file of files) expect(file).not.toMatch(/\bstatus: 'closed'/);
+    // A new line's nought is the one quantity received that is ever written.
+    expect(files.flatMap((file) => file.match(/receivedQty['"]?\]?: .+/g) ?? [])).toEqual([
+      'receivedQty: 0,',
+    ]);
+  });
+});
+
 describe('the acts the record offers (P4 plan §4.4)', () => {
   it('are the contract’s, each from the statuses its write starts from', () => {
     expect(PURCHASE_ORDER_ACTS.map((act) => act.key)).toEqual([

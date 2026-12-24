@@ -1938,6 +1938,13 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     expect(actsOf(await read(order, affairs))).toEqual(['decide:separationOfDuties', 'return:on']);
     const back = answered<AdministrationPurchaseOrderDetailDto>(await returned(affairs, passed));
     expect(back).toMatchObject({ status: 'draft', returnedByUserId: affairs.id });
+    // The deputy, by the delegated key itself: the rung below is theirs to decide, and then no other.
+    const next = await submitted(await drafted(from, [lineOf(from, from.palms, 1)]));
+    const once = answered<AdministrationPurchaseOrderDetailDto>(
+      await decide(deputy, next, 'approved'),
+    );
+    expect((await stored(next.id))?.approvalSteps).toHaveLength(1);
+    refused(await decide(deputy, once, 'approved'), 403, PAIR, ['actor:B1']);
   });
 
   it('answers whether it may be read, then its status, its version, the pairs, the reason, and the rung last', async () => {
@@ -3283,7 +3290,10 @@ describe('the record (P4 plan §6.7)', () => {
     expect((await read(again)).otherOrders).toEqual(others);
     // Whoever decides orders reads the same record.
     const decides = await signIn('decides', [APPROVE], 'organization', atA);
-    expect((await read(again, decides)).otherOrders).toEqual(others);
+    const seen = await read(again, decides);
+    expect(seen.otherOrders).toEqual(others);
+    expect(seen.award).toEqual((await read(again)).award);
+    expect(seen.award?.quotationId).toBe(from.palms.id);
     expect((await read(niles)).otherOrders.map(({ id }) => id)).toEqual([rejected.id]);
   });
 

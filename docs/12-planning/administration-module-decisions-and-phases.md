@@ -1960,6 +1960,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
 | P3's three working defaults (P3 re-detail §16, criterion 15) | kept as built: an award stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other work; a close with no offer left to award tells nobody | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
+| The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
 
 ---
 
@@ -6229,10 +6230,53 @@ Repository-wide findings outside this module are listed for the owner in
     lost may be sent once more: the same file takes its own place. A request's file whose answer was lost, and whose
     label the reader then changed before pressing again, is not recognised as attached, and may be attached under both.
     After a lost answer, a second press refused for a reason of its own once the dialog was closed is told as not
-    confirmed, without that reason. And a dialog opened while another act of the same
-    document is still out stays open once that act lands, though its own is offered no more, as it does when someone else
-    has acted: its press is refused, changes nothing, and closes it saying so.
+    confirmed, without that reason. And a dialog opened while another act of the same document is still out stays open
+    once that act lands, though its own is offered no more, as it does when someone else has acted: its press is
+    refused, changes nothing, and closes it saying so.
   - *Rollback* (RK-30): revert the change. P4.W4 stands without it.
+- **P4 built, its acceptance owed** (2026-12-24). Purchase orders are merged, in the fourteen slices of the re-detail's §3
+  ([administration-module-phase-4.md](administration-module-phase-4.md)), from an award to an order that is approved,
+  printed, issued to its supplier and filed with the copy they signed. Its criteria (§16 there) 1 to 16 are met as they
+  now read. 17, the owner's acceptance on staging, is not: a "P4 closed" entry records it here, with their words, when
+  it is given.
+  - *How the criteria were checked.* Four readers read the code and the specs against each criterion's own words, 127
+    clauses that held as they stood and 40 that they questioned. None is a fault of the code. Where a clause was held by
+    reading alone, or by a test weaker than it, it got a test if one could tell a fault: the three rows of the machine
+    that wait for a receipt, with `closed` and the received quantity that nothing writes; pair B1 refused to a delegate
+    who decided the step below; the award read by whoever holds the order's `.approve` alone; a request stored before
+    P4's fields existed; and the general manager's ready-made role, which carries no key of another module. The words of
+    the eleven notices were compared with §11.1's table by reading, and a spec would only repeat them.
+  - *What the check corrected in the words.* Criterion 11 left out Files' own archive and audited purge, which take a
+    signed copy away for whoever holds Files' keys beside the order's `.issue`, as its §1.4 item 17 says and accepts.
+    Criterion 12 left out the order's `.print` and `.export`, each of which gives amounts without `.view`, and the audit
+    log; the ready-made roles that hold either hold `.view` too. §15 said that the seed's log always shows the five
+    indexes, that a role over a branch is told of nothing, and that one rehearsal discharges all that is owed on
+    staging. Two rollback notes of this section were true on their day and are not now: P4.3's, that no request holds an
+    ordered quantity, and P4.4's, that a draft holds nothing. §15's order of reverts there is the one to follow.
+  - *Pins that others moved too* (its §12.3). HR's slices since `27e2cc50` added a navigation row, two pages, a setting
+    and three keys, and Marketing's first slice its own, so the counts stand higher than the table's; the module's own
+    shares are as planned: 9 rows, 1 page and 8 keys more. The orders' cases of senior management's page are in
+    `administration-purchase-orders.spec.ts`, beside the acts that make them, and not in `executive.spec.ts`.
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#990) 11.2 / 60.2, P4.0 (#991) 10.4 / 56.6, P4.1 (#994) 9.3 / 53.0,
+    P4.2 (#1013) 10.1 / 55.0, P4.3 (#1015) 10.3 / 53.5, P4.4 (#1016) 9.4 / 53.4, P4.5a (#1017) 10.6 / 56.5, P4.5b
+    (#1018) 9.1 / 51.3, P4.6 (#1019) 11.3 / 55.6, P4.7 (#1021) 10.1 / 54.9, P4.W1 (#1023) 9.4 / 54.1, P4.W2 (#1024)
+    10.9 / 53.1, P4.W3 (#1031) 9.4 / 53.9, P4.8 (#1034) 9.3 / 51.4, P4.W4 (#1035) 10.1 / 56.3 and the change after it
+    (#1036) 10.2 / 57.8. A run stays near ten minutes.
+  - *Order of the merges* (criterion 1, RK-29). P4.0 was merged on 2026-12-23 and its first writer, P4.6, fifteen hours
+    later. That it was deployed first is in the host's log, not here.
+  - *The owner's answers.* One, on 2026-12-24, to the allowlist's entry (§16.12). None yet to P4Q-1 to P4Q-9.
+  - *To put to the owner with the close's report:* the nine working defaults of the re-detail's §2, the first of them
+    being that a real order cannot be received in ECMS before P5; the readings of its §1.2, with the two that depart, an
+    order that records no channel and one that carries two company signatures and the supplier's; the paper in two
+    columns (P4.W4 above); and §15's list before the first real order.
+  - *Owed before the acceptance.* On staging, §15's set-up and one rehearsal from a request to the signed copy, with a
+    chain of two steps at least, and with the general manager's page. In production, the list of who holds the four
+    ready-made roles the phase widened, asked for since 2026-12-22 and not recorded.
+  - *Still owed from before.* P3's criterion 15, with one exported comparison opened in Microsoft Excel itself; P2's 8,
+    the contention run on staging, and 15; and Phase 1's 9. The order register's file waits for Excel too (criterion
+    13): one of 942 rows opened in LibreOffice 24.2 with its Arabic, its amounts as numbers and its days as dates.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

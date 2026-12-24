@@ -3996,6 +3996,21 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
           remainderCancelledByUserId: null,
           remainderCancelReason: null,
         });
+        // A request stored before the fields existed reads the same.
+        const FIELDS = [
+          'remainderCancelledAt',
+          'remainderCancelledByUserId',
+          'remainderCancelReason',
+        ];
+        await AdministrationPurchaseRequestModel.collection.updateOne(
+          { _id: new Types.ObjectId(pr.id) },
+          { $unset: Object.fromEntries(FIELDS.map((field) => [field, ''])) },
+        );
+        const old = await AdministrationPurchaseRequestModel.collection.findOne({
+          _id: new Types.ObjectId(pr.id),
+        });
+        expect(FIELDS.filter((field) => field in (old ?? {}))).toEqual([]);
+        expect(await detailOf(holder.token, pr.id)).toEqual(partly);
 
         const res = await cancelRemainder(holder.token, partly);
         expect(res.status, JSON.stringify(res.body)).toBe(200);

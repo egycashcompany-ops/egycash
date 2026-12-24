@@ -3381,6 +3381,22 @@ const en: Record<string, string> = {
     'Your location is too rough (±{{meters}} m). Turn on precise location.',
   'attendance.mobile.location.ok': 'Location found, accurate to {{meters}} m',
   'attendance.mobile.location.retry': 'Try again',
+  'attendance.mobile.precise.show': 'How to turn on precise location',
+  'attendance.mobile.precise.android.appInfo':
+    'Press and hold the icon of your browser (such as Chrome), even if you open the system from its own icon. Then choose “App info”.',
+  'attendance.mobile.precise.android.permission':
+    'Open “Permissions”, then “Location”. Allow it while using the app, and turn on “Use precise location”.',
+  'attendance.mobile.precise.android.site':
+    'Open the browser, then “Settings”, “Site settings” and “Location”. Choose this system’s address. If you can choose between “Precise” and “Approximate”, choose “Precise”.',
+  'attendance.mobile.precise.ios.services':
+    'Open “Settings”, then “Privacy & Security”, then “Location Services”.',
+  'attendance.mobile.precise.ios.browser':
+    'Choose the browser you open the system in: “Safari Websites” or “Chrome”.',
+  'attendance.mobile.precise.ios.turnOn':
+    'Allow it while using the app, and turn on “Precise Location”.',
+  'attendance.mobile.precise.reopen': 'Close the system and open it again.',
+  'attendance.mobile.precise.still':
+    'If your location is still too rough, turn off power saving and stand near a window or in the open. The names of these settings can differ from one phone to another.',
   'attendance.mobile.refusal.outsideAreas':
     'You are outside the permitted attendance areas. The attempt was recorded.',
   'attendance.mobile.refusal.lowAccuracy':
@@ -24633,6 +24649,21 @@ const ar: Record<string, string> = {
     'موقعك غير دقيق بما يكفي (±{{meters}} م). فعّل الموقع الدقيق.',
   'attendance.mobile.location.ok': 'تم تحديد موقعك بدقة {{meters}} م',
   'attendance.mobile.location.retry': 'إعادة المحاولة',
+  'attendance.mobile.precise.show': 'كيف أفعّل الموقع الدقيق؟',
+  'attendance.mobile.precise.android.appInfo':
+    'اضغط مطوّلًا على أيقونة المتصفح (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة، ثم اختر «معلومات عن التطبيق».',
+  'attendance.mobile.precise.android.permission':
+    'افتح «الأذونات» ثم «الموقع الجغرافي»، واسمح به أثناء استخدام التطبيق، وشغّل «استخدام الموقع الجغرافي الدقيق».',
+  'attendance.mobile.precise.android.site':
+    'افتح المتصفح، ثم «الإعدادات»، ثم «إعدادات الموقع الإلكتروني»، ثم «الموقع الجغرافي»، واختر عنوان هذا النظام. إذا ظهر لك الاختيار بين «دقيق» و«تقريبي»، فاختر «دقيق».',
+  'attendance.mobile.precise.ios.services':
+    'افتح «الإعدادات»، ثم «الخصوصية والأمن»، ثم «خدمات الموقع».',
+  'attendance.mobile.precise.ios.browser':
+    'اختر المتصفح الذي تفتح منه النظام: «مواقع Safari» أو «Chrome».',
+  'attendance.mobile.precise.ios.turnOn': 'اسمح به أثناء استخدام التطبيق، وشغّل «الموقع الدقيق».',
+  'attendance.mobile.precise.reopen': 'أغلق النظام ثم افتحه من جديد.',
+  'attendance.mobile.precise.still':
+    'إذا ظل موقعك غير دقيق، فأوقف وضع توفير الطاقة، وقف بالقرب من نافذة أو في مكان مفتوح. قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر.',
   'attendance.mobile.refusal.outsideAreas': 'أنت خارج مناطق الحضور المسموح بها. تم تسجيل المحاولة.',
   'attendance.mobile.refusal.lowAccuracy':
     'لم يكن موقعك دقيقًا بما يكفي. فعّل الموقع الدقيق ثم أعد المحاولة.',

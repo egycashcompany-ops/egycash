@@ -11,6 +11,14 @@ its entry here in the same PR.
 
 ### Added
 
+- **«كيف أفعّل الموقع الدقيق؟» on the attendance card** (owner, 2026-12-24: «ضيف الخطوات للكارت»). The card said «موقعك غير
+  دقيق بما يكفي (±2,000 م). فعّل الموقع الدقيق.» and not how. A press now opens the steps in place.
+  - They are the phone's own: Android's or the iPhone's.
+  - An Android phone has two switches: the phone's permission for the browser, and the browser's choice of
+    «دقيق» or «تقريبي» for this site. The steps cover both.
+  - On Android they start from the browser's icon even where the system has one of its own, since the
+    permission is the browser's.
+  - The limit on how rough a location may be stays 100 m.
 - **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
   المسمي الوظيفي يتبع أكثر من مسمي أخر»).
   - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's

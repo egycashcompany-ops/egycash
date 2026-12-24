@@ -27,6 +27,7 @@ import { NavPrefsProvider } from '../../../../../platform/navigation/NavPrefs';
 import { WelcomePage } from '../../../../../platform/home/WelcomePage';
 import { MY_SUMMARY_KEY } from '../../../../../platform/home/home-api';
 import { MobilePunchCardView } from './MobilePunchCardView';
+import { type PhoneSystem } from '../lib/this-device';
 import { type PunchCardView, type PunchDay } from './punch-card-view';
 
 const DAY: PunchDay = {
@@ -52,7 +53,12 @@ const FROM_DEVICE: MyPunchDto = {
 
 const noop = (): void => undefined;
 
-const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): string => {
+const render = (
+  view: PunchCardView,
+  locale: Locale = 'ar',
+  offline = false,
+  phone: PhoneSystem = 'android',
+): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -72,6 +78,7 @@ const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): st
         onRetryLocation={noop}
         onRetryLoad={noop}
         offline={offline}
+        phone={phone}
       />
     </Provider>,
   );
@@ -193,6 +200,60 @@ describe('ready — the punch', () => {
     expect(
       render(readyView({ location: { state: 'imprecise', meters: 1500 }, canPunch: false })),
     ).toContain(ar('attendance.mobile.location.imprecise', { meters: '1,500' }));
+  });
+
+  describe('the way to a precise location', () => {
+    const rough = readyView({ location: { state: 'imprecise', meters: 2000 }, canPunch: false });
+    const steps = (html: string): string[] =>
+      [...(/<ol[^>]*>(.*)<\/ol>/.exec(html)?.[1] ?? '').matchAll(/<li>(.*?)<\/li>/g)].map(
+        (match) => match[1] ?? '',
+      );
+    const said = (locale: Locale, names: string[]): string[] =>
+      names.map((name) =>
+        // As React writes it into the page.
+        translate(locale, `attendance.mobile.precise.${name}`).replaceAll('&', '&amp;'),
+      );
+
+    it.each(['ar', 'en'] as const)('names an Android phone’s own settings — %s', (locale) => {
+      const html = render(rough, locale, false, 'android');
+      expect(html).toContain('data-precise-help="android"');
+      expect(steps(html)).toEqual(
+        said(locale, ['android.appInfo', 'android.permission', 'android.site', 'reopen']),
+      );
+    });
+
+    it.each(['ar', 'en'] as const)('names an iPhone’s own settings — %s', (locale) => {
+      const html = render(rough, locale, false, 'ios');
+      expect(html).toContain('data-precise-help="ios"');
+      expect(steps(html)).toEqual(
+        said(locale, ['ios.services', 'ios.browser', 'ios.turnOn', 'reopen']),
+      );
+    });
+
+    it.each(['android', 'ios'] as const)('has words for all of it — %s', (phone) => {
+      // `translate` hands a missing key back, so the lists above would agree with a raw key.
+      for (const locale of ['ar', 'en'] as const) {
+        const html = render(rough, locale, false, phone);
+        expect(html).not.toContain('attendance.mobile.precise.');
+        expect(html).toContain(translate(locale, 'attendance.mobile.precise.still'));
+      }
+    });
+
+    it('waits behind its question: the card stays short until somebody asks', () => {
+      const html = render(rough);
+      expect(html).toContain(ar('attendance.mobile.precise.show'));
+      expect(html).toContain('<details');
+      expect(html).not.toMatch(/<details[^>]* open/);
+    });
+
+    it('is said only when the location is too rough', () => {
+      for (const state of ['needsPermission', 'locating', 'denied', 'unavailable'] as const) {
+        expect(render(readyView({ location: { state }, canPunch: false }))).not.toContain(
+          'data-precise-help',
+        );
+      }
+      expect(render(readyView())).not.toContain('data-precise-help');
+    });
   });
 
   it('offers the check-out with the check-in already counted under it, and where it came from', () => {
@@ -605,6 +666,7 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
           onRetryLocation={noop}
           onRetryLoad={noop}
           offline
+          phone="android"
           onRegularize={noop}
         />
       </Provider>,
@@ -654,6 +716,7 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
             onAllowLocation={noop}
             onRetryLocation={noop}
             onRetryLoad={noop}
+            phone="android"
             onRegularize={noop}
           />
         </Provider>,

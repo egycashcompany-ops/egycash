@@ -10,13 +10,19 @@
 // AN UNTOUCHED BOX FOLLOWS THE RECORD when a refusal has read it again, and one typed in stays as typed,
 // with what is left said under it where it asks for more.
 //
-// THIS ACT CAN BE DONE TWICE, unlike the others: a press no answer came to may have landed, and pressed
-// again it would cancel as much once more. So its confirm waits for the record to be read, and the
-// dialog closes once that shows the cancel in this reader's name.
+// THIS ACT CAN BE DONE TWICE, unlike the others. A press no answer came to may have landed, and on the
+// record read again, whose version the next press carries, it would cancel as much once more: so the
+// dialog closes as that reading shows the cancel, in this reader's name and of what they sent, and its
+// confirm is never offered over it. Before the reading answers the confirm waits, since the version it
+// would carry can only be refused; one that comes to nothing gives it back, and the version guards it.
+//
+// WHAT KEEPS A PRESS FROM BEING SENT IS SHOWN: a box that asks for more than is left takes the focus, as
+// it may stand far above the confirm; and with no box left on any line, the confirm is held and the
+// dialog says why there is nothing to cancel.
 //
 // AN RFQ THAT HOLDS A CHOSEN LINE is named in the refusal, and links to its record for whoever may open
 // it. Neither the refusal nor the record says which line it holds.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type AdministrationAvailableActionDto,
   type CancelAdministrationPurchaseOrderRemainder,
@@ -44,11 +50,13 @@ import {
   orderLineLeft,
   remainderBody,
   remainderCuts,
+  remainderHeld,
   remainderLeavesNothing,
   remainderTooLarge,
   remainderValue,
   requestLineLeft,
   type RemainderLine,
+  type SentCut,
 } from '../lib/remainder-form';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { ReasonField } from './DecideFields';
@@ -66,9 +74,11 @@ import {
 } from './PurchaseRequestActionDialogs';
 import {
   awaitsReread,
+  goToBox,
   rereadFailed,
   useClosedWhenActGone,
   useClosedWhenLanded,
+  useRefusedPress,
 } from './act-dialogs';
 import { warehousePickerLabel } from './WarehousePicker';
 
@@ -79,8 +89,12 @@ const REQUEST = 'administration.purchaseRequests';
 interface RemainderRow extends RemainderLine {
   itemName: string;
   itemCode: string;
+  /** What was cancelled of it already. */
+  cancelled: number;
   /** The figures and facts under its name, each worded. */
   facts: string[];
+  /** Where it is delivered, after them. */
+  store?: ReactNode;
   /** What names its box beside the shared label: the item and, on an order, its warehouse. */
   boxOf: string;
 }
@@ -97,7 +111,7 @@ interface RemainderRecord {
 interface RefusedRemainder {
   error: unknown;
   record: Pick<RemainderRecord, 'remainderCancelledAt' | 'version'>;
-  sent: { lineId: string; qty: number; itemName: string }[];
+  sent: (SentCut & { itemName: string })[];
 }
 
 const RemainderDialog = ({
@@ -150,19 +164,33 @@ const RemainderDialog = ({
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useState<RefusedRemainder | null>(null);
+  const [failure, setFailure] = useRefusedPress<RefusedRemainder>(open);
+  /** What they sent, cancelled in this reader's name since they pressed. */
+  const landed =
+    failure !== null &&
+    readerId !== undefined &&
+    record.remainderCancelledByUserId === readerId &&
+    record.remainderCancelledAt !== failure.record.remainderCancelledAt &&
+    remainderHeld(failure.sent, rows);
+  // Moved by another act, and this press did not land: the page is what to read, whichever way it failed.
+  const moved =
+    failure !== null &&
+    !landed &&
+    (isStaleRefusal(failure.error) ||
+      (maybeStored(failure.error) && failure.record.version !== record.version));
   useEffect(() => {
-    if (!open) return;
-    // A moved version sends the reader to the page and back here: what they typed waits for them. The
+    if (open) return;
+    // A moved version sends the reader to the page and back here: the reason waits for them. The
     // quantities are chosen anew, on the lines as they then stand.
-    if (!isStaleRefusal(failure?.error)) setReason('');
+    if (!moved) setReason('');
     setTyped({});
     setTicked(false);
-    setFailure(null);
   }, [open]);
+  const boxes = useRef<HTMLOListElement | null>(null);
 
+  const hasBox = (row: RemainderRow): boolean => row.left > 0 || (typed[row.lineId] ?? '') !== '';
   const cuts = remainderCuts(rows, typed, all);
-  const nothing = leavesNothing(cuts);
+  const nothing = sending || rows.some(hasBox) ? leavesNothing(cuts) : words.gone;
   const label = t(`${P}.dialogs.cancelRemainder.qty`);
   const required = useRequiredFields(
     [
@@ -171,12 +199,6 @@ const RemainderDialog = ({
     ],
     open,
   );
-  /** A cancel of a part in this reader's name that the record did not have when they pressed. */
-  const landed =
-    failure !== null &&
-    readerId !== undefined &&
-    record.remainderCancelledByUserId === readerId &&
-    record.remainderCancelledAt !== failure.record.remainderCancelledAt;
   useClosedWhenActGone(
     open,
     landed ? null : failure,
@@ -186,15 +208,16 @@ const RemainderDialog = ({
     onClose,
   );
   useClosedWhenLanded(open, landed, words.outcome, words.landed, onClose);
-  const waits = awaitsReread(
-    failure?.error,
-    failure?.record,
-    record,
-    rereading,
-    (error) => isStaleRefusal(error) || maybeStored(error),
-  );
+  const waits =
+    landed ||
+    awaitsReread(
+      failure?.error,
+      failure?.record,
+      record,
+      rereading,
+      (error) => isStaleRefusal(error) || maybeStored(error),
+    );
 
-  const hasBox = (row: RemainderRow): boolean => row.left > 0 || (typed[row.lineId] ?? '') !== '';
   /** What the server refused of a line, while its box holds what was sent. */
   const refusedAt = (lineId: string, value: string): string | undefined => {
     const at = failure?.sent.findIndex((line) => line.lineId === lineId) ?? -1;
@@ -207,10 +230,7 @@ const RemainderDialog = ({
   const refusal = ((): RefusalSentence[] | null => {
     if (failure === null || waits) return null;
     const { error, sent } = failure;
-    // Moved by somebody else's act, and this press did not land: the page is what to read, whichever
-    // way the press failed.
-    const moved = maybeStored(error) && failure.record.version !== record.version;
-    if (isStaleRefusal(error) || moved) {
+    if (moved) {
       return [
         { text: rereadFailed(unread, failure.record, record) ? words.staleUnread : words.stale },
       ];
@@ -225,9 +245,13 @@ const RemainderDialog = ({
   })();
 
   const save = async (): Promise<void> => {
-    // Null while a box asks for more than is left: the box already says so.
+    // Null while a box asks for more than is left, which it says beside itself: the reader is taken there.
     const body = remainderBody(record.version, reason, rows, typed, all);
-    if (body === null) return;
+    if (body === null) {
+      const over = rows.find((line) => remainderTooLarge(line, remainderValue(line, typed, all)));
+      goToBox(boxes.current, `[data-remainder-line="${over?.lineId ?? ''}"]`);
+      return;
+    }
     setFailure(null);
     try {
       const answered = await send(body);
@@ -237,10 +261,10 @@ const RemainderDialog = ({
       setFailure({
         error,
         record,
-        sent: body.lines.map((line) => ({
-          ...line,
-          itemName: rows.find(({ lineId }) => lineId === line.lineId)?.itemName ?? '',
-        })),
+        sent: body.lines.map((line) => {
+          const of = rows.find(({ lineId }) => lineId === line.lineId);
+          return { ...line, before: of?.cancelled ?? 0, itemName: of?.itemName ?? '' };
+        }),
       });
     }
   };
@@ -267,6 +291,7 @@ const RemainderDialog = ({
             {line.facts.map((fact) => (
               <span key={fact}>{fact}</span>
             ))}
+            {line.store}
           </p>
         </div>
         {hasBox(line) && (
@@ -316,7 +341,9 @@ const RemainderDialog = ({
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{words.body}</p>
       {issued && <IssuedNotice />}
-      <ol className="space-y-3">{rows.map(row)}</ol>
+      <ol ref={boxes} className="space-y-3">
+        {rows.map(row)}
+      </ol>
       {nothing !== null && (
         <p
           role="status"
@@ -351,15 +378,23 @@ export const CancelPurchaseOrderRemainderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelPurchaseOrderRemainder();
   const quantity = (qty: number): string => formatNumber(qty, locale);
-  const rows = order.lines.map((line): RemainderRow => {
+  // One item may have a line for each warehouse, so the warehouse tells them apart; and where two lines
+  // are of one item to one warehouse, the line's number does.
+  const boxName = ({ itemName, deliveryWarehouse }: (typeof order.lines)[number]): string =>
+    [
+      localized(itemName, locale),
+      ...(deliveryWarehouse === null ? [] : [warehousePickerLabel(deliveryWarehouse, locale)]),
+    ].join(' — ');
+  const names = order.lines.map(boxName);
+  const rows = order.lines.map((line, at): RemainderRow => {
     const itemName = localized(line.itemName, locale);
     const left = orderLineLeft(line);
-    // One item may have a line for each warehouse, so the warehouse tells them apart.
-    const store =
-      line.deliveryWarehouse === null ? null : warehousePickerLabel(line.deliveryWarehouse, locale);
+    const store = line.deliveryWarehouse;
+    const name = names[at] ?? itemName;
     return {
       lineId: line.lineId,
       left,
+      cancelled: line.cancelledQty,
       itemName,
       itemCode: line.itemCode,
       facts: [
@@ -371,9 +406,20 @@ export const CancelPurchaseOrderRemainderDialog = ({
           ? []
           : [t(`${P}.lines.cancelled`, { qty: quantity(line.cancelledQty) })]),
         t(`${P}.lines.left`, { qty: quantity(left) }),
-        ...(store === null ? [] : [`${t(`${P}.lines.warehouse`)}: ${store}`]),
       ],
-      boxOf: store === null ? itemName : `${itemName} — ${store}`,
+      store: store !== null && (
+        <span>
+          {`${t(`${P}.lines.warehouse`)}: ${localized(store.name, locale)}`}{' '}
+          <span dir="ltr" className="whitespace-nowrap font-mono">
+            {store.code}
+          </span>
+          {store.branchName !== null && <> — {localized(store.branchName, locale)}</>}
+        </span>
+      ),
+      boxOf:
+        names.filter((other) => other === name).length === 1
+          ? name
+          : `${name} — ${t(`${REQUEST}.editor.line`, { n: formatNumber(at + 1, locale) })}`,
     };
   });
   const oneLeft = actOf(order, 'cancelRemainder')?.reason === 'nothingLeft';
@@ -429,6 +475,7 @@ export const CancelPurchaseRequestRemainderDialog = ({
     return {
       lineId: line.lineId,
       left,
+      cancelled: line.cancelledQty,
       itemName,
       itemCode: line.itemCode,
       facts: [

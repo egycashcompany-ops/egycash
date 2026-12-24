@@ -73,6 +73,25 @@ export const remainderLeavesNothing = (
   return ordered - cuts.reduce((sum, { qty }) => sum + qty, 0) <= 0;
 };
 
+/** What a press sent of a line, and what was cancelled of it when it was pressed. */
+export interface SentCut {
+  lineId: string;
+  qty: number;
+  before: number;
+}
+
+/**
+ * Whether every line has since lost what a press sent of it: a press no answer came to is one of a part,
+ * and the reader may have cancelled another part, here or elsewhere, that the record shows in their name.
+ */
+export const remainderHeld = (
+  sent: readonly SentCut[],
+  lines: readonly { lineId: string; cancelled: number }[],
+): boolean => {
+  const cancelled = new Map(lines.map((line) => [line.lineId, line.cancelled]));
+  return sent.every(({ lineId, qty, before }) => (cancelled.get(lineId) ?? 0) >= before + qty);
+};
+
 /** The body either document's act takes; null while a box asks for too much, or none cancels any. */
 export const remainderBody = (
   version: number,

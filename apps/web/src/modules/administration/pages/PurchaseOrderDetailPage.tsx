@@ -701,8 +701,12 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const taken = offered === undefined ? NOTHING_TAKEN : takenSince(order.lines, offered);
   const title = order.number ?? t(purchaseOrderUnnumberedKey(order.status));
   const acts = purchaseOrderActs(order);
+  const reasonOf = (act: PurchaseOrderAct): string | undefined =>
+    act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+  /** Why the approval panel's buttons are held, under them too: a title is read with a mouse alone. */
+  const panelReasons = [...new Set(acts.panel.flatMap((act) => reasonOf(act) ?? []))];
   const actButton = (act: PurchaseOrderAct): JSX.Element => {
-    const why = act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+    const why = reasonOf(act);
     const common = {
       size: 'sm' as const,
       disabled: !act.enabled,
@@ -810,7 +814,18 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
                 ? {}
                 : {
                     actions: (
-                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                        {panelReasons.map((reason) => (
+                          <p
+                            key={reason}
+                            data-panel-reason=""
+                            className="text-xs text-slate-500 dark:text-slate-400"
+                          >
+                            {reason}
+                          </p>
+                        ))}
+                      </div>
                     ),
                   })}
             />

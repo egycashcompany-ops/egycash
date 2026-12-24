@@ -17,7 +17,7 @@
 // Once that re-read shows the act no longer listed enabled — a race lost to a cancel or to the
 // settling decision — there is nothing left to press: the dialog closes and says so, as a 204 closes
 // its dialog with the outcome said, over the record that now shows where the request stands, rather
-// than holding a confirm the frame disables for one state only (`nothingLeft`). What each press sends
+// than holding a confirm the frame disables for a state of its own (`nothingLeft`). What each press sends
 // is built in `lib/purchase-request-form.ts`, where a spec holds it to the contracts.
 //
 // A DECISION OR A RETURN MAY ANSWER 204 with no body: the caller may act on the request but not
@@ -29,7 +29,7 @@
 // dialog closed once its act is gone — is `components/act-dialogs.ts`, for the RFQ's dialogs too
 // (P3.W1). What a decision asks is `DecideFields.tsx`, an order's too, and the cancel of what is left
 // to buy is `CancelRemainderDialog.tsx`, beside an order's (P4.W3).
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PO_COUNTS_AS_ORDERED,
@@ -73,7 +73,14 @@ import {
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { isolatedLabel } from './PurchaseRequestAttachments';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  goToBox,
+  rereadFailed,
+  useChoiceOn,
+  useClosedWhenActGone,
+} from './act-dialogs';
 
 const P = 'administration.purchaseRequests';
 
@@ -242,7 +249,11 @@ export const DecidePurchaseRequestDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const decide = useDecidePurchaseRequest();
-  const [decision, setDecision] = useState<ApprovalDecision | null>(null);
+  const {
+    choice: decision,
+    overtaken,
+    choose,
+  } = useChoiceOn<ApprovalDecision>(request.version, decide.isPending);
   const [comment, setComment] = useState('');
   /** What each line is lowered by, as typed, by line id. */
   const [cuts, setCuts] = useState<Record<string, string>>({});
@@ -251,7 +262,7 @@ export const DecidePurchaseRequestDialog = ({
   const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
     if (!open) return;
-    setDecision(null);
+    choose(null);
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setComment('');
     setCuts({});
@@ -259,6 +270,7 @@ export const DecidePurchaseRequestDialog = ({
     setFailure(null);
   }, [open]);
 
+  const boxes = useRef<HTMLOListElement | null>(null);
   const rejecting = decision === 'rejected';
   const approving = decision === 'approved';
   const required = useRequiredFields(
@@ -282,9 +294,13 @@ export const DecidePurchaseRequestDialog = ({
 
   const save = async (): Promise<void> => {
     if (decision === null) return;
-    // Null while a cut is out of its line's bounds: the box beside it already says so.
+    // Null while a cut is out of its line's bounds, which its box says: the reader is taken there.
     const body = decisionBody(decision, comment, request, cuts);
-    if (body === null) return;
+    if (body === null) {
+      const over = request.lines.find((line) => cutProblem(line, cuts[line.lineId]) !== null);
+      goToBox(boxes.current, `[data-cut-line="${over?.lineId ?? ''}"]`);
+      return;
+    }
     setFailure(null);
     setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
     try {
@@ -308,13 +324,15 @@ export const DecidePurchaseRequestDialog = ({
       error={
         waits
           ? null
-          : requestAlert(
-              failure,
-              rereadFailed(unread, failure?.request, request),
-              locale,
-              t,
-              (place) => 'cut' in place && approving,
-            )
+          : overtaken
+            ? t(`${P}.refusals.stale`)
+            : requestAlert(
+                failure,
+                rereadFailed(unread, failure?.request, request),
+                locale,
+                t,
+                (place) => 'cut' in place && approving,
+              )
       }
       saveLabel={
         decision === null
@@ -326,7 +344,7 @@ export const DecidePurchaseRequestDialog = ({
     >
       <DecideFields
         decision={decision}
-        onDecision={setDecision}
+        onDecision={choose}
         comment={comment}
         onComment={setComment}
         required={required}
@@ -339,7 +357,7 @@ export const DecidePurchaseRequestDialog = ({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t(`${P}.dialogs.decide.cutsHint`)}
             </p>
-            <ol className="space-y-3">
+            <ol ref={boxes} className="space-y-3">
               {request.lines.map((line) => {
                 const typed = cuts[line.lineId] ?? '';
                 const problem = cutProblem(line, typed);

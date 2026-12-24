@@ -2,8 +2,9 @@
 // render (P4 plan §9.4; P4.W3): what is decided on said over the choice, the supplier and the two sums;
 // a rejection with its reason and what follows from it; a return whose reason is required; each sent
 // with the version of the record on the page and as typed; a refusal said in the dialog, a moved
-// version keeping what was typed; closed, saying why, once a refused press finds the act gone, and as
-// done where a press that was never confirmed landed in this reader's name.
+// version keeping what was typed; a decision on an order that moves under it asked for again;
+// closed, saying why, once a refused press finds the act gone, and as done where a press that was never
+// confirmed landed in this reader's name, which the next opening does not say again.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the dialog's own states in `state.held`, by their place in it, so a case sets what
@@ -118,10 +119,14 @@ const settled = (
   open = true,
 ): number => {
   drawn(which, order, { open });
-  // The first clears the dialog as it opens.
-  for (const effect of state.effects.slice(1, state.before)) effect();
+  for (const effect of state.effects.slice(0, state.before)) effect();
   return onClose.mock.calls.length;
 };
+/** «approve» or «reject», chosen on the order as it stands at `version`. */
+const chosen = (choice: 'approved' | 'rejected', version = WAITING.version): unknown => ({
+  choice,
+  version,
+});
 const pressed = async (which: Which, order = WAITING): Promise<void> => {
   drawn(which, order);
   await frame.mock.lastCall?.[0].onSave();
@@ -172,22 +177,40 @@ describe('the decision on an order', () => {
     const rejecting = ar(`${P}.dialogs.decide.rejecting`);
     expect(held('decide')).toBe(true);
     expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar(`${REQUEST}.dialogs.decide.confirm`));
-    state.held = ['approved'];
+    state.held = [chosen('approved')];
     expect(held('decide')).toBe(false);
     const approving = drawn('decide');
     expect(approving).not.toContain(rejecting);
     expect(approving).toContain(ar(`${REQUEST}.dialogs.decide.comment`));
     expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar('common.approve'));
     expect(frame.mock.lastCall?.[0].saveVariant).toBe('primary');
-    state.held = ['rejected', '   '];
+    state.held = [chosen('rejected'), '   '];
     expect(held('decide')).toBe(true);
     const html = drawn('decide');
     expect(html).toContain(rejecting);
     expect(html).toContain(ar(`${REQUEST}.fields.rejectionReason`));
     expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar('common.reject'));
     expect(frame.mock.lastCall?.[0].saveVariant).toBe('danger');
-    state.held = ['rejected', 'السعر مرتفع'];
+    state.held = [chosen('rejected'), 'السعر مرتفع'];
     expect(held('decide')).toBe(false);
+  });
+
+  it('is asked for again where the order changes under it, and is never sent for what it became', async () => {
+    decide.mockResolvedValue(orderDetail());
+    // Returned, changed and submitted again while the dialog was open: another sum, under a choice made.
+    const now = { ...WAITING, version: 10, netTotal: 9525, finalTotal: 9525 };
+    state.held = [chosen('approved'), 'موافق'];
+    expect(alertBox(drawn('decide'))).toBeNull();
+    const html = drawn('decide', now);
+    expect(alertBox(html)).toBe(ar(`${P}.refusals.stale`));
+    expect(html).not.toContain('aria-checked="true"');
+    expect(html).toContain('موافق</textarea>');
+    await pressed('decide', now);
+    expect(decide).not.toHaveBeenCalled();
+    state.held[0] = chosen('approved', 10);
+    expect(alertBox(drawn('decide', now))).toBeNull();
+    await pressed('decide', now);
+    expect(decide.mock.lastCall?.[1]).toMatchObject({ version: 10, decision: 'approved' });
   });
 
   it('is sent with the version on the page and the words as typed, or none', async () => {
@@ -195,7 +218,7 @@ describe('the decision on an order', () => {
     // Pressed with nothing chosen, it sends nothing.
     await pressed('decide');
     expect(decide).not.toHaveBeenCalled();
-    state.held = ['approved', '   '];
+    state.held = [chosen('approved'), '   '];
     await pressed('decide');
     expect(decide).toHaveBeenLastCalledWith('po-1', {
       version: 7,
@@ -204,7 +227,7 @@ describe('the decision on an order', () => {
     });
     expect(onClose).toHaveBeenCalledOnce();
     expect(success).toHaveBeenLastCalledWith(ar(`${REQUEST}.outcomes.decided`));
-    state.held = ['rejected', ' السعر مرتفع '];
+    state.held = [chosen('rejected', 9), ' السعر مرتفع '];
     // Who may decide and not read the order is told that it is out of their reach.
     decide.mockResolvedValue(undefined);
     await pressed('decide', { ...WAITING, version: 9 });
@@ -246,7 +269,10 @@ describe('the return of an order for amendment', () => {
 
 describe('a press of either that was refused', () => {
   const REFUSED = { decide, return: giveBack } as const;
-  const TYPED = { decide: ['rejected', 'السعر مرتفع'], return: ['راجعوا الكمية'] } as const;
+  const TYPED = {
+    decide: [chosen('rejected'), 'السعر مرتفع'],
+    return: ['راجعوا الكمية'],
+  } as const;
 
   it('stays in the dialog, in the reader’s words, and a moved version waits for its re-read', async () => {
     for (const which of ['decide', 'return'] as const) {
@@ -271,7 +297,7 @@ describe('a press of either that was refused', () => {
     }
   });
 
-  it('opens clean the next time, but keeps the words typed over a moved version', () => {
+  it('is forgotten as the dialog closes, but the words typed over a moved version stay', () => {
     for (const which of ['decide', 'return'] as const) {
       const words = FAILURE[which] - 1;
       for (const [error, kept] of [
@@ -279,8 +305,7 @@ describe('a press of either that was refused', () => {
         [settledFirst, ''],
       ] as const) {
         state.held = [...TYPED[which], { error, order: WAITING }];
-        drawn(which);
-        state.effects[0]?.();
+        settled(which, WAITING, false);
         expect(state.held[words], which).toBe(kept);
         expect(state.held[FAILURE[which]], which).toBeNull();
         // The choice is made anew, on the order as it now is.
@@ -332,8 +357,10 @@ describe('a press of either that the server never confirmed', () => {
     });
     // Over a dialog nothing was pressed in, it says nothing.
     expect(settled('decide', after('u-1'))).toBe(0);
-    state.held = ['approved', '', { error: lost, order: WAITING }];
+    const press = { error: lost, order: WAITING };
+    state.held = [chosen('approved'), '', press];
     expect(settled('decide', after('u-1'), false)).toBe(0);
+    state.held = [chosen('approved'), '', press];
     expect(settled('decide', after('u-1'))).toBe(1);
     expect(told.mock.calls).toEqual([
       [ar(`${REQUEST}.outcomes.decided`), ar(`${P}.dialogs.decide.landed`)],
@@ -356,5 +383,29 @@ describe('a press of either that the server never confirmed', () => {
     expect(settled('return', after('u-9'))).toBe(2);
     expect(told).toHaveBeenCalledOnce();
     expect(failed).toHaveBeenCalledOnce();
+  });
+
+  it('offers its confirm no more once the record shows it, and is not told again on the next opening', () => {
+    const landed = {
+      decide: { ...WAITING, version: 8, approvalTrail: decidedBy('u-1') },
+      return: orderReturned({ version: 8, returnedByUserId: 'u-1' }),
+    };
+    for (const which of ['decide', 'return'] as const) {
+      vi.clearAllMocks();
+      // Its second press was refused for the version the first one had moved.
+      const press = { error: stale, order: WAITING };
+      state.held = which === 'decide' ? [chosen('rejected'), 'سبب', press] : ['سبب', press];
+      const html = drawn(which, landed[which]);
+      expect(alertBox(html), which).toBeNull();
+      expect(frame.mock.lastCall?.[0].busy, which).toBe(true);
+      expect(settled(which, landed[which]), which).toBe(1);
+      settled(which, landed[which], false);
+      // What was done is told once: the act, listed again in a new round, opens on a clean dialog.
+      const again = { ...landed[which], availableActions: WAITING.availableActions, version: 11 };
+      expect(settled(which, again), which).toBe(1);
+      expect(told, which).toHaveBeenCalledOnce();
+      expect(drawn(which, again), which).toContain('></textarea>');
+      state.held = [];
+    }
   });
 });

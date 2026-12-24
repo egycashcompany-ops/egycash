@@ -104,6 +104,8 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const acts = requestActs(request);
   const reasonOf = (act: RequestAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+  /** Why the approval panel's buttons are held, under them too: a title is read with a mouse alone. */
+  const panelReasons = [...new Set(acts.panel.flatMap((act) => reasonOf(act) ?? []))];
   const actButton = (act: RequestAct): JSX.Element => {
     const why = reasonOf(act);
     const common = {
@@ -444,7 +446,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                 ? {}
                 : {
                     actions: (
-                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                        {panelReasons.map((reason) => (
+                          <p
+                            key={reason}
+                            data-panel-reason=""
+                            className="text-xs text-slate-500 dark:text-slate-400"
+                          >
+                            {reason}
+                          </p>
+                        ))}
+                      </div>
                     ),
                   })}
             />

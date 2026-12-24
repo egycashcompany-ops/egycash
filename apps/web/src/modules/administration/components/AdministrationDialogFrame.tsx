@@ -10,11 +10,12 @@
 // worded beside that field by the dialog.
 //
 // AN ACT'S DIALOG says its own word on the confirm button (P2.W1: «إرسال», «اعتماد», «رفض»), in the
-// danger colour for an act that ends something, after IT's `Shell`. Its confirm is disabled for two
-// things alone: cuts that would leave nothing (P2 plan §9.5, P4 plan §7.7), a state no value fills in,
-// which the dialog explains beside it; and, once a purchase order is issued, until the reader ticks that
+// danger colour for an act that ends something, after IT's `Shell`. Its confirm is disabled only for
+// what no missing value explains, and the dialog says why beside it: cuts that would leave nothing
+// (P2 plan §9.5, P4 plan §7.7); or, once a purchase order is issued, until the reader ticks that
 // nothing of what they cancel has arrived. A missing value still leaves the button enabled and names
 // itself.
+// ONE PRESS AT A TIME: `busy` is drawn a moment after the press, so a double click would send it twice.
 // Where the act's word is «إلغاء الطلب», the dismiss says «إغلاق», so «إلغاء» never stands twice.
 //
 // A REFUSAL IS BROUGHT INTO VIEW when it lands: the confirm sits below a body that can scroll — a
@@ -43,12 +44,13 @@ const CONTROLS =
 
 /**
  * Where the focus goes when a dialog opens: its body's first control the reader can see (a hidden
- * file input has no `offsetParent`), else its heading, made focusable for it — never the footer.
+ * file input has no `offsetParent`), else its heading, made focusable for it — never the footer. A
+ * link in the last opening's alert is no such control: the alert goes as the dialog opens again.
  */
 export const openingFocus = (body: HTMLElement | null): HTMLElement | null => {
   if (body === null) return null;
   const control = Array.from(body.querySelectorAll<HTMLElement>(CONTROLS)).find(
-    (element) => element.offsetParent !== null,
+    (element) => element.offsetParent !== null && element.closest('[role="alert"]') === null,
   );
   if (control !== undefined) return control;
   const heading = body.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2') ?? null;
@@ -160,6 +162,16 @@ export const AdministrationDialogFrame = ({
     const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
+  const pressing = useRef(false);
+  const press = async (): Promise<void> => {
+    if (pressing.current) return;
+    pressing.current = true;
+    try {
+      await onSave();
+    } finally {
+      pressing.current = false;
+    }
+  };
   return (
     <Dialog
       open={open}
@@ -178,7 +190,7 @@ export const AdministrationDialogFrame = ({
             variant={saveVariant}
             loading={busy}
             disabled={saveDisabled}
-            onClick={required.guard(onSave)}
+            onClick={required.guard(press)}
             data-administration-save=""
           >
             {saveLabel ?? t('common.save')}

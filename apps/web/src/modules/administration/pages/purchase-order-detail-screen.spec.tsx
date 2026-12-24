@@ -361,6 +361,13 @@ describe('its acts', () => {
     expect(inPanel(offered)).toEqual(['decide', 'return']);
     // Each once: the header keeps the cancel alone.
     expect(actsDrawn(offered).sort()).toEqual(['cancel:on', 'decide:on', 'return:on']);
+    expect(offered).not.toContain('data-panel-reason');
+    // On the step and barred from it: the panel says why under its buttons, as no phone shows a title.
+    const held = render(waiting({}, 'separationOfDuties'), [VIEW, APPROVE]);
+    expect(inPanel(held)).toEqual(['decide', 'return']);
+    expect(held.match(/data-panel-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.separationOfDuties`)),
+    ]);
     // The panel takes no decision from this reader: the header says so, and why.
     const barred = render(waiting({ viewerMayDecide: false }, 'notYourStep'), [VIEW, APPROVE]);
     expect(inPanel(barred)).toEqual([]);

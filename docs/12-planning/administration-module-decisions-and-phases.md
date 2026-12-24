@@ -6078,12 +6078,22 @@ Repository-wide findings outside this module are listed for the owner in
     open keeps the dialog, which then asks for a reason and says that the quantities go back.
   - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
     order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
-    as done and points to the page. The cancel of a part waits for that reading before it can be pressed again, since a
-    second press would cancel as much once more.
+    as done and points to the page. The cancel of a part can be done twice, so there the reading must also show the
+    quantities that were sent. On the order as read again a press would cancel as much once more, so the dialog closes as
+    that reading shows the cancel, and never offers its confirm over it. Before the reading answers, the confirm waits: a
+    press then carries the old version, which the API refuses.
+  - *A decision is made on the order as the page shows it.* Its dialog reads the live order, and its press carries the
+    version on the page: an order returned, changed and submitted again under the open dialog would have been approved
+    as it had become. The dialog now says that the order changed and asks for the choice again. The purchase request's
+    decision (P2) had the same gap, and has the same answer.
+  - *One press at a time,* in every dialog of the module: a double click sent the act twice, and the API refused the
+    second.
+  - *Why a decision is held is written under the panel's buttons,* on the order and on the request, beside the button's
+    title, which a phone never shows.
   - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
     rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
-    since" counts Cairo days from when the current step began to wait, as the reminder will; the order of the list is
-    that of submission, so the column need not descend.
+    since" counts Cairo days from when the current step began to wait; the order of the list is that of submission, so
+    the column need not descend.
   - *Read anew on returning to the tab:* the awaiting list and the order's record. An approver without `.view` gets no
     signal of a change (§10.1). The request's own approvers are left as P2 made them: no list of theirs is read so.
   - *A part's cancel of an order needs something left on it,* as the API asks (§4.4): the dialog holds the confirm and

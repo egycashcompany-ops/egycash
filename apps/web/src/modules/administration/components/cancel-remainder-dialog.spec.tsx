@@ -2,9 +2,10 @@
 // P4.W3): a line for each of the document's, with its figures and what is left; a box where there is
 // something to cancel, empty on an order and filled on a request; what would leave nothing on an order
 // held, and said; the tick that nothing arrived asked of an issued order; the lines sent, each with its
-// quantity; a refusal beside its box while the box holds what was sent, or in the alert; and a press
-// that was never confirmed waiting for the record, and closed as done where that shows it landed, since
-// pressed again it would cancel as much once more.
+// quantity; a refusal beside its box while the box holds what was sent, or in the alert; a press that a box
+// or the lines themselves keep from being sent, shown to the reader; and a press that was never confirmed
+// waiting for the record, and closed as done where that shows what it sent, since pressed again it would
+// cancel as much once more.
 //
 // The suite runs in node with no DOM, so nothing is typed in a page. React's `useState` is replaced by
 // one that keeps the dialog's four states in `state.held`, by their place in it, so a case sets what the
@@ -12,6 +13,7 @@
 // `useEffect` keeps what each drawing would run.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ActDialogs from './act-dialogs';
 import {
   ErrorCodes,
   type AdministrationPurchaseOrderDetailDto,
@@ -32,6 +34,7 @@ import {
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
+import { goToBox } from './act-dialogs';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -69,6 +72,10 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
       return actual.AdministrationDialogFrame(props);
     }),
   };
+});
+vi.mock('./act-dialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof ActDialogs>();
+  return { ...actual, goToBox: vi.fn() };
 });
 vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
@@ -187,8 +194,7 @@ const press = async (): Promise<void> => {
 };
 /** What the last drawing would run, run: how many times the dialog closed. */
 const settle = (): number => {
-  // The first clears the dialog as it opens.
-  for (const effect of state.effects.slice(1, state.before)) effect();
+  for (const effect of state.effects.slice(0, state.before)) effect();
   return onClose.mock.calls.length;
 };
 /** Whether the confirm would send, or stop to mark what is missing. */
@@ -240,7 +246,11 @@ describe('the cancel of a part of an order', () => {
     expect(text(other)).toContain('ALX-01');
     const label = ar(`${P}.dialogs.cancelRemainder.qty`);
     expect(boxOf(paper)).toMatch(new RegExp(`aria-label="${label} — ورق تصوير — [^"]*CAI-01`, 'u'));
-    expect(boxOf(other)).toMatch(new RegExp(`aria-label="${label} — ورق تصوير — [^"]*ALX-01`, 'u'));
+    expect(boxOf(other)).toMatch(
+      new RegExp(`aria-label="${label} — ورق تصوير — [^"]*ALX-01\\)"`, 'u'),
+    );
+    // Its code is read left to right and in one piece, as the record writes it.
+    expect(other).toMatch(/<span dir="ltr" class="whitespace-nowrap[^"]*">ALX-01<\/span>/u);
     // All of it came: a fact, and no box.
     const pens = rowOf(html, PENS);
     expect(text(pens)).toContain('أقلام جاف');
@@ -250,6 +260,16 @@ describe('the cancel of a part of an order', () => {
     expect(frame.mock.lastCall?.[0].saveVariant).toBe('danger');
     expect(html).toContain(`>${ar('common.close')}<`);
     expect(text(drawn(ORDER, { open: false }))).toBe('');
+  });
+
+  it('tells two lines of one item to one warehouse apart by their numbers', () => {
+    const [paper] = ORDER.lines;
+    if (paper === undefined) throw new Error('no line');
+    const html = drawn({ ...ORDER, lines: [...ORDER.lines, { ...paper, lineId: 'l-4' }] });
+    const line = (at: number): string => translate('ar', `${REQUEST}.editor.line`, { n: n(at) });
+    expect(boxOf(rowOf(html, PAPER))).toContain(` — ${line(1)}"`);
+    expect(boxOf(rowOf(html, 'l-4'))).toContain(` — ${line(4)}"`);
+    expect(boxOf(rowOf(html, OTHER_STORE))).toContain('(ALX-01)"');
   });
 
   it('opens with nothing chosen, asks for a quantity and why, and says what each cut leaves', () => {
@@ -299,6 +319,18 @@ describe('the cancel of a part of an order', () => {
     await press();
     expect(ofOrder).not.toHaveBeenCalled();
     expect(state.held[FAILURE]).toBeNull();
+    // It may stand far above the confirm: the reader is taken to it.
+    expect(goToBox).toHaveBeenCalledExactlyOnceWith(null, `[data-remainder-line="${PAPER}"]`);
+  });
+
+  it('holds the confirm, saying why, once no line has anything left to cancel', () => {
+    const none = {
+      ...ORDER,
+      lines: ORDER.lines.map((line) => ({ ...line, receivedQty: line.qty - line.cancelledQty })),
+    };
+    const html = drawn(none);
+    expect(html.split('data-remainder-nothing=""')[1]).toContain(ar(`${P}.refusals.moved`));
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
   });
 
   it('holds what would leave nothing on the order, and points to the order’s own cancel', () => {
@@ -392,6 +424,19 @@ describe('the cancel of what is left to buy of a request', () => {
     expect(text(rowOf(drawnRequest(none), R_PAPER))).toContain(ar(`${P}.lines.takenSourceNone`));
   });
 
+  it('asks for no quantity once orders hold all of it: the confirm is held, and says so', () => {
+    state.held = [{}, 'لم نعد نحتاجها'];
+    const html = drawnRequest({
+      ...REQUESTED,
+      lines: REQUESTED.lines.map((line) => ({ ...line, orderedQty: line.qty - line.cancelledQty })),
+    });
+    expect(html).not.toContain('<input');
+    expect(html.split('data-remainder-nothing=""')[1]).toContain(
+      ar(`${REQUEST}.refusals.nothingOpen`),
+    );
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
+  });
+
   it('names the RFQ that holds a chosen line, and links to it for whoever may open it', async () => {
     ofRequest.mockRejectedValue(
       refused([
@@ -452,14 +497,18 @@ describe('a refused press', () => {
     expect(frame.mock.lastCall?.[0].busy).toBe(false);
   });
 
-  it('opens clean the next time, but keeps the reason given over a moved version', () => {
-    for (const [error, kept] of [
-      [stale, 'سبب'],
-      [lost, ''],
+  it('is forgotten as the dialog closes, but the reason given over a moved version stays', () => {
+    const now = { ...ORDER, version: 8 };
+    for (const [error, record, kept] of [
+      [stale, ORDER, 'سبب'],
+      [lost, ORDER, ''],
+      // Said as a moved version too, and the reader sent to the page: nothing of theirs landed.
+      [lost, now, 'سبب'],
     ] as const) {
-      state.held = [typed, 'سبب', true, { error, record: ORDER, sent: [] }];
-      drawn();
-      state.effects[0]?.();
+      const sent = [{ lineId: PAPER, qty: 3, before: 2 }];
+      state.held = [typed, 'سبب', true, { error, record: ORDER, sent }];
+      drawn(record, { open: false });
+      settle();
       expect(state.held).toEqual([{}, kept, false, null]);
     }
   });
@@ -490,13 +539,20 @@ describe('a refused press', () => {
 });
 
 describe('a press the server never confirmed', () => {
-  const refusedPress = { error: lost, record: ORDER, sent: [{ lineId: PAPER, qty: 3 }] };
+  /** Three of the paper, of which two had been cancelled. */
+  const sent = [{ lineId: PAPER, qty: 3, before: 2, itemName: 'ورق تصوير' }];
+  const refusedPress = { error: lost, record: ORDER, sent };
+  /** The order after a cancel of `qty` of the paper. */
   const cancelledBy = (
     remainderCancelledByUserId: string,
     over: Partial<AdministrationPurchaseOrderDetailDto> = {},
+    qty = 3,
   ): AdministrationPurchaseOrderDetailDto => ({
     ...ORDER,
     version: 8,
+    lines: ORDER.lines.map((line) =>
+      line.lineId === PAPER ? { ...line, cancelledQty: line.cancelledQty + qty } : line,
+    ),
     remainderCancelledAt: '2026-12-20T09:00:00.000Z',
     remainderCancelledByUserId,
     ...over,
@@ -525,11 +581,19 @@ describe('a press the server never confirmed', () => {
     drawn(cancelledBy('u-1', { availableActions: [] }));
     expect(settle()).toBe(2);
     expect(failed).not.toHaveBeenCalled();
+    state.held[FAILURE] = {
+      error: lost,
+      record: REQUESTED,
+      sent: [{ lineId: R_PAPER, qty: 5, before: 1, itemName: 'ورق تصوير' }],
+    };
     drawnRequest({
       ...REQUESTED,
       version: 6,
       remainderCancelledAt: '2026-12-20T09:00:00.000Z',
       remainderCancelledByUserId: 'u-1',
+      lines: REQUESTED.lines.map((line) =>
+        line.lineId === R_PAPER ? { ...line, cancelledQty: 6 } : line,
+      ),
       availableActions: [],
     });
     expect(settle()).toBe(3);
@@ -537,6 +601,51 @@ describe('a press the server never confirmed', () => {
       ar(`${REQUEST}.outcomes.remainderCancelled`),
       ar(`${REQUEST}.dialogs.cancelRemainder.landed`),
     );
+  });
+
+  it('offers its confirm no more once the record shows it: that press would cancel as much once more', () => {
+    for (const error of [lost, stale]) {
+      state.held = [{ [PAPER]: '3' }, 'سبب', false, { ...refusedPress, error }];
+      expect(alertBox(drawn(cancelledBy('u-1')))).toBeNull();
+      expect(frame.mock.lastCall?.[0].busy).toBe(true);
+    }
+  });
+
+  it('is told once: the next opening is clean, and stays open', () => {
+    state.held = [{ [PAPER]: '3' }, 'سبب', false, { ...refusedPress, error: stale }];
+    drawn(cancelledBy('u-1'));
+    expect(settle()).toBe(1);
+    drawn(cancelledBy('u-1'), { open: false });
+    settle();
+    expect(state.held).toEqual([{}, '', false, null]);
+    drawn(cancelledBy('u-1'));
+    expect(settle()).toBe(1);
+    expect(told).toHaveBeenCalledOnce();
+  });
+
+  it('is not taken for another part this reader cancelled, here or elsewhere, in the meantime', () => {
+    // One unit in their name, of the three sent; and three of another line.
+    for (const other of [
+      cancelledBy('u-1', {}, 1),
+      cancelledBy(
+        'u-1',
+        {
+          lines: ORDER.lines.map((line) =>
+            line.lineId === OTHER_STORE ? { ...line, cancelledQty: 3 } : line,
+          ),
+        },
+        0,
+      ),
+    ]) {
+      state.held = [{ [PAPER]: '3' }, 'سبب', false, { ...refusedPress, error: stale }];
+      const html = drawn(other);
+      expect(settle()).toBe(0);
+      expect(alertBox(html)).toBe(ar(`${P}.refusals.stale`));
+      // What they typed is there to send again.
+      expect(boxOf(rowOf(html, PAPER))).toContain('value="3"');
+      expect(frame.mock.lastCall?.[0].busy).toBe(false);
+    }
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('is not taken for one this reader made before, nor for another’s', () => {

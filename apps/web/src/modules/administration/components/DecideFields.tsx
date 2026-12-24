@@ -1,8 +1,8 @@
 // What a decision's dialog asks, whichever document it is on (P4 plan §9.4, §13.2; P4.W3): approve or
 // reject, and the words that go with it, a comment when approving and the reason a rejection must give.
 // A purchase request's and an order's decide with it; what one of them asks between the two, as a
-// request's cut quantities, is its child. The reason alone is the box of every act that asks why: a
-// return's and a cancel's.
+// request's cut quantities, is its child. The reason alone is the box of a request's and an order's acts
+// that ask why: a return's and a cancel's.
 //
 // It holds nothing: the dialog owns the choice, the words and what it still lacks.
 import { type ReactNode } from 'react';
@@ -80,7 +80,8 @@ export const DecideFields = ({
               aria-checked={decision === choice}
               data-decision={choice}
               onClick={() => onDecision(choice)}
-              className={`px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+              // The ring is drawn inside, since the group clips what is outside it.
+              className={`px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40 ${
                 decision === choice
                   ? 'bg-brand-600 text-white dark:bg-brand-500'
                   : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'

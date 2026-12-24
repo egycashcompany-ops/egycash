@@ -122,8 +122,7 @@ const drawn = (
 /** The dialog drawn over `order`, and what its drawing would run, run: how many times it closed. */
 const settled = (order: AdministrationPurchaseOrderDetailDto, open = true): number => {
   drawn(order, { open });
-  // The first clears the dialog as it opens.
-  for (const effect of state.effects.slice(1, state.own)) effect();
+  for (const effect of state.effects.slice(0, state.own)) effect();
   return onClose.mock.calls.length;
 };
 const alertBox = (html: string): string | null =>
@@ -244,20 +243,19 @@ describe('a refused press', () => {
     }
   });
 
-  it('is gone from a dialog opened again with its tick, and so is the reason, but after a moved version', () => {
-    const reopened = (error: unknown): void => {
+  it('is forgotten with its tick as the dialog closes, and so is the reason, but after a moved version', () => {
+    const closed = (error: unknown): void => {
       state.failure = { error, order: RETURNED };
       state.reason = 'لم يعد مطلوبًا';
       state.ticked = true;
-      drawn(RETURNED);
-      state.effects[0]?.();
+      settled(RETURNED, false);
       expect(state.failure).toBeNull();
       // Said of the order as it then stood.
       expect(state.ticked).toBe(false);
     };
-    reopened(stale);
+    closed(stale);
     expect(state.reason).toBe('لم يعد مطلوبًا');
-    reopened(forbidden);
+    closed(forbidden);
     expect(state.reason).toBe('');
   });
 

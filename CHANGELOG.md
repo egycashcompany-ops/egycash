@@ -147,10 +147,13 @@ its entry here in the same PR.
     supplier, the final total, the buyer and since when each has waited. The register of orders has a
     button to it, and the module's home shows how many there are.
   - The order's page offers the decision, with a reason when it is a rejection, and the return to the
-    buyer for amendment. Whoever may not decide is told why.
-  - An order can be cancelled after it was submitted, whole or in part. A part is chosen line by
-    line, and the page says that the quantities go back to their purchase requests. For an order
-    already issued to the supplier, one ticks first that nothing of what is cancelled has arrived.
+    buyer for amendment. An approver who may not decide an order is told why, beside the button.
+  - If an order changes while an approver has its decision open, the page says so and asks for the
+    choice again. A purchase request's decision does the same now.
+  - An order can be cancelled after it was submitted, and once it is approved a part of it can be
+    cancelled instead. A part is chosen line by line, and the page says that the quantities go back
+    to their purchase requests. For an order already issued to the supplier, one ticks first that
+    nothing of what is cancelled has arrived.
   - A purchase request with something already ordered offers «إلغاء المتبقي للشراء»: what no order
     holds is cancelled, all of it or as much as one chooses.
 - **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of

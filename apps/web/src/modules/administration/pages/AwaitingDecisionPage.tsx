@@ -11,8 +11,8 @@
 // search. It has no sidebar row and no tile (OD-62 A): the register's action and the home's count
 // open it.
 //
-// AN ORDER SAYS SINCE WHEN IT WAITS on its present step, in days, as the reminder counts them, while the
-// rows stand by when they were submitted: so that column need not fall from row to row.
+// AN ORDER SAYS SINCE WHEN IT WAITS on its present step, in days of the calendar in Cairo, while the rows
+// stand by when they were submitted: so that column need not fall from row to row.
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {

@@ -20011,8 +20011,8 @@ const en: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'Purchase requests the departments raise, their approval and their outcome.',
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
-  'administration.home.awaitingDecision': 'Requests awaiting decision within reach',
-  'administration.home.ordersAwaitingDecision': 'Orders awaiting decision within reach',
+  'administration.home.awaitingDecision': 'Requests within your reach to decide',
+  'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -20480,8 +20480,9 @@ const en: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'Total (EGP)',
   'administration.rfqs.paper.award.deliveryTerms': 'Delivery terms',
   'administration.rfqs.paper.award.paymentTerms': 'Payment terms',
-  // The purchase orders (P4.W1, P4.W2): the register, the record with what it was written from, the
-  // editor, a draft's submission and cancel, and the orders a request or an RFQ names
+  // The purchase orders (P4.W1 to P4.W3): the register, the record with what it was written from, the
+  // editor, the submission, the decision and the return, those awaiting a decision, the cancel of an
+  // order and of a part of one, and the orders a request or an RFQ names
   // (administration-module-phase-4.md §9.4). The words of the amounts, the supplier, the buyer and the
   // delivery are those of the register's file (P4.7).
   'administration.nav.purchaseOrders': 'Purchase orders',
@@ -20630,7 +20631,7 @@ const en: Record<string, string> = {
     'A rejected purchase order cannot be reopened; its quantities go back to their purchase requests.',
   'administration.purchaseOrders.dialogs.decide.landed':
     'A decision is recorded in your name — check the order on this page.',
-  'administration.purchaseOrders.dialogs.return.title': 'Return the purchase order for amendment',
+  'administration.purchaseOrders.dialogs.return.title': 'Return for amendment',
   'administration.purchaseOrders.dialogs.return.body':
     'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
   'administration.purchaseOrders.dialogs.return.landed':
@@ -40928,7 +40929,7 @@ const ar: Record<string, string> = {
     'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
-  'administration.home.ordersAwaitingDecision': 'أوامر بانتظار قرار ضمن نطاقك',
+  'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -41377,8 +41378,9 @@ const ar: Record<string, string> = {
   'administration.rfqs.paper.award.columns.total': 'الإجمالي (بالجنيه)',
   'administration.rfqs.paper.award.deliveryTerms': 'شروط التسليم',
   'administration.rfqs.paper.award.paymentTerms': 'شروط الدفع',
-  // أوامر الشراء (P4.W1 وP4.W2): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته وتعديله،
-  // وتقديم المسودة وإلغاؤها، والأوامر التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
+  // أوامر الشراء (من P4.W1 إلى P4.W3): السجل، وصفحة أمر الشراء وما كُتب على أساسه، ونموذج كتابته
+  // وتعديله، والتقديم، والبت والإعادة للتعديل، وما ينتظر القرار، وإلغاء الأمر أو جزء منه، والأوامر
+  // التي يذكرها طلب شراء أو طلب عروض أسعار. أسماء المبالغ والمورد
   // والمشتري والتسليم هي أسماؤها في ملف السجل (P4.7).
   'administration.nav.purchaseOrders': 'أوامر الشراء',
   'administration.home.cards.purchaseOrders': 'ما يُشترى من كل مورد، وقيمته، وموعد تسليمه.',
@@ -41504,9 +41506,9 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.purchaseOrders.reasons.separationOfDuties':
-    'أنت من كتب أمر الشراء هذا أو قدّمه أو اختار عرضه، أو سبق لك البت في مستوى آخر من مستوياته في هذه الجولة.',
+    'أنت من كتب أمر الشراء هذا أو قدّمه، أو من اختار عرض السعر الذي كُتب على أساسه، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
   'administration.purchaseOrders.reasons.notYourStep':
-    'لست على مستوى اعتماد ينتظره أمر الشراء هذا.',
+    'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
@@ -41537,7 +41539,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.dialogs.cancel.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.overtaken':
-    'لم يؤكد الخادم الإلغاء الذي طلبته، وأمر الشراء هذا ألغاه مستخدم آخر.',
+    'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancelRemainder.body':
     'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
@@ -41591,7 +41593,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.chain.unstaffed':
     'لا يشغل أحد أي خطوة في مسار الموافقة «أوامر الشراء، مسار {{n}}» — اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لمن يتولى البت فيها.',
   'administration.purchaseOrders.refusals.chain.noEligibleApprover':
-    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرضه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
+    'لا يوجد من يبت في الخطوة التي سينتظرها هذا الأمر، إذ لا يجوز ذلك لمن كتبه أو قدّمه أو اختار عرض السعر الذي كُتب على أساسه. اطلب من مسؤول النظام منح صلاحية «اعتماد أوامر الشراء» لشخص آخر في هذه الخطوة من «أوامر الشراء، مسار {{n}}».',
   'administration.purchaseOrders.toOrder.title': 'موردون بقي من بنودهم ما يُشترى',
   'administration.purchaseOrders.toOrder.unread':
     'تعذّرت قراءة الموردين الذين بقي من بنودهم ما يُشترى.',

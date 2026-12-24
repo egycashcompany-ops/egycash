@@ -26,6 +26,9 @@ its entry here in the same PR.
 - **The preview says who cannot be added, and why, in Arabic.** An invalid national ID, or one that belongs to
   another employee, serving or gone, was counted as new and refused in English only after the apply. A refused
   person is also counted once, not twice, on a card now called «تعذّر تسجيلهم»: most were read correctly.
+- **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
+  group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
+  section was new.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job

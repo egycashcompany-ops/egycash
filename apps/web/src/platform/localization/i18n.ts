@@ -13307,13 +13307,13 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
     "The job title printed above the Administrative Affairs manager's name in the signature block of award sheets.",
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
-    'The procurement manager who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+    'The procurement manager who signs requests for quotation, award sheets and purchase orders, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
-    "The job title printed above the procurement manager's name in the signature block of requests for quotation and award sheets.",
+    "The job title printed above the procurement manager's name in the signature block of requests for quotation, award sheets and purchase orders.",
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
-    'The procurement officer who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+    'The procurement officer who signs requests for quotation, award sheets and purchase orders, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
-    "The job title printed above the procurement officer's name in the signature block of requests for quotation and award sheets.",
+    "The job title printed above the procurement officer's name in the signature block of requests for quotation, award sheets and purchase orders.",
   'systemAdmin.settings.descriptions.atm.branchLinks':
     "In ATM only, a linked branch works as another: its users see that branch's ATM data, and what they record is filed under it. The crew screens are not included: each branch has its own. Nothing outside ATM changes.",
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
@@ -20494,6 +20494,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.empty.none': 'No purchase orders yet.',
   'administration.purchaseOrders.empty.noneCreate':
     'No purchase orders yet — write one from an awarded request for quotation.',
+  'administration.purchaseOrders.exportFailed': 'The purchase orders were not exported',
   'administration.purchaseOrders.columns.number': 'Number',
   'administration.purchaseOrders.columns.status': 'Status',
   'administration.purchaseOrders.columns.supplier': 'Supplier',
@@ -20556,6 +20557,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'Partly cancelled on',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'Partly cancelled by',
   'administration.purchaseOrders.fields.remainderCancelReason': 'Reason for the partial cancellation',
+  'administration.purchaseOrders.fields.printCount': 'Times printed',
+  'administration.purchaseOrders.fields.lastPrintedAt': 'Last printed on',
   'administration.purchaseOrders.totals.net': 'Order net total before tax',
   'administration.purchaseOrders.totals.adjustment': 'Order adjustment',
   'administration.purchaseOrders.totals.tax': 'Order tax',
@@ -20607,6 +20610,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.acts.submit': 'Submit purchase order',
   'administration.purchaseOrders.acts.decide': 'Decide on purchase order',
   'administration.purchaseOrders.acts.return': 'Return for amendment',
+  'administration.purchaseOrders.acts.print': 'Print purchase order',
+  'administration.purchaseOrders.acts.issue': 'Issue to the supplier',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
   'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
@@ -20635,13 +20640,26 @@ const en: Record<string, string> = {
     'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
   'administration.purchaseOrders.dialogs.return.landed':
     'This return is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.print.body':
+    'This purchase order was printed before. Each new print carries its copy number.',
+  'administration.purchaseOrders.dialogs.issue.title': 'Issue the purchase order to the supplier',
+  'administration.purchaseOrders.dialogs.issue.body':
+    'The order is recorded as issued to the supplier. Hand over the printed paper; the copy they sign is then uploaded on this page.',
+  'administration.purchaseOrders.dialogs.issue.notPrinted':
+    'This order has not been printed since it was approved. It can still be issued.',
+  'administration.purchaseOrders.dialogs.issue.printedBeforeCut':
+    'This order was last printed before part of it was cancelled — print it again. It can still be issued.',
+  'administration.purchaseOrders.dialogs.issue.landed':
+    'This issue is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.issue.overtaken':
+    'The server did not confirm your issue. Another user issued this order.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseOrders.dialogs.cancel.goesBack':
     'Its quantities go back to their purchase requests.',
   'administration.purchaseOrders.dialogs.cancel.issued':
-    'This order was issued to the supplier — tell them what is cancelled.',
+    'This order was issued to the supplier — after the cancel, print it and send them that copy, which says what was cancelled.',
   'administration.purchaseOrders.dialogs.cancel.notArrived':
     'Nothing of what is cancelled has arrived from the supplier.',
   'administration.purchaseOrders.dialogs.cancel.landed':
@@ -20653,9 +20671,24 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
   'administration.purchaseOrders.updated': 'Purchase order saved',
   'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
+  'administration.purchaseOrders.outcomes.issued': 'Purchase order issued',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
+  'administration.purchaseOrders.paper.title': 'Purchase order',
+  'administration.purchaseOrders.paper.notApproved': 'Not approved',
+  'administration.purchaseOrders.paper.original': 'Original',
+  'administration.purchaseOrders.paper.copy': 'Copy no. {{n}}',
+  'administration.purchaseOrders.paper.stamp': 'Stamp',
+  'administration.purchaseOrders.paper.maybeCounted':
+    'This print may have been counted although it did not reach you. Check the number of prints on this page before you print again.',
+  'administration.purchaseOrders.signedCopy.title': 'Supplier’s signed copy',
+  'administration.purchaseOrders.signedCopy.removeBody':
+    'The signed copy is taken off the purchase order and can no longer be opened; another can be uploaded in its place.',
+  'administration.purchaseOrders.signedCopy.notSaved':
+    'The file was not saved. Try again; if it is refused again, ask an administrator.',
+  'administration.purchaseOrders.signedCopy.unconfirmed':
+    'The server did not confirm this — check the signed copy on this page.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -20698,6 +20731,8 @@ const en: Record<string, string> = {
     'The delivery date has passed — set a later one before submitting.',
   'administration.purchaseOrders.refusals.expiredNote':
     'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
+  'administration.purchaseOrders.refusals.paperNotAvailable':
+    'This purchase order cannot be printed as it stands now.',
   'administration.purchaseOrders.refusals.copyMoved':
     'This order’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
   'administration.purchaseOrders.refusals.chain.noChain':
@@ -20797,15 +20832,15 @@ const en: Record<string, string> = {
     'Must be more than the band before it ({{amount}}).',
   'administration.procurementPolicy.signatories.title': 'Purchasing paper signatures',
   'administration.procurementPolicy.signatories.hint':
-    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too.',
+    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too. A purchase order keeps those in force when it was last submitted.',
   'administration.procurementPolicy.signatories.roles.procurementOfficer': 'Procurement officer',
   'administration.procurementPolicy.signatories.roles.procurementManager': 'Procurement manager',
   'administration.procurementPolicy.signatories.roles.affairsManager':
     'Administrative Affairs manager',
   'administration.procurementPolicy.signatories.signs.procurementOfficer':
-    'Signs requests for quotation and award sheets',
+    'Signs requests for quotation, award sheets and purchase orders',
   'administration.procurementPolicy.signatories.signs.procurementManager':
-    'Signs requests for quotation and award sheets',
+    'Signs requests for quotation, award sheets and purchase orders',
   'administration.procurementPolicy.signatories.signs.affairsManager': 'Signs award sheets',
   'administration.procurementPolicy.signatories.fields.title': 'Title',
   'administration.procurementPolicy.signatories.fields.name': 'Name',
@@ -34460,13 +34495,13 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
     'المسمى الوظيفي الذي يُطبع فوق اسم مدير الشئون الإدارية في خانة التوقيعات بمحاضر ترسية عروض الأسعار.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
-    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
-    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
-    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
-    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء.',
   'systemAdmin.settings.descriptions.atm.branchLinks':
     'في الصراف الآلي فقط، يعمل الفرع المرتبط باسم فرع آخر: يرى مستخدموه بيانات الصراف الآلي الخاصة بذلك الفرع، ويُسجَّل ما يُدخلونه باسمه. ولا يشمل ذلك التشغيلة، فلكل فرع تشغيلته. ولا يتغيّر شيء خارج الصراف الآلي.',
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
@@ -41389,6 +41424,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.empty.none': 'لا توجد أوامر شراء بعد.',
   'administration.purchaseOrders.empty.noneCreate':
     'لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته.',
+  'administration.purchaseOrders.exportFailed': 'لم تُصدَّر أوامر الشراء',
   'administration.purchaseOrders.columns.number': 'الرقم',
   'administration.purchaseOrders.columns.status': 'الحالة',
   'administration.purchaseOrders.columns.supplier': 'المورد',
@@ -41451,6 +41487,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'تاريخ الإلغاء الجزئي',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'ألغى جزءًا منه',
   'administration.purchaseOrders.fields.remainderCancelReason': 'سبب الإلغاء الجزئي',
+  'administration.purchaseOrders.fields.printCount': 'عدد مرات الطباعة',
+  'administration.purchaseOrders.fields.lastPrintedAt': 'تاريخ آخر طباعة',
   'administration.purchaseOrders.totals.net': 'صافي قيمة الأمر قبل الضريبة',
   'administration.purchaseOrders.totals.adjustment': 'خصم أو إضافة على الأمر',
   'administration.purchaseOrders.totals.tax': 'ضريبة الأمر',
@@ -41499,6 +41537,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
   'administration.purchaseOrders.acts.decide': 'البت في أمر الشراء',
   'administration.purchaseOrders.acts.return': 'إعادة للتعديل',
+  'administration.purchaseOrders.acts.print': 'طباعة أمر الشراء',
+  'administration.purchaseOrders.acts.issue': 'إصدار للمورد',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
@@ -41527,12 +41567,25 @@ const ar: Record<string, string> = {
     'يعود أمر الشراء إلى المشتري مسودةً ويحتفظ برقمه، وتعود كمياته إلى طلبات الشراء، ثم تبدأ الموافقة عليه من جديد عند إعادة تقديمه.',
   'administration.purchaseOrders.dialogs.return.landed':
     'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.print.body':
+    'طُبع أمر الشراء هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
+  'administration.purchaseOrders.dialogs.issue.title': 'إصدار أمر الشراء للمورد',
+  'administration.purchaseOrders.dialogs.issue.body':
+    'يُسجَّل أمر الشراء صادرًا للمورد. تُسلَّم إليه النسخة المطبوعة، ثم تُرفع النسخة التي يوقّعها في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.issue.notPrinted':
+    'لم يُطبع أمر الشراء هذا منذ اعتماده، ولا يمنع ذلك إصداره.',
+  'administration.purchaseOrders.dialogs.issue.printedBeforeCut':
+    'طُبع أمر الشراء هذا آخر مرة قبل إلغاء جزء منه — اطبعه من جديد. ولا يمنع ذلك إصداره.',
+  'administration.purchaseOrders.dialogs.issue.landed':
+    'هذا الإصدار مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.issue.overtaken':
+    'لم يؤكد الخادم إصدارك أمر الشراء هذا، وقد أصدره مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseOrders.dialogs.cancel.goesBack': 'تعود كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.dialogs.cancel.issued':
-    'صدر أمر الشراء هذا للمورد — أبلِغه بما سيُلغى.',
+    'صدر أمر الشراء هذا للمورد — اطبعه بعد الإلغاء وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
   'administration.purchaseOrders.dialogs.cancel.notArrived': 'لم يصل من المورد شيء مما سيُلغى.',
   'administration.purchaseOrders.dialogs.cancel.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
@@ -41543,9 +41596,24 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
   'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
   'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
+  'administration.purchaseOrders.outcomes.issued': 'صدر أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
+  'administration.purchaseOrders.paper.title': 'أمر شراء',
+  'administration.purchaseOrders.paper.notApproved': 'غير معتمد',
+  'administration.purchaseOrders.paper.original': 'أصل',
+  'administration.purchaseOrders.paper.copy': 'نسخة رقم {{n}}',
+  'administration.purchaseOrders.paper.stamp': 'الختم',
+  'administration.purchaseOrders.paper.maybeCounted':
+    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في هذه الصفحة قبل أن تطبع من جديد.',
+  'administration.purchaseOrders.signedCopy.title': 'النسخة الموقّعة من المورد',
+  'administration.purchaseOrders.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من أمر الشراء ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.purchaseOrders.signedCopy.notSaved':
+    'لم يُحفظ الملف. أعد المحاولة، وإن رُفض مرة أخرى فراجع مسؤول النظام.',
+  'administration.purchaseOrders.signedCopy.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع النسخة الموقّعة في هذه الصفحة.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -41584,6 +41652,8 @@ const ar: Record<string, string> = {
     'انقضى موعد التسليم — حدد موعدًا لاحقًا قبل تقديم أمر الشراء.',
   'administration.purchaseOrders.refusals.expiredNote':
     'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
+  'administration.purchaseOrders.refusals.paperNotAvailable':
+    'لا يمكن طباعة أمر الشراء في وضعه الحالي.',
   'administration.purchaseOrders.refusals.copyMoved':
     'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
   'administration.purchaseOrders.refusals.chain.noChain':
@@ -41682,14 +41752,14 @@ const ar: Record<string, string> = {
     'يجب أن يزيد على مبلغ الشريحة السابقة ({{amount}}).',
   'administration.procurementPolicy.signatories.title': 'توقيعات مستندات المشتريات',
   'administration.procurementPolicy.signatories.hint':
-    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا.',
+    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا. ويبقى أمر الشراء بالصفات والأسماء التي كانت سارية عند آخر تقديم له.',
   'administration.procurementPolicy.signatories.roles.procurementOfficer': 'مسؤول المشتريات',
   'administration.procurementPolicy.signatories.roles.procurementManager': 'مدير المشتريات',
   'administration.procurementPolicy.signatories.roles.affairsManager': 'مدير الشئون الإدارية',
   'administration.procurementPolicy.signatories.signs.procurementOfficer':
-    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء',
   'administration.procurementPolicy.signatories.signs.procurementManager':
-    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء',
   'administration.procurementPolicy.signatories.signs.affairsManager':
     'يوقّع محاضر ترسية عروض الأسعار',
   'administration.procurementPolicy.signatories.fields.title': 'الصفة',

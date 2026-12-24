@@ -1,7 +1,8 @@
-// The module's viewer of a stored file, one for its four users (P3.W2): a purchase request's
-// attachments, a supplier's documents, a quotation's file and the signed award sheet. The bytes are
-// guarded, so they are fetched with the session through the document's own route and shown as an
-// object URL — a photo inline, a PDF in a frame — never a `/platform/files` listing (design §11.4).
+// The module's viewer of a stored file, one for its five users (P3.W2, P4.W4): a purchase request's
+// attachments, a supplier's documents, a quotation's file, the signed award sheet and the copy of a
+// purchase order its supplier signed. The bytes are guarded, so they are fetched with the session
+// through the document's own route and shown as an object URL — a photo inline, a PDF in a frame — never
+// a `/platform/files` listing (design §11.4).
 //
 // EVERY WORD IS ITS CALLER'S: what the dialog is called, what a refusal says and what a chip reads
 // belong to the document. What a file offers comes from its scan state, read with the document and
@@ -74,8 +75,9 @@ export const isScanRefusal = (error: unknown): boolean =>
   error instanceof ApiError && error.status === 422;
 
 /**
- * What a refused opening says of an RFQ's files (P3.W2): the scanner's two answers each in its own
- * sentence — a blocked file is not said to be under scan — and anything else, that it did not open.
+ * What a refused opening says of an RFQ's files (P3.W2) and of an order's signed copy (P4.W4): the
+ * scanner's two answers each in its own sentence — a blocked file is not said to be under scan — and
+ * anything else, that it did not open.
  */
 export const fileRefusalWords = (
   error: unknown,

@@ -73,8 +73,8 @@ import {
   IssueRfqDialog,
 } from '../components/RfqActionDialogs';
 import { RfqComparison } from '../components/RfqComparison';
-import { RfqSignedCopy } from '../components/RfqSignedCopy';
 import { RfqStatusBadge } from '../components/RfqStatusBadge';
+import { RfqSignedCopy } from '../components/SignedCopyCard';
 import { nameOf } from '../lib/purchase-request-view';
 import { rfqActs, rfqUnnumberedKey, type RfqAct } from '../lib/rfq-view';
 import { printRfqPaper } from '../lib/rfq-print';

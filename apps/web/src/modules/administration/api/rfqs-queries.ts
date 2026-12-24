@@ -80,7 +80,7 @@ export const useRfqs = (params: AdministrationListParams) =>
 const scanWaits = new WeakMap<object, ScanWait>();
 
 /** How long a read that shows files waits before it asks again, while one is still being scanned. */
-const scanDelay = (
+export const scanDelay = (
   query: object,
   files: readonly Pick<AdministrationQuotationFileDto, 'fileId' | 'scanStatus'>[],
   now: number,

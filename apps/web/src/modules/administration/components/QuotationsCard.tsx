@@ -14,7 +14,7 @@
 //
 // THE FOCUS STAYS IN THE ROW. A withdrawal takes away the button it was pressed from, and so may a file's
 // replacement, once the list is read again: a focus left nowhere then goes to the supplier's name, which is
-// always there, as the signed copy's goes to its own button (`RfqSignedCopy.tsx`).
+// always there, as the signed copy's goes to its own button (`SignedCopyCard.tsx`).
 //
 // A file archived or deleted cannot be replaced (P3 plan §4.3). A disabled button's reason is a
 // tooltip, which neither a phone nor a keyboard shows, so the row says it, and what can be done.

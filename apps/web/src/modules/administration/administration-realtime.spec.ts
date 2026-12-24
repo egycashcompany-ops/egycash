@@ -29,6 +29,8 @@ import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
   PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_PRINT_REREADS,
+  PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
 
@@ -277,9 +279,31 @@ describe('the purchase order’s realtime row', () => {
     ).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
     expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
-    // The decision, the return and the cancel, then the cancel of a part (P4.W3).
-    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    // The decision, the return and the cancel (P4.W3) and the issue (P4.W4), then the cancel of a part.
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(4);
     expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
+  });
+
+  it('refetches the same after a signed copy filed or taken off, and after a print (P4.W4)', () => {
+    // Another reader may have taken the copy off already.
+    expect(PURCHASE_ORDER_SIGNED_COPY_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.purchaseOrderSignedCopyCallbacks\(qc\),/gu)).toHaveLength(2);
+    // A print goes by no version: what refuses it says that the record is behind. A paper is counted,
+    // and the count reaches no holder of `.approve` alone but by the print's own re-read.
+    expect(PURCHASE_ORDER_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.printPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(1);
+    for (const rereads of ['SIGNED_COPY', 'PRINT']) {
+      expect(ORDER_QUERIES, rereads).toContain(
+        `orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_${rereads}_REREADS))`,
+      );
+    }
   });
 
   it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {

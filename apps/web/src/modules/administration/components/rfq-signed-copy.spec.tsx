@@ -29,7 +29,7 @@ import { act } from '../purchase-request-fixtures';
 import { awardedRfq, rfqDetail, signedCopy } from '../rfq-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
-import { RfqSignedCopy, signedCopyFocus } from './RfqSignedCopy';
+import { RfqSignedCopy, signedCopyFocus } from './SignedCopyCard';
 
 const doc = vi.hoisted(() => ({ body: { is: 'body' }, activeElement: null as unknown }));
 (globalThis as Record<string, unknown>).document = doc;
@@ -53,7 +53,7 @@ vi.mock('react', async (importOriginal) => {
       (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
     )?.[1] ?? '';
   const KEPT = [
-    'RfqSignedCopy',
+    'SignedCopyCard',
     'FileSignedCopyDialog',
     'RemoveSignedCopyDialog',
     'useRequiredFields',
@@ -83,7 +83,7 @@ vi.mock('react', async (importOriginal) => {
     },
     useRef: (initial: unknown) => {
       const caller = callerOf('useRef');
-      if (caller !== 'RfqSignedCopy') return actual.useRef(initial);
+      if (caller !== 'SignedCopyCard') return actual.useRef(initial);
       const [held, at] = slot(`${caller}:refs`, { current: initial });
       return held[at];
     },
@@ -131,7 +131,7 @@ vi.mock('../api/rfqs-api', async (importOriginal) => ({
 }));
 
 const SOURCE = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'RfqSignedCopy.tsx'),
+  join(dirname(fileURLToPath(import.meta.url)), 'SignedCopyCard.tsx'),
   'utf8',
 );
 const R = 'administration.rfqs';
@@ -558,7 +558,7 @@ describe('the focus after a write', () => {
   const focused = vi.fn();
   const seat = (): void => {
     const card = { querySelector: vi.fn(() => ({ focus: focused })) };
-    ((page.held['RfqSignedCopy:refs'] ?? [])[0] as { current: unknown }).current = card;
+    ((page.held['SignedCopyCard:refs'] ?? [])[0] as { current: unknown }).current = card;
   };
 
   it('left nowhere goes to the button that files, as the dialog closes and once the record is read', async () => {

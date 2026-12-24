@@ -2,7 +2,9 @@
 // of an order without one, as the title under the module and the register; the acts drawn, as the
 // server listed them, the decision and the return in the approval panel while it offers them; the
 // facts, the totals in the order they add up with what was cancelled and what is still on order under
-// them, and each step it went through; the award it came
+// them, and each step it went through, how often it was printed last; its paper, printed at the press
+// and from the second one on behind a dialog, with what is said of a print that came to nothing; the
+// copy its supplier signed, for every reader; the award it came
 // from, with the mark of an order above its quotation and the award's other orders; each line, closed
 // and opened, with what each request behind it holds; what of a draft was taken since, asked only of
 // a draft its reader may edit; a returned draft's notice; and a record that outlives a re-read which
@@ -20,26 +22,34 @@ import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
+import type * as SignedCopyModule from '../components/SignedCopyCard';
 import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ErrorCodes,
+  PO_PRINTS_RECORD,
   type AdministrationPurchaseOrderAwardDto,
   type AdministrationPurchaseOrderDetailDto,
+  type AdministrationPurchaseOrderPaperDto,
+  type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { translate } from '../../../platform/localization/i18n';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, post } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, formatMoney } from '../../../shared/lib/format';
+import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
+import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
 import {
   CancelPurchaseOrderDialog,
   DecidePurchaseOrderDialog,
+  IssuePurchaseOrderDialog,
   ReturnPurchaseOrderDialog,
 } from '../components/PurchaseOrderActionDialogs';
+import { PurchaseOrderSignedCopy } from '../components/SignedCopyCard';
 import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act, pendingTrail } from '../purchase-request-fixtures';
@@ -50,14 +60,16 @@ import {
   orderDetail,
   orderDraft,
   orderLine,
+  orderPaper,
   orderReturned,
   orderSibling,
   orderSource,
   orderableAward,
   returnedRound,
 } from '../purchase-order-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
-import { PurchaseOrderDetailPage } from './PurchaseOrderDetailPage';
+import { PurchaseOrderDetailPage, printOrderAndSay } from './PurchaseOrderDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -108,6 +120,7 @@ vi.mock('../components/PurchaseOrderActionDialogs', async (importOriginal) => {
     ...actual,
     DecidePurchaseOrderDialog: vi.fn(actual.DecidePurchaseOrderDialog),
     ReturnPurchaseOrderDialog: vi.fn(actual.ReturnPurchaseOrderDialog),
+    IssuePurchaseOrderDialog: vi.fn(actual.IssuePurchaseOrderDialog),
     CancelPurchaseOrderDialog: vi.fn(actual.CancelPurchaseOrderDialog),
   };
 });
@@ -125,6 +138,13 @@ vi.mock('../components/SubmitPurchaseOrderDialog', async (importOriginal) => {
     SubmitPurchaseOrderDialog: vi.fn(actual.SubmitPurchaseOrderDialog),
   };
 });
+vi.mock('../components/SignedCopyCard', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignedCopyModule>();
+  return {
+    ...actual,
+    PurchaseOrderSignedCopy: vi.fn(actual.PurchaseOrderSignedCopy),
+  };
+});
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => page.navigate,
@@ -133,6 +153,11 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
   getPurchaseOrderAward: vi.fn(),
+  printPurchaseOrder: vi.fn(),
+}));
+vi.mock('../../../shared/lib/print-window', () => ({
+  openPrintWindow: vi.fn(),
+  writePrintWindow: vi.fn(),
 }));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -143,6 +168,8 @@ const VIEW = 'administrationPurchaseOrder.view';
 const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
 const CANCEL = 'administrationPurchaseOrder.cancel';
+const PRINT = 'administrationPurchaseOrder.print';
+const ISSUE = 'administrationPurchaseOrder.issue';
 const RFQ_VIEW = 'administrationRfq.view';
 const P = 'administration.purchaseOrders';
 const R = 'administration.rfqs';
@@ -302,8 +329,9 @@ describe('the order’s record', () => {
     expect(vi.mocked(SubmitPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
-    // Each dialog is told so too, and while the order is being read again, which no drawing here holds.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
+    // Each dialog is told so too, and the signed copy's card, and while the order is being read again,
+    // which no drawing here holds. The print's dialog is told neither: it goes by no version.
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(7);
     expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
     const read = render();
     expect(read).not.toContain('data-order-unread');
@@ -322,7 +350,16 @@ describe('its acts', () => {
     'cancel',
     'cancelRemainder',
   ].map((key) => act(key, CANCEL));
-  const DRAWN = ['edit', 'submit', 'decide', 'return', 'cancel', 'cancelRemainder'];
+  const DRAWN = [
+    'edit',
+    'submit',
+    'decide',
+    'return',
+    'print',
+    'issue',
+    'cancel',
+    'cancelRemainder',
+  ];
   /** The acts drawn in the approval panel, by the key each button carries. */
   const inPanel = (html: string): string[] => {
     const title = html.indexOf(`>${ar('approvals.title')}<`);
@@ -336,13 +373,14 @@ describe('its acts', () => {
       expect(actsDrawn(html), status).toEqual(DRAWN.map((key) => `${key}:on`));
       expect(actsDrawn(render(orderDetail({ status }), [VIEW, CANCEL])), status).toEqual([]);
     }
-    // What the page is for stands out: the submission, then the decision; the rest stand beside it.
+    // What the page is for stands out: the submission, the decision, then the issue; the rest stand
+    // beside it.
     render(orderDraft({ availableActions: ALL }));
     const look = (key: string): unknown =>
       page.buttons.find((props) => props['data-order-act'] === key)?.variant ?? 'primary';
-    expect(DRAWN.filter((key) => look(key) === 'primary')).toEqual(['submit', 'decide']);
+    expect(DRAWN.filter((key) => look(key) === 'primary')).toEqual(['submit', 'decide', 'issue']);
     expect(DRAWN.filter((key) => look(key) !== 'primary').map(look)).toEqual(
-      Array.from({ length: 4 }, () => 'secondary'),
+      Array.from({ length: 5 }, () => 'secondary'),
     );
   });
 
@@ -374,6 +412,7 @@ describe('its acts', () => {
       ['submit', SubmitPurchaseOrderDialog],
       ['decide', DecidePurchaseOrderDialog],
       ['return', ReturnPurchaseOrderDialog],
+      ['issue', IssuePurchaseOrderDialog],
       ['cancel', CancelPurchaseOrderDialog],
       ['cancelRemainder', CancelPurchaseOrderRemainderDialog],
     ] as const) {
@@ -410,7 +449,257 @@ describe('its acts', () => {
     const edit = render(orderDraft({ availableActions: [act('edit', EDIT, 'outOfReach')] }));
     expect(actsDrawn(edit)).toEqual(['edit:off']);
     expect(edit).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+    // Nor is the print's a dialog's, before the second paper.
+    const print = render(orderDraft({ availableActions: [act('print', PRINT, 'outOfReach')] }));
+    expect(actsDrawn(print)).toEqual(['print:off']);
+    expect(print).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
     expect(translate('en', `${P}.reasons.outOfReach`)).not.toBe(`${P}.reasons.outOfReach`);
+  });
+});
+
+describe('its paper (P4.W4)', () => {
+  const mayPrint = [act('print', PRINT)];
+  const t = (key: string, params?: Record<string, string | number>): string =>
+    translate('ar', key, params);
+  const open = vi.mocked(openPrintWindow);
+  const written = vi.mocked(writePrintWindow);
+  const asked = vi.mocked(ordersApi.printPurchaseOrder);
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const FAILED = ar(`${R}.paper.failed`);
+  const COUNTED = ar(`${P}.paper.maybeCounted`);
+  const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  /** What a print meets when the network drops, sent with the browser online or not. */
+  const dropped = async (onLine: boolean): Promise<Error> => {
+    vi.stubGlobal('navigator', { onLine });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    try {
+      await post('/x', {});
+    } catch (error) {
+      if (error instanceof Error) return error;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    throw new Error('the print was answered');
+  };
+  beforeEach(() => {
+    open.mockReset().mockReturnValue({ close: vi.fn() } as unknown as Window);
+    written.mockReset();
+    asked.mockReset().mockResolvedValue(orderPaper());
+  });
+
+  it('is printed at the press the first time, and so is a preview: no dialog, and the tab first', async () => {
+    for (const order of [
+      orderDetail({ status: 'approved', issuedAt: null, availableActions: mayPrint }),
+      orderDraft({ availableActions: mayPrint }),
+    ]) {
+      vi.clearAllMocks();
+      const html = render(order);
+      expect(html, order.status).toContain(ar(`${P}.acts.print`));
+      press('data-order-act', 'print');
+      // Opened within the click, before anything is awaited.
+      expect(open, order.status).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(1));
+      expect(state.open, order.status).toBeNull();
+      expect(asked, order.status).toHaveBeenCalledExactlyOnceWith('po-1');
+      expect(open.mock.invocationCallOrder[0]).toBeLessThan(asked.mock.invocationCallOrder[0] ?? 0);
+      expect(said, order.status).not.toHaveBeenCalled();
+    }
+    // One at a time.
+    expect(SOURCE).toContain('disabled={!act.enabled || print.isPending}');
+  });
+
+  it('is asked about once one was printed, and nothing is opened or sent before the confirm', async () => {
+    const order = orderDetail({
+      availableActions: mayPrint,
+      printCount: 1,
+      lastPrintedAt: '2026-12-21T09:00:00.000Z',
+    });
+    expect(render(order)).not.toContain('data-order-prints');
+    press('data-order-act', 'print');
+    expect(state.open).toBe('print');
+    const html = render(order);
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('data-order-prints=""');
+    expect(open).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+    press('children', ar('common.print'));
+    // The confirm is the click the tab opens in.
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(state.open).toBeNull();
+    await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(1));
+    expect(asked).toHaveBeenCalledExactlyOnceWith('po-1');
+    // Left without printing, it asks for nothing.
+    vi.clearAllMocks();
+    press('data-order-act', 'print');
+    render(order);
+    press('children', ar('common.cancel'));
+    expect(state.open).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('says a blocked tab, for which nothing was asked, and nothing over a paper that printed', async () => {
+    const load = vi.fn(() => Promise.resolve(orderPaper()));
+    open.mockReturnValue(null);
+    await printOrderAndSay(load, 'approved', 'ar', t);
+    expect(load).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, ar(`${R}.paper.popupBlocked`));
+    said.mockClear();
+    open.mockReturnValue({ close: vi.fn() } as unknown as Window);
+    await printOrderAndSay(load, 'approved', 'ar', t);
+    expect(load).toHaveBeenCalledTimes(1);
+    // The tab's own words, while it waits and once it is written.
+    expect(open).toHaveBeenLastCalledWith(ar('common.loading'));
+    for (const word of ['common.print', 'common.close']) {
+      expect(written.mock.lastCall?.[1], word).toContain(`>${ar(word)}</button>`);
+    }
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  /** What the toast says of a print that failed so, on an order in this status. */
+  const reason = async (
+    load: () => Promise<AdministrationPurchaseOrderPaperDto>,
+    status: AdministrationPurchaseOrderStatus,
+  ): Promise<unknown> => {
+    said.mockClear();
+    await printOrderAndSay(load, status, 'ar', t);
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.lastCall?.[0]).toBe(FAILED);
+    return said.mock.lastCall?.[1];
+  };
+  const failing = (error: unknown) => () =>
+    Promise.reject<AdministrationPurchaseOrderPaperDto>(error);
+
+  it('says why the server refused it: that the order has no paper now, or the refusal’s own words', async () => {
+    const none = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'status', code: 'notAvailable', message: 'x' },
+    ]);
+    expect(await reason(failing(none), 'cancelled')).toBe(ar(`${P}.refusals.paperNotAvailable`));
+    for (const refused of [
+      new ApiError(ErrorCodes.FORBIDDEN, 'x', 403),
+      new ApiError(ErrorCodes.NOT_FOUND, 'x', 404),
+    ]) {
+      expect(await reason(failing(refused), 'approved')).toBe(errorMessage(refused, 'ar'));
+    }
+  });
+
+  it('says that a paper no answer came to may have been counted, and never so of a preview', async () => {
+    const lost = await dropped(true);
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      for (const error of [broken, lost]) {
+        expect(await reason(failing(error), status), status).toBe(
+          PO_PRINTS_RECORD[status] ? COUNTED : errorMessage(error, 'ar'),
+        );
+      }
+    }
+    // One that never left the browser was counted by nobody.
+    const kept = await dropped(false);
+    expect(await reason(failing(kept), 'approved')).toBe(errorMessage(kept, 'ar'));
+  });
+
+  it('says so too of one that was answered its number and could not be written, whatever the page showed', async () => {
+    const torn = new Error('no tab');
+    written.mockImplementation(() => {
+      throw torn;
+    });
+    for (const status of ['approved', 'pendingApproval'] as const) {
+      const counted = () => Promise.resolve(orderPaper({ printNumber: 2 }));
+      expect(await reason(counted, status), status).toBe(COUNTED);
+      const preview = () => Promise.resolve(orderPaper({ status, printNumber: null }));
+      expect(await reason(preview, status), status).toBe(errorMessage(torn, 'ar'));
+    }
+  });
+
+  it('is judged by the order’s own status when its page prints it', async () => {
+    asked.mockRejectedValue(broken);
+    for (const [order, why] of [
+      [orderDetail({ availableActions: mayPrint }), COUNTED],
+      [orderDraft({ availableActions: mayPrint }), errorMessage(broken, 'ar')],
+    ] as const) {
+      said.mockClear();
+      render(order);
+      press('data-order-act', 'print');
+      await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, why));
+    }
+  });
+
+  it('is counted last among the order’s steps, for every reader, and not before the first', () => {
+    const printed = orderDetail({ printCount: 1250, lastPrintedAt: '2026-12-21T09:00:00.000Z' });
+    for (const key of [VIEW, APPROVE]) {
+      expect(factsOf(render(printed, [key]), 'data-order-stamps=""').slice(-2), key).toEqual([
+        [f('printCount'), formatNumber(1250, 'ar')],
+        [f('lastPrintedAt'), formatDate('2026-12-21T09:00:00.000Z', 'ar')],
+      ]);
+    }
+    const unprinted = render(orderDetail());
+    for (const key of ['printCount', 'lastPrintedAt']) expect(unprinted).not.toContain(f(key));
+  });
+});
+
+describe('the copy its supplier signed (P4.W4)', () => {
+  const NONE = ar(`${R}.signedCopy.none`);
+  const watched = vi.mocked(PurchaseOrderSignedCopy);
+
+  it('has a card on an issued order, for whoever opened it, an order with neither chain nor rounds too', () => {
+    for (const key of [VIEW, APPROVE]) {
+      const html = render(orderDetail(), [key]);
+      expect(html, key).toContain('data-order-signed-copy=""');
+      expect(html, key).toContain(NONE);
+      // It stands beside the order and its award, and nobody files who is listed no act.
+      expect(html.match(/lg:col-span-2/gu), key).toHaveLength(2);
+      expect(html, key).not.toContain('data-signed-copy-file');
+      expect(actsDrawn(html), key).toEqual([]);
+    }
+    // The act is its card's, and no button of the header's.
+    const filer = render(orderDetail({ availableActions: [act('signedCopy', ISSUE)] }));
+    expect(filer).toContain('data-signed-copy-file');
+    expect(actsDrawn(filer)).toEqual([]);
+  });
+
+  it('stands under the chain and the earlier rounds, on the live record', () => {
+    const order = orderDetail({ approvalTrail: pendingTrail(), approvalRounds: [returnedRound()] });
+    const html = render(order);
+    const places = [
+      `>${ar('approvals.title')}<`,
+      'data-approval-round="1"',
+      'data-order-signed-copy=""',
+      `>${ar(`${R}.sections.award`)}</h3>`,
+    ].map((marker) => html.indexOf(marker));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(watched.mock.lastCall?.[0]).toMatchObject({ order, unread: false, rereading: false });
+    const offline = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    render(order, [VIEW], { failure: offline });
+    expect(watched.mock.lastCall?.[0].unread).toBe(true);
+  });
+
+  it('is on no order before its issue, and on a cancelled one for the copy it kept alone', () => {
+    const CARD = 'data-order-signed-copy';
+    const approved = orderDetail({ status: 'approved', issuedAt: null });
+    const cancelled = orderDetail({ status: 'cancelled' });
+    expect(render(approved)).not.toContain(CARD);
+    expect(render(cancelled)).not.toContain(CARD);
+    const kept = render({ ...cancelled, signedCopy: signedCopy() });
+    expect(kept).toContain(CARD);
+    expect(kept).toContain('award-signed.pdf');
+  });
+
+  it('keeps its place out of sight where the column holds nothing, so an open filing says why it closes', () => {
+    const cancelled = orderDetail({ status: 'cancelled' });
+    const html = render(cancelled);
+    expect(html).toContain('<div class="hidden"></div>');
+    expect(html).not.toContain('lg:row-span-2');
+    // Drawn still, by the one element that drew it on the issued order.
+    expect(watched.mock.lastCall?.[0].order).toBe(cancelled);
+    expect(SOURCE.match(/<PurchaseOrderSignedCopy\b/gu)).toHaveLength(1);
+    expect(render()).toContain('<div class="space-y-4 lg:row-span-2">');
+  });
+
+  it('reads the order again when the copy would not open', async () => {
+    const reread = vi.mocked(ordersApi.getPurchaseOrder).mockResolvedValue(orderDetail());
+    render(orderDetail({ signedCopy: signedCopy() }));
+    expect(reread).not.toHaveBeenCalled();
+    watched.mock.lastCall?.[0].onRefused();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
   });
 });
 
@@ -595,7 +884,8 @@ describe('what it says of the order', () => {
   });
 
   it('puts the chain and the earlier rounds beside it, and takes the row where there is neither', () => {
-    const alone = render();
+    // Nor the signed copy's card, which an issued order has.
+    const alone = render(orderDetail({ status: 'approved', issuedAt: null }));
     expect(alone).not.toContain(ar('approvals.title'));
     expect(alone).not.toContain('lg:col-span-2');
     const html = render(

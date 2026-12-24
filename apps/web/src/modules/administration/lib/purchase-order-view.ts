@@ -2,8 +2,9 @@
 // rule without a browser, after `lib/rfq-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run:
-//     the edit, the submission, the decisions and the two cancels (P4.W1 to P4.W3). A decision and a
-//     return stand in the approval panel while it offers them, as a purchase request's do.
+//     the edit, the submission, the decisions, the print, the issue and the two cancels (P4.W1 to
+//     P4.W4); the signed copy's is its card's. A decision and a return stand in the approval panel
+//     while it offers them, as a purchase request's do.
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
 //     cancelled is taken off the newest request first. No figure of the record gives it.
 //   • WHETHER A DRAFT CAN STILL BE SUBMITTED AS IT STANDS is two rules, the submission's own: an offer
@@ -14,6 +15,7 @@
 //     and the branch chosen in the top bar, as Fleet's boards do (`modules/fleet/lib/reader-branches.ts`).
 import {
   PO_COUNTS_AS_ORDERED,
+  PO_TAKES_SIGNED_COPY,
   cairoYmd,
   daysBetweenYmd,
   fromMinorUnits,
@@ -89,12 +91,14 @@ export const waitedDays = (since: string, now: Date): number =>
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/** The acts the record draws, in the order the server lists them. */
+/** The acts the record draws, in the order the server lists them. Its card draws the signed copy's. */
 export const PURCHASE_ORDER_RECORD_ACTS = [
   'edit',
   'submit',
   'decide',
   'return',
+  'print',
+  'issue',
   'cancel',
   'cancelRemainder',
 ] as const satisfies readonly AdministrationPurchaseOrderAction[];
@@ -132,6 +136,40 @@ export const purchaseOrderActs = ({
     offers && (key === 'decide' || key === 'return');
   return { header: acts.filter((act) => !inPanel(act)), panel: acts.filter(inPanel) };
 };
+
+// ── The issue and the signed copy (P4.W4) ───────────────────────────────────
+
+/**
+ * What to say to whoever issues an order about the paper they hand over, or null: none was printed
+ * since the approval, for a preview is not counted; or the last one was printed before a part of the
+ * order was cancelled, so it does not say what was. Neither ever holds the issue.
+ */
+export const issueWarning = ({
+  printCount,
+  lastPrintedAt,
+  remainderCancelledAt,
+}: Pick<
+  AdministrationPurchaseOrderDetailDto,
+  'lastPrintedAt' | 'printCount' | 'remainderCancelledAt'
+>): 'notPrinted' | 'printedBeforeCut' | null => {
+  if (printCount === 0) return 'notPrinted';
+  // Both are the server's ISO instants in UTC, so they compare as they are written.
+  return lastPrintedAt !== null &&
+    remainderCancelledAt !== null &&
+    lastPrintedAt < remainderCancelledAt
+    ? 'printedBeforeCut'
+    : null;
+};
+
+/**
+ * Whether the record has a card for the supplier's signed copy: while the order takes one, filed or
+ * not, and after that for the one it kept. A cancelled order with none is not one that still waits.
+ */
+export const showsSignedCopy = ({
+  status,
+  signedCopy,
+}: Pick<AdministrationPurchaseOrderDetailDto, 'signedCopy' | 'status'>): boolean =>
+  PO_TAKES_SIGNED_COPY[status] || signedCopy !== null;
 
 // ── An act no answer came to ────────────────────────────────────────────────
 

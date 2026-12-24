@@ -11,6 +11,8 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderDto,
   type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseOrderPaperDto,
+  type AdministrationPurchaseOrderPaperLineDto,
   type AdministrationPurchaseOrderRefDto,
   type AdministrationPurchaseOrderSiblingDto,
   type AdministrationPurchaseOrderSourceDto,
@@ -236,6 +238,62 @@ export const orderReturned = (
     approvalRounds: [returnedRound()],
     ...over,
   });
+
+export const orderPaperLine = (
+  over: Partial<AdministrationPurchaseOrderPaperLineDto> = {},
+): AdministrationPurchaseOrderPaperLineDto => ({
+  itemCode: 'ITM-00001',
+  itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
+  unitName: { ar: 'رزمة', en: 'Ream' },
+  qty: 10,
+  unitPrice: 125,
+  lineTotal: 1250,
+  cancelledQty: 0,
+  warehouse: {
+    code: 'CAI-01',
+    name: { ar: 'مخزن القاهرة الرئيسي', en: 'Cairo main store' },
+    branchName: { ar: 'القاهرة', en: 'Cairo' },
+  },
+  ...over,
+});
+
+/** The order's paper as the print route answers it (P4.W4): the original, of one just approved. */
+export const orderPaper = (
+  over: Partial<AdministrationPurchaseOrderPaperDto> = {},
+): AdministrationPurchaseOrderPaperDto => ({
+  number: 'PO-2026-000007',
+  businessDate: '2026-12-18',
+  status: 'approved',
+  printNumber: 1,
+  rfqNumber: 'RFQ-2026-000007',
+  supplierQuoteRef: 'Q-88/2026',
+  supplier: { ...SUPPLIER, taxNumber: null, commercialRegistry: null, address: null },
+  lines: [orderPaperLine()],
+  currency: 'EGP',
+  netTotal: 1250,
+  adjustment: 50,
+  adjustmentNote: null,
+  tax: 182,
+  finalTotal: 1482,
+  cancelledTotal: 0,
+  expectedDeliveryAt: '2027-01-10',
+  deliveryTerms: null,
+  paymentTerms: null,
+  notes: null,
+  approvals: [
+    {
+      stepLabel: { ar: 'مدير المشتريات', en: 'Procurement manager' },
+      deciderName: 'سارة نبيل',
+      decidedAt: '2026-12-19T09:00:00.000Z',
+    },
+  ],
+  signatories: [
+    { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: 'هالة نبيل' },
+    { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+  ],
+  cancelledAt: null,
+  ...over,
+});
 
 export const awardSource = (
   over: Partial<AdministrationPurchaseOrderAwardSourceDto> = {},

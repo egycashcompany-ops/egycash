@@ -1,13 +1,21 @@
-// The signed award sheet, «محضر الترسية الموقّع» (P3 plan §8.2, §9.4; P3.W2): the one file an awarded RFQ
-// holds, filed once the sheet is signed, filed again in the place of the first, or taken off. Written
-// after a purchase request's files (`PurchaseRequestAttachments.tsx`), for a card of one file.
+// The signed copy of a document's paper, one card and one file: an awarded RFQ's award sheet, «محضر
+// الترسية الموقّع» (P3 plan §8.2, §9.4; P3.W2), and the copy of a purchase order that its supplier signed
+// (P4 plan §8.2, §9.4; P4.W4). It is filed once the paper is signed, filed again in the place of the
+// first, or taken off. Each document hands in its copy, its words and its calls, as in the cancel of a
+// part (`CancelRemainderDialog.tsx`); what names no document is said in the RFQ's words. Written after a
+// purchase request's files (`PurchaseRequestAttachments.tsx`), for a card of one file.
 //
-// THE SERVER'S `signedCopy` ACT GATES ALL THREE WRITES, disabled with its reason where the reader's reach
-// does not cover the RFQ; whoever may read the RFQ may open the copy. Each write sends the version of the
-// record as it now is, so a retry after a moved version carries the new one.
+// THE SERVER'S `signedCopy` ACT GATES EVERY WRITE, disabled with its reason where the reader's reach
+// does not cover the document; whoever may read the document may open the copy. Each write sends the
+// version of the record as it now is, so a retry after a moved version carries the new one. The act does
+// not say that a closed order keeps its copy (OD-59 (iii)), so `withdrawable` does.
 //
 // A COPY MAY BE FILED AGAIN WHATEVER ITS SCAN SAYS, a blocked or an archived one above all: the new file is
 // one of its own. Taking it off asks no reason; its file goes with it, and another may be filed after it.
+//
+// A WRITE ON AN ORDER THAT NO ANSWER CAME TO may have landed. The record read again says so: the dialog
+// closes, and claims it for nobody, since a copy says nothing of who filed it. An RFQ is not read again
+// after one, so its dialog stays open with the refusal.
 //
 // THE FOCUS FOLLOWS THE BUTTON THAT FILES. A write takes away the button it was pressed from — the first
 // filing the header's, a removal the row's — so once the dialog has closed, and again once the record
@@ -16,12 +24,17 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ADMINISTRATION_SIGNED_PAPER_MAX_MB,
   ADMINISTRATION_SIGNED_PAPER_MIMES,
+  ErrorCodes,
+  PO_SIGNED_COPY_WITHDRAWABLE,
   RFQ_TAKES_SIGNED_COPY,
+  type AdministrationPurchaseOrderDetailDto,
+  type AdministrationQuotationFileDto,
   type AdministrationRfqDetailDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { ApiError } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
@@ -30,75 +43,159 @@ import { FileUpload } from '../../../shared/ui/FileUpload';
 import { Field } from '../../../shared/ui/form';
 import { EyeIcon, FileIcon, TrashIcon, UploadIcon } from '../../../shared/ui/icons';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
+import { fetchPurchaseOrderSignedCopy } from '../api/purchase-orders-api';
+import {
+  useFilePurchaseOrderSignedCopy,
+  useRemovePurchaseOrderSignedCopy,
+} from '../api/purchase-orders-queries';
 import { fetchRfqSignedCopy } from '../api/rfqs-api';
 import { useFileRfqSignedCopy, useRemoveRfqSignedCopy } from '../api/rfqs-queries';
+import { showsSignedCopy } from '../lib/purchase-order-view';
 import { actOf } from '../lib/purchase-request-view';
-import { fileMissingKey, isStaleRefusal } from '../lib/refusals';
+import { fileMissingKey, isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
 import { paperSize, paperState } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, fileRefusalWords } from './ModuleFileViewer';
+import { sayPurchaseOrderOutcome } from './PurchaseOrderActionDialogs';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { rfqAlert, sayRfqOutcome } from './RfqActionDialogs';
 import { WRAPS_HEADER } from './RfqComparison';
-import { awaitsReread, rereadFailed, useClosedWhenActGone, type ListedActs } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useClosedWhenLanded,
+  type ListedActs,
+} from './act-dialogs';
 
 const R = 'administration.rfqs';
 const P = 'administration.rfqs.signedCopy';
+const ORDER = 'administration.purchaseOrders';
 const FILES = 'administration.purchaseRequests.attachments';
 
-/** What the signed sheet may be: a phone photo of it, or a scanned PDF. */
+/** What a signed paper may be: a phone photo of it, or a scanned PDF. */
 export const SIGNED_COPY_ACCEPT = ADMINISTRATION_SIGNED_PAPER_MIMES.join(',');
 
 const allowed = (file: Pick<File, 'type'>): boolean =>
   (ADMINISTRATION_SIGNED_PAPER_MIMES as readonly string[]).includes(file.type);
 
-interface SignedCopyDialogProps {
-  open: boolean;
-  onClose: () => void;
+/** What the card reads of either record. */
+interface SignedCopyRecord extends ListedActs {
+  id: string;
+  number: string | null;
+  version: number;
+}
+
+/** A document's own write: the call, and whether one is out. */
+interface SignedCopyWrite<Sent> {
+  mutateAsync: (sent: Sent) => Promise<unknown>;
+  isPending: boolean;
+}
+
+interface SignedCopyCardProps {
+  /** Whose copy it is, which names its box: `data-order-signed-copy`, `data-rfq-signed-copy`. */
+  of: 'order' | 'rfq';
   /** The record as it now is: its version is what a write sends. */
-  rfq: AdministrationRfqDetailDto;
-  /** Its last read failed: a moved version is not said to be on the page. */
+  record: SignedCopyRecord;
+  copy: AdministrationQuotationFileDto | null;
+  /** Whether the record has this card at all. */
+  shown: boolean;
+  /** Whether the copy may be taken off, beyond the act that files it. */
+  withdrawable: boolean;
+  words: {
+    title: string;
+    removeBody: string;
+    /** Why the record no longer lists the act, after a refusal. */
+    moved: string;
+    /** Why the act is held back. */
+    reason: (key: string) => string;
+    /** What to say of a write that landed and was never confirmed; none where no re-read tells. */
+    unconfirmed?: string;
+  };
+  /** The alert for a refused press, or null before one: `failed` when its re-read came to nothing. */
+  alert: (error: unknown, failed: boolean) => string | null;
+  /** Says a write's outcome, and on a 204 that the document is out of reach. */
+  say: (outcome: string, answered: unknown) => void;
+  send: SignedCopyWrite<{ id: string; file: File; version: number }>;
+  remove: SignedCopyWrite<{ id: string; version: number }>;
+  load: () => Promise<Blob>;
+  /** The record's last read failed: a moved version is not said to be on the page. */
   unread: boolean;
   /** It is being read: what the page shows of a moved version is not known yet. */
   rereading: boolean;
+  /** The copy would not open: the record is behind. */
+  onRefused: () => void;
+}
+
+interface SignedCopyDialogProps extends Pick<
+  SignedCopyCardProps,
+  'alert' | 'copy' | 'record' | 'rereading' | 'say' | 'unread' | 'words'
+> {
+  open: boolean;
+  onClose: () => void;
   /** The write landed. */
   onDone: () => void;
 }
 
 interface RefusedPress {
   error: unknown;
-  rfq: AdministrationRfqDetailDto;
+  record: SignedCopyRecord;
 }
 
-/** File the signed sheet, or another in the place of the one there: one call, and one dialog. */
+/** A refused filing: the file it sent too, and the copy the record held as it was pressed. */
+interface RefusedFiling extends RefusedPress {
+  file: File;
+  was: string | null;
+}
+
+/** File the signed paper, or another in the place of the one there: one call, and one dialog. */
 const FileSignedCopyDialog = ({
   open,
   onClose,
-  rfq,
+  record,
+  copy,
+  words,
+  alert,
+  say,
+  send,
   unread,
   rereading,
   onDone,
-}: SignedCopyDialogProps): JSX.Element => {
+}: SignedCopyDialogProps & Pick<SignedCopyCardProps, 'send'>): JSX.Element => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
-  const send = useFileRfqSignedCopy();
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
-  const [failure, setFailure] = useState<(RefusedPress & { file: File }) | null>(null);
+  const [failure, setFailure] = useState<RefusedFiling | null>(null);
   // The picker keeps its own list, and starts it from the file held here each time it is drawn. So the file
   // goes as the dialog closes, never as it opens: a picker made anew then takes away the focus it was given.
   const [picker, setPicker] = useState(0);
   useEffect(() => {
-    if (open) {
-      setFailure(null);
-      return;
-    }
+    if (open) return;
     setWrongType(false);
     // A moved version sends the reader to the page and back here: the file they chose waits.
     if (!isStaleRefusal(failure?.error)) setFile(null);
   }, [open]);
-  useClosedWhenActGone(open, failure, rfq, 'signedCopy', t(`${R}.refusals.moved`), onClose);
-  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
+  // Forgotten once the dialog is closed, one answered after it too: held until the next opening, a filing
+  // that had landed would close that one at once.
+  useEffect(() => {
+    if (!open) setFailure(null);
+  }, [open, failure]);
+  // Each filing links a file of its own, so another one of the size that was sent is the one that was
+  // sent. Its name does not tell: the server decodes it on the way.
+  const landed =
+    words.unconfirmed !== undefined &&
+    failure !== null &&
+    maybeStored(failure.error) &&
+    copy !== null &&
+    copy.fileId !== failure.was &&
+    copy.size === failure.file.size;
+  useClosedWhenActGone(open, landed ? null : failure, record, 'signedCopy', words.moved, onClose);
+  useClosedWhenLanded(open, landed, t(`${P}.saved`), words.unconfirmed ?? '', () => {
+    onDone();
+    onClose();
+  });
+  const waits = landed || awaitsReread(failure?.error, failure?.record, record, rereading);
   // A refusal stands while it speaks of the version, or of the file still chosen.
   const stands = failure !== null && (isStaleRefusal(failure.error) || failure.file === file);
   const refused = stands ? failure : null;
@@ -120,26 +217,28 @@ const FileSignedCopyDialog = ({
     if (file === null) return;
     setFailure(null);
     try {
-      const answered = await send.mutateAsync({ id: rfq.id, file, version: rfq.version });
-      sayRfqOutcome(t, t(`${P}.saved`), answered);
+      const answered = await send.mutateAsync({ id: record.id, file, version: record.version });
+      say(t(`${P}.saved`), answered);
       onDone();
       onClose();
     } catch (error) {
-      setFailure({ error, rfq, file });
+      setFailure({ error, record, file, was: copy?.fileId ?? null });
     }
   };
 
-  const replaces = rfq.awardSignedCopy !== null;
+  const replaces = copy !== null;
   return (
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
       title={t(replaces ? `${P}.replace` : `${P}.add`)}
-      {...(rfq.number === null ? {} : { description: rfq.number })}
+      {...(record.number === null ? {} : { description: record.number })}
       required={required}
       onSave={save}
       busy={send.isPending || waits}
-      error={waits ? null : rfqAlert(refused, rereadFailed(unread, failure?.rfq, rfq), locale, t)}
+      error={
+        waits ? null : alert(refused?.error ?? null, rereadFailed(unread, failure?.record, record))
+      }
     >
       {replaces && (
         <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.replaceBody`)}</p>
@@ -170,51 +269,66 @@ const FileSignedCopyDialog = ({
   );
 };
 
-/** A copy already gone leaves nothing to take off, whatever the record still lists. */
+/**
+ * A copy already gone, or one its document now keeps, leaves nothing to take off, whatever the record
+ * still lists.
+ */
 const NOTHING_LEFT: ListedActs = { availableActions: [] };
 
-/** Take the signed copy off the RFQ — said first, since it cannot be opened afterwards. */
+/** Take the signed copy off its document — said first, since it cannot be opened afterwards. */
 const RemoveSignedCopyDialog = ({
   open,
   onClose,
-  rfq,
+  record,
+  copy,
+  withdrawable,
+  words,
+  alert,
+  say,
+  remove,
   unread,
   rereading,
   onDone,
-}: SignedCopyDialogProps): JSX.Element => {
+}: SignedCopyDialogProps & Pick<SignedCopyCardProps, 'remove' | 'withdrawable'>): JSX.Element => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
-  const remove = useRemoveRfqSignedCopy();
   const [failure, setFailure] = useState<RefusedPress | null>(null);
   useEffect(() => {
-    if (open) setFailure(null);
-  }, [open]);
+    if (!open) setFailure(null);
+  }, [open, failure]);
   const focus = useOpenerFocus(open);
-  const copy = rfq.awardSignedCopy;
+  const landed =
+    words.unconfirmed !== undefined &&
+    failure !== null &&
+    maybeStored(failure.error) &&
+    copy === null;
   useClosedWhenActGone(
     open,
-    failure,
-    copy === null ? NOTHING_LEFT : rfq,
+    landed ? null : failure,
+    copy === null || !withdrawable ? NOTHING_LEFT : record,
     'signedCopy',
-    t(`${R}.refusals.moved`),
+    words.moved,
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.rfq, rfq, rereading);
+  useClosedWhenLanded(open, landed, t(`${P}.removed`), words.unconfirmed ?? '', () => {
+    onDone();
+    onClose();
+  });
+  const waits = landed || awaitsReread(failure?.error, failure?.record, record, rereading);
   const confirm = async (): Promise<void> => {
     setFailure(null);
     try {
-      const answered = await remove.mutateAsync({ id: rfq.id, version: rfq.version });
-      sayRfqOutcome(t, t(`${P}.removed`), answered);
+      const answered = await remove.mutateAsync({ id: record.id, version: record.version });
+      say(t(`${P}.removed`), answered);
       focus.openerLeaves();
       onDone();
       onClose();
     } catch (error) {
-      setFailure({ error, rfq });
+      setFailure({ error, record });
     }
   };
-  const alert = waits
+  const refusal = waits
     ? null
-    : rfqAlert(failure, rereadFailed(unread, failure?.rfq, rfq), locale, t);
+    : alert(failure?.error ?? null, rereadFailed(unread, failure?.record, record));
   return (
     <Dialog
       open={open}
@@ -238,16 +352,16 @@ const RemoveSignedCopyDialog = ({
       }
     >
       <div className="space-y-4">
-        {alert !== null && (
+        {refusal !== null && (
           <p
             role="alert"
             data-administration-refusal=""
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {alert}
+            {refusal}
           </p>
         )}
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.removeBody`)}</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{words.removeBody}</p>
       </div>
     </Dialog>
   );
@@ -266,22 +380,28 @@ export const signedCopyFocus = (
     ? null
     : (card?.querySelector<HTMLElement>('[data-signed-copy-file]:not([disabled])') ?? null);
 
-export const RfqSignedCopy = ({
-  rfq,
+const SignedCopyCard = ({
+  of,
+  record,
+  copy,
+  shown,
+  withdrawable,
+  words,
+  alert,
+  say,
+  send,
+  remove,
+  load,
   unread,
   rereading,
   onRefused,
-}: Pick<SignedCopyDialogProps, 'rfq' | 'unread' | 'rereading'> & {
-  /** The copy would not open: the record is behind. */
-  onRefused: () => void;
-}): JSX.Element | null => {
+}: SignedCopyCardProps): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [acting, setActing] = useState<'file' | 'remove' | null>(null);
   /** The file on show, by its id: one filed later never opens by itself. */
   const [viewing, setViewing] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const copy = rfq.awardSignedCopy;
   const filed = copy !== null;
   /** Whether the record will hold a copy once the last write is read, null once it has been. */
   const awaited = useRef<boolean | null>(null);
@@ -291,24 +411,35 @@ export const RfqSignedCopy = ({
     if (awaited.current === filed) awaited.current = null;
   }, [acting, filed]);
 
-  if (!RFQ_TAKES_SIGNED_COPY[rfq.status]) return null;
+  // An order cancelled before its first copy has no card, but a filing already open on it stays: the
+  // press it refuses closes it, saying why.
+  if (!shown && acting === null) return null;
 
-  const act = actOf(rfq, 'signedCopy');
-  const why = act?.reason == null ? undefined : t(`${R}.reasons.${act.reason}`);
+  const act = actOf(record, 'signedCopy');
+  const why = act?.reason == null ? undefined : words.reason(act.reason);
   const state = paperState(copy?.scanStatus ?? null);
   const size = (bytes: number): string => {
     const { unit, size: figure } = paperSize(bytes, locale);
     return t(`${FILES}.size.${unit}`, { size: figure });
   };
-  const dialog = { rfq, unread, rereading, onClose: () => setActing(null) };
+  const dialog = {
+    record,
+    copy,
+    words,
+    alert,
+    say,
+    unread,
+    rereading,
+    onClose: () => setActing(null),
+  };
 
   return (
     <Card>
       {/* The card's own box, which the shared `Card` takes no ref for: where a write looks for the
           button that files. */}
-      <div ref={cardRef} className={WRAPS_HEADER} data-rfq-signed-copy="">
+      <div ref={cardRef} className={WRAPS_HEADER} {...{ [`data-${of}-signed-copy`]: '' }}>
         <CardHeader
-          title={t(`${P}.title`)}
+          title={words.title}
           {...(act?.enabled === true
             ? {
                 description: t(`${P}.caption`, {
@@ -380,16 +511,18 @@ export const RfqSignedCopy = ({
                     >
                       <UploadIcon className="h-4 w-4" />
                     </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      disabled={!act.enabled}
-                      aria-label={t(`${P}.remove`)}
-                      title={why ?? t(`${P}.remove`)}
-                      onClick={() => setActing('remove')}
-                    >
-                      <TrashIcon className="h-4 w-4" />
-                    </Button>
+                    {withdrawable && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={!act.enabled}
+                        aria-label={t(`${P}.remove`)}
+                        title={why ?? t(`${P}.remove`)}
+                        onClick={() => setActing('remove')}
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
@@ -402,21 +535,24 @@ export const RfqSignedCopy = ({
           and a refused press closes it, saying why. */}
       <FileSignedCopyDialog
         {...dialog}
+        send={send}
         open={acting === 'file'}
         onDone={() => (awaited.current = true)}
       />
       <RemoveSignedCopyDialog
         {...dialog}
+        remove={remove}
+        withdrawable={withdrawable}
         open={acting === 'remove'}
         onDone={() => (awaited.current = false)}
       />
       <ModuleFileViewer
         file={
           copy !== null && viewing === copy.fileId
-            ? { ...copy, id: copy.fileId, label: t(`${P}.title`) }
+            ? { ...copy, id: copy.fileId, label: words.title }
             : null
         }
-        load={() => fetchRfqSignedCopy(rfq.id)}
+        load={load}
         title={t(`${P}.open`)}
         newTab={t(`${FILES}.openNewTab`)}
         refusal={(error) => fileRefusalWords(error, locale, t)}
@@ -424,5 +560,100 @@ export const RfqSignedCopy = ({
         onClose={() => setViewing(null)}
       />
     </Card>
+  );
+};
+
+// ── Of an RFQ ───────────────────────────────────────────────────────────────
+
+export const RfqSignedCopy = ({
+  rfq,
+  unread,
+  rereading,
+  onRefused,
+}: Pick<SignedCopyCardProps, 'onRefused' | 'rereading' | 'unread'> & {
+  rfq: AdministrationRfqDetailDto;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const send = useFileRfqSignedCopy();
+  const remove = useRemoveRfqSignedCopy();
+  return (
+    <SignedCopyCard
+      of="rfq"
+      record={rfq}
+      copy={rfq.awardSignedCopy}
+      shown={RFQ_TAKES_SIGNED_COPY[rfq.status]}
+      withdrawable
+      words={{
+        title: t(`${P}.title`),
+        removeBody: t(`${P}.removeBody`),
+        moved: t(`${R}.refusals.moved`),
+        reason: (key) => t(`${R}.reasons.${key}`),
+      }}
+      alert={(error, failed) => rfqAlert(error === null ? null : { error, rfq }, failed, locale, t)}
+      say={(outcome, answered) => sayRfqOutcome(t, outcome, answered)}
+      send={send}
+      remove={remove}
+      load={() => fetchRfqSignedCopy(rfq.id)}
+      unread={unread}
+      rereading={rereading}
+      onRefused={onRefused}
+    />
+  );
+};
+
+// ── Of a purchase order (P4.W4) ─────────────────────────────────────────────
+
+/**
+ * What refuses a file whatever it is: the signed papers' category is off, or another's file has been
+ * stored and the order does not name it yet. No shared word covers either, so the alert would say the
+ * server's own English.
+ */
+const NOT_SAVED: readonly string[] = [
+  ErrorCodes.BUSINESS_RULE_VIOLATION,
+  ErrorCodes.FILE_CATEGORY_INACTIVE,
+];
+
+export const PurchaseOrderSignedCopy = ({
+  order,
+  unread,
+  rereading,
+  onRefused,
+}: Pick<SignedCopyCardProps, 'onRefused' | 'rereading' | 'unread'> & {
+  order: AdministrationPurchaseOrderDetailDto;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const send = useFilePurchaseOrderSignedCopy();
+  const remove = useRemovePurchaseOrderSignedCopy();
+  return (
+    <SignedCopyCard
+      of="order"
+      record={order}
+      copy={order.signedCopy}
+      shown={showsSignedCopy(order)}
+      withdrawable={PO_SIGNED_COPY_WITHDRAWABLE[order.status]}
+      words={{
+        title: t(`${ORDER}.signedCopy.title`),
+        removeBody: t(`${ORDER}.signedCopy.removeBody`),
+        moved: t(`${ORDER}.refusals.moved`),
+        reason: (key) => t(`${ORDER}.reasons.${key}`),
+        unconfirmed: t(`${ORDER}.signedCopy.unconfirmed`),
+      }}
+      alert={(error, failed) =>
+        alertOf(error, t(`${ORDER}.refusals.${failed ? 'staleUnread' : 'stale'}`), (refused) =>
+          refused instanceof ApiError && NOT_SAVED.includes(refused.code)
+            ? t(`${ORDER}.signedCopy.notSaved`)
+            : orderRefusalAlert(refused, locale, t),
+        )
+      }
+      say={(outcome, answered) => sayPurchaseOrderOutcome(t, outcome, answered)}
+      send={send}
+      remove={remove}
+      load={() => fetchPurchaseOrderSignedCopy(order.id)}
+      unread={unread}
+      rereading={rereading}
+      onRefused={onRefused}
+    />
   );
 };

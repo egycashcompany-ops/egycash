@@ -1,6 +1,8 @@
 // The department's paper: the letterhead every printed paper of Administrative Affairs stands under,
-// the A4 sheet it is drawn on and the tab it opens in (P3 plan §8.2; design §11.6.3). The request for
-// quotation is the first of them, and the award sheet follows it.
+// the A4 sheet it is drawn on and the tab it opens in (P3 plan §8.2; design §11.6.3); and below it the
+// parts its papers share: their words, their table, their signatures and the rules of each (P4 plan
+// §8.3). The request for quotation is the first of them, the award sheet follows it, and the purchase
+// order is the third.
 //
 // The layout is the one the owner approved for the IT department's papers — the logo at the left, the
 // department's banner at the right, a black rule — rebuilt here, since that letterhead is IT's own
@@ -10,8 +12,10 @@
 // NO SCRIPT INSIDE THE PAGE: the tab inherits the app's Content-Security-Policy, so the toolbar's
 // buttons are marked `data-print` / `data-close` and wired by `shared/lib/print-window.ts`, every
 // printed document's one door.
+import { type AdministrationSignatoryDto } from '@ecms/contracts';
 import { EGYCASH_LOGO } from '@ecms/contracts/egycash-logo';
 import { translate } from '../../../platform/localization/i18n';
+import { formatMoneyParts } from '../../../shared/lib/format';
 import { PAPER_FONT_CSS, STACK } from '../../../shared/lib/paper-fonts';
 
 /** The banner's two stripes and the bar the department's name is written on. A paper has no theme. */
@@ -131,3 +135,96 @@ ${PAPER_STYLE}${style}</style></head>
   <footer class="foot"><span><b>EGYCASH</b>${footer === null ? '' : ` | ${esc(footer)}`}</span></footer>
 </section>
 </body></html>`;
+
+// ── What the papers share ────────────────────────────────────────────────────
+
+const P = 'administration.rfqs.paper';
+
+/** The paper's words: Arabic, whatever the reader's language. */
+export const word = (key: string, vars?: Record<string, string>): string =>
+  translate('ar', key, vars);
+
+/** What a draft has not been given yet, left for the pen. */
+export const BLANK = '<span class="blank"></span>';
+
+/** Stored text as the page writes it, or a dash: an empty box never reads as left out. */
+export const cell = (value: string | null): string =>
+  value === null || value.trim() === '' ? '—' : `<bdi>${esc(value.trim())}</bdi>`;
+
+export const fact = (label: string, value: string): string =>
+  `<div class="fact"><b>${esc(label)}:</b> ${value}</div>`;
+
+/** The money of a column whose head says that it is pounds: the figure alone. */
+export const figure = (amount: number, currency: string): string =>
+  esc(formatMoneyParts(amount, currency, 'ar').figure);
+
+export const cols = (keys: readonly string[]): string =>
+  `<colgroup>${keys.map((key) => `<col class="${key}" />`).join('')}</colgroup>`;
+
+/**
+ * One signature's block: its title, the name, or its line left for the pen, and the signature. `more`
+ * are the further lines to fill in, by their words: the supplier's stamp and date.
+ */
+export const signBlock = (
+  key: string,
+  title: string,
+  name: string | null,
+  more: readonly string[] = [],
+): string =>
+  `<div class="sign" data-sign="${esc(key)}">
+      <div class="by">${esc(title)}</div>
+      <div>${esc(word(`${P}.signature.name`))}: ${name === null ? '' : `<bdi>${esc(name)}</bdi>`}</div>
+      <div>${esc(word(`${P}.signature.sign`))}:</div>${more.map((label) => `\n      <div>${esc(label)}:</div>`).join('')}
+    </div>`;
+
+/** The row of signatures: the paper's own, in the order sent, then `more` blocks, ready made. */
+export const signs = (
+  { signatories }: { signatories: readonly AdministrationSignatoryDto[] },
+  more: readonly string[] = [],
+): string =>
+  `<div class="signs">
+    ${[...signatories.map(({ role, title, name }) => signBlock(role, title, name)), ...more].join('\n    ')}
+  </div>`;
+
+/** The rules of what every paper holds: its number, its facts, its table, its notes, its signatures. */
+export const PAPER_PARTS_STYLE = `  .number-line { text-align: center; font-weight: 700; margin: 1mm 0 4mm; }
+  .facts { margin: 0 3.7mm 3mm; }
+  .fact { margin: 0 0 1mm; overflow-wrap: anywhere; }
+  .to { font-size: 14pt; }
+  .blank { display: inline-block; min-width: 60mm; border-bottom: 1pt dotted #000; }
+  /* A hair narrower than the page and centred: print clips a collapsed border drawn on its edge. */
+  .lines { width: calc(100% - 7.4mm); margin: 0 3.7mm; border-collapse: collapse; table-layout: fixed; font-size: 12pt; line-height: 1.3; }
+  .lines col.n { width: 7%; }
+  .lines col.item { width: 41%; }
+  .lines col.unit { width: 14%; }
+  .lines col.qty { width: 14%; }
+  .lines col.notes { width: 24%; }
+  .lines thead { display: table-header-group; }
+  .lines tr { break-inside: avoid; }
+  .lines th, .lines td { border: 0.5pt solid #000; padding: 1mm 1.8mm; text-align: start; vertical-align: top; overflow-wrap: anywhere; }
+  .lines th { background: ${PAPER_SHADE}; font-weight: 700; text-align: center; }
+  .lines td.n, .lines td.unit, .lines td.qty { text-align: center; }
+  .lines td.n, .lines td.qty { white-space: nowrap; }
+  .lines .code { display: block; font-size: 9.5pt; color: #444; }
+  .paper-notes { margin: 3mm 3.7mm 0; white-space: pre-line; overflow-wrap: anywhere; }
+  /* The tab on a phone, never the paper: the short columns keep their headings whole. */
+  @media screen and (max-width: 860px) {
+    .lines { font-size: 9pt; }
+    .lines th, .lines td { padding: 1mm; }
+    .lines col.item { width: 35%; }
+    .lines col.unit, .lines col.qty { width: 18%; }
+    .lines col.notes { width: 22%; }
+  }
+  .signs { display: flex; gap: 12mm; margin: 9mm 3.7mm 0; line-height: 1.7; break-inside: avoid; }
+  .signs .sign { flex: 1; min-width: 0; }
+  .signs .by { font-weight: 700; margin-bottom: 4mm; }
+`;
+
+/** The rules of a paper of figures: its parts' heads, its columns of money, and the close it is signed on. */
+export const SHEET_PARTS_STYLE = `  h2 { font-size: 13pt; margin: 5mm 3.7mm 1.5mm; break-after: avoid; }
+  .lines td.f, .lines td.d { white-space: nowrap; text-align: center; }
+  /* Nobody signs a page that shows nothing of the award: what comes before the signatures stays with them,
+     and they keep the foot's room, which would otherwise be a page of its own. A browser avoids a break
+     between blocks and not between a flex box's parts, so the sheet's parts and its signatures have blocks. */
+  .award-close { break-before: avoid; break-inside: avoid; padding-bottom: 14mm; margin-bottom: -14mm; }
+`;

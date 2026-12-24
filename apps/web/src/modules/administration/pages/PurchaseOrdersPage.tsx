@@ -12,8 +12,10 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`): to anyone else it
 // would say their own on every row.
 //
-// NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's one
-// button opens the orders awaiting a decision, for whoever may decide them.
+// NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's two
+// buttons open the orders awaiting a decision, for whoever may decide them, and write the register to a
+// file (P4.W4): every order its filters find, under the export's own key, so it may hold more than the
+// list or less of it, as that key reaches.
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -37,10 +39,13 @@ import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { CloseIcon, InboxIcon } from '../../../shared/ui/icons';
+import { CloseIcon, DownloadIcon, InboxIcon } from '../../../shared/ui/icons';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { getActiveBranch } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { exportPurchaseOrders } from '../api/purchase-orders-api';
 import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
@@ -144,10 +149,9 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     (value) => value !== '',
   );
 
-  const params = useMemo(
+  /** The filters by the server's own names: the list sends them with its page, and the file alone. */
+  const filters = useMemo(
     () => ({
-      page,
-      pageSize,
       ...(search === '' ? {} : { search }),
       ...(status === '' ? {} : { status }),
       ...(supplierId === '' ? {} : { supplierId }),
@@ -156,8 +160,9 @@ export const PurchaseOrdersPage = (): JSX.Element => {
       ...(from === '' ? {} : { from }),
       ...(to === '' ? {} : { to }),
     }),
-    [page, pageSize, search, status, supplierId, rfqId, purchaseRequestId, from, to],
+    [search, status, supplierId, rfqId, purchaseRequestId, from, to],
   );
+  const params = useMemo(() => ({ page, pageSize, ...filters }), [page, pageSize, filters]);
   const { data, isLoading, isError, error, refetch } = usePurchaseOrders(params);
 
   // A chip's words: the pick supplies the supplier's name, kept WITH the id it was picked for, so back
@@ -269,6 +274,18 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     },
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (): Promise<void> => {
+    setExporting(true);
+    try {
+      await exportPurchaseOrders(filters);
+    } catch (failure) {
+      toast.error(t(`${P}.exportFailed`), errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   /** Whoever may write an order is told where one starts: at an award, on its RFQ. */
   const startsOne = can('administrationPurchaseOrder.create') && can('administrationRfq.view');
   const empty = t(
@@ -285,16 +302,30 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             { label: t('administration.nav.purchaseOrders') },
           ]}
           actions={
-            <Can permission="administrationPurchaseOrder.approve">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<InboxIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/purchase-orders/awaiting-decision')}
-              >
-                {t('administration.purchaseRequests.awaiting.title')}
-              </Button>
-            </Can>
+            <>
+              <Can permission="administrationPurchaseOrder.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-orders/awaiting-decision')}
+                >
+                  {t('administration.purchaseRequests.awaiting.title')}
+                </Button>
+              </Can>
+              <Can permission="administrationPurchaseOrder.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={exporting}
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  data-orders-export=""
+                  onClick={() => void runExport()}
+                >
+                  {t('administration.rfqs.comparison.export')}
+                </Button>
+              </Can>
+            </>
           }
         />
 

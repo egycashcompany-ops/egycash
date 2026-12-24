@@ -15,6 +15,7 @@ import {
   ErrorCodes,
   parseAdministrationNumber,
   type AdministrationPurchaseOrderDraftProblem,
+  type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationPurchaseRequestCancelProblem,
@@ -700,7 +701,7 @@ export const RFQ_REFUSAL_KEYS: readonly string[] = [
 
 // ── A file that did not arrive (P3.W2) ──────────────────────────────────────
 
-/** What a multipart route of an RFQ's files answers a request whose file part it could not read. */
+/** What a multipart route of a document's files answers a request whose file part it could not read. */
 const FILE_PART_PROBLEMS = ['REQUIRED', 'INVALID'] as const;
 const FILE_MISSING = `${RFQ}.fileMissing`;
 
@@ -709,7 +710,10 @@ const filePartMissing = (code: string, detail: ApiErrorDetail): boolean =>
   detail.field === 'file' &&
   isOneOf(FILE_PART_PROBLEMS, detail.code);
 
-/** The word for a file that was sent and could not be read, for its box: a quotation's, or the signed copy's. */
+/**
+ * The word for a file that was sent and could not be read, for its box: a quotation's, or a signed
+ * copy's.
+ */
 export const fileMissingKey = (error: unknown): string | undefined =>
   error instanceof ApiError &&
   (error.details ?? []).some((detail) => filePartMissing(error.code, detail))
@@ -1018,7 +1022,8 @@ export const AWARD_REFUSAL_KEYS: readonly string[] = [
 // The create, the edit and the submission are judged by one set of rules, so one family words them. The
 // editor says a detail beside its box; the submission's dialog says each in its alert, by the item and
 // the request it is about, since the record numbers no line. A detail names a line and a source by
-// their index in what was judged: the body's lines, or the stored ones at a submission.
+// their index in what was judged: the body's lines, or the stored ones at a submission. A print's one
+// problem is said here too (P4.W4), by the record's toast.
 //
 // Two problems carry a number as their message: what is left to the whole order, and the number of the
 // approval chain, which is not the place of its band on the policy page (§6.4). One that came without it
@@ -1070,6 +1075,7 @@ const ORDER_TOO_LARGE = 'tooLarge' satisfies AdministrationPurchaseOrderDraftPro
 const ORDER_NO_LINES = 'noLines' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_MISSING = 'missing' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_PAST = 'past' satisfies AdministrationPurchaseOrderSubmitProblem;
+const ORDER_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationPurchaseOrderPrintProblem;
 
 const ORDER_LINE_DETAIL =
   /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
@@ -1169,6 +1175,9 @@ const orderWording = (code: string, detail: ApiErrorDetail): OrderRefusalWord | 
         return { key: `${ORDER}.deliveryPast`, place: null };
       if (is('expiredOfferNote', ORDER_REQUIRED))
         return { key: `${ORDER}.expiredNote`, place: null };
+      if (is('status', ORDER_PAPER_NOT_AVAILABLE)) {
+        return { key: `${ORDER}.paperNotAvailable`, place: null };
+      }
       return is('departmentId', COPY_MOVED) ? { key: `${ORDER}.copyMoved`, place: null } : null;
     }
     // A warehouse, an item or the supplier, retired since it was chosen.
@@ -1303,6 +1312,7 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${ORDER}.deliveryMissing`,
   `${ORDER}.deliveryPast`,
   `${ORDER}.expiredNote`,
+  `${ORDER}.paperNotAvailable`,
   `${ORDER}.copyMoved`,
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${ORDER}.chain.${code}`),
   `${REQUEST}.onLine`,

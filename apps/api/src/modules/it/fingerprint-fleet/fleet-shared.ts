@@ -37,19 +37,15 @@ const UNHEARD_MS = 5 * 60_000;
  * Whoever ends a command tells its move, its removal or its restore right after, so an ended
  * command somebody still waits on was never heard: the process stopped between the two writes, or
  * the command was ended before 2026-12-24, when taking a machine off the dashboard and an expired
- * restore told nobody. However it ended, no outcome will come, and the sweep lets the waiting go.
+ * restore told nobody. Nothing else will tell them, so the sweep does.
  */
-export const endedUnheard = (
-  waitedOn: readonly (Types.ObjectId | null)[],
-  now: Date,
-): Promise<Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>[]> =>
+export const endedUnheard = (waitedOn: readonly (Types.ObjectId | null)[], now: Date): Promise<ItFpCommandDoc[]> =>
   ItFpCommandModel.find({
     _id: { $in: waitedOn.filter((id) => id !== null) },
     status: { $nin: OPEN_STATUSES },
     finishedAt: { $lt: new Date(now.getTime() - UNHEARD_MS) },
   })
-    .select({ kind: 1, removalId: 1 })
-    .lean<Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>[]>()
+    .lean<ItFpCommandDoc[]>()
     .exec();
 
 export const oid = (id: string | null): Types.ObjectId | null =>

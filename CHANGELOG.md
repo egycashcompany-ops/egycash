@@ -931,14 +931,14 @@ its entry here in the same PR.
     leaver's removal then stayed open, could be neither skipped nor asked again, and the person
     stayed on the machine if it came back; it now waits, and is made again when the branch server
     reports the machine (it fails, with the reason, when the server reports without it). A move
-    between branches that was waiting on that machine ends at once, instead of after 24 hours, and
+    between branches that the machine had not started on ends at once, instead of after 24 hours, and
     can be started again.
   - The ten-minute sweep now lets go of whatever still waits on a command that ended some minutes
     ago, so what is stuck already is released after the deployment. A removal goes through every
     check again before anything is asked of the machine.
-  - One of those checks was missing, for a removal that waits: somebody nobody knew when it was asked
-    for («unknown») was deleted from the machine even if HR had registered them as an employee since.
-    The id is now looked up again, and the removal is cancelled if its owner works here.
+  - One check was missing for a removal that waits: whose the id is by then. It went ahead when HR had
+    since registered an «unknown» id, or linked a leaver's id to somebody else, even if that person
+    works here. Such a removal is now cancelled, and the row says whose id it is.
 
 - **A fingerprint-machine command that ended is no longer opened again by a late «running»** (found
   2026-12-23). When two reports of one branch server overlapped, the older word could be written over

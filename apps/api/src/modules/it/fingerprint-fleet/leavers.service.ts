@@ -1031,6 +1031,15 @@ class ItFpLeaversService {
       );
       return;
     }
+    if (recheck.nowBelongsTo !== null) {
+      await this.close(
+        r,
+        'cancelled',
+        `ID ${r.userId} ${r.employeeCode === null ? 'was nobody’s' : `belonged to ${r.employeeCode}`} when this was asked for, and now belongs to ${recheck.nowBelongsTo}, so it was stopped. Run the check again.`,
+        now,
+      );
+      return;
+    }
     if (recheck.blocker !== null) {
       // CANCELLED, not failed, and the difference is a button. Nothing went wrong here: the rules
       // were read again at the moment of acting and said no — rehired over the weekend, made an
@@ -1040,16 +1049,14 @@ class ItFpLeaversService {
       await this.close(
         r,
         'cancelled',
-        r.employeeCode === null && recheck.blocker === 'employedNow'
-          ? `Nobody knew ID ${r.userId} when this was asked for. It is now ${recheck.code ?? '—'} (${recheck.status ?? '—'}), who works here.`
-          : this.blockerReason(recheck.blocker, {
-              personId: r.userId,
-              personName: r.personName,
-              machineName: m.name,
-              employeeCode: r.employeeCode,
-              employeeStatus: recheck.status,
-              lastScanAt: recheck.lastScanAt?.toISOString() ?? null,
-            }),
+        this.blockerReason(recheck.blocker, {
+          personId: r.userId,
+          personName: r.personName,
+          machineName: m.name,
+          employeeCode: r.employeeCode,
+          employeeStatus: recheck.status,
+          lastScanAt: recheck.lastScanAt?.toISOString() ?? null,
+        }),
         now,
       );
       return;
@@ -1103,46 +1110,55 @@ class ItFpLeaversService {
    * The person-side rules, re-read for ONE removal at the moment it is about to be carried out.
    *
    * It goes back to `leaverBlockers` rather than re-stating the rules, so there is exactly one
-   * definition of «may this person go?» in the system. Somebody nobody knew at the press is looked
-   * up again (`claimant`): HR may have registered them while the removal waited, and carrying it out
-   * as if the id were still unknown would take a working employee off the door.
+   * definition of «may this person go?» in the system.
+   *
+   * Before them comes one question the check answers for free and a waiting removal must ask: is
+   * the id still whose it was? HR may have registered an «unknown» person meanwhile, or linked the
+   * id to somebody else, and carrying the removal out would take that person off the door. Whoever
+   * it belongs to now, this removal was not asked about them (`nowBelongsTo`), so it ends.
    */
   private async recheckOne(
     r: ItFpRemovalDoc,
     m: ItFpMachineDoc,
     person: ItFpPersonSub,
     now: Date,
-  ): Promise<{ blocker: ItFpLeaverBlockerDto | null; code: string | null; status: string | null; lastScanAt: Date | null; missing: boolean }> {
+  ): Promise<{
+    blocker: ItFpLeaverBlockerDto | null;
+    status: string | null;
+    lastScanAt: Date | null;
+    missing: boolean;
+    /** The code of the employee the id belongs to now, when that is not who it belonged to. */
+    nowBelongsTo: string | null;
+  }> {
+    const stop = { blocker: null, status: null, lastScanAt: null, missing: false, nowBelongsTo: null };
     let verdict: ItFpLeaverVerdict = { kind: 'unknown' };
-    let who: { emp: EmployeeFactsRow; matchedBy: ItFpMatchedByDto } | null;
+    let status: string | null = null;
+    const owner = await this.ownerOf(m, r.userId);
     if (r.employeeCode === null) {
-      who = await this.claimant(m, r.userId);
+      if (owner !== null) return { ...stop, nowBelongsTo: owner.code };
     } else {
       const [emp] = (await employeeRepository.findByCodesAnyStateSystem([r.employeeCode])) as unknown as EmployeeFactsRow[];
       if (emp === undefined) {
         // The employee record is gone entirely. Nothing says this is still the right person, and
         // it is NOT one of the six blockers — borrowing one of those would put the wrong sentence
         // («never synced») on a row whose real trouble is that the file it named has vanished.
-        return { blocker: null, code: null, status: null, lastScanAt: null, missing: true };
+        return { ...stop, missing: true };
       }
-      who = { emp, matchedBy: r.matchedBy === 'enrollment' ? 'enrollment' : 'code' };
-    }
-    if (who !== null) {
-      const { emp, matchedBy } = who;
+      if (owner !== null && String(owner._id) !== String(emp._id)) return { ...stop, nowBelongsTo: owner.code };
+      status = emp.status;
       const nid = emp.personal?.nationalId ?? null;
       const live =
         nid === null ? [] : ((await employeeRepository.findLiveByNationalIdsSystem([nid])) as unknown as EmployeeFactsRow[]);
       const elsewhere = live.find((x) => String(x._id) !== String(emp._id)) ?? null;
       const facts = factsOf(emp);
       verdict = judgeMachinePerson({
-        byEnrollment: matchedBy === 'enrollment' ? facts : null,
-        byCode: matchedBy === 'enrollment' ? null : facts,
+        byEnrollment: r.matchedBy === 'enrollment' ? facts : null,
+        byCode: r.matchedBy === 'enrollment' ? null : facts,
         liveElsewhere: elsewhere === null ? null : factsOf(elsewhere),
       });
     }
-    const employeeId = r.employeeId ?? who?.emp._id ?? null;
     const found = await this.lastScans([
-      { machineKey: m.key, deviceCode: m.deviceCode, personId: r.userId, employeeId: employeeId === null ? null : String(employeeId) },
+      { machineKey: m.key, deviceCode: m.deviceCode, personId: r.userId, employeeId: r.employeeId === null ? null : String(r.employeeId) },
     ]);
     const scans = found.get(rowKeyOf(m.key, r.userId)) ?? { lastScanAt: null, lastScanOnMachineAt: null };
     const blockers = leaverBlockers({
@@ -1152,14 +1168,15 @@ class ItFpLeaversService {
       scans,
       now,
     });
-    return { blocker: blockers[0] ?? null, code: who?.emp.code ?? null, status: who?.emp.status ?? null, lastScanAt: scans.lastScanAt, missing: false };
+    return { ...stop, blocker: blockers[0] ?? null, status, lastScanAt: scans.lastScanAt };
   }
 
   /**
-   * The employee a machine's id belongs to today, or null while it is still nobody's: the enrolment
-   * on that machine first, then the code rule — the two ways of the check, in its order.
+   * The employee a machine's id belongs to today, or null while it is nobody's. It answers what the
+   * check answers (`scan`): the enrolment on that machine first, then the code rule, and a link HR
+   * took off still names its employee until another one is made.
    */
-  private async claimant(m: ItFpMachineDoc, personId: string): Promise<{ emp: EmployeeFactsRow; matchedBy: ItFpMatchedByDto } | null> {
+  private async ownerOf(m: ItFpMachineDoc, personId: string): Promise<EmployeeFactsRow | null> {
     const device =
       m.deviceCode === null
         ? null
@@ -1171,16 +1188,17 @@ class ItFpLeaversService {
       device === null
         ? null
         : await AttendanceEnrollmentModel.findOne({ deviceId: device._id, enrollmentNo: personId })
+            .sort({ isDeleted: 1, _id: -1 })
             .select({ employeeId: 1 })
             .lean<{ employeeId: Types.ObjectId }>()
             .exec();
     if (enrolled !== null) {
       const [emp] = (await employeeRepository.findFactsByIdsSystem([String(enrolled.employeeId)])) as unknown as EmployeeFactsRow[];
-      if (emp !== undefined) return { emp, matchedBy: 'enrollment' };
+      if (emp !== undefined) return emp;
     }
     const code = machineIdAsEmployeeCode(personId);
     const [emp] = code === null ? [] : ((await employeeRepository.findByCodesAnyStateSystem([code])) as unknown as EmployeeFactsRow[]);
-    return emp === undefined ? null : { emp, matchedBy: 'code' };
+    return emp ?? null;
   }
 
   /** End a removal, one way or another, and record the change. */
@@ -1296,7 +1314,7 @@ class ItFpLeaversService {
    * Only the command a removal is waiting on NOW moves it: an earlier one lost late says nothing
    * about the one asked after it.
    */
-  async onCommandLost(cmd: Pick<ItFpCommandDoc, '_id' | 'kind' | 'removalId'>): Promise<void> {
+  async onCommandLost(cmd: ItFpCommandDoc): Promise<void> {
     if (cmd.removalId === null) return;
     if (cmd.kind === 'import_person') {
       // A restore. Its removal is `done` and stays so; what ends is the restore, which would
@@ -1339,8 +1357,10 @@ class ItFpLeaversService {
    * Let go the removals and restores still waiting on a command that ended without telling them
    * (`endedUnheard`). Run by the sweep every ten minutes.
    *
-   * A removal waits again, so every rule is checked again before anything is asked of the machine;
-   * one whose person did go is then closed as done, because the machine no longer holds them.
+   * What the branch server did report is given to them now, all but the fingerprints of an export:
+   * those are never kept on a command, so they are asked for again. Without an outcome a restore
+   * can be asked again and a removal waits again, which means every rule is checked again before
+   * anything is asked of the machine.
    */
   async releaseLost(now: Date): Promise<void> {
     const waitingOn = await ItFpRemovalModel.find({
@@ -1357,7 +1377,11 @@ class ItFpLeaversService {
     );
     if (ids.length === 0) return;
     const lost = await endedUnheard(ids, now);
-    for (const c of lost) await this.onCommandLost(c);
+    for (const c of lost) {
+      const reported = c.status === 'failed' ? 'failed' : c.status === 'succeeded' && c.kind !== 'export_person' ? 'succeeded' : null;
+      if (reported === null) await this.onCommandLost(c);
+      else await this.applyCommandResult(c, { commandId: String(c._id), status: reported, message: c.message, result: null }, null, c.finishedAt ?? now);
+    }
     if (lost.length > 0) logger.info({ released: lost.length }, 'fingerprint leavers: released what waited on an ended command');
   }
 
@@ -1370,6 +1394,8 @@ class ItFpLeaversService {
         { _id: cmd._id },
         { $set: { status: 'failed', message: 'The saved fingerprints are no longer held, so this person cannot be put back.', finishedAt: new Date() } },
       ).exec();
+      // Deleted by hand meanwhile, and the row says so already: only the restore ends.
+      await ItFpRemovalModel.updateOne({ _id: cmd.removalId, restoreCommandId: cmd._id }, { $set: { restoreCommandId: null } }).exec();
       return null;
     }
     try {

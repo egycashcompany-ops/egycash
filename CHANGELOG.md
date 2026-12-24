@@ -11,8 +11,29 @@ its entry here in the same PR.
 
 ### Added
 
+- **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
+  والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
+  - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its
+    signatories and its documents; found by its code, title, client, state, service and how near its end is,
+    and downloaded as a file.
+  - «جدول الأسعار»: the accounting units (so much money of a currency, or so many cartons) and a price for each
+    group of areas, with a minimum, a price for the first units, or a fixed amount for the shipment. The page
+    names the areas that have no price yet. «تجربة السعر» prices a shipment typed in by hand and shows how.
+  - A signed contract changes only through a «ملحق» (annex) with a day of its own: new prices, copied from the
+    latest with an increase if there is one, or a new end. The prices of the days before it stay as they were.
+    The page shows what each price was.
+  - A contract or an annex is approved in two steps, by the module's manager and then by the general manager,
+    from its page or from «الإدارة العليا». It counts from its first day once its signing is recorded with
+    the signed copy. Whoever sent it does not approve it.
+  - The people who record signings are told before a contract's notice period begins, once for each term.
+  - Contracts signed before the system can be entered without the approval, up to a last signing day set in the
+    settings. Until that day is set, none can.
+  - Prices, documents and any text that may state an amount are held back from whoever may not see prices.
+  - An area may be put inside a larger one when it is added, and takes the larger one's price unless it has its own.
+  - A third role, «الاعتماد النهائي للعقود», is for the general manager. Nobody is given it by the update, and no
+    contract can be sent for approval until somebody holds it.
 - **A new module: «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «موديول إدارة التسويق والتعاقدات»). Its
-  first phase is the clients, the lists and the areas; contracts and prices come next. Nothing in
+  first phase is the clients, the lists and the areas. Nothing in
   Operations, ATM or Gold changes.
   - «العملاء»: every bank, company and fund once, with a code of its own, its people to call and its
     documents. A client is linked to its names in Operations' banks, ATM's banks and Gold's companies.

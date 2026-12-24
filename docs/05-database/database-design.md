@@ -888,12 +888,14 @@ by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its c
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
   award's.
 
-## 4E. Marketing and Contracts — clients, lists and the branches' areas
+## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 
-Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.4,
-[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)). Its collections are
+Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.7,
+[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md),
+[ADR-049](../03-decisions/ADR-049-marketing-prices-the-work.md)). Its collections are
 prefixed `marketing_` and their indexes are built at boot (`modules/marketing/marketing-indexes.ts`), in
-every environment. Nothing in them is deleted: `isActive: false` retires a row.
+every environment. A client or a row of a list is never deleted: `isActive: false` retires it. Of the
+contracts and annexes only a draft is, softly, and its price table with it.
 
 ### marketing_clients
 ```
@@ -913,7 +915,10 @@ every environment. Nothing in them is deleted: `isActive: false` retires a row.
 ### marketing_services / marketing_areas / marketing_paper_kinds
 ```
 { name: { ar, en }, nameKey, sortOrder, isActive, + base fields }   // a service also has its `line`
+                                                                    // an area, `insideAreaId`|null
 ```
+- `insideAreaId` is set when the area is added and never changes; a price for the area around it is this
+  one's too, unless a row names it.
 - `ux_name_key` in each, as above. The areas' fold also leaves out a leading «ال».
 
 ### marketing_branch_areas
@@ -923,8 +928,52 @@ every environment. Nothing in them is deleted: `isActive: false` retires a row.
 - One row a branch, made when an area is first set; an area taken off leaves the row with none.
 - `ux_branch` — unique on `{ branchId: 1 }`.
 
+### marketing_contracts
+```
+{ code: 'MC-NNNNN', clientId, serviceIds[], title, clientReference|null,
+  startsOn, termMonths|null, endsOn, annexEndsOn|null, terminatedOn|null, terminationReason|null,
+  renewal: { mode, noticeDays|null, increaseBasisPoints|null, note|null }, vatBasisPoints|null,
+  paymentTerms|null, penalties|null, notes|null,
+  ourSignatory|null, clientSignatories: [{ name, role|null }],
+  // shared with an annex
+  status: draft|underApproval|approved|active|terminated, signedOn|null,
+  papers: [{ paperId, kindId|null, fileId, label, fileName, mime, size, isSignedCopy, … }],
+  submittedByUserId|null, submittedByName|null, submittedAt|null,
+  approvals[], approvalWorkflowId|null, approvalChainShape[], approvalRounds[],
+  activationNo|null, registered, version, + base fields }
+```
+- Days are `YYYY-MM-DD` text. Percentages are whole hundredths of a percent.
+- `activationNo` is the order in which documents became active, from one counter for both collections.
+  Taking it is what makes two activations wait for each other, so two contracts of a client never cover
+  one service on one day.
+- Every write is held to `version`; a save of the price table moves its document's version too.
+- `ux_code` — unique over every row. `ix_client_status`, `ix_status_submitted`.
+
+### marketing_annexes
+```
+{ contractId, no, kind, subject, notes|null, effectiveFrom, newEndsOn|null, + what a contract shares }
+```
+- `ux_contract_no` — unique on `{ contractId: 1, no: 1 }`, partial on `{ isDeleted: false }`, so a
+  deleted draft gives its number back. `ix_status_submitted`.
+
+### marketing_price_tables
+```
+{ contractId, annexId|null, basedOnTableId|null,
+  units: [{ key, name, roundUp, measure: amount|cartons, cartons|null, sizeMinor|null, currencyId|null,
+            covers|null, coveredCurrencyIds[] }],
+  rows: [{ key, name, serviceId, route: { fromAreaIds[], toAreaIds[], bothWays }|null,
+           fixed: { amountMinor, currencyId }|null,
+           lines: [{ unitKey, charge, priceMinor, currencyId, minimumUnits,
+                     first: { units, priceMinor }|null }] }], + base fields }
+```
+- One complete table a document, with no state and no date of its own: both are its document's.
+- Money is whole hundredths. A `route` of null is one price everywhere.
+- `currencyId` names a row of Operations' currencies, read through `platform/currencies`.
+- `ux_contract_annex` — unique on `{ contractId: 1, annexId: 1 }`, partial on `{ isDeleted: false }`.
+
 ### marketing_counters
-- The client code's counter, on the shared shape (`shared/base/counter.ts`).
+- The counters of the clients' and the contracts' codes and of `activationNo`, on the shared shape
+  (`shared/base/counter.ts`).
 
 ## 5. Data lifecycle & operations
 

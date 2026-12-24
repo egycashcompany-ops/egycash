@@ -1,7 +1,7 @@
 # Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
 
-**Status:** v0.8 (2026-12-24). M1 (§12.1) is built. M2 is planned in §12.2, on the owner's «ابدأ المرحلة الثانية
-العقود والأسعار»; the later phases are proposed. The owner agreed to
+**Status:** v0.9 (2026-12-24). M1 (§12.1) and M2 (§12.2, on the owner's «ابدأ المرحلة الثانية العقود والأسعار») are
+built; the later phases are proposed. The owner agreed to
 D2–D7 (§13) and to the drawing of the price table, and asked for the review and the build to start. The review of
 [`design-review`](../../.claude/skills/design-review/SKILL.md) and what it changed are in §16.
 **Module id:** `marketing` (§3), at `apps/api/src/modules/marketing/` and `apps/web/src/modules/marketing/`.
@@ -658,8 +658,8 @@ All under `/api/v1/marketing`, lists paginated, Zod at every edge, writes held t
 | «تعيين المناطق» (branches' areas) | `/marketing/branch-areas` | the old accounts page (§2.1) |
 | «البيانات المرجعية» (reference lists: services, areas, paper kinds) | `/marketing/setup` | Administrative Affairs' catalogs |
 | M2: «العقود» (contracts), and a contract: data, prices, annexes, papers, history | `/marketing/contracts`, `/marketing/contracts/:id` | Administrative Affairs' purchase requests |
-| M2: an annex: its data, prices, papers, trail | `/marketing/contracts/:id/annexes/:annexId` | the contract's own page |
-| M2: the price table's editor, with «جرّب السعر» | `/marketing/contracts/:id/prices/:tableId` | Administrative Affairs' request editor |
+| M2: an annex: its data, prices, papers, trail | `/marketing/contracts/annexes/:id`, since an annex is read, and a notice of one opens, by its own id | the contract's own page |
+| M2: the price table's editor, with «تجربة السعر» (a trial) | `/marketing/contracts/:id/prices/:tableId` | Administrative Affairs' request editor |
 | M3: the clause library and templates | `/marketing/clauses` | HR's contract templates |
 | M4: «أسعار العملات» (exchange rates) | `/marketing/rates` | the old accounts page |
 | M4: «تكلفة الشحنات» (shipment costs), with the unpriced list and the statements as tabs | `/marketing/costs` | the old accounts page's columns: day of receipt, receipt number, the two branches and codes, areas, currency, value, total in dollars, units, unit price, rate, cost; with a period filter, a total, and an Excel file that holds the costs |
@@ -876,6 +876,12 @@ of the contract and that day.
 **M2.6 Screens and the menu.** The pages of §10 for M2, the larger area on «البيانات المرجعية», and the chain's panel
 the platform has (`apps/web/src/platform/approvals/ApprovalChainPanel.tsx`). One menu row, «العقود», after «العملاء»,
 and the counts of the menu's specs with it.
+
+As built: every button of a contract, an annex and a table is an act the server listed for this reader, so the
+page never works out who may do what. The price table is held on the page until «حفظ المسودة»; sending it for
+approval saves it first. When somebody else saved it meanwhile, what they changed is merged under what is being
+typed and the page says so. «تجربة السعر» prices what is on the screen, saved or not, with the rule of M2.1 itself;
+the buying rate is typed there until phase M4 keeps the rates.
 
 **Edited along the way**, beside the files named above:
 

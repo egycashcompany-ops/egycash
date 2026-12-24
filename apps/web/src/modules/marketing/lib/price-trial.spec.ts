@@ -3,12 +3,23 @@
 import { describe, expect, it } from 'vitest';
 import { type MarketingCharged } from '@ecms/contracts';
 import { AREA, CURRENCY, PRICES, priceWords } from '../screen-fixtures';
-import { EMPTY_TRIAL, chargeText, rateWrong, ratedCurrencies, tryPrice } from './price-trial';
+import {
+  EMPTY_TRIAL,
+  cartonsWrong,
+  chargeText,
+  rateWrong,
+  ratedCurrencies,
+  tryPrice,
+} from './price-trial';
 
 const WORDS = priceWords();
 const inside = { ...EMPTY_TRIAL, fromAreaId: AREA.cairo, toAreaId: AREA.pyramids };
 
 describe('a trial', () => {
+  it('takes no cartons or a whole number of them, and says so of anything else', () => {
+    expect(['', '0', '12', '1.5'].map(cartonsWrong)).toEqual([false, false, false, true]);
+  });
+
   it('answers nothing until both ends are chosen and something is carried', () => {
     expect(tryPrice(EMPTY_TRIAL, PRICES, WORDS)).toBeNull();
     expect(tryPrice(inside, PRICES, WORDS)).toBeNull();

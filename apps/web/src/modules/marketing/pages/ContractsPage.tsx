@@ -176,15 +176,17 @@ export const ContractsPage = (): JSX.Element => {
           ]}
           actions={
             <>
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<DownloadIcon className="h-4 w-4" />}
-                loading={file.isPending}
-                onClick={() => void save()}
-              >
-                {t(`${P}.export`)}
-              </Button>
+              <Can permission="marketingContract.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  loading={file.isPending}
+                  onClick={() => void save()}
+                >
+                  {t(`${P}.export`)}
+                </Button>
+              </Can>
               <Can permission="marketingContract.create">
                 <Button
                   size="sm"

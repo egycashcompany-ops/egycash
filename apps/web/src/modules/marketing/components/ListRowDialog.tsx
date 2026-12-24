@@ -63,6 +63,7 @@ export const ListRowDialog = ({
   const update = useUpdateRow(list);
   const rereadRow = useRereadRow(list);
   const areas = useWholeList('areas', open && list === 'areas' && row === null);
+  const areasFailed = areas.isError && areas.data === undefined;
   const filled = listRowRequired(form, list);
   const sortOrderWrong = Number.isNaN(sortOrderOf(form.sortOrder));
   const required = useRequiredFields(
@@ -184,9 +185,12 @@ export const ListRowDialog = ({
             >
               <SearchableSelect
                 ariaLabel={t('marketing.setup.fields.insideArea')}
-                placeholder={t('marketing.setup.fields.insideNone')}
+                // A list that did not load says so, never that the area is inside none.
+                placeholder={t(
+                  areasFailed ? 'common.error.title' : 'marketing.setup.fields.insideNone',
+                )}
                 loading={areas.isLoading}
-                error={areas.isError}
+                error={areasFailed}
                 options={(areas.data ?? [])
                   .filter((area) => area.isActive)
                   .map((area) => ({ value: area.id, label: localized(area.name, locale) }))}

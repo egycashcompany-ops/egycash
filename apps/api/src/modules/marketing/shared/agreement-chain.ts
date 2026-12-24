@@ -11,7 +11,11 @@ import {
   type ApprovalSubject,
   type Unit,
 } from '../../../platform/approvals';
-import { approvalSubjectOf, eligibleAmong, settledTrail } from '../../../platform/approval-hosts';
+import {
+  approvalSubjectOf,
+  eligibleAmong,
+  settledTrail,
+} from '../../../platform/approval-subjects';
 import { type AuthContext } from '../../../shared/types';
 import { type AgreementDoc } from './agreement';
 import { chainMissingRefusal } from './refusals';

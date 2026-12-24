@@ -52,6 +52,12 @@ export interface FileEntityAuthorizer {
     ctx: AuthContext;
     entityId: string;
     intent: FileAccessIntent;
+    /**
+     * The one file asked about, where the question is about one that exists already: absent for an
+     * upload, and for a list, which asks once per entity. It lets a module that holds on to the files
+     * its record names let go of one it does not, such as an upload whose link was refused.
+     */
+    fileId?: string;
   }): Promise<boolean>;
 }
 
@@ -152,6 +158,7 @@ export const authorizeFileEntity = async (
   ctx: AuthContext,
   entityRef: { moduleId: string; entityType: string; entityId: string } | undefined,
   intent: FileAccessIntent,
+  fileId?: string,
 ): Promise<boolean> => {
   // A row with no owner cannot match any authorizer, so it is unguarded by definition — the same
   // answer as an unclaimed type. Not a hole: `entityRef` is required by the schema at upload and
@@ -165,7 +172,12 @@ export const authorizeFileEntity = async (
     intent === 'delete' && authorizer.understandsDelete !== true ? 'write' : intent;
   try {
     return await withTimeout(
-      authorizer.authorize({ ctx, entityId: entityRef.entityId, intent: asked }),
+      authorizer.authorize({
+        ctx,
+        entityId: entityRef.entityId,
+        intent: asked,
+        ...(fileId === undefined ? {} : { fileId }),
+      }),
     );
   } catch (error) {
     // Deliberately not rethrown: the service turns a denial into the right status code, and a

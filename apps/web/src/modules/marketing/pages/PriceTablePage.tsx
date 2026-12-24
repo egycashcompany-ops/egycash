@@ -6,9 +6,14 @@
 // the document may be submitted is named on the page, by the check the server makes. A save refused because
 // somebody else saved lays this reader's changes over theirs, and says so.
 //
+// WHAT IS SHOWN IS WHAT IS KEPT, unless something is unsaved and may still be saved (`unsavedOf`). So prices
+// somebody else saved reach the page, and prices typed over a table sent for approval meanwhile leave it.
+// A dialog works on the prices as they were when it opened: a re-read behind it resets nothing typed, and
+// a change made over prices saved since is laid over them by the refused save, like any other.
+//
 // The submission is the document's own act, offered here too, where the prices are typed: with anything
 // unsaved it saves first.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   MARKETING_PRICED_LINES,
@@ -16,7 +21,6 @@ import {
   MARKETING_PRICE_MAX_UNITS,
   marketingPriceProblems,
   type Locale,
-  type MarketingPriceTableDto,
   type MarketingPrices,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -42,62 +46,87 @@ import { RebaseDialog } from '../components/RebaseDialog';
 import { RecordNotShown } from '../components/RecordNotShown';
 import { formatDay } from '../lib/agreement-view';
 import {
+  heldOf,
   mergedPrices,
   pricesOf,
   problemText,
   rowTitle,
   samePrices,
+  unsavedOf,
   withRow,
   withUnit,
   withoutRow,
   withoutUnit,
+  type HeldPrices,
   type PriceWords,
 } from '../lib/price-table';
-import { isStale } from '../lib/refusals';
+import { hasMoved, isStale } from '../lib/refusals';
 
 const P = 'marketing.prices';
 
 const AMBER =
   'mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200';
 
-/** The table as it was opened for writing, and as it stands on the screen. */
-interface Held {
-  opened: MarketingPriceTableDto;
-  prices: MarketingPrices;
-}
-
-/** A unit or a row in its dialog; `key` null for a new one. */
+/** A unit or a row in its dialog, among the prices the dialog opened on; `key` null for a new one. */
 interface Written {
   what: 'unit' | 'row';
   key: string | null;
+  from: HeldPrices;
 }
 
 const Table = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { data: table, isPending, error, refetch } = usePriceTable(id);
+  const { data: table, isPending, isFetching, error, refetch } = usePriceTable(id);
   const kind = table?.annex == null ? 'contract' : 'annex';
   const documentId = table === undefined ? '' : (table.annex?.id ?? table.contract.id);
   const { data: document } = useAgreement(kind, documentId);
+  // A renewal's prices are copied again with the raise its contract states.
+  const { data: renewed } = useAgreement(
+    'contract',
+    table?.annex?.kind === 'renewal' ? table.contract.id : '',
+  );
   const rereadAgreement = useRereadAgreement();
   const rereadTable = useRereadPriceTable();
 
-  const [held, setHeld] = useState<Held | null>(null);
+  const [held, setHeld] = useState<HeldPrices | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
-  const [merged, setMerged] = useState(false);
+  /** What the page has to say about the prices on it, over them. */
+  const [notice, setNotice] = useState<'merged' | 'changed' | 'closed' | null>(null);
   const [writing, setWriting] = useState<Written | null>(null);
-  const [removing, setRemoving] = useState<{ what: 'unit' | 'row'; key: string } | null>(null);
+  const [removing, setRemoving] = useState<(Written & { key: string }) | null>(null);
   const [rebasing, setRebasing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  /** The version of the document being submitted: the one whose prices were on the page. */
+  const [submitting, setSubmitting] = useState<number | null>(null);
   const saveTable = useSavePriceTable();
 
   const drop = (): void => {
     setHeld(null);
     setFailure(null);
-    setMerged(false);
+    setNotice(null);
   };
-  const dirty = held !== null && !samePrices(held.prices, held.opened);
+  const unsaved = table === undefined ? null : unsavedOf(held, table);
+  const dirty = unsaved !== null;
   const guard = useUnsavedGuard({ dirty, onLeave: drop });
+
+  // Sent for approval meanwhile: nothing typed over it can be saved any more, so it goes, and is said.
+  const closed = table !== undefined && !table.mayEdit;
+  useEffect(() => {
+    if (!closed) {
+      // Open for writing again: what was said of it no longer holds.
+      setNotice((said) => (said === 'closed' ? null : said));
+      return;
+    }
+    const lost = writing !== null || (held !== null && !samePrices(held.prices, held.opened));
+    setHeld(null);
+    setWriting(null);
+    setRemoving(null);
+    setRebasing(false);
+    if (lost) {
+      setFailure(null);
+      setNotice('closed');
+    }
+  }, [closed, held, writing]);
 
   const words = useMemo(
     (): PriceWords => ({
@@ -113,51 +142,58 @@ const Table = ({ id }: { id: string }): JSX.Element => {
     return <RecordNotShown isPending={isPending} error={error} onRetry={() => void refetch()} />;
   }
 
-  const prices = held?.prices ?? pricesOf(table);
+  const prices = unsaved?.prices ?? pricesOf(table);
   const { currencies, contract, annex } = table;
   const priced = table.services.filter((service) => MARKETING_PRICED_LINES.includes(service.line));
   // Without the currencies nothing can be named, nor saved.
   const mayWrite = table.mayEdit && currencies !== null && priced.length > 0;
-  const change = (next: MarketingPrices): void => {
-    setHeld({ opened: held?.opened ?? table, prices: next });
+  const change = ({ opened }: HeldPrices, next: MarketingPrices): void => {
+    setHeld({ opened, prices: next });
     setFailure(null);
+    setNotice(null);
   };
 
-  /** True once the table on the screen is the one that is kept. */
-  const save = async (): Promise<boolean> => {
-    if (held === null || !dirty) return true;
+  /** The table as it is kept, once it is the one on the screen; null when it could not be saved. */
+  const save = async (): Promise<MarketingPrices | null> => {
+    if (unsaved === null) return table;
     setFailure(null);
-    setMerged(false);
+    setNotice(null);
     try {
-      await saveTable.mutateAsync({
+      const saved = await saveTable.mutateAsync({
         id: table.id,
-        body: { ...held.prices, version: held.opened.version },
+        body: { ...unsaved.prices, version: unsaved.opened.version },
       });
       setHeld(null);
       toast.success(t(`${P}.saved`));
-      return true;
+      return saved;
     } catch (refusal) {
       setFailure(refusal);
-      if (!isStale(refusal)) return false;
+      if (!hasMoved(refusal)) return null;
       const fresh = await rereadTable(table.id).catch(() => null);
-      if (fresh === null) return false;
+      // One that may no longer be written is said, and what was typed let go, as the page reads it.
+      if (fresh === null || !fresh.mayEdit) return null;
+      if (!isStale(refusal)) return null;
       setFailure(null);
-      if (!fresh.mayEdit) {
-        // Submitted meanwhile: nothing of it can be written any more.
-        setHeld(null);
-        toast.error(t(`${P}.closed`));
-        return false;
-      }
-      setHeld({ opened: fresh, prices: mergedPrices(held.opened, held.prices, fresh) });
-      setMerged(true);
-      return false;
+      setHeld({ opened: fresh, prices: mergedPrices(unsaved.opened, unsaved.prices, fresh) });
+      setNotice('merged');
+      return null;
     }
   };
   const submit = async (): Promise<void> => {
-    if (!(await save())) return;
-    // The save moved the document's version with the table's.
-    await rereadAgreement(kind, documentId).catch(() => null);
-    setSubmitting(true);
+    const seen = await save();
+    if (seen === null) return;
+    setNotice(null);
+    // The document first, then its prices: a save between the two leaves its version behind, and the
+    // submission is refused. The save above moved both.
+    try {
+      const now = await rereadAgreement(kind, documentId);
+      const kept = await rereadTable(table.id);
+      if (!kept.mayEdit) return;
+      if (samePrices(kept, seen)) setSubmitting(now.version);
+      else setNotice('changed');
+    } catch (refusal) {
+      setFailure(refusal);
+    }
   };
 
   const problems = table.mayEdit
@@ -174,18 +210,18 @@ const Table = ({ id }: { id: string }): JSX.Element => {
     annex === null
       ? `/marketing/contracts/${contract.id}`
       : `/marketing/contracts/annexes/${annex.id}`;
-  const editing = (what: 'unit' | 'row', full: boolean) => ({
-    full,
-    onAdd: () => setWriting({ what, key: null }),
-    onEdit: (key: string) => setWriting({ what, key }),
-    onRemove: (key: string) => setRemoving({ what, key }),
+  const editing = (what: 'unit' | 'row', max: number) => ({
+    max,
+    onAdd: () => setWriting({ what, key: null, from: heldOf(held, table) }),
+    onEdit: (key: string) => setWriting({ what, key, from: heldOf(held, table) }),
+    onRemove: (key: string) => setRemoving({ what, key, from: heldOf(held, table) }),
   });
   const removed =
     removing === null
       ? ''
       : removing.what === 'unit'
-        ? (prices.units.find((unit) => unit.key === removing.key)?.name ?? '')
-        : prices.rows
+        ? (removing.from.prices.units.find((unit) => unit.key === removing.key)?.name ?? '')
+        : removing.from.prices.rows
             .filter((row) => row.key === removing.key)
             .map((row) => rowTitle(row, words))
             .join('');
@@ -238,15 +274,21 @@ const Table = ({ id }: { id: string }): JSX.Element => {
           {errorMessage(failure, locale)}
         </p>
       )}
-      {merged && (
-        <p role="alert" className={AMBER} data-price-merged="">
-          {t(`${P}.merged`)}
+      {notice !== null && (
+        <p role="alert" className={AMBER} data-price-notice={notice}>
+          {t(`${P}.${notice}`)}
         </p>
       )}
       {table.mayEdit && currencies === null && (
-        <p role="status" className={AMBER}>
-          {t(`${P}.currenciesFailed`)}
-        </p>
+        <div
+          role="status"
+          className={`${AMBER} flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-x-3`}
+        >
+          <p className="min-w-0 sm:flex-1">{t(`${P}.currenciesFailed`)}</p>
+          <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
+            {t('common.retry')}
+          </Button>
+        </div>
       )}
       {priced.length === 0 && (
         <p role="status" className={AMBER}>
@@ -255,7 +297,7 @@ const Table = ({ id }: { id: string }): JSX.Element => {
       )}
       {table.outdated && (
         <p role="status" className={AMBER} data-price-outdated="">
-          {t(`${P}.outdated`)}
+          {t(table.status === 'draft' ? `${P}.outdated` : `${P}.outdatedSent`)}
         </p>
       )}
       {table.laterTable !== null && (
@@ -323,17 +365,13 @@ const Table = ({ id }: { id: string }): JSX.Element => {
           table={table}
           prices={prices}
           words={words}
-          {...(mayWrite
-            ? { edit: editing('unit', prices.units.length >= MARKETING_PRICE_MAX_UNITS) }
-            : {})}
+          {...(mayWrite ? { edit: editing('unit', MARKETING_PRICE_MAX_UNITS) } : {})}
         />
         <PriceRowsCard
           table={table}
           prices={prices}
           words={words}
-          {...(mayWrite
-            ? { edit: editing('row', prices.rows.length >= MARKETING_PRICE_MAX_ROWS) }
-            : {})}
+          {...(mayWrite ? { edit: editing('row', MARKETING_PRICE_MAX_ROWS) } : {})}
         />
 
         {problems.length > 0 && (
@@ -358,20 +396,20 @@ const Table = ({ id }: { id: string }): JSX.Element => {
         <PriceUnitDialog
           open
           onClose={() => setWriting(null)}
-          unit={prices.units.find((unit) => unit.key === writing.key) ?? null}
+          unit={writing.from.prices.units.find((unit) => unit.key === writing.key) ?? null}
           currencies={currencies ?? []}
-          onSave={(unit) => change(withUnit(prices, unit))}
+          onSave={(unit) => change(writing.from, withUnit(writing.from.prices, unit))}
         />
       )}
       {writing?.what === 'row' && (
         <PriceRowDialog
           open
           onClose={() => setWriting(null)}
-          row={prices.rows.find((row) => row.key === writing.key) ?? null}
-          units={prices.units}
+          row={writing.from.prices.rows.find((row) => row.key === writing.key) ?? null}
+          units={writing.from.prices.units}
           services={priced}
           words={words}
-          onSave={(row) => change(withRow(prices, row))}
+          onSave={(row) => change(writing.from, withRow(writing.from.prices, row))}
         />
       )}
       <AskDialog
@@ -382,7 +420,8 @@ const Table = ({ id }: { id: string }): JSX.Element => {
         onKeep={() => setRemoving(null)}
         onDrop={() => {
           if (removing === null) return;
-          change((removing.what === 'unit' ? withoutUnit : withoutRow)(prices, removing.key));
+          const without = removing.what === 'unit' ? withoutUnit : withoutRow;
+          change(removing.from, without(removing.from.prices, removing.key));
           setRemoving(null);
         }}
       >
@@ -403,16 +442,18 @@ const Table = ({ id }: { id: string }): JSX.Element => {
           open={rebasing}
           onClose={() => setRebasing(false)}
           table={table}
+          raiseOf={renewed?.renewal.increaseBasisPoints ?? null}
           onDone={drop}
         />
       )}
       {document !== undefined && (
         <ConfirmActDialog
           act="submit"
-          open={submitting}
-          onClose={() => setSubmitting(false)}
-          of={{ kind, id: document.id, version: document.version }}
-          about={documentName}
+          onPriceTable
+          open={submitting !== null}
+          onClose={() => setSubmitting(null)}
+          of={{ kind, id: document.id, version: submitting ?? document.version }}
+          about={`${documentName} — ${contract.code}`}
         />
       )}
     </PageContainer>

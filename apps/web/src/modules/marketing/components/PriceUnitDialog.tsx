@@ -18,6 +18,7 @@ import {
   unitFormFrom,
   unitFromForm,
   unitRequired,
+  unitSizeWrong,
   withUnitCurrency,
   type UnitForm,
 } from '../lib/price-forms';
@@ -43,7 +44,7 @@ export const PriceUnitDialog = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** null → a new unit. */
+  /** null → a new unit. As it was when the dialog opened: another one starts the form again. */
   unit: MarketingPriceUnit | null;
   currencies: readonly MarketingCurrencyDto[];
   onSave: (unit: MarketingPriceUnit) => void;
@@ -51,8 +52,11 @@ export const PriceUnitDialog = ({
   const t = useT();
   const poundId = currencies.find((currency) => currency.isPound)?.id ?? '';
   const [form, setForm] = useState<UnitForm>(() => unitFormFrom(unit, poundId));
+  const [tried, setTried] = useState(false);
   useEffect(() => {
-    if (open) setForm(unitFormFrom(unit, poundId));
+    if (!open) return;
+    setForm(unitFormFrom(unit, poundId));
+    setTried(false);
   }, [open, unit]);
   const set = <K extends keyof UnitForm>(key: K, value: UnitForm[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -79,6 +83,8 @@ export const PriceUnitDialog = ({
       title={t(unit === null ? `${P}.add` : `${P}.edit`)}
       required={required}
       onSave={() => {
+        setTried(true);
+        if (unitSizeWrong(form)) return;
         onSave(unitFromForm(form, unit?.key ?? newPriceKey()));
         onClose();
       }}
@@ -113,7 +119,16 @@ export const PriceUnitDialog = ({
             ))}
           </Select>
         </Field>
-        <Field label={sizeWords} required missing={required.isMissing('size')}>
+        <Field
+          label={sizeWords}
+          required
+          missing={required.isMissing('size')}
+          error={
+            tried && unitSizeWrong(form)
+              ? t(isAmount ? `${P}.errors.amount` : 'marketing.prices.errors.count')
+              : undefined
+          }
+        >
           {isAmount ? (
             <MoneyInput value={form.size} onChange={(size) => set('size', size)} />
           ) : (

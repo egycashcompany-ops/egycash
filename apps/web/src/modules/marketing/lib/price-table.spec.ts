@@ -6,6 +6,7 @@ import { AREA, CURRENCY, PRICES, SERVICE_ID, ar, priceTable, priceWords } from '
 import {
   areaChain,
   coveredInside,
+  heldOf,
   lineTexts,
   mergedPrices,
   newPriceKey,
@@ -17,6 +18,7 @@ import {
   samePrices,
   unitTexts,
   unpricedAreas,
+  unsavedOf,
   was,
   withRow,
   withUnit,
@@ -32,6 +34,29 @@ const [EGP, USD] = PRICES.units as [
 ];
 const ROW = PRICES.rows[0] as MarketingPriceRow;
 const LINE = ROW.lines[0] as MarketingPriceRow['lines'][number];
+
+describe('what is unsaved', () => {
+  const opened = priceTable();
+  const typed = { opened, prices: withoutUnit(PRICES, 'usd') };
+
+  it('is what was typed, while the table may still be written', () => {
+    expect(unsavedOf(typed, opened)).toBe(typed);
+    expect(heldOf(typed, opened)).toBe(typed);
+    // Sent for approval meanwhile: the page reads the table as it is kept, not as it was typed over.
+    expect(unsavedOf(typed, priceTable({ mayEdit: false, status: 'underApproval' }))).toBeNull();
+  });
+
+  it('is nothing once the prices are as they were, so newer ones reach the page', () => {
+    const back = { opened, prices: PRICES };
+    const newer = priceTable({ version: 6, rows: [] });
+    expect(unsavedOf(back, newer)).toBeNull();
+    expect(heldOf(back, newer)).toEqual({
+      opened: newer,
+      prices: { units: newer.units, rows: [] },
+    });
+    expect(unsavedOf(null, newer)).toBeNull();
+  });
+});
 
 describe('units and rows', () => {
   it('go in at the end, replace the one with their key, and a unit goes with its prices', () => {
@@ -196,5 +221,18 @@ describe('what the cells say', () => {
         WORDS,
       ),
     ).toContain('نقل أموال');
+  });
+
+  it('says a row’s service left the contract, which has no name for it any more', () => {
+    const text = problemText(
+      { problem: 'serviceNotPriced', rowKey: 'capital', serviceId: 'gone' } as Parameters<
+        typeof problemText
+      >[0],
+      PRICES,
+      priceTable().services,
+      WORDS,
+    );
+    expect(text).toBe(ar('marketing.prices.problems.serviceGone', { row: 'داخل القاهرة، الجيزة' }));
+    expect(text).not.toContain('—»');
   });
 });

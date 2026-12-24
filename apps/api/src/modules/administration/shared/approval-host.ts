@@ -1,14 +1,14 @@
 // The writes of a document on an approval chain (design §5.1.3, A): a decision's append and a return's
-// archive. They live in `platform/approval-hosts/document.ts`, where Marketing's contracts use them too.
+// archive. They live in `platform/approval-hosts`, where Marketing's contracts use them too.
 //
 // Here is the read of the documents' daily sweeps (P2 plan §11.2), since a second document has one (P4.8).
 import { type QueryFilter, type Types } from 'mongoose';
 import {
   ApprovalHostRepository as ChainHostRepository,
   type ApprovalHostDoc,
-} from '../../../platform/approval-hosts/document';
+} from '../../../platform/approval-hosts';
 
-export { type ApprovalHostDoc, type ChainRead } from '../../../platform/approval-hosts/document';
+export { type ApprovalHostDoc, type ChainRead } from '../../../platform/approval-hosts';
 
 /** The daily sweeps' page (P2 plan §11.2): a page shorter than this one is its last. */
 export const PENDING_APPROVAL_PAGE = 100;

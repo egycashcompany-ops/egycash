@@ -54,6 +54,7 @@ export const withUnitCurrency = (form: UnitForm, currencyId: string): UnitForm =
       : form.coveredCurrencyIds,
 });
 
+/** Its size, when it is one: an amount above nothing, or a whole number of cartons. */
 const unitSize = (form: UnitForm): number | null => {
   const size =
     form.measure === 'cartons'
@@ -66,11 +67,15 @@ export const unitRequired = (
   form: UnitForm,
 ): Record<'name' | 'size' | 'currency' | 'covered', boolean> => ({
   name: form.name.trim() !== '',
-  size: unitSize(form) !== null,
+  size: form.size.trim() !== '',
   currency: form.measure === 'cartons' || form.currencyId !== '',
   covered:
     form.measure === 'cartons' || form.covers === 'others' || form.coveredCurrencyIds.length > 0,
 });
+
+/** Its size is filled in with what is no size. */
+export const unitSizeWrong = (form: UnitForm): boolean =>
+  form.size.trim() !== '' && unitSize(form) === null;
 
 export const unitFromForm = (form: UnitForm, key: string): MarketingPriceUnit => {
   const core = { key, name: form.name.trim(), roundUp: form.roundUp, size: unitSize(form) ?? 0 };
@@ -127,10 +132,12 @@ const lineFormFrom = (
 export const rowFormFrom = (
   row: MarketingPriceRow | null,
   units: readonly MarketingPriceUnit[],
-  { serviceId, poundId }: { serviceId: string; poundId: string },
+  { serviceIds, poundId }: { serviceIds: readonly string[]; poundId: string },
 ): RowForm => ({
   name: row?.name ?? '',
-  serviceId: row?.serviceId ?? serviceId,
+  // A service taken off the contract since is no choice any more: the row asks for another.
+  serviceId:
+    row === null ? (serviceIds[0] ?? '') : serviceIds.includes(row.serviceId) ? row.serviceId : '',
   everywhere: row !== null && row.route === null,
   fromAreaIds: row?.route?.fromAreaIds ?? [],
   toAreaIds: row?.route?.toAreaIds ?? [],
@@ -155,14 +162,18 @@ export const LINE_FIELDS: readonly LineField[] = ['firstUnits', 'firstPrice', 'p
 /** Which of a priced line's required boxes are filled; all of them, for a unit the row does not price. */
 export const lineRequired = (line: LineForm): Record<LineField, boolean> => {
   const first = line.charge === 'firstThenEach';
-  const units = wholeNumberOf(line.firstUnits, 1, MARKETING_PRICE_MAX_COUNT);
   return {
     price: line.charge === '' || amountOf(line.price) !== null,
     currency: line.charge === '' || line.currencyId !== '',
-    firstUnits: !first || (units !== null && !Number.isNaN(units)),
+    firstUnits: !first || line.firstUnits.trim() !== '',
     firstPrice: !first || amountOf(line.firstPrice) !== null,
   };
 };
+
+/** Its first block is counted by what is no number of units. */
+export const firstUnitsWrong = (line: LineForm): boolean =>
+  line.charge === 'firstThenEach' &&
+  Number.isNaN(wholeNumberOf(line.firstUnits, 1, MARKETING_PRICE_MAX_COUNT));
 
 export const minimumWrong = (line: LineForm): boolean =>
   line.charge !== '' &&

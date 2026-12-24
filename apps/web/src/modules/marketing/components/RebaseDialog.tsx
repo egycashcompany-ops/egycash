@@ -1,5 +1,6 @@
 // The prices of an annex copied again from the contract's latest table on its first day, raised when a
-// raise is typed (design §5.7, §7.1). What the table holds now goes, and the dialog says so.
+// raise is typed (design §5.7, §7.1). What the table holds now goes, and the dialog says so. A renewal's
+// raise is filled in from its contract, as when the renewal was made, for the person to change.
 import { useEffect, useState } from 'react';
 import { type Locale, type MarketingPriceTableDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -10,7 +11,7 @@ import { Field, Input } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useRebasePriceTable } from '../api/price-tables-queries';
-import { INCREASE_MAX, basisPointsOf } from '../lib/agreement-view';
+import { INCREASE_MAX, basisPointsOf, percentText } from '../lib/agreement-view';
 
 const P = 'marketing.prices.rebase';
 
@@ -20,21 +21,26 @@ export const RebaseDialog = ({
   open,
   onClose,
   table,
+  raiseOf,
   onDone,
 }: {
   open: boolean;
   onClose: () => void;
   table: Pick<MarketingPriceTableDto, 'id' | 'version'>;
+  /** The raise to start from, in hundredths of a percent; null for none. */
+  raiseOf: number | null;
   /** The copy is in place: what was typed over the table before it is gone. */
   onDone: () => void;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const [increase, setIncrease] = useState('');
+  // Null until somebody types: the raise may still be on its way as the dialog opens.
+  const [typed, setTyped] = useState<string | null>(null);
+  const increase = typed ?? (raiseOf === null ? '' : percentText(raiseOf));
   const [failure, setFailure] = useState<unknown>(null);
   useEffect(() => {
     if (!open) return;
-    setIncrease('');
+    setTyped(null);
     setFailure(null);
   }, [open]);
   const rebase = useRebasePriceTable();
@@ -76,11 +82,11 @@ export const RebaseDialog = ({
         error={wrong ? t('marketing.contracts.errors.increase') : undefined}
       >
         <Input
-          inputMode="decimal"
+          rule="decimal"
           dir="ltr"
           className="sm:max-w-xs"
           value={increase}
-          onChange={(e) => setIncrease(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
         />
       </Field>
     </FormDialog>

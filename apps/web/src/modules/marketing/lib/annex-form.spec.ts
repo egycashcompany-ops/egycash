@@ -13,10 +13,11 @@ import {
 } from './annex-form';
 
 const CONTRACT = contractDetail({ status: 'active' });
+const TODAY = '2027-06-01';
 
 describe('a new annex', () => {
   it('of renewal starts the day after the end, for one more term, at the contract’s own increase', () => {
-    expect(newAnnexForm(CONTRACT, 'renewal', true)).toMatchObject({
+    expect(newAnnexForm(CONTRACT, 'renewal', true, TODAY)).toMatchObject({
       effectiveFrom: '2028-01-01',
       newEndsOn: '2028-12-31',
       changesPrices: true,
@@ -24,21 +25,28 @@ describe('a new annex', () => {
     });
   });
 
+  it('of renewal starts after the term that runs today, when the contract has renewed itself since', () => {
+    expect(newAnnexForm(CONTRACT, 'renewal', true, '2029-06-01')).toMatchObject({
+      effectiveFrom: '2030-01-01',
+      newEndsOn: '2030-12-31',
+    });
+  });
+
   it('changes no prices for whoever may not write them', () => {
-    expect(newAnnexForm(CONTRACT, 'renewal', false)).toMatchObject({
+    expect(newAnnexForm(CONTRACT, 'renewal', false, TODAY)).toMatchObject({
       changesPrices: false,
       increase: '',
     });
-    expect(newAnnexForm(CONTRACT, 'correction', false).changesPrices).toBe(false);
-    expect(newAnnexForm(CONTRACT, 'correction', true).changesPrices).toBe(true);
-    expect(newAnnexForm(CONTRACT, 'amendment', true)).toMatchObject({
+    expect(newAnnexForm(CONTRACT, 'correction', false, TODAY).changesPrices).toBe(false);
+    expect(newAnnexForm(CONTRACT, 'correction', true, TODAY).changesPrices).toBe(true);
+    expect(newAnnexForm(CONTRACT, 'amendment', true, TODAY)).toMatchObject({
       effectiveFrom: '',
       changesPrices: false,
     });
   });
 
   it('says what its days break, and nothing before a first day is typed', () => {
-    const renewal = newAnnexForm(CONTRACT, 'renewal', true);
+    const renewal = newAnnexForm(CONTRACT, 'renewal', true, TODAY);
     expect(annexDates(renewal, CONTRACT)).toBeNull();
     expect(annexDates({ ...renewal, effectiveFrom: '' }, CONTRACT)).toBeNull();
     expect(annexDates({ ...renewal, newEndsOn: '' }, CONTRACT)).toEqual({
@@ -52,7 +60,11 @@ describe('a new annex', () => {
   });
 
   it('sends a body the contract takes, and a raise only with prices', () => {
-    const form = { ...newAnnexForm(CONTRACT, 'renewal', true), subject: ' تجديد ', notes: 'س' };
+    const form = {
+      ...newAnnexForm(CONTRACT, 'renewal', true, TODAY),
+      subject: ' تجديد ',
+      notes: 'س',
+    };
     const body = annexCreateBody(form, true);
     expect(CreateMarketingAnnexSchema.safeParse(body).success).toBe(true);
     expect(body).toMatchObject({ subject: 'تجديد', notes: 'س', increaseBasisPoints: 750 });

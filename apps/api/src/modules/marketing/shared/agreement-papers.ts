@@ -49,8 +49,9 @@ const WRITES = ['marketingContract.edit', 'marketingContract.sign', 'marketingCo
 
 /**
  * The platform's own file paths ask the module (ADR-023). A write may come from any of the three routes
- * that take a file, each of which has asked for its own key first; Files does not say which. No file of
- * a document in force is deleted: its signed copy is what its prices stand on.
+ * that take a file, each of which has asked for its own key first; Files does not say which. No file that
+ * a document in force names is deleted: its signed copy is what its prices stand on. One it does not name
+ * is an upload whose link was refused, and one whose document is gone was a deleted draft's: both may go.
  */
 export const agreementFileAuthorizer = <D extends AgreementDoc>(
   kind: MarketingAgreementKind,
@@ -58,7 +59,7 @@ export const agreementFileAuthorizer = <D extends AgreementDoc>(
 ): FileEntityAuthorizer => ({
   entityType: kind,
   understandsDelete: true,
-  async authorize({ ctx, entityId, intent }): Promise<boolean> {
+  async authorize({ ctx, entityId, intent, fileId }): Promise<boolean> {
     const keys = {
       read: ['marketingContract.view'],
       write: WRITES,
@@ -66,8 +67,11 @@ export const agreementFileAuthorizer = <D extends AgreementDoc>(
     }[intent];
     if (!keys.some((key) => holdsForCompany(ctx, key))) return false;
     const document = await repository.findById(entityId);
-    if (document === null) return false;
+    if (document === null) return intent === 'delete';
     if (intent === 'read') return seesPrices(ctx, document);
-    return intent === 'write' || !isInForce(document.status);
+    if (intent === 'write' || !isInForce(document.status)) return true;
+    return (
+      fileId !== undefined && !document.papers.some((paper) => String(paper.fileId) === fileId)
+    );
   },
 });

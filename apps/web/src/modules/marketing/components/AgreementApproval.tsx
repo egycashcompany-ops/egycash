@@ -16,15 +16,18 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { cn } from '../../../shared/lib/cn';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { type AgreementDetail } from '../api/agreements-api';
-import { ROUND_OUTCOME_TONE, hasApproval } from '../lib/agreement-view';
+import { ROUND_OUTCOME_TONE, hasApproval, rejectedRound } from '../lib/agreement-view';
 import { DecideDialog } from './AgreementActDialogs';
 
 const P = 'marketing.agreements';
 
 const EarlierRounds = ({
   rounds,
+  commentsShown,
 }: {
   rounds: readonly MarketingApprovalRoundDto[];
+  /** A comment may state an amount, so a reader without prices gets none (§8), and is told so. */
+  commentsShown: boolean;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -46,7 +49,8 @@ const EarlierRounds = ({
                 <li key={entry.stepIndex} className="text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">
-                      {t('approvals.step', { n: formatNumber(entry.stepIndex + 1, locale) })}
+                      {(entry.stepLabel?.[locale] ?? '') ||
+                        t('approvals.step', { n: formatNumber(entry.stepIndex + 1, locale) })}
                     </span>
                     <Badge size="sm" tone={ROUND_OUTCOME_TONE[entry.outcome]}>
                       {t(`approvals.outcome.${entry.outcome}`)}
@@ -73,8 +77,36 @@ const EarlierRounds = ({
             </ol>
           </section>
         ))}
+        {!commentsShown && (
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.commentsWithheld`)}</p>
+        )}
       </CardBody>
     </Card>
+  );
+};
+
+/** Why a draft came back from its approval, over the page of whoever corrects it. */
+export const RejectedNotice = ({ document }: { document: AgreementDetail }): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const round = rejectedRound(document);
+  if (round === null) return null;
+  const reason = round.steps.find((step) => step.outcome === 'rejected')?.comment ?? '';
+  return (
+    <div
+      role="status"
+      data-agreement-rejected=""
+      className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+    >
+      <p className="font-medium">
+        {t(`${P}.rejectedNotice`, { date: formatDate(round.at, locale) })}
+      </p>
+      {reason !== '' && (
+        <p className="mt-0.5">
+          <span dir="auto">{reason}</span>
+        </p>
+      )}
+    </div>
   );
 };
 
@@ -90,7 +122,8 @@ export const AgreementApproval = ({
   className?: string;
 }): JSX.Element | null => {
   const t = useT();
-  const [deciding, setDeciding] = useState(false);
+  // The version being decided: the one read when the dialog opened, never one that came in behind it.
+  const [deciding, setDeciding] = useState<number | null>(null);
   if (!hasApproval(document)) return null;
   return (
     <div className={cn('space-y-4', className)}>
@@ -98,17 +131,21 @@ export const AgreementApproval = ({
         trail={document.trail}
         actions={
           document.acts.includes('decide') ? (
-            <Button size="sm" data-agreement-act="decide" onClick={() => setDeciding(true)}>
+            <Button
+              size="sm"
+              data-agreement-act="decide"
+              onClick={() => setDeciding(document.version)}
+            >
               {t(`${P}.acts.decide`)}
             </Button>
           ) : undefined
         }
       />
-      <EarlierRounds rounds={document.rounds} />
+      <EarlierRounds rounds={document.rounds} commentsShown={document.pricesShown} />
       <DecideDialog
-        open={deciding}
-        onClose={() => setDeciding(false)}
-        of={{ kind, id: document.id, version: document.version }}
+        open={deciding !== null}
+        onClose={() => setDeciding(null)}
+        of={{ kind, id: document.id, version: deciding ?? document.version }}
         about={about}
       />
     </div>

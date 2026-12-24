@@ -512,11 +512,15 @@ export const marketingTerminationProblem = (
     : null;
 };
 
-/** What a renewal annex starts from, for the person to change (§7.1). */
+/**
+ * What a renewal annex starts from, for the person to change (§7.1): the day after the term that runs
+ * `today`, since a contract that renews by itself may be terms past the end written in it.
+ */
 export const marketingRenewalDraft = (
   contract: MarketingContractDates & { increaseBasisPoints: number | null },
+  today: string,
 ): { effectiveFrom: string; newEndsOn: string | null; increaseBasisPoints: number | null } => {
-  const effectiveFrom = addDaysYmd(marketingContractEnd(contract), 1);
+  const effectiveFrom = addDaysYmd(marketingTermEndsOn(contract, today), 1);
   return {
     effectiveFrom,
     newEndsOn:

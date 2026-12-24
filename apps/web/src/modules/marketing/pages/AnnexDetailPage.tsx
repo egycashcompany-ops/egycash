@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useAgreement } from '../api/agreements-queries';
 import { AgreementActs } from '../components/AgreementActs';
-import { AgreementApproval } from '../components/AgreementApproval';
+import { AgreementApproval, RejectedNotice } from '../components/AgreementApproval';
 import { AgreementPapers } from '../components/AgreementPapers';
 import { AgreementStatus } from '../components/AgreementStatus';
 import { AnnexFormDialog } from '../components/AnnexFormDialog';
@@ -152,6 +152,7 @@ const AnnexRecord = ({ id }: { id: string }): JSX.Element => {
           />
         }
       />
+      <RejectedNotice document={annex} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <AnnexFacts className={main} annex={annex} />

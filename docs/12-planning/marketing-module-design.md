@@ -803,7 +803,7 @@ run unchanged.
 
 | Moves | From | To |
 |---|---|---|
-| what a document keeps of its chain: the entry's and the round's schemas, the entries stored and read back, the decider's name, the engine's subject, the settled trail, the eligible approvers among a step's holders, the conditional writes of a decision and of a round's end | `approvals.ts`, `approval-trail.ts` and `approval-host.ts` in `modules/administration/shared/` | `platform/approval-hosts/`, a folder of its own: some of Administration's specs replace all of `platform/approvals`, and what moved must still reach what they put there. `document.ts` is what is stored and written and loads nothing of the engine; `chain.ts` is what the engine reads |
+| what a document keeps of its chain: the entry's and the round's schemas, the entries stored and read back, the decider's name, the engine's subject, the settled trail, the eligible approvers among a step's holders, the conditional writes of a decision and of a round's end | `approvals.ts`, `approval-trail.ts` and `approval-host.ts` in `modules/administration/shared/` | two folders beside the engine, since some of Administration's specs replace all of `platform/approvals`, and what moved must still reach what they put there: `platform/approval-hosts/`, what is stored and written, which loads nothing of the engine; and `platform/approval-subjects/`, what the engine reads |
 | the loop of a daily sweep, which now takes the module's name for its log lines | `modules/administration/shared/daily-sweep.ts` | `shared/base/daily-sweep.ts` |
 | a CSV file's cells, lines and columns | `modules/administration/shared/csv-cells.ts` | `shared/utils/csv-cells.ts` |
 | which currency is the pound and which the dollar, with the folding it needs | `apps/web/src/modules/operations/lib/day-board.ts`, `apps/web/src/shared/lib/fold.ts` | `packages/contracts/src/common/currency-kind.ts`, `common/fold-text.ts` |
@@ -841,8 +841,8 @@ each with its model, repository, service, controller and routes; `shared/agreeme
 schema a contract and an annex share, and `shared/price-access.ts` the one answer to "may this reader see these
 prices", which the mappers, the papers and the authorizers all ask. The code «MC-00001» comes from the module's
 counter with its floor, as a client's does. Creating a contract writes its table in the same transaction.
-Deleting a draft withdraws its files first, while its authorizer can still find it, then takes the table and the
-draft in one transaction. A save that names a retired client, service, area, kind or currency is refused unless
+Deleting a draft takes the table and the draft in one transaction, then withdraws its files, so a refused
+deletion leaves them; its authorizer lets a file go whose document is gone. A save that names a retired client, service, area, kind or currency is refused unless
 the draft already named it. The file category is `marketing-contract-papers` (PDF, JPEG, PNG or WebP, 20 MB, kept for
 ever). The export, the audit without amounts, and the realtime topics `contract` and `annex` come here.
 
@@ -869,7 +869,7 @@ decides from the page they already use: a waiting contract or annex shows its co
 submitted it, and no price.
 
 **M2.5 Renewal and the end of a contract.** «تجديد» opens a renewal annex. The screen fills in the day after the
-contract's end, one more term when the contract has one, and the contract's increase; each can be changed. The daily
+end of the term now running, one more term when the contract has one, and the contract's increase; each can be changed. The daily
 task `marketing.contractsEnding` tells the holders of `marketingContract.sign` once for each end of a term, by a key
 of the contract and that day.
 

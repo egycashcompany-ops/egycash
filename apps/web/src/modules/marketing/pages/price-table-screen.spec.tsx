@@ -2,10 +2,15 @@
 // the areas without a price, what is still missing, who may write, and what it says when the currencies
 // do not answer or newer prices came into force.
 import { describe, expect, it, vi } from 'vitest';
-import { type MarketingContractDetailDto, type MarketingPriceTableDto } from '@ecms/contracts';
+import {
+  MARKETING_PRICE_MAX_UNITS,
+  type MarketingContractDetailDto,
+  type MarketingPriceTableDto,
+} from '@ecms/contracts';
 import { agreementKey, priceTableKey } from '../api/marketing-keys';
 import { PriceRowDialog } from '../components/PriceRowDialog';
 import { PriceUnitDialog } from '../components/PriceUnitDialog';
+import { RebaseDialog } from '../components/RebaseDialog';
 import {
   PRICES,
   ar,
@@ -105,8 +110,26 @@ describe('a price table’s page', () => {
 
   it('says that newer prices came into force, and that later ones start', () => {
     expect(page({ outdated: true })).toContain('data-price-outdated');
+    expect(page({ outdated: true })).toContain(ar(`${P}.outdated`));
+    // Nobody can copy them again while it waits on its approval.
+    const sent = page({ outdated: true, mayEdit: false, status: 'underApproval' });
+    expect(sent).toContain(ar(`${P}.outdatedSent`));
+    expect(sent).not.toContain(ar(`${P}.outdated`));
     const later = { id: oid(53), effectiveFrom: '2027-07-01', annexNo: 2 };
     expect(page({ laterTable: later })).toContain(ar('marketing.annexes.numbered', { no: '2' }));
+  });
+
+  it('says why nothing more can be added to a full list', () => {
+    const [unit] = PRICES.units;
+    if (unit === undefined) throw new Error('no unit');
+    const units = Array.from({ length: MARKETING_PRICE_MAX_UNITS }, (_, at) => ({
+      ...unit,
+      key: `u${at}`,
+    }));
+    const full = ar(`${P}.unit.full`, { max: String(MARKETING_PRICE_MAX_UNITS) });
+    expect(page({ units })).toContain(full);
+    expect(page({ units, mayEdit: false })).not.toContain(full);
+    expect(page()).not.toContain(full);
   });
 
   it('copies prices again on an annex alone: a contract has nothing to copy from', () => {
@@ -152,8 +175,45 @@ describe('the dialogs', () => {
         onSave={() => undefined}
       />,
     );
+    // A choice of service only where there is one, and every box says which unit's it is.
+    expect(html).not.toContain(ar(`${P}.row.service`));
+    expect(html).toContain(`aria-label="${ar(`${P}.row.price`)} (مئة دولار)"`);
     for (const shown of ['ألف جنيه', 'مئة دولار', ar(`${P}.row.from`), ar(`${P}.row.bothWays`)]) {
       expect(html, shown).toContain(shown);
     }
+  });
+
+  it('a row whose service left the contract: asks for another, though there is one alone', () => {
+    const [row] = PRICES.rows;
+    if (row === undefined) throw new Error('no row');
+    const html = dialog(
+      <PriceRowDialog
+        open
+        onClose={() => undefined}
+        row={{ ...row, serviceId: oid(99) }}
+        units={PRICES.units}
+        services={priceTable().services}
+        words={words}
+        onSave={() => undefined}
+      />,
+    );
+    expect(html).toContain(ar(`${P}.row.service`));
+    expect(html).toContain(ar('common.select'));
+  });
+
+  it('a renewal’s prices copied again: opens with the raise of its contract', () => {
+    const annex = { id: oid(61), no: 1, kind: 'renewal' as const, subject: 'تجديد' };
+    const again = (raiseOf: number | null): string =>
+      dialog(
+        <RebaseDialog
+          open
+          onClose={() => undefined}
+          table={priceTable({ annex })}
+          raiseOf={raiseOf}
+          onDone={() => undefined}
+        />,
+      );
+    expect(again(750)).toContain('value="7.5"');
+    expect(again(null)).not.toContain('value="7.5"');
   });
 });

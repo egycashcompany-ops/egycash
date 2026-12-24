@@ -14,6 +14,11 @@ export const nameTaken = (error: unknown): boolean =>
 export const isStale = (error: unknown): boolean =>
   error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
 
+/** The record is not as the page shows it: saved since, or in a state that takes no such write. */
+export const hasMoved = (error: unknown): boolean =>
+  isStale(error) ||
+  (error instanceof ApiError && error.code === ErrorCodes.MARKETING_INVALID_TRANSITION);
+
 /** The boxes whose choice was retired since it was made. */
 export const retiredChoices = (error: unknown): readonly string[] =>
   detailsOf(error, ErrorCodes.MARKETING_RETIRED_REFERENCE).flatMap((detail) =>
@@ -31,10 +36,12 @@ export const dayRefusal = (error: unknown): { field: string; problem: string } |
 /**
  * The words of a contract's or an annex's refusal that its details make plainer than its code's own
  * sentence (`shared/lib/errors.ts`): which step has nobody, why this reader may not decide, which
- * contract holds the days. Null where the sentence says it all.
+ * contract holds the days. Null where the sentence says it all. `onPriceTable`: said on the page of the
+ * prices themselves, which has nothing to open.
  */
 export const agreementRefusal = (
   error: unknown,
+  onPriceTable = false,
 ): { key: string; params?: Record<string, string> } | null => {
   const why = (code: string): string | undefined => detailsOf(error, code)[0]?.code;
   const chain = why(ErrorCodes.MARKETING_APPROVAL_CHAIN_MISSING);
@@ -50,7 +57,7 @@ export const agreementRefusal = (
     return { key: 'marketing.agreements.refusals.periodTaken', params: { contract } };
   }
   return detailsOf(error, ErrorCodes.MARKETING_PRICE_TABLE_INVALID).length > 0
-    ? { key: 'marketing.agreements.refusals.pricesIncomplete' }
+    ? { key: `marketing.agreements.refusals.pricesIncomplete${onPriceTable ? 'Here' : ''}` }
     : null;
 };
 

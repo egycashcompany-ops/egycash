@@ -100,8 +100,8 @@ export const ContractFormDialog = ({
   const filled = contractRequired(form);
   const required = useRequiredFields(
     [
-      { key: 'client', label: t(`${P}.fields.client`), ok: filled.client },
       { key: 'title', label: t(`${P}.fields.title`), ok: filled.title },
+      { key: 'client', label: t(`${P}.fields.client`), ok: filled.client },
       { key: 'services', label: t(`${P}.fields.services`), ok: filled.services },
       { key: 'startsOn', label: t(`${P}.fields.startsOn`), ok: filled.startsOn },
       { key: 'renewalMode', label: t(`${P}.fields.renewalMode`), ok: filled.renewalMode },
@@ -114,6 +114,7 @@ export const ContractFormDialog = ({
     ],
     open,
   );
+  const tooManyServices = form.serviceIds.length > MARKETING_CONTRACT_MAX_SERVICES;
   const numbers = contractNumberProblems(form);
   const dates = contractDates(form);
   const refusedDay = dayRefusal(failure);
@@ -131,6 +132,7 @@ export const ContractFormDialog = ({
   const save = async (): Promise<void> => {
     setTried(true);
     if (!isFilled(form) || dates !== null || Object.values(numbers).includes(true)) return;
+    if (tooManyServices) return;
     setFailure(null);
     setReread(false);
     try {
@@ -180,6 +182,20 @@ export const ContractFormDialog = ({
       }
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* First, since the focus opens on it: the client's picker opens its list as it takes the focus. */}
+        <Field
+          label={t(`${P}.fields.title`)}
+          required
+          missing={required.isMissing('title')}
+          className="sm:col-span-2"
+        >
+          <Input
+            dir="auto"
+            value={form.title}
+            maxLength={TITLE_MAX}
+            onChange={(e) => set('title', e.target.value)}
+          />
+        </Field>
         <Field
           label={t(`${P}.fields.client`)}
           required
@@ -197,19 +213,6 @@ export const ContractFormDialog = ({
           />
         </Field>
         <Field
-          label={t(`${P}.fields.title`)}
-          required
-          missing={required.isMissing('title')}
-          className="sm:col-span-2"
-        >
-          <Input
-            dir="auto"
-            value={form.title}
-            maxLength={TITLE_MAX}
-            onChange={(e) => set('title', e.target.value)}
-          />
-        </Field>
-        <Field
           label={t(`${P}.fields.services`)}
           required
           missing={required.isMissing('services')}
@@ -217,7 +220,7 @@ export const ContractFormDialog = ({
           error={
             services.isError && services.data === undefined
               ? t(`${P}.errors.servicesFailed`)
-              : form.serviceIds.length > MARKETING_CONTRACT_MAX_SERVICES
+              : tooManyServices
                 ? t(`${P}.errors.tooManyServices`, {
                     max: formatNumber(MARKETING_CONTRACT_MAX_SERVICES, locale),
                   })
@@ -310,7 +313,7 @@ export const ContractFormDialog = ({
           error={numberError('increase')}
         >
           <Input
-            inputMode="decimal"
+            rule="decimal"
             dir="ltr"
             value={form.increase}
             onChange={(e) => set('increase', e.target.value)}
@@ -322,7 +325,7 @@ export const ContractFormDialog = ({
           error={numberError('vat')}
         >
           <Input
-            inputMode="decimal"
+            rule="decimal"
             dir="ltr"
             value={form.vat}
             onChange={(e) => set('vat', e.target.value)}

@@ -5,7 +5,9 @@ import {
   type ApprovalOutcome,
   type Locale,
   type MarketingAgreementAct,
+  type MarketingAgreementKind,
   type MarketingAgreementStatus,
+  type MarketingApprovalRoundDto,
   type MarketingContractDetailDto,
   type MarketingContractStanding,
 } from '@ecms/contracts';
@@ -50,6 +52,20 @@ export const HEADER_ACTS: readonly Exclude<MarketingAgreementAct, 'decide'>[] = 
   'submit',
   'sign',
 ];
+
+/** An act's own word: a registration says of what, every other act the same of both. */
+export const actWordKey = (act: MarketingAgreementAct, kind: MarketingAgreementKind): string =>
+  `marketing.agreements.acts.${
+    act === 'register' ? (kind === 'contract' ? 'registerContract' : 'registerAnnex') : act
+  }`;
+
+/** The round whose rejection made the document the draft it is now; null for any other draft. */
+export const rejectedRound = (
+  document: Pick<MarketingContractDetailDto, 'status' | 'rounds'>,
+): MarketingApprovalRoundDto | null => {
+  const last = document.rounds.at(-1);
+  return document.status === 'draft' && last?.endedBy === 'rejected' ? last : null;
+};
 
 /** A Cairo day, read as the day it is wherever the browser is. */
 export const formatDay = (day: string | null, locale: Locale): string =>

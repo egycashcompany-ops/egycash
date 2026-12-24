@@ -1,7 +1,9 @@
 // Who signs a contract for the client: a row each, a name and what they are. After the shared contact
 // people, which carry a phone and an e-mail this has no use for.
-import { MARKETING_CONTRACT_MAX_SIGNATORIES } from '@ecms/contracts';
+import { MARKETING_CONTRACT_MAX_SIGNATORIES, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { formatNumber } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input } from '../../../shared/ui/form';
 import { PlusIcon, TrashIcon } from '../../../shared/ui/icons';
@@ -53,6 +55,7 @@ export const SignatoryFields = ({
   nameMissing: (index: number) => boolean;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   return (
     <fieldset className="border-t border-slate-200 pt-4 dark:border-slate-800">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -69,6 +72,11 @@ export const SignatoryFields = ({
           {t(`${P}.add`)}
         </Button>
       </div>
+      {rows.length >= MARKETING_CONTRACT_MAX_SIGNATORIES && (
+        <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+          {t(`${P}.full`, { max: formatNumber(MARKETING_CONTRACT_MAX_SIGNATORIES, locale) })}
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.none`)}</p>
       ) : (

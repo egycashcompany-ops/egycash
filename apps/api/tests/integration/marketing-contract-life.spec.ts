@@ -383,6 +383,19 @@ describe('every act', () => {
   });
 });
 
+describe('two papers filed at once on a contract in force', () => {
+  it('keep one, and leave no file that the contract does not name', async () => {
+    const { id, version } = await world.active(await world.pricedDraft());
+    const before = await filesOf(id);
+    const kind = await world.paperKind();
+    const answers = await Promise.all(
+      [1, 2].map(() => specialist.paper(`/contracts/${id}`, version, kind)),
+    );
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(await filesOf(id)).toBe(before + 1);
+  });
+});
+
 describe('the days one contract covers', () => {
   it('belong to one contract of the client for a service, two signed at once included', async () => {
     const clientId = await world.client();

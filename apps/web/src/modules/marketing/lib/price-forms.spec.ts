@@ -5,6 +5,7 @@ import { SaveMarketingPriceTableSchema, type MarketingPriceRow } from '@ecms/con
 import { AREA, CURRENCY, PRICES, SERVICE_ID } from '../screen-fixtures';
 import {
   amountOf,
+  firstUnitsWrong,
   lineRequired,
   minimumWrong,
   rowFormFrom,
@@ -13,11 +14,12 @@ import {
   unitFormFrom,
   unitFromForm,
   unitRequired,
+  unitSizeWrong,
   withUnitCurrency,
   type LineForm,
 } from './price-forms';
 
-const NEW = { serviceId: SERVICE_ID, poundId: CURRENCY.pound };
+const NEW = { serviceIds: [SERVICE_ID], poundId: CURRENCY.pound };
 const accepted = (prices: object): boolean =>
   SaveMarketingPriceTableSchema.safeParse({ ...prices, version: 0 }).success;
 
@@ -25,7 +27,14 @@ describe('a unit', () => {
   it('starts as an amount of pounds, and asks for its name and size', () => {
     const form = unitFormFrom(null, CURRENCY.pound);
     expect(unitRequired(form)).toEqual({ name: false, size: false, currency: true, covered: true });
-    expect(unitRequired({ ...form, name: 'س', size: '0' }).size).toBe(false);
+    // Filled in with what is no size: wrong, and never called empty.
+    expect(unitRequired({ ...form, size: '0' }).size).toBe(true);
+    expect(['', '0', '5'].map((size) => unitSizeWrong({ ...form, size }))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(unitSizeWrong({ ...form, measure: 'cartons', size: '1000001' })).toBe(true);
     expect(unitRequired({ ...form, coveredCurrencyIds: [] }).covered).toBe(false);
     expect(unitRequired({ ...form, covers: 'others', coveredCurrencyIds: [] }).covered).toBe(true);
   });
@@ -89,8 +98,20 @@ describe('a row', () => {
       firstUnits: false,
       firstPrice: false,
     });
+    const first: LineForm = { ...line, charge: 'firstThenEach', firstUnits: '0' };
+    expect(lineRequired(first).firstUnits).toBe(true);
+    expect(firstUnitsWrong(first)).toBe(true);
+    expect(firstUnitsWrong({ ...first, firstUnits: '5' })).toBe(false);
+    expect(firstUnitsWrong({ ...first, charge: 'each' })).toBe(false);
     expect(minimumWrong({ ...line, charge: 'each', minimumUnits: '1.5' })).toBe(true);
     expect(minimumWrong({ ...line, charge: '', minimumUnits: '1.5' })).toBe(false);
+  });
+
+  it('asks for another service when its own was taken off the contract', () => {
+    const row = PRICES.rows[0] as MarketingPriceRow;
+    const form = rowFormFrom({ ...row, serviceId: 'gone' }, PRICES.units, NEW);
+    expect(form.serviceId).toBe('');
+    expect(rowRequired(form).service).toBe(false);
   });
 
   it('comes back from its form as it was, and as the contract takes it', () => {

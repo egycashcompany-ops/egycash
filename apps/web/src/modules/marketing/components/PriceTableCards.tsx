@@ -42,8 +42,8 @@ interface PriceCardProps {
   words: PriceWords;
   /** Undefined for a table that is only read. */
   edit?: {
-    /** It holds as many as a table takes. */
-    full: boolean;
+    /** As many as a table takes; the card says so once it holds them. */
+    max: number;
     onAdd: () => void;
     onEdit: (key: string) => void;
     onRemove: (key: string) => void;
@@ -102,6 +102,11 @@ const RowButtons = ({
     </RowActions>
   );
 };
+
+/** Why nothing more can be added. */
+const Full = ({ text }: { text: string }): JSX.Element => (
+  <p className="px-4 py-3 text-sm text-slate-500 dark:text-slate-400">{text}</p>
+);
 
 /** What the copy had and this table has no more. */
 const Removed = ({ names, words }: { names: readonly string[]; words: PriceWords }): ReactNode =>
@@ -179,7 +184,7 @@ export const PriceUnitsCard = ({ table, prices, words, edit }: PriceCardProps): 
                   size="sm"
                   variant="secondary"
                   leftIcon={<PlusIcon className="h-4 w-4" />}
-                  disabled={edit.full}
+                  disabled={prices.units.length >= edit.max}
                   onClick={edit.onAdd}
                 >
                   {t(`${P}.unit.add`)}
@@ -196,6 +201,9 @@ export const PriceUnitsCard = ({ table, prices, words, edit }: PriceCardProps): 
           empty={<EmptyState title={t(`${P}.noUnits`)} />}
         />
       </CardBody>
+      {edit !== undefined && prices.units.length >= edit.max && (
+        <Full text={t(`${P}.unit.full`, { max: formatNumber(edit.max, words.locale) })} />
+      )}
       <Removed names={removedSince(table.base, prices, words).units} words={words} />
     </Card>
   );
@@ -256,6 +264,10 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
                 {rowTitle(row, words)}
               </span>
               {table.base !== null && before === null && <NewItem />}
+              {/* A row without a name is called by its areas, whose change is said below. */}
+              {before !== null && before.name.trim() !== '' && (
+                <Changed was={was(row.name.trim(), before.name.trim())} />
+              )}
             </span>
             {row.name.trim() !== '' && (
               <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
@@ -287,8 +299,19 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
             key: 'service',
             header: t(`${P}.row.service`),
             render: (row: MarketingPriceRow) => {
-              const service = table.services.find((item) => item.id === row.serviceId);
-              return service === undefined ? '—' : localized(service.name, locale);
+              const name = (id: string): string => {
+                const service = table.services.find((item) => item.id === id);
+                return service === undefined ? '—' : localized(service.name, locale);
+              };
+              const before = baseRow(table.base, row.key);
+              return (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span>{name(row.serviceId)}</span>
+                  <Changed
+                    was={before === null ? null : was(name(row.serviceId), name(before.serviceId))}
+                  />
+                </span>
+              );
             },
           },
         ]
@@ -352,7 +375,7 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
                   size="sm"
                   variant="secondary"
                   leftIcon={<PlusIcon className="h-4 w-4" />}
-                  disabled={edit.full}
+                  disabled={prices.rows.length >= edit.max}
                   onClick={edit.onAdd}
                 >
                   {t(`${P}.row.add`)}
@@ -369,6 +392,9 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
           empty={<EmptyState title={t(`${P}.noRows`)} />}
         />
       </CardBody>
+      {edit !== undefined && prices.rows.length >= edit.max && (
+        <Full text={t(`${P}.row.full`, { max: formatNumber(edit.max, locale) })} />
+      )}
       <Removed names={removedSince(table.base, prices, words).rows} words={words} />
       {unpriced.map(({ service, areas }) => (
         <p

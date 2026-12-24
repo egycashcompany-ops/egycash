@@ -23,6 +23,7 @@ import {
 import { translate } from '../../platform/localization/i18n';
 import { PLURAL_FORMS } from '../../shared/lib/plural';
 import { MARKETING_LISTS } from './api/marketing-keys';
+import { actWordKey } from './lib/agreement-view';
 import { LINE_FIELDS } from './lib/price-forms';
 
 const LOCALES: Locale[] = ['en', 'ar'];
@@ -85,7 +86,13 @@ const PICKED: readonly string[] = [
   ...MARKETING_AGREEMENT_STATUSES.map((status) => `marketing.agreements.status.${status}`),
   ...MARKETING_CONTRACT_STANDINGS.map((standing) => `marketing.agreements.standing.${standing}`),
   ...MARKETING_RENEWAL_MODES.map((mode) => `marketing.agreements.renewal.${mode}`),
-  ...MARKETING_AGREEMENT_ACTS.map((act) => `marketing.agreements.acts.${act}`),
+  ...MARKETING_AGREEMENT_ACTS.flatMap((act) =>
+    (['contract', 'annex'] as const).map((kind) => actWordKey(act, kind)),
+  ),
+  ...['submit', 'delete'].map((act) => `marketing.agreements.confirm.${act}.annexPlain`),
+  ...['pricesIncomplete', 'pricesIncompleteHere'].map(
+    (why) => `marketing.agreements.refusals.${why}`,
+  ),
   ...['submit', 'withdraw', 'reopen', 'delete', 'sign', 'register'].flatMap((act) => [
     `marketing.agreements.done.${act}`,
     ...['contract', 'annex'].map((kind) => `marketing.agreements.confirm.${act}.${kind}`),
@@ -141,7 +148,8 @@ const PICKED: readonly string[] = [
     `marketing.prices.remove.${what}`,
     `marketing.prices.remove.${what}Body`,
   ]),
-  ...[...MARKETING_PRICE_PROBLEMS, 'linesMeetInRow'].map(
+  ...['merged', 'changed', 'closed'].map((notice) => `marketing.prices.${notice}`),
+  ...[...MARKETING_PRICE_PROBLEMS, 'linesMeetInRow', 'serviceGone'].map(
     (problem) => `marketing.prices.problems.${problem}`,
   ),
   ...MARKETING_UNPRICED_REASONS.map((reason) => `marketing.prices.trial.unpriced.${reason}`),

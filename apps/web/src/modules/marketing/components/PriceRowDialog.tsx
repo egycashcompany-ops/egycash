@@ -20,6 +20,7 @@ import { useRequiredFields, type RequiredFields } from '../../../shared/ui/requi
 import {
   LINE_FIELDS,
   ROW_NAME_MAX,
+  firstUnitsWrong,
   lineRequired,
   minimumWrong,
   rowFormFrom,
@@ -44,14 +45,15 @@ const LineFields = ({
   onChange,
   currencies,
   required,
-  minimumError,
+  tried,
 }: {
   unit: MarketingPriceUnit;
   line: LineForm;
   onChange: (line: LineForm) => void;
   currencies: readonly { value: string; label: string }[];
   required: RequiredFields;
-  minimumError: string | undefined;
+  /** The dialog was confirmed, so a wrong number is said. */
+  tried: boolean;
 }): JSX.Element => {
   const t = useT();
   const set = <K extends keyof LineForm>(key: K, value: LineForm[K]): void =>
@@ -59,6 +61,10 @@ const LineFields = ({
   const missing = (field: (typeof LINE_FIELDS)[number]): boolean =>
     required.isMissing(`${unit.key}-${field}`);
   const first = line.charge === 'firstThenEach';
+  // Every unit has the same boxes, so each says whose it is to who hears the page.
+  const named = (label: string): { 'aria-label': string } => ({
+    'aria-label': `${label} (${unit.name})`,
+  });
   return (
     <fieldset
       className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
@@ -70,6 +76,7 @@ const LineFields = ({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t(`${P}.charge`)}>
           <Select
+            {...named(t(`${P}.charge`))}
             value={line.charge}
             onChange={(e) => set('charge', e.target.value as LineForm['charge'])}
           >
@@ -83,7 +90,11 @@ const LineFields = ({
         {line.charge !== '' && (
           <>
             <Field label={t(`${P}.currency`)} required missing={missing('currency')}>
-              <Select value={line.currencyId} onChange={(e) => set('currencyId', e.target.value)}>
+              <Select
+                {...named(t(`${P}.currency`))}
+                value={line.currencyId}
+                onChange={(e) => set('currencyId', e.target.value)}
+              >
                 <option value="">{t('common.select')}</option>
                 {currencies.map((currency) => (
                   <option key={currency.value} value={currency.value}>
@@ -94,8 +105,16 @@ const LineFields = ({
             </Field>
             {first && (
               <>
-                <Field label={t(`${P}.firstUnits`)} required missing={missing('firstUnits')}>
+                <Field
+                  label={t(`${P}.firstUnits`)}
+                  required
+                  missing={missing('firstUnits')}
+                  error={
+                    tried && firstUnitsWrong(line) ? t('marketing.prices.errors.count') : undefined
+                  }
+                >
                   <Input
+                    {...named(t(`${P}.firstUnits`))}
                     rule="integer"
                     dir="ltr"
                     value={line.firstUnits}
@@ -104,6 +123,7 @@ const LineFields = ({
                 </Field>
                 <Field label={t(`${P}.firstPrice`)} required missing={missing('firstPrice')}>
                   <MoneyInput
+                    {...named(t(`${P}.firstPrice`))}
                     value={line.firstPrice}
                     onChange={(price) => set('firstPrice', price)}
                   />
@@ -115,14 +135,21 @@ const LineFields = ({
               required
               missing={missing('price')}
             >
-              <MoneyInput value={line.price} onChange={(price) => set('price', price)} />
+              <MoneyInput
+                {...named(t(first ? `${P}.nextPrice` : `${P}.price`))}
+                value={line.price}
+                onChange={(price) => set('price', price)}
+              />
             </Field>
             <Field
               label={t(`${P}.minimumUnits`)}
               hint={t(`${P}.minimumUnitsHint`)}
-              error={minimumError}
+              error={
+                tried && minimumWrong(line) ? t('marketing.prices.errors.countOrNone') : undefined
+              }
             >
               <Input
+                {...named(t(`${P}.minimumUnits`))}
                 rule="integer"
                 dir="ltr"
                 value={line.minimumUnits}
@@ -147,7 +174,7 @@ export const PriceRowDialog = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** null → a new row. */
+  /** null → a new row. As it was when the dialog opened: another one starts the form again. */
   row: MarketingPriceRow | null;
   units: readonly MarketingPriceUnit[];
   /** The contract's services that take rows. */
@@ -160,7 +187,7 @@ export const PriceRowDialog = ({
   const currencies = words.currencies ?? [];
   const start = (): RowForm =>
     rowFormFrom(row, units, {
-      serviceId: services[0]?.id ?? '',
+      serviceIds: services.map((service) => service.id),
       poundId: currencies.find((currency) => currency.isPound)?.id ?? '',
     });
   const [form, setForm] = useState<RowForm>(start);
@@ -195,10 +222,14 @@ export const PriceRowDialog = ({
     ],
     open,
   );
-  const wrongMinimum = units.some((unit) => {
+  const wrongNumber = units.some((unit) => {
     const line = lineOf(unit);
-    return line !== undefined && minimumWrong(line);
+    return line !== undefined && (minimumWrong(line) || firstUnitsWrong(line));
   });
+  // Chosen where there is a choice, and where the row's own service is no longer in the contract.
+  const asksService =
+    services.length > 1 ||
+    (row !== null && !services.some((service) => service.id === row.serviceId));
 
   const namedAreas = new Set([...form.fromAreaIds, ...form.toAreaIds]);
   const areaOptions = words.areas
@@ -234,7 +265,7 @@ export const PriceRowDialog = ({
       required={required}
       onSave={() => {
         setTried(true);
-        if (wrongMinimum) return;
+        if (wrongNumber) return;
         onSave(rowFromForm(form, units, row?.key ?? newPriceKey()));
         onClose();
       }}
@@ -246,7 +277,7 @@ export const PriceRowDialog = ({
         <Field
           label={t(`${P}.name`)}
           hint={t(`${P}.nameHint`)}
-          {...(services.length > 1 ? {} : { className: 'sm:col-span-2' })}
+          {...(asksService ? {} : { className: 'sm:col-span-2' })}
         >
           <Input
             dir="auto"
@@ -255,9 +286,10 @@ export const PriceRowDialog = ({
             onChange={(e) => set('name', e.target.value)}
           />
         </Field>
-        {services.length > 1 && (
+        {asksService && (
           <Field label={t(`${P}.service`)} required missing={required.isMissing('service')}>
             <Select value={form.serviceId} onChange={(e) => set('serviceId', e.target.value)}>
+              {form.serviceId === '' && <option value="">{t('common.select')}</option>}
               {services.map((service) => (
                 <option key={service.id} value={service.id}>
                   {localized(service.name, locale)}
@@ -303,7 +335,7 @@ export const PriceRowDialog = ({
             line={line}
             currencies={currencyOptions}
             required={required}
-            minimumError={tried && minimumWrong(line) ? t(`${P}.errors.minimumUnits`) : undefined}
+            tried={tried}
             onChange={(next) =>
               setForm((prev) => ({ ...prev, lines: { ...prev.lines, [unit.key]: next } }))
             }

@@ -277,7 +277,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'Another row, active or retired, already has this name — bring that one back, or choose another name.',
     MARKETING_LINK_TAKEN: 'This name already belongs to another client.',
     MARKETING_LIMIT_REACHED:
-      'This client already holds 20 of these, as many as it takes — remove one before adding another.',
+      'This list already holds as many as it takes — remove one before adding another.',
     MARKETING_RETIRED_REFERENCE:
       'Something chosen here has been retired since — choose an active one in its place.',
     MARKETING_SOURCE_ROW_UNKNOWN:
@@ -517,7 +517,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     MARKETING_DUPLICATE:
       'هذا الاسم مسجَّل من قبل، نشطًا أو موقوفًا — أعد تفعيل المسجَّل أو اختر اسمًا آخر.',
     MARKETING_LINK_TAKEN: 'هذا الاسم مربوط بعميل آخر بالفعل.',
-    MARKETING_LIMIT_REACHED: 'وصل هذا العميل إلى الحد الأقصى وهو 20 — أزِل واحدًا قبل إضافة غيره.',
+    MARKETING_LIMIT_REACHED: 'وصلت هذه القائمة إلى الحد الأقصى — أزِل واحدًا قبل إضافة غيره.',
     MARKETING_RETIRED_REFERENCE: 'أُوقف أحد الاختيارات هنا بعد اختياره — اختر غيره.',
     MARKETING_SOURCE_ROW_UNKNOWN:
       'الاسم أو الفرع المختار لم يعد في قائمته — أعد تحميل الصفحة ثم اختر من جديد.',

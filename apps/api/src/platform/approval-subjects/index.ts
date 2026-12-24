@@ -1,8 +1,9 @@
 // A stored document as the approval engine reads it, and what is read of the engine's answer: its
-// subject, who may still decide it, and its trail once nothing waits.
+// subject, who may still decide it, and its trail once nothing waits. Whichever module's it is; what the
+// document keeps is `platform/approval-hosts`, apart from this so that a model does not load the engine.
 import { type ApprovalTrailDto } from '@ecms/contracts';
 import { readApprovalPin, type ApprovalSubject, type DecidedEntry, type Unit } from '../approvals';
-import { type ApprovalEntrySub } from './document';
+import { type ApprovalEntrySub } from '../approval-hosts';
 
 /** One entry as the engine needs it: its six facts, without the document's two snapshots. */
 export type StoredApprovalEntry = Omit<ApprovalEntrySub, 'stepLabel' | 'deciderName'>;

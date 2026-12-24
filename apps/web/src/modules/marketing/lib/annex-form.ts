@@ -1,7 +1,7 @@
 // The annex form's state (design §5.6, §7.1), mirroring the contracts: what the dialog holds, what its days
 // break beside the contract's, the body a create sends and the fields an edit changes. Pure.
 //
-// A RENEWAL opens filled in, for the person to change: the day after the contract's end, one more term
+// A RENEWAL opens filled in, for the person to change: the day after the term now running, one more term
 // when the contract has one, and prices raised by the contract's own increase. The kind and whether the
 // annex changes prices are chosen when it is made, and never after.
 import {
@@ -32,6 +32,7 @@ export const newAnnexForm = (
   contract: MarketingContractDetailDto,
   kind: MarketingAnnexKind,
   mayPrice: boolean,
+  today: string,
 ): AnnexForm => {
   const blank: AnnexForm = {
     kind,
@@ -45,7 +46,7 @@ export const newAnnexForm = (
   };
   if (kind !== 'renewal') return blank;
   const { increaseBasisPoints } = contract.renewal;
-  const draft = marketingRenewalDraft({ ...contract, increaseBasisPoints });
+  const draft = marketingRenewalDraft({ ...contract, increaseBasisPoints }, today);
   const raises = mayPrice && increaseBasisPoints !== null;
   return {
     ...blank,

@@ -2,9 +2,10 @@
 // decided, opened for editing again, signed, registered, deleted; and a contract ended. A dialog each, with
 // its own word on the confirm. The page draws one only for an act the server listed (`acts`).
 //
-// The dialogs hold the live document, so each sends the version the page shows. A refusal is said in the
+// Each sends the version it is given, which whoever draws it holds as it was when the dialog opened: a
+// document that moved behind an open dialog is refused, never acted on unseen. A refusal is said in the
 // dialog in the words its details allow (`agreementRefusal`), and one that means the document moved reads
-// it again behind the dialog.
+// it again behind the dialog, for a new one to be opened on it.
 import { useEffect, useState } from 'react';
 import {
   cairoYmd,
@@ -32,6 +33,7 @@ import {
   useTerminateContract,
 } from '../api/agreements-queries';
 import { dayProblemOf } from '../lib/agreement-form';
+import { actWordKey } from '../lib/agreement-view';
 import { agreementRefusal, dayRefusal } from '../lib/refusals';
 
 const P = 'marketing.agreements';
@@ -52,12 +54,12 @@ interface ActDialogProps extends ActedOn {
 }
 
 /** A refusal in the reader's words, or null when there is none. */
-const useRefusalText = (): ((failure: unknown) => string | null) => {
+const useRefusalText = (onPriceTable = false): ((failure: unknown) => string | null) => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   return (failure) => {
     if (failure === null) return null;
-    const plainer = agreementRefusal(failure);
+    const plainer = agreementRefusal(failure, onPriceTable);
     return plainer === null ? errorMessage(failure, locale) : t(plainer.key, plainer.params);
   };
 };
@@ -77,16 +79,24 @@ export const ConfirmActDialog = ({
   of,
   about,
   onDeleted,
+  changesPrices = true,
+  onPriceTable = false,
 }: ActDialogProps & {
   act: ConfirmedAct;
   onDeleted?: () => void;
+  /** An annex that changes no prices has none to speak of. */
+  changesPrices?: boolean;
+  /** Asked on the price table's own page, which lists what the table still needs. */
+  onPriceTable?: boolean;
 }): JSX.Element => {
   const t = useT();
-  const refusal = useRefusalText();
+  const refusal = useRefusalText(onPriceTable);
   const [failure, setFailure] = useState<unknown>(null);
   useEffect(() => {
     if (open) setFailure(null);
   }, [open]);
+  const plain =
+    of.kind === 'annex' && !changesPrices && (act === 'submit' || act === 'delete') ? 'Plain' : '';
   const run = useAgreementAct(of.kind);
   const remove = useDeleteAgreement();
   const required = useRequiredFields(NOTHING_REQUIRED, open);
@@ -117,7 +127,7 @@ export const ConfirmActDialog = ({
       saveVariant={act === 'delete' ? 'danger' : 'primary'}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        {t(`${P}.confirm.${act}.${of.kind}`)}
+        {t(`${P}.confirm.${act}.${of.kind}${plain}`)}
       </p>
     </FormDialog>
   );
@@ -283,13 +293,13 @@ export const ActivateDialog = ({
       mark="marketing"
       open={open}
       onClose={onClose}
-      title={t(`${P}.acts.${how}`)}
+      title={t(actWordKey(how, of.kind))}
       description={about}
       required={required}
       onSave={save}
       busy={run.isPending}
       error={refusal(failure)}
-      saveLabel={t(`${P}.acts.${how}`)}
+      saveLabel={t(actWordKey(how, of.kind))}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
         {t(`${P}.confirm.${how}.${of.kind}`)}

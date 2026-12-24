@@ -21,7 +21,7 @@ import { formatDate, formatNumber, localized } from '../../../shared/lib/format'
 import { pluralKey } from '../../../shared/lib/plural';
 import { useAgreement } from '../api/agreements-queries';
 import { AgreementActs } from '../components/AgreementActs';
-import { AgreementApproval } from '../components/AgreementApproval';
+import { AgreementApproval, RejectedNotice } from '../components/AgreementApproval';
 import { ContractAnnexes, ContractPriceTables } from '../components/AgreementLists';
 import { AgreementPapers } from '../components/AgreementPapers';
 import { AgreementStatus } from '../components/AgreementStatus';
@@ -212,6 +212,7 @@ const ContractRecord = ({ id }: { id: string }): JSX.Element => {
           />
         }
       />
+      <RejectedNotice document={contract} />
 
       {/* One column of zero minimum below `lg`, as on a client's page. The approval stands beside every
           card; a contract never submitted has none, and its cards take the row. */}

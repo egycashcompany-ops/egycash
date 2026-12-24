@@ -41,7 +41,7 @@ import {
   type DecidedEntry,
   type Unit,
 } from '../../../platform/approvals';
-import { approvalSubjectOf, eligibleAmong } from '../../../platform/approval-hosts';
+import { approvalSubjectOf, eligibleAmong } from '../../../platform/approval-subjects';
 import { departmentRepository } from '../../../platform/organization';
 import { AppError, BusinessRuleError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
@@ -155,7 +155,7 @@ export {
   settledTrail,
   type ApprovalHost,
   type StoredApprovalEntry,
-} from '../../../platform/approval-hosts';
+} from '../../../platform/approval-subjects';
 
 // ── OD-19 A: nobody to decide it, refused at submission ─────────────────────
 

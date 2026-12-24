@@ -1,6 +1,7 @@
 // What hangs on a contract: its annexes, and its price tables with the day each starts to count (§5.6,
-// §5.7). A row opens its own page; a table's opens for a reader who sees prices.
-import { useNavigate } from 'react-router-dom';
+// §5.7). A row opens its own page, and so does the link in it, for whoever uses no pointer; a table's
+// opens for a reader who sees prices.
+import { Link, useNavigate } from 'react-router-dom';
 import {
   type Locale,
   type MarketingAnnexDto,
@@ -19,6 +20,11 @@ import { AgreementStatus } from './AgreementStatus';
 
 const A = 'marketing.annexes';
 const T = 'marketing.prices.tables';
+
+const LINK = 'text-brand-700 hover:underline dark:text-brand-300';
+
+const annexPath = (annex: Pick<MarketingAnnexDto, 'id'>): string =>
+  `/marketing/contracts/annexes/${annex.id}`;
 
 export const ContractAnnexes = ({
   contract,
@@ -40,7 +46,11 @@ export const ContractAnnexes = ({
     {
       key: 'subject',
       header: t(`${A}.fields.subject`),
-      render: (annex) => <span dir="auto">{annex.subject}</span>,
+      render: (annex) => (
+        <Link to={annexPath(annex)} className={LINK} onClick={(e) => e.stopPropagation()}>
+          <span dir="auto">{annex.subject}</span>
+        </Link>
+      ),
     },
     {
       key: 'effectiveFrom',
@@ -67,7 +77,7 @@ export const ContractAnnexes = ({
           columns={columns}
           rows={contract.annexes}
           rowKey={(annex) => annex.id}
-          onRowClick={(annex) => navigate(`/marketing/contracts/annexes/${annex.id}`)}
+          onRowClick={(annex) => navigate(annexPath(annex))}
           empty={<EmptyState title={t(`${A}.empty`)} />}
         />
       </CardBody>
@@ -85,14 +95,25 @@ export const ContractPriceTables = ({
   const t = useT();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const tablePath = (table: MarketingPriceTableRefDto): string =>
+    `/marketing/contracts/${contract.id}/prices/${table.id}`;
   const columns: Column<MarketingPriceTableRefDto>[] = [
     {
       key: 'of',
       header: t(`${T}.of`),
-      render: (table) =>
-        table.annexNo === null
-          ? t(`${T}.ofContract`)
-          : t(`${T}.ofAnnex`, { no: formatNumber(table.annexNo, locale) }),
+      render: (table) => {
+        const name =
+          table.annexNo === null
+            ? t(`${T}.ofContract`)
+            : t(`${T}.ofAnnex`, { no: formatNumber(table.annexNo, locale) });
+        return contract.pricesShown ? (
+          <Link to={tablePath(table)} className={LINK} onClick={(e) => e.stopPropagation()}>
+            {name}
+          </Link>
+        ) : (
+          name
+        );
+      },
     },
     {
       key: 'effectiveFrom',
@@ -125,8 +146,7 @@ export const ContractPriceTables = ({
           rowKey={(table) => table.id}
           {...(contract.pricesShown
             ? {
-                onRowClick: (table: MarketingPriceTableRefDto) =>
-                  navigate(`/marketing/contracts/${contract.id}/prices/${table.id}`),
+                onRowClick: (table: MarketingPriceTableRefDto) => navigate(tablePath(table)),
               }
             : {})}
           empty={<EmptyState title={t(`${T}.empty`)} />}

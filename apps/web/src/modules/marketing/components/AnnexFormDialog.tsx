@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import {
   MARKETING_ANNEX_KINDS,
+  cairoYmd,
   type Locale,
   type MarketingAnnexDetailDto,
   type MarketingAnnexKind,
@@ -58,7 +59,9 @@ export const AnnexFormDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const mayPrice = can('marketingPrice.view') && can('marketingPrice.edit');
   const opened = (kind: MarketingAnnexKind): AnnexForm =>
-    write.annex === null ? newAnnexForm(write.of, kind, mayPrice) : annexFormFrom(write.annex);
+    write.annex === null
+      ? newAnnexForm(write.of, kind, mayPrice, cairoYmd(new Date()))
+      : annexFormFrom(write.annex);
   // The annex the form was read from: the one opened, or — after a refused save — as it now is.
   const [base, setBase] = useState(write.annex);
   const [form, setForm] = useState<AnnexForm>(() => opened('amendment'));
@@ -75,9 +78,9 @@ export const AnnexFormDialog = ({
   }, [open, write.annex, write.of]);
   const set = <K extends keyof AnnexForm>(key: K, value: AnnexForm[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
-  /** Another kind starts its own days; what was written about the annex stays. */
+  /** Another kind starts from its own days; whatever the reader typed over the last one's stays. */
   const chooseKind = (kind: MarketingAnnexKind): void =>
-    setForm((prev) => ({ ...opened(kind), subject: prev.subject, notes: prev.notes }));
+    setForm((prev) => ({ ...carryEdits(opened(prev.kind), prev, opened(kind)), kind }));
 
   const create = useCreateAnnex();
   const update = useUpdateAnnex();
@@ -168,11 +171,14 @@ export const AnnexFormDialog = ({
               value={form.kind}
               onChange={(e) => chooseKind(e.target.value as MarketingAnnexKind)}
             >
-              {MARKETING_ANNEX_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(`${P}.kinds.${kind}`)}
-                </option>
-              ))}
+              {/* A correction puts prices right, so it is for whoever may write them. */}
+              {MARKETING_ANNEX_KINDS.filter((kind) => mayPrice || kind !== 'correction').map(
+                (kind) => (
+                  <option key={kind} value={kind}>
+                    {t(`${P}.kinds.${kind}`)}
+                  </option>
+                ),
+              )}
             </Select>
           ) : (
             <p className="py-2 text-sm text-slate-800 dark:text-slate-100">
@@ -219,7 +225,7 @@ export const AnnexFormDialog = ({
             onChange={(e) => set('newEndsOn', e.target.value)}
           />
         </Field>
-        {seesPrices && (
+        {seesPrices ? (
           <Field label={t('marketing.contracts.fields.notes')} className="sm:col-span-2">
             <Textarea
               dir="auto"
@@ -229,6 +235,10 @@ export const AnnexFormDialog = ({
               onChange={(e) => set('notes', e.target.value)}
             />
           </Field>
+        ) : (
+          <p className="text-sm text-slate-500 dark:text-slate-400 sm:col-span-2">
+            {t('marketing.agreements.textsWithheld')}
+          </p>
         )}
         {base === null && mayPrice && (
           <div className="sm:col-span-2">
@@ -246,7 +256,7 @@ export const AnnexFormDialog = ({
             error={wrongIncrease ? t('marketing.contracts.errors.increase') : undefined}
           >
             <Input
-              inputMode="decimal"
+              rule="decimal"
               dir="ltr"
               value={form.increase}
               onChange={(e) => set('increase', e.target.value)}

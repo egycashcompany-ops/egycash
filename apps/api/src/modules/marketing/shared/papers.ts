@@ -3,6 +3,7 @@
 // the module's list. One class, told whose papers it keeps.
 import { type FileCategoryDto, type ScanStatus } from '@ecms/contracts';
 import { Schema, Types } from 'mongoose';
+import { logger } from '../../../infrastructure/logging/logger';
 import {
   fileCategoryService,
   fileService,
@@ -181,14 +182,21 @@ export class MarketingPapers<D extends PaperHolder> {
     return { buffer, mime: doc.mime, fileName: paper.fileName };
   }
 
-  /** Every file of a record that is about to be deleted, while its authorizer can still find it. */
+  /**
+   * Every file of a record just deleted. After the deletion, never before it: a deletion refused at the
+   * last moment would leave a record whose papers no longer open. The record is gone by now, so a file
+   * that cannot be withdrawn fails nothing; it is logged, and opens for nobody without its record.
+   */
   async withdrawAll(ctx: AuthContext, holder: D): Promise<void> {
     for (const paper of holder.papers) {
       try {
         await fileService.softDelete(ctx, String(paper.fileId));
       } catch (error) {
-        // Gone or archived already: nothing is left to withdraw.
-        if (!(error instanceof NotFoundError)) throw error;
+        if (error instanceof NotFoundError) continue; // gone or archived already
+        logger.error(
+          { err: error, fileId: String(paper.fileId), record: String(holder._id) },
+          'a deleted record’s file could not be withdrawn',
+        );
       }
     }
   }

@@ -15,6 +15,7 @@ import {
 import { MarketingAreaModel } from '../../src/modules/marketing/lists';
 import { MarketingAnnexModel } from '../../src/modules/marketing/annexes/annex.model';
 import { MarketingContractModel } from '../../src/modules/marketing/contracts/contract.model';
+import { marketingContractRepository } from '../../src/modules/marketing/contracts/contract.repository';
 import { MarketingPriceTableModel } from '../../src/modules/marketing/price-tables/price-table.model';
 import { MarketingCounterModel } from '../../src/modules/marketing/shared/counter';
 import { OperationsCurrencyModel } from '../../src/modules/operations/currencies/currency.model';
@@ -190,6 +191,24 @@ describe('a contract’s draft', () => {
     expect(
       await FileModel.countDocuments({ 'entityRef.entityId': made.id, isDeleted: false }),
     ).toBe(0);
+  });
+
+  it('keeps its files when its deletion is refused at the last moment', async () => {
+    const made = await world.draft();
+    const withPaper = done<MarketingContractDetailDto>(
+      await specialist.paper(`/contracts/${made.id}`, made.version, await world.paperKind()),
+      201,
+    );
+    // Somebody else's write lands between the read and the deletion.
+    const missed = vi.spyOn(marketingContractRepository, 'deleteDraft').mockResolvedValueOnce(null);
+    refused(
+      await specialist.delete(`/contracts/${made.id}?version=${String(withPaper.version)}`),
+      409,
+      'STALE_DOCUMENT',
+    );
+    missed.mockRestore();
+    const paperId = withPaper.papers[0]?.paperId ?? '';
+    expect((await specialist.get(`/contracts/${made.id}/papers/${paperId}`)).status).toBe(200);
   });
 
   it('writes no contract when its table cannot be written', async () => {

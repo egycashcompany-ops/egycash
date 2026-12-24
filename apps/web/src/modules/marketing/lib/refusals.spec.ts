@@ -7,6 +7,7 @@ import {
   agreementRefusal,
   areaRefusal,
   dayRefusal,
+  hasMoved,
   isStale,
   nameTaken,
   retiredChoices,
@@ -64,8 +65,28 @@ describe('the module’s refusals', () => {
     expect(why(ErrorCodes.MARKETING_PRICE_TABLE_INVALID, 'rowEmpty')).toEqual({
       key: 'marketing.agreements.refusals.pricesIncomplete',
     });
+    // Its own page lists what is missing, and has no table to open.
+    expect(
+      agreementRefusal(
+        refusal(ErrorCodes.MARKETING_PRICE_TABLE_INVALID, naming('rows', 'x')),
+        true,
+      ),
+    ).toEqual({
+      key: 'marketing.agreements.refusals.pricesIncompleteHere',
+    });
     expect(why(ErrorCodes.STALE_DOCUMENT, 'x')).toBeNull();
     expect(agreementRefusal(refusal(ErrorCodes.MARKETING_APPROVAL_CHAIN_MISSING))).toBeNull();
+  });
+
+  it('tells a record that moved, saved since or sent for approval, from any other refusal', () => {
+    expect(
+      [
+        ErrorCodes.STALE_DOCUMENT,
+        ErrorCodes.MARKETING_INVALID_TRANSITION,
+        ErrorCodes.FORBIDDEN,
+      ].map((code) => hasMoved(refusal(code))),
+    ).toEqual([true, true, false]);
+    expect(hasMoved(new Error('offline'))).toBe(false);
   });
 
   it('says which branches moved or are gone, and which area was retired', () => {

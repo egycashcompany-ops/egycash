@@ -11,6 +11,7 @@ import {
 } from '@ecms/contracts';
 import { formatNumber } from '../../../shared/lib/format';
 import { agreementKey, contractListKey, wholeListKey } from '../api/marketing-keys';
+import { AnnexFormDialog } from '../components/AnnexFormDialog';
 import { ContractFormDialog } from '../components/ContractFormDialog';
 import {
   annexDetail,
@@ -80,6 +81,11 @@ describe('the register of contracts', () => {
     expect(render([VIEW, CATALOG])).toContain(ar('marketing.contracts.allServices'));
   });
 
+  it('offers its file to who may export it alone', () => {
+    expect(render([VIEW])).not.toContain(ar('marketing.contracts.export'));
+    expect(render([VIEW, 'marketingContract.export'])).toContain(ar('marketing.contracts.export'));
+  });
+
   it('says there is none, and otherwise that none matches', () => {
     expect(render([VIEW], [])).toContain(ar('marketing.contracts.empty'));
   });
@@ -124,6 +130,40 @@ describe('a contract’s page', () => {
     ]) {
       expect(html, shown).toContain(shown);
     }
+  });
+
+  it('opens a table and an annex by a link in its row, a table’s only to a reader of prices', () => {
+    const contract = contractDetail({ annexes: [annexDetail()] });
+    const table = `href="/marketing/contracts/${contract.id}/prices/${oid(51)}"`;
+    const html = page(contract);
+    expect(html).toContain(table);
+    expect(html).toContain(`href="/marketing/contracts/annexes/${oid(61)}"`);
+    expect(page({ ...contract, pricesShown: false }, [VIEW])).not.toContain(table);
+  });
+
+  it('says why a draft came back from its approval, and under which name its step was decided', () => {
+    const step = {
+      stepIndex: 0,
+      stepLabel: { ar: 'مدير التعاقدات', en: 'Contracts manager' },
+      outcome: 'rejected',
+      deciderName: 'سامي فؤاد',
+      comment: 'مدة العقد أقصر من المتفق عليه',
+      at: '2026-12-02T09:00:00.000Z',
+    };
+    const rounds = [
+      { round: 1, endedBy: 'rejected', at: '2026-12-02T09:00:00.000Z', steps: [step] },
+    ] as unknown as MarketingContractDetailDto['rounds'];
+    const html = page(contractDetail({ rounds }));
+    const notice = html.slice(html.indexOf('data-agreement-rejected'));
+    expect(notice.slice(0, 900)).toContain(step.comment);
+    expect(html).toContain('مدير التعاقدات');
+    expect(html).not.toContain(ar('marketing.agreements.commentsWithheld'));
+    expect(page(contractDetail({ rounds, status: 'underApproval' }))).not.toContain(
+      'data-agreement-rejected',
+    );
+    expect(page(contractDetail({ rounds, pricesShown: false }), [VIEW])).toContain(
+      ar('marketing.agreements.commentsWithheld'),
+    );
   });
 
   it('holds back the prices, the papers and the texts from a reader without prices, and says so', () => {
@@ -242,6 +282,38 @@ describe('the contract form', () => {
     expect(form([VIEW, CREATE, CATALOG, PRICES])).toContain(terms);
     const without = form([VIEW, CREATE, CATALOG]);
     expect(without).not.toContain(terms);
+    expect(without).toContain(ar('marketing.agreements.textsWithheld'));
+  });
+
+  it('opens on the title, since the client’s picker opens its list as it takes the focus', () => {
+    const html = form([VIEW, CREATE, CATALOG, PRICES]);
+    const at = (key: string): number => html.indexOf(ar(`marketing.contracts.fields.${key}`));
+    expect(at('title')).toBeGreaterThan(-1);
+    expect(at('title')).toBeLessThan(at('client'));
+  });
+});
+
+describe('the annex form', () => {
+  it('offers a correction, and the texts, to who may write prices alone', () => {
+    const form = (keys: string[]): string =>
+      renderScreen({
+        element: (
+          <AnnexFormDialog
+            open
+            onClose={() => undefined}
+            write={{ annex: null, of: contractDetail({ status: 'active' }) }}
+          />
+        ),
+        route: '/',
+        path: '/',
+        keys,
+      });
+    const correction = ar('marketing.annexes.kinds.correction');
+    const writer = form([VIEW, CREATE, PRICES, 'marketingPrice.edit']);
+    expect(writer).toContain(correction);
+    expect(writer).not.toContain(ar('marketing.agreements.textsWithheld'));
+    const without = form([VIEW, CREATE]);
+    expect(without).not.toContain(correction);
     expect(without).toContain(ar('marketing.agreements.textsWithheld'));
   });
 });

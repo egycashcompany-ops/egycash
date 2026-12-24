@@ -65,6 +65,10 @@ export const ratedCurrencies = (
 export const rateWrong = (typed: string): boolean =>
   typed.trim() !== '' && !isMarketingRate(Number(typed));
 
+/** The cartons' box holds something that is no number of them. */
+export const cartonsWrong = (typed: string): boolean =>
+  Number.isNaN(wholeNumberOf(typed, 0, MARKETING_PRICE_MAX_COUNT));
+
 /** What the rule answers for the trial; null until both ends are chosen and something is carried. */
 export const tryPrice = (
   form: TrialForm,

@@ -310,16 +310,30 @@ describe('dates that break a rule', () => {
 
 describe('what a renewal starts from', () => {
   it('is the day after the end, one more term, and the contract’s increase', () => {
-    expect(marketingRenewalDraft({ ...dates(), increaseBasisPoints: 1000 })).toEqual({
+    expect(marketingRenewalDraft({ ...dates(), increaseBasisPoints: 1000 }, '2026-11-01')).toEqual({
       effectiveFrom: '2027-01-01',
       newEndsOn: '2027-12-31',
       increaseBasisPoints: 1000,
     });
     expect(
-      marketingRenewalDraft({
-        ...dates({ termMonths: null, annexEndsOn: '2027-03-31' }),
-        increaseBasisPoints: null,
-      }),
+      marketingRenewalDraft(
+        {
+          ...dates({ termMonths: null, annexEndsOn: '2027-03-31' }),
+          increaseBasisPoints: null,
+        },
+        '2026-11-01',
+      ),
     ).toEqual({ effectiveFrom: '2027-04-01', newEndsOn: null, increaseBasisPoints: null });
+  });
+
+  it('is the day after the term that runs today, for a contract that renewed itself since its end', () => {
+    const renewed = { ...dates({ renewalMode: 'automatic' }), increaseBasisPoints: null };
+    expect(marketingRenewalDraft(renewed, '2029-06-01')).toMatchObject({
+      effectiveFrom: '2030-01-01',
+      newEndsOn: '2030-12-31',
+    });
+    expect(
+      marketingRenewalDraft({ ...renewed, renewalMode: 'byAgreement' }, '2029-06-01'),
+    ).toMatchObject({ effectiveFrom: '2027-01-01' });
   });
 });

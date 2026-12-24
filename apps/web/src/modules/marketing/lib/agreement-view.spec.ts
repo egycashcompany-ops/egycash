@@ -1,17 +1,19 @@
 // The boxes of a percentage and of a whole number, and the days: empty is nothing, and what does not fit
 // is not quietly rounded.
 import { describe, expect, it } from 'vitest';
-import { MARKETING_AGREEMENT_ACTS } from '@ecms/contracts';
+import { MARKETING_AGREEMENT_ACTS, type MarketingApprovalRoundDto } from '@ecms/contracts';
 import { dayProblemOf } from './agreement-form';
 import {
   HEADER_ACTS,
   INCREASE_MAX,
+  actWordKey,
   basisPointsOf,
   formatBasisPoints,
   formatDay,
   hasApproval,
   mainColumn,
   percentText,
+  rejectedRound,
   wholeNumberOf,
 } from './agreement-view';
 
@@ -64,15 +66,29 @@ describe('the acts', () => {
   it('all have a place in the header, but the decision', () => {
     expect([...HEADER_ACTS, 'decide'].sort()).toEqual([...MARKETING_AGREEMENT_ACTS].sort());
   });
+
+  it('say what is registered, a contract or an annex, and are otherwise the same of both', () => {
+    expect(actWordKey('register', 'contract')).toBe('marketing.agreements.acts.registerContract');
+    expect(actWordKey('register', 'annex')).toBe('marketing.agreements.acts.registerAnnex');
+    expect(actWordKey('sign', 'annex')).toBe(actWordKey('sign', 'contract'));
+  });
 });
 
 describe("a page's columns", () => {
-  const round = {
+  const round: MarketingApprovalRoundDto = {
     round: 1,
     endedBy: 'withdrawn',
     at: '2026-01-05T08:00:00.000Z',
     steps: [],
-  } as const;
+  };
+
+  it('say a draft came back rejected while its last round is the one that did', () => {
+    const rejected: MarketingApprovalRoundDto = { ...round, round: 2, endedBy: 'rejected' };
+    expect(rejectedRound({ status: 'draft', rounds: [round, rejected] })).toBe(rejected);
+    expect(rejectedRound({ status: 'draft', rounds: [rejected, round] })).toBeNull();
+    expect(rejectedRound({ status: 'underApproval', rounds: [rejected] })).toBeNull();
+    expect(rejectedRound({ status: 'draft', rounds: [] })).toBeNull();
+  });
 
   it('leave the approval its place only when there is one to show', () => {
     const never = { trail: null, rounds: [] };

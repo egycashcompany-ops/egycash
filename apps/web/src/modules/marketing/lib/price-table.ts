@@ -34,6 +34,26 @@ const same = (left: unknown, right: unknown): boolean => written(left) === writt
 export const samePrices = (left: MarketingPrices, right: MarketingPrices): boolean =>
   same(pricesOf(left), pricesOf(right));
 
+/** The table as it was opened for writing, and as it stands on the screen. */
+export interface HeldPrices {
+  opened: MarketingPriceTableDto;
+  prices: MarketingPrices;
+}
+
+/**
+ * What is typed and not saved, if anything is. Prices put back as they were are nothing, and so is what
+ * was typed over a table that may no longer be written: the page then reads the table as it is kept.
+ */
+export const unsavedOf = (
+  held: HeldPrices | null,
+  table: MarketingPriceTableDto,
+): HeldPrices | null =>
+  held !== null && table.mayEdit && !samePrices(held.prices, held.opened) ? held : null;
+
+/** What the next change is made on: what is unsaved, or else the table as it is kept now. */
+export const heldOf = (held: HeldPrices | null, table: MarketingPriceTableDto): HeldPrices =>
+  unsavedOf(held, table) ?? { opened: table, prices: pricesOf(table) };
+
 /** A new unit's or row's key, which nobody else adding to the same table makes too. */
 export const newPriceKey = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
@@ -326,7 +346,10 @@ export const problemText = (
     prices.units.find((unit) => unit.key === key)?.name ?? '—';
   const service = services.find((item) => item.id === problem.serviceId);
   const sameRow = problem.problem === 'linesMeet' && problem.rowKey === problem.otherRowKey;
-  return words.t(`${P}.problems.${sameRow ? 'linesMeetInRow' : problem.problem}`, {
+  // A service taken off the contract since has no name here; the row is to be given another.
+  const gone = problem.problem === 'serviceNotPriced' && service === undefined;
+  const said = sameRow ? 'linesMeetInRow' : gone ? 'serviceGone' : problem.problem;
+  return words.t(`${P}.problems.${said}`, {
     row: rowName(problem.rowKey),
     otherRow: rowName(problem.otherRowKey),
     unit: unitName(problem.unitKey),

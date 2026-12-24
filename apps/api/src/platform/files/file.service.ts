@@ -743,7 +743,7 @@ class FileService {
     doc: FileDoc,
     intent: FileAccessIntent,
   ): Promise<void> {
-    if (await authorizeFileEntity(ctx, doc.entityRef, intent)) return;
+    if (await authorizeFileEntity(ctx, doc.entityRef, intent, String(doc._id))) return;
     await auditService.record({
       entityRef: { moduleId: 'platform', entityType: 'user', entityId: ctx.userId },
       action: 'permissionDenied',

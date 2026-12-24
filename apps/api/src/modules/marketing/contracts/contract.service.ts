@@ -212,12 +212,11 @@ class MarketingContractService {
     return saved;
   }
 
-  /** Only a draft. Its files go first, while the draft that answers for them is still there. */
+  /** Only a draft. Its files go once it has: a refused deletion leaves them all in place. */
   async remove(id: string, version: number, ctx: AuthContext): Promise<void> {
     const draft = await repository.getById(id);
     assertActFrom('delete', draft);
     assertCurrentVersion(draft, version);
-    await contractAgreement.papers.withdrawAll(ctx, draft);
     await repository.ensureCollection();
     await unitOfWork(async (session) => {
       const gone = await repository.deleteDraft(id, version, ctx.userId, session);
@@ -225,6 +224,7 @@ class MarketingContractService {
       await marketingPriceTableRepository.deleteOf(draft._id, null, ctx.userId, session);
     });
     await auditAgreement(contractRef(id), 'delete', []);
+    await contractAgreement.papers.withdrawAll(ctx, draft);
   }
 }
 

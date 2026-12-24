@@ -19887,7 +19887,8 @@ const en: Record<string, string> = {
   'marketing.agreements.acts.decide': 'Approve or reject',
   'marketing.agreements.acts.reopen': 'Open for editing',
   'marketing.agreements.acts.sign': 'Record the signing',
-  'marketing.agreements.acts.register': 'Already signed before',
+  'marketing.agreements.acts.registerContract': 'Register as a contract in force',
+  'marketing.agreements.acts.registerAnnex': 'Register as an annex in force',
   'marketing.agreements.acts.addAnnex': 'Add annex',
   'marketing.agreements.acts.terminate': 'End the contract',
   'marketing.agreements.done.submit': 'Sent for approval',
@@ -19912,8 +19913,12 @@ const en: Record<string, string> = {
   'marketing.agreements.confirm.reopen.annex':
     'The annex becomes a draft again, and needs its whole approval anew.',
   'marketing.agreements.confirm.delete.contract':
-    'The draft and its prices are deleted. Its code is not used again.',
-  'marketing.agreements.confirm.delete.annex': 'The draft and its prices are deleted.',
+    'The draft is deleted with its prices and its documents. Its code is not used again.',
+  'marketing.agreements.confirm.delete.annex':
+    'The draft is deleted with its prices and its documents.',
+  'marketing.agreements.confirm.delete.annexPlain': 'The draft is deleted with its documents.',
+  'marketing.agreements.confirm.submit.annexPlain':
+    'The annex goes to the approvers. Nothing in it can be changed until they decide, or until it is withdrawn.',
   'marketing.agreements.confirm.sign.contract':
     'Once saved the contract is in force from its start, and changes only by an annex.',
   'marketing.agreements.confirm.sign.annex': 'Once saved the annex is in force from its first day.',
@@ -19937,6 +19942,9 @@ const en: Record<string, string> = {
   'marketing.agreements.textsWithheld':
     'The terms and notes that may state an amount are shown only to those who see prices.',
   'marketing.agreements.rounds.title': 'Earlier rounds of approval',
+  'marketing.agreements.rejectedNotice': 'Rejected on {{date}}. Correct it, then send it again.',
+  'marketing.agreements.commentsWithheld':
+    'The approvers’ comments are shown only to those who see prices.',
   'marketing.agreements.rounds.rejected': 'Round {{n}} — rejected on {{date}}',
   'marketing.agreements.rounds.withdrawn': 'Round {{n}} — withdrawn on {{date}}',
   'marketing.agreements.rounds.reopened': 'Round {{n}} — opened for editing on {{date}}',
@@ -19975,6 +19983,8 @@ const en: Record<string, string> = {
     'Contract {{contract}} of the same client covers the same service on some of these days.',
   'marketing.agreements.refusals.pricesIncomplete':
     'The price table is not complete — open it to see what it still needs.',
+  'marketing.agreements.refusals.pricesIncompleteHere':
+    'The price table is not complete — what it still needs is listed on this page.',
   'marketing.agreements.papers.title': 'Documents',
   'marketing.agreements.papers.withheld':
     'The documents show prices, so they open only for those who see prices.',
@@ -20015,7 +20025,7 @@ const en: Record<string, string> = {
   'marketing.contracts.edit': 'Edit contract',
   'marketing.contracts.created': 'Contract {{code}} added as a draft',
   'marketing.contracts.updated': 'Contract saved',
-  'marketing.contracts.export': 'Excel file',
+  'marketing.contracts.export': 'Export CSV',
   'marketing.contracts.empty': 'No contracts yet',
   'marketing.contracts.emptyFiltered': 'No contracts match these filters.',
   'marketing.contracts.searchPlaceholder': 'Search by code, title or client',
@@ -20073,6 +20083,8 @@ const en: Record<string, string> = {
   'marketing.contracts.signatories.client': 'Sign for the client',
   'marketing.contracts.signatories.add': 'Add signatory',
   'marketing.contracts.signatories.none': 'No signatories recorded.',
+  'marketing.contracts.signatories.full':
+    'A contract names {{max}} of the client’s signatories at most.',
   'marketing.contracts.signatories.name': 'Name',
   'marketing.contracts.signatories.nameOf': 'Client’s signatory {{n}} — name',
   'marketing.contracts.signatories.role': 'Role',
@@ -20112,10 +20124,14 @@ const en: Record<string, string> = {
   'marketing.prices.title': 'Price table',
   'marketing.prices.save': 'Save draft',
   'marketing.prices.saved': 'Prices saved',
-  'marketing.prices.keep': 'Add to the table',
+  'marketing.prices.keep': 'Put in the table',
+  'marketing.prices.errors.count': 'A whole number from 1 to 1000000.',
+  'marketing.prices.errors.countOrNone': 'A whole number, up to 1000000.',
   'marketing.prices.unsaved': 'Unsaved changes',
   'marketing.prices.closed':
-    'This document was sent for approval meanwhile, so its prices were not saved.',
+    'This document was sent for approval meanwhile, so your changes to its prices were not saved.',
+  'marketing.prices.changed':
+    'Someone else changed these prices meanwhile. Check them as they are now, then send them.',
   'marketing.prices.merged':
     'Someone else saved these prices meanwhile. Your changes were put over theirs and are not saved yet — check the table, then save.',
   'marketing.prices.currenciesFailed':
@@ -20123,7 +20139,9 @@ const en: Record<string, string> = {
   'marketing.prices.noPricedService':
     'This contract has no cash transport service. The prices of the other services come in a later phase.',
   'marketing.prices.outdated':
-    'Newer prices came into force after these were copied — copy the prices again before sending.',
+    'Newer prices came into force after these were copied, so they must be copied again before the annex is sent for approval.',
+  'marketing.prices.outdatedSent':
+    'Newer prices came into force after these were copied, so the annex must become a draft again and its prices be copied again before it is signed.',
   'marketing.prices.later':
     'Later prices start on {{date}} ({{document}}). These prices end the day before, and changes here do not reach them.',
   'marketing.prices.sections.facts': 'About this version',
@@ -20196,8 +20214,11 @@ const en: Record<string, string> = {
   'marketing.prices.unit.coversNamed': 'Certain currencies',
   'marketing.prices.unit.covered': 'Currencies',
   'marketing.prices.unit.roundUp': 'Part of a unit counts as a whole one',
-  'marketing.prices.row.add': 'Add prices',
-  'marketing.prices.row.edit': 'Edit prices',
+  'marketing.prices.unit.full': 'The table holds {{max}} units, as many as it takes.',
+  'marketing.prices.unit.errors.amount': 'An amount above zero.',
+  'marketing.prices.row.add': 'Add row',
+  'marketing.prices.row.edit': 'Edit row',
+  'marketing.prices.row.full': 'The table holds {{max}} rows, as many as it takes.',
   'marketing.prices.row.name': 'Name',
   'marketing.prices.row.nameHint': 'Leave it empty to show the areas in its place.',
   'marketing.prices.row.service': 'Service',
@@ -20211,11 +20232,12 @@ const en: Record<string, string> = {
   'marketing.prices.row.charge': 'Way of charging',
   'marketing.prices.row.charges.none': 'No price for this unit',
   'marketing.prices.row.charges.each': 'A price for each unit',
-  'marketing.prices.row.charges.firstThenEach': 'A price for the first units, then for each unit',
+  'marketing.prices.row.charges.firstThenEach':
+    'A price for the first units, then one for each unit after',
   'marketing.prices.row.currency': 'Price currency',
   'marketing.prices.row.price': 'Price of a unit',
   'marketing.prices.row.firstUnits': 'First units',
-  'marketing.prices.row.firstPrice': 'Price of the first units',
+  'marketing.prices.row.firstPrice': 'Price of the first units together',
   'marketing.prices.row.nextPrice': 'Price of each unit after',
   'marketing.prices.row.minimumUnits': 'Minimum units',
   'marketing.prices.row.minimumUnitsHint':
@@ -20223,10 +20245,9 @@ const en: Record<string, string> = {
   'marketing.prices.row.fixedAmount': 'Fixed amount for the shipment',
   'marketing.prices.row.fixedAmountHint': 'Optional; charged once, beside the units.',
   'marketing.prices.row.fixedCurrency': 'Currency of the fixed amount',
-  'marketing.prices.row.errors.minimumUnits': 'A whole number, up to 1000000.',
   'marketing.prices.remove.unit': 'Delete unit',
   'marketing.prices.remove.unitBody': '“{{name}}” leaves the table with every price counted by it.',
-  'marketing.prices.remove.row': 'Delete prices',
+  'marketing.prices.remove.row': 'Delete row',
   'marketing.prices.remove.rowBody': '“{{name}}” leaves the table with its prices.',
   'marketing.prices.leave.title': 'Unsaved prices',
   'marketing.prices.leave.body':
@@ -20253,6 +20274,8 @@ const en: Record<string, string> = {
   'marketing.prices.problems.rowEmpty': '“{{row}}” has no price.',
   'marketing.prices.problems.serviceNotPriced':
     '“{{row}}” is for {{service}}, which this contract does not price.',
+  'marketing.prices.problems.serviceGone':
+    '“{{row}}” is for a service that is no longer in the contract — edit the row and choose its service.',
   'marketing.prices.problems.serviceUnpriced': '{{service}} has no prices yet.',
   'marketing.prices.trial.title': 'Try a price',
   'marketing.prices.trial.hint':
@@ -41654,7 +41677,8 @@ const ar: Record<string, string> = {
   'marketing.agreements.acts.decide': 'اعتماد أو رفض',
   'marketing.agreements.acts.reopen': 'إعادة فتح للتعديل',
   'marketing.agreements.acts.sign': 'تسجيل التوقيع',
-  'marketing.agreements.acts.register': 'موقَّع من قبل',
+  'marketing.agreements.acts.registerContract': 'تسجيل كعقد ساري',
+  'marketing.agreements.acts.registerAnnex': 'تسجيل كملحق ساري',
   'marketing.agreements.acts.addAnnex': 'إضافة ملحق',
   'marketing.agreements.acts.terminate': 'إنهاء العقد',
   'marketing.agreements.done.submit': 'تم الإرسال للاعتماد',
@@ -41677,8 +41701,11 @@ const ar: Record<string, string> = {
     'يعود العقد مسودة، ويحتاج إلى اعتماده كله من جديد.',
   'marketing.agreements.confirm.reopen.annex': 'يعود الملحق مسودة، ويحتاج إلى اعتماده كله من جديد.',
   'marketing.agreements.confirm.delete.contract':
-    'تُحذف المسودة وأسعارها، ولا يُستخدم كودها مرة أخرى.',
-  'marketing.agreements.confirm.delete.annex': 'تُحذف المسودة وأسعارها.',
+    'تُحذف المسودة بأسعارها ومستنداتها، ولا يُستخدم كودها مرة أخرى.',
+  'marketing.agreements.confirm.delete.annex': 'تُحذف المسودة بأسعارها ومستنداتها.',
+  'marketing.agreements.confirm.delete.annexPlain': 'تُحذف المسودة بمستنداتها.',
+  'marketing.agreements.confirm.submit.annexPlain':
+    'يُرسل الملحق إلى من يعتمدونه، ولا يمكن تعديل شيء فيه حتى يقرروا أو يُسحب.',
   'marketing.agreements.confirm.sign.contract':
     'بعد الحفظ يسري العقد من تاريخ بدايته، ولا يتغير بعدها إلا بملحق.',
   'marketing.agreements.confirm.sign.annex': 'بعد الحفظ يسري الملحق من أول يوم له.',
@@ -41701,6 +41728,9 @@ const ar: Record<string, string> = {
   'marketing.agreements.textsWithheld':
     'تظهر الشروط والملاحظات التي قد تذكر مبالغ لمن له صلاحية رؤية الأسعار فقط.',
   'marketing.agreements.rounds.title': 'جولات الاعتماد السابقة',
+  'marketing.agreements.rejectedNotice': 'رُفض في {{date}}. صحّحه ثم أرسله من جديد.',
+  'marketing.agreements.commentsWithheld':
+    'لا تظهر تعليقات المعتمدين إلا لمن له صلاحية رؤية الأسعار.',
   'marketing.agreements.rounds.rejected': 'الجولة {{n}} — رُفضت في {{date}}',
   'marketing.agreements.rounds.withdrawn': 'الجولة {{n}} — سُحبت في {{date}}',
   'marketing.agreements.rounds.reopened': 'الجولة {{n}} — أُعيد فتحها للتعديل في {{date}}',
@@ -41738,6 +41768,8 @@ const ar: Record<string, string> = {
     'العقد {{contract}} للعميل نفسه يغطي الخدمة نفسها في بعض هذه الأيام.',
   'marketing.agreements.refusals.pricesIncomplete':
     'جدول الأسعار غير مكتمل — افتحه لمعرفة ما ينقصه.',
+  'marketing.agreements.refusals.pricesIncompleteHere':
+    'جدول الأسعار غير مكتمل — ما ينقصه مذكور في هذه الصفحة.',
   'marketing.agreements.papers.title': 'المستندات',
   'marketing.agreements.papers.withheld':
     'تظهر الأسعار في المستندات، فلا تُفتح إلا لمن له صلاحية رؤية الأسعار.',
@@ -41777,7 +41809,7 @@ const ar: Record<string, string> = {
   'marketing.contracts.edit': 'تعديل العقد',
   'marketing.contracts.created': 'تمت إضافة العقد {{code}} كمسودة',
   'marketing.contracts.updated': 'تم حفظ العقد',
-  'marketing.contracts.export': 'ملف إكسل',
+  'marketing.contracts.export': 'تصدير CSV',
   'marketing.contracts.empty': 'لا توجد عقود بعد',
   'marketing.contracts.emptyFiltered': 'لا توجد عقود مطابقة لهذه الفلاتر.',
   'marketing.contracts.searchPlaceholder': 'ابحث بالكود أو العنوان أو العميل',
@@ -41833,6 +41865,7 @@ const ar: Record<string, string> = {
   'marketing.contracts.signatories.client': 'الموقِّعون عن العميل',
   'marketing.contracts.signatories.add': 'إضافة موقِّع',
   'marketing.contracts.signatories.none': 'لا يوجد موقِّعون مسجَّلون.',
+  'marketing.contracts.signatories.full': 'لا يزيد موقِّعو العميل في العقد على {{max}}.',
   'marketing.contracts.signatories.name': 'الاسم',
   'marketing.contracts.signatories.nameOf': 'اسم موقِّع العميل {{n}}',
   'marketing.contracts.signatories.role': 'الصفة',
@@ -41867,9 +41900,14 @@ const ar: Record<string, string> = {
   'marketing.prices.title': 'جدول الأسعار',
   'marketing.prices.save': 'حفظ المسودة',
   'marketing.prices.saved': 'تم حفظ الأسعار',
-  'marketing.prices.keep': 'اعتماد في الجدول',
+  'marketing.prices.keep': 'وضع في الجدول',
+  'marketing.prices.errors.count': 'عدد صحيح من 1 إلى 1000000.',
+  'marketing.prices.errors.countOrNone': 'عدد صحيح لا يزيد على 1000000.',
   'marketing.prices.unsaved': 'تغييرات غير محفوظة',
-  'marketing.prices.closed': 'أُرسل هذا المستند للاعتماد في الوقت نفسه، فلم تُحفظ أسعاره.',
+  'marketing.prices.closed':
+    'أُرسل هذا المستند للاعتماد في الوقت نفسه، فلم تُحفظ تعديلاتك على أسعاره.',
+  'marketing.prices.changed':
+    'عدّل مستخدم آخر هذه الأسعار في الوقت نفسه. راجعها كما هي الآن ثم أرسلها.',
   'marketing.prices.merged':
     'حفظ مستخدم آخر هذه الأسعار في الوقت نفسه. أُضيفت تعديلاتك فوق تعديلاته ولم تُحفظ بعد — راجع الجدول ثم احفظ.',
   'marketing.prices.currenciesFailed':
@@ -41877,7 +41915,9 @@ const ar: Record<string, string> = {
   'marketing.prices.noPricedService':
     'لا توجد في هذا العقد خدمة نقل أموال. أسعار الخدمات الأخرى تأتي في مرحلة لاحقة.',
   'marketing.prices.outdated':
-    'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار — أعد نسخها قبل الإرسال.',
+    'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار، ويلزم إعادة نسخها قبل إرسال الملحق للاعتماد.',
+  'marketing.prices.outdatedSent':
+    'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار، فيلزم أن يعود الملحق مسودة ويُعاد نسخ أسعاره قبل توقيعه.',
   'marketing.prices.later':
     'توجد أسعار تالية تبدأ في {{date}} ({{document}}). تنتهي هذه الأسعار في اليوم السابق لها، ولا تصل إليها التعديلات هنا.',
   'marketing.prices.sections.facts': 'بيانات النسخة',
@@ -41949,8 +41989,11 @@ const ar: Record<string, string> = {
   'marketing.prices.unit.coversNamed': 'عملات محددة',
   'marketing.prices.unit.covered': 'العملات',
   'marketing.prices.unit.roundUp': 'كسر الوحدة يُحسب وحدة كاملة',
+  'marketing.prices.unit.full': 'يضم الجدول {{max}} وحدة، وهو أقصى ما يتسع له.',
+  'marketing.prices.unit.errors.amount': 'مبلغ أكبر من صفر.',
   'marketing.prices.row.add': 'إضافة سطر',
   'marketing.prices.row.edit': 'تعديل السطر',
+  'marketing.prices.row.full': 'يضم الجدول {{max}} سطر، وهو أقصى ما يتسع له.',
   'marketing.prices.row.name': 'الاسم',
   'marketing.prices.row.nameHint': 'اتركه فارغًا لتظهر المناطق مكانه.',
   'marketing.prices.row.service': 'الخدمة',
@@ -41963,7 +42006,7 @@ const ar: Record<string, string> = {
   'marketing.prices.row.charge': 'طريقة الحساب',
   'marketing.prices.row.charges.none': 'بلا سعر لهذه الوحدة',
   'marketing.prices.row.charges.each': 'سعر لكل وحدة',
-  'marketing.prices.row.charges.firstThenEach': 'سعر لأول وحدات ثم سعر لكل وحدة',
+  'marketing.prices.row.charges.firstThenEach': 'سعر للوحدات الأولى ثم سعر لكل وحدة بعدها',
   'marketing.prices.row.currency': 'عملة السعر',
   'marketing.prices.row.price': 'سعر الوحدة',
   'marketing.prices.row.firstUnits': 'عدد الوحدات الأولى',
@@ -41974,7 +42017,6 @@ const ar: Record<string, string> = {
   'marketing.prices.row.fixedAmount': 'مبلغ ثابت على الشحنة',
   'marketing.prices.row.fixedAmountHint': 'اختياري، ويُحسب مرة واحدة مع الوحدات.',
   'marketing.prices.row.fixedCurrency': 'عملة المبلغ الثابت',
-  'marketing.prices.row.errors.minimumUnits': 'عدد صحيح لا يزيد على 1000000.',
   'marketing.prices.remove.unit': 'حذف الوحدة',
   'marketing.prices.remove.unitBody': 'تُحذف «{{name}}» من الجدول مع كل الأسعار المحسوبة بها.',
   'marketing.prices.remove.row': 'حذف السطر',
@@ -42001,6 +42043,8 @@ const ar: Record<string, string> = {
   'marketing.prices.problems.rowEmpty': 'لا يوجد سعر في «{{row}}».',
   'marketing.prices.problems.serviceNotPriced':
     '«{{row}}» لخدمة {{service}}، وهي ليست من خدمات العقد التي لها أسعار.',
+  'marketing.prices.problems.serviceGone':
+    '«{{row}}» لخدمة لم تعد في العقد — عدّل السطر واختر خدمته.',
   'marketing.prices.problems.serviceUnpriced': 'لا توجد أسعار لخدمة {{service}} بعد.',
   'marketing.prices.trial.title': 'تجربة السعر',
   'marketing.prices.trial.hint': 'اختر المنطقتين وأدخل محتوى الشحنة لتظهر تكلفتها وطريقة حسابها.',

@@ -17,6 +17,7 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { currencyName, joined, type PriceWords } from '../lib/price-table';
 import {
   EMPTY_TRIAL,
+  cartonsWrong,
   chargeText,
   rateWrong,
   ratedCurrencies,
@@ -122,7 +123,10 @@ export const PriceTrial = ({
     [form, prices, areas, currencies],
   );
   const several = unchosen?.outcome === 'unpriced' && unchosen.reason === 'severalServices';
-  const result = several ? tryPrice(form, prices, { areas, currencies }) : unchosen;
+  // One chosen for another way, or for rows since changed, is no choice here.
+  const serviceId = several && unchosen.serviceIds.includes(form.serviceId) ? form.serviceId : '';
+  const result =
+    serviceId === '' ? unchosen : tryPrice({ ...form, serviceId }, prices, { areas, currencies });
 
   const areaField = (key: 'fromAreaId' | 'toAreaId', label: string): JSX.Element => (
     <Field label={label}>
@@ -150,7 +154,12 @@ export const PriceTrial = ({
               <Field label={t(`${P}.pounds`)}>
                 <MoneyInput value={form.pounds} onChange={(value) => set('pounds', value)} />
               </Field>
-              <Field label={t(`${P}.cartons`)}>
+              <Field
+                label={t(`${P}.cartons`)}
+                error={
+                  cartonsWrong(form.cartons) ? t('marketing.prices.errors.countOrNone') : undefined
+                }
+              >
                 <Input
                   rule="integer"
                   dir="ltr"
@@ -180,7 +189,7 @@ export const PriceTrial = ({
                   error={rateWrong(form.rates[currency.id] ?? '') ? t(`${P}.rateWrong`) : undefined}
                 >
                   <Input
-                    inputMode="decimal"
+                    rule="decimal"
                     dir="ltr"
                     value={form.rates[currency.id] ?? ''}
                     onChange={(e) => set('rates', { ...form.rates, [currency.id]: e.target.value })}
@@ -189,7 +198,7 @@ export const PriceTrial = ({
               ))}
               {several && (
                 <Field label={t('marketing.prices.row.service')}>
-                  <Select value={form.serviceId} onChange={(e) => set('serviceId', e.target.value)}>
+                  <Select value={serviceId} onChange={(e) => set('serviceId', e.target.value)}>
                     <option value="">{t('common.select')}</option>
                     {services
                       .filter((service) => unchosen.serviceIds.includes(service.id))

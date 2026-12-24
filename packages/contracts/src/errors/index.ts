@@ -972,9 +972,9 @@ export const ErrorCodes = {
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
    * `exited` only; an id the directory cannot read passes), or a purchase request is raised, or an
-   * RFQ drafted, by an employee HR answers as having left; nothing was written. A warehouse whose
-   * keeper left later keeps them until the keeper is changed. One detail, `code` 'exited': `field`
-   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request or an RFQ.
+   * RFQ or a purchase order drafted, by an employee HR answers as having left; nothing was written. A
+   * warehouse whose keeper left later keeps them until the keeper is changed. One detail, `code`
+   * 'exited': `field` 'responsibleEmployeeId' on a warehouse, 'requester' on the three documents.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**

@@ -5837,10 +5837,12 @@ Repository-wide findings outside this module are listed for the owner in
   - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
     in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
     lists the act, and it closes with these words, not with «the request changed», where an order is why.
-  - *A file §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too.
-  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity. A
-    quantity cancelled meanwhile stays on its line, which the reverted code reads already, and its row stays in the
-    audit log.
+  - *Files §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too; and, brought forward
+    from P4.W3 so that no screen says a wrong thing meanwhile, the web's `PurchaseRequestActionDialogs.tsx`,
+    `PurchaseRequestDetailPage.tsx` and `lib/purchase-request-view.ts`.
+  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity.
+    The cancel of what is left refuses every request while nothing is ordered, so it has written nothing to keep or
+    clean.
 - **P4.4 built** (2026-12-23). A purchase order's draft, written from an award, changed and cancelled; the register and
   the record; what may be ordered of an award now; and what the orders answer to the item, the warehouse, the request
   and the RFQ they name, as the P4 re-detail's §4, §6 and §7.8 say. Where the code had to choose, or shows more than the
@@ -5870,11 +5872,13 @@ Repository-wide findings outside this module are listed for the owner in
     too, and no feature but the RFQ's imports the quotations'.
   - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
     award's dialog says it from P4.W1.
-  - *Files §13 does not list:* beside the three named above, `purchase-order-award.ts`, what an award still offers an
+  - *Files §13 does not list:* beside the four named above, `purchase-order-award.ts`, what an award still offers an
     order; `purchase-order-readers.ts`, who may open an order named on another record; `grantsOver` in
     `shared/branch-scope.ts`, what a reader's keys do on a document of a branch; `people/placement.ts`, which also
-    answers the department's name; and the `purchaseOrders` subtree of the web's `administration-keys.ts`, brought
-    forward from P4.W1 because the topic's row in the invalidation registry names it.
+    answers the department's name; `rfq-rules.ts`, what is still to buy; `quotation-lifecycle.ts` and `rfq.model.ts`,
+    whose pieces moved; the warehouses' `index.ts` and `warehouse-rules.ts`; and the `purchaseOrders` subtree of the
+    web's `administration-keys.ts`, brought forward from P4.W1 because the topic's row in the invalidation registry
+    names it.
   - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
     its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
     a request and stays unread in its collection. The next start takes the keys off the ready-made roles.

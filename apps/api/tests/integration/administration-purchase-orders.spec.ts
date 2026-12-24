@@ -922,6 +922,21 @@ describe('a draft’s edit (P4 plan §4.2, §7.3)', () => {
     );
   });
 
+  it('is not written again for a supplier retired since', async () => {
+    const [sells, pr] = [await supplier(), await approved()];
+    const from = await award({
+      pr,
+      lines: [{ sources: [source(pr, 5)] }],
+      quotations: [{ supplierId: sells.id, offers: [[5, 10]] }],
+      winners: [[0]],
+    });
+    const order = await drafted(from, [lineOf(from, from.palms, 5)]);
+    await retire('/suppliers', sells);
+    const lines = [lineOf(from, from.palms, 4, 0, { lineId: order.lines[0]?.lineId })];
+    refused(await edit(officer, order, { lines }), 422, INACTIVE, ['supplierId:inactive']);
+    expect((await edited(order, { notes: 'x' })).lines).toEqual(order.lines);
+  });
+
   it('clears what may be empty, keeps what it does not name, and writes no row when no fact changed', async () => {
     const from = await award();
     const order = await drafted(from, undefined, {
@@ -929,6 +944,10 @@ describe('a draft’s edit (P4 plan §4.2, §7.3)', () => {
       adjustment: 30,
       adjustmentNote: 'نقل',
       tax: 100,
+      expiredOfferNote: 'أكد المورد السعر',
+    });
+    expect(order).toMatchObject({
+      expectedDeliveryAt: '2099-01-15',
       expiredOfferNote: 'أكد المورد السعر',
     });
     const after = await edited(order, {
@@ -958,6 +977,12 @@ describe('a draft’s edit (P4 plan §4.2, §7.3)', () => {
     refused(await edit(officer, charged, { adjustmentNote: null }), 422, BLOCKED, [
       'adjustmentNote:required',
     ]);
+    const words = {
+      expectedDeliveryAt: '2099-02-01',
+      deliveryTerms: 'التسليم على دفعتين',
+      expiredOfferNote: 'مدّ المورد عرضه',
+    };
+    expect(await edited(charged, words)).toMatchObject(words);
   });
 
   it('answers a stale version 409, and an order past its draft 422 whatever its version', async () => {
@@ -1168,12 +1193,17 @@ describe('what may be ordered of an award now (P4 plan §7.5, §7.8)', () => {
     // to read (OD-73 A), nor of use to them: an order keeps its quotation.
     const editor = await signIn('draft-editor', [EDIT], 'branch', atA);
     for (const who of [editor, officer]) {
-      const { offers: mine } = await offers(from.rfq.id, who, order.id);
-      expect(mine.map(({ quotationId }) => quotationId)).toEqual([from.palms.id]);
+      const mine = await offers(from.rfq.id, who, order.id);
+      expect(mine.offers.map(({ quotationId }) => quotationId)).toEqual([from.palms.id]);
+      // What is open of the requests, which this editor may not open either.
+      expect(shared(mine)[0]?.lines[0]).toEqual([0, 10, [10, 10]]);
     }
+    const lines = [lineOf(from, from.palms, 9, 0, { lineId: order.lines[0]?.lineId })];
+    expect((await edit(editor, order, { lines })).status).toBe(204);
+    expect((await stored(order.id))?.lines.map(({ qty }) => qty)).toEqual([9]);
     refused(await awardNow(editor, other.rfq.id, order.id), 404, 'NOT_FOUND');
     refused(await awardNow(buyerB, from.rfq.id, order.id), 404, 'NOT_FOUND');
-    await submitted(order);
+    await submitted(await read(order));
     refused(
       await awardNow(editor, from.rfq.id, order.id),
       422,
@@ -1207,11 +1237,14 @@ describe('the record (P4 plan §6.7)', () => {
     await plantQuotation(from.palms.id, { validUntil: new Date('2026-01-10T00:00:00.000Z') });
     const expired = { ...facts, validUntil: '2026-01-10' };
     expect((await read(order)).award).toEqual({ ...expired, expired: true });
-    await submitted(order);
+    const live = await submitted(order);
     await plant(order, { submittedAt: new Date('2026-01-10T20:00:00.000Z') });
     expect((await read(order)).award).toEqual({ ...expired, expired: false });
     // Half past midnight on the 11th in Cairo.
     await plant(order, { submittedAt: new Date('2026-01-10T22:30:00.000Z') });
+    expect((await read(order)).award).toEqual({ ...expired, expired: true });
+    // Returned, it is a draft again, whatever day it was sent on: judged today.
+    await ended(live, 'draft', { submittedAt: new Date('2026-01-10T20:00:00.000Z') });
     expect((await read(order)).award).toEqual({ ...expired, expired: true });
   });
 
@@ -1237,6 +1270,9 @@ describe('the record (P4 plan §6.7)', () => {
       tax: false,
     });
     expect(await marks(second)).toEqual({ adjustment: true, tax: false });
+    // One above the quotation by itself carries nothing either, once it bought nothing.
+    await ended(await submitted(second), 'rejected');
+    expect(await marks(second)).toEqual({ adjustment: false, tax: false });
   });
 
   it('counts for that mark the orders of its own quotation, and not another supplier’s', async () => {
@@ -1278,6 +1314,8 @@ describe('the record (P4 plan §6.7)', () => {
       'issued',
     );
     await drafted(from, [lineOf(from, from.palms, 1)]);
+    // One cancelled before it was ever sent has no number to be named by.
+    answered(await cancel(manager, await drafted(from, [lineOf(from, from.palms, 1)])));
     // One returned for amendment is a draft again, though it keeps its number.
     await ended(await submitted(await drafted(from, [lineOf(from, from.palms, 1)])), 'draft');
     const again = await drafted(from, [lineOf(from, from.palms, 4)]);
@@ -1643,6 +1681,24 @@ describe('two acts at once (P4 plan §12.2)', () => {
     refused(await cancel(manager, other), 409, 'STALE_DOCUMENT');
     expect(await stored(other.id)).toMatchObject({ status: 'draft', notes: 'أسبق' });
     expect((await trail(other)).map(({ action }) => action)).toEqual(['create', 'update']);
+  });
+
+  it('an act holds the order to its status as well as its version, for a write that counted none', async () => {
+    const from = await award();
+    const [edits, cancels] = [await drafted(from), await drafted(from)];
+    landFirst(() => plant(edits, { status: 'rejected' }));
+    refused(await edit(officer, edits, { notes: 'x' }), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+      'status:rejected',
+    ]);
+    setAdministrationHookForTests('purchaseOrder.cancel.beforeWrite', () =>
+      plant(cancels, { status: 'rejected' }),
+    );
+    refused(await cancel(manager, cancels), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+      'status:rejected',
+    ]);
+    for (const { id, version } of [edits, cancels]) {
+      expect(await stored(id)).toMatchObject({ status: 'rejected', __v: version });
+    }
   });
 
   it('two cancels, or two edits: one lands', async () => {

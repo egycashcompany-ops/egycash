@@ -176,7 +176,9 @@ describe('the feature graph inside the module (§3.6)', () => {
       'catalog/items',
       'warehouses/warehouses',
     ];
-    const between = internal.filter((entry) => cited.includes(entry.from) && entry.to === ORDERS);
+    // The quotations too, which the orders reach only through the RFQ's answer.
+    const never = [...cited, 'procurement/quotations'];
+    const between = internal.filter((entry) => never.includes(entry.from) && entry.to === ORDERS);
     expect(between.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
     const imported = internal.filter((entry) => entry.from === ORDERS).map((entry) => entry.to);
     expect([...new Set(imported)], 'the scan sees the direction that is allowed').toEqual(

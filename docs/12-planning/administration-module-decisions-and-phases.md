@@ -5889,22 +5889,22 @@ Repository-wide findings outside this module are listed for the owner in
     of them in that order.
   - *One judgement of a decision's button and a return's* (`shared/chain-acts.ts`), moved from the request's rules, so
     the two documents show one reason for one situation: out of reach, then the pairs, then the rung.
-  - *An override stands in for `.approve` on every act of the chain,* reading the order included; whoever holds it and
-    may not open orders decides, and is answered 204.
+  - *An override stands in for `.approve` on a decision and a return,* the load inside them included, and opens no
+    record: whoever holds it and may not open orders decides, and is answered 204.
   - *A cancel gives back what each source still holds,* not what the order bought: the remainder's cancel (P4.7) will
     have given back part already, from the newest need first, and `heldSourcesOf` counts it.
   - *The trail names what was given back:* the request, its line, the item and the quantity, once for each source, on
-    the rejection's row, the return's and the cancel's alike. A request's own trail says nothing of it, and its record
-    shows the order gone.
+    the rejection's row, the return's and the cancel's alike. A request's own trail says nothing of it; its record shows
+    the quantity open again, and the order still listed under its new status.
   - *What moved is said to both screens.* Each act that gives back signals the orders and, for each request written,
     that request's branch.
   - *An order whose department left its branch* opens with no trail, and its decision and return answer 422 `copyMoved`,
     which is typed now for both documents. Its cancel is not asked about the department, so it always has a way out.
-  - *Files §13 does not list:* `shared/chain-acts.ts`, above; `shared/test-hooks.ts`, two hooks more;
-    `purchase-order-progress.ts`, what each source still holds; and `administration-indexes.spec.ts`, which holds that a
-    give-back waits for the requests' indexes as a claim does.
+  - *Files §13 does not give this slice:* `shared/chain-acts.ts`, above; the request's rules, lifecycle and service,
+    which ask it now and name the act to the pairs; and `purchase-order-readers.ts`, whether one key finds an order.
   - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration, and no order can have used it.
-    Once P4.5b is in use the two are reverted together, and what live orders hold stays held (§15 of the re-detail).
+    Once P4.5b is in use, a revert of this one takes P4.5b with it, and what live orders hold stays held; P4.5b alone
+    may be reverted (§15 of the re-detail).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

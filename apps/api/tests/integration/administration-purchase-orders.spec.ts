@@ -335,6 +335,14 @@ const actsOf = ({ availableActions }: AdministrationPurchaseOrderDetailDto): str
   availableActions.map((act) => `${act.key}:${act.enabled ? 'on' : (act.reason ?? '')}`);
 
 const stored = (id: string) => AdministrationPurchaseOrderModel.findById(id).lean().exec();
+/** One more key, over the company, for someone whose own keys reach a branch. */
+const holdsEverywhere = async (who: Person, key: string): Promise<void> => {
+  const role = await rbacService.createRole(
+    { name: { en: `${key} ${next()}`, ar: `${key} ${next()}` }, permissionKeys: [key] },
+    world.adminId,
+  );
+  await rbacService.ensureAssignment(who.id, String(role._id), 'organization');
+};
 /** What a request says was ordered of each of its lines, and how far it went. */
 const orderedOf = async ({ id }: { id: string }) => {
   const doc = await AdministrationPurchaseRequestModel.findById(id).lean().exec();
@@ -1124,6 +1132,7 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     const waiting = await read(order, firstApprover);
     expect(actsOf(waiting)).toEqual(['decide:on', 'return:on']);
     expect(waiting.approvalTrail).toMatchObject({ currentStep: 0, viewerMayDecide: true });
+    expect([waiting.submittedBy, waiting.submittedAt]).toEqual([officer.id, expect.any(String)]);
     const passed = answered<AdministrationPurchaseOrderDetailDto>(
       await decide(firstApprover, order, 'approved', 'السعر مناسب'),
     );
@@ -1205,6 +1214,7 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     expect(rejected).toMatchObject({
       status: 'rejected',
       rejectedByUserId: affairs.id,
+      rejectedAt: expect.any(String) as string,
       availableActions: [],
       number: order.number,
     });
@@ -1252,15 +1262,14 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
       .send({ ...atA, permissionKeys: [APPROVE] });
     expect(granted.status, JSON.stringify(granted.body)).toBe(200);
     deputy.token = await world.login(deputy.email);
-    await plant(order, { createdBy: made(deputy), submittedBy: made(deputy) });
+    await plant(order, { createdBy: made(deputy), submittedBy: made(officer) });
     refused(await decide(deputy, order, 'approved'), 403, PAIR, ['actor:A1']);
-    // Whoever chose the offer, with a decision's own key.
-    await plant(order, {
-      createdBy: made(officer),
-      submittedBy: made(officer),
-      awardedByUserId: made(affairs),
-    });
-    refused(await decide(affairs, order, 'approved'), 403, PAIR, ['actor:B3']);
+    // Whoever chose the offer, by an override, a delegation, and the decision's own key.
+    await plant(order, { createdBy: made(officer) });
+    for (const who of [overrider, deputy, affairs]) {
+      await plant(order, { awardedByUserId: made(who) });
+      refused(await decide(who, order, 'approved'), 403, PAIR, ['actor:B3']);
+    }
     refused(await decide(affairs, order, 'rejected'), 403, PAIR, ['actor:B3']);
     // Whoever decided the rung below: the override settles one rung, and no second.
     const passed = answered<AdministrationPurchaseOrderDetailDto>(
@@ -1285,11 +1294,13 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     for (const act of [decide(officer, order, 'approved'), returned(officer, order)]) {
       refused(await act, 403, 'FORBIDDEN');
     }
-    refused(await decide(affairs, await drafted(from, []), 'approved'), 422, NOT_PENDING, [
-      'status:draft',
-    ]);
-    const stale = { id: order.id, version: order.version + 5 };
-    refused(await decide(affairs, stale, 'approved'), 409, 'STALE_DOCUMENT');
+    // Each clash below is of two refusals, and the first of them answers.
+    const stale = ({ id, version }: Read) => ({ id, version: version + 5 });
+    const draft = await drafted(from, []);
+    refused(await decide(affairs, stale(draft), 'approved'), 422, NOT_PENDING, ['status:draft']);
+    await plant(order, { awardedByUserId: new Types.ObjectId(affairs.id) });
+    refused(await decide(affairs, stale(order), 'approved'), 409, 'STALE_DOCUMENT');
+    await plant(order, { awardedByUserId: new Types.ObjectId(manager.id) });
     // Reads the branch's orders, and stands on neither of this one's rungs.
     expect(actsOf(await read(order, branch))).toEqual(['decide:notYourStep', 'return:notYourStep']);
     refused(await decide(branch, order, 'rejected'), 422, 'ADMINISTRATION_REASON_REQUIRED');
@@ -1316,6 +1327,14 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     const body = { version: order.version, decision: 'approved' };
     refused(await under.post(`/purchase-orders/${order.id}/decide`, body), 404, 'NOT_FOUND');
     expect(actsOf(await read(order, affairs))).toEqual(['decide:on', 'return:on']);
+    // A branch's `.view` opens it all the same, and its acts say what the route would.
+    const both = await signIn('view-a-approve-all', [VIEW], 'branch', atA);
+    await holdsEverywhere(both, APPROVE);
+    expect(actsOf(await read(order, both))).toEqual(['decide:on', 'return:on']);
+    expect(actsOf(await read(order, both, world.branchBId))).toEqual([
+      'decide:outOfReach',
+      'return:outOfReach',
+    ]);
   });
 
   it('is nobody’s once the buyer’s department left the branch: the order opens, and is cancelled', async () => {
@@ -1334,8 +1353,10 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     answered(await cancel(manager, order, { reason: 'أُغلقت الإدارة' }));
   });
 
-  it('is on the chain it was submitted on, whatever the policy or the chain became since', async () => {
+  it('is on the chain and the band it was submitted on, whatever the chain became since', async () => {
     const order = await submitted(await drafted(await award()));
+    // Submitted on the second band, whose chain read then as the first's does.
+    await plant(order, { approvalRequestType: purchaseOrderApprovalType(2) });
     const workflows = AdministrationPurchaseOrderModel.db.collection('approval_workflows');
     const row = { requestType: purchaseOrderApprovalType(1) };
     const live = await workflows.findOne(row);
@@ -1348,7 +1369,7 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
       );
       expect(passed).toMatchObject({
         status: 'pendingApproval',
-        approvalTrail: { currentStep: 1 },
+        approvalTrail: { requestType: purchaseOrderApprovalType(2), currentStep: 1 },
       });
     } finally {
       await workflows.updateOne(row, { $set: { steps: live?.steps } });
@@ -1361,6 +1382,16 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
     const res = await decide(blind, order, 'approved');
     expect([res.status, res.body]).toEqual([204, {}]);
     expect((await stored(order.id))?.approvalSteps).toHaveLength(1);
+  });
+
+  it('is asked under `.approve`, then under the override, which returns an order too', async () => {
+    const who = await signIn('approve-b-override-all', [APPROVE], 'branch', atB);
+    await holdsEverywhere(who, OVERRIDE);
+    const order = await submitted(await drafted(await award()));
+    // Neither of their reads opens an order of A's.
+    const res = await returned(who, order);
+    expect([res.status, res.body]).toEqual([204, {}]);
+    expect((await stored(order.id))?.status).toBe('draft');
   });
 });
 
@@ -1380,6 +1411,7 @@ describe('a return for amendment (PO5; OD-72 B; P4 plan §4.2)', () => {
     const back = answered<AdministrationPurchaseOrderDetailDto>(
       await returned(affairs, passed, 'قلّل كمية الورق'),
     );
+    expect(back.returnedAt).not.toBeNull();
     expect(back).toMatchObject({
       status: 'draft',
       number: order.number,
@@ -1390,7 +1422,13 @@ describe('a return for amendment (PO5; OD-72 B; P4 plan §4.2)', () => {
         {
           round: 1,
           endedBy: 'returned',
-          steps: [expect.objectContaining({ deciderUserId: firstApprover.id })],
+          at: back.returnedAt,
+          steps: [
+            expect.objectContaining({
+              deciderUserId: firstApprover.id,
+              deciderName: expect.any(String) as string,
+            }),
+          ],
         },
       ],
     });
@@ -1454,6 +1492,8 @@ describe('a cancel once submitted (PO10 to PO12)', () => {
         number: order.number,
         cancelReason: 'اعتذر المورد',
         availableActions: [],
+        // Its chain was left where it stood, and waits for nobody.
+        approvalTrail: { currentStep: null, viewerMayDecide: false, viewerMayOverride: false },
       });
       expect(await orderedOf(from.pr)).toEqual(['notOrdered', 0, 0]);
       expect(eventsOf(order)).toEqual([
@@ -2004,12 +2044,8 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
     refused(await as(decides.token).get(`/purchase-orders/${inB.id}`), 404, 'NOT_FOUND');
     refused(await as(decides.token).get('/purchase-orders'), 403, 'FORBIDDEN');
     // The two keys are asked apart: a branch's `.view` beside an organization's `.approve`.
-    const role = await rbacService.createRole(
-      { name: { en: 'Order approver', ar: 'معتمد أوامر الشراء' }, permissionKeys: [APPROVE] },
-      world.adminId,
-    );
     const both = await signIn('view-and-approve', [VIEW], 'branch', atA);
-    await rbacService.ensureAssignment(both.id, String(role._id), 'organization');
+    await holdsEverywhere(both, APPROVE);
     expect((await read(inB, both)).id).toBe(inB.id);
     expect((await listed(both)).map(({ id }) => id)).not.toContain(inB.id);
   });

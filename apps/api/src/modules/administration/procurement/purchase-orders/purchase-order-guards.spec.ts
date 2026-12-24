@@ -331,6 +331,10 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'if (after === null) throw await miss();',
       'giveBackPurchaseRequestLines(held, session)',
     ]);
+    // The requests that were written reach the audit, which signals each requester's screen.
+    expect(write).toContain(
+      'given: { held, requests: await giveBackPurchaseRequestLines(held, session) },',
+    );
     // The rejection alone gives back of a decision; a return and a cancel always do.
     expect(method('decide')).toContain(
       "settled.status === 'rejected' ? heldSourcesOf(before) : [],",
@@ -339,7 +343,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       expect(method(act), act).toMatch(/this\.writeAndGiveBack\(\s*heldSourcesOf\(before\),/);
     }
     // Nothing claims yet (P4.5b), and no draft's act writes a request or an RFQ.
-    expect(service).not.toMatch(/touchAwarded|claimOrdered/);
+    expect(service).not.toMatch(/touchAwarded|claimPurchaseRequestLines/);
     for (const act of ['create', 'update']) {
       expect(method(act), act).not.toMatch(/writeAndGiveBack|heldSourcesOf/);
     }

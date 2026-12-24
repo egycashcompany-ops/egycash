@@ -2563,8 +2563,9 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   otherOrders: AdministrationPurchaseOrderSiblingDto[];
   /**
    * The current round on the chain the order was submitted on, as the engine reads it for this
-   * reader. Null while the order holds no pin, as every draft; off `pendingApproval` it marks no rung
-   * and offers nobody a decision. A rejection's reason is its entry's `comment`.
+   * reader. Null while the order holds no pin, as every draft, and once its department left its
+   * branch; off `pendingApproval` it marks no rung and offers nobody a decision. A rejection's reason
+   * is its entry's `comment`.
    */
   approvalTrail: ApprovalTrailDto | null;
   approvalRounds: AdministrationApprovalRoundDto[];

@@ -68,7 +68,9 @@ its entry here in the same PR.
     they hold. Whoever awarded it may still return it.
   - A submitted, approved or sent order can be cancelled with a reason. A rejection, a return and
     a cancel each free what the order held, so it can be bought again.
-  - A list of the orders that await a decision, the one waiting longest first.
+  - A list of the orders that await a decision, the oldest submission first.
+  - Three new events for automation: `administration.purchaseOrder.approved`, `.rejected` and
+    `.cancelled`. None fires until orders can be submitted.
 - **Administrative Affairs: a purchase order is drafted from an award.** P4.4 of Phase 4
   (`docs/12-planning/administration-module-phase-4.md` §4.4, §6, §7.8). The supplier, the items
   and the prices come from the quotation the award chose; the buyer picks how much, for which

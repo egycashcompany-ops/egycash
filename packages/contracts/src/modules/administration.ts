@@ -482,8 +482,8 @@ export type AdministrationPurchaseOrderRejectedPayload = z.infer<
 
 /**
  * A purchase order cancelled once it had been submitted (rows 10 to 12): the branches it was to be
- * delivered to, what had arrived of it, and whether it was closed short, which no cancel is before
- * P5's receipts. A draft's cancel is no event. The reason stays on the record, never here.
+ * delivered to, what had arrived of it, and `shortClosed`, always false here: an order closed short is
+ * `closed`, and never cancelled. A draft's cancel is no event. The reason stays on the record.
  *
  * The receipt status is spelled out for the reason the request's order status is, above; the
  * contracts' spec holds the two lists equal.

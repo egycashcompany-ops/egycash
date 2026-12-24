@@ -34,7 +34,7 @@ export const administrationKeys = {
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
   /** The RFQ register and each RFQ's record (P3.2, P3.W1), its quotations and comparison (P3.W2). */
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
-  /** The purchase orders (P4.4), for the screens of P4.W1. */
+  /** The purchase orders' register, each one's record, and what its draft may take (P4.W1). */
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
 } as const;
 
@@ -112,6 +112,20 @@ export const rfqQuotationsKey = (rfqId: string): readonly unknown[] =>
 /** One RFQ's offers side by side (P3.W2) — under `rfqs` too: every act on it can move them. */
 export const rfqComparisonKey = (rfqId: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'rfqs', { comparison: rfqId });
+
+export const purchaseOrderListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', params);
+
+/** One order's record (P4.W1) — under `purchaseOrders`, so its topic and its acts re-read it. */
+export const purchaseOrderKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'purchaseOrders', id);
+
+/**
+ * What one draft may still take of its award (P4.W1) — under `purchaseOrders`: another order's
+ * submission is what takes it.
+ */
+export const purchaseOrderAwardKey = (rfqId: string, purchaseOrderId: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

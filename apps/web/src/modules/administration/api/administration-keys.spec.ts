@@ -36,6 +36,9 @@ import {
   purchaseRequestSummaryKey,
   rfqComparisonKey,
   rfqKey,
+  purchaseOrderAwardKey,
+  purchaseOrderKey,
+  purchaseOrderListKey,
   rfqListKey,
   rfqQuotationsKey,
   supplierListKey,
@@ -162,6 +165,23 @@ describe('the module’s query keys', () => {
     // The queue's page is not the register's, nor what awaits a decision, under the same params.
     expect(awaitingSourcingKey({ page: 1 })).not.toEqual(purchaseRequestListKey({ page: 1 }));
     expect(awaitingSourcingKey({ page: 1 })).not.toEqual(awaitingDecisionKey({ page: 1 }));
+    // An order's signal reaches its register, its record and what a draft may still take, and so does a
+    // supplier's, whom an order names; a request's or an RFQ's reaches none of them (P4.W1).
+    const ofOrders = [
+      purchaseOrderListKey({ page: 1 }),
+      purchaseOrderKey('po-1'),
+      purchaseOrderAwardKey('rfq-1', 'po-1'),
+      purchaseOrderAwardKey('rfq-1', 'po-2'),
+    ];
+    expect(new Set(ofOrders.map((key) => JSON.stringify(key))).size).toBe(4);
+    for (const key of ofOrders) {
+      for (const topic of ['administration.purchaseOrder', 'administration.supplier']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      for (const topic of ['administration.purchaseRequest', 'administration.rfq']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
     // The policy's own signal reaches the one read both its cards draw (P3.W3).
     expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);
     // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.

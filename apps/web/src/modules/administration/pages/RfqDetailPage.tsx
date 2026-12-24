@@ -61,6 +61,8 @@ import {
 import { printRfq } from '../api/rfqs-api';
 import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries';
 import { AwardDialog } from '../components/AwardDialog';
+import { Fact } from '../components/DocumentFacts';
+import { OrdersCard } from '../components/OrderCitations';
 import { QuotationsCard } from '../components/QuotationsCard';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
@@ -79,41 +81,6 @@ import { readRefused, rfqRefusalAlert } from '../lib/refusals';
 const P = 'administration.rfqs';
 
 type Translate = ReturnType<typeof useT>;
-
-/**
- * One label/value row, as the request's record writes them. `value` is already formatted — this
- * only lays it out. An empty value is a dash in the page's own direction, and free text or a name
- * stored in Arabic is isolated inside a cell that keeps the page's side (D-22).
- */
-const Fact = ({
-  label,
-  value,
-  note,
-  auto = false,
-  wide = false,
-}: {
-  label: string;
-  value: string | null;
-  /** What the value is, where its name does not say it. */
-  note?: string;
-  /** A person's name or free text: read in its own direction, in either language. */
-  auto?: boolean;
-  /** Takes both columns of the facts' grid. */
-  wide?: boolean;
-}): JSX.Element => {
-  const empty = value === null || value === '';
-  return (
-    <div className={`py-2 ${wide ? 'sm:col-span-2' : ''}`}>
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="mt-0.5 text-sm text-slate-800 dark:text-slate-100">
-        {empty ? '—' : auto ? <span dir="auto">{value}</span> : value}
-      </dd>
-      {note !== undefined && (
-        <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{note}</dd>
-      )}
-    </div>
-  );
-};
 
 /**
  * Prints one paper, and says why when nothing was printed: the browser blocked the tab, or the server
@@ -668,6 +635,8 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
           <AwardCard rfq={rfq} figures={rfq.awardFigures} className="lg:col-span-2" />
         )}
         <RfqSignedCopy rfq={rfq} unread={unread} rereading={isFetching} onRefused={reread} />
+        {/* An order comes from an award alone (P4Q-2). */}
+        {rfq.awardFigures !== null && <OrdersCard orders={rfq.orders} className="lg:col-span-3" />}
       </div>
 
       <IssueRfqDialog

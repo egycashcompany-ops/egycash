@@ -28,6 +28,7 @@ const SUPPLIER_CLIENT = client('suppliers-api.ts');
 const REQUEST_CLIENT = client('purchase-requests-api.ts');
 const RFQ_CLIENT = client('rfqs-api.ts');
 const POLICY_CLIENT = client('procurement-policy-api.ts');
+const ORDER_CLIENT = client('purchase-orders-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -45,7 +46,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the nine routers the client targets', () => {
+  it('mounts the ten routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -56,11 +57,12 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1) and the policy's
-    // (P3.W3), and may the RFQs' (P3.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3)
+    // and the purchase orders' (P4.W1), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
+    expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-orders',\s*router:/u);
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -391,9 +393,38 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
+  it('the purchase orders: list, one, what a draft may take, and the cancel — each act’s call with its screen (P4.W1)', () => {
+    const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
+    const served = declared(routes);
+    for (const route of ['get /', 'get /award', 'get /:id', 'post /:id/cancel']) {
+      expect(served.has(route), route).toBe(true);
+    }
+    // `/award` registered after '/:id' would be read as an order's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/award')).toBeGreaterThan(-1);
+    expect(registered('/award')).toBeLessThan(registered('/:id'));
+    for (const call of [
+      'getPage<AdministrationPurchaseOrderDto>(`/administration/purchase-orders${buildQuery(params)}`)',
+      'get<AdministrationPurchaseOrderDetailDto>(`/administration/purchase-orders/${id}`)',
+      '`/administration/purchase-orders/award${buildQuery(query)}`',
+      '`/administration/purchase-orders/${id}/cancel`',
+    ]) {
+      expect(ORDER_CLIENT, call).toContain(call);
+    }
+    // A write answers 204 to who may write and not read.
+    expect(ORDER_CLIENT).toMatch(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/u);
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
     // The supplier's, the request's and the RFQ's one DELETE each remove a file's link (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
+    for (const source of [
+      CATALOG_CLIENT,
+      WAREHOUSE_CLIENT,
+      PEOPLE_CLIENT,
+      POLICY_CLIENT,
+      ORDER_CLIENT,
+    ]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

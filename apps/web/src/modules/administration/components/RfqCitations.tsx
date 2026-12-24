@@ -1,11 +1,13 @@
 // The RFQs that already cite one purchase-request line (P3 plan §7.7), beside it in the queue and
 // in the editor's lines dialog: a hint, which blocks nothing — citing a line claims none of it. One
 // row per RFQ in the order the API sent them, oldest first: its number, its status, and, once it is
-// awarded, whether this very line was. The API lists a line's live and awarded RFQs, so one without a
-// number is a draft: it says «مسودة» once, with no pill repeating it.
+// awarded, whether this very line was, and what became of its offer (P4.W1): the order that holds it,
+// a draft order, or none yet. The API lists a line's live and awarded RFQs, so one without a number is
+// a draft: it says «مسودة» once, with no pill repeating it.
 //
 // The API reads them outside the reader's own reach, so a link may open the record's 404; a reader
-// without the RFQ read, or a place that must not be left (`linked` false), sees the number alone.
+// without the RFQ read, or a place that must not be left (`linked` false), sees the number alone. The
+// order is named by its number alone, and by none to a reader who may not open it.
 import { type AdministrationPurchaseRequestLineRfqDto } from '@ecms/contracts';
 import { Link } from 'react-router-dom';
 import { useT } from '../../../platform/localization/useT';
@@ -14,6 +16,7 @@ import { rfqUnnumberedKey } from '../lib/rfq-view';
 import { RfqStatusBadge } from './RfqStatusBadge';
 
 const LINK = 'text-brand-700 hover:underline dark:text-brand-300';
+const ORDER = 'administration.purchaseRequests.sourcing.order';
 
 export const RfqCitations = ({
   rfqs,
@@ -56,6 +59,23 @@ export const RfqCitations = ({
                   rfq.awarded
                     ? 'administration.purchaseRequests.sourcing.lineAwarded'
                     : 'administration.purchaseRequests.sourcing.lineNotAwarded',
+                )}
+              </span>
+            )}
+            {rfq.order !== null && (
+              <span
+                className="text-xs text-slate-500 dark:text-slate-400"
+                data-line-order={rfq.order.state}
+              >
+                {rfq.order.number === null ? (
+                  t(`${ORDER}.${rfq.order.state}`)
+                ) : (
+                  <>
+                    {t(`${ORDER}.orderedBy`)}{' '}
+                    <span dir="ltr" className="whitespace-nowrap font-mono text-xs">
+                      {rfq.order.number}
+                    </span>
+                  </>
                 )}
               </span>
             )}

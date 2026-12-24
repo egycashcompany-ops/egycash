@@ -39,7 +39,7 @@ const CREATE = 'administrationPurchaseRequest.create';
 const APPROVE = 'administrationPurchaseRequest.approve';
 
 /** The list's first page with no filter set, as the screen asks for it. */
-const FIRST_PAGE = { page: 1, pageSize: 25, status: [], departmentIds: [] };
+const FIRST_PAGE = { page: 1, pageSize: 25, status: [], orderStatus: [], departmentIds: [] };
 const WAITING = requestRow();
 const DRAFT = requestRow({
   id: 'pr-2',
@@ -219,6 +219,32 @@ describe('the register’s filters — each narrows the server’s answer', () =
     expect(html).not.toContain('PR-2026-000014');
   });
 
+  it('sends how far a request is bought, several at once, apart from its status (P4.W1)', () => {
+    const html = render(
+      [VIEW],
+      '/administration/purchase-requests?ordering=notOrdered,partiallyOrdered,bogus',
+      [
+        [
+          purchaseRequestListKey({
+            ...FIRST_PAGE,
+            orderStatus: ['notOrdered', 'partiallyOrdered'],
+          }),
+          pageOf([WAITING]),
+        ],
+      ],
+    );
+    expect(html).toContain('PR-2026-000014');
+    // Nothing matching it is said as nothing matching, never as an empty register.
+    const none = render([VIEW], '/administration/purchase-requests?ordering=fullyOrdered', [
+      [purchaseRequestListKey({ ...FIRST_PAGE, orderStatus: ['fullyOrdered'] }), pageOf([])],
+    ]);
+    expect(text(none)).toContain(ar('administration.purchaseRequests.empty.filtered'));
+    // Taken off with the rest.
+    expect(SOURCE.slice(SOURCE.indexOf('onClear={'), SOURCE.indexOf('<SearchInput'))).toContain(
+      'ordering: null,',
+    );
+  });
+
   it('offers each company department once and sends every copy of the one chosen', () => {
     const html = render([VIEW], '/administration/purchase-requests?dept=catalog%3Acat-adm', [
       [
@@ -372,9 +398,18 @@ describe('the register’s filters — each narrows the server’s answer', () =
   });
 
   it('remembers every filter it reads across visits — `page` derived, never kept', () => {
-    expect(SOURCE).toContain(
-      "const REMEMBERED_FILTERS = ['q', 'status', 'dept', 'mine', 'from', 'to', 'size', 'sort'] as const;",
-    );
+    const kept = /const REMEMBERED_FILTERS = \[([^\]]*)\] as const;/u.exec(SOURCE)?.[1] ?? '';
+    expect(kept.match(/\w+/gu)).toEqual([
+      'q',
+      'status',
+      'ordering',
+      'dept',
+      'mine',
+      'from',
+      'to',
+      'size',
+      'sort',
+    ]);
     expect(SOURCE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
   });
 });
@@ -408,7 +443,7 @@ describe('the register’s empty and failed lists', () => {
 // P2.W2: the register's grouped counts, from `GET /summary` under the register's own filters.
 describe('the register’s grouped counts', () => {
   /** The summary as the register asks it with no filter set: its filters, no page, no order. */
-  const NO_FILTER = { status: [], departmentIds: [] };
+  const NO_FILTER = { status: [], orderStatus: [], departmentIds: [] };
   const SUMMARY: AdministrationPurchaseRequestSummaryDto = {
     total: 12,
     byStatus: [

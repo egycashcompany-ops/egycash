@@ -18,8 +18,8 @@
 // alone has no tile but that count, and reaches the home through a record's breadcrumb — so the
 // no-access panel shows only when there is neither a tile nor a count.
 //
-// The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so does the
-// procurement policy (P3.W3), which is one record.
+// The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so do the procurement
+// policy (P3.W3), which is one record, and the purchase orders (P4.W1).
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -32,6 +32,7 @@ import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import {
   BoxIcon,
   BuildingIcon,
+  CartIcon,
   ChatIcon,
   ClipboardIcon,
   CogIcon,
@@ -101,6 +102,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     descKey: 'administration.home.cards.rfqs',
     icon: ChatIcon,
     permission: 'administrationRfq.view',
+  },
+  {
+    to: '/administration/purchase-orders',
+    titleKey: 'administration.nav.purchaseOrders',
+    descKey: 'administration.home.cards.purchaseOrders',
+    icon: CartIcon,
+    permission: 'administrationPurchaseOrder.view',
   },
   {
     to: '/administration/procurement-policy',

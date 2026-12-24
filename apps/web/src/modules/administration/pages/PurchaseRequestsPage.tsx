@@ -26,9 +26,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_SORTS,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   type AdministrationPurchaseRequestDto,
+  type AdministrationPurchaseRequestOrderStatus,
   type AdministrationPurchaseRequestStatus,
   type Locale,
 } from '@ecms/contracts';
@@ -59,12 +61,25 @@ import {
 } from '../lib/purchase-request-view';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
-const REMEMBERED_FILTERS = ['q', 'status', 'dept', 'mine', 'from', 'to', 'size', 'sort'] as const;
+const REMEMBERED_FILTERS = [
+  'q',
+  'status',
+  'ordering',
+  'dept',
+  'mine',
+  'from',
+  'to',
+  'size',
+  'sort',
+] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
 
 const isStatus = (value: string): value is AdministrationPurchaseRequestStatus =>
   (ADMINISTRATION_PURCHASE_REQUEST_STATUSES as readonly string[]).includes(value);
+
+const isOrderStatus = (value: string): value is AdministrationPurchaseRequestOrderStatus =>
+  (ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES as readonly string[]).includes(value);
 
 const isSort = (value: string): boolean =>
   (ADMINISTRATION_PURCHASE_REQUEST_SORTS as readonly string[]).includes(value);
@@ -80,6 +95,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
 
   const search = sp.get('q') ?? '';
   const statuses = (sp.get('status') ?? '').split(',').filter(isStatus);
+  const orderStatuses = (sp.get('ordering') ?? '').split(',').filter(isOrderStatus);
   const departmentKey = sp.get('dept') ?? '';
   const mine = sp.get('mine') === '1';
   const from = sp.get('from') ?? '';
@@ -128,6 +144,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   const hasActiveFilters =
     search !== '' ||
     statuses.length > 0 ||
+    orderStatuses.length > 0 ||
     departmentKey !== '' ||
     mine ||
     from !== '' ||
@@ -138,6 +155,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
     () => ({
       search: search.trim() || undefined,
       status: statuses,
+      orderStatus: orderStatuses,
       departmentIds,
       requesterUserId: mine ? me?.id : undefined,
       from: from || undefined,
@@ -318,7 +336,15 @@ export const PurchaseRequestsPage = (): JSX.Element => {
         <FilterBar
           hasActiveFilters={hasActiveFilters}
           onClear={() =>
-            patch({ q: null, status: null, dept: null, mine: null, from: null, to: null })
+            patch({
+              q: null,
+              status: null,
+              ordering: null,
+              dept: null,
+              mine: null,
+              from: null,
+              to: null,
+            })
           }
         >
           <SearchInput
@@ -335,6 +361,17 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             }))}
             value={statuses}
             onChange={(values) => patch({ status: values.length === 0 ? null : values.join(',') })}
+          />
+          <MultiSelect
+            label={t('administration.purchaseRequests.filters.orderStatus')}
+            options={ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES.map((status) => ({
+              value: status,
+              label: t(`administration.purchaseRequests.orderStatus.${status}`),
+            }))}
+            value={orderStatuses}
+            onChange={(values) =>
+              patch({ ordering: values.length === 0 ? null : values.join(',') })
+            }
           />
           <Select
             aria-label={t('administration.purchaseRequests.columns.department')}

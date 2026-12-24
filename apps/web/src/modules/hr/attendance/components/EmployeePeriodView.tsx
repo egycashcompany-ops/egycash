@@ -360,6 +360,10 @@ export const EmployeePeriodView = ({
       ? null
       : {
           employeeId,
+          arrivedLateMinutes: null,
+          completedShift: false,
+          arrivalBy: null,
+          departureBy: null,
           employeeCode: header.code,
           employeeName: header.name,
           employeePhotoFileId: null,
@@ -406,6 +410,7 @@ export const EmployeePeriodView = ({
           avgWorked: summary.avgWorkedMinutes,
           totalWorked: summary.totalWorkedMinutes,
           lateDays: summary.lateDays,
+          lateDoneDays: summary.lateDoneDays,
           lateMinutesTotal: summary.lateMinutesTotal,
           shortfallTotal: summary.shortfallMinutesTotal,
           absentDays: summary.absentDays,

@@ -214,6 +214,8 @@ const render = (
  * written nothing for, and `status` is the resolved label the server worked out when it was read.
  */
 const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRowDto => ({
+  arrivalBy: { source: 'device', area: null },
+  departureBy: { source: 'mobile', area: 'Client site' },
   employeeId: 'e-1',
   employeeCode: 'EMP-0007',
   employeeName: 'سارة أحمد',
@@ -228,6 +230,8 @@ const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRow
   provisionalDay: null,
   employeeBranch: { ar: 'المهندسين', en: 'Mohandessin' },
   employeeJobTitle: { ar: 'أمين خزينة', en: 'Treasurer' },
+  arrivedLateMinutes: null,
+  completedShift: false,
   punchCount: 2,
   checkInCount: 1,
   checkOutCount: 1,
@@ -256,6 +260,7 @@ const summary = (
   avgWorkedMinutes: 460,
   totalWorkedMinutes: 460,
   lateDays: 1,
+  lateDoneDays: 0,
   lateMinutesTotal: 20,
   shortfallMinutesTotal: 20,
   absentDays: 0,
@@ -309,8 +314,8 @@ describe('the notice on the pages that set hours', () => {
 describe('the daily sheet names both ends of a short day', () => {
   /**
    * The status column carried the late minutes and nothing at the other end, so a row the engine
-   * calls «تأخير وانصراف مبكر» told half its story. `+` is time arrived late, `−` time left early,
-   * and the early figure takes the colour the timeline gives it so the two read apart at a glance.
+   * calls «تأخير وانصراف مبكر» told half its story. Both are written in words,
+   * under the time they are about.
    *
    * THE ENGINE DECIDES: under the flexible-hours rule a departure before the hour costs nothing
    * once the day's hours are complete, so the figure is drawn only on a status that already says
@@ -328,13 +333,10 @@ describe('the daily sheet names both ends of a short day', () => {
     return sheetRow({ status: d.status, day: d, figures: figuresOf(d) });
   };
 
-  it('shows the early-leave minutes beside the late ones, in their own colour', () => {
+  it('says how early they left beside how late they came', () => {
     const html = sheet({ permissions: ['attendance.view'], seed: seedSheet([shortDay()]) });
-    expect(html).toContain('text-[color:var(--att-early)]');
-    expect(html).toContain('title="Left early"');
-    // And the late minutes keep the colour and the sign they always had.
-    expect(html).toContain('text-[color:var(--att-warn)]');
-    expect(html).toContain('title="Late"');
+    expect(html).toContain('0:15 early');
+    expect(html).toContain('1:07 late');
   });
 
   it('shows nothing early on a day the engine does not call early', () => {
@@ -343,8 +345,8 @@ describe('the daily sheet names both ends of a short day', () => {
       // The engine calls it only late; the early figure is still in the DTO and must not be drawn.
       seed: seedSheet([shortDay({ status: 'late' })]),
     });
-    expect(html).not.toContain('text-[color:var(--att-early)]');
-    expect(html).toContain('text-[color:var(--att-warn)]');
+    expect(html).not.toContain('0:15 early');
+    expect(html).toContain('1:07 late');
   });
 });
 
@@ -373,7 +375,12 @@ describe('the daily sheet while working times are off', () => {
         date: TODAY,
         total: 1,
         byStatus,
+        cameLate: (byStatus.late ?? 0) + (byStatus.lateAndEarly ?? 0),
+        cameLateDone: 0,
+        byMethod: { fingerprint: 0, phone: 0 },
         arrivals: [],
+        places: [],
+        shiftStarts: [],
         dayStart: null,
         graceMinutes: 0,
         lastPunchAt: null,
@@ -391,7 +398,8 @@ describe('the daily sheet while working times are off', () => {
       },
     });
     expect(text(html)).toContain('9:20 AM');
-    for (const word of ['Late', 'Overtime', 'Arrived on time', 'No schedule', 'Shortfall'])
+    expect(text(html)).toContain('Present');
+    for (const word of ['Late', 'Overtime', 'On time', 'No schedule', 'Shortfall'])
       expect(text(html), word).not.toContain(word);
     // And with them in force, the same screen names them again.
     const measured = sheet({
@@ -402,7 +410,7 @@ describe('the daily sheet while working times are off', () => {
         inForce(qc);
       },
     });
-    for (const word of ['Late', 'Overtime', 'Arrived on time'])
+    for (const word of ['Late', 'On time'])
       expect(text(measured), word).toContain(word);
   });
 
@@ -415,26 +423,26 @@ describe('the daily sheet while working times are off', () => {
       },
     });
     expect(text(html)).toContain('Late');
-    expect(text(html)).toContain('Overtime');
+    expect(text(html)).toContain('0:20 late');
   });
 
-  it('still shows overtime approved before the switch, on a day nothing is derived for', () => {
+  it('still lets overtime approved before the switch be lowered, on a day nothing is derived for', () => {
     const kept = { ...scans, approvedOvertimeMinutes: 45 };
     const html = sheet({
-      permissions: ['attendance.view'],
+      permissions: ['attendance.view', 'attendance.approveOvertime'],
       seed: (qc) => {
         seedSheet([{ ...scanRow, day: kept, figures: figuresOf(kept) }])(qc);
         counted({ present: 1 })(qc);
       },
     });
-    expect(text(html)).toContain('Overtime');
+    expect(text(html)).toContain('Approve overtime');
     expect(text(html)).toContain('0:45');
   });
 
   it('does not open on an empty board for a «late» filter remembered from before', () => {
     const html = sheet({
       permissions: ['attendance.view'],
-      path: '/attendance/daily?status=late,lateAndEarly,earlyLeave&sort=late&dir=desc',
+      path: '/attendance/daily?show=late&sort=late&dir=desc',
       // Seeded under the default board's key: the remembered filter and order are not asked for.
       seed: (qc) => {
         seedSheet([scanRow])(qc);
@@ -449,15 +457,10 @@ describe('the daily sheet reads quantities and offers only what the caller may d
   it('renders the derived numbers for the day', () => {
     const html = sheet({ permissions: ['attendance.view'] });
     expect(html).toContain('EMP-0007');
-    // late 20 → 0:20, overtime approved 30 / derived 90.
-    //
-    // WORKED HOURS ARE NO LONGER A COLUMN HERE (stage 6, the owner's column list). The sheet
-    // answers "who is in, and are they on time" — the span it already shows is where the hours
-    // come from, and on a payroll where most people never scan out the figure was 0:00 on the
-    // majority of rows anyway. The employee's month still carries it.
-    expect(html).toContain('0:20');
-    expect(html).toContain('0:30');
-    expect(html).toContain('1:30');
+    // Late by 20 minutes, and the hours beside the hours due: what the owner decides by (2026-12-23).
+    expect(html).toContain('0:20 late');
+    expect(html).toContain('7:40');
+    expect(html).toContain('−0:20');
   });
 
   // §1: a sheet that showed a value would have crossed into Payroll. The markup is the proof.
@@ -466,11 +469,15 @@ describe('the daily sheet reads quantities and offers only what the caller may d
     expect(html).not.toMatch(/EGP|ج\.م|salary|amount/i);
   });
 
-  it('offers the CSV only to a holder of attendance.export', () => {
+  it('offers the CSV and the PDF only to a holder of attendance.export', () => {
     expect(sheet({ permissions: ['attendance.view', 'attendance.export'] })).toContain(
       'Export CSV',
     );
+    expect(sheet({ permissions: ['attendance.view', 'attendance.export'] })).toContain(
+      'PDF report',
+    );
     expect(sheet({ permissions: ['attendance.view'] })).not.toContain('Export CSV');
+    expect(sheet({ permissions: ['attendance.view'] })).not.toContain('PDF report');
   });
 
   it('offers the overtime approval only to a holder of the key, and only on an unfrozen surplus', () => {
@@ -497,7 +504,7 @@ describe('the daily sheet reads quantities and offers only what the caller may d
   it('renders Arabic copy in Arabic', () => {
     const html = sheet({ locale: 'ar', permissions: ['attendance.view'] });
     expect(html).toContain('الحضور اليومي');
-    expect(html).toContain('متأخر');
+    expect(html).toContain('تأخير');
     expect(html).not.toContain('Daily attendance');
   });
 
@@ -515,11 +522,9 @@ describe('the daily sheet reads quantities and offers only what the caller may d
     expect(html).not.toContain('اعتماد الإضافي');
   });
 
-  it('prints the expected hours, which no day row carries', () => {
-    // 07:00–15:00 UTC is 9 AM – 5 PM in Cairo — the business clock (R10), never the browser's
-    // zone — and the sheet is the only screen that shows what was expected of somebody.
-    const text = sheet({ permissions: ['attendance.view'] }).replace(/<[^>]+>/g, '');
-    expect(text).toContain('9:00 AM – 5:00 PM');
+  it('says how much overtime an approval is for, on the approval itself', () => {
+    const html = sheet({ permissions: ['attendance.view', 'attendance.approveOvertime'] });
+    expect(html).toContain('1:30');
   });
 
   it('writes the arrival before the departure, in the direction being read', () => {
@@ -536,7 +541,13 @@ describe('the daily sheet reads quantities and offers only what the caller may d
 
 describe('the order of the sheet, and the URL that holds it', () => {
   it('opens on check-in ascending and says so where a screen reader can hear it', () => {
-    const html = sheet({ permissions: ['attendance.view'] });
+    const html = sheet({
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet([sheetRow()])(qc);
+        inForce(qc);
+      },
+    });
     // The owner's default. The sort is a row of pressed/unpressed buttons now (a board of people,
     // not a table): `aria-pressed` is what a screen reader announces, the ▲ is for the eye.
     expect(html).toContain('aria-pressed="true"');
@@ -545,16 +556,7 @@ describe('the order of the sheet, and the URL that holds it', () => {
     // Every sortable heading is a real BUTTON, so it is in the tab order and answers Enter and
     // Space with no key handling of our own — «keyboard-accessible headers», his words.
     expect(html).toContain('title="Sort descending"');
-    for (const column of [
-      'Employee',
-      'Code',
-      'Status',
-      'Arrived',
-      'Left',
-      'Worked',
-      'Late',
-      'Shortfall',
-    ]) {
+    for (const column of ['Employee', 'Code', 'Status', 'Arrived', 'Left', 'Late', 'Shortfall']) {
       expect(html, column).toContain(column);
     }
   });
@@ -814,6 +816,8 @@ describe('the day decision dialog', () => {
         {
           status: 'noRecord',
           day: day({ status: 'noRecord', firstInAt: null, lastOutAt: null }),
+          arrivedLateMinutes: null,
+          completedShift: false,
           punchCount: 0,
         },
       );
@@ -995,6 +999,8 @@ describe('the employee period', () => {
     return {
       date: PERIOD.from,
       status: 'present',
+      arrivedLateMinutes: null,
+      completedShift: false,
       expectedStartAt: null,
       expectedEndAt: null,
       provisional: false,

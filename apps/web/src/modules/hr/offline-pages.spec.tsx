@@ -76,6 +76,7 @@ const figures = (range: PeriodRange): AttendanceEmployeeSummaryDto => ({
   avgWorkedMinutes: 470,
   totalWorkedMinutes: 8460,
   lateDays: 2,
+  lateDoneDays: 0,
   lateMinutesTotal: 25,
   shortfallMinutesTotal: 25,
   absentDays: 0,

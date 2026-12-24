@@ -1,13 +1,11 @@
-// The board's toolbar: a STATUS SEGMENTED CONTROL (the statuses that have somebody in them, each
-// with its count; the empty ones tucked under «More» so the strip never overflows) and one SORT
-// dropdown with a direction toggle — rather than a long tab strip and a row of eight pills.
+// The attendance lists' SORT control: one dropdown of the orders with a direction toggle, rather than a
+// row of eight pills.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../../../shared/lib/cn';
-import { DOT, FIG, INK, INK2, INK3, type Tone } from './view-parts';
-import { numeral } from './view-format';
+import { INK, INK2, INK3 } from './view-parts';
 
 /** A button with a menu under it; closes on an outside press, Escape, or a pick. Menu stays in the DOM. */
-const Dropdown = ({
+export const Dropdown = ({
   trigger,
   label,
   active,
@@ -67,74 +65,6 @@ const Dropdown = ({
       >
         {children}
       </div>
-    </div>
-  );
-};
-
-export interface StatusSegment<K extends string> {
-  key: K;
-  label: string;
-  value: number;
-  tone: Tone;
-}
-
-export const StatusSegments = <K extends string>({
-  segments,
-  active,
-  allKey,
-  onPick,
-  moreLabel,
-  ariaLabel,
-}: {
-  segments: StatusSegment<K>[];
-  active: K;
-  allKey: K;
-  onPick: (k: K) => void;
-  moreLabel: string;
-  ariaLabel: string;
-}): JSX.Element => {
-  const shown = segments.filter((s) => s.key === allKey || s.value > 0 || s.key === active);
-  const rest = segments.filter((s) => !shown.includes(s));
-  const pick = (k: K): void => onPick(active === k && k !== allKey ? allKey : k);
-  return (
-    <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl bg-[var(--att-sheet-2)] p-1" role="tablist" aria-label={ariaLabel}>
-      {shown.map((s) => {
-        const on = active === s.key;
-        return (
-          <button
-            key={s.key}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => pick(s.key)}
-            className={cn(
-              'inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium transition-[background-color,color,box-shadow]',
-              on ? cn('bg-[var(--att-sheet)] shadow-[0_1px_2px_rgba(15,23,42,0.18)]', INK) : cn(INK2, 'hover:text-[color:var(--att-ink)]'),
-            )}
-          >
-            {s.key !== allKey && <span className={cn('h-2 w-2 rounded-full', DOT[s.tone])} aria-hidden />}
-            {s.label}
-            <bdi className={cn('text-[12px] font-semibold', FIG, on ? INK : INK3)}>{numeral(s.value)}</bdi>
-          </button>
-        );
-      })}
-      {rest.length > 0 && (
-        <Dropdown trigger={moreLabel} align="end">
-          {rest.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="menuitem"
-              onClick={() => pick(s.key)}
-              className={cn('flex items-center gap-2 rounded-lg px-2.5 py-2 text-start text-[13px] transition-colors hover:bg-[var(--att-sheet-2)]', INK2)}
-            >
-              <span className={cn('h-2 w-2 rounded-full', DOT[s.tone])} aria-hidden />
-              <span className="flex-1">{s.label}</span>
-              <bdi className={cn('text-[12px] font-semibold', FIG, INK3)}>{numeral(s.value)}</bdi>
-            </button>
-          ))}
-        </Dropdown>
-      )}
     </div>
   );
 };

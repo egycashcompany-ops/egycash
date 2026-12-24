@@ -140,7 +140,7 @@ export const QueueBoard = ({
         {cards.map((c) => (
           <li key={c.key} className="lv-run">
             <div className="lv-run-head">
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-[1_1_15rem]">
                 <span className="lv-who block truncate">{c.name}</span>
                 <span className="lv-2">
                   {[

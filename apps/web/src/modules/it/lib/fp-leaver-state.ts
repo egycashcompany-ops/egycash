@@ -29,6 +29,12 @@ export const removalsById = (
 ): ReadonlyMap<string, ItFpRemovalDto> =>
   new Map(sources.flatMap((list) => list.map((r) => [r.id, r] as const)));
 
+/** Is this the person looked for? The same three fields the server searches. */
+export const isAbout = (r: ItFpRemovalDto, search: string): boolean => {
+  const q = search.trim().toLowerCase();
+  return q === '' || [r.userId, r.personName ?? '', r.employeeCode ?? ''].some((v) => v.toLowerCase().includes(q));
+};
+
 /** The one that counts for each person on each machine: on its way before any other, then the newest. */
 export const currentRemovals = (
   removals: Iterable<ItFpRemovalDto>,

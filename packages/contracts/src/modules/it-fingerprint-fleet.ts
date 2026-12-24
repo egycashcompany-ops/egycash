@@ -1182,6 +1182,7 @@ export interface ItFpRemovalsDto {
     done: number;
     skipped: number;
     pendingApproval: number;
+    cancelled: number;
   };
 }
 
@@ -1248,6 +1249,8 @@ export const ItFpRemovalsQuerySchema = z
     machineKey: machineKey.optional(),
     /** `open` = the queue and the pending list; `history` = what is over. Both by default. */
     phase: z.enum(['open', 'history']).optional(),
+    /** Part of an id, a name or an ECMS code: how one person is found past the newest ones. */
+    search: z.string().trim().max(80).optional(),
     limit: zod3CoercedNumber().check(integer()).min(1).max(500).default(200),
   })
   .strict();

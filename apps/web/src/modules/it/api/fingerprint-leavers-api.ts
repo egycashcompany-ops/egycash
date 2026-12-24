@@ -10,7 +10,7 @@
 // itself while the branch server does its work a few seconds at a time. It asks for what CHANGED
 // since it last asked, and keeps the rest: five hundred people are followed, not the newest two
 // hundred, and none of it is lost on a refresh, because the work is the server's.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ItFpCheckDto,
   type ItFpLeaverPolicyDto,
@@ -34,8 +34,8 @@ const KEY = ['it', 'fingerprintLeavers'] as const;
 
 export const getCheck = (): Promise<ItFpCheckDto> => get<ItFpCheckDto>(`${BASE}/leavers`);
 
-export const getRemovals = (phase: 'open' | 'history'): Promise<ItFpRemovalsDto> =>
-  get<ItFpRemovalsDto>(`${BASE}/removals${buildQuery({ phase, limit: 200 })}`);
+export const getRemovals = (query: { phase?: 'open' | 'history'; search?: string }): Promise<ItFpRemovalsDto> =>
+  get<ItFpRemovalsDto>(`${BASE}/removals${buildQuery({ ...query, limit: 500 })}`);
 
 export const getRemovalsLive = (since: string): Promise<ItFpRemovalsLiveDto> =>
   get<ItFpRemovalsLiveDto>(`${BASE}/removals/live${buildQuery({ since })}`);
@@ -86,12 +86,30 @@ export const useLeaversCheck = (enabled: boolean) =>
     refetchOnMount: false,
   });
 
-/** The newest of the queue and of the history. What moves meanwhile comes through `useRemovalsLive`. */
-export const useRemovals = (phase: 'open' | 'history') =>
+/** The newest of the queue. What moves meanwhile comes through `useRemovalsLive`. */
+export const useOpenRemovals = () =>
   useQuery({
-    queryKey: [...KEY, 'removals', phase],
-    queryFn: () => getRemovals(phase),
+    queryKey: [...KEY, 'removals', 'open'],
+    queryFn: () => getRemovals({ phase: 'open' }),
     refetchInterval: 15_000,
+  });
+
+/** The newest of the history, read once with each check: what is added after it comes the same way. */
+export const usePastRemovals = (checkedAt: string | undefined) =>
+  useQuery({
+    queryKey: [...KEY, 'removals', 'history', checkedAt],
+    queryFn: () => getRemovals({ phase: 'history' }),
+    enabled: checkedAt !== undefined,
+    placeholderData: keepPreviousData,
+  });
+
+/** One person's removals, however old: the lists above hold the newest five hundred each. */
+export const useFoundRemovals = (search: string) =>
+  useQuery({
+    queryKey: [...KEY, 'removals', 'found', search],
+    queryFn: () => getRemovals({ search }),
+    enabled: search !== '',
+    placeholderData: keepPreviousData,
   });
 
 /** Every machine's progress, and every removal that changed since the check was read, by id. */

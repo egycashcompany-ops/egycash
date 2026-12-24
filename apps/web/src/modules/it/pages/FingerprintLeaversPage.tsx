@@ -38,6 +38,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
+import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { saveBlob } from '../../../shared/lib/api-client';
@@ -65,15 +66,17 @@ import {
   type LeaverFilterState,
 } from '../components/fp-leavers';
 import { QueueBoard, RetryDialog, StopDialog, queueCards, type RetryAsk } from '../components/fp-leaver-queue';
-import { failedOf, removalsById, rowsNow, selectable } from '../lib/fp-leaver-state';
+import { failedOf, isAbout, removalsById, rowsNow, selectable } from '../lib/fp-leaver-state';
 import { leaversBook } from '../lib/fp-leavers-xlsx';
 import { adminStep, withoutAdmin, type AdminStep } from '../lib/fp-leaver-admin';
 import {
   useApproveRemoval,
   useDeleteRemovalBackup,
   useDryRun,
+  useFoundRemovals,
+  useOpenRemovals,
+  usePastRemovals,
   useLeaversCheck,
-  useRemovals,
   useRemovalsLive,
   useRemoveLeavers,
   useRestoreRemoval,
@@ -149,6 +152,7 @@ const LV_CSS = `
 .lv-tbl tbody td{height:60px;padding:9px 14px;color:var(--fp-ink);line-height:1.35}
 .lv-tbl tr>:first-child{padding-inline-start:20px}.lv-tbl tr>:last-child{padding-inline-end:20px}
 .lv-tbl tbody tr:last-child td{border-bottom:0}
+.lv-tbl td.end button{white-space:nowrap}
 .lv-tbl tbody tr[data-picked=true] td{background:var(--fp-br-soft)}
 .lv-tbl .lv-tick{width:44px;padding-inline-end:0;color:var(--fp-dim)}
 .lv-tbl .lv-tick input{display:block}
@@ -193,8 +197,10 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   // The check runs on arrival and on every press of «Check now» — never from a saved list, and
   // never on a timer behind the reader's back.
   const check = useLeaversCheck(can(IT_FP_VIEW));
-  const openRemovals = useRemovals('open');
-  const pastRemovals = useRemovals('history');
+  const openRemovals = useOpenRemovals();
+  const pastRemovals = usePastRemovals(check.data?.checkedAt);
+  const [person, setPerson] = useState('');
+  const found = useFoundRemovals(person.trim());
   const live = useRemovalsLive(check.data?.checkedAt);
   const remove = useRemoveLeavers();
   const stop = useStopRemovals();
@@ -242,11 +248,12 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     () =>
       removalsById(
         (check.data?.rows ?? NO_ROWS).flatMap((r) => (r.removal === null ? [] : [r.removal])),
+        found.data?.removals ?? NO_REMOVALS,
         pastRemovals.data?.removals ?? NO_REMOVALS,
         openRemovals.data?.removals ?? NO_REMOVALS,
         Object.values(live.data?.changed ?? {}),
       ),
-    [check.data?.rows, pastRemovals.data?.removals, openRemovals.data?.removals, live.data?.changed],
+    [check.data?.rows, found.data?.removals, pastRemovals.data?.removals, openRemovals.data?.removals, live.data?.changed],
   );
   const known = useMemo(() => [...removals.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [removals]);
 
@@ -274,8 +281,14 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   }, [check.data?.machines, locale]);
 
   const inTab = (group: ItFpLeaverGroup) => shown.filter((r) => r.group === group);
-  const pending = known.filter((r) => ['scheduled', 'pendingApproval', 'skipped', 'waiting', 'backingUp', 'commanded'].includes(r.status));
-  const history = known.filter((r) => ['done', 'failed', 'cancelled'].includes(r.status));
+  const isOver = (r: ItFpRemovalDto): boolean => ['done', 'failed', 'cancelled'].includes(r.status);
+  const pending = known.filter((r) => !isOver(r));
+  const history = known.filter(isOver);
+  const searched = person.trim() !== '';
+  const listed = (over: boolean): ItFpRemovalDto[] => (over ? history : pending).filter((r) => isAbout(r, person));
+  /** All there are, past the ones the page holds. */
+  const past = pastRemovals.data?.totals;
+  const historyCount = Math.max(history.length, past === undefined ? 0 : past.done + past.failed + past.cancelled);
 
   /** The machines at work, and the ones with failed removals left from before. */
   const cards = useMemo(() => {
@@ -437,8 +450,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     { id: 'unknown', label: t('it.fp.lv.tab.unknown'), count: n(inTab('unknown').length) },
   ];
   const rtabs: { id: RTab; label: string; count?: string }[] = [
-    { id: 'pending', label: t('it.fp.lv.tab.pending'), count: n(pending.length) },
-    { id: 'history', label: t('it.fp.lv.tab.history'), count: n(history.length) },
+    { id: 'pending', label: t('it.fp.lv.tab.pending'), count: n(listed(false).length) },
+    { id: 'history', label: t('it.fp.lv.tab.history'), count: n(searched ? listed(true).length : historyCount) },
   ];
   const stale = (data?.machines ?? []).filter((m) => m.stale);
 
@@ -715,13 +728,21 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                     dryRunning={dryRun.isPending}
                   />
                   {report !== null && <DryRunReport report={report} t={t} locale={locale} />}
-                  <div className="lv-tabs border-t border-[color:var(--ln)] px-4 pt-2">
+                  <div className="lv-tabs flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[color:var(--ln)] px-4 pt-2">
                     <FpTabs value={rtab} onChange={setRtab} items={rtabs} label={t('it.fp.lv.step3')} idBase="fp-lv-r" />
+                    <SearchInput
+                      value={person}
+                      onChange={setPerson}
+                      placeholder={t('it.fp.lv.findPerson')}
+                      ariaLabel={t('it.fp.lv.findPerson')}
+                      className="mb-2 w-full sm:w-64"
+                    />
                   </div>
                   <div role="tabpanel" id={panelId('fp-lv-r', rtab)} aria-labelledby={tabId('fp-lv-r', rtab)}>
                     <RemovalTable
-                      key={rtab}
-                      removals={rtab === 'pending' ? pending : history}
+                      key={`${rtab}|${person}`}
+                      removals={listed(rtab === 'history')}
+                      searched={searched}
                       known={known}
                       mode={rtab}
                       canManage={canManage}

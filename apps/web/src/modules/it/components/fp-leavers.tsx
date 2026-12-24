@@ -480,14 +480,15 @@ const stateKey = (r: ItFpRemovalDto): string =>
 const SAID_BY_STATE: ReadonlySet<string> = new Set(['putBack', 'puttingBack', 'grace']);
 
 /** What is happening to this row right now, if anything is. */
-const Progress = ({ removal, showDue = true, t, locale }: { removal: ItFpRemovalDto; showDue?: boolean; t: T; locale: Locale }): JSX.Element => (
+/** `list`: the table it stands in, whose own column already gives the date, or the saved fingerprints. */
+const Progress = ({ removal, list, t, locale }: { removal: ItFpRemovalDto; list?: 'pending' | 'history'; t: T; locale: Locale }): JSX.Element => (
   <StateCell
     lamp={LAMP[removalTone(removal)] ?? 'none'}
     text={t(`it.fp.lv.rm.${stateKey(removal)}`)}
     hint={
       [
-        showDue && removal.dueAt !== null && removal.status === 'scheduled' ? t('it.fp.lv.dueOn', { at: formatDate(removal.dueAt, locale) }) : null,
-        SAID_BY_STATE.has(removal.reason ?? '') ? null : reasonText(removal, t),
+        list !== 'pending' && removal.dueAt !== null && removal.status === 'scheduled' ? t('it.fp.lv.dueOn', { at: formatDate(removal.dueAt, locale) }) : null,
+        SAID_BY_STATE.has(removal.reason ?? '') || (list === 'history' && removal.reason === 'removed') ? null : reasonText(removal, t),
       ]
         .filter((x) => x !== null)
         .join(' · ') || null
@@ -1261,6 +1262,7 @@ export const RemovalTable = ({
   removals,
   known,
   mode,
+  searched = false,
   canManage,
   t,
   locale,
@@ -1275,6 +1277,8 @@ export const RemovalTable = ({
   /** Every removal the page knows of, in both lists: what says which one is a person's last. */
   known: readonly ItFpRemovalDto[];
   mode: 'pending' | 'history';
+  /** Somebody was looked for: an empty table then says so. */
+  searched?: boolean;
   canManage: boolean;
   t: T;
   locale: Locale;
@@ -1290,7 +1294,7 @@ export const RemovalTable = ({
   const current = useMemo(() => new Set([...currentRemovals(known).values()].map((r) => r.id)), [known]);
   const canPutBack = useMemo(() => restorable(known), [known]);
   if (removals.length === 0) {
-    return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(`it.fp.lv.empty.${mode}`)}</p>;
+    return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(searched ? 'it.fp.lv.empty.found' : `it.fp.lv.empty.${mode}`)}</p>;
   }
   return (
     <>
@@ -1322,8 +1326,7 @@ export const RemovalTable = ({
                   <span className="lv-2">{formatDateTime(r.createdAt, locale)}</span>
                 </td>
                 <td>
-                  {/* The waiting list has its own date column, so the date is not said twice. */}
-                  <Progress removal={r} showDue={mode === 'history'} t={t} locale={locale} />
+                  <Progress removal={r} list={mode} t={t} locale={locale} />
                   {r.status === 'done' && (r.restoredAt !== null || r.earlierRestores.length > 0) && (
                     <span className="mt-1 block ps-[17px]">
                       <span className="lv-2">{t('it.fp.lv.againHint', { at: formatDateTime(r.finishedAt, locale) })}</span>

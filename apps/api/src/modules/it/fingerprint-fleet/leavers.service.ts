@@ -150,6 +150,12 @@ const policyRef = () => ({ moduleId: 'it', entityType: 'fingerprintLeaverPolicy'
 /** The seal is bound to THIS removal: a backup opened for another one will not decrypt. */
 const backupContext = (removalId: string) => `it_fp_removals:${removalId}:backup`;
 
+/** The removals of whoever this text is part of: their id on the machine, their name or their code. */
+const personFilter = (search: string): Record<string, unknown> => {
+  const part = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  return { $or: [{ userId: part }, { personName: part }, { employeeCode: part }] };
+};
+
 export const rowKeyOf = (machineKey: string, personId: string): string => `${machineKey}|${personId}`;
 
 /** What a removal's `export_person` must look like before it is sealed and counted as a backup. */
@@ -1797,6 +1803,7 @@ class ItFpLeaversService {
       ...branchFilter<ItFpRemovalDoc>('branchId', visible),
       ...(query.machineKey === undefined ? {} : { machineKey: query.machineKey }),
       ...(query.status === undefined ? phase : { status: query.status }),
+      ...(query.search === undefined || query.search === '' ? {} : personFilter(query.search)),
     })
       .select({ backup: 0 })
       .sort({ createdAt: -1 })
@@ -1818,6 +1825,7 @@ class ItFpLeaversService {
         done: n('done'),
         skipped: n('skipped'),
         pendingApproval: n('pendingApproval'),
+        cancelled: n('cancelled'),
       },
     };
   }

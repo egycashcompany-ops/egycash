@@ -903,6 +903,24 @@ describe('put back, and removed again', () => {
     expect(branch.deleted.get(id)).toBe(2);
   });
 
+  it('finds one person’s removals past the newest ones a page is given', async () => {
+    const branch = await branchWith(12);
+    const ids = [...branch.people.keys()];
+    await press(ids);
+    await untilDone(branch);
+    const newest = await leavers.removals({ phase: 'history', limit: 3 }, everywhere);
+    const id = ids.find((x) => !newest.removals.some((r) => r.userId === x)) ?? '';
+    expect(newest.removals).toHaveLength(3);
+    expect(newest.totals).toMatchObject({ done: 12, cancelled: 0 });
+
+    const find = async (search: string) =>
+      (await leavers.removals({ search, limit: 50 }, everywhere)).removals.map((r) => r.userId);
+    expect(await find(id)).toEqual([id]);
+    expect(await find(newest.removals[0]?.personName ?? '-')).toContain(newest.removals[0]?.userId);
+    // What is typed is text, never a pattern.
+    expect(await find('.*')).toEqual([]);
+  });
+
   it('a second restore of the same removal keeps the first on record', async () => {
     const branch = await branchWith(1);
     const [id] = [...branch.people.keys()] as [string];

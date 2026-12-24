@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItFpLeaverRowDto, ItFpRemovalDto } from '@ecms/contracts';
 import { mergeLive } from '../api/fingerprint-leavers-api';
-import { currentRemovals, failedOf, originalText, removalsById, restorable, rowsNow } from './fp-leaver-state';
+import { currentRemovals, failedOf, isAbout, originalText, removalsById, restorable, rowsNow } from './fp-leaver-state';
 
 const CHECKED = '2026-12-24T09:00:00.000Z';
 const at = (time: string): string => `2026-12-24T${time}:00.000Z`;
@@ -86,6 +86,14 @@ describe('what the buttons reach', () => {
     const older = removal({ id: 'older', createdAt: at('06:00') });
     const nobody = removal({ id: 'nobody', createdAt: at('08:00'), backupAt: null });
     expect([...restorable([older, kept, nobody])]).toEqual(['kept']);
+  });
+});
+
+describe('looking for one person', () => {
+  it('goes by the id, the name or the code, like the server’s search', () => {
+    const r = removal({ userId: '9001', personName: 'Sample Person', employeeCode: 'E-77' });
+    expect(['', ' 900', 'sample', 'e-77'].every((text) => isAbout(r, text))).toBe(true);
+    expect(isAbout(r, 'someone')).toBe(false);
   });
 });
 

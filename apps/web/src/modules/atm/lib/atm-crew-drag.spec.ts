@@ -175,6 +175,35 @@ describe('a drop on the row (DA-6) and on a pool', () => {
   });
 });
 
+// The review of §26: somebody seated and no longer of the crew — HR moved them, or «ليس ضمن التشغيلة» —
+// keeps the seat and takes no other, as the save refuses them (`NOT_CREW`).
+describe('somebody no longer of the crew takes no new seat', () => {
+  const from = { key: led.key, slot: 'specialist1' as const };
+  const drop = (target: Parameters<typeof atmResolveDrop>[1], away: 'absent' | null = null) =>
+    atmResolveDrop(rows, target, S1, 'specialist', away, from, true, false);
+
+  it('refused in any other slot and on another row, before being away is asked', () => {
+    for (const slot of ['captain', 'specialist1'] as const) {
+      expect(drop({ kind: 'slot', key: empty.key, slot }, 'absent')).toEqual({
+        kind: 'refuse',
+        key: empty.key,
+        slots: [slot],
+        reason: 'notCrew',
+      });
+    }
+    expect(drop({ kind: 'slot', key: led.key, slot: 'specialist2' })).toMatchObject({
+      reason: 'notCrew',
+    });
+    expect(drop({ kind: 'row', key: empty.key })).toMatchObject({ reason: 'notCrew' });
+  });
+
+  it('stays where they sit, and a pool frees the seat', () => {
+    expect(drop({ kind: 'slot', key: led.key, slot: 'specialist1' })).toEqual({ kind: 'stay' });
+    expect(drop({ kind: 'row', key: led.key })).toEqual({ kind: 'stay' });
+    expect(drop({ kind: 'pool', pool: 'specialists' })).toEqual({ kind: 'free' });
+  });
+});
+
 // Code review of §20, finding 3 (case 3): the save refuses somebody newly placed with no role
 // recorded on «القادة والأخصائيون» (`NO_ROLE`), in any slot (B2 is for the recorded); he keeps the
 // seat he holds. So the drop, a pick and «ضع هنا» refuse him anywhere else (`recorded` false).

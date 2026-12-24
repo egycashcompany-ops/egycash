@@ -67,8 +67,11 @@
 // into being before its first insert, which otherwise happens inside the save's transaction.
 //
 // The standing crew's two collections joined the first group (docs/12-planning/atm-crew-board.md
-// §22.10.5, SC-24): `ux_vehicle_slot` keeps one standing main and one standing evening row per van,
-// `ux_branch` is the standing head's compare-and-set for version 0. Their keys are ids.
+// §22.10.5, SC-24): `ux_vehicle_ordinal_slot` keeps one standing main and one standing evening row per
+// van and standing crew, `ux_branch_ordinal` is the standing head's compare-and-set for version 0.
+// Their keys are ids and the crew's word. Their one-crew forms (`ux_vehicle_slot`, `ux_branch`) are
+// retired with §26 (2026-12-24): kept, they would refuse the second crew's first row and head. The new
+// ones hold everything the old did, the first crew's rows included, whichever process boots first.
 //
 // THE DEFINITIONS ARE READ FROM THE SCHEMAS (`schema.indexes()`), never restated here. ONE INDEX AT
 // A TIME, so a duplicate costs exactly its own index. DUPLICATES ARE REPORTED, NEVER RESOLVED — a
@@ -106,8 +109,14 @@ import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
 import { AtmCrewLineModel } from './crew-lists/crew-line.model';
 import { AtmCrewSectorModel } from './crew-lists/crew-sector.model';
 import { AtmCrewTypeModel } from './crew-lists/crew-type.model';
-import { AtmStandingCrewModel } from './standing-crew/standing-crew.model';
-import { AtmStandingCrewHeadModel } from './standing-crew/standing-crew-head.model';
+import {
+  AtmStandingCrewModel,
+  RETIRED_STANDING_ROW_INDEX_NAMES,
+} from './standing-crew/standing-crew.model';
+import {
+  AtmStandingCrewHeadModel,
+  RETIRED_STANDING_HEAD_INDEX_NAMES,
+} from './standing-crew/standing-crew-head.model';
 import { RETIRED_OPEN_OPERATION_INDEX_NAMES } from './shared/open-operation';
 import { RETIRED_OPEN_BOARD_INDEX_NAMES } from './shared/open-board-index';
 
@@ -128,8 +137,8 @@ export interface AtmIndexedModel {
  * The indexes a collection must not carry any more — the open-operation rule's any-day form on the
  * two operation logs (OD-1a), and its per-day form on each (replenishments OD-1b, maintenance
  * OD-1c); and on both, the board-order indexes the work-day floor replaced with day-keyed ones
- * (2026-12-09, shared/open-board-index.ts); and on the register, the sparse sweep index the
- * partial one replaced (2026-12). Read by collection name, so the list below stays one list.
+ * (2026-12-09, shared/open-board-index.ts); on the register, the sparse sweep index the partial one
+ * replaced (2026-12); and on the standing crew, the indexes of one crew a branch (§26). Read by collection name, so the list below stays one list.
  */
 const retiredIndexes = (collection: string): readonly string[] => {
   if (collection === AtmRegisterEntryModel.collection.name) return RETIRED_REGISTER_INDEX_NAMES;
@@ -138,6 +147,10 @@ const retiredIndexes = (collection: string): readonly string[] => {
   }
   if (collection === AtmMaintenanceModel.collection.name) {
     return [...RETIRED_OPEN_OPERATION_INDEX_NAMES.maintenance, ...RETIRED_OPEN_BOARD_INDEX_NAMES];
+  }
+  if (collection === AtmStandingCrewModel.collection.name) return RETIRED_STANDING_ROW_INDEX_NAMES;
+  if (collection === AtmStandingCrewHeadModel.collection.name) {
+    return RETIRED_STANDING_HEAD_INDEX_NAMES;
   }
   return [];
 };

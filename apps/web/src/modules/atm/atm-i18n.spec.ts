@@ -454,6 +454,9 @@ const CREW_ROLES_KEYS = [
   'atm.crewRoles.role.specialist',
   // §21: «احتياطي».
   'atm.crewRoles.role.reserve',
+  // §26: «ليس ضمن التشغيلة».
+  'atm.crewRoles.role.notInCrew',
+  'atm.crewRoles.saved.notInCrew',
   'atm.crewRoles.unset',
   'atm.crewRoles.search',
   'atm.crewRoles.counts',
@@ -637,8 +640,15 @@ describe('atm i18n catalog', () => {
     const filled = (key: string, params: Record<string, string>): string =>
       translate(locale, key, params);
     expect(
-      filled('atm.crewRoles.counts', { leaders: '4', specialists: '7', reserves: '3', unset: '2' }),
-    ).toMatch(/4.*7.*3.*2/u);
+      filled('atm.crewRoles.counts', {
+        leaders: '4',
+        specialists: '7',
+        reserves: '3',
+        out: '5',
+        unset: '2',
+      }),
+    ).toMatch(/4.*7.*3.*5.*2/u);
+    expect(filled('atm.crewRoles.saved.notInCrew', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.saved.reserve', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.saved.leader', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.saved.specialist', { name: 'N' })).toContain('N');
@@ -798,8 +808,10 @@ describe('atm i18n catalog', () => {
       {
         'atm.crewRoles.role.reserve': 'احتياطي',
         'atm.crewRoles.counts':
-          'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
-        'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
+          'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
+        'atm.crewRoles.role.notInCrew': 'ليس ضمن التشغيلة',
+        'atm.crewRoles.rule':
+          'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة. ومَن ليس ضمن التشغيلة لا يُعرَض للتعيين، ويبقى في خانته في الأيام المحفوظة حتى يُخرَج منها',
         'atm.crew.drop.reserveSlot': 'لا يُعيَّن احتياطي في خانة أخصائي',
         'atm.crew.wrongSlot.held.reserve':
           'احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد.',
@@ -813,9 +825,10 @@ describe('atm i18n catalog', () => {
       {
         'atm.crewRoles.role.reserve': 'Reserve',
         'atm.crewRoles.counts':
-          'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+          'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
+        'atm.crewRoles.role.notInCrew': 'Not in the crew',
         'atm.crewRoles.rule':
-          "A leader or a reserve takes the leader's slot only; a specialist takes any slot",
+          "A leader or a reserve takes the leader's slot only; a specialist takes any slot. Whoever is not in the crew is not offered, and keeps a slot they hold on a saved day until taken off it",
         'atm.crew.drop.reserveSlot': "A reserve does not go in a specialist's slot",
         'atm.crew.wrongSlot.held.reserve':
           "A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader's slot.",
@@ -844,11 +857,11 @@ describe('atm i18n catalog', () => {
     [
       'ar',
       {
-        'atm.crew.standing.mark': 'الطاقم الثابت',
+        'atm.crew.standing.mark': 'الطاقم الثابت الأول',
         'atm.crew.standing.markHint':
-          'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
+          'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت الأول كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
         'atm.crew.standing.markHintPast':
-          'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
+          'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت الأول كما هو الآن، وليس سجلًّا لما جرى فيه.',
         'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
         'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
         'atm.crew.standing.why.line': 'الخط موقوف',
@@ -863,11 +876,11 @@ describe('atm i18n catalog', () => {
     [
       'en',
       {
-        'atm.crew.standing.mark': 'Standing crew',
+        'atm.crew.standing.mark': 'Standing crew 1',
         'atm.crew.standing.markHint':
-          "This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
+          "This day's crews are not saved yet: what you see is standing crew 1 as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
         'atm.crew.standing.markHintPast':
-          'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
+          'No crews were saved for this day: what you see is standing crew 1 as it is now, not a record of the day.',
         'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
         'atm.crew.standing.why.sector': 'the sector is archived or deleted',
         'atm.crew.standing.why.line': 'the line is stopped',
@@ -883,8 +896,10 @@ describe('atm i18n catalog', () => {
   ] as const)(
     'the board’s words for the standing crew (§22.11), in %s',
     (locale, words, leftOff, line, workshopSeat) => {
+      // §26: the words that name the crew take its word from the same catalog.
+      const which = translate(locale, 'atm.standingCrew.ordinal.first');
       for (const [key, value] of Object.entries(words)) {
-        expect(translate(locale, key), key).toBe(value);
+        expect(translate(locale, key, { which }), key).toBe(value);
       }
       expect(translate(locale, 'atm.crew.standing.leftOff', { count: '3' })).toBe(leftOff);
       expect(
@@ -913,7 +928,11 @@ describe('atm i18n catalog', () => {
     ]) {
       expect(said(key), key).not.toContain('atm.crew.');
     }
-    for (const key of ['filled', 'kept', 'left']) {
+    // §26: which of the two it is about.
+    for (const key of ['one', 'done', 'nothing', 'same', 'none', 'markHint']) {
+      expect(said(key, { which: 'W' }), key).toContain('W');
+    }
+    for (const key of ['filled', 'cleared', 'kept', 'left']) {
       expect(said(key, { count: '7' }), key).toContain('7');
     }
     expect(said('seated', { name: 'N' })).toContain('N');
@@ -927,15 +946,18 @@ describe('atm i18n catalog', () => {
       {
         'atm.nav.standingCrew': 'الطاقم الثابت للصراف الآلي',
         'atm.cards.standingCrew':
-          'طاقم كل سيارة صراف آلي المعتاد صباحًا ومساءً؛ تبدأ منه لوحة التشغيلة كل يوم لم تُحفظ تشغيلته.',
+          'الطاقمان المعتادان لكل سيارة صراف آلي صباحًا ومساءً؛ تبدأ لوحة التشغيلة من الأول كل يوم لم تُحفظ تشغيلته، ويُحمَّل أيٌّ منهما بضغطة.',
+        'atm.standingCrew.tab.first': 'الطاقم الأول',
+        'atm.standingCrew.tab.second': 'الطاقم الثاني',
+        'atm.standingCrew.rule.second':
+          'لا يظهر هذا الطاقم في أي يوم من تلقاء نفسه: يُحمَّل إلى اليوم من «لوحة تشغيلة الصراف الآلي» بزر «تحميل الطاقم الثابت» ثم «الثاني».',
         'atm.standingCrew.title': 'الطاقم الثابت للصراف الآلي',
-        'atm.standingCrew.rule':
+        'atm.standingCrew.rule.first':
           'يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.',
         'atm.standingCrew.noVans': 'لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».',
         'atm.standingCrew.noListedVans': 'لا توجد سيارة تُعرض هنا.',
         'atm.standingCrew.branchNone': 'لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي.',
         'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
-        'atm.standingCrew.sheet': 'الطاقم الثابت',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
           'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
@@ -947,15 +969,18 @@ describe('atm i18n catalog', () => {
       {
         'atm.nav.standingCrew': 'ATM standing crew',
         'atm.cards.standingCrew':
-          "Each ATM vehicle's usual morning and evening crew; the crew board starts every day not yet saved from it.",
+          "Each ATM vehicle's two usual crews, morning and evening; the crew board starts every day not yet saved from the first, and loads either at a press.",
+        'atm.standingCrew.tab.first': 'Crew 1',
+        'atm.standingCrew.tab.second': 'Crew 2',
+        'atm.standingCrew.rule.second':
+          'This crew shows on no day by itself: it is loaded onto a day on the ATM crew board, by "Load the standing crew", then 2.',
         'atm.standingCrew.title': 'ATM standing crew',
-        'atm.standingCrew.rule':
+        'atm.standingCrew.rule.first':
           'This crew shows on the ATM crew board on every day not yet saved, and changes no saved day.',
         'atm.standingCrew.noVans': 'This branch has no active ATM vehicles in Fleet.',
         'atm.standingCrew.noListedVans': 'No vehicle to show here.',
         'atm.standingCrew.branchNone': 'Your account reaches no branch on the ATM standing crew.',
         'atm.standingCrew.workshopToday': 'In the workshop today',
-        'atm.standingCrew.sheet': 'Standing crew',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
           'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
@@ -967,6 +992,7 @@ describe('atm i18n catalog', () => {
       expect(translate(locale, key), key).toBe(value);
     }
     expect(translate(locale, 'atm.standingCrew.saved', { count: '3' })).toBe(saved);
+    expect(translate(locale, 'atm.standingCrew.sheet', { which: 'W' })).toContain('W');
   });
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {

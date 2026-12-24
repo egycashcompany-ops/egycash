@@ -24,6 +24,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { useUpdateProfessionalLicence } from '../api/security-queries';
 
 export interface LicenceFormState {
+  licenceNumber: string;
   kind: '' | ProfessionalLicenceKind;
   issuedAt: string;
   renewedAt: string;
@@ -33,6 +34,7 @@ export interface LicenceFormState {
 }
 
 const fromLicence = (licence: SecurityProfessionalLicenceDto | null): LicenceFormState => ({
+  licenceNumber: licence?.licenceNumber ?? '',
   kind: licence?.kind ?? '',
   issuedAt: licence?.issuedAt ?? '',
   renewedAt: licence?.renewedAt ?? '',
@@ -78,6 +80,7 @@ export const LicenceEditDialog = ({
       await update.mutateAsync({
         id: licence.id,
         body: {
+          licenceNumber: orNull(form.licenceNumber),
           kind: form.kind === '' ? null : form.kind,
           issuedAt: orNull(form.issuedAt),
           renewedAt: orNull(form.renewedAt),
@@ -122,6 +125,18 @@ export const LicenceEditDialog = ({
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
+        {/* First: it is what the station wrote on the paper in front of the clerk. */}
+        <Field
+          label={t('security.professionalLicences.columns.licenceNumber')}
+          hint={t('security.professionalLicences.licenceNumberHint')}
+        >
+          <Input
+            value={form.licenceNumber}
+            data-licence-number
+            dir="ltr"
+            onChange={(e) => set('licenceNumber')(e.target.value)}
+          />
+        </Field>
         <Field
           label={t('security.professionalLicences.columns.kind')}
           hint={t('security.professionalLicences.kindHint')}

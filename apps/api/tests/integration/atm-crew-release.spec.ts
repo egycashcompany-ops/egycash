@@ -781,6 +781,25 @@ describe('«تشغيلتي» — GET /atm/my-crew', () => {
     }
   });
 
+  // §26 — «ليس ضمن التشغيلة»: of no crew, so the card is not theirs.
+  it('answers nothing to somebody not in the crew, until they are brought back', async () => {
+    await setTime(A, '23:59', false);
+    const put = async (role: string) => {
+      const res = await call('put', `/atm/crew-roles/${idle.employeeId}`, adminToken, {
+        branchId: A,
+        role,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    await put('notInCrew');
+    try {
+      expect((await myAtmCrewService.mine(idle.userId)).days).toEqual([]);
+    } finally {
+      await put('specialist');
+    }
+    expect((await myAtmCrewService.mine(idle.userId)).days).toHaveLength(2);
+  });
+
   it('answers nothing to somebody who has left', async () => {
     await setTime(A, '00:00');
     await save(TOMORROW, A, [firstRow()]);

@@ -332,7 +332,10 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
   it('answers projection null on a day nobody planned and nothing is standing — one head read', async () => {
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
-    expect(seams.liveForVehicles).toHaveBeenCalledWith([V(1), V(2), V(3), V(4), V(5), V(6)]);
+    expect(seams.liveForVehicles).toHaveBeenCalledWith(
+      [V(1), V(2), V(3), V(4), V(5), V(6)],
+      'first',
+    );
     expect(seams.liveForDate).not.toHaveBeenCalled();
     expect(seams.dayHead).toHaveBeenCalledTimes(1);
   });

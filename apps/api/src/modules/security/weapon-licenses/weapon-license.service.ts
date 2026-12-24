@@ -59,6 +59,7 @@ const entityRef = (id: string) => ({
 /** What the audit trail records — the stored row, without the ids it would only repeat. */
 const snapshot = (doc: SecurityWeaponLicenseDoc) => ({
   employeeCode: doc.employeeCode,
+  licenseNumber: doc.licenseNumber,
   ownership: doc.ownership,
   weaponRef: doc.weaponRef,
   notes: doc.notes,
@@ -154,6 +155,7 @@ export const toSecurityWeaponLicenseDto = (
   employeeId: String(doc.employeeId),
   employeeCode: doc.employeeCode,
   employeeNameAr,
+  licenseNumber: doc.licenseNumber,
   ownership: doc.ownership,
   weaponRef: doc.weaponRef,
   notes: doc.notes,
@@ -197,7 +199,9 @@ class SecurityWeaponLicenseService {
     }
     const pattern = query.search === undefined ? null : registerSearchPattern(query.search);
     if (pattern !== null) {
-      clauses.push({ $or: [{ employeeCode: pattern }, { weaponRef: pattern }] });
+      clauses.push({
+        $or: [{ employeeCode: pattern }, { licenseNumber: pattern }, { weaponRef: pattern }],
+      });
     }
     const page = await securityWeaponLicenseRepository.list({
       filter: clauses.length === 0 ? {} : { $and: clauses },
@@ -254,6 +258,7 @@ class SecurityWeaponLicenseService {
         employeeId: new Types.ObjectId(input.employeeId),
         employeeCode: person.code,
         branchId: person.branchId === null ? null : new Types.ObjectId(person.branchId),
+        licenseNumber: input.licenseNumber ?? null,
         ownership: input.ownership,
         weaponRef: input.weaponRef ?? null,
         notes: input.notes ?? null,
@@ -302,6 +307,7 @@ class SecurityWeaponLicenseService {
               employeeCode: person.code,
               branchId: person.branchId === null ? null : new Types.ObjectId(person.branchId),
             }),
+        licenseNumber: input.licenseNumber ?? null,
         ownership: input.ownership,
         weaponRef: input.weaponRef ?? null,
         notes: input.notes ?? null,

@@ -128,6 +128,17 @@ describe('a standing row (SC-2, SC-3)', () => {
 });
 
 describe('the whole page (SC-6, SC-21)', () => {
+  // §26 — a tab opened before there were two names none: it read the first, and saves the first.
+  it('is one of the two standing crews, the first when none is named', () => {
+    expect(SaveAtmStandingCrewSchema.parse(page([])).ordinal).toBe('first');
+    expect(SaveAtmStandingCrewSchema.parse(page([], { ordinal: 'second' })).ordinal).toBe('second');
+    expect(SaveAtmStandingCrewSchema.safeParse(page([], { ordinal: 'third' })).success).toBe(false);
+    expect(AtmStandingCrewQuerySchema.parse({ branchId: BRANCH }).ordinal).toBe('first');
+    expect(AtmStandingCrewQuerySchema.parse({ branchId: BRANCH, ordinal: 'second' }).ordinal).toBe(
+      'second',
+    );
+  });
+
   it('takes the page’s branch, version, filedAs, vans and rows', () => {
     expect(SaveAtmStandingCrewSchema.safeParse(page([row()])).success).toBe(true);
     expect(SaveAtmStandingCrewSchema.safeParse(page([])).success).toBe(true);

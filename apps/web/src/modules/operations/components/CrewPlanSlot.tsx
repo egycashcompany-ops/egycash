@@ -24,6 +24,7 @@ import { BoardIcon, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   refusedAsAway,
   refusedAsNoRole,
+  refusedAsNotCrew,
   refusedAsWrongSlot,
   type DropDecision,
   type DropTarget,
@@ -124,7 +125,9 @@ export const CrewPlanSlot = ({
       ? t(`operations.crewPlan.away.day.${overDecision.reason}`)
       : overDecision?.kind === 'refuse' &&
           // §20 — no role marked (recorded, on ATM): «لم يُحدَّد دوره بعد», as a slot of the other role.
-          (refusedAsWrongSlot(overDecision.reason) || refusedAsNoRole(overDecision.reason))
+          (refusedAsWrongSlot(overDecision.reason) ||
+            refusedAsNoRole(overDecision.reason) ||
+            refusedAsNotCrew(overDecision.reason))
         ? t(`operations.crewPlan.wrongSlot.over.${overDecision.reason}`)
         : t('operations.crewPlan.slotFull');
   return (

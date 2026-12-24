@@ -26,7 +26,9 @@ import {
   type AtmCrewListsDto,
   type AtmCrewPlanResultDto,
   type AtmCrewProjectedRowDto,
+  type AtmCrewRoleChoice,
   type AtmCrewStandingDto,
+  type AtmStandingOrdinal,
   type FleetVehicleDto,
   type FleetVehicleTypeDto,
   type OperationsShiftTypeDto,
@@ -73,6 +75,8 @@ const D_NONE = shift(68); // P11
 const D_DIRECTIONS = shift(69); // P12
 const D_LINES = shift(71); // P13
 const D_LOAD = shift(72); // P14
+const D_SECOND = shift(73); // P16, P17
+const D_THIRD = shift(74); // P17
 const PAST = shift(-2); // P9
 const ROSTER_DAYS = [D_FIRST, D_EMPTIED, D_FOLLOWS, D_RACE, D_FACTS, D_TAKEN, D_DIRECTIONS, D_LOAD];
 
@@ -273,8 +277,16 @@ const sRow = (vehicleId: string, over: Partial<SaveAtmStandingRow> = {}): SaveAt
 });
 
 /** A's standing page, saved whole (every row new). */
-const setStanding = async (rows: SaveAtmStandingRow[], branchId = A) => {
-  const read = await call('get', `/atm/standing-crew?branchId=${branchId}`, orgToken);
+const setStanding = async (
+  rows: SaveAtmStandingRow[],
+  branchId = A,
+  ordinal: AtmStandingOrdinal = 'first',
+) => {
+  const read = await call(
+    'get',
+    `/atm/standing-crew?branchId=${branchId}&ordinal=${ordinal}`,
+    orgToken,
+  );
   expect(read.status, JSON.stringify(read.body)).toBe(200);
   const page = data<{
     version: number;
@@ -284,6 +296,7 @@ const setStanding = async (rows: SaveAtmStandingRow[], branchId = A) => {
   }>(read);
   const res = await call('post', '/atm/standing-crew', orgToken, {
     branchId,
+    ordinal,
     version: page.version,
     filedAs: page.filedAs,
     vehicleIds: page.vans.map((van) => van.vehicleId),
@@ -293,11 +306,7 @@ const setStanding = async (rows: SaveAtmStandingRow[], branchId = A) => {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
 };
 
-const setRole = async (
-  employeeId: string,
-  roleName: 'leader' | 'specialist' | 'reserve',
-  branchId = A,
-) => {
+const setRole = async (employeeId: string, roleName: AtmCrewRoleChoice, branchId = A) => {
   const res = await call('put', `/atm/crew-roles/${employeeId}`, orgToken, {
     branchId,
     role: roleName,
@@ -776,8 +785,17 @@ describe('the day’s facts cut the projection (SC-12)', () => {
 
 // The owner, 2026-12-23: «عاوز زرار ادوس عليه يحمل الطاقم الثابت تلققائى فى اليومى».
 describe('`GET /atm/crew-board/standing` — the standing crew for the button', () => {
-  const standingFor = (date: string, branchId: string, as = orgToken) =>
-    call('get', `/atm/crew-board/standing?date=${date}&branchId=${branchId}`, as);
+  const standingFor = (
+    date: string,
+    branchId: string,
+    as = orgToken,
+    ordinal: AtmStandingOrdinal | null = null,
+  ) =>
+    call(
+      'get',
+      `/atm/crew-board/standing?date=${date}&branchId=${branchId}${ordinal === null ? '' : `&ordinal=${ordinal}`}`,
+      as,
+    );
 
   it('P14 — a day saved, even emptied, is answered the same projection an unsaved day shows; nothing is written', async () => {
     await setStanding(BASE());
@@ -824,11 +842,105 @@ describe('`GET /atm/crew-board/standing` — the standing crew for the button', 
     expect(none.status, JSON.stringify(none.body)).toBe(200);
     expect(data<AtmCrewStandingDto>(none)).toEqual({
       date: D_LOAD,
+      ordinal: 'first',
       projection: null,
+      other: [],
       vans: [],
       people: [],
     });
     const nowhere = await standingFor(D_LOAD, new Types.ObjectId().toString());
     expect(nowhere.status).toBe(400);
+  });
+
+  // The owner, 2026-12-24: «فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين» (§26).
+  it('P16 — either of the two is asked for by name, with the other beside it; the day shows the first by itself', async () => {
+    await setStanding(BASE());
+    await setStanding(
+      [
+        sRow(t01, { plannedTime: '09:00', leaderEmployeeId: specA3 }),
+        // Away that day (D_FACTS): left off, whichever crew it is.
+        sRow(t04, { plannedTime: '09:30', specialist1EmployeeId: absentA }),
+      ],
+      A,
+      'second',
+    );
+    const first = data<AtmCrewStandingDto>(await standingFor(D_FACTS, A, orgToken, 'first'));
+    const second = data<AtmCrewStandingDto>(await standingFor(D_FACTS, A, orgToken, 'second'));
+    expect([first.ordinal, second.ordinal]).toEqual(['first', 'second']);
+    expect(second.projection?.rows.map((row) => [row.vehicleId, row.plannedTime])).toEqual([
+      [t01, '09:00'],
+      [t04, '09:30'],
+    ]);
+    expect(second.projection?.leftOff).toMatchObject([
+      { vehicleId: t04, what: 'specialist1EmployeeId', code: 'ABSENT', employeeId: absentA },
+    ]);
+    // Each comes with the other's rows as that day allows them, and with the vans of both.
+    expect(second.other).toEqual(first.projection?.rows);
+    expect(first.other).toEqual(second.projection?.rows);
+    for (const answer of [first, second]) {
+      expect(answer.vans.map((van) => van.vehicleCode)).toEqual(['ATM-T01', 'ATM-T03', 'ATM-T04']);
+    }
+    // The people are those of the crew asked for.
+    expect(new Set(second.people.map((person) => person.employeeId))).toEqual(
+      new Set([specA3, absentA]),
+    );
+    // Asked without a name it is the first; the board still shows the first alone.
+    expect(data<AtmCrewStandingDto>(await standingFor(D_FACTS, A))).toEqual(first);
+    expect(
+      (
+        await call(
+          'get',
+          `/atm/crew-board/standing?date=${D_FACTS}&branchId=${A}&ordinal=1`,
+          orgToken,
+        )
+      ).status,
+    ).toBe(400);
+
+    // The second alone is standing: an unsaved day shows nothing by itself, and it can be loaded.
+    await setStanding([]);
+    expect((await board(D_SECOND)).projection).toBeNull();
+    const alone = data<AtmCrewStandingDto>(await standingFor(D_SECOND, A, orgToken, 'second'));
+    expect(alone.projection?.rows).toHaveLength(2);
+    expect(alone.other).toEqual([]);
+    // Nothing of the crew asked for: the other is not answered, so nothing gives way to nothing.
+    expect(data<AtmCrewStandingDto>(await standingFor(D_SECOND, A))).toMatchObject({
+      projection: null,
+      other: [],
+    });
+    await setStanding([], A, 'second');
+    await setStanding(BASE());
+  });
+
+  it('P17 — «ليس ضمن التشغيلة»: off the board’s people, left off the standing crew and named, refused newly seated; a saved seat stays', async () => {
+    await setStanding(BASE());
+    const unsaved = await board(D_SECOND);
+    const saved = await saveDay(unsaved, [sRow(t04, { leaderEmployeeId: specA3 })]);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    await setRole(specA3, 'notInCrew');
+    try {
+      // Seated on the saved day: named, not of the crew.
+      const day = await board(D_SECOND);
+      expect(day.people.find((one) => one.employeeId === specA3)).toMatchObject({
+        inCrew: false,
+        role: 'specialist',
+      });
+      const row = day.vans.find((van) => van.vehicleId === t04)?.main;
+      const kept = await saveDay(day, [
+        sRow(t04, { id: row?.id, leaderEmployeeId: specA3, plannedTime: '07:45' }),
+      ]);
+      expect(kept.status, JSON.stringify(kept.body)).toBe(200);
+      const placed = await saveDay(data<AtmCrewBoardDto>(kept), [
+        sRow(t03, { leaderEmployeeId: specA3 }),
+      ]);
+      expect(placed.status).toBe(422);
+      expect(JSON.stringify(placed.body)).toContain('NOT_CREW');
+      // A standing seat of theirs is left off a day never saved, and said.
+      const other = await board(D_THIRD);
+      expect(other.projection?.leftOff).toMatchObject([
+        { vehicleId: t03, what: 'leaderEmployeeId', code: 'NOT_CREW', employeeId: specA3 },
+      ]);
+    } finally {
+      await setRole(specA3, 'specialist');
+    }
   });
 });

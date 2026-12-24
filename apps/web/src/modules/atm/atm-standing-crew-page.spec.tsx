@@ -18,6 +18,7 @@ import {
   type AtmCrewPersonDto,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
+  type SaveAtmStandingCrew,
   type AtmStandingRowDto,
   type AtmStandingVanDto,
   type Locale,
@@ -111,6 +112,7 @@ const person = (employeeId: string, over: Partial<AtmCrewPersonDto> = {}): AtmCr
 
 const pageOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   branch: { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' } },
+  ordinal: 'first',
   canPlan: true,
   version: 2,
   filedAs: [BRANCH],
@@ -130,6 +132,7 @@ const pageOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => (
   rowsStamp: 'stamp-of-the-rows-read',
   people: [person(R1, { role: 'reserve' }), person(L1, { role: 'leader' }), person(S1)],
   peopleSource: 'configured',
+  notInCrew: 0,
   sectors: [],
   directions: [],
   shiftTypes: [],
@@ -151,6 +154,7 @@ const PLANNER = ['atmCrew.view', 'atmCrew.plan'];
 const render = (
   options: {
     page?: Partial<AtmStandingCrewDto>;
+    second?: Partial<AtmStandingCrewDto>;
     context?: AtmCrewContextDto;
     permissions?: readonly string[];
     at?: string;
@@ -160,7 +164,12 @@ const render = (
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(atmCrewContextKey(), options.context ?? ONE_BRANCH);
-  qc.setQueryData(atmStandingCrewKey(BRANCH), pageOf(options.page));
+  // Each crew its own answer (§26); the second's is what a case gives it.
+  qc.setQueryData(atmStandingCrewKey(BRANCH, 'first'), pageOf(options.page));
+  qc.setQueryData(
+    atmStandingCrewKey(BRANCH, 'second'),
+    pageOf({ version: 0, vans: [van(V1, 'ATM-T61')], ...options.second, ordinal: 'second' }),
+  );
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -341,11 +350,39 @@ describe('the standing page as drawn', () => {
     const html = render();
     const frame = html.indexOf('data-crew-plan="true"');
     const title = html.indexOf(t('atm.standingCrew.title'));
-    const rule = html.indexOf(t('atm.standingCrew.rule'));
+    const rule = html.indexOf(t('atm.standingCrew.rule.first'));
     expect(title).toBeGreaterThan(-1);
     expect(rule).toBeGreaterThan(title);
     expect(frame).toBeGreaterThan(rule);
-    expect(html).toContain('data-atm-standing-rule="true"');
+    expect(html).toContain('data-atm-standing-rule="first"');
+  });
+
+  // §26 — the owner, 2026-12-24: «يبقى فى اتنين طقم ثابت مش واحد».
+  it('two crews, two tabs beside the title: the first opens; the address names the second, its own rows and its own rule', () => {
+    const first = render();
+    const tab = (html: string, one: string): string => tagOf(html, `data-standing-tab="${one}"`);
+    expect(tab(first, 'first')).toContain('aria-selected="true"');
+    expect(tab(first, 'second')).toContain('aria-selected="false"');
+    expect(first.indexOf('data-standing-tab="first"')).toBeLessThan(
+      first.indexOf('data-atm-standing-rule'),
+    );
+    expect(first).toContain(`data-plan-row="van:${V2}:evening"`);
+
+    const second = render({ at: '/atm/standing-crew?crew=second' });
+    expect(tab(second, 'second')).toContain('aria-selected="true"');
+    expect(second).toContain(t('atm.standingCrew.rule.second'));
+    expect(second).not.toContain(t('atm.standingCrew.rule.first'));
+    expect(second).not.toContain(`data-plan-row="van:${V2}"`);
+    // A word that is no crew opens the first.
+    expect(tab(render({ at: '/atm/standing-crew?crew=third' }), 'first')).toContain(
+      'aria-selected="true"',
+    );
+  });
+
+  it('the other crew is another draft: through the leave dialog, its own key, never remembered', () => {
+    expect(PAGE).toMatch(/onChange=\{\(next\) =>\s*api\.confirmLeave\(/u);
+    expect(PAGE).toContain('`${data.branch.id}|${data.ordinal}`');
+    expect(PAGE).toContain("const REMEMBERED_FILTERS = ['branch'] as const;");
   });
 
   it('a branch with no active ATM van: the table says so, and no second notice', () => {
@@ -402,12 +439,15 @@ describe('the standing page as written', () => {
   });
 
   it('its own read and save, its toast, its sheet', () => {
-    expect(PAGE).toContain('useAtmStandingCrew(branch)');
+    expect(PAGE).toContain('useAtmStandingCrew(branch, ordinal)');
     // The vans it drew go back too (code review of §22): `toAtmStandingPlan` reads them off `data`.
     expect(PAGE).toContain('toAtmStandingPlan(branch, data, draft)');
     expect(PAGE).toContain('savedKey="atm.standingCrew.saved"');
-    expect(PAGE).toMatch(/name: t\('atm\.standingCrew\.sheet'\)/u);
-    expect(PAGE).toMatch(/stem: t\('atm\.standingCrew\.fileStem'\)/u);
+    // The sheet and the file say which crew.
+    expect(PAGE).toMatch(/name: t\('atm\.standingCrew\.sheet', \{ which: /u);
+    expect(PAGE).toContain(
+      "`${t('atm.standingCrew.fileStem')}-${ordinal === 'first' ? '1' : '2'}`",
+    );
     expect(PAGE).toContain("const REMEMBERED_FILTERS = ['branch'] as const;");
   });
 
@@ -429,7 +469,11 @@ describe('useSaveAtmStandingCrew', () => {
     save: () => ReturnType<typeof useSaveAtmStandingCrew>;
   } => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    qc.setQueryData(atmStandingCrewKey(BRANCH), pageOf());
+    qc.setQueryData(atmStandingCrewKey(BRANCH, 'first'), pageOf());
+    qc.setQueryData(
+      atmStandingCrewKey(BRANCH, 'second'),
+      pageOf({ ordinal: 'second', version: 7 }),
+    );
     qc.setQueryData(atmCrewBoardKey(null, BRANCH), { date: '2099-01-15' });
     let save: ReturnType<typeof useSaveAtmStandingCrew> | undefined;
     const Probe = (): null => {
@@ -445,8 +489,9 @@ describe('useSaveAtmStandingCrew', () => {
       },
     };
   };
-  const body = {
+  const body: SaveAtmStandingCrew = {
     branchId: BRANCH,
+    ordinal: 'first',
     version: 2,
     filedAs: [BRANCH],
     vehicleIds: [],
@@ -461,9 +506,13 @@ describe('useSaveAtmStandingCrew', () => {
     await save().mutateAsync(body);
     expect(api.saveAtmStandingCrew).toHaveBeenCalledWith(body);
     const kept = qc.getQueryData<AtmStandingCrewDto & { changedCount?: number }>(
-      atmStandingCrewKey(BRANCH),
+      atmStandingCrewKey(BRANCH, 'first'),
     );
     expect(kept?.version).toBe(3);
+    // The other crew's page is not this answer's (§26).
+    expect(qc.getQueryData<AtmStandingCrewDto>(atmStandingCrewKey(BRANCH, 'second'))?.version).toBe(
+      7,
+    );
     expect(kept).not.toHaveProperty('changedCount');
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['atm', 'crewBoard'],
@@ -478,9 +527,11 @@ describe('useSaveAtmStandingCrew', () => {
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
     await expect(save().mutateAsync(body)).rejects.toBeInstanceOf(ApiError);
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
-      atmStandingCrewKey(BRANCH),
+      atmStandingCrewKey(BRANCH, 'first'),
     ]);
-    expect(qc.getQueryData<AtmStandingCrewDto>(atmStandingCrewKey(BRANCH))?.version).toBe(2);
+    expect(qc.getQueryData<AtmStandingCrewDto>(atmStandingCrewKey(BRANCH, 'first'))?.version).toBe(
+      2,
+    );
   });
 });
 

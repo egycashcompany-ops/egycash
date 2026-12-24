@@ -1,8 +1,8 @@
 // TanStack Query hooks for the purchase orders (ADR-013; P4 plan §9.4, §10). Every write re-reads the
 // `purchaseOrders` subtree, the register and each record alike; the `purchaseRequests` subtree, whose
-// lines say how much of them is ordered and whose queue says on which order; and the `rfqs` subtree,
-// whose record lists its award's orders. The branch signal of `administration.purchaseOrder` re-reads
-// the same three for every other reader.
+// lines say how much of them is ordered and whose queue says on which order; the `rfqs` subtree,
+// whose record lists its award's orders; and what waits on senior management (`executive/decisions`).
+// The branch signal of `administration.purchaseOrder` re-reads the same four for every other reader.
 //
 // An act refused because the order moved on — a stale version (409 `STALE_DOCUMENT`), a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`), or a decision already settled (422
@@ -130,11 +130,15 @@ export const usePurchaseOrderAward = (
     meta: { pageShows: draftMoved },
   });
 
-/** What an order's write moves: the orders, the requests it buys for, and its RFQ's record. */
+/**
+ * What an order's write moves: the orders, the requests it buys for, its RFQ's record, and what
+ * waits on senior management.
+ */
 export const PURCHASE_ORDER_SUBTREES = [
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
   administrationKeys.rfqs,
+  ['executive', 'decisions'],
 ] as const;
 
 /** The refusals of an act that mean the order moved on, so it is re-read. */

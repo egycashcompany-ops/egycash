@@ -6108,6 +6108,55 @@ Repository-wide findings outside this module are listed for the owner in
     already.
   - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
     read it.
+- **P4.8 built** (2026-12-24). Whom an order's acts tell, its approvers' daily reminder, and its place on senior
+  management's page, as the P4 re-detail's §11 says: eleven templates, the scheduled task
+  `administration.purchaseOrderApprovals`, the desk `administration.purchaseOrder` and the figure
+  `purchaseOrdersAwaiting`. Where the code had to choose, or does other than the re-detail says:
+  - *The words of five notices* differ from the re-detail's, and §11.1 is corrected. A cancelled remainder is
+    quantities that had not been ordered yet, and not "what had not been ordered yet", since part of what is left may be
+    cancelled and the rest stay to be bought (§7.7). An award says that an order can be written for each supplier it was
+    made to, since an order is of one supplier's offer. An issued order no longer says in English that what was
+    requested has been ordered, since it may hold a part of it. In Arabic an RFQ is what is awarded, and an order's
+    steps are «مسار الموافقة», as its screens say.
+  - *Whose requests an order tells of:* those it still holds something of when it is issued or cancelled. A request
+    whose whole part was cancelled out of the order first is no longer in it, and hears nothing of what follows.
+  - *One notice per request and order* holds because an order is issued once and cancelled once. The two that tell a
+    requester of an order therefore carry no key against repeats, unlike the reminder and the stuck notice, which a
+    second run of the task would send again. A cancelled remainder carries none either, for another reason: one request
+    may have several, and each is told.
+  - *An order stopped twice at one rung in one day* (returned, submitted again, and stopped there again) is told of the
+    second time only the next morning: the key holds the rung and the day, as a request's does, and not the round.
+  - *The request's own rules are shared with the order:* who hears that nobody can decide, the key that tells a stop
+    once, and the page of waiting documents the daily run reads. They are now in `shared/notices.ts` and
+    `shared/approval-host.ts`.
+  - *A row on management's page* names the buyer in the place of the requester and no department: the one an order keeps
+    is the buyers' own, held for its approval unit alone. The supplier and the total go to whoever's own `.view` or
+    `.approve` reaches the order (OD-73 A).
+  - *The dialog that decides there* says all that the row says: the number, the buyer, the supplier and the total. Two
+    orders of two lines each share a title, and the decision cannot be taken back. Its buttons and its answers name no
+    kind of document («اعتماد», «تم الاعتماد»), where they said «الطلب». Both hold for every module's requests there.
+  - *An order's own acts mark management's page to be read again* in the tab they were done in, and a decision taken on
+    that page marks what the tab holds of the request's module. Elsewhere the order's signal re-reads the page for
+    whoever holds `.view`, and the five-minute read for anyone else. The figure is read anew every five minutes, as the
+    others are.
+  - *A note beside an order opens the order*, and one beside a purchase request the request, by the desk's `recordOf`.
+    It opened the page itself, which an order's approver need not have the key of, and named no request. A leave
+    request's note still opens the page: that desk is the human resources module's.
+  - *A decision refused on that page* says that the list has been refreshed, and one on an order sent again meanwhile
+    that it is to be opened again from there. The module's own words send the reader to load a record again, and that
+    page has none; the shared toast, which said them beside the dialog, no longer comes with a decision or a note.
+  - *An answer keeps to the request it was given for,* whatever its module: the dialog may be closed, and opened
+    again, while a press is out. The first one's answer is then told by a toast that names it. Before, it closed the
+    second dialog, or said there that its request was no longer waiting. The page's follow-ups and appointments, which
+    are no request's, keep both faults; they are listed for their owners with P4.W4's findings.
+  - *The printed brief* cuts a supplier's name at 24 letters, so that five orders keep the one page it promises.
+  - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
+    away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's
+    approvers does. The same was so of the requests' and the RFQs' notices. It is row 25 of the findings below, for the
+    platform's owners.
+  - *Rollback* (RK-30): revert the change. The acts tell nobody again, and approvers find what waits on the awaiting
+    page. The templates already seeded stay, unused, and notices already sent stay readable; one that opens an order
+    loses its link.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

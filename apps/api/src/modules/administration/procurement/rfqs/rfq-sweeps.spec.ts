@@ -131,11 +131,11 @@ beforeEach(() => {
 });
 
 describe('the declaration (P3 plan §11)', () => {
-  it('is a task of its own beside the purchase requests’, at their hour, retried by default', () => {
+  it('is a task of its own between the purchase requests’ and the orders’, at their hour, retried by default', () => {
     const manifest = read('../../administration.module.ts');
     const tasks = manifest.slice(manifest.indexOf('scheduledTasks: ['));
     const entries = tasks.slice(0, tasks.indexOf('\n  ],')).split('\n    {\n').slice(1);
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     const [, declaration = ''] = entries;
     expect(declaration).toContain("key: 'administration.rfqBiddingDue'");
     expect(declaration).toContain("cron: '0 6 * * *'");

@@ -98,7 +98,8 @@ export const executiveDecisionService = {
     input: CreateExecutiveDecisionNote,
     ctx: AuthContext,
   ): Promise<ExecutiveDecisionNoteDto> {
-    const waitsOn = await deskOf(requestType).waitsOn(id);
+    const desk = deskOf(requestType);
+    const waitsOn = await desk.waitsOn(id);
     if (waitsOn === null) throw new BusinessRuleError('the request is no longer waiting');
     const byName = ctx.identity?.displayName.ar.trim() || ctx.identity?.displayName.en.trim() || '';
     const doc = await executiveDecisionNoteRepository.create(
@@ -117,7 +118,7 @@ export const executiveDecisionService = {
           template: ExecutiveTemplates.DecisionNote,
           to: { userIds: others },
           data: { byName, note: input.note },
-          entityRef: entityRef(id),
+          entityRef: desk.recordOf?.(id) ?? entityRef(id),
         })
         // The note is kept and shown on the page whether or not anybody could be told of it.
         .catch((err: unknown) => {

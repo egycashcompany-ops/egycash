@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../shared/errors';
 import {
   barredFrom,
-  inPairA1,
   pairA1Of,
   pairBarring,
   separationOfDutiesRefusal,
@@ -37,10 +36,10 @@ describe('the pairs, as the record reads them (OD-21 B)', () => {
   };
 
   it('A1 names the requester, the creator and the submitter', () => {
-    expect(inPairA1(request, REQUESTER)).toBe(true);
-    expect(inPairA1({ ...request, submittedBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1({ ...request, createdBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1(request, APPROVER)).toBe(false);
+    expect(pairA1Of(request)).toContain(REQUESTER);
+    expect(pairA1Of({ ...request, submittedBy: COLLEAGUE })).toContain(COLLEAGUE);
+    expect(pairA1Of({ ...request, createdBy: COLLEAGUE })).toContain(COLLEAGUE);
+    expect(pairA1Of(request)).not.toContain(APPROVER);
   });
 
   it('A1’s set is the three ids, each once, as strings — and none for a role nobody has yet', () => {

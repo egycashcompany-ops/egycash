@@ -81,6 +81,14 @@ describe('the register of contracts', () => {
     expect(render([VIEW, CATALOG])).toContain(ar('marketing.contracts.allServices'));
   });
 
+  it('forgets a service chosen before from who has no list to undo it in', () => {
+    const path = `/marketing/contracts?service=${oid(1)}`;
+    const code = 'CT-2027-00001';
+    expect(render([VIEW], undefined, path)).toContain(code);
+    // Asked for by that service, which the seeded page of every contract is not.
+    expect(render([VIEW, CATALOG], undefined, path)).not.toContain(code);
+  });
+
   it('offers its file to who may export it alone', () => {
     expect(render([VIEW])).not.toContain(ar('marketing.contracts.export'));
     expect(render([VIEW, 'marketingContract.export'])).toContain(ar('marketing.contracts.export'));
@@ -232,6 +240,12 @@ describe('a contract’s page', () => {
       viewerMayOverride: false,
     };
     const html = page(contractDetail({ status: 'underApproval', trail, acts: ['decide'] }));
+    const withheld = ar('marketing.agreements.commentsWithheld');
+    expect(html).not.toContain(withheld);
+    // No round came before it, and its own comments are withheld all the same.
+    expect(
+      page(contractDetail({ status: 'underApproval', trail, pricesShown: false }), [VIEW]),
+    ).toContain(withheld);
     expect(acts(html)).toEqual(['decide']);
     expect(html).toContain('مدير الإدارة');
   });

@@ -58,7 +58,8 @@ export const ContractsPage = (): JSX.Element => {
   const search = sp.get('q') ?? '';
   const status = oneOf(sp.get('status'), MARKETING_AGREEMENT_STATUSES);
   const standing = oneOf(sp.get('standing'), MARKETING_CONTRACT_STANDINGS);
-  const service = sp.get('service') ?? '';
+  // Without the list of services there is no box to show the choice in, nor to undo it, so none counts.
+  const service = can('marketingCatalog.view') ? (sp.get('service') ?? '') : '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   // No sort chosen is the register's own order, which the server keeps when no `sortBy` is sent.
@@ -94,7 +95,7 @@ export const ContractsPage = (): JSX.Element => {
       standing: standing || undefined,
       serviceId: service || undefined,
     }),
-    [paramsKey],
+    [paramsKey, service],
   );
   const params = useMemo(() => ({ page, pageSize, ...filters }), [filters, page, pageSize]);
   const { data, isLoading, isError, error, refetch } = useMarketingContracts(params);

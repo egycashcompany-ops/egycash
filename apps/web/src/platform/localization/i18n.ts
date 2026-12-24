@@ -20103,6 +20103,8 @@ const en: Record<string, string> = {
     'Changes the contract’s terms or its prices from a day on.',
   'marketing.annexes.kindHints.renewal':
     'Gives the contract a new end, with its prices raised or as they are.',
+  'marketing.annexes.renewalKeepsPrices':
+    'This renewal leaves the prices as they are. Only someone who may change prices can add the yearly increase.',
   'marketing.annexes.kindHints.correction':
     'Puts right prices that were entered wrongly, from the day they started.',
   'marketing.annexes.sections.facts': 'Annex',
@@ -20129,7 +20131,10 @@ const en: Record<string, string> = {
   'marketing.prices.errors.countOrNone': 'A whole number, up to 1000000.',
   'marketing.prices.unsaved': 'Unsaved changes',
   'marketing.prices.closed':
-    'This document was sent for approval meanwhile, so your changes to its prices were not saved.',
+    'This document was sent for approval meanwhile, so its prices can no longer be changed. Anything not saved before that is not in them.',
+  'marketing.prices.documentFailed':
+    'The document did not load, so it cannot be sent for approval from here now.',
+  'marketing.prices.serviceNotInContract': 'A service not in the contract',
   'marketing.prices.changed':
     'Someone else changed these prices meanwhile. Check them as they are now, then send them.',
   'marketing.prices.merged':
@@ -20232,8 +20237,7 @@ const en: Record<string, string> = {
   'marketing.prices.row.charge': 'Way of charging',
   'marketing.prices.row.charges.none': 'No price for this unit',
   'marketing.prices.row.charges.each': 'A price for each unit',
-  'marketing.prices.row.charges.firstThenEach':
-    'A price for the first units, then one for each unit after',
+  'marketing.prices.row.charges.firstThenEach': 'First units, then each one after',
   'marketing.prices.row.currency': 'Price currency',
   'marketing.prices.row.price': 'Price of a unit',
   'marketing.prices.row.firstUnits': 'First units',
@@ -41882,6 +41886,8 @@ const ar: Record<string, string> = {
   'marketing.annexes.kinds.correction': 'تصحيح',
   'marketing.annexes.kindHints.amendment': 'يغيّر شروط العقد أو أسعاره من يوم معين.',
   'marketing.annexes.kindHints.renewal': 'يعطي العقد نهاية جديدة، بأسعاره كما هي أو بعد زيادتها.',
+  'marketing.annexes.renewalKeepsPrices':
+    'يُبقي هذا التجديد الأسعار كما هي. ولا يضيف الزيادة السنوية إلا من له صلاحية تعديل الأسعار.',
   'marketing.annexes.kindHints.correction': 'يصحح أسعارًا أُدخلت خطأ، من يوم بدايتها.',
   'marketing.annexes.sections.facts': 'بيانات الملحق',
   'marketing.annexes.fields.contract': 'العقد',
@@ -41905,7 +41911,9 @@ const ar: Record<string, string> = {
   'marketing.prices.errors.countOrNone': 'عدد صحيح لا يزيد على 1000000.',
   'marketing.prices.unsaved': 'تغييرات غير محفوظة',
   'marketing.prices.closed':
-    'أُرسل هذا المستند للاعتماد في الوقت نفسه، فلم تُحفظ تعديلاتك على أسعاره.',
+    'أُرسل هذا المستند للاعتماد في الوقت نفسه، فلم يعد تعديل أسعاره متاحًا. وما لم يُحفظ قبل ذلك ليس ضمنها.',
+  'marketing.prices.documentFailed': 'تعذّر تحميل المستند، فلا يمكن إرساله للاعتماد من هنا الآن.',
+  'marketing.prices.serviceNotInContract': 'خدمة ليست في العقد',
   'marketing.prices.changed':
     'عدّل مستخدم آخر هذه الأسعار في الوقت نفسه. راجعها كما هي الآن ثم أرسلها.',
   'marketing.prices.merged':
@@ -42006,7 +42014,7 @@ const ar: Record<string, string> = {
   'marketing.prices.row.charge': 'طريقة الحساب',
   'marketing.prices.row.charges.none': 'بلا سعر لهذه الوحدة',
   'marketing.prices.row.charges.each': 'سعر لكل وحدة',
-  'marketing.prices.row.charges.firstThenEach': 'سعر للوحدات الأولى ثم سعر لكل وحدة بعدها',
+  'marketing.prices.row.charges.firstThenEach': 'سعر للوحدات الأولى ثم لكل وحدة بعدها',
   'marketing.prices.row.currency': 'عملة السعر',
   'marketing.prices.row.price': 'سعر الوحدة',
   'marketing.prices.row.firstUnits': 'عدد الوحدات الأولى',

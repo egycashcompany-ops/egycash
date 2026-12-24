@@ -240,6 +240,11 @@ export const AnnexFormDialog = ({
             {t('marketing.agreements.textsWithheld')}
           </p>
         )}
+        {base === null && !mayPrice && form.kind === 'renewal' && (
+          <p className="text-sm text-slate-500 dark:text-slate-400 sm:col-span-2">
+            {t(`${P}.renewalKeepsPrices`)}
+          </p>
+        )}
         {base === null && mayPrice && (
           <div className="sm:col-span-2">
             <Checkbox

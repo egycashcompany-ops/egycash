@@ -23,11 +23,8 @@ const P = 'marketing.agreements';
 
 const EarlierRounds = ({
   rounds,
-  commentsShown,
 }: {
   rounds: readonly MarketingApprovalRoundDto[];
-  /** A comment may state an amount, so a reader without prices gets none (§8), and is told so. */
-  commentsShown: boolean;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -77,9 +74,6 @@ const EarlierRounds = ({
             </ol>
           </section>
         ))}
-        {!commentsShown && (
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.commentsWithheld`)}</p>
-        )}
       </CardBody>
     </Card>
   );
@@ -141,7 +135,11 @@ export const AgreementApproval = ({
           ) : undefined
         }
       />
-      <EarlierRounds rounds={document.rounds} commentsShown={document.pricesShown} />
+      <EarlierRounds rounds={document.rounds} />
+      {/* A comment may state an amount, so a reader without prices gets none (§8), of any round. */}
+      {!document.pricesShown && (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.commentsWithheld`)}</p>
+      )}
       <DecideDialog
         open={deciding !== null}
         onClose={() => setDeciding(null)}

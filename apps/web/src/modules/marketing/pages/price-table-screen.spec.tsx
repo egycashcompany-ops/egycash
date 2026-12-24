@@ -119,6 +119,17 @@ describe('a price table’s page', () => {
     expect(page({ laterTable: later })).toContain(ar('marketing.annexes.numbered', { no: '2' }));
   });
 
+  it('says which service a row was priced for, whatever left the contract since', () => {
+    const [row] = PRICES.rows;
+    if (row === undefined) throw new Error('no row');
+    // The rows name one service alone, and the table they were copied from another.
+    const base = { ...BASE, rows: [{ ...row, serviceId: oid(98) }] };
+    const html = page({ base });
+    expect(headings(html)).toContain(ar(`${P}.row.service`));
+    expect(html).toContain(ar(`${P}.was`, { value: ar(`${P}.serviceNotInContract`) }));
+    expect(headings(page({ base: BASE }))).not.toContain(ar(`${P}.row.service`));
+  });
+
   it('says why nothing more can be added to a full list', () => {
     const [unit] = PRICES.units;
     if (unit === undefined) throw new Error('no unit');

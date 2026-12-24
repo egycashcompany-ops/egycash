@@ -9,7 +9,8 @@
 // WHAT IS SHOWN IS WHAT IS KEPT, unless something is unsaved and may still be saved (`unsavedOf`). So prices
 // somebody else saved reach the page, and prices typed over a table sent for approval meanwhile leave it.
 // A dialog works on the prices as they were when it opened: a re-read behind it resets nothing typed, and
-// a change made over prices saved since is laid over them by the refused save, like any other.
+// a change made over prices saved since is laid over them by the refused save, like any other. While a save
+// or a submission is on its way nothing is changed: what it answers with replaces what is on the page.
 //
 // The submission is the document's own act, offered here too, where the prices are typed: with anything
 // unsaved it saves first.
@@ -21,6 +22,7 @@ import {
   MARKETING_PRICE_MAX_UNITS,
   marketingPriceProblems,
   type Locale,
+  type MarketingPriceTableDto,
   type MarketingPrices,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -67,6 +69,30 @@ const P = 'marketing.prices';
 const AMBER =
   'mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200';
 
+/** What did not load, and the way to ask for it again. */
+const NotLoaded = ({
+  text,
+  loading,
+  onRetry,
+}: {
+  text: string;
+  loading: boolean;
+  onRetry: () => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <div
+      role="status"
+      className={`${AMBER} flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-x-3`}
+    >
+      <p className="min-w-0 sm:flex-1">{text}</p>
+      <Button size="sm" variant="secondary" loading={loading} onClick={onRetry}>
+        {t('common.retry')}
+      </Button>
+    </div>
+  );
+};
+
 /** A unit or a row in its dialog, among the prices the dialog opened on; `key` null for a new one. */
 interface Written {
   what: 'unit' | 'row';
@@ -80,7 +106,8 @@ const Table = ({ id }: { id: string }): JSX.Element => {
   const { data: table, isPending, isFetching, error, refetch } = usePriceTable(id);
   const kind = table?.annex == null ? 'contract' : 'annex';
   const documentId = table === undefined ? '' : (table.annex?.id ?? table.contract.id);
-  const { data: document } = useAgreement(kind, documentId);
+  const sent = useAgreement(kind, documentId);
+  const document = sent.data;
   // A renewal's prices are copied again with the raise its contract states.
   const { data: renewed } = useAgreement(
     'contract',
@@ -95,9 +122,12 @@ const Table = ({ id }: { id: string }): JSX.Element => {
   const [notice, setNotice] = useState<'merged' | 'changed' | 'closed' | null>(null);
   const [writing, setWriting] = useState<Written | null>(null);
   const [removing, setRemoving] = useState<(Written & { key: string }) | null>(null);
-  const [rebasing, setRebasing] = useState(false);
+  /** The table as it was when its copying again was opened: that version is the one replaced. */
+  const [rebasing, setRebasing] = useState<MarketingPriceTableDto | null>(null);
   /** The version of the document being submitted: the one whose prices were on the page. */
   const [submitting, setSubmitting] = useState<number | null>(null);
+  /** A save or a submission, until the last of what it reads has answered. */
+  const [busy, setBusy] = useState<'save' | 'submit' | null>(null);
   const saveTable = useSavePriceTable();
 
   const drop = (): void => {
@@ -117,16 +147,20 @@ const Table = ({ id }: { id: string }): JSX.Element => {
       setNotice((said) => (said === 'closed' ? null : said));
       return;
     }
-    const lost = writing !== null || (held !== null && !samePrices(held.prices, held.opened));
+    const lost =
+      writing !== null ||
+      removing !== null ||
+      rebasing !== null ||
+      (held !== null && !samePrices(held.prices, held.opened));
     setHeld(null);
     setWriting(null);
     setRemoving(null);
-    setRebasing(false);
+    setRebasing(null);
     if (lost) {
       setFailure(null);
       setNotice('closed');
     }
-  }, [closed, held, writing]);
+  }, [closed, held, writing, removing, rebasing]);
 
   const words = useMemo(
     (): PriceWords => ({
@@ -188,11 +222,19 @@ const Table = ({ id }: { id: string }): JSX.Element => {
     try {
       const now = await rereadAgreement(kind, documentId);
       const kept = await rereadTable(table.id);
-      if (!kept.mayEdit) return;
-      if (samePrices(kept, seen)) setSubmitting(now.version);
+      if (!kept.mayEdit) setNotice('closed');
+      else if (samePrices(kept, seen)) setSubmitting(now.version);
       else setNotice('changed');
     } catch (refusal) {
       setFailure(refusal);
+    }
+  };
+  const run = async (what: 'save' | 'submit'): Promise<void> => {
+    setBusy(what);
+    try {
+      await (what === 'save' ? save() : submit());
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -212,6 +254,7 @@ const Table = ({ id }: { id: string }): JSX.Element => {
       : `/marketing/contracts/annexes/${annex.id}`;
   const editing = (what: 'unit' | 'row', max: number) => ({
     max,
+    busy: busy !== null,
     onAdd: () => setWriting({ what, key: null, from: heldOf(held, table) }),
     onEdit: (key: string) => setWriting({ what, key, from: heldOf(held, table) }),
     onRemove: (key: string) => setRemoving({ what, key, from: heldOf(held, table) }),
@@ -249,14 +292,19 @@ const Table = ({ id }: { id: string }): JSX.Element => {
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!dirty}
-                loading={saveTable.isPending}
-                onClick={() => void save()}
+                disabled={!dirty || busy !== null}
+                loading={busy === 'save'}
+                onClick={() => void run('save')}
               >
                 {t(`${P}.save`)}
               </Button>
               {document?.acts.includes('submit') === true && (
-                <Button size="sm" disabled={saveTable.isPending} onClick={() => void submit()}>
+                <Button
+                  size="sm"
+                  disabled={busy !== null}
+                  loading={busy === 'submit'}
+                  onClick={() => void run('submit')}
+                >
                   {t('marketing.agreements.acts.submit')}
                 </Button>
               )}
@@ -280,15 +328,18 @@ const Table = ({ id }: { id: string }): JSX.Element => {
         </p>
       )}
       {table.mayEdit && currencies === null && (
-        <div
-          role="status"
-          className={`${AMBER} flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-x-3`}
-        >
-          <p className="min-w-0 sm:flex-1">{t(`${P}.currenciesFailed`)}</p>
-          <Button size="sm" variant="secondary" loading={isFetching} onClick={() => void refetch()}>
-            {t('common.retry')}
-          </Button>
-        </div>
+        <NotLoaded
+          text={t(`${P}.currenciesFailed`)}
+          loading={isFetching}
+          onRetry={() => void refetch()}
+        />
+      )}
+      {mayWrite && document === undefined && sent.isError && (
+        <NotLoaded
+          text={t(`${P}.documentFailed`)}
+          loading={sent.isFetching}
+          onRetry={() => void sent.refetch()}
+        />
       )}
       {priced.length === 0 && (
         <p role="status" className={AMBER}>
@@ -319,7 +370,12 @@ const Table = ({ id }: { id: string }): JSX.Element => {
             {...(mayWrite && annex !== null
               ? {
                   actions: (
-                    <Button size="sm" variant="secondary" onClick={() => setRebasing(true)}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy !== null}
+                      onClick={() => setRebasing(table)}
+                    >
                       {t(`${P}.rebase.action`)}
                     </Button>
                   ),
@@ -439,9 +495,9 @@ const Table = ({ id }: { id: string }): JSX.Element => {
       </AskDialog>
       {annex !== null && (
         <RebaseDialog
-          open={rebasing}
-          onClose={() => setRebasing(false)}
-          table={table}
+          open={rebasing !== null}
+          onClose={() => setRebasing(null)}
+          table={rebasing ?? table}
           raiseOf={renewed?.renewal.increaseBasisPoints ?? null}
           onDone={drop}
         />

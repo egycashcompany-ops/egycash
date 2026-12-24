@@ -44,6 +44,8 @@ interface PriceCardProps {
   edit?: {
     /** As many as a table takes; the card says so once it holds them. */
     max: number;
+    /** The table is being saved or sent: nothing of it is changed until that has answered. */
+    busy: boolean;
     onAdd: () => void;
     onEdit: (key: string) => void;
     onRemove: (key: string) => void;
@@ -71,10 +73,12 @@ const NewItem = (): JSX.Element => {
 
 const RowButtons = ({
   name,
+  busy,
   onEdit,
   onRemove,
 }: {
   name: string;
+  busy: boolean;
   onEdit: () => void;
   onRemove: () => void;
 }): JSX.Element => {
@@ -86,6 +90,7 @@ const RowButtons = ({
         variant="ghost"
         aria-label={`${t('common.edit')} — ${name}`}
         title={t('common.edit')}
+        disabled={busy}
         onClick={onEdit}
       >
         <EditIcon className="h-4 w-4" />
@@ -95,6 +100,7 @@ const RowButtons = ({
         variant="ghost"
         aria-label={`${t('common.delete')} — ${name}`}
         title={t('common.delete')}
+        disabled={busy}
         onClick={onRemove}
       >
         <TrashIcon className="h-4 w-4" />
@@ -165,6 +171,7 @@ export const PriceUnitsCard = ({ table, prices, words, edit }: PriceCardProps): 
             render: (unit: MarketingPriceUnit) => (
               <RowButtons
                 name={unit.name}
+                busy={edit.busy}
                 onEdit={() => edit.onEdit(unit.key)}
                 onRemove={() => edit.onRemove(unit.key)}
               />
@@ -184,7 +191,7 @@ export const PriceUnitsCard = ({ table, prices, words, edit }: PriceCardProps): 
                   size="sm"
                   variant="secondary"
                   leftIcon={<PlusIcon className="h-4 w-4" />}
-                  disabled={prices.units.length >= edit.max}
+                  disabled={edit.busy || prices.units.length >= edit.max}
                   onClick={edit.onAdd}
                 >
                   {t(`${P}.unit.add`)}
@@ -212,10 +219,17 @@ export const PriceUnitsCard = ({ table, prices, words, edit }: PriceCardProps): 
 export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): JSX.Element => {
   const t = useT();
   const { locale } = words;
-  // A service has a column only where the table prices several.
   const services = table.services.filter((service) =>
     prices.rows.some((row) => row.serviceId === service.id),
   );
+  // A service has a column only where the rows name several, now or in the table they were copied from.
+  const severalServices =
+    new Set(
+      prices.rows.flatMap((row) => [
+        row.serviceId,
+        baseRow(table.base, row.key)?.serviceId ?? row.serviceId,
+      ]),
+    ).size > 1;
   const hasFixed =
     prices.rows.some((row) => row.fixed !== null) ||
     table.base?.rows.some((row) => row.fixed !== null) === true;
@@ -293,7 +307,7 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
         );
       },
     },
-    ...(services.length > 1
+    ...(severalServices
       ? [
           {
             key: 'service',
@@ -301,7 +315,9 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
             render: (row: MarketingPriceRow) => {
               const name = (id: string): string => {
                 const service = table.services.find((item) => item.id === id);
-                return service === undefined ? '—' : localized(service.name, locale);
+                return service === undefined
+                  ? t(`${P}.serviceNotInContract`)
+                  : localized(service.name, locale);
               };
               const before = baseRow(table.base, row.key);
               return (
@@ -350,6 +366,7 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
             render: (row: MarketingPriceRow) => (
               <RowButtons
                 name={rowTitle(row, words)}
+                busy={edit.busy}
                 onEdit={() => edit.onEdit(row.key)}
                 onRemove={() => edit.onRemove(row.key)}
               />
@@ -375,7 +392,7 @@ export const PriceRowsCard = ({ table, prices, words, edit }: PriceCardProps): J
                   size="sm"
                   variant="secondary"
                   leftIcon={<PlusIcon className="h-4 w-4" />}
-                  disabled={prices.rows.length >= edit.max}
+                  disabled={edit.busy || prices.rows.length >= edit.max}
                   onClick={edit.onAdd}
                 >
                   {t(`${P}.row.add`)}

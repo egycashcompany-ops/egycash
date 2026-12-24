@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **«الحسابات والبصمة»: who activated their account, and who punched** (owner, 2026-12-24: «عايز شاشة للـ HR
+  تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد بصم وكام واحد مبصمش … بدون أى Action عليهم»).
+  - A new HR page under «الحضور والإجازات» with five figures: all accounts, not activated yet, activated,
+    punched, did not punch. Pressing one of the last four shows those people.
+  - Each account shows its state, the username and phone, when it was made, activated and last used, and the
+    day's punches with where they came from. The page changes nothing.
+  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch.
+  - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
+    on the roles page.
 - **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
   دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
   - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each

@@ -337,6 +337,7 @@ gains `attendance.view` (own) and `attendance.requestRegularization`.
 D13 (§18) adds three resources of their own, one per phone check-in screen: `attendanceArea.view` ·
 `attendanceArea.manage` · `attendanceMobileDevice.view` · `attendanceMobileDevice.revoke` ·
 `attendanceAttempt.view`. None goes to ESS: the employee's own phone endpoints need no key.
+«الحسابات والبصمة» (§18) adds `attendanceAccount.view`, which does not go to ESS either.
 
 ---
 
@@ -893,6 +894,26 @@ side crossing another, no doubled point, at least 100 m²), and its shape is cho
 naming the other shape's fields is refused. Area writes are audited as `hr.attendanceArea`, a
 removal of a phone as `hr.attendanceMobileDevice` (`statusChange`), and both are realtime topics
 on their screen's read key; a refused attempt is not audited — it is itself the record.
+
+**«الحسابات والبصمة»** (owner, 2026-12-24: «عايز شاشة للـ HR تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل
+وفعل وكام واحد بصم وكام واحد مبصمش / وبيانات الحسابات دي بدون أى Action عليهم»). `/attendance/accounts` ·
+`GET /hr/attendance/accounts`, one key, `attendanceAccount.view`, on the employee's branch.
+
+- **It only reads.** There is no write route behind it and no action on a row. Resending a link,
+  resetting a password and suspending an account stay on «المستخدمون», behind `user.*`.
+- **Who is on it:** everybody employed now who has a login. An employee without one is on neither side
+  of the count, even if they punched at the reader: the roster upload, for one, makes no login.
+- **«مُفعَّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
+  password, so «لم يُفعَّل بعد» includes people who never opened the link. A login HR reset waits again
+  and counts there too; a suspended one keeps the state it had and says it cannot sign in.
+- **«بصم»** is a punch the person made on the day shown (today unless another is picked): on the phone,
+  at the reader or on the web. A time HR typed in and an approved correction do not count, and neither
+  do they undo a scan: whoever scanned and had the day corrected did punch. The day a punch belongs to
+  is the daily sheet's (`loadDayInputs`), so a night shift's check-out counts on the evening it closes;
+  a replaced scan belongs to the day that shows its replacement.
+- The people are today's, whatever the day: somebody hired after the day shown is under «لم يبصموا».
+- The five figures cover everybody the branch and the search match; the other filters narrow the rows
+  only.
 
 ---
 

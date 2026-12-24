@@ -150,6 +150,24 @@ class UserRepository extends BaseRepository<UserDoc> {
       .exec();
   }
 
+  /**
+   * These accounts, with the fields that say who the login is and whether it was ever activated.
+   * Unscoped: HR's accounts page has already bounded WHOSE accounts it asks about, by the
+   * employee's branch.
+   */
+  async accountFactsAmong(userIds: readonly string[]): Promise<UserDoc[]> {
+    const ids = [...new Set(userIds)].filter((id) => Types.ObjectId.isValid(id));
+    if (ids.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) }, isDeleted: false })
+      .select(
+        'username phone status passwordHash createdAt security.activatedAt security.lastLoginAt ' +
+          'security.lockedUntil activation.tokenHash activation.expiresAt',
+      )
+      .lean<UserDoc[]>()
+      .exec();
+  }
+
   async findByEmail(email: string): Promise<UserDoc | null> {
     return this.model
       .findOne({ email: email.toLowerCase(), isDeleted: false })

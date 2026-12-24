@@ -17,6 +17,7 @@ import { StatusDecisionsPage } from './pages/StatusDecisionsPage';
 import { AttendanceAreasPage } from './mobile/pages/AttendanceAreasPage';
 import { MobileDevicesPage } from './mobile/pages/MobileDevicesPage';
 import { RefusedAttemptsPage } from './mobile/pages/RefusedAttemptsPage';
+import { EmployeeAccountsPage } from './accounts/pages/EmployeeAccountsPage';
 import { FingerprintRegistrationPage } from './fingerprint/pages/FingerprintRegistrationPage';
 
 export default function AttendanceRoutes(): JSX.Element {
@@ -101,6 +102,14 @@ export default function AttendanceRoutes(): JSX.Element {
           element={
             <RequirePermission permission="attendanceMobileDevice.view">
               <MobileDevicesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="accounts"
+          element={
+            <RequirePermission permission="attendanceAccount.view">
+              <EmployeeAccountsPage />
             </RequirePermission>
           }
         />

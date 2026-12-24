@@ -65,7 +65,8 @@ let app: Express;
 // 173 → 174: Administrative Affairs' «طلبات عروض الأسعار» (P3.W1).
 // 174 → 175: its «سياسة المشتريات» (P3.W3).
 // 175 → 181: Senior management's six screens (executive-module-design.md §3).
-const SEEDED_APPLICATIONS = 181;
+// 181 → 182: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
+const SEEDED_APPLICATIONS = 182;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -274,6 +275,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/attendance/areas');
     expect(routes).toContain('/attendance/mobile-devices');
     expect(routes).toContain('/attendance/punch-attempts');
+    expect(routes).toContain('/attendance/accounts');
     expect(routes).toContain('/payroll/pay-items');
     expect(routes).toContain('/payroll/runs');
     // P-HR-06 adds the adjustments queue: the approval half of P-HR-04 had a permission, an
@@ -376,13 +378,13 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/executive/decisions');
     expect(routes).toContain('/executive/follow-ups');
     expect(routes).toContain('/executive/brief');
-    // 6 (Senior management) + 37 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 6 (Senior management) + 38 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 22 (ATM) + 8 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 181 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 182 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 22 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 37 since the
-    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات» and «استعلام عن أشخاص», Administration 13 since
+    //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 38 since the
+    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات», «استعلام عن أشخاص» and «الحسابات والبصمة», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W), its purchase-request register (P2.W1), its RFQ
     //   register (P3.W1) and its procurement policy (P3.W3);

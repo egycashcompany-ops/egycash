@@ -173,6 +173,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/gold/pages/GoldTransfersPage.tsx', []],
   ['modules/gold/portal/pages/PortalBarsPage.tsx', []],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', ['tab']],
+  // «الحسابات والبصمة»: `day` opens on today; `q` narrows the figures too, and one person's would be
+  // read as the company's on the next visit.
+  ['modules/hr/attendance/accounts/pages/EmployeeAccountsPage.tsx', ['day', 'q']],
   ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
   ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],

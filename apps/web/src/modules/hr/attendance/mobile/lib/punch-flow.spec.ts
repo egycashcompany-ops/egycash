@@ -370,15 +370,33 @@ describe('registerThisPhone', () => {
     await expect(registerThisPhone()).resolves.toEqual({ outcome: 'phoneTaken' });
   });
 
-  it('any other failure is thrown as it is', async () => {
+  it('a phone or browser that gave no answer: not confirmed, with why, and nothing sent', async () => {
     const closed = new DOMException('no', 'NotAllowedError');
     vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
     vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
     vi.mocked(startRegistration).mockRejectedValue(closed);
-    await expect(registerThisPhone()).rejects.toBe(closed);
+    const answer = await registerThisPhone();
+    expect(answer).toMatchObject({ outcome: 'notConfirmed' });
+    expect(answer.outcome === 'notConfirmed' && answer.error).toBe(closed);
     expect(registerMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('a browser that cannot keep a key is told apart: no fingerprint is asked for', async () => {
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockRejectedValue(new Error('Opening the key storage failed.'));
+    await expect(registerThisPhone()).resolves.toEqual({ outcome: 'noStorage' });
+    expect(startRegistration).not.toHaveBeenCalled();
+    expect(registerMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('what a request failed with is thrown as it is', async () => {
+    const tooMany = new ApiError('RATE_LIMITED', 'Later', 429);
+    vi.mocked(mobileDeviceOptions).mockRejectedValue(tooMany);
+    await expect(registerThisPhone()).rejects.toBe(tooMany);
 
     const down = new ApiError('INTERNAL', 'Oops', 500);
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
     vi.mocked(startRegistration).mockResolvedValue(CREDENTIAL);
     vi.mocked(describeThisDevice).mockResolvedValue({
       label: 'iPhone · Safari 18',

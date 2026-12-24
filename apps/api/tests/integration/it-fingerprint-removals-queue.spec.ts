@@ -1320,6 +1320,9 @@ describe('put back, and removed again', () => {
   it('a press that found them off the machine already does not take the hold away', async () => {
     const branch = await branchWith(1);
     const [id] = [...branch.people.keys()] as [string];
+    // Somebody else is on the machine too: a list with nobody on it would prove nothing.
+    branch.hold(new Map([['7', 'زائر نموذج']]));
+    await branch.report();
     await press([id]);
     await branch.report();
     pass(4 * SECOND);
@@ -1479,6 +1482,25 @@ describe('somebody still coming in is never deleted', () => {
     expect((await rowOf('12'))?.blockers).toEqual(['recentScan']);
   });
 
+  it('one enrolled here under another ID, coming in elsewhere under their own code, stays', async () => {
+    const branch = await branchWith(1);
+    const [code] = [...branch.people.keys()] as [string];
+    const emp = await EmployeeModel.findOne({ code }).lean().exec();
+    const device = await AttendanceDeviceModel.findOne({ code: DEVICE }).lean().exec();
+    if (emp === null || device === null) throw new Error('the sample person or gate is missing');
+    await AttendanceEnrollmentModel.create({
+      deviceId: device._id,
+      employeeId: emp._id,
+      enrollmentNo: '12',
+    });
+    branch.people.delete(code);
+    branch.hold(new Map([['12', 'موظف نموذج']]));
+    await branch.report();
+    await scanNobodyPlaced(code, 'SAMPLE-OTHER-GATE');
+    expect(await rowOf('12')).toMatchObject({ matchedBy: 'enrollment', blockers: ['recentScan'] });
+    expect((await press(['12']))[0]?.outcome).not.toBe('queued');
+  });
+
   it('one who comes in between the backup and the deletion stays, whatever machine they used', async () => {
     const branch = await branchWith(1);
     const [id] = [...branch.people.keys()] as [string];
@@ -1609,7 +1631,7 @@ describe('a deletion nobody answered about, and Stop', () => {
     const emp = await EmployeeModel.findOne({ code: id }).lean().exec();
     await leavers.onEmployeeRehired({ employeeId: String(emp?._id), code: id });
     await expect(leavers.deleteBackup(owner, String(r?._id), everywhere)).rejects.toThrow(
-      /has not answered yet/u,
+      /nobody knows yet whether it did/u,
     );
     expect((await removalsOf(id))[0]?.backupFingers).toBe(1);
   });
@@ -1637,6 +1659,152 @@ describe('a deletion nobody answered about, and Stop', () => {
     await press([id]);
     await untilDone(branch);
     expect(branch.people.has(id)).toBe(false);
+  });
+
+  it('asked again, rehired meanwhile, and the second try finds nobody: they can still be put back', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    let first = true;
+    branch.says = (c, did) => {
+      if (c.kind !== 'delete_person' || !first) return did;
+      first = false;
+      return timedOut(c);
+    };
+    vi.spyOn(branch, 'sendPeople').mockResolvedValue();
+    await press([id]);
+    for (let i = 0; i < 3; i += 1) {
+      await branch.report();
+      pass(4 * SECOND);
+    }
+    pass(2 * MINUTE);
+    await branch.report();
+    expect((await removalsOf(id))[0]?.status).toBe('commanded');
+    const emp = await EmployeeModel.findOne({ code: id }).lean().exec();
+    await rehire(id);
+    await leavers.onEmployeeRehired({ employeeId: String(emp?._id), code: id });
+    pass(4 * SECOND);
+    await branch.report();
+    expect((await removalsOf(id))[0]?.status).toBe('cancelled');
+    vi.restoreAllMocks();
+    pass(MINUTE);
+    await branch.report();
+    const [r] = await removalsOf(id);
+    expect(r).toMatchObject({ status: 'done', backupFingers: 1 });
+    await putBack(branch, String(r?._id));
+    expect(branch.people.has(id)).toBe(true);
+  });
+
+  it('the only copy is kept until the machine’s list says whether the deletion went through', async () => {
+    const [branch, id] = await offUnanswered();
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    const [r] = await removalsOf(id);
+    expect(r?.status).toBe('cancelled');
+    const drop = (): Promise<unknown> => leavers.deleteBackup(owner, String(r?._id), everywhere);
+    await expect(drop()).rejects.toThrow(/nobody knows yet whether it did/u);
+    // The branch goes off for a day before its list ever came: still nobody knows.
+    pass(24 * 60 * MINUTE);
+    await expect(drop()).rejects.toThrow(/nobody knows yet whether it did/u);
+    vi.restoreAllMocks();
+    await branch.report();
+    expect((await removalsOf(id))[0]).toMatchObject({ status: 'done', backupFingers: 1 });
+  });
+
+  it('a branch back days after Stop deletes nobody who was in progress', async () => {
+    const branch = await branchWith(2);
+    const ids = [...branch.people.keys()];
+    // The deletion of one was handed over and never got there; the other's fingerprints are being read.
+    await press(ids);
+    await branch.report();
+    pass(4 * SECOND);
+    branch.lost = [];
+    await branch.report();
+    expect(branch.lost.map((c) => c.kind)).toEqual(['delete_person']);
+    branch.lost = null;
+    expect(await leavers.stop(owner, { machineKeys: [KEY] }, everywhere)).toMatchObject({
+      finishing: 2,
+    });
+    pass(3 * 24 * 60 * MINUTE);
+    for (let i = 0; i < 10; i += 1) {
+      await branch.report();
+      pass(MINUTE);
+    }
+    expect(await onTheirWay()).toBe(0);
+    expect([...branch.people.keys()].sort()).toEqual([...ids].sort());
+    expect([...branch.read.values()]).toEqual([1, 1]);
+  });
+
+  it('somebody asked for again after Stop is removed, whatever the try that was out comes to', async () => {
+    const branch = await branchWith(1);
+    const [id] = [...branch.people.keys()] as [string];
+    branch.unreachable = true;
+    await press([id]);
+    await branch.report();
+    await leavers.stop(owner, { machineKeys: [KEY] }, everywhere);
+    pass(SECOND);
+    expect((await press([id]))[0]?.outcome).toBe('queued');
+    pass(5 * SECOND);
+    await branch.report();
+    branch.unreachable = false;
+    await untilDone(branch);
+    expect(branch.people.has(id)).toBe(false);
+    expect(await removalsOf(id)).toHaveLength(1);
+  });
+
+  it('a report in the middle of Stop starts nobody', async () => {
+    const branch = await branchWith(12);
+    await press([...branch.people.keys()]);
+    await branch.report();
+    pass(35 * SECOND);
+    await branch.report();
+    pass(35 * SECOND);
+    const waiting = (await ItFpRemovalModel.find({ status: 'waiting' }).lean().exec()).map(
+      (r) => r.userId,
+    );
+    expect(waiting.length).toBeGreaterThan(0);
+    const write = ItFpRemovalModel.updateMany.bind(ItFpRemovalModel);
+    vi.spyOn(ItFpRemovalModel, 'updateMany').mockImplementationOnce(((
+      ...a: Parameters<typeof write>
+    ) => {
+      const q = write(...a);
+      const exec = q.exec.bind(q);
+      q.exec = (async () => {
+        const said = await exec();
+        await branch.report();
+        return said;
+      }) as typeof q.exec;
+      return q;
+    }) as typeof write);
+    expect(await leavers.stop(owner, { machineKeys: [KEY] }, everywhere)).toMatchObject({
+      stopped: waiting.length,
+    });
+    vi.restoreAllMocks();
+    await untilDone(branch);
+    expect([...branch.people.keys()].sort()).toEqual([...waiting].sort());
+  });
+
+  it('an empty list is not proof that everybody is gone', async () => {
+    const branch = await branchWith(12);
+    await press([...branch.people.keys()]);
+    await branch.report();
+    const list = vi.spyOn(branch, 'sendPeople').mockResolvedValue();
+    await fleet.people(agent, {
+      serverId: SRV,
+      machineKey: KEY,
+      peopleHash: 'read-nothing',
+      people: [],
+    });
+    for (let i = 0; i < 5; i += 1) {
+      pass(35 * SECOND);
+      await branch.report();
+    }
+    expect(await queue()).toMatchObject({ removed: 0, paused: { reason: 'emptyList' } });
+    expect(await onTheirWay()).toBe(12);
+    expect(branch.people.size).toBe(12);
+    list.mockRestore();
+    await untilDone(branch);
+    expect(branch.people.size).toBe(0);
+    expect(await queue()).toMatchObject({ removed: 12, failed: 0, paused: null });
+    expect([...branch.deleted.values()]).toEqual(Array(12).fill(1));
   });
 
   it('Stop reaches one whose branch server took it and never said how it ended', async () => {

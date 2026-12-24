@@ -34,8 +34,9 @@ So the rest wait in ECMS, where nothing expires.
   they no longer allow is closed as `cancelled`, with the reason.
 - **«No scan» counts the scans HR could not place.** Somebody matched by their code only, or whose link
   HR took off, has no punches: the import holds their scans under the ID itself
-  (`hr_attendance_quarantine`). Those are read for every ID, on every device; one that HR gave this
-  person on this machine only is read on this machine, because it can be somebody else's elsewhere.
+  (`hr_attendance_quarantine`). Those are read for every ID, and for the employee's own code, on every
+  device; an ID that HR gave this person on this machine only is read on this machine, because it can
+  be somebody else's elsewhere.
 - **No backup, no deletion.** The deletion is only ever made from a removal that holds its own backup.
 - **One at a time per person per machine:** `ux_open_removal` refuses a second open removal. Asking by
   hand for somebody the automatic mode had planned or was skipping closes that one («Asked for by hand
@@ -74,18 +75,24 @@ the machine's new list, or its answer «nobody with that ID», says that the per
 removal ends as done with its fingerprints kept. When it was stopped, or failed, before that, the
 machine's next list settles it the same way (`settleStopped`), so they can still be put back.
 
+**A list with nobody on it proves nothing.** A branch server that read nothing sends the same, so only
+somebody whose deletion was asked for is taken for gone by it. The others wait, and the page says that
+the list came empty (`emptyList`); the full list lets the queue go on.
+
 ## 5. Stop and «Retry all failed»
 
 - **Stop** cancels who has not started, and those in progress finish. It is remembered on them
-  (`stopAskedAt`): when their request comes to nothing they are cancelled, not asked for again. A
-  deletion the machine had already done when it was stopped is written down as done.
+  (`stopAskedAt`): when their request comes to nothing they are cancelled, not asked for again. They
+  have 15 minutes to finish: a branch or a machine that comes back later than that deletes nobody. A
+  deletion the machine had already done when it was stopped is written down as done. Asking for one of
+  them again by hand takes the stop back.
 - **Retry all failed** takes the failed rows of one machine, or of the list on screen. The server
   first answers how many would go and why the others would not (`preview`), and writes nothing. The
   press then uses the same queue and the same checks. A failed removal with a later one is left alone.
 - **A failed removal whose fingerprints were saved more than a day ago** stays as it is, and the person
   gets a new removal with a new backup: they may have come back and registered other fingers since.
-- **Saved fingerprints cannot be deleted by hand** while the branch server may still carry out the
-  deletion they were saved for.
+- **Saved fingerprints cannot be deleted by hand** while nobody knows whether the deletion they were
+  saved for went through: until the machine's list has been read again after it, or for seven days.
 
 ## 6. Put back, and removed again
 

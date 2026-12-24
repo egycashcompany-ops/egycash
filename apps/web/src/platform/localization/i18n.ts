@@ -20499,7 +20499,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.editor.staleUnread':
     'This purchase order was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.purchaseOrders.editor.unread':
-    'This purchase order could not be read again — the form shows it as it was opened, with your changes kept, and it may have changed since.',
+    'This purchase order could not be read again — the form stays as it is, with your changes, and the order may have changed since.',
   'administration.purchaseOrders.editor.leftUnread':
     'What is left to order could not be read again — the figures on the lines below are from the last read, and may have changed since.',
   'administration.purchaseOrders.editor.recordUnknown':
@@ -20507,6 +20507,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.editor.expired': 'The supplier’s quotation expired on {{date}}.',
   'administration.purchaseOrders.editor.expiredHint':
     'Say that the supplier still holds its prices — needed before submitting.',
+  'administration.purchaseOrders.editor.dayInvalid': 'This is not a valid date — check the year.',
   'administration.purchaseOrders.editor.neededToSubmit': 'Needed before submitting.',
   'administration.purchaseOrders.editor.oneWarehouse': 'One warehouse for all lines',
   'administration.purchaseOrders.editor.oneWarehouseHint':
@@ -41180,7 +41181,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.editor.staleUnread':
     'حُفظ أمر الشراء هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.purchaseOrders.editor.unread':
-    'تعذّرت قراءة أمر الشراء من جديد — يعرضه النموذج كما فُتح مع الإبقاء على تعديلاتك، وربما تغيّر بعدها.',
+    'تعذّرت قراءة أمر الشراء من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الأمر منذ آخر قراءة.',
   'administration.purchaseOrders.editor.leftUnread':
     'تعذّرت قراءة ما بقي متاحًا للشراء من جديد — الأرقام الظاهرة في البنود أدناه من آخر قراءة، وربما تغيّرت بعدها.',
   'administration.purchaseOrders.editor.recordUnknown':
@@ -41188,6 +41189,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.editor.expired': 'انتهت صلاحية عرض المورد في {{date}}.',
   'administration.purchaseOrders.editor.expiredHint':
     'اذكر أن المورد ما زال ملتزمًا بأسعاره — يلزم ذلك قبل التقديم.',
+  'administration.purchaseOrders.editor.dayInvalid': 'هذا التاريخ غير صحيح — راجع السنة.',
   'administration.purchaseOrders.editor.neededToSubmit': 'يلزم قبل تقديم الأمر.',
   'administration.purchaseOrders.editor.oneWarehouse': 'مخزن واحد لكل البنود',
   'administration.purchaseOrders.editor.oneWarehouseHint':

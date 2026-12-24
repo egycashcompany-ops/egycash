@@ -761,6 +761,8 @@ describe('what is still to order of the award (P4.W2)', () => {
     expect(never.split(unread)[1]).toContain(ar('administration.purchaseOrders.toOrder.unread'));
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith({ rfqId: 'rfq-1' }));
+    // One still on its way has not failed.
+    expect(render(awardedRfq({ orders: [orderRef()] }), keys)).not.toContain(unread);
     // Refused now, what it held is said no more: its orders are no longer this reader's to write.
     const refused = { failing: [at], failure: new ApiError(ErrorCodes.FORBIDDEN, 'x', 403) };
     const withdrawn = render(awardedRfq(), keys, held, ...NO_FAILURE, refused);

@@ -62,7 +62,7 @@ its entry here in the same PR.
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
   printing it come with the next screens.
   - An awarded request for quotation lists the suppliers there is still something to buy from, each
-    with «كتابة أمر الشراء». The order opens filled in: what is left of each line, shared over the
+    with «كتابة أمر شراء». The order opens filled in: what is left of each line, shared over the
     purchase requests that asked for it, and the supplier's own terms. When it takes the whole
     quotation, its tax and its discount or charge too.
   - A quantity may be lowered, a line left out, or a line split between two warehouses. One
@@ -70,9 +70,10 @@ its entry here in the same PR.
     buy, and adds the totals up as they are typed.
   - A draft may be saved unfinished. Two people who edit one draft do not undo each other's work:
     whoever saves second sees the other's changes with their own kept.
-  - «تقديم أمر الشراء», on the draft's page, sends it for approval and says everything that is
-    missing at once: the date, a warehouse, a quantity another order took since, a quotation that has
-    expired, or an approval chain nobody has set.
+  - «تقديم أمر الشراء», on the draft's page, sends it for approval. If the draft is not ready, it says
+    at once all that it lacks: the date, a warehouse, a quantity another order took since, or a word
+    on a quotation that has expired. If nobody is set to approve such an order, it says that next, and
+    whom to ask.
 - **Administrative Affairs: the purchase orders have their register and their record.** P4.W1 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). An order is read here and a
   draft is cancelled; writing one, deciding one and printing one come with the next screens.

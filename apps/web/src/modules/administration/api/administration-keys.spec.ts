@@ -204,6 +204,7 @@ describe('the module’s query keys', () => {
       procurementPolicy: ['administration', 'procurementPolicy'],
       purchaseRequests: ['administration', 'purchaseRequests'],
       rfqs: ['administration', 'rfqs'],
+      purchaseOrders: ['administration', 'purchaseOrders'],
     });
   });
 });

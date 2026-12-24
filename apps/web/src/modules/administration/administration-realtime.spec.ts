@@ -238,6 +238,26 @@ describe('the RFQ’s realtime row', () => {
   });
 });
 
+// P4.4: the order topic (P4 plan §10.1), ahead of the order's screens (P4.W1).
+describe('the purchase order’s realtime row', () => {
+  const orders = [...administrationKeys.purchaseOrders];
+
+  it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
+    expect(keysForTopic('administration.purchaseOrder')).toEqual([
+      orders,
+      [...administrationKeys.purchaseRequests],
+      [...administrationKeys.rfqs],
+    ]);
+  });
+
+  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
+    );
+    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
+  });
+});
+
 // P2.W1: a request's register and record refresh on its branch signal (P2 plan §10.1), the topic the
 // API signals after every audited act; the requester holds department-scope `.view`, so joins the
 // branch room. Every act's own write re-reads the same subtree, so a reader with realtime down

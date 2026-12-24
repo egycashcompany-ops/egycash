@@ -167,6 +167,33 @@ describe('the feature graph inside the module (§3.6)', () => {
     ).toBe(true);
   });
 
+  it('`purchase-orders` imports the features its lines cite, and none of them imports it (P4 plan §7.7, §7.8)', () => {
+    const ORDERS = 'procurement/purchase-orders';
+    const cited = [
+      'procurement/purchase-requests',
+      'procurement/rfqs',
+      'procurement/suppliers',
+      'catalog/items',
+      'warehouses/warehouses',
+    ];
+    // The quotations too, which the orders reach only through the RFQ's answer.
+    const never = [...cited, 'procurement/quotations'];
+    const between = internal.filter((entry) => never.includes(entry.from) && entry.to === ORDERS);
+    expect(between.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+    const imported = internal.filter((entry) => entry.from === ORDERS).map((entry) => entry.to);
+    expect([...new Set(imported)], 'the scan sees the direction that is allowed').toEqual(
+      expect.arrayContaining(cited),
+    );
+  });
+
+  it('nobody but `rfqs` imports `quotations`, whose prices it alone shows (P4 plan §1.4 item 5, §12.3)', () => {
+    const importers = internal
+      .filter((entry) => entry.to === 'procurement/quotations' && entry.from !== entry.to)
+      .map((entry) => entry.from);
+    // The module's root maps what `rfqs` read.
+    expect([...new Set(importers)].sort()).toEqual(['', 'procurement/rfqs']);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

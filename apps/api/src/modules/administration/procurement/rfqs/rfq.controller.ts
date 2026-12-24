@@ -35,6 +35,7 @@ import { type LinkedFileContent } from '../../shared/file-store';
 import { type AdministrationQuotationDoc } from '../quotations/index';
 import { sendRfqExport } from './rfq-export';
 import { administrationRfqFiles as files } from './rfq-files';
+import { ordersOfRfq } from './rfq-orders';
 import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
 import { administrationRfqService as service } from './rfq.service';
@@ -42,13 +43,17 @@ import { administrationRfqService as service } from './rfq.service';
 type IdParam = { id: string };
 type QuotationParam = IdParam & { quotationId: string };
 
-/** The record as this reader has it: its papers, its signed copy, and the acts they may take. */
+/** The record as this reader has it: its papers, its signed copy, its orders, and their acts. */
 const detail = async (
   doc: AdministrationRfqDoc,
   ctx: AuthContext,
 ): Promise<AdministrationRfqDetailDto> => {
-  const scan = await files.signedCopyScan(doc);
-  return toAdministrationRfqDetailDto(doc, papersOf(doc), scan, service.actionsFor(doc, ctx));
+  const [scan, orders] = await Promise.all([
+    files.signedCopyScan(doc),
+    ordersOfRfq(String(doc._id), ctx),
+  ]);
+  const actions = service.actionsFor(doc, ctx);
+  return toAdministrationRfqDetailDto(doc, { papers: papersOf(doc), scan, orders }, actions);
 };
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */

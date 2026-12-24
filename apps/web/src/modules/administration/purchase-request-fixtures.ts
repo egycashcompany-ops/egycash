@@ -150,6 +150,7 @@ export const purchaseRequestDetail = (
   remainderCancelledAt: null,
   remainderCancelledByUserId: null,
   remainderCancelReason: null,
+  orders: [],
   availableActions: [],
   ...over,
 });

@@ -8,7 +8,9 @@
 // supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints. An
 // RFQ's quotations and their comparison sit under `rfqs` (P3.W2), so the RFQ's, a quotation's and a
 // supplier's signal each reach them. `procurementPolicy` is for the policy topic (P3.5), which reaches
-// `rfqs` too: the comparison shows the policy's bands (P3.W2).
+// `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
+// and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
+// record too, which name it.
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -32,6 +34,8 @@ export const administrationKeys = {
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
   /** The RFQ register and each RFQ's record (P3.2, P3.W1), its quotations and comparison (P3.W2). */
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
+  /** The purchase orders (P4.4), for the screens of P4.W1. */
+  purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

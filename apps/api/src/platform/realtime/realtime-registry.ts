@@ -314,6 +314,10 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'administration.rfq': { permission: 'administrationRfq.view' },
   // An RFQ's quotations (P3.4), under the RFQ's own key and WITH its branch (`signalQuotation`).
   'administration.quotation': { permission: 'administrationRfq.view' },
+  // Purchase orders (P4 plan §10.1), branch records: every act sends one `update` WITH the buyer's
+  // branch (`signalPurchaseOrder`), so a branch-scoped buyer's room hears it. An approver who holds
+  // `.approve` alone joins no room, and refreshes on navigation until PC-7.
+  'administration.purchaseOrder': { permission: 'administrationPurchaseOrder.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

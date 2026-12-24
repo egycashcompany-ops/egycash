@@ -863,6 +863,31 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
+## 4D. Administrative Affairs — purchase orders
+
+Module `administration` ([design](../12-planning/administration-module-design.md) §2.5; the fields one
+by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its collections are prefixed
+`administration_` and their indexes are built at boot
+(`modules/administration/administration-indexes.ts`), in every environment.
+
+### administration_purchase_orders
+```
+{ number: 'PO-YYYY-NNNNNN'|null, status, receiptStatus, branchId, departmentId (reference only),
+  rfqId, quotationId, awardedByUserId, supplierId, supplier (snapshot),
+  lines: [{ quotationLineId, rfqLineId, sources: [{ purchaseRequestId, prLineId, qty }], itemId, qty,
+            unitPriceMinor, lineTotalMinor, deliveryWarehouseId|null, receivedQty, cancelledQty }],
+  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor, …, + base fields }
+```
+- Money is in minor units. `totalMinor` is the lines alone, which picks the approval band; what the
+  supplier is paid is `finalTotalMinor`.
+- A draft that was never submitted has no number, and no draft holds anything of a purchase request.
+  From its submission until it is returned or ends without buying, what its lines hold is counted in
+  the requests' `lines.orderedQty`.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
+- `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
+  `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
+  award's.
+
 ## 5. Data lifecycle & operations
 
 - **Backups:** managed MongoDB provider with point-in-time recovery; restore drills quarterly.

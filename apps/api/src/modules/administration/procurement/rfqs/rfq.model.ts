@@ -19,7 +19,6 @@ import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_RFQ_STATUSES,
   type AdministrationRfqStatus,
-  type AdministrationSignatoryRole,
   type LocalizedString,
 } from '@ecms/contracts';
 import {
@@ -28,6 +27,7 @@ import {
   type BaseDocFields,
 } from '../../../../shared/base/base.model';
 import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
+import { signatorySchema, type AdministrationSignatorySub } from '../../shared/signatory-snapshot';
 // `import type`: the mappers read this model's document, so a runtime import here would load the
 // purchase requests' whole feature under everything that maps a document.
 import type { AdministrationPurchaseRequestBranchSnap } from '../purchase-requests/index';
@@ -84,13 +84,6 @@ export interface AdministrationRfqInvalidQuotationSub {
   reasons: RfqInvalidity[];
 }
 
-/** Who signs the paper, as the settings named them at the issue (P3 plan §8.3). */
-export interface AdministrationRfqSignatorySub {
-  role: AdministrationSignatoryRole;
-  title: string;
-  name: string | null;
-}
-
 export interface AdministrationRfqDoc extends BaseDocFields {
   /** «RFQ-2026-000001», taken by the issue; null on a draft and on one cancelled as a draft. */
   number: string | null;
@@ -121,7 +114,7 @@ export interface AdministrationRfqDoc extends BaseDocFields {
    */
   invalidQuotations?: AdministrationRfqInvalidQuotationSub[];
   shortfallReason: string | null;
-  signatories: AdministrationRfqSignatorySub[];
+  signatories: AdministrationSignatorySub[];
   awardSignedCopy: AdministrationFileLinkSub | null;
   issuedAt: Date | null;
   issuedByUserId: Types.ObjectId | null;
@@ -188,15 +181,6 @@ const invalidQuotationSchema = new Schema<AdministrationRfqInvalidQuotationSub>(
   {
     quotationId: { type: Schema.Types.ObjectId, required: true },
     reasons: { type: [String], required: true },
-  },
-  { _id: false },
-);
-
-const signatorySchema = new Schema<AdministrationRfqSignatorySub>(
-  {
-    role: { type: String, required: true },
-    title: { type: String, required: true },
-    name: { type: String, default: null },
   },
   { _id: false },
 );

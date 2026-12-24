@@ -18,7 +18,9 @@
 // that router, with the module's six settings: who signs its papers. P3.4 adds the quotations their
 // suppliers answer with, nested under the same router and its keys, and their files' authorizer.
 // P3.6 adds their comparison and their award, its key and the signed award sheet, there too. P3.8
-// adds their own daily sweep, the second scheduled task (P3 plan §11).
+// adds their own daily sweep, the second scheduled task (P3 plan §11). P4.4 adds the purchase orders,
+// four keys beside the approval key P4.2 declared for the bands' chains, and their router (P4 plan
+// §9.1): drafts written from an RFQ's award, changed and cancelled.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -29,6 +31,7 @@ import { buildAdministrationItemCategoriesRouter } from './catalog/item-categori
 import { buildAdministrationItemsRouter } from './catalog/items';
 import { buildAdministrationPeopleRouter } from './people/index';
 import { buildAdministrationProcurementPolicyRouter } from './procurement/procurement-policy/index';
+import { buildAdministrationPurchaseOrdersRouter } from './procurement/purchase-orders/index';
 import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
@@ -158,15 +161,36 @@ const rfqPermissions = declarePermissions(
   'administration.rfqs',
 );
 
-// Purchase orders (P4 plan §9.1; design §6.2): `approve` decides a rung of an order's chain at the
-// rung's own scope (OD-69 (i)), declared before the order's other keys so that a value band's chain
-// can name it (ADR-041 decision 9; P4 plan §6.4). Nothing asks for it before there are orders (P4.4).
+// Purchase orders (P4 plan §9.1; design §6.2): `view` reads the register and a record, fail-closed by
+// branch (§7.2); `create` drafts one from an RFQ's award on the holder's own branch (OD-22 A), and
+// submits it (P4.5); `edit` changes a draft; `approve` decides a rung of an order's chain at the
+// rung's own scope (OD-69 (i)), and opens the record of what it decides; `close` ends an order, whole
+// or in part, and cancels a draft (OD-28 A): the procurement manager's key, which the officer lacks.
+// The labels are worded for what each key does, so the read and the edit say of which orders.
 const purchaseOrderPermissions = declarePermissions(
   'administration',
   'administrationPurchaseOrder',
   { en: 'Purchase orders', ar: 'أوامر الشراء' },
   [],
-  [{ action: 'approve', name: { en: 'Approve purchase orders', ar: 'اعتماد أوامر الشراء' } }],
+  [
+    { action: 'view', name: { en: 'View purchase orders', ar: 'عرض أوامر الشراء' } },
+    {
+      action: 'create',
+      name: { en: 'Create and submit purchase orders', ar: 'إنشاء أوامر الشراء وتقديمها' },
+    },
+    {
+      action: 'edit',
+      name: { en: 'Edit draft purchase orders', ar: 'تعديل مسودات أوامر الشراء' },
+    },
+    { action: 'approve', name: { en: 'Approve purchase orders', ar: 'اعتماد أوامر الشراء' } },
+    {
+      action: 'close',
+      name: {
+        en: 'Close, short-close and cancel purchase orders',
+        ar: 'إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها',
+      },
+    },
+  ],
   'administration.purchase-orders',
 );
 
@@ -284,6 +308,10 @@ export const administrationModule: ModuleManifest = {
     },
     { prefix: '/administration/rfqs', router: buildAdministrationRfqsRouter() },
     {
+      prefix: '/administration/purchase-orders',
+      router: buildAdministrationPurchaseOrdersRouter(),
+    },
+    {
       prefix: '/administration/procurement-policy',
       router: buildAdministrationProcurementPolicyRouter(),
     },
@@ -300,6 +328,7 @@ export const administrationModule: ModuleManifest = {
     'administration_purchase_requests',
     'administration_rfqs',
     'administration_quotations',
+    'administration_purchase_orders',
     'administration_counters',
   ],
   eventSubscriptions: [],

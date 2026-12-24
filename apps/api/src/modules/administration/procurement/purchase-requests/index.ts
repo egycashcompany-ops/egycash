@@ -6,18 +6,25 @@ export { buildAdministrationPurchaseRequestsRouter } from './purchase-request.ro
 export {
   administrationPurchaseRequestService,
   ensurePurchaseRequestNumberCounter,
-  // What a request for quotation reads of the request lines it cites (P3 plan §7.7, P3.1).
+  // What a request for quotation, and an order, read of the request lines they cite (P3 plan §7.7).
   sourceableLines,
   type PurchaseRequestSource,
   type SourceableLine,
 } from './purchase-request.service';
 // What the RFQ feature registers at module load, so the queue and the cancel ask it who cites a
-// request (P3 plan §7.8, P3.2); and the branch snapshot both documents copy.
+// request (P3 plan §7.8, P3.2); and the branch snapshot all three documents copy.
 export {
   registerRfqCitationReader,
   type RfqCitation,
   type RfqCitationReader,
 } from './purchase-request-citations';
+// And what the order feature registers, so the record, the queue and the cancel ask it which orders
+// buy for a request (P4 plan §7.7, P4.4).
+export {
+  registerPurchaseOrderCitationReader,
+  type PurchaseOrderCitation,
+  type PurchaseOrderCitationReader,
+} from './purchase-request-orders';
 // What a purchase order moves of the requests it buys for, in its own transaction (P4 plan §7.5), once
 // the service's `ready` was awaited: the claim and its miss, the give-back, and the signal after it.
 export {

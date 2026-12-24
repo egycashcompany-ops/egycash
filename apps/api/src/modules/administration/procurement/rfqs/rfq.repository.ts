@@ -113,12 +113,13 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
    * quotation's act and its RFQ's meet on one row: no quotation lands on an RFQ that has moved on,
    * and a close or a cancel judged before the quotation came in misses its version. The version is
    * raised and never asked, so two officers may record two suppliers' offers at once. False when it
-   * matched nothing.
+   * matched nothing. An undefined `scope` is the system's own: the submission of an order, which
+   * cites the RFQ already (P4 plan §7.8).
    */
   async touch(
     id: string,
     from: readonly AdministrationRfqStatus[],
-    scope: ScopeSelector,
+    scope: ScopeSelector | undefined,
     session: ClientSession,
   ): Promise<boolean> {
     const { matchedCount } = await this.model

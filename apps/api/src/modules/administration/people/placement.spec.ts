@@ -1,5 +1,5 @@
-// Where a document's creator works (P2 plan §4.2; design §7.5): the one rule both creates share —
-// P2.2 wrote it for the purchase request, and P3.2 moved it here, its cases with it, for the RFQ.
+// Where a document's creator works (P2 plan §4.2; design §7.5): the one rule the three creates
+// share — P2.2 wrote it for the purchase request, and P3.2 moved it here, its cases with it.
 // Which problem, in which order; each document words its own refusal in its own rules' spec.
 import { describe, expect, it } from 'vitest';
 import { placementProblem } from './placement';

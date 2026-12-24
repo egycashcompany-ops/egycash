@@ -5771,6 +5771,7 @@ Repository-wide findings outside this module are listed for the owner in
   only once this is deployed (RK-29): the worker checks an audit job against the verbs it knows, so one that predates a
   verb refuses the job. The verb stays out of `REALTIME_BROADCAST_ACTIONS`, since the order's own branch signal
   refreshes its screens. A web spec pins that it is declared, and that its words are not an export's.
+  - *Rollback* (RK-30): revert the change, but never once a row or a waiting job holds the verb (§15 of the re-detail).
 - **P4.1 built** (2026-12-23). The lifts of the P4 re-detail's §1.4 item 7 and §13.1, with no change of behavior: the
   same refusals in the same order, the same filters and writes, the same audit rows. Eight new files under
   `apps/api/src/modules/administration/shared/` hold what the purchase request and the RFQ had each for itself, and
@@ -5792,6 +5793,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *No test was lost.* Thirteen cases of `purchase-request-rules.spec.ts` and three of
     `purchase-request-sweeps.spec.ts` moved with their functions; `rfq-files.spec.ts` and `rfq-export.spec.ts` are as
     they were, and run the shared flow through the RFQ. The review compared every function with the one it came from.
+  - *Rollback* (RK-30): revert the change, once what stands on it is reverted. It writes nothing of its own and migrates
+    nothing.
 - **P4.2 built** (2026-12-23). A band's approval number, the ten approval types, the key
   `administrationPurchaseOrder.approve` with its page, and each band's chains on the policy's page, as the P4
   re-detail's §6.4 and §9.1 say. The page is declared with no screen behind it and no navigation row, which come with
@@ -5808,9 +5811,17 @@ Repository-wide findings outside this module are listed for the owner in
     raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
     keeps its own.
   - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
-    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The
-    numbers that earlier save stored are handed to the rows it sent before any limit is looked at. Without that, a new
-    band it had stored seemed to belong to no row, and its number went to a row typed over with its limit since.
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The two
+    rules above come before that: a row pressed with the limit that a band no row holds has by now takes that band's
+    number, and a row without one takes the number of the band at just its limit, even from the row that holds it. The
+    numbers that earlier save stored are handed to the rows it sent before any limit of the newer policy is looked at.
+    Without that, a new band it had stored seemed to belong to no row, and its number went to a row typed over with its
+    limit since.
+  - *No save goes by itself on a path the page did not show.* A stale save over an earlier one of the reader's own goes
+    again by itself, but not where a band would now stand under another number than the one it was shown with at the
+    press, or, shown with none, under one that has a chain: the rows are drawn again, each with its own desks, and wait
+    for a new Save. Where the press held just the bands that earlier save had stored, there is nothing left to send: it
+    is said to be saved, and the rows are drawn with their own desks.
   - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
     left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
     as.
@@ -5820,6 +5831,11 @@ Repository-wide findings outside this module are listed for the owner in
     gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
   - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
     again, for the reader who holds `approval.configure`.
+  - *Rollback* (RK-30): revert the change, once P4.5a and what stands on it are reverted; no migration. A band's number
+    is a field that older code does not read, and a save of the policy made by older code drops it: once the change is
+    back the bands are numbered by their places again, so the chains are then looked over beside them. A chain set for a
+    band stays, and nothing asks for it. The next start takes `administrationPurchaseOrder.approve` off the affairs
+    manager's ready-made role.
 - **P4.3 built** (2026-12-23). What orders take of a purchase request and give back, and the cancel of what is left of
   one, as the P4 re-detail's §4.4, §7.5 and §7.7 say. No order calls either yet: P4.5a gives back and P4.5b claims.
   Where the code had to choose, or shows more than the re-detail says:
@@ -5837,10 +5853,12 @@ Repository-wide findings outside this module are listed for the owner in
   - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
     in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
     lists the act, and it closes with these words, not with «the request changed», where an order is why.
-  - *A file §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too.
-  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity. A
-    quantity cancelled meanwhile stays on its line, which the reverted code reads already, and its row stays in the
-    audit log.
+  - *Files §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too; and, brought forward
+    from P4.W3 so that no screen says a wrong thing meanwhile, the web's `PurchaseRequestActionDialogs.tsx`,
+    `PurchaseRequestDetailPage.tsx` and `lib/purchase-request-view.ts`.
+  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity.
+    The cancel of what is left refuses every request while nothing is ordered, so it has written nothing to keep or
+    clean.
 - **P4.4 built** (2026-12-23). A purchase order's draft, written from an award, changed and cancelled; the register and
   the record; what may be ordered of an award now; and what the orders answer to the item, the warehouse, the request
   and the RFQ they name, as the P4 re-detail's §4, §6 and §7.8 say. Where the code had to choose, or shows more than the
@@ -5870,11 +5888,13 @@ Repository-wide findings outside this module are listed for the owner in
     too, and no feature but the RFQ's imports the quotations'.
   - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
     award's dialog says it from P4.W1.
-  - *Files §13 does not list:* beside the three named above, `purchase-order-award.ts`, what an award still offers an
+  - *Files §13 does not list:* beside the four named above, `purchase-order-award.ts`, what an award still offers an
     order; `purchase-order-readers.ts`, who may open an order named on another record; `grantsOver` in
     `shared/branch-scope.ts`, what a reader's keys do on a document of a branch; `people/placement.ts`, which also
-    answers the department's name; and the `purchaseOrders` subtree of the web's `administration-keys.ts`, brought
-    forward from P4.W1 because the topic's row in the invalidation registry names it.
+    answers the department's name; `rfq-rules.ts`, what is still to buy; `quotation-lifecycle.ts` and `rfq.model.ts`,
+    whose pieces moved; the warehouses' `index.ts` and `warehouse-rules.ts`; and the `purchaseOrders` subtree of the
+    web's `administration-keys.ts`, brought forward from P4.W1 because the topic's row in the invalidation registry
+    names it.
   - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
     its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
     a request and stays unread in its collection. The next start takes the keys off the ready-made roles.

@@ -9,7 +9,7 @@
 //  · `cairoDayStart(ymd)` and `addDaysYmd(ymd, 1)` — a filter's bounds: from the start of `from`
 //    to before the start of the day after `to`;
 //  · `CAIRO_TIME_ZONE` — the same calendar for a database read that groups by Cairo date (P2.7);
-//  · `isExpired(validUntil, cairoDay)` — whether a supplier's offer still stands on a day.
+//  · `isExpired(validUntil, cairoDay)` — whether a supplier's offer has passed its last day.
 export {
   CAIRO_TIME_ZONE,
   addDaysYmd,

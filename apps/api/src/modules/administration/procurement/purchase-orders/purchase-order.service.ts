@@ -185,7 +185,7 @@ class AdministrationPurchaseOrderService {
       };
     }
     // The start of a number as typed, or any part of the supplier's name, without regard to case. A
-    // draft has no number, so it is found by its supplier alone.
+    // draft that was never submitted has no number, and is found by its supplier alone.
     if (query.search !== undefined && query.search !== '') {
       const anywhere = new RegExp(escapeRegExp(query.search), 'i');
       filter.$or = [

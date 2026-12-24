@@ -19493,7 +19493,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request, a request for quotation or a purchase order already names this item in this unit — keep the unit.',
+    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit — choose that unit again.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -20309,7 +20309,7 @@ const en: Record<string, string> = {
   'administration.procurementPolicy.bands.stale':
     'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
   'administration.procurementPolicy.bands.staleOwn':
-    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: save again to put them in place of the saved ones, or show the saved ones instead.',
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: check who approves each band’s orders, then save again to put them in place of the saved ones, or show the saved ones instead.',
   'administration.procurementPolicy.bands.staleShown':
     'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
   'administration.procurementPolicy.bands.staleUnread':
@@ -39959,7 +39959,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'يذكر بند في طلب شراء أو طلب عروض أسعار أو أمر شراء هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
+    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء — أعد اختيار تلك الوحدة.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -40748,7 +40748,7 @@ const ar: Record<string, string> = {
   'administration.procurementPolicy.bands.stale':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
   'administration.procurementPolicy.bands.staleOwn':
-    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: راجع من يوافق على أوامر كل شريحة، ثم احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
   'administration.procurementPolicy.bands.staleShown':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
   'administration.procurementPolicy.bands.staleUnread':

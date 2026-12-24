@@ -61,6 +61,7 @@ import {
   numberedRows,
   pressedBands,
   readBands,
+  renumbered,
   savedBands,
   settledBands,
   showStoredBands,
@@ -74,6 +75,12 @@ import {
 import { isStaleRefusal } from '../lib/refusals';
 
 const P = 'administration.procurementPolicy';
+
+/** A press of Save: the bands it sends, and the rows with the approval numbers the page showed then. */
+interface Press {
+  pressed: HeldBands;
+  shown: readonly BandRow[];
+}
 
 export const QuotationBandsCard = ({
   policy,
@@ -121,6 +128,7 @@ export const QuotationBandsCard = ({
   const full = bandsFull(rows);
   /** The later of what was read and what a save answered: a chain set elsewhere moves no version. */
   const latest = policy.version >= held.base.version ? policy : held.base;
+  const numbered = numberedRows({ base: latest, rows });
   const numberOf = (index: number): string => formatNumber(index + 1, locale);
 
   // Save is at the card's foot, below up to ten bands: each new refusal is brought into view.
@@ -192,23 +200,27 @@ export const QuotationBandsCard = ({
 
   /**
    * Reads the policy again after a stale refusal. The version may have moved by an earlier save of the
-   * reader's own, whose answer was lost, and the answer is whether it did: what was `pressed` then
-   * goes over it, with nobody to tell them of, unless it is what that save had stored.
+   * reader's own, whose answer was lost: what was pressed then goes over it, with nobody to tell them
+   * of, unless it is what that save had stored. It does not where that would put a band on another
+   * approval path than the one shown at the press: the rows are drawn again, and wait for a new one.
+   * Answers whether there is nothing to say of the refusal.
    */
-  const rebase = async (pressed: HeldBands | null): Promise<boolean> => {
+  const rebase = async (press: Press | null): Promise<boolean> => {
     setRereading(true);
     const fresh = await reread().catch(() => null);
-    const own = fresh !== null && pressed !== null && isOwnSave(pressed, fresh);
     if (fresh !== null) setHeld((current) => readBands(current, fresh, true));
-    if (own) {
-      const over = readBands(pressed, fresh, true);
-      if (bandsChanged(over)) await send(over);
+    let over: HeldBands | null = null;
+    if (fresh !== null && press !== null && isOwnSave(press.pressed, fresh)) {
+      over = readBands(press.pressed, fresh, true);
+      if (renumbered(press.shown, over)) over = null;
+      else if (bandsChanged(over)) await send({ pressed: over, shown: press.shown });
     }
     setRereading(false);
-    return own;
+    return over !== null;
   };
 
-  const send = async (pressed: HeldBands): Promise<void> => {
+  const send = async (press: Press): Promise<void> => {
+    const { pressed } = press;
     try {
       const answer = await update.mutateAsync(bandsBody(pressed));
       setHeld((current) => savedBands(current, answer));
@@ -217,7 +229,7 @@ export const QuotationBandsCard = ({
       const refused = { error, version: pressed.base.version, found: pressed.found };
       if (isStaleRefusal(error)) {
         // The stale sentence is said once the re-read has answered, whichever way it did.
-        if (!(await rebase(pressed))) setFailure(refused);
+        if (!(await rebase(press))) setFailure(refused);
         return;
       }
       setFailure(refused);
@@ -236,10 +248,9 @@ export const QuotationBandsCard = ({
     const pressed = pressedBands(held);
     setHeld(pressed);
     setFailure(null);
-    return send(pressed);
+    return send({ pressed, shown: numbered });
   };
 
-  const numbered = numberedRows({ base: latest, rows });
   /**
    * Who approves each row's orders: a line per chain, led by whom it serves unless it is the only one
    * and serves everybody; and one more where a department or a branch may have none.

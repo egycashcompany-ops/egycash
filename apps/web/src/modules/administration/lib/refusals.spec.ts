@@ -153,7 +153,7 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
   });
 
-  it('an item’s unit that a purchase request or an RFQ already names in it', () => {
+  it('an item’s unit that a purchase request, an RFQ or a purchase order already names in it', () => {
     expect(
       refusalFieldKeys(
         refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [

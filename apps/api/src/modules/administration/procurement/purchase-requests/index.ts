@@ -6,13 +6,13 @@ export { buildAdministrationPurchaseRequestsRouter } from './purchase-request.ro
 export {
   administrationPurchaseRequestService,
   ensurePurchaseRequestNumberCounter,
-  // What a request for quotation reads of the request lines it cites (P3 plan §7.7, P3.1).
+  // What a request for quotation, and an order, read of the request lines they cite (P3 plan §7.7).
   sourceableLines,
   type PurchaseRequestSource,
   type SourceableLine,
 } from './purchase-request.service';
 // What the RFQ feature registers at module load, so the queue and the cancel ask it who cites a
-// request (P3 plan §7.8, P3.2); and the branch snapshot both documents copy.
+// request (P3 plan §7.8, P3.2); and the branch snapshot all three documents copy.
 export {
   registerRfqCitationReader,
   type RfqCitation,

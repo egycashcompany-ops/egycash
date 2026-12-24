@@ -1,0 +1,397 @@
+# Marketing and Contracts — «إدارة التسويق والتعاقدات» (design)
+
+**Status:** PROPOSED v0.1 (2026-12-24). Waiting for the owner's yes on §13. The design review
+([Development Workflow](../09-guides/development-workflow.md)) has not run (§16); it is the gate
+before the first pull request of code.
+**Module id:** `marketing` (§3). No code uses it yet.
+**Evidence** is cited as `path:line` against `main` at `1bd7798`. «» marks Arabic quoted from the
+owner or from the product. Every figure in an example is invented: no price, party or term of a real
+contract is written in this repository (§4.3).
+
+## ملخص تنفيذي
+
+- موديول واحد فيه **سجل العملاء** (بنوك وشركات وصناديق)، و**العقود وملاحقها**، و**جداول الأسعار**.
+- كل القيم بتدخل من الشاشات: الخدمات، المناطق، حجم الوحدة المحاسبية، السعر، الحد الأدنى، نسبة
+  الزيادة، مدة العقد، سعر الصرف، ومين بيعتمد.
+- كل عقد له جدول أسعار مستقل، وكل تغيير في السعر نسخة جديدة بتاريخ سريان. القديم مايتغيرش.
+- الشحنة اللي مالهاش سعر تظهر في قائمة لوحدها، وماتتحسبش صفر.
+- التنفيذ على مراحل: العملاء، ثم العقود والأسعار، ثم صياغة البنود، ثم حساب تكلفة نقل الأموال، ثم
+  الـATM والذهب، ثم التسويق.
+
+## 1. What was asked
+
+The owner, 2026-12-23:
+
+> موديول إدارة التسويق والتعاقدات. الحقيقة لسه فكرته مش مكتمله فى دماغي بس هو المسئول عن التعاقد مع
+> البنوك والشركات والصناديق سواء لنقل الأموال أو لماكينات الصراف الآلى أو للذهب والمعادن والمستندات
+> الثمينة. وصياغة هذه العقود وبنودها (هذه البنود سيتم الاستعانه بها فى حساب الشحنات فيما بعد والمناطق
+> والوحده المحاسبية للشحنه وتكلفتها وهكذا). مديره موجود فى المهندسين فقط.
+
+And on 2026-12-24, after sending the data sheets of his cash-transport contracts:
+
+> عايز البيانات تبقى dynamic وانا هبقى ادخلك القيم بتاعتها
+
+| # | Requirement | Where |
+|---|---|---|
+| R1 | Contracts with banks, companies and funds | §5.1, §5.4 |
+| R2 | For cash transport, ATMs, gold and metals, and valuable documents | §5.3, §12 |
+| R3 | Drafting the contracts and their clauses | §5.7 |
+| R4 | The terms later price the shipments: zones, the accounting unit, the cost | §5.6, §6 |
+| R5 | Its manager sits in Mohandessin only | §8 |
+| R6 | The data is dynamic; its values are entered, not coded | §4 |
+
+What the contracts he sent show, as shapes (their values stay out of this page):
+
+- one contract per client and service, then dated annexes that change a price or add places;
+- a price per **accounting unit**, where the unit is an amount of money and part of a unit counts as
+  a whole one; one price for local currency and one for foreign;
+- a **minimum number of units**, which differs by place and by contract at the same unit price;
+- **places grouped differently in each contract**: the same town is in one contract's group and is
+  not named in another's;
+- a yearly increase that is written in the contract and not always applied on renewal;
+- coins priced by the carton, and one special service priced by a first block, then each next part,
+  plus fixed fees.
+
+## 2. What already exists
+
+| Fact | Where |
+|---|---|
+| One shared Client Registry, owned by Client Agreements; no other module creates clients | BD-003, `docs/01-domain/business-decisions.md:60` |
+| Money is bound to a currency; currencies are configuration; amounts in two currencies never mix silently | BD-004, `docs/01-domain/business-decisions.md:79` |
+| Operations emits billable facts and never computes money owed | `docs/01-domain/bounded-contexts.md:105` |
+| Clients are kept today in three lists: Operations' banks, ATM's banks, Gold's companies and funds | `apps/api/src/modules/operations/banks/bank.model.ts:1`, `apps/api/src/modules/atm/catalogs/bank.model.ts:37`, `apps/api/src/modules/gold/companies/company.model.ts:2` |
+| A delivered shipment records the bank billed for moving it | `apps/api/src/modules/operations/shipments/shipment.model.ts:60` |
+| A shipment holds its amounts per currency, in whole minor units | `apps/api/src/modules/operations/shipments/shipment.model.ts:80` |
+| A bank's branch holds an accounts area, as free text | `apps/api/src/modules/operations/bank-branches/bank-branch.model.ts:24` |
+| Cartons are counted only when the vault receives a secured shipment, not on a daily one | `apps/api/src/modules/operations/vault/vault-custody.model.ts:47` |
+| There is no exchange rate anywhere | `apps/api/src/modules/hr/payroll/report-builder/report-dimensions.ts:25` |
+| Approval chains are data, edited on an existing screen, and pinned to a document at submission | [ADR-041](../03-decisions/ADR-041-money-approvals-on-the-platform-engine.md) |
+| A module reads another only through a platform seam | [ADR-040](../03-decisions/ADR-040-supplier-registry-module-owned-with-a-seam.md), `apps/api/src/platform/company-figures/index.ts:1` |
+| Employment contracts have templates, a safe HTML filter and PDF output | `apps/api/src/modules/hr/contracts/shared/template-html.ts:2`, `apps/api/src/platform/pdf/index.ts` |
+
+Nothing in the product records valuable documents.
+
+## 3. Names
+
+- **The id is `marketing`, not `contracts`.** `contracts` was reserved for this context
+  (`docs/01-business/module-hierarchy.md:74`), but HR holds the `contract` permission resource
+  (`apps/api/src/modules/hr/hr.module.ts:1571`) and the `/contracts` pages
+  (`apps/web/src/platform/app/App.tsx:425`), and `@ecms/contracts` is the shared package. A module may
+  not reuse another's resource name. `marketing` is the department's own name.
+- Collections carry `marketing_`, permission resources `marketing…`, routes `/api/v1/marketing/…` and
+  `/marketing/…`.
+- **Client** («العميل») is the word, never "customer" (`docs/01-domain/ubiquitous-language.md`).
+
+## 4. Dynamic: what is entered, and what is code
+
+### 4.1 Entered on the screens
+
+| Value | Kept on |
+|---|---|
+| Services offered, and their names | the services list (§5.3) |
+| Places, and the spellings each is known by | the areas list (§5.3) |
+| The accounting unit: its size, its currency, whether part of a unit counts whole | the price table's units (§5.6) |
+| Which places one price covers, and whether both directions | the price line |
+| The price, its currency, the minimum units | the price line |
+| A first block then each next unit; a fixed fee per shipment | the price line |
+| Term, start, end, renewal, notice days, yearly increase, VAT | the contract (§5.4) |
+| Kinds of papers: confidentiality, service level, power of attorney … | the paper kinds list |
+| Clauses and contract templates | the clause library (§5.7) |
+| Exchange rates by day | the rates list (§5.8) |
+| Who approves, in what order | the platform's approval chains screen |
+| Days before a contract's end to warn | the module's settings |
+
+No list is seeded with prices, sizes or minimums. An empty price table says it is empty; it never
+falls back to a default figure.
+
+### 4.2 Code, and why
+
+Four things stay in code. Adding to one of them is a small change by a developer, not a value:
+
+1. **What can be counted** (the *measure*): an amount of money, cartons, boxes, bags, or the shipment
+   itself. A measure exists only when some screen records it, so a new one needs that record first.
+   ATM and gold measures join with their phase (§12).
+2. **The three ways a line charges**: each unit; a first block then each next unit; once per shipment.
+3. **The line of business of a service** (`cashTransport`, `atm`, `gold`, `valuables`): it tells the
+   calculator which module's facts to read.
+4. **The states of a contract** (§7).
+
+### 4.3 The owner's values
+
+They enter through the screens or an upload screen, into the database. They are never in a seed, a
+spec, a fixture or a document.
+
+## 5. Data
+
+Standard base fields and `version` on every row. Money is whole minor units with a currency code
+(`packages/contracts/src/modules/hr-payroll-money.ts:62`). Dates are Cairo days.
+
+### 5.1 Clients — `marketing_clients`
+
+`code` («CL-00001», from the module's counter), `name {ar, en}`, `nameKey` (`foldName`, unique among
+live rows), `kind` (`bank` | `company` | `fund` | `government` | `other`), `address`, `taxNumber`,
+`commercialRegistry`, `contacts[] {name, role, phone, email}`, `papers[]`, `notes`, `isActive`. Never
+deleted: retired by an edit, as a supplier is.
+
+`links[] {source, sourceId}` ties a client to its rows in the three existing lists. A source row
+belongs to at most one client (unique multikey index).
+
+### 5.2 Reading the other lists
+
+`platform/clients` is a new seam ([ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)):
+
+- Operations, ATM and Gold each register a **client source**: list its rows (id, name, active) and
+  name a set of ids. Read only.
+- Marketing registers the **client lookup**: the client a source row belongs to.
+
+No module imports another. No row of the three lists is copied, moved or edited. «ربط العملاء» lists
+the rows no client holds yet, suggests a client by folded name, and links nothing by itself.
+
+### 5.3 Lists
+
+- **Services** — `marketing_services`: `name {ar, en}`, `line` (§4.2), `isActive`, `sortOrder`.
+- **Areas** «مناطق التسعير» — `marketing_areas`: `name {ar, en}`, `aliases[]`, `aliasKeys` (name and
+  aliases folded, under a unique multikey index, the way ATM keeps a bank's labels). An area is the
+  smallest place any contract names; a contract groups areas as it likes. A bank branch finds its area
+  by its accounts-area text matching a key. Texts that match none are listed on the areas page with
+  the number of branches, and one press adds a text to an area.
+- **Paper kinds** — `marketing_paper_kinds`.
+
+A row in use is retired, not deleted.
+
+### 5.4 Contracts — `marketing_contracts`
+
+| Field | |
+|---|---|
+| `code` | «MC-00001» |
+| `clientId`, `serviceIds[]`, `title`, `clientReference` | one or more services on a contract |
+| `signedOn`, `startsOn`, `termMonths`, `endsOn` | the end is worked out from the term and may be typed over |
+| `renewal` | `mode` (`automatic` \| `byAgreement` \| `none`), `noticeDays`, `increaseBasisPoints` or null, `note` |
+| `vatBasisPoints` | or null: not stated |
+| `paymentTerms`, `penalties`, `notes` | text |
+| `ourSignatory`, `clientSignatories[] {name, role}` | |
+| `papers[] {kindId, fileId, …}` | the signed scan and related agreements |
+| `status`, `trail`, `approvalPin` | §7 |
+| `registered` | true for a contract signed before the system (§7.2) |
+
+### 5.5 Annexes — `marketing_annexes`
+
+`contractId`, `no` (1, 2, 3 … per contract), `kind` (`amendment` | `renewal` | `correction`),
+`subject`, `signedOn`, `effectiveFrom`, `newEndsOn` or null, `papers[]`, and the same status fields.
+**A price changes only through a contract or an annex**, so every price has a document behind it.
+
+### 5.6 Price tables — `marketing_price_versions`
+
+One per contract, and one per annex that changes prices. Each is **complete**, not a difference: a new
+one opens as a copy of the one in force, and the screen marks what changed.
+
+- `contractId`, `annexId` or null, `effectiveFrom`, `state` (`draft` | `approved`), `approvedAt`.
+- `units[]`: `name`, `measure`, `size`, `roundUp`; for an amount, `currency` and `covers` (named
+  currencies, or every other currency, converted to the unit's own).
+- `lines[]`: `serviceId`, `unitId`, `route` (null for everywhere, or `fromAreaIds[]`, `toAreaIds[]`,
+  `bothWays`), `charge` (`each` | `firstThenEach` | `perShipment`), `price`, `minimumUnits`, and for
+  `firstThenEach` the first block's units and price.
+
+An approved table is never edited. The one in force on a day is the approved one with the latest
+`effectiveFrom` on or before it; among equals, the last approved. That is how a correction wins.
+
+Refused when saved for approval, each naming the line:
+
+- two lines that could both price the same unit on the same route;
+- a line whose unit, service or area is gone or not in the contract;
+- a unit no line prices; two units of one service covering the same currency.
+
+### 5.7 Clauses and templates (phase M3)
+
+`marketing_clauses` (title, text, service or all, `isStandard`) and `marketing_templates` (ordered
+clauses with fields such as the client's name and the price table). A contract keeps its **own copy**
+of its clauses, so a later edit of the library changes no contract; a clause that differs from the
+standard is marked for whoever approves. The editor and the HTML filter now sit in HR. M3 moves both
+to shared code and leaves HR's behaviour as it is; it does not make a second copy.
+
+### 5.8 Exchange rates (phase M4)
+
+`marketing_exchange_rates`: `day`, `currency`, `rate` to EGP. A day without a rate takes the latest
+one before it, and the statement names the day used. A currency becomes the unit's currency through
+EGP. Rates serve the count of units only: what is charged in dollars stays in dollars.
+
+## 6. The price rule
+
+One pure function in `packages/contracts`, used by the server and by the «جرّب السعر» box on the price
+table, so what the manager tries is what is later charged.
+
+For a shipment on a day, for each unit of the table in force:
+
+1. `quantity` = what the shipment has of the unit's measure. Zero: the unit is skipped.
+2. `units` = quantity ÷ size, rounded up when `roundUp`.
+3. the one line for this service, unit and route. None: the shipment is **unpriced**, with the reason.
+4. `billed` = the larger of `units` and `minimumUnits`.
+5. `amount` = `billed` × price; or the first block's price, plus (`billed` − first block) × price.
+
+Then every `perShipment` line that covers the route is added once. Totals are kept per currency and
+never added across currencies. All of it is integer arithmetic.
+
+*Invented example.* A unit is 100,000 EGP, 10.00 EGP a unit, minimum 20. A shipment of 2,550,000 is
+25.5 units, billed 26: **260.00**. A shipment of 300,000 is 3 units, billed 20: **200.00**.
+
+The minimum applies per shipment and per unit, so a shipment with local and foreign money meets each
+one's minimum on its own (§13, D3).
+
+The rule was run in a scratch script against every price line of the contracts the owner sent that
+state prices, the block-priced service included: each line could be written, and no two lines
+claimed the same route. The script and its values are not in the repository.
+
+## 7. Life of a contract
+
+### 7.1 States
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> underApproval: submit
+    underApproval --> draft: returned
+    underApproval --> approved: chain complete
+    approved --> active: signing recorded
+    active --> terminated: ended early
+    active --> ended: closed at its end
+```
+
+An annex has the same states up to `active`. Its price table takes effect on `effectiveFrom`, once
+the annex is active.
+
+- Approval runs on the platform engine under two request types, `marketing.contract` and
+  `marketing.annex`. With no chain set, or nobody on it, submission is refused with a message that says
+  so. Whoever submitted a document does not decide it.
+- **Ending soon** and **past its end** are worked out from `endsOn`, not stored. A daily task tells the
+  manager `noticeDays` before the end.
+- **Renewing** opens a `renewal` annex with the new end and a copy of the prices raised by the yearly
+  increase. The manager changes any figure or removes the increase. Nothing rises by itself.
+- Past its end, a contract that renews automatically keeps its last prices and is marked for review.
+  Any other stops pricing, and its shipments are listed as unpriced.
+
+### 7.2 Contracts signed before the system
+
+«تسجيل عقد ساري» enters a signed contract, its annexes and their price tables with their own dates,
+straight to `active`, without the chain. It has its own key, is audited, and the contract is marked
+«مسجَّل». This is how the owner enters what he has.
+
+## 8. Access
+
+The department works from one office, for the whole company. Records carry no branch, and every key
+counts at organization scope only (`orgWideScreens`,
+`apps/api/src/platform/kernel/module-registry.ts:84`).
+
+| Key | Opens |
+|---|---|
+| `marketingClient.view` / `.create` / `.edit` / `.export` | clients and links |
+| `marketingContract.view` / `.create` / `.edit` / `.delete` (drafts) / `.approve` / `.export` | contracts and annexes |
+| `marketingContract.register` | §7.2 |
+| `marketingPrice.view` / `.edit` | price tables |
+| `marketingCatalog.view` / `.manage` | services, areas, paper kinds |
+
+**Prices have their own key.** Without `marketingPrice.view` the server sends a contract with no
+amounts and no price papers; hiding them on the screen would not be enough. Later phases add their own
+keys with the operations they guard.
+
+Seeded roles: «مدير التسويق والتعاقدات» (all), «أخصائي التسويق والتعاقدات» (no `approve`, no
+`register`), «مطّلع على العقود» (view, without prices).
+
+## 9. API of M1 and M2
+
+All under `/api/v1/marketing`, paginated, Zod at every edge, writes held to `version`.
+
+| Path | Methods |
+|---|---|
+| `/clients`, `/clients/:id`, `/clients/:id/papers`, `/clients/:id/links` | GET, POST, PATCH, DELETE of a link or paper |
+| `/client-sources` | GET: rows no client holds, with a suggestion |
+| `/services`, `/areas`, `/paper-kinds` | GET, POST, PATCH |
+| `/areas/unmatched` | GET: branch texts that match no area |
+| `/contracts`, `/contracts/:id`, `/contracts/:id/papers` | GET, POST, PATCH, DELETE (a draft) |
+| `/contracts/:id/submission`, `/approval-decisions`, `/signing`, `/termination` | POST |
+| `/contracts/registration` | POST |
+| `/contracts/:id/annexes`, `/annexes/:id` and the same acts | GET, POST, PATCH |
+| `/contracts/:id/prices`, `/price-versions/:id` | GET, PUT (a draft) |
+| `/contracts/:id/price-trial` | POST: the rule of §6 on typed figures; stores nothing |
+
+## 10. Pages
+
+| Page | Route | Follows |
+|---|---|---|
+| «العملاء» and a client | `/marketing/clients`, `/:id` | Administrative Affairs' suppliers |
+| «العقود» and a contract: data, prices, annexes, papers, history | `/marketing/contracts`, `/:id` | its purchase requests |
+| The price table's editor, with «جرّب السعر» | `/marketing/contracts/:id/prices/:versionId` | its request editor |
+| «البيانات المرجعية» | `/marketing/setup` | its catalogs |
+
+The price table reads as the paper does: a row per group of places, a column per unit, each cell a
+price and its minimum. Places with no price are named under the table. The pages go through the
+project's UI steps when they are built.
+
+## 11. Audit, realtime, files
+
+Every write is audited on its own record; a price change lists each figure before and after, and the
+audit reader shows amounts only to a holder of `marketingPrice.view`. Topics are registered for
+realtime with ids only. Papers are filed under `marketing/client`, `marketing/contract` and
+`marketing/annex` behind file authorizers (ADR-023), and a contract's papers ask for
+`marketingPrice.view` too, since the signed scan shows the prices.
+
+## 12. Phases
+
+| Phase | Delivers | Needs |
+|---|---|---|
+| **M1** Clients and lists | §5.1–§5.3, the seam, their pages | the owner's yes |
+| **M2** Contracts and prices | §5.4–§5.6, §6 with the trial box, §7, approvals, end-of-contract notices | M1; the names on the approval chain |
+| **M3** Drafting | §5.7, a printed contract | a full contract text |
+| **M4** Cost of cash transport | shipment facts through a seam, coin cartons on a daily shipment, rates, the unpriced list, a monthly statement per client | M2; D4 |
+| **M5** ATM, gold, valuable documents | their measures and facts | their contracts |
+| **M6** Marketing | prospects, visits, offers that become contracts | its own design |
+
+M4 stores nothing until a statement is closed: a cost is worked out when read, so a delivery whose
+confirmation is taken back leaves by itself. Closing freezes the facts, the price table and the rates
+used. Operations supplies facts and computes no money (§2). Accounting does not exist yet; when it
+does, it takes the closed statements.
+
+Each phase is a series of small pull requests, API then screens.
+
+## 13. Decisions
+
+Settled by the owner's words: every value is entered (§4), and the module is one central office (§8).
+
+| # | Question | Proposed |
+|---|---|---|
+| D1 | Who approves a contract and an annex? | set on the approval chains screen; needed before M2 is used, not before it is built |
+| D2 | Who outside the department sees prices? | nobody until the owner names them |
+| D3 | Is the minimum per shipment, and per local and foreign money apart? | yes to both |
+| D4 | Coins on a daily shipment: may the Operations desk type the number of cartons? | yes, an optional box, in M4 |
+| D5 | Who enters the exchange rate? | the department; a missing day takes the last rate before it |
+
+## 14. Risks
+
+| Risk | Answer |
+|---|---|
+| Accounts-area texts are typed freely, so branches match no area | aliases, and the unmatched list with counts (§5.3); an unmatched branch is unpriced, never guessed |
+| A coin carton's value is also in the shipment's EGP amount, and is charged twice | settled with D4: M4 separates coins from the amount before the unit is counted |
+| Old tables entered with a wrong date reprice old work | closed statements are frozen; a table dated inside a closed month is refused |
+| Prices leak through a paper, an export, the audit or search | one key asked on each of the four, with a test for each |
+| A client linked to the wrong row | a link is one press by a person, audited and undone the same way |
+
+## 15. Tests
+
+- The price rule: rounding at the edge of a unit, the minimum, both directions, first block, fixed
+  fees, two currencies, no line, overlap refused. Invented figures only.
+- Integration: the states and their refusals; no chain refuses; the submitter cannot decide; an
+  approved table cannot change; the table in force by day, corrections included; registration.
+- Access: a contract read without `marketingPrice.view` carries no amount in the body, the export,
+  the audit or the papers.
+- The seam: a source row on one client only; Marketing absent answers null.
+- Web: every string in Arabic and English, RTL, and the refusals.
+
+## 16. Review
+
+Not run yet. The Full preset of the [`design-review`](../../.claude/skills/design-review/SKILL.md)
+skill runs after the owner's answers to §13 and before M1's first pull request; its record goes here.
+
+## 17. Documents that change with the code
+
+[Module Hierarchy](../01-business/module-hierarchy.md) (with this design),
+[Bounded Contexts](../01-domain/bounded-contexts.md) (the context's module id), the database design,
+the permission matrix, the event catalog, and the CHANGELOG.

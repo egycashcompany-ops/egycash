@@ -667,7 +667,11 @@ class EmployeeService {
       applicant === null ? stated : completeFromApplicant(stated, personalFromApplicant(applicant));
 
     const pay = e.salary ?? agreed?.salary ?? null;
-    const allowances = e.allowances.length > 0 ? e.allowances : (agreed?.allowances ?? []);
+    // The workbook has one allowance column, «حافز»: it answers for that name, the offer for the rest.
+    const allowances = [
+      ...e.allowances,
+      ...(agreed?.allowances ?? []).filter((a) => !e.allowances.some((own) => own.name === a.name)),
+    ];
     const benefits = e.benefits.length > 0 ? e.benefits : (agreed?.benefits ?? []);
     const registered = await salaryForAssignment(
       e.jobTitleId,

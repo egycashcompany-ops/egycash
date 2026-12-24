@@ -52,6 +52,7 @@ import {
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { applicantService, type ApplicantDoc } from '../applicants';
 import { evaluationService, evaluationPhaseService, type EvaluationDoc } from '../evaluations';
@@ -1066,7 +1067,7 @@ class EvaluationBatchService {
   async voidItemsForReturnSystem(
     evaluationIds: readonly string[],
     reason: string,
-    actorUserId: string,
+    actorUserId: string | null,
     session: ClientSession,
   ): Promise<{ id: string; code: string; issued: boolean }[]> {
     const wanted = new Set(evaluationIds.map(String));
@@ -1083,7 +1084,7 @@ class EvaluationBatchService {
               ...i,
               result: 'voided' as const,
               reason,
-              decidedBy: new Types.ObjectId(actorUserId),
+              decidedBy: actorUserId === null ? null : new Types.ObjectId(actorUserId),
               decidedAt: now,
             }
           : i,
@@ -1115,15 +1116,29 @@ class EvaluationBatchService {
    */
   async requeueIssuedPackagesSystem(
     batches: readonly { id: string; code: string; issued: boolean }[],
-    actorUserId: string,
+    actorUserId: string | null,
   ): Promise<void> {
     for (const batch of batches.filter((b) => b.issued)) {
       await emit(
         HrEvaluationBatchEvents.BatchGenerated,
         { batchId: batch.id, code: batch.code },
-        { reliable: true, actorId: actorUserId },
+        { reliable: true, ...(actorUserId === null ? {} : { actorId: actorUserId }) },
       );
     }
+  }
+
+  /** SYSTEM: take somebody just hired off every open batch they were still waiting on. */
+  async voidItemsForHireSystem(
+    applicantId: string,
+    reason: string,
+    actorUserId: string | null,
+  ): Promise<void> {
+    const evaluationIds = await evaluationBatchRepository.pendingEvaluationIdsSystem(applicantId);
+    if (evaluationIds.length === 0) return;
+    const touched = await unitOfWork((session) =>
+      this.voidItemsForReturnSystem(evaluationIds, reason, actorUserId, session),
+    );
+    await this.requeueIssuedPackagesSystem(touched, actorUserId);
   }
 
   /** Retire an item without deleting it (candidate withdrew, sent in error…). */

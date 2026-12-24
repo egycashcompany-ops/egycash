@@ -13,6 +13,7 @@ import {
   type ImportedPeriod,
 } from '../modules/hr/employee-management/employees';
 import { applicantService } from '../modules/hr/recruitment/applicants';
+import { normalizeArabic } from '../modules/hr/shared/arabic';
 import { raiseEmployeeSequenceTo } from '../modules/hr/employee-management/employees/employee-sequence';
 import { logger } from '../infrastructure/logging/logger';
 import { auditService } from '../platform/audit';
@@ -151,7 +152,7 @@ export interface ImportReport {
    */
   additions: { code: string; name: string; serving: boolean }[];
   /** People still in recruitment whom the file would hire, and the file each hire closes. */
-  recruitmentHires: { code: string; name: string; applicantCode: string }[];
+  recruitmentHires: RecruitmentHire[];
   /** Leavers whose exit the file would record. */
   exits: PersonExit[];
   /** Changes the file asks for that this importer will not make, each with its reason. */
@@ -241,7 +242,13 @@ export const runImport = async (opts: {
         case 'fromRecruitment':
           fromRecruitment += 1;
           if (recruitmentHires.length < UPDATE_SAMPLE) {
-            recruitmentHires.push({ ...named(person), applicantCode: outcome.applicantCode });
+            const { code, name } = outcome.applicant;
+            const same = normalizeArabic(name) === normalizeArabic(person.current.fullNameAr ?? '');
+            recruitmentHires.push({
+              ...named(person),
+              applicantCode: code,
+              applicantName: same ? null : name,
+            });
           }
           break;
         case 'unchanged':
@@ -357,7 +364,11 @@ export const runImport = async (opts: {
  */
 type Outcome =
   | { kind: 'added'; refused?: RefusedChange[] }
-  | { kind: 'fromRecruitment'; applicantCode: string; refused?: RefusedChange[] }
+  | {
+      kind: 'fromRecruitment';
+      applicant: { code: string; name: string };
+      refused?: RefusedChange[];
+    }
   | { kind: 'unchanged'; refused: RefusedChange[] }
   | {
       kind: 'updated';
@@ -394,9 +405,20 @@ const importContext = (actorId: string): AuthContext => ({
   isPrivileged: true,
 });
 
+/**
+ * `applicantName` only when it is not the workbook's name. The two are matched on the National ID
+ * alone, and a hire closes the file for good, so a mistyped ID must show before it is agreed to.
+ */
+export interface RecruitmentHire {
+  code: string;
+  name: string;
+  applicantCode: string;
+  applicantName: string | null;
+}
+
 /** `applicant` — the open recruitment file adding them would close. `refused` — why they cannot be. */
 interface NewcomerStanding {
-  applicant: { id: string; code: string } | null;
+  applicant: { id: string; code: string; name: string } | null;
   refused: LocalizedString | null;
 }
 
@@ -432,7 +454,10 @@ const newcomerStanding = async (person: PersonPlan): Promise<NewcomerStanding> =
   // Somebody who left and has applied again is a candidate, not a hire: the workbook only says they
   // are gone, and closing their file as hired would be false.
   if (!person.serving) return refused(personReasons.leaverInRecruitment(applicant.code));
-  return { applicant: { id: String(applicant._id), code: applicant.code }, refused: null };
+  return {
+    applicant: { id: String(applicant._id), code: applicant.code, name: applicant.fullNameAr },
+    refused: null,
+  };
 };
 
 /**
@@ -491,9 +516,7 @@ const importPerson = async (
   // Counted either way; written only when adding THIS kind of person was agreed to.
   const applicant = standing?.applicant ?? null;
   const outcome: Outcome =
-    applicant === null
-      ? { kind: 'added' }
-      : { kind: 'fromRecruitment', applicantCode: applicant.code };
+    applicant === null ? { kind: 'added' } : { kind: 'fromRecruitment', applicant };
   const kind = applicant !== null ? 'fromRecruitment' : person.serving ? 'added' : 'addedExited';
   if (!opts.apply.has(kind)) return outcome;
 

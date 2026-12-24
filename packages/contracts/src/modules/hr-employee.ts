@@ -1620,6 +1620,8 @@ export interface RosterRecruitmentHireDto {
   code: string;
   name: string;
   applicantCode: string;
+  /** The name on the recruitment file, only when it is not the workbook's. */
+  applicantName: string | null;
 }
 
 export interface RosterImportReportDto {

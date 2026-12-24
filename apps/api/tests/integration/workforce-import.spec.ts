@@ -855,7 +855,13 @@ describe('hiring somebody whose recruitment file is still open', () => {
 
     expect(report.counts.fromRecruitment).toBe(1);
     expect(report.recruitmentHires).toEqual([
-      { code: person.code, name: person.name, applicantCode: applicant.code },
+      // The two names differ, and the ID alone matched them: the preview shows the file's.
+      {
+        code: person.code,
+        name: person.name,
+        applicantCode: applicant.code,
+        applicantName: applicant.fullNameAr,
+      },
     ]);
     // Not among the plain newcomers, and nobody is refused.
     expect(report.counts.imported).toBe(1);
@@ -936,14 +942,16 @@ describe('hiring somebody whose recruitment file is still open', () => {
   }, 240_000);
 
   it('takes the pay from an accepted offer, and marks the offer used', async () => {
-    const person = freshPerson();
+    // The workbook's one allowance does not wipe out the ones the offer agreed.
+    const person = freshPerson({ حافز: 300 });
     const applicant = await apply(person);
     const colleague = await employeeRepository.findByCodeSystem('9910004');
+    if (colleague === null) throw new Error('the colleague this offer copies is missing');
     const terms = {
-      jobTitleId: colleague?.employment.jobTitleId,
-      departmentId: colleague?.departmentId,
-      branchId: colleague?.branchId,
-      employmentType: 'fullTime',
+      jobTitleId: colleague.employment.jobTitleId,
+      departmentId: colleague.departmentId,
+      branchId: colleague.branchId,
+      employmentType: 'fullTime' as const,
       salary: { amount: 9000, currency: 'EGP' },
       allowances: [{ name: 'بدل انتقال', amount: 500, currency: 'EGP' }],
       benefits: ['تأمين طبي'],
@@ -965,7 +973,10 @@ describe('hiring somebody whose recruitment file is still open', () => {
     expect(report.rejected).toEqual([]);
     const employee = await employeeRepository.findByCodeSystem(person.code);
     expect(employee?.employment.salary).toMatchObject({ amount: 9000, currency: 'EGP' });
-    expect(employee?.employment.allowances).toHaveLength(1);
+    expect(employee?.employment.allowances.map((a) => [a.name, a.amount])).toEqual([
+      ['حافز', 300],
+      ['بدل انتقال', 500],
+    ]);
     expect(employee?.employment.benefits).toEqual(['تأمين طبي']);
     expect(employee?.offerCode).toBe('JO-2026-990001');
     const used = await JobOfferModel.findById(offer._id);

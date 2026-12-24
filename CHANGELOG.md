@@ -17,12 +17,15 @@ its entry here in the same PR.
     with their recruitment file.
   - They are hired under the workbook's code and data. What it leaves blank comes from the recruitment file,
     and pay it does not state from the accepted offer, when there is one.
+  - The match is the national ID, so when the name on the recruitment file is different the list shows it.
   - The recruitment file closes as «تم التعيين» and the national ID card moves to the employee file. Like
     everybody the upload adds, they get no login and no message.
+  - Whoever is hired, by an upload or not, comes off any open security-check or medical list they were
+    waiting on, which could otherwise never close.
   - Somebody on the Resignation sheet whose recruitment file is open is refused by name.
 - **The preview says who cannot be added, and why, in Arabic.** An invalid national ID, or one that belongs to
   another employee, serving or gone, was counted as new and refused in English only after the apply. A refused
-  person is also counted once under «تعذّرت قراءتهم», not twice.
+  person is also counted once, not twice, on a card now called «تعذّر تسجيلهم»: most were read correctly.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job

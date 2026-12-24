@@ -138,6 +138,23 @@ class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
       .exec();
   }
 
+  /** SYSTEM: the evaluations this applicant is still waiting on in an open batch. */
+  async pendingEvaluationIdsSystem(applicantId: string): Promise<string[]> {
+    const id = new Types.ObjectId(applicantId);
+    const batches = await this.model
+      .find({
+        status: { $in: OPEN_BATCH_STATUSES },
+        items: { $elemMatch: { applicantId: id, result: 'pending' } },
+      })
+      .lean<EvaluationBatchDoc[]>()
+      .exec();
+    return batches.flatMap((batch) =>
+      batch.items
+        .filter((item) => String(item.applicantId) === applicantId && item.result === 'pending')
+        .map((item) => String(item.evaluationId)),
+    );
+  }
+
   /**
    * SYSTEM: write back a batch's items and their recomputed counts, inside the caller's
    * transaction. Guarded on `__v` like every other write, so a batch edited meanwhile aborts the

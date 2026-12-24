@@ -77,9 +77,9 @@ export const personReasons = {
     ),
   leaverInRecruitment: (applicantCode: string) =>
     both(
-      `الشخص له ملف توظيف مفتوح (${applicantCode}) والملف يُدرجه منتهي الخدمة — يُرجى إنهاء ملف التوظيف أولًا`,
-      `this person has an open recruitment file (${applicantCode}) and the workbook lists them as a ` +
-        'leaver — settle the recruitment file first',
+      `الشخص له ملف متقدّم مفتوح (${applicantCode}) والملف المرفوع يُدرجه منتهي الخدمة — يُرجى إنهاء ملف المتقدّم أولًا`,
+      `this person has an open applicant file (${applicantCode}) and the workbook lists them as a ` +
+        'leaver — settle the applicant file first',
     ),
   /** A thrown error's message, when nothing more specific was decided. Shown as-is in both. */
   unexpected: (message: string) => both(message, message),

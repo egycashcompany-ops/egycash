@@ -126,7 +126,8 @@ updates employee files; fix if not).
      `POST /hr/employees/import` with `fromRecruitment` in `apply` hires somebody on `Master` whose
      applicant file is live: the workbook's code, placement and data win; its blanks come from the
      applicant, and pay it does not state from the accepted offer. `origin: 'recruitment'` with the
-     references filled, the applicant raised to `hired` and the offer marked, as in path 1; status
+     references filled, the applicant raised to `hired` and the offer marked, as in path 1 (any hire
+     also voids the applicant's pending items on open evaluation batches); status
      `active` and no login, as every upload. A live applicant on `Resignation` is refused.
 3. **Rehire**: from the exited profile or the NID-match prompt. Optionally sources terms from an
    accepted offer (`jobOfferId`) when the person returned through a fresh recruitment cycle —

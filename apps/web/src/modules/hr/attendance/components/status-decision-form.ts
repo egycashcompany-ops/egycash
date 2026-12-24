@@ -11,7 +11,6 @@
 // on the NEXT day — a night shift ends the morning after — and no later than 12:00 that day, which
 // is the bound the server holds this path to.
 import {
-  ErrorCodes,
   RecordStatusOfficerOutcomeSchema,
   STATUS_OFFICER_OUTCOMES,
   type Locale,
@@ -19,9 +18,8 @@ import {
   type StatusOfficerDayDto,
   type StatusOfficerOutcome,
 } from '@ecms/contracts';
-import { translate } from '../../../../platform/localization/i18n';
-import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
+import { leaveRuleWords } from '../../leave-management/lib/leave-refusal';
 import { cairoInstant } from './cairo-instant';
 import { addDays } from './period';
 
@@ -207,21 +205,9 @@ export const formProblems = (
  * A refusal in the officer's words.
  *
  *  · A leave rule broken (`BUSINESS_RULE_VIOLATION`) names each rule in its details, worded as the
- *    leave form words them (`leave.rule.<rule>`), several joined as `errorMessage` joins names. The
- *    shared table keys `BUSINESS_RULE`, so without this the officer would read the server's English.
+ *    leave form words them (`leaveRuleWords`).
  *  · Every other refusal — the officer's own codes among them, `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED`
  *    whose details are reasons rather than leave rules — through the shared `errorMessage`.
  */
-export const refusalText = (error: unknown, locale: Locale): string => {
-  if (error instanceof ApiError && error.code === ErrorCodes.BUSINESS_RULE_VIOLATION) {
-    const rules = [...new Set((error.details ?? []).map((detail) => detail.code))].flatMap(
-      (rule) => {
-        const key = `leave.rule.${rule}`;
-        const words = translate(locale, key);
-        return words === key ? [] : [words];
-      },
-    );
-    if (rules.length > 0) return rules.join(locale === 'ar' ? '، ' : ', ');
-  }
-  return errorMessage(error, locale);
-};
+export const refusalText = (error: unknown, locale: Locale): string =>
+  leaveRuleWords(error, locale) ?? errorMessage(error, locale);

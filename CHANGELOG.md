@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **A substitute («البديل») on regular and casual leave** (owner, 2026-12-23: «يختار من إدارته فى فرعه
+  مين البديل», «خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد»;
+  [leave design §17](docs/12-planning/leave-management-design.md)).
+  - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
+    nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
+    HR chooses. It opens with its own permission, `leave.manageSubstitutes`, which the super admin alone
+    holds at first and grants from the roles screen.
+  - Whoever is chosen picks a colleague of the same department and branch in the request form. A
+    colleague with a leave on those days is not offered, nor is an external person. With nobody free,
+    the request goes on and the manager names one.
+  - The colleague is notified, and agrees or declines from the notice or from «الاعتمادات». They see the
+    dates and the days, and neither the reason nor the files. The manager can name or change the
+    substitute until the leave is decided, from the free colleagues of the whole branch, and can approve
+    the leave without waiting for the answer or without any substitute.
+  - The substitute is a record on the request and gives no permission. «مسح نهائي» of a colleague takes
+    them off the requests that name them.
+- **Reporting lines by job, on the org chart: what the screens will stand on** (owner, 2026-12-23: «أنا
 - **«يتبع» on the org chart, and «المدير المباشر» on every profile** (part 2 of the reporting lines
   below; the owner approved a drawn sample on 2026-12-23).
   - Under each job on «شجرة الهيكل التنظيمي» stands the job it answers to, and a button at the end of its

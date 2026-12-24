@@ -986,10 +986,13 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * Both lists empty is «everybody employed», which is the caller stating it and never a filter
    * that lost its last criterion: `PerformanceCycleScopeSchema` refuses an empty filter, so the
    * only way to reach here with neither is the explicit `everyone` branch of its union.
+   *
+   * `fields` narrows what is read, for a caller that only names people.
    */
   async listEmployedByPlacementSystem(
     branchIds: readonly string[],
     departmentIds: readonly string[],
+    fields?: string,
   ): Promise<EmployeeDoc[]> {
     const filter: QueryFilter<EmployeeDoc> = {
       status: { $in: [...EMPLOYED_STATUSES] },
@@ -1001,7 +1004,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (departmentIds.length > 0) {
       filter.departmentId = { $in: departmentIds.map((id) => new Types.ObjectId(id)) };
     }
-    return this.model.find(filter).sort({ code: 1 }).lean<EmployeeDoc[]>().exec();
+    const found = this.model.find(filter).sort({ code: 1 });
+    if (fields !== undefined) void found.select(fields);
+    return found.lean<EmployeeDoc[]>().exec();
   }
 
   /** Employees whose probation deadline falls inside the window (the reminder task). */

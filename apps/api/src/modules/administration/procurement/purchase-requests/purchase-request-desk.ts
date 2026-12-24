@@ -14,6 +14,7 @@ import {
 } from '../../../../platform/approvals';
 import { PURCHASE_REQUEST_APPROVAL_TYPE } from '../../shared/approvals';
 import { statusesWhere } from '../../shared/lifecycle';
+import { purchaseRequestEntityRef } from './purchase-request-audit';
 import { administrationPurchaseRequestRepository } from './purchase-request.repository';
 import { administrationPurchaseRequestService } from './purchase-request.service';
 
@@ -68,4 +69,5 @@ export const registerPurchaseRequestDesk = (): void =>
       );
     },
     waitsOn: (id) => administrationPurchaseRequestService.awaitedApprovers(id),
+    recordOf: purchaseRequestEntityRef,
   });

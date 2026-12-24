@@ -271,6 +271,44 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: a purchase order is printed, issued to its supplier and kept with the copy
+  they signed.** P4.W4 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8, §9.4).
+  - «طباعة أمر الشراء», on the order's page, opens the paper «أمر شراء» on the letterhead: the
+    supplier, the lines with their prices and stores, the totals, the terms, who approved it, and
+    three places to sign, the supplier's last. Before the approval it is a preview, marked so and not
+    counted. After it, the first print is «أصل» and each one since is «نسخة رقم n»; from the second on,
+    the page asks first, and says how many there were. A short order usually takes one page, and the
+    foot of every page names the order.
+  - After part of an order is cancelled the paper says so under each line, and a cancelled order prints
+    as its notice to the supplier.
+  - «إصدار للمورد» records that the order was sent. It says when the paper was not printed yet, or was
+    printed before part of the order was cancelled.
+  - The copy the supplier signed is filed on the issued order's page, replaced or taken off, as the
+    signed award sheet is on a request for quotation.
+  - The register of orders is exported to CSV with the filters it shows.
+  - An act on a purchase order or a purchase request that is refused after its dialog was closed is now
+    told in a message that names the act and the document. Nothing was said of it before.
+- **Administrative Affairs: people are told of a purchase order that waits for them, and the general
+  manager decides one from their own page.** P4.8 of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §11).
+  - Whoever must decide an order is told in the app and by e-mail when it reaches them, and again
+    each morning while it still waits. If nobody on its steps can decide it, whoever may step in is
+    told.
+  - The buyer hears when their order is approved, rejected or returned to them. Whoever may send
+    orders to suppliers hears of an approved one too, and whoever writes orders hears of a request
+    for quotation that was awarded.
+  - Whoever asked for the items hears when an order for them goes to the supplier, when that order is
+    cancelled, and when quantities of their request that were not ordered yet are cancelled.
+  - No notice names a supplier, an item or an amount: only the number.
+  - «بانتظار القرار» of senior management lists the orders that reached the company's step, to be
+    approved or rejected there. The supplier and the total show only to whoever may open the order.
+    The dialog that asks for the decision now says which request it is about, by its number.
+    The page of departments counts the orders awaiting approval, by branch.
+  - A note sent beside an order or a purchase request opens it. It opened senior management's page
+    before, which an approver may not be allowed to see.
+  - A decision or a note that is refused on that page is said once, in the page's own words, where a
+    second message beside it said something else. An answer that comes after its dialog was closed
+    names its request, and no longer closes or marks the dialog opened since on another one.
 - **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
   Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
   it come with the next screens.

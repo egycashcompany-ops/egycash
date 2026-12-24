@@ -35,6 +35,8 @@ export {
   type PurchaseRequestQuantity,
 } from './purchase-request-progress';
 export { signalPurchaseRequest } from './purchase-request-audit';
+// And what its requesters hear of an order once it is issued, or cancelled after that (P4 plan §11.1).
+export { notifyOrderCancelled, notifyOrdered } from './purchase-request-notices';
 export { branchSnap } from './purchase-request-snapshots';
 export { type AdministrationPurchaseRequestBranchSnap } from './purchase-request.model';
 // The seed ensures the request files' category; the manifest registers their authorizer (P2.6).

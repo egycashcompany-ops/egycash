@@ -4,8 +4,12 @@
 // longer lists the act enabled — a race lost to another act on it — there is nothing left to press, so
 // the dialog closes and says so. Until that re-read answers, a press refused for a moved version waits
 // for it. A press no answer came to may have landed: where the re-read shows it did, an order's dialogs,
-// and the cancel of a part of either document, close too, saying in whose name it stands. Each document
-// hands in its words and its listed acts.
+// and the cancel of a part of either document, close too, saying in whose name it stands; its signed
+// copy's name no one, since the record does not. Each document hands in its words and its listed acts.
+//
+// THE READER MAY CLOSE A DIALOG WHILE ITS PRESS IS OUT. An answer that lands then is told as any other, so
+// a refusal is too, by a toast that names the act and the document: silence would read as done, and the
+// reader may be on another document's page by then (`useRefusedPress`).
 //
 // A CHOICE IS OF THE RECORD IT WAS MADE ON. A dialog is handed the live record, and its press carries the
 // version on the page: so a decision chosen on one version is asked for again on the next
@@ -15,7 +19,9 @@ import { type AdministrationAvailableActionDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal } from '../lib/refusals';
+import { isStaleRefusal, maybeStored } from '../lib/refusals';
+
+const REFUSALS = 'administration.purchaseRequests.refusals';
 
 /** A document as its dialogs read it: the acts the server lists on it. */
 export interface ListedActs {
@@ -67,19 +73,45 @@ export const rereadFailed = (
  * The refused press a dialog holds while it is open. It is forgotten as the dialog closes, not as it opens
  * again: held until then, the next opening would be drawn over it first, and a press that had landed would
  * close the dialog at once and be told a second time. Nor is one held that is answered once the reader has
- * closed the dialog.
+ * closed the dialog, or left the page: it is told there and then, by the dialog's title (`act`), the
+ * document's number (`of`, null before it has one) and the words it would have had in the dialog (`say`).
+ * Not a moved version's, which speak of the page: it may be another's now, or not read again yet. One no
+ * answer came to may have landed, and is not called refused.
  */
-export const useRefusedPress = <T>(open: boolean): [T | null, (refused: T | null) => void] => {
+export const useRefusedPress = <T extends { error: unknown }>(
+  open: boolean,
+  { act, of }: { act: string; of: string | null },
+  say: (refused: T) => string | null,
+): [T | null, (refused: T | null) => void] => {
+  const t = useT();
+  /** The number is in the sentence: the toast cuts its title to one line. */
+  const named = (words: string): string => (of === null ? words : `${of}: ${words}`);
   const [refused, setRefused] = useState<T | null>(null);
   const shown = useRef(open);
-  shown.current = open;
   useEffect(() => {
+    shown.current = open;
     if (!open) setRefused(null);
+    return () => {
+      shown.current = false;
+    };
   }, [open]);
   return [
     refused,
     (press) => {
-      if (press === null || shown.current) setRefused(press);
+      if (press === null || shown.current) {
+        setRefused(press);
+        return;
+      }
+      const lost = maybeStored(press.error);
+      const words = lost
+        ? t(`${REFUSALS}.unconfirmed`)
+        : isStaleRefusal(press.error)
+          ? t(`${REFUSALS}.movedBefore`)
+          : say(press);
+      toast.error(
+        t(`${REFUSALS}.${lost ? 'unconfirmedTitle' : 'notDoneTitle'}`, { act }),
+        words === null ? undefined : named(words),
+      );
     },
   ];
 };
@@ -138,7 +170,7 @@ export const useClosedWhenActGone = (
   const t = useT();
   useEffect(() => {
     if (!actGoneAfterRefusal(open, failure, record, key)) return;
-    toast.error(t('administration.purchaseRequests.refusals.movedTitle'), moved);
+    toast.error(t(`${REFUSALS}.movedTitle`), moved);
     onClose();
   }, [open, failure, record, key]);
 };

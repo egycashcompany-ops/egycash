@@ -1,6 +1,7 @@
 // A purchase order's acts, each a dialog on its record (P4 plan §9.4): the decision, the return for
-// amendment and the cancel (P4.W1, P4.W3), what every one of them shares, and beside them the submission
-// (`SubmitPurchaseOrderDialog.tsx`, P4.W2) and the cancel of a part (`CancelRemainderDialog.tsx`, P4.W3).
+// amendment, the issue to the supplier and the cancel (P4.W1, P4.W3, P4.W4), what every one of them
+// shares, and beside them the submission (`SubmitPurchaseOrderDialog.tsx`, P4.W2) and the cancel of a
+// part (`CancelRemainderDialog.tsx`, P4.W3).
 // Written after the RFQ's and the purchase request's: opened by a button the record drew from the
 // server's `availableActions`, so nothing here asks who may act; handed the LIVE record, so a press
 // after a re-read carries the version the order now has; a refusal stays in the dialog, in the reader's
@@ -11,10 +12,14 @@
 // on the order as the page shows it: returned, changed and submitted again under an open dialog, the order
 // is said to have moved, and the choice is made anew.
 //
+// THE ISSUE WARNS OF THE PAPER, AND NEVER WAITS FOR IT: an order not printed since its approval, or last
+// printed before a part of it was cancelled, says so over a confirm that stays open (`issueWarning`).
+//
 // THE CANCEL SAYS WHAT THE ORDER HOLDS AS IT NOW STANDS. A draft holds nothing, and one that never took
 // a number is cancelled with no reason. From its submission its quantities go back to their requests, and
 // it asks why (`purchaseOrderCancelNeedsReason`). Once issued the supplier holds it: whoever cancels is
-// told to tell them, and says that nothing of it has arrived, since nothing is received here yet (P5).
+// told to print it afterwards and send them that copy, which says what was cancelled (§8.3), and says
+// that nothing of it has arrived, since nothing is received here yet (P5).
 //
 // A PRESS THE SERVER DID NOT ANSWER may have landed. The record read again says so: the dialog closes,
 // and says in whose name the act stands.
@@ -36,10 +41,12 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   useCancelPurchaseOrder,
   useDecidePurchaseOrder,
+  useIssuePurchaseOrder,
   useReturnPurchaseOrder,
 } from '../api/purchase-orders-queries';
 import {
   decidedByReader,
+  issueWarning,
   purchaseOrderCancelNeedsReason,
   returnedByReaderSince,
   stillOrdered,
@@ -121,7 +128,12 @@ export const DecidePurchaseOrderDialog = ({
     choose,
   } = useChoiceOn<ApprovalDecision>(order.version, sending);
   const [comment, setComment] = useState('');
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.decide.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
+  );
   const landed = failure !== null && decidedByReader(order, readerId);
   useEffect(() => {
     if (open) return;
@@ -183,7 +195,7 @@ export const DecidePurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.decide.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={sending || waits}
@@ -236,7 +248,12 @@ export const ReturnPurchaseOrderDialog = ({
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const ret = useReturnPurchaseOrder();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.return.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
+  );
   const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useEffect(() => {
     if (open) return;
@@ -282,7 +299,7 @@ export const ReturnPurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.return.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={ret.isPending || waits}
@@ -301,9 +318,93 @@ export const ReturnPurchaseOrderDialog = ({
   );
 };
 
+// ── The issue to the supplier (P4.W4) ───────────────────────────────────────
+
+export const IssuePurchaseOrderDialog = ({
+  open,
+  onClose,
+  order,
+  unread,
+  rereading,
+}: PurchaseOrderActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const readerId = useAppSelector((state) => state.auth.me?.id);
+  const issue = useIssuePurchaseOrder();
+  const title = t(`${P}.dialogs.issue.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
+  );
+  const required = useRequiredFields([], open);
+  /**
+   * A press the server never confirmed, on an order that was issued: it landed, or another's did. By
+   * the day of the issue, which stays, and not by the status: the order may be cancelled since.
+   */
+  const mine = order.issuedByUserId === readerId;
+  const landed =
+    failure !== null && order.issuedAt !== null && (mine || maybeStored(failure.error));
+  useClosedWhenActGone(
+    open,
+    landed ? null : failure,
+    order,
+    'issue',
+    t(`${P}.refusals.moved`),
+    onClose,
+  );
+  useClosedWhenLanded(
+    open,
+    landed,
+    t(`${P}.outcomes.issued`),
+    t(`${P}.dialogs.issue.${mine ? 'landed' : 'overtaken'}`),
+    onClose,
+  );
+  const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
+  const warning = issueWarning(order);
+
+  const save = async (): Promise<void> => {
+    setFailure(null);
+    try {
+      const answered = await issue.mutateAsync({ id: order.id, body: { version: order.version } });
+      sayPurchaseOrderOutcome(t, t(`${P}.outcomes.issued`), answered);
+      onClose();
+    } catch (error) {
+      setFailure({ error, order });
+    }
+  };
+
+  return (
+    <AdministrationDialogFrame
+      open={open}
+      onClose={onClose}
+      title={title}
+      required={required}
+      onSave={save}
+      busy={issue.isPending || waits}
+      error={waits ? null : actAlert(failure, unread, order, locale, t)}
+      saveLabel={t('administration.rfqs.dialogs.issue.confirm')}
+    >
+      <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.issue.body`)}</p>
+      {warning !== null && (
+        <p
+          role="status"
+          data-order-issue-warning={warning}
+          className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          {t(`${P}.dialogs.issue.${warning}`)}
+        </p>
+      )}
+    </AdministrationDialogFrame>
+  );
+};
+
 // ── The cancel ──────────────────────────────────────────────────────────────
 
-/** That the supplier holds the order, on both cancels of one that was issued. */
+/**
+ * That the supplier holds the order, on both cancels of one that was issued: they are owed the paper
+ * printed after the cancel, which says what was cancelled.
+ */
 export const IssuedNotice = (): JSX.Element => {
   const t = useT();
   return (
@@ -353,7 +454,12 @@ export const CancelPurchaseOrderDialog = ({
   const cancel = useCancelPurchaseOrder();
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.cancel.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
+  );
   useEffect(() => {
     if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
@@ -410,7 +516,7 @@ export const CancelPurchaseOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.cancel.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}

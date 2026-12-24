@@ -1,5 +1,5 @@
 // Every notification this module SENDS has a template behind it (P2 plan §11.1, §12.1; P3 plan §11;
-// RK-22), in the `hr.seed.spec.ts` shape.
+// P4 plan §11.1; RK-22), in the `hr.seed.spec.ts` shape.
 //
 // The failure it prevents is silent. `notificationsService.notify()` throws on a template that was
 // never seeded, and every send here swallows that on purpose — a notice must never undo an act that
@@ -60,11 +60,14 @@ const ensured = (member: string) => {
   };
 };
 
-/** The notices files, code only: the purchase request's (P2), and the RFQ's (P3.8). */
+/** The notices files, code only: the purchase request's (P2), the RFQ's (P3.8), the order's (P4.8). */
 const NOTICES = code(
   readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
 );
 const RFQ_NOTICES = code(readFileSync(resolve(HERE, 'procurement/rfqs/rfq-notices.ts'), 'utf8'));
+const ORDER_NOTICES = code(
+  readFileSync(resolve(HERE, 'procurement/purchase-orders/purchase-order-notices.ts'), 'utf8'),
+);
 
 /** One send function of a notices file, from its name to the next export. */
 const notice = (name: string, file = NOTICES): string => {
@@ -92,6 +95,18 @@ describe('the notification templates this module sends', () => {
         // P3.8: the RFQ's two.
         'AdministrationTemplates.RfqAwaitingAward',
         'AdministrationTemplates.RfqBiddingDue',
+        // P4.8: the award's, the order's seven and what became of an approved request.
+        'AdministrationTemplates.RfqAwaitingOrder',
+        'AdministrationTemplates.PurchaseOrderAwaitingDecision',
+        'AdministrationTemplates.PurchaseOrderReminder',
+        'AdministrationTemplates.PurchaseOrderStuck',
+        'AdministrationTemplates.PurchaseOrderApproved',
+        'AdministrationTemplates.PurchaseOrderRejected',
+        'AdministrationTemplates.PurchaseOrderReturned',
+        'AdministrationTemplates.PurchaseOrderCancelled',
+        'AdministrationTemplates.PurchaseRequestOrdered',
+        'AdministrationTemplates.PurchaseRequestOrderCancelled',
+        'AdministrationTemplates.PurchaseRequestRemainderCancelled',
       ]),
     );
   });
@@ -156,8 +171,9 @@ describe('the daily sweep’s reminder (P2 plan §11.1, §11.2; P2.7)', () => {
     expect(reminder).not.toContain('.catch(');
     expect(reminder).toContain('to: { userIds: [...approvers] }');
     expect(reminder).not.toMatch(/listUserIdsWithPermission|permission:/);
-    expect(reminder).toMatch(
-      /AdministrationTemplates\.PurchaseRequestReminder,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
+    // The key itself is the shared notices' (`shared/notices.spec.ts`), since the order has it too.
+    expect(reminder).toContain(
+      'idempotencyKey: stopKey(AdministrationTemplates.PurchaseRequestReminder, doc, stop)',
     );
   });
 });
@@ -200,15 +216,13 @@ describe('the decision’s and the return’s notices (P2 plan §11.1; P2.4)', (
 
   it('the stuck notice goes to the override holders of the audience who can also open the request, pair A1 left out, keyed by its stop (PRQ-2 (b))', () => {
     const stuck = notice('sendStuck');
-    expect(stuck).toMatch(/holders\(OVERRIDE\),\s*holders\(VIEW\),\s*holders\(APPROVE\)/);
+    // Who they are among an audience, and the key, are the shared notices' (`shared/notices.spec.ts`).
     // The owner's answer of 2026-11-29: the requester is left out, a decider of the round is not.
-    expect(stuck).toContain('overrides.filter((id) => readers.has(id) && !inPairA1(doc, id))');
-    expect(stuck).not.toContain('pairBarring');
-    expect(stuck).toContain("listUserIdsWithPermission(key, 'branch', audience.branchId)");
-    expect(stuck).toContain("listUserIdsWithPermission(key, 'organization')");
+    expect(stuck).toContain('stuckReaders(audience, [VIEW, APPROVE], pairA1Of(doc))');
+    expect(stuck).not.toContain('barredFrom');
     // The sweep's key (P2 plan §11.2): the template, the request, the first unsettled rung, the day.
-    expect(stuck).toMatch(
-      /AdministrationTemplates\.PurchaseRequestStuck,\s*String\(doc\._id\),\s*String\(stop\.firstUnsettled\),\s*stop\.cairoDay,\s*\]\.join\(':'\)/,
+    expect(stuck).toContain(
+      'idempotencyKey: stopKey(AdministrationTemplates.PurchaseRequestStuck, doc, stop)',
     );
     // The sweep sends it as it is, so a failure fails its run; a decision, through the swallow.
     expect(stuck).not.toContain('.catch(');
@@ -266,5 +280,49 @@ describe('the RFQ’s notices (P3 plan §11; P3.8)', () => {
       "idempotencyKey: [AdministrationTemplates.RfqBiddingDue, String(doc._id)].join(':')",
     );
     expect(due).not.toContain('.catch(');
+  });
+});
+
+describe('the notices of an order, and of a request whose items were ordered (P4 plan §11.1; P4.8)', () => {
+  it.each([
+    ['PurchaseOrderAwaitingDecision', 'approval'],
+    ['PurchaseOrderReminder', 'approval'],
+    ['PurchaseOrderStuck', 'approval'],
+    ['PurchaseOrderApproved', 'workflow'],
+    ['PurchaseOrderRejected', 'workflow'],
+    ['PurchaseOrderReturned', 'workflow'],
+    ['PurchaseOrderCancelled', 'workflow'],
+    ['RfqAwaitingOrder', 'workflow'],
+    ['PurchaseRequestOrdered', 'workflow'],
+    ['PurchaseRequestOrderCancelled', 'workflow'],
+    ['PurchaseRequestRemainderCancelled', 'workflow'],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone',
+    (member, category) => {
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+
+  // Each send's audience and what it says are the specs' beside it; here, that no act is undone by one.
+  it('the sweep’s two throw, for its run to fail and be retried; every act’s own is swallowed', () => {
+    for (const name of ['sendReminder', 'sendStuck']) {
+      expect(notice(name, ORDER_NOTICES), name).not.toContain('.catch(');
+    }
+    for (const name of [
+      'notifyAwaitingDecision',
+      'notifyStuck',
+      'notifyApproved',
+      'notifyRejected',
+      'notifyReturned',
+      'notifyCancelled',
+    ]) {
+      expect(notice(name, ORDER_NOTICES), name).toContain('.catch(() => undefined)');
+    }
+    expect(notice('notifyAwaitingOrder', RFQ_NOTICES)).toContain('.catch(() => undefined)');
   });
 });

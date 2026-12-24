@@ -71,6 +71,7 @@ const registerDesk = <D extends AgreementDoc>(of: Agreement<D>): void => {
         ? awaitedApprovers(of.requestType, document)
         : null;
     },
+    recordOf: (id) => of.refOf(id),
   });
 };
 

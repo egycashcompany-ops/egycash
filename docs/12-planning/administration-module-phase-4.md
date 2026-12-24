@@ -892,11 +892,12 @@ door. It is the module's first paper of record.
 | Terms | the delivery date, the delivery terms, the payment terms, the notes |
 | Approvals | a printed line per decided rung: its name, who decided it, the date (OD-59 (i)) |
 | Signatures | §8.4's two, and the supplier's block: name, signature, stamp, date |
-| Foot | the copy's words, and the page number out of the number of pages |
+| Foot | the order's number, the copy's words, and the page number out of the number of pages |
 
 - **After a remainder cancel** the paper prints what was approved, and under each cut line what was cancelled and what
   stays ordered. The totals stay as approved, with the value of what is cancelled beside them, so the supplier reads
-  what is still wanted of them. The reader is asked to send that copy.
+  what is still wanted of them. The reader is asked to send that copy. An order cancelled whole after that prints
+  nothing of the part.
 - **The copy's number is the counter's answer:** `printCount` goes up by one `$inc` whose filter holds
   `PO_PRINTS_RECORD` (for a cancelled order, `approvedAt` set as well), and the number printed is the one that write
   returned, so two prints at once are never both «أصل». The version does not move, since a print changes nothing that
@@ -1172,16 +1173,18 @@ Each goes to the audience its act names, read after the commit, and nobody is le
 |---|---|---|
 | `purchaseOrder.awaitingDecision` | Purchase order awaiting your decision / «أمر شراء بانتظار قرارك» | Purchase order {{number}} is awaiting your decision. / «أمر الشراء {{number}} بانتظار قرارك.» |
 | `purchaseOrder.reminder` | Purchase order still awaiting your decision / «أمر شراء ما زال بانتظار قرارك» | Purchase order {{number}} is still awaiting your decision. / «أمر الشراء {{number}} ما زال بانتظار قرارك.» |
-| `purchaseOrder.stuck` | Purchase order with nobody to decide it / «أمر شراء لا يوجد من يبت فيه» | Purchase order {{number}} is waiting, and nobody on its approval chain can decide it now. / «أمر الشراء {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.» |
+| `purchaseOrder.stuck` | Purchase order with nobody to decide it / «أمر شراء لا يوجد من يبت فيه» | Purchase order {{number}} is waiting, and nobody on its approval chain can decide it now. / «أمر الشراء {{number}} متوقف، ولا يوجد الآن في مسار الموافقة عليه من يستطيع البت فيه.» |
 | `purchaseOrder.approved` | Purchase order approved / «تم اعتماد أمر شراء» | Purchase order {{number}} was approved. It can now be issued to the supplier. / «تم اعتماد أمر الشراء {{number}}، ويمكن الآن إصداره للمورد.» |
 | `purchaseOrder.rejected` | Purchase order rejected / «تم رفض أمر شراء» | Purchase order {{number}} was rejected. / «تم رفض أمر الشراء {{number}}.» |
 | `purchaseOrder.returned` | Purchase order returned for amendment / «أُعيد أمر شراء للتعديل» | Purchase order {{number}} was returned to you for amendment. / «أُعيد إليك أمر الشراء {{number}} لتعديله.» |
 | `purchaseOrder.cancelled` | Purchase order cancelled / «تم إلغاء أمر شراء» | Purchase order {{number}}, which was awaiting your decision, was cancelled. / «تم إلغاء أمر الشراء {{number}} الذي كان بانتظار قرارك.» |
-| `rfq.awaitingOrder` | Request for quotation awaiting its purchase order / «طلب عروض أسعار بانتظار أمر الشراء» | {{number}} was awarded. Its purchase order can now be written. / «تمت الترسية على الطلب {{number}}، ويمكن الآن كتابة أمر الشراء.» |
-| `purchaseRequest.ordered` | What you requested has been ordered / «صدر أمر شراء لطلبك» | A purchase order was issued to a supplier for items of your request {{number}}. / «صدر أمر شراء لمورد ببنود من طلب الشراء {{number}}.» |
+| `rfq.awaitingOrder` | Request for quotation awaiting its purchase order / «طلب عروض أسعار بانتظار أمر الشراء» | {{number}} was awarded. A purchase order can now be written for each supplier it was awarded to. / «تمت ترسية طلب عروض الأسعار {{number}}، ويمكن الآن كتابة أمر شراء لكل مورد تمت الترسية عليه.» |
+| `purchaseRequest.ordered` | A purchase order was issued for your request / «صدر أمر شراء لطلبك» | A purchase order was issued to a supplier for items of your request {{number}}. / «صدر أمر شراء لمورد ببنود من طلب الشراء {{number}}.» |
 | `purchaseRequest.orderCancelled` | An order for your request was cancelled / «أُلغي أمر شراء لطلبك» | A purchase order that held items of your request {{number}} was cancelled. The items are available to order again. / «أُلغي أمر شراء كان يضم بنودًا من طلب الشراء {{number}}، ويمكن شراء هذه البنود من جديد.» |
-| `purchaseRequest.remainderCancelled` | The rest of your request was cancelled / «أُلغي المتبقي من طلبك» | What had not been ordered yet of your request {{number}} was cancelled. / «أُلغي ما لم يُطلب شراؤه بعد من طلب الشراء {{number}}.» |
+| `purchaseRequest.remainderCancelled` | Quantities of your request were cancelled / «أُلغيت كميات من طلبك» | Quantities of your request {{number}} that had not been ordered yet were cancelled. / «أُلغيت من طلب الشراء {{number}} كميات لم تُدرج في أمر شراء بعد.» |
 
+- **The words of five of them were corrected** as P4.8 was built and reviewed (2026-12-24; the design's §22, "P4.8
+  built").
 - **A notice opens its own record:** the order, the RFQ or the PR. `ENTITY_ROUTES` gains the order's.
 - **The audiences of central buying** come from `centralHolders` (`shared/notices.ts`), which keeps those who may open
   the record: for an order, its `.view` or `.approve`. A role over one branch, or one given over every site, hears
@@ -1197,7 +1200,7 @@ Each goes to the audience its act names, read after the commit, and nobody is le
 orders in `PO_APPROVAL_PENDING` through `runDailySweep` (`shared/daily-sweep.ts`), compares Cairo days with the PR's
 rule (`purchase-request-sweeps.ts:50-64`, lifted in P4.1), reminds the live rung, and reports an order nobody can
 decide. Its keys hold the template, the order, the first unsettled rung and the day, so a second run that day repeats
-nothing. *Rejected:* the PR's own task, where a failure in one would hold back the other.
+nothing. An order returned, submitted again and stopped at the same rung on one day is told of again the next morning. *Rejected:* the PR's own task, where a failure in one would hold back the other.
 
 ### 11.3 What a deep link opens
 
@@ -1391,9 +1394,9 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P4.W1; P4.4 | the subtree; the topics' rows |
 | `pages/PurchaseOrdersPage.tsx`, `PurchaseOrderDetailPage.tsx`; `components/PurchaseOrderStatusBadge.tsx`, `DocumentFacts.tsx`, `EarlierRounds.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts` | new | P4.W1 | §9.4. `DocumentFacts` and `EarlierRounds` are lifted from the pages that hold them today |
 | `pages/PurchaseOrderEditorPage.tsx`; `components/PurchaseOrderLineFields.tsx`, `WarehousePicker.tsx`, `SubmitPurchaseOrderDialog.tsx`; `lib/purchase-order-form.ts` | new | P4.W2 | the editor |
-| `components/PurchaseOrderActionDialogs.tsx` | new, then changed | P4.W1, then P4.W3 | a draft's cancel; the decisions and the other cancels |
+| `components/PurchaseOrderActionDialogs.tsx` | new, then changed | P4.W1, then P4.W3 and P4.W4 | a draft's cancel; the decisions and the other cancels; the issue |
 | `components/CancelRemainderDialog.tsx`, `DecideFields.tsx`; `pages/AwaitingDecisionPage.tsx`; `components/PurchaseRequestActionDialogs.tsx` | new; changed | P4.W3 | the dialogs; what the two documents share |
-| `lib/purchase-order-print.ts`; `components/SignedCopyCard.tsx`, `PrintOrderDialog.tsx`; `lib/rfq-print.ts`, `lib/administration-letterhead.ts`, `components/RfqSignedCopy.tsx`; `components/SignatoriesCard.tsx` | new; changed | P4.W4 | the paper; the signed copy's card, by document |
+| `lib/purchase-order-print.ts`; `components/SignedCopyCard.tsx`, which was `RfqSignedCopy.tsx`, `PrintOrderDialog.tsx`; `lib/rfq-print.ts`, `lib/administration-letterhead.ts`; `components/SignatoriesCard.tsx` | new; changed | P4.W4 | the paper; the signed copy's card, by document |
 | `pages/RfqDetailPage.tsx`, `PurchaseRequestDetailPage.tsx`, `PurchaseRequestsPage.tsx`, `AwaitingSourcingPage.tsx`, `AdministrationHomePage.tsx`; `components/AwardDialog.tsx`; `lib/purchase-request-view.ts` | changed | P4.W1 to P4.W3 | §9.4, "on other pages" |
 | `routes.tsx`; `apps/web/src/shared/ui/icons.tsx`, `apps/web/src/platform/navigation/app-icon.tsx` | changed | P4.W1 to P4.W3; P4.W1 | routes; `cart` |
 | `lib/refusals.ts`, `apps/web/src/shared/lib/errors.ts`, `apps/web/src/platform/localization/i18n.ts` | changed | each | words, `en` and `ar`. An API slice words the refusals an existing screen can meet |

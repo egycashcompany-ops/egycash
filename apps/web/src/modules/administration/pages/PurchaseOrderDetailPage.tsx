@@ -3,11 +3,16 @@
 // before it; and how it stands. Written after the module's RFQ record, with the approval panel and the
 // earlier rounds where the purchase request's record puts them: in the grid's third column.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and only those a screen can run are drawn: a
-// draft's edit, on a page of its own, and the submission, the decision, the return and the two cancels,
-// each a dialog here (`purchaseOrderActs`). The decision and the return stand in the approval panel
-// while it offers them, else in the header. The issue, the prints and the signed copy come with their
-// own slices, and until then a listed one draws nothing.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own; the print;
+// and the submission, the decision, the return, the issue and the two cancels, each a dialog here
+// (`purchaseOrderActs`). The decision and the return stand in the approval panel while it offers them,
+// else in the header. The copy the supplier signed has a card of its own under the approvals, for every
+// reader, which draws the act on it (`SignedCopyCard.tsx`).
+//
+// THE PRINT OF AN APPROVED ORDER IS COUNTED, and a preview is not (P4 plan §8.3). The tab opens in the
+// click, before anything is asked, so a browser that blocks it leaves nothing counted. From the second
+// paper on, a dialog says first how many there were. One that failed, and may have been counted all the
+// same, says so and sends the reader to the count, which stands last among the order's steps.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides orders opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -30,9 +35,11 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  PO_PRINTS_RECORD,
   type AdministrationPurchaseOrderAwardFactsDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseOrderPaperDto,
   type AdministrationPurchaseOrderSiblingDto,
   type Locale,
 } from '@ecms/contracts';
@@ -46,34 +53,44 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { EditIcon } from '../../../shared/ui/icons';
+import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
-import { usePurchaseOrder, usePurchaseOrderAward } from '../api/purchase-orders-queries';
+import {
+  usePrintPurchaseOrder,
+  usePurchaseOrder,
+  usePurchaseOrderAward,
+} from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
+import { PrintOrderDialog, usePrintsSoFar } from '../components/PrintOrderDialog';
 import {
   CancelPurchaseOrderDialog,
   DecidePurchaseOrderDialog,
+  IssuePurchaseOrderDialog,
   ReturnPurchaseOrderDialog,
 } from '../components/PurchaseOrderActionDialogs';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { adjustmentWords } from '../components/RfqComparison';
+import { PurchaseOrderSignedCopy } from '../components/SignedCopyCard';
 import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
+import { printPurchaseOrderPaper } from '../lib/purchase-order-print';
 import {
   heldBySource,
   purchaseOrderActs,
   purchaseOrderUnnumberedKey,
   remainingTotal,
+  showsSignedCopy,
   stillOrdered,
   takenSince,
   type PurchaseOrderAct,
   type TakenSince,
 } from '../lib/purchase-order-view';
 import { actOf, formatYmd, nameOf } from '../lib/purchase-request-view';
-import { draftMoved, readRefused } from '../lib/refusals';
+import { draftMoved, maybeStored, orderRefusalAlert, readRefused } from '../lib/refusals';
 
 const P = 'administration.purchaseOrders';
 const R = 'administration.rfqs';
@@ -87,8 +104,49 @@ const TAKEN = 'block text-xs text-amber-700 dark:text-amber-400';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
+type Translate = ReturnType<typeof useT>;
+
+/**
+ * Prints the order's paper, and says why when none was printed: the browser blocked the tab, the server
+ * refused it, or it failed on the way. One that may have been counted says so in place of its failure:
+ * the server had answered its number, or never answered for an order whose prints are counted (`status`).
+ * It names the order, whose page the reader may have left meanwhile.
+ * The toast's title is cut to one line, so the reason is its description.
+ */
+export const printOrderAndSay = async (
+  load: () => Promise<AdministrationPurchaseOrderPaperDto>,
+  { number, status }: Pick<AdministrationPurchaseOrderDetailDto, 'number' | 'status'>,
+  locale: Locale,
+  t: Translate,
+): Promise<void> => {
+  /** What the server answered, kept for a tab that could not be written after it. */
+  const server: { paper?: AdministrationPurchaseOrderPaperDto } = {};
+  try {
+    const printed = await printPurchaseOrderPaper(async () => (server.paper = await load()), {
+      waiting: t('common.loading'),
+      print: t('common.print'),
+      close: t('common.close'),
+    });
+    if (printed === null) toast.error(t(`${R}.paper.failed`), t(`${R}.paper.popupBlocked`));
+  } catch (error) {
+    const counted =
+      server.paper === undefined
+        ? maybeStored(error) && PO_PRINTS_RECORD[status]
+        : server.paper.printNumber !== null;
+    toast.error(
+      t(`${R}.paper.failed`),
+      counted
+        ? t(`${P}.paper.maybeCounted`, { number: number ?? '' })
+        : orderRefusalAlert(error, locale, t),
+    );
+  }
+};
+
 /** Which act's dialog is open; the edit is a page of its own. */
 type OpenAct = Exclude<PurchaseOrderAct['key'], 'edit'> | null;
+
+/** What the page is there for, at each status that has one; every other act stands beside it. */
+const PRIMARY: readonly OpenAct[] = ['submit', 'decide', 'issue'];
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null | undefined): string | null =>
@@ -361,7 +419,7 @@ const AwardCard = ({
 
 // ── The order itself ────────────────────────────────────────────────────────
 
-/** What is ordered of whom, what it comes to, and each step it has been through. */
+/** What is ordered of whom, what it comes to, each step it has been through, and its prints. */
 const OrderCard = ({
   order,
   className,
@@ -472,12 +530,11 @@ const OrderCard = ({
           {order.adjustmentNote !== null && (
             <Fact label={t(`${P}.totals.adjustmentNote`)} value={order.adjustmentNote} auto wide />
           )}
-          {order.cancelledTotal > 0 && (
+          {/* Of an order that ended whole, a part's value would read as all that was cancelled. */}
+          {order.cancelledTotal > 0 && stillOrdered(order) && (
             <>
               <Fact label={t(`${P}.totals.cancelled`)} value={money(order.cancelledTotal)} />
-              {stillOrdered(order) && (
-                <Fact label={t(`${P}.totals.remaining`)} value={money(remainingTotal(order))} />
-              )}
+              <Fact label={t(`${P}.totals.remaining`)} value={money(remainingTotal(order))} />
             </>
           )}
         </dl>
@@ -493,6 +550,19 @@ const OrderCard = ({
                 )}
               </Fragment>
             ))}
+            {/* The papers of record alone, so only an order that was approved has any. */}
+            {order.printCount > 0 && (
+              <>
+                <Fact
+                  label={t(`${P}.fields.printCount`)}
+                  value={formatNumber(order.printCount, locale)}
+                />
+                <Fact
+                  label={t(`${P}.fields.lastPrintedAt`)}
+                  value={formatDate(order.lastPrintedAt, locale)}
+                />
+              </>
+            )}
           </dl>
         )}
       </CardBody>
@@ -660,8 +730,16 @@ const NOTHING_TAKEN: TakenSince = { offers: new Map(), sources: new Map() };
 const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const navigate = useNavigate();
-  const { data: order, isPending, isFetching, error, refetch } = usePurchaseOrder(id);
+  const {
+    data: order,
+    dataUpdatedAt,
+    isPending,
+    isFetching,
+    error,
+    refetch,
+  } = usePurchaseOrder(id);
   // The API finds a draft's award for whoever may edit it, and for no other status.
   const asks =
     order !== undefined &&
@@ -673,7 +751,12 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   useEffect(() => {
     if (asks && draftMoved(left.error)) void refetch();
   }, [left.error]);
+  const print = usePrintPurchaseOrder();
   const [open, setOpen] = useState<OpenAct>(null);
+  const prints = usePrintsSoFar(order, dataUpdatedAt);
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
   const returnedBy = usePersonName(order?.returnedByUserId);
 
   if (isPending) {
@@ -701,6 +784,9 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const taken = offered === undefined ? NOTHING_TAKEN : takenSince(order.lines, offered);
   const title = order.number ?? t(purchaseOrderUnnumberedKey(order.status));
   const acts = purchaseOrderActs(order);
+  /** Awaits nothing before the tab opens, so it runs within the click that asked for it. */
+  const printNow = (): Promise<void> =>
+    printOrderAndSay(() => prints.counting(() => print.mutateAsync(order.id)), order, locale, t);
   const reasonOf = (act: PurchaseOrderAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
@@ -736,19 +822,43 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
         </Button>
       );
     }
+    if (act.key === 'print') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          variant="secondary"
+          leftIcon={<PrinterIcon className="h-4 w-4" />}
+          // One at a time: the next waits for the one being made. It is not disabled meanwhile, since the
+          // focus comes back to it from the dialog, which prints as it closes.
+          aria-disabled={print.isPending}
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-70"
+          onClick={() => {
+            if (print.isPending) return;
+            // A preview is never counted, so it asks nothing, as the first paper does.
+            if (prints.count > 0 || prints.unsure) setOpen('print');
+            else void printNow();
+          }}
+        >
+          {t(`${P}.acts.print`)}
+        </Button>
+      );
+    }
     const dialogKey = act.key;
     return (
       <Button
         key={act.key}
         {...common}
-        variant={dialogKey === 'submit' || dialogKey === 'decide' ? 'primary' : 'secondary'}
+        variant={PRIMARY.includes(dialogKey) ? 'primary' : 'secondary'}
         onClick={() => setOpen(dialogKey)}
       >
         {t(`${P}.acts.${act.key}`)}
       </Button>
     );
   };
-  const side = order.approvalTrail !== null || order.approvalRounds.length > 0;
+  /** Something stands in the third column. */
+  const side =
+    order.approvalTrail !== null || order.approvalRounds.length > 0 || showsSignedCopy(order);
   const beside = side ? 'lg:col-span-2' : 'lg:col-span-3';
 
   return (
@@ -827,24 +937,30 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <OrderCard order={order} className={beside} />
 
-        {side && (
-          <div className="space-y-4 lg:row-span-2">
-            <ApprovalChainPanel
-              trail={order.approvalTrail}
-              {...(acts.panel.length === 0
-                ? {}
-                : {
-                    actions: (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
-                        {chainReasons}
-                      </div>
-                    ),
-                  })}
-            />
-            <EarlierRounds rounds={order.approvalRounds} />
-          </div>
-        )}
+        {/* Out of sight while it holds nothing, and never taken away: the signed copy's dialogs belong to
+            its card, and one open on an order cancelled meanwhile has yet to say why it closes. */}
+        <div className={side ? 'space-y-4 lg:row-span-2' : 'hidden'}>
+          <ApprovalChainPanel
+            trail={order.approvalTrail}
+            {...(acts.panel.length === 0
+              ? {}
+              : {
+                  actions: (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      {chainReasons}
+                    </div>
+                  ),
+                })}
+          />
+          <EarlierRounds rounds={order.approvalRounds} />
+          <PurchaseOrderSignedCopy
+            order={order}
+            unread={unread}
+            rereading={isFetching}
+            onRefused={() => void refetch()}
+          />
+        </div>
 
         {order.award !== null && <AwardCard order={order} award={order.award} className={beside} />}
 
@@ -853,35 +969,48 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
 
       <SubmitPurchaseOrderDialog
         open={open === 'submit'}
-        onClose={() => setOpen(null)}
+        onClose={close('submit')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <DecidePurchaseOrderDialog
         open={open === 'decide'}
-        onClose={() => setOpen(null)}
+        onClose={close('decide')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <ReturnPurchaseOrderDialog
         open={open === 'return'}
-        onClose={() => setOpen(null)}
+        onClose={close('return')}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
+      <PrintOrderDialog
+        open={open === 'print'}
+        onClose={close('print')}
+        prints={prints}
+        onPrint={() => void printNow()}
+      />
+      <IssuePurchaseOrderDialog
+        open={open === 'issue'}
+        onClose={close('issue')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseOrderDialog
         open={open === 'cancel'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancel')}
         order={order}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseOrderRemainderDialog
         open={open === 'cancelRemainder'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancelRemainder')}
         order={order}
         unread={unread}
         rereading={isFetching}

@@ -69,6 +69,7 @@ import {
   approvalUnitOf,
   chainForSubmission,
   decideOnChain,
+  firstUnsettledRung,
   purchaseOrderApprovalType,
   trailOnChain,
 } from '../../shared/approvals';
@@ -94,6 +95,8 @@ import {
   branchSnap,
   claimPurchaseRequestLines,
   giveBackPurchaseRequestLines,
+  notifyOrderCancelled,
+  notifyOrdered,
   sourceableLines,
   type SourceableLine,
 } from '../purchase-requests/index';
@@ -105,7 +108,11 @@ import {
   type WinningQuotation,
 } from '../rfqs/index';
 import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
-import { purchaseOrderSubject, purchaseOrderTrail } from './purchase-order-approval';
+import {
+  purchaseOrderApprovers,
+  purchaseOrderSubject,
+  purchaseOrderTrail,
+} from './purchase-order-approval';
 import {
   auditPurchaseOrderCancelled,
   auditPurchaseOrderCreated,
@@ -126,6 +133,14 @@ import {
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } from './purchase-order-events';
+import {
+  notifyApproved,
+  notifyAwaitingDecision,
+  notifyCancelled,
+  notifyRejected,
+  notifyReturned,
+  notifyStuck,
+} from './purchase-order-notices';
 import { purchaseOrderPaper } from './purchase-order-paper';
 import {
   heldSourcesOf,
@@ -327,6 +342,13 @@ class AdministrationPurchaseOrderService {
       sortableFields: ['submittedAt'],
       scope: scopeSelector(ctx, APPROVE),
     });
+  }
+
+  /** Whom the order waits on now, or null once it waits on nobody (`purchase-order-desk.ts`). */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const doc = await repository.findById(id);
+    if (doc === null || !PO_APPROVAL_PENDING[doc.status]) return null;
+    return (await purchaseOrderApprovers(doc)) ?? [];
   }
 
   /**
@@ -559,7 +581,7 @@ class AdministrationPurchaseOrderService {
     const { award, quotation, entries, money, supplier } = await this.toSubmit(before, submittedAt);
     const band = bandFor(policyBandsOf(await policy.ensure()), money.totalMinor);
     const approvalRequestType = purchaseOrderApprovalType(band.approvalBand);
-    const { pin } = await chainForSubmission(
+    const { pin, approvers } = await chainForSubmission(
       approvalRequestType,
       await approvalUnitOf(before),
       barredFrom({ ...before, submittedBy: ctx.userId }, 'decide'),
@@ -620,6 +642,7 @@ class AdministrationPurchaseOrderService {
     }
     const { after, claimed } = done;
     await auditPurchaseOrderSubmitted(before, after, claimed, String(award.branchId));
+    await notifyAwaitingDecision(after, approvers);
     await announcePurchaseOrderSubmitted(after);
     return after;
   }
@@ -668,9 +691,34 @@ class AdministrationPurchaseOrderService {
       () => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),
     );
     await auditPurchaseOrderDecided(before, after, { ...decision, comment }, given);
-    if (after.status === 'approved') await announcePurchaseOrderApproved(after);
-    if (after.status === 'rejected') await announcePurchaseOrderRejected(after);
+    await this.tellAfterDecision(after);
     return after;
+  }
+
+  /**
+   * What follows a decision, after its commit: a settled order's buyer, and whoever may issue it, with
+   * its event; else the next rung's approvers, or, with nobody left to decide it, those who may step in.
+   * A failed read of who to tell tells nobody: the decision stands.
+   */
+  private async tellAfterDecision(doc: AdministrationPurchaseOrderDoc): Promise<void> {
+    if (doc.status === 'approved') {
+      await notifyApproved(doc);
+      await announcePurchaseOrderApproved(doc);
+      return;
+    }
+    if (doc.status === 'rejected') {
+      await notifyRejected(doc);
+      await announcePurchaseOrderRejected(doc);
+      return;
+    }
+    const approvers = await purchaseOrderApprovers(doc).catch(() => null);
+    if (approvers === null) return;
+    if (approvers.length > 0) {
+      await notifyAwaitingDecision(doc, approvers);
+      return;
+    }
+    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
+    await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) });
   }
 
   /**
@@ -718,6 +766,7 @@ class AdministrationPurchaseOrderService {
       () => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),
     );
     await auditPurchaseOrderReturned(before, after, { reason: input.reason, round }, given);
+    await notifyReturned(after);
     return after;
   }
 
@@ -768,6 +817,7 @@ class AdministrationPurchaseOrderService {
     );
     if (after === null) throw await this.moveMiss(id, PO_ISSUABLE, scope);
     await auditPurchaseOrderIssued(before, after);
+    await notifyOrdered(requestsHeldBy(after));
     await announcePurchaseOrderIssued(after);
     return after;
   }
@@ -808,8 +858,25 @@ class AdministrationPurchaseOrderService {
       () => this.moveMiss(id, PO_CANCELLABLE, scope),
     );
     await auditPurchaseOrderCancelled(before, after, given);
-    if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);
+    await this.tellAfterCancel(before, after);
     return after;
+  }
+
+  /**
+   * What follows a cancel, after its commit: whom the order was waiting on, or, once it was sent, the
+   * requesters of what it still held, who were told of it then; and its event. A draft's is told to
+   * nobody, as it was sent to nobody.
+   */
+  private async tellAfterCancel(
+    before: AdministrationPurchaseOrderDoc,
+    after: AdministrationPurchaseOrderDoc,
+  ): Promise<void> {
+    if (PO_CONTENT_EDITABLE[before.status]) return;
+    if (PO_APPROVAL_PENDING[before.status]) {
+      await notifyCancelled(after, (await purchaseOrderApprovers(after).catch(() => null)) ?? []);
+    }
+    if (before.issuedAt !== null) await notifyOrderCancelled(requestsHeldBy(before));
+    await announcePurchaseOrderCancelled(after);
   }
 
   /**
@@ -1141,6 +1208,10 @@ class AdministrationPurchaseOrderService {
     }));
   }
 }
+
+/** The requests an order holds something of, whose requesters hear of it. */
+const requestsHeldBy = (doc: AdministrationPurchaseOrderDoc): string[] =>
+  heldSourcesOf(doc).map(({ purchaseRequestId }) => purchaseRequestId);
 
 const idOf = (id: Types.ObjectId | null): string[] => (id === null ? [] : [String(id)]);
 

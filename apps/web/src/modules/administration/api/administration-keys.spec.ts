@@ -63,6 +63,8 @@ import {
   actPurchaseOrderCallbacks,
   cancelPurchaseOrderRemainderCallbacks,
   createPurchaseOrderCallbacks,
+  printPurchaseOrderCallbacks,
+  purchaseOrderSignedCopyCallbacks,
   rereadPurchaseOrder,
   submitPurchaseOrderCallbacks,
 } from './purchase-orders-queries';
@@ -90,6 +92,7 @@ import {
   recordQuotationCallbacks,
   rereadQuotation,
   rereadRfq,
+  rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -314,6 +317,20 @@ describe('a write’s answer', () => {
   });
 });
 
+/** A write that met no answer, as the api client hands it back: a create, for any of them. */
+const unanswered = async (onLine: boolean): Promise<Error> => {
+  vi.stubGlobal('navigator', { onLine });
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  try {
+    await rfqsApi.createRfq({ lines: [] });
+  } catch (error) {
+    if (error instanceof Error) return error;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  throw new Error('the create was answered');
+};
+
 describe('an RFQ write’s refusal', () => {
   const rereadAfter = (code: string, rereadOn?: readonly string[]): unknown[] => {
     const qc = new QueryClient();
@@ -330,19 +347,6 @@ describe('an RFQ write’s refusal', () => {
     if (error === undefined) onSuccess();
     else onError(error);
     return spy.mock.calls.map(([filters]) => filters?.queryKey);
-  };
-  /** A create that met no answer, as the api client hands it back. */
-  const unanswered = async (onLine: boolean): Promise<Error> => {
-    vi.stubGlobal('navigator', { onLine });
-    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
-    try {
-      await rfqsApi.createRfq({ lines: [] });
-    } catch (error) {
-      if (error instanceof Error) return error;
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    throw new Error('the create was answered');
   };
 
   it('re-reads the queue once a create lands, or when it says the queue has moved, and on no other refusal', () => {
@@ -408,6 +412,13 @@ describe('an RFQ write’s refusal', () => {
         [...moved, ErrorCodes.STALE_DOCUMENT],
         ErrorCodes.ADMINISTRATION_REASON_REQUIRED,
       ],
+      // The signed copy's: another reader may have taken it off already (P4.W4).
+      [
+        'signed copy',
+        rfqSignedCopyCallbacks,
+        RFQ_SIGNED_COPY_REREADS,
+        ErrorCodes.FILE_TYPE_NOT_ALLOWED,
+      ],
     ] as const) {
       expect(rereadAfterCreate(undefined, callbacks), name).toEqual(both);
       for (const code of codes) {
@@ -442,6 +453,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.purchaseOrders,
     administrationKeys.purchaseRequests,
     administrationKeys.rfqs,
+    // What waits on senior management, whose page lists the company's rung (P4.8).
+    ['executive', 'decisions'],
   ];
   const { INTERNAL, STALE_DOCUMENT, ADMINISTRATION_TRANSITION_BLOCKED } = ErrorCodes;
   const rereads = (callbacks: WriteCallbacks, qc: QueryClient, error?: Error): unknown[] => {
@@ -493,7 +506,7 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     expect(after(INTERNAL, 500)).toEqual([]);
   });
 
-  it('re-reads after a decision, a return or a cancel on what says the order moved, and on what may have landed (P4.W3)', () => {
+  it('re-reads after a decision, a return, an issue or a cancel on what says the order moved, and on what may have landed (P4.W3, P4.W4)', () => {
     const after = (error?: Error): unknown[] => {
       const qc = new QueryClient();
       return rereads(actPurchaseOrderCallbacks(qc), qc, error);
@@ -515,6 +528,51 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
       expect(refused(code), code).toEqual([]);
     }
   });
+
+  const { FORBIDDEN, NOT_FOUND, VALIDATION_FAILED, ADMINISTRATION_INVALID_TRANSITION } = ErrorCodes;
+  it.each([
+    {
+      name: 'the signed copy filed or taken off',
+      make: purchaseOrderSignedCopyCallbacks,
+      // Taken off by another reader already, too.
+      moved: [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, NOT_FOUND],
+      // A file refused for itself, one of another's, or a key not held.
+      still: [
+        VALIDATION_FAILED,
+        FORBIDDEN,
+        ErrorCodes.FILE_TYPE_NOT_ALLOWED,
+        ErrorCodes.FILE_TOO_LARGE,
+        ErrorCodes.BUSINESS_RULE_VIOLATION,
+        ADMINISTRATION_TRANSITION_BLOCKED,
+      ],
+    },
+    {
+      name: 'a print',
+      make: printPurchaseOrderCallbacks,
+      // No such paper now, or an order out of the key's reach.
+      moved: [ADMINISTRATION_TRANSITION_BLOCKED, FORBIDDEN, NOT_FOUND],
+      still: [VALIDATION_FAILED, STALE_DOCUMENT],
+    },
+  ])(
+    're-reads after $name on what says the record is behind, and on what may have landed (P4.W4)',
+    async ({ make, moved, still }) => {
+      const after = (error?: Error): unknown[] => {
+        const qc = new QueryClient();
+        return rereads(make(qc), qc, error);
+      };
+      expect(after()).toEqual(all);
+      for (const code of moved) {
+        expect(after(new ApiError(code, 'refused', 422)), code).toEqual(all);
+      }
+      expect(after(new ApiError(INTERNAL, 'broken', 500))).toEqual(all);
+      // One whose answer was lost may have landed; one that never left the browser did not.
+      expect(after(await unanswered(true))).toEqual(all);
+      expect(after(await unanswered(false))).toEqual([]);
+      for (const code of still) {
+        expect(after(new ApiError(code, 'refused', 422)), code).toEqual([]);
+      }
+    },
+  );
 });
 
 describe('a cancel of what is left of a purchase request (P4.W3)', () => {

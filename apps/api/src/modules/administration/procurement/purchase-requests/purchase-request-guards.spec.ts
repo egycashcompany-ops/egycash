@@ -37,7 +37,7 @@ const FEATURE = 'procurement/purchase-requests/';
 const SERVICE = `${FEATURE}purchase-request.service.ts`;
 const REPOSITORY = `${FEATURE}purchase-request.repository.ts`;
 /** The chain's writes, every approval document's (P4.1). */
-const HOST = '../../platform/approval-hosts/index.ts';
+const HOST = '../../platform/approval-hosts/document.ts';
 const FILES = `${FEATURE}purchase-request-files.ts`;
 const PROGRESS = `${FEATURE}purchase-request-progress.ts`;
 
@@ -428,9 +428,10 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'repository.cancelRemainderWrite(',
       'this.remainderMiss(',
       'auditPurchaseRequestRemainderCancelled(',
+      // Its requester is told, whoever cancelled it (P4.8); the event is the cancel's alone.
+      'notifyRemainderCancelled(after)',
     ]);
-    // It tells nobody: the event and the notices are the cancel's.
-    expect(method('cancelRemainder')).not.toMatch(/notify[A-Z]\w*\(|announce[A-Z]\w*\(/);
+    expect(method('cancelRemainder')).not.toMatch(/announce[A-Z]\w*\(/);
   });
 
   it('the version is answered before the act’s rules, and after the status (P2 plan §4.2)', () => {

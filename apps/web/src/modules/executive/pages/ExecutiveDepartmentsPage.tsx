@@ -1,4 +1,4 @@
-// «الإدارات» — one department at a time: its four figures, one of them split over the branches, and
+// «الإدارات» — one department at a time: its figures, one of them split over the branches, and
 // what of it is past its limit (docs/12-planning/executive-module-design.md §4).
 //
 // THE TILES CHOOSE THE SPLIT. A figure a department keeps by branch is a button; one it does not
@@ -22,6 +22,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { Skeleton } from '../../../shared/ui/Skeleton';
+import { cn } from '../../../shared/lib/cn';
 import { localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useExecutiveFigures } from '../api/executive-queries';
@@ -129,8 +130,14 @@ export const ExecutiveDepartmentsPage = (): JSX.Element => {
           onChange={(next) => patch({ department: next })}
         />
         {failed && <ErrorState error={figures.error} onRetry={() => void figures.refetch()} />}
-        {/* Two a row until the names have room: the tile cuts a name that does not fit. */}
-        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        {/* Two a row until the names have room: the tile cuts a name that does not fit. A fifth figure
+            goes three a row, as on the overview, or it would stand alone under four. */}
+        <div
+          className={cn(
+            'grid gap-4 sm:grid-cols-2',
+            keys.length > 4 ? 'xl:grid-cols-3' : '2xl:grid-cols-4',
+          )}
+        >
           {keys.map((key) => (
             <FigureTile
               key={key}
@@ -144,7 +151,7 @@ export const ExecutiveDepartmentsPage = (): JSX.Element => {
             />
           ))}
         </div>
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <Card>
             <CardHeader
               title={

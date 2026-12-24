@@ -80,7 +80,7 @@ export const useRfqs = (params: AdministrationListParams) =>
 const scanWaits = new WeakMap<object, ScanWait>();
 
 /** How long a read that shows files waits before it asks again, while one is still being scanned. */
-const scanDelay = (
+export const scanDelay = (
   query: object,
   files: readonly Pick<AdministrationQuotationFileDto, 'fileId' | 'scanStatus'>[],
   now: number,
@@ -268,6 +268,10 @@ export const recordQuotationCallbacks = (qc: QueryClient): WriteCallbacks =>
 export const awardRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_JUDGED_REREADS));
 
+/** The same of the signed award sheet filed or taken off (P4.W4). */
+export const rfqSignedCopyCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS));
+
 export const useCreateRfq = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -359,8 +363,12 @@ export const useAwardRfq = () => {
   });
 };
 
-export const useFileRfqSignedCopy = () =>
-  useAdministrationWrite(api.fileRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useFileRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.fileRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};
 
-export const useRemoveRfqSignedCopy = () =>
-  useAdministrationWrite(api.removeRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useRemoveRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.removeRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};

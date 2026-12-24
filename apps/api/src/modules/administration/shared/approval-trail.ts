@@ -2,7 +2,7 @@
 // rung's entry with its two snapshots, the rounds a return archived, the entries a decision
 // appends, the DTO a record sends, who hears of a document nobody can decide, and when its current
 // wait began. Moved from the purchase request's files before a second document needed them (P4 plan
-// §1.4 item 7), and what is any module's from here to `platform/approval-hosts` before Marketing's
+// §1.4 item 7), and what is any module's from here to `platform/approval-hosts/document.ts` before Marketing's
 // contracts needed it. The engine itself is reached through `shared/approvals.ts` alone, and the
 // writes are `shared/approval-host.ts`'s.
 import { type ApprovalLevel } from '@ecms/contracts';
@@ -10,7 +10,7 @@ import {
   approvalRoundSchemaOf,
   type ApprovalEntrySub,
   type ApprovalRoundSub,
-} from '../../../platform/approval-hosts';
+} from '../../../platform/approval-hosts/document';
 import { cairoYmd } from './cairo-day';
 
 // ── As the document stores it ───────────────────────────────────────────────
@@ -21,7 +21,7 @@ export {
   storedEntriesOf,
   toApprovalEntryDto,
   type ApprovalEntrySub as AdministrationApprovalEntrySub,
-} from '../../../platform/approval-hosts';
+} from '../../../platform/approval-hosts/document';
 
 /** A round a return archived (design §5.2, Rounds), the one way a round of this module ends. */
 export type AdministrationApprovalRoundSub = ApprovalRoundSub<'returned'>;

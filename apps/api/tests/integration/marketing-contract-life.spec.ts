@@ -23,6 +23,7 @@ import {
 } from '@ecms/contracts';
 import { MarketingContractModel } from '../../src/modules/marketing/contracts/contract.model';
 import { sweepContractsEnding } from '../../src/modules/marketing/contracts/contract-sweep';
+import { decisionDesks } from '../../src/platform/approvals';
 import { ApprovalWorkflowModel } from '../../src/platform/approvals/workflow.model';
 import { FileModel } from '../../src/platform/files/file.model';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
@@ -636,6 +637,15 @@ describe('management’s list of waiting decisions', () => {
       mayDecide: true,
     });
     expect(JSON.stringify(row)).not.toContain('7313');
+    // A note about it opens the contract, which who decides it may open.
+    const desk = decisionDesks().find(
+      ({ requestType }) => requestType === MARKETING_APPROVAL_TYPES.contract,
+    );
+    expect(desk?.recordOf?.(waiting.id)).toEqual({
+      moduleId: 'marketing',
+      entityType: 'contract',
+      entityId: waiting.id,
+    });
     const res = await boss.send(
       `/executive/decisions/${MARKETING_APPROVAL_TYPES.contract}/${waiting.id}/decide`,
       { decision: 'approved', comment: null, version: row?.version },

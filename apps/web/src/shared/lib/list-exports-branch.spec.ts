@@ -4,6 +4,7 @@
 // calling that function. The files that go under no branch are not here: one employee's days are in
 // `attendance-export-branch.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { exportPurchaseOrders } from '../../modules/administration/api/purchase-orders-api';
 import { exportRegisterEntries } from '../../modules/atm/api/register-api';
 import {
   downloadAttendanceExport,
@@ -21,6 +22,7 @@ const LIST_EXPORTS = [
   ['/hr/applicants/export', () => exportApplicantsCsv({})],
   ['/atm/register/entries/export', () => exportRegisterEntries({})],
   ['/platform/audit-logs/export', () => downloadAuditExport({ page: 1, pageSize: 25 })],
+  ['/administration/purchase-orders/export', () => exportPurchaseOrders({})],
 ] as const;
 
 describe('a list written to a file goes under the command bar’s branch', () => {

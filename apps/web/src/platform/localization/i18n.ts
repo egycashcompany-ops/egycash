@@ -20309,7 +20309,7 @@ const en: Record<string, string> = {
   'administration.procurementPolicy.bands.stale':
     'The value bands were saved elsewhere after they were opened here. The form still shows yours: save again to put them in place of the ones saved there, or show the saved ones instead of yours.',
   'administration.procurementPolicy.bands.staleOwn':
-    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet: check who approves each band’s orders, then save again to put them in place of the saved ones, or show the saved ones instead.',
+    'Your earlier save was stored after all, so the last one was refused. The form still shows your latest bands, which are not saved yet. Check who approves each band’s purchase orders, then save again to put your bands in place of the saved ones, or show the saved ones instead.',
   'administration.procurementPolicy.bands.staleShown':
     'The value bands were saved elsewhere after they were opened here — the form now shows them as they are.',
   'administration.procurementPolicy.bands.staleUnread':
@@ -40748,7 +40748,7 @@ const ar: Record<string, string> = {
   'administration.procurementPolicy.bands.stale':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا. لا يزال النموذج يعرض شرائحك: احفظ مجددًا لتحل محل الشرائح المحفوظة هناك، أو اعرض الشرائح المحفوظة بدلًا من شرائحك.',
   'administration.procurementPolicy.bands.staleOwn':
-    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد: راجع من يوافق على أوامر كل شريحة، ثم احفظ مجددًا لتحل محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
+    'تبيّن أن حفظك السابق قد تم، ولذلك رُفض الحفظ الأخير. لا يزال النموذج يعرض شرائحك الأخيرة، وهي لم تُحفظ بعد. راجع من يوافق على أوامر الشراء في كل شريحة، ثم احفظ مجددًا لتحل شرائحك محل الشرائح المحفوظة، أو اعرض الشرائح المحفوظة بدلًا منها.',
   'administration.procurementPolicy.bands.staleShown':
     'حُفظت شرائح القيمة في مكان آخر بعد فتحها هنا — يعرض النموذج الآن الشرائح المحفوظة.',
   'administration.procurementPolicy.bands.staleUnread':

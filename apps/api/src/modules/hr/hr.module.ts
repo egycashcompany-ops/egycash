@@ -41,6 +41,7 @@ import {
   buildEvaluationBatchesRouter,
   buildEvaluationBatchPackage,
   evaluationBatchPreviewJobHandlers,
+  registerBatchHireFollow,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
@@ -247,6 +248,8 @@ registerDefaultJobAtFirstInterview();
 registerBatchPositionFollow();
 // «اسم الأم» typed on the security-check queue reaches the open batches holding the applicant.
 registerBatchMotherNameFollow();
+// Somebody hired while on an open batch comes off it.
+registerBatchHireFollow();
 // A name corrected on the applicant file reaches every recruitment table and open batch.
 registerApplicantNameFollow();
 

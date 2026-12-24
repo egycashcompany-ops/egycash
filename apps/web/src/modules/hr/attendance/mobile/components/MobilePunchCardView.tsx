@@ -4,7 +4,7 @@
 // render the same in a test as on a phone. The card wears the birthday card's language (a Card, an
 // icon circle in the title) in an emerald tint, and is built for one thumb: every action is a full
 // width target, the punch itself 56px tall.
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { type Locale, type MyPunchDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -16,15 +16,18 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import {
   AlertIcon,
   CheckIcon,
+  ChevronIcon,
   FingerprintIcon,
   PhoneIcon,
   PinIcon,
   WifiOffIcon,
 } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
+import { type PhoneSystem } from '../lib/this-device';
 import {
   cairoClock,
   metersText,
+  showsPreciseSteps,
   workDayText,
   type PunchBusy,
   type PunchCardView,
@@ -48,6 +51,8 @@ export interface MobilePunchCardViewProps {
    * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
    */
   offline?: boolean | undefined;
+  /** Whose settings the steps to a precise location name. */
+  phone: PhoneSystem;
   /**
    * Offered while not online (S4, `punchRegularize`): open the regularization dialog, whose
    * self-service filing waits in the phone's send queue. The check-in itself is never queued.
@@ -297,6 +302,9 @@ const BigButton = ({
   </button>
 );
 
+const SECOND_ACTION =
+  'inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700';
+
 /** A second action, as easy to hit as the first and quieter to look at. */
 const SecondButton = ({
   onClick,
@@ -307,12 +315,7 @@ const SecondButton = ({
   disabled?: boolean;
   children: ReactNode;
 }): JSX.Element => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={disabled}
-    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-  >
+  <button type="button" onClick={onClick} disabled={disabled} className={SECOND_ACTION}>
     {children}
   </button>
 );
@@ -355,11 +358,54 @@ const LOCATION_TONE: Record<PunchLocation['state'], string> = {
     'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300',
 };
 
+const PRECISE_STEPS: Record<PhoneSystem, readonly string[]> = {
+  android: [
+    'attendance.mobile.precise.android.appInfo',
+    'attendance.mobile.precise.android.permission',
+    'attendance.mobile.precise.android.site',
+    'attendance.mobile.precise.reopen',
+  ],
+  ios: [
+    'attendance.mobile.precise.ios.services',
+    'attendance.mobile.precise.ios.browser',
+    'attendance.mobile.precise.ios.turnOn',
+    'attendance.mobile.precise.reopen',
+  ],
+};
+
+/**
+ * How to turn precise location on. A browser given an approximate position only (about ±2,000 m on
+ * Android) never gets a better one by waiting, and a page cannot open the phone's settings: it can
+ * only say the way there. An installed system has no location permission of its own, it uses the
+ * browser's, so the steps start from the browser. On Android there are two switches: the phone's,
+ * for the browser, and the one Chrome has for each site since May 2026.
+ */
+const PreciseLocationHelp = ({ phone }: { phone: PhoneSystem }): JSX.Element => {
+  const t = useT();
+  return (
+    <details className="group mt-2.5" data-precise-help={phone}>
+      <summary
+        className={cn(SECOND_ACTION, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}
+      >
+        {t('attendance.mobile.precise.show')}
+        <ChevronIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <ol className="mt-2.5 list-decimal space-y-1.5 ps-5">
+        {PRECISE_STEPS[phone].map((key) => (
+          <li key={key}>{t(key)}</li>
+        ))}
+      </ol>
+      <p className="mt-2.5">{t('attendance.mobile.precise.still')}</p>
+    </details>
+  );
+};
+
 const LocationBox = ({
   id,
   location,
   canRetry,
   locale,
+  phone,
   onAllow,
   onRetry,
 }: {
@@ -367,10 +413,14 @@ const LocationBox = ({
   location: PunchLocation;
   canRetry: boolean;
   locale: Locale;
+  phone: PhoneSystem;
   onAllow: () => void;
   onRetry: () => void;
 }): JSX.Element => {
   const t = useT();
+  const [stepsShown, setStepsShown] = useState(false);
+  const showSteps = showsPreciseSteps(stepsShown, location.state);
+  if (showSteps !== stepsShown) setStepsShown(showSteps);
   const text =
     location.state === 'ok'
       ? t('attendance.mobile.location.ok', { meters: metersText(location.meters, locale) })
@@ -402,6 +452,7 @@ const LocationBox = ({
           </SecondButton>
         </div>
       )}
+      {showSteps && <PreciseLocationHelp phone={phone} />}
       {(location.state === 'denied' || location.state === 'unavailable') && (
         <div className="mt-2.5">
           <SecondButton onClick={onRetry} disabled={!canRetry}>
@@ -419,6 +470,7 @@ const ReadyBody = ({
   view,
   locale,
   offline,
+  phone,
   onPunch,
   onRegularize,
   onAllowLocation,
@@ -427,6 +479,7 @@ const ReadyBody = ({
   view: Extract<PunchCardView, { state: 'ready' }>;
   locale: Locale;
   offline: boolean;
+  phone: PhoneSystem;
   onPunch: () => void;
   onRegularize?: (() => void) | undefined;
   onAllowLocation: () => void;
@@ -450,6 +503,7 @@ const ReadyBody = ({
         location={view.location}
         canRetry={view.canRetryLocation}
         locale={locale}
+        phone={phone}
         onAllow={onAllowLocation}
         onRetry={onRetryLocation}
       />
@@ -584,6 +638,7 @@ const Body = ({
           view={view}
           locale={locale}
           offline={props.offline === true}
+          phone={props.phone}
           onPunch={props.onPunch}
           onRegularize={props.onRegularize}
           onAllowLocation={props.onAllowLocation}

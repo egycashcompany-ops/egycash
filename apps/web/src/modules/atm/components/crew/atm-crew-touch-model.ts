@@ -5,6 +5,7 @@
 import { type ReactNode } from 'react';
 import {
   type AtmCrewRole,
+  type AtmStandingOrdinal,
   type AtmCrewSectorDto,
   type AtmCrewShift,
   type Locale,
@@ -135,8 +136,8 @@ export interface AtmCrewTouchModel {
   openSwapWindow: (key: string) => void;
   /** «إضافة صف بدون سيارة» — null on a page without van-less rows. */
   addRow: (() => void) | null;
-  /** «تحميل الطاقم الثابت» (§24.2); null where there is none. */
-  loadStanding: (() => void) | null;
+  /** «تحميل الطاقم الثابت» (§24.2), the first or the second (§26); null where there is none. */
+  loadStanding: ((ordinal: AtmStandingOrdinal) => void) | null;
   loadingStanding: boolean;
   exportExcel: () => void;
 

@@ -1313,7 +1313,7 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
 // ── The refusals of a cancel of a part (P4 plan §4.4, §7.7; P4.W3) ──────────
 //
 // An order's and a request's name their lines alike, by their index in the body sent, and each says
-// what is left on its own words: a family of its own, since `lines.<i>.qty` is a draft's too much in the
+// what is left in its own words: a family of its own, since `lines.<i>.qty` is a draft's too much in the
 // order's family, and `cited` is of the whole request in the request's. An RFQ that holds a chosen line
 // is named by its number, and a draft of one, which has none, is said once.
 

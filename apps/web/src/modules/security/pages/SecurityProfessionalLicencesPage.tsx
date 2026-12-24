@@ -125,6 +125,20 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
       ),
     },
     {
+      // The licence's OWN number, after the person's — the sheet's order, and the order a reader
+      // checks a row in: who, then which licence of theirs this is.
+      key: 'licenceNumber',
+      header: t('security.professionalLicences.columns.licenceNumber'),
+      render: (row) =>
+        row.licenceNumber === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.licenceNumber}
+          </span>
+        ),
+    },
+    {
       key: 'status',
       header: t('security.professionalLicences.columns.status'),
       render: (row) => (

@@ -112,8 +112,7 @@ const drawn = (
 /** The dialog drawn over `order`, and what its drawing would run, run: how many times it closed. */
 const settled = (order: AdministrationPurchaseOrderDetailDto, open = true): number => {
   drawn(order, { open });
-  // The first clears the dialog as it opens.
-  for (const effect of state.effects.slice(1, state.own)) effect();
+  for (const effect of state.effects.slice(0, state.own)) effect();
   return onClose.mock.calls.length;
 };
 const alertBox = (html: string): string | null =>
@@ -249,10 +248,11 @@ describe('a refused submission', () => {
     expect(waits()).toBe(false);
   });
 
-  it('is gone from a dialog opened again', () => {
+  it('is forgotten as the dialog closes', () => {
     state.failure = { error: stale, order: DRAFT };
-    drawn();
-    state.effects[0]?.();
+    expect(settled(DRAFT)).toBe(0);
+    expect(state.failure).not.toBeNull();
+    settled(DRAFT, false);
     expect(state.failure).toBeNull();
   });
 });
@@ -268,6 +268,9 @@ describe('a press that no answer came to', () => {
     expect(settled(standing())).toBe(1);
     expect(info).toHaveBeenCalledExactlyOnceWith(outcome, ar(`${P}.dialogs.submit.landed`));
     expect(failed).not.toHaveBeenCalled();
+    // Until it has closed, it offers no second press and says no refusal.
+    expect(alertBox(drawn(standing()))).toBeNull();
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
   });
 
   it('or that another person’s did, before it', async () => {

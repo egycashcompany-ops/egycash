@@ -244,6 +244,15 @@ export const locationOf = (
   return { state: 'locating' };
 };
 
+/**
+ * Whether the card shows the steps to a precise location, given whether it showed them before. They
+ * come with a position that is too rough, and stay while the next one is looked for or fails to
+ * come: the watch starts again whenever a position grows old or the person returns from the phone's
+ * settings, and steps that went away meanwhile would go from under the reader's eyes.
+ */
+export const showsPreciseSteps = (before: boolean, state: PunchLocation['state']): boolean =>
+  state === 'imprecise' || (before && (state === 'locating' || state === 'unavailable'));
+
 const problemOf = (
   refusal: MobilePunchRefusal | null,
   errorText: string | null,

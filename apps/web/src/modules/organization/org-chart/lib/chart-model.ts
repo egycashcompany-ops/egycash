@@ -175,7 +175,7 @@ export const placeAt = (
 
 /** Does nothing on this box say who it answers to, company-wide? «أعلى الهيكل» is an answer. */
 export const isWithoutLine = (place: OrgChartJobPlaceDto): boolean =>
-  place.reporting == null || (place.reporting.to === null && !place.reporting.isTop);
+  place.reporting == null || (place.reporting.targets.length === 0 && !place.reporting.isTop);
 
 /** How many of a department's shown boxes have no line. */
 export const boxesWithoutLine = (
@@ -205,6 +205,10 @@ export const boxLabel = (
       : `${name(box.department)} › ${name(box.section)}`;
   return `${name(box.job)} — ${place}`;
 };
+
+/** Several names in a row, with the language's own comma. */
+export const inARow = (names: readonly string[], locale: Locale): string =>
+  names.join(locale === 'ar' ? '، ' : ', ');
 
 /**
  * The boxes another may answer to: every one the chart shows but itself, its own department's first,

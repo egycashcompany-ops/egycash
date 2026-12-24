@@ -54,6 +54,8 @@ const attendanceDaySweep: readonly KeyPrefix[] = [
   // The status officer's worklist is a reading of the same days. An officer joins no room (status
   // officers design §6) and polls instead; this reaches a reader who also holds `attendance.view`.
   ['hr', 'attendanceStatusDays'],
+  // «الحسابات والبصمة» counts who punched.
+  ['hr', 'attendanceAccounts'],
 ];
 
 /**

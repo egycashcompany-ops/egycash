@@ -1,12 +1,12 @@
 // Which box answers to which (P-ORG-4 §4.1, ADR-047) — the write, and the rules a line must keep.
 //
 // «أحدد تبعيه كل مسمي لغيره من خلال زر فى نهاية مربع كل مسمي»: a line lives on the job's PLACE
-// (`job_title_places.reporting`) and names the place above it, with exceptions per branch. HR works out
+// (`job_title_places.reporting`) and names the places above it, with exceptions per branch. HR works out
 // from the lines who manages whom (`modules/hr/reporting-lines`), so three things must always hold:
 //
-//   · a line names a box that exists, and never its own;
-//   · following the lines up never comes back to where it started, in ANY branch: an exception can
-//     close a loop in Alexandria that the company-wide lines do not have;
+//   · a line names boxes that exist, and never its own;
+//   · following the lines up, by any of the boxes named, never comes back to where it started, in ANY
+//     branch: an exception can close a loop in Alexandria that the company-wide lines do not have;
 //   · a new target is a box the chart shows. One already stored may stay after its job or section was
 //     stopped, as a stopped place may (`job-place-plan.ts`): a form that was sent it sends it back.
 //
@@ -19,7 +19,7 @@ import { Types } from 'mongoose';
 import {
   ErrorCodes,
   PlatformEvents,
-  superiorPlaceOf,
+  superiorPlacesOf,
   type ApiErrorDetail,
   type OrgChartBoxDto,
   type ReportingLine,
@@ -29,7 +29,7 @@ import { BusinessRuleError, NotFoundError, StaleDocumentError } from '../../../s
 import { unitOfWork } from '../../kernel/unit-of-work';
 import { auditService, type AuditEntry } from '../../audit';
 import { emit } from '../../kernel/event-bus';
-import { JobPlaceModel } from '../job-places/job-place.model';
+import { JobPlaceModel, storedTargets } from '../job-places/job-place.model';
 import { lockJobPlaces } from '../job-places/job-place-lock';
 import { boxesOf, indexOrgChart, type ChartInput, type ChartPlace } from './org-chart.groups';
 import { askChartGuard } from './org-chart.guard';
@@ -46,17 +46,17 @@ type Lines = ReadonlyMap<string, ReportingLine | null>;
 
 /** Ids as the server holds them. */
 export const normalizeLine = (input: ReportingLine): ReportingLine => ({
-  toPlaceId: input.toPlaceId === null ? null : input.toPlaceId.toLowerCase(),
+  toPlaceIds: input.toPlaceIds.map((id) => id.toLowerCase()),
   isTop: input.isTop,
   exceptions: input.exceptions.map((exception) => ({
     branchId: exception.branchId.toLowerCase(),
-    toPlaceId: exception.toPlaceId.toLowerCase(),
+    toPlaceIds: exception.toPlaceIds.map((id) => id.toLowerCase()),
   })),
 });
 
 /**
- * The boxes on a loop through `placeId`, in the order they answer to one another, or null when there
- * is none: for the company-wide lines, and for each branch any line makes an exception for.
+ * The boxes on the shortest loop through `placeId`, in the order they answer to one another, or null
+ * when there is none: for the company-wide lines, and for each branch any line makes an exception for.
  */
 export const loopThrough = (placeId: string, lines: Lines): string[] | null => {
   const branches = new Set<string | null>([null]);
@@ -64,13 +64,18 @@ export const loopThrough = (placeId: string, lines: Lines): string[] | null => {
     for (const exception of line?.exceptions ?? []) branches.add(exception.branchId);
   }
   for (const branchId of branches) {
-    const path: string[] = [];
-    let at: string | null = placeId;
-    while (at !== null && !path.includes(at)) {
-      path.push(at);
-      at = superiorPlaceOf(lines.get(at) ?? null, branchId);
+    // Level by level, each box with the way it was reached first; the list grows as it is read.
+    const seen = new Set<string>();
+    const ways: string[][] = [[placeId]];
+    for (const way of ways) {
+      const at = way[way.length - 1] ?? placeId;
+      for (const above of superiorPlacesOf(lines.get(at) ?? null, branchId)) {
+        if (above === placeId) return way;
+        if (seen.has(above)) continue;
+        seen.add(above);
+        ways.push([...way, above]);
+      }
     }
-    if (at === placeId) return path;
   }
   return null;
 };
@@ -78,10 +83,7 @@ export const loopThrough = (placeId: string, lines: Lines): string[] | null => {
 const targetsOf = (line: ReportingLine | null): string[] =>
   line === null
     ? []
-    : [
-        ...(line.toPlaceId === null ? [] : [line.toPlaceId]),
-        ...line.exceptions.map((exception) => exception.toPlaceId),
-      ];
+    : [...line.toPlaceIds, ...line.exceptions.flatMap((exception) => exception.toPlaceIds)];
 
 /** A job named in a refusal, once in each language: the screen shows the reader's. */
 export const jobDetails = (job: { ar: string; en: string }): ApiErrorDetail[] => [
@@ -152,7 +154,7 @@ const placeLabel = (box: OrgChartBoxDto | undefined): string =>
 const boxLabel = (box: OrgChartBoxDto | undefined): string =>
   box === undefined ? '—' : `${box.job.ar} — ${placeLabel(box)}`;
 
-/** A whole line in words: what the job's history keeps. */
+/** A whole line in words, a row for each box it names: what the job's history keeps. */
 const lineLabels = (
   line: ReportingLine | null,
   chart: ChartInput,
@@ -162,23 +164,28 @@ const lineLabels = (
   const branchNames = new Map(chart.branches.map((branch) => [branch.id, branch.name.ar]));
   return [
     ...(line.isTop ? ['أعلى الهيكل'] : []),
-    ...(line.toPlaceId === null ? [] : [boxLabel(boxes.get(line.toPlaceId))]),
-    ...line.exceptions.map(
-      (exception) =>
-        `${branchNames.get(exception.branchId) ?? exception.branchId}: ${boxLabel(boxes.get(exception.toPlaceId))}`,
+    ...line.toPlaceIds.map((id) => boxLabel(boxes.get(id))),
+    ...line.exceptions.flatMap(({ branchId, toPlaceIds }) =>
+      toPlaceIds.map(
+        (id) => `${branchNames.get(branchId) ?? branchId}: ${boxLabel(boxes.get(id))}`,
+      ),
     ),
   ];
 };
 
+/** The boxes named count alike, so naming the same ones in another order is no change. */
+const sameTargets = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
 const sameLine = (a: ReportingLine | null, b: ReportingLine): boolean =>
   a !== null &&
-  a.toPlaceId === b.toPlaceId &&
   a.isTop === b.isTop &&
+  sameTargets(a.toPlaceIds, b.toPlaceIds) &&
   a.exceptions.length === b.exceptions.length &&
-  a.exceptions.every(
-    (exception) =>
-      superiorPlaceOf({ ...b, toPlaceId: null }, exception.branchId) === exception.toPlaceId,
-  );
+  a.exceptions.every(({ branchId, toPlaceIds }) => {
+    const other = b.exceptions.find((exception) => exception.branchId === branchId);
+    return other !== undefined && sameTargets(toPlaceIds, other.toPlaceIds);
+  });
 
 /** The box a request names, at the version its form was opened on — or the refusal. */
 const boxAtVersion = (chart: ChartInput, placeId: string, basedOn: number): ChartPlace => {
@@ -226,11 +233,11 @@ export const orgChartReporting = {
           {
             $set: {
               reporting: {
-                toPlaceId: line.toPlaceId === null ? null : oid(line.toPlaceId),
+                ...storedTargets(line.toPlaceIds),
                 isTop: line.isTop,
                 exceptions: line.exceptions.map((exception) => ({
                   branchId: oid(exception.branchId),
-                  toPlaceId: oid(exception.toPlaceId),
+                  ...storedTargets(exception.toPlaceIds),
                 })),
                 version: input.basedOn + 1,
               },

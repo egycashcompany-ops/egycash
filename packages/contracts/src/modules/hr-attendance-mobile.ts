@@ -471,6 +471,13 @@ export interface MobilePunchResultDto extends MyMobileAttendanceDto {
   outcome: MobilePunchOutcome;
 }
 
+/**
+ * Sent, as `1`, by a phone whose browser asks for the desktop site. Such a browser names a computer
+ * in its user agent («Macintosh», «X11; Linux»), so the server cannot tell the phone from one; the
+ * page can, by the touch screen and its size. Like the user agent, a declaration and not a proof.
+ */
+export const PHONE_DESKTOP_SITE_HEADER = 'X-Phone-Desktop-Site';
+
 /** What the phone itself found before it could ask the server: kept like any other refusal. */
 export const CLIENT_PUNCH_REFUSALS = [
   'locationUnavailable',

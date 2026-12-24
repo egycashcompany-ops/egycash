@@ -341,16 +341,18 @@ export const toOrgChartDto = (
     placesByJob.set(place.jobTitleId, list);
   }
   const boxes = boxesOf(input, index);
+  const named = (placeIds: readonly string[]): OrgChartBoxDto[] =>
+    placeIds.flatMap((id) => boxes.get(id) ?? []);
   const lineOf = (line: ChartPlace['reporting']): ReportingLineDto | null =>
     line === null
       ? null
       : {
           isTop: line.isTop,
-          to: line.toPlaceId === null ? null : (boxes.get(line.toPlaceId) ?? null),
+          targets: named(line.toPlaceIds),
           exceptions: line.exceptions.map((exception) => ({
             branchId: exception.branchId,
             branch: branchNames.get(exception.branchId) ?? { ar: '', en: '' },
-            to: boxes.get(exception.toPlaceId) ?? null,
+            targets: named(exception.toPlaceIds),
           })),
           version: line.version,
         };

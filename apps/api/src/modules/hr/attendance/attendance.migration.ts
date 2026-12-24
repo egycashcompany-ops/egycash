@@ -47,6 +47,9 @@ const SUPER_ADMIN_WORKING_HOURS_GRANTS = ['attendance.manageWorkingHours'];
 /** «تسجيل البصمات» — the same, for an install seeded before the page existed (22 December). */
 const SUPER_ADMIN_FINGERPRINT_GRANTS = [HR_FP_REGISTER];
 
+/** «الحسابات والبصمة» — the same (24 December). Every other role is given it on the roles screen. */
+const SUPER_ADMIN_ACCOUNTS_GRANTS = ['attendanceAccount.view'];
+
 /**
  * AT-D1 backfill — give punches written before the split their reader axis.
  *
@@ -146,6 +149,17 @@ export const migrateAttendance = async (): Promise<void> => {
     logger.info(
       { added: fingerprints },
       'attendance: super-admin widened with the fingerprint-registration grant (pre-existing install)',
+    );
+  }
+
+  const accounts = await rbacService.addSystemRoleGrants(
+    'super-admin',
+    SUPER_ADMIN_ACCOUNTS_GRANTS,
+  );
+  if (accounts > 0) {
+    logger.info(
+      { added: accounts },
+      'attendance: super-admin widened with the accounts-and-punches grant (pre-existing install)',
     );
   }
 

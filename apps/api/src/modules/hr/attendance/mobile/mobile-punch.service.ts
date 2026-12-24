@@ -133,8 +133,13 @@ export interface MobileClient {
   userAgent: string | null;
   /** The `Sec-CH-UA-Mobile` client hint (`?1` on a phone), when the browser sends one. */
   clientHintMobile: string | null;
+  /** `PHONE_DESKTOP_SITE_HEADER` (`1`), from a phone whose browser asks for the desktop site. */
+  phoneDesktopSite: string | null;
   ip: string | null;
 }
+
+const isFromPhone = (client: MobileClient): boolean =>
+  isPhoneUserAgent(client.userAgent, client.clientHintMobile, client.phoneDesktopSite);
 
 /** A user-agent is evidence, not a document: what is kept of one is bounded. */
 const USER_AGENT_KEPT = 512;
@@ -547,7 +552,7 @@ class MobilePunchService {
     client: MobileClient,
   ): Promise<MobileDeviceCreationOptionsDto> {
     const employee = await this.own(ctx);
-    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+    if (!isFromPhone(client)) {
       throw mobilePunchRefused('notAPhone');
     }
     const active = await mobileDeviceRepository.findActiveForEmployeeSystem(String(employee._id));
@@ -572,7 +577,7 @@ class MobilePunchService {
   ): Promise<MyMobileAttendanceDto> {
     const employee = await this.own(ctx);
     const employeeId = String(employee._id);
-    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+    if (!isFromPhone(client)) {
       throw mobilePunchRefused('notAPhone');
     }
     // The challenge is consumed here, whatever follows.
@@ -648,7 +653,7 @@ class MobilePunchService {
    */
   async confirmOptions(ctx: AuthContext, client: MobileClient): Promise<MobilePunchOptionsDto> {
     const employee = await this.own(ctx);
-    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+    if (!isFromPhone(client)) {
       throw mobilePunchRefused('notAPhone');
     }
     const device = await mobileDeviceRepository.findActiveForEmployeeSystem(String(employee._id));
@@ -677,7 +682,7 @@ class MobilePunchService {
     input: ConfirmMobileDevice,
   ): Promise<MyMobileAttendanceDto> {
     const employee = await this.own(ctx);
-    if (!isPhoneUserAgent(client.userAgent, client.clientHintMobile)) {
+    if (!isFromPhone(client)) {
       throw mobilePunchRefused('notAPhone');
     }
     // The challenge is consumed here, whatever follows.
@@ -810,7 +815,7 @@ class MobilePunchService {
 
     // 2. A phone; a registered phone; that phone.
     const binding = bindingRefusal({
-      phone: isPhoneUserAgent(client.userAgent, client.clientHintMobile),
+      phone: isFromPhone(client),
       device,
       keyId: input.keyId,
       credentialId: input.assertion.id,

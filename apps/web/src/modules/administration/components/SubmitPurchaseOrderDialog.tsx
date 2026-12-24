@@ -12,7 +12,6 @@
 //
 // A PRESS THE SERVER DID NOT ANSWER may have submitted the order. The record read again says so: the
 // dialog closes, and says whether the submission is in this reader's name or another's.
-import { useEffect, useState } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -28,6 +27,7 @@ import {
   rereadFailed,
   useClosedWhenActGone,
   useClosedWhenLanded,
+  useRefusedPress,
 } from './act-dialogs';
 import { Fact } from './DocumentFacts';
 import { isolatedLabel } from './PurchaseRequestAttachments';
@@ -78,10 +78,7 @@ export const SubmitPurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const submit = useSubmitPurchaseOrder();
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
-  useEffect(() => {
-    if (open) setFailure(null);
-  }, [open]);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
   const required = useRequiredFields([], open);
   /** A press the server never confirmed, on an order that stands submitted: it landed, or another's did. */
   const mine = order.submittedBy === readerId;
@@ -101,7 +98,7 @@ export const SubmitPurchaseOrderDialog = ({
     t(`${P}.dialogs.submit.${mine ? 'landed' : 'overtaken'}`),
     onClose,
   );
-  const waits = awaitsReread(failure?.error, failure?.order, order, rereading);
+  const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
 
   const save = async (): Promise<void> => {
     setFailure(null);

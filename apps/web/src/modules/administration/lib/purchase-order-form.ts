@@ -461,12 +461,21 @@ const mergedLines = (
       },
     ];
   });
+  /** A line that this reader's own unanswered save took off, and that they ordered again since. */
+  const again = (line: OrderLineForm): boolean =>
+    !fresh.some(({ lineId }) => lineId === line.lineId) &&
+    unanswered.some((one) => one.lineId === line.lineId && !lineOrdered(one));
   // The reader's other parts are theirs alone, and follow; one that says nothing is let go.
-  const added = typed.filter(
-    (line) => line.lineId === null && !answered.has(line.key) && lineOrdered(line),
-  );
+  const added = typed
+    .filter(
+      (line) =>
+        !answered.has(line.key) && lineOrdered(line) && (line.lineId === null || again(line)),
+    )
+    .map((line) => ({ ...line, lineId: null }));
   return [...new Set(fresh.map(({ quotationLineId }) => quotationLineId))].flatMap((id) => {
     const rows = [...kept, ...added].filter(({ quotationLineId }) => quotationLineId === id);
+    const said = rows.filter((line) => line.lineId !== null || lineOrdered(line));
+    if (said.length > 0) return said;
     if (rows.length > 0) return rows;
     // Never without a row: there would be nowhere to order the line again.
     return fresh
@@ -615,11 +624,19 @@ export const withQty = (
       : line,
   );
 
-/** One warehouse for every row, ordered or not. */
+/** One warehouse for every row, ordered or not; null takes it off them all. */
 export const withStoreOnAll = (
   lines: readonly OrderLineForm[],
-  warehouse: OrderStore,
+  warehouse: OrderStore | null,
 ): OrderLineForm[] => lines.map((line) => ({ ...line, warehouse }));
+
+/** The warehouse that every ordered row goes to — every row, while none is ordered — or null. */
+export const storeOfAll = (lines: readonly OrderLineForm[]): OrderStore | null => {
+  const ordered = lines.filter(lineOrdered);
+  const stores = (ordered.length === 0 ? lines : ordered).map(({ warehouse }) => warehouse);
+  const shared = stores[0] ?? null;
+  return stores.every((store) => saidStore(store) === saidStore(shared)) ? shared : null;
+};
 
 /** The rows with an empty part right under one, for another warehouse; `n` counts the parts added. */
 export const splitLine = (

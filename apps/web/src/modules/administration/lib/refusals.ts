@@ -1238,7 +1238,7 @@ export const orderRefusalAt = (
 export interface OrderRefusalOptions {
   /** Which places the screen draws beside a box; none when it draws none. */
   shown?: (place: OrderRefusalPlace) => boolean;
-  /** The item of the line at an index: no screen's lines are numbered to its reader. */
+  /** The item of the line at an index, for a screen that numbers no line; without it, its number. */
   itemName?: (line: number) => string | undefined;
   /** The number of the request that a line's source is of, beside its item. */
   requestNumber?: (line: number, source: number) => string | undefined;
@@ -1246,7 +1246,8 @@ export interface OrderRefusalOptions {
 
 /**
  * The alert's sentence for an order's refusal: the details the screen shows beside no box, each once,
- * in the order sent, else the code's own. A line's words name its item, and its source's request too.
+ * in the order sent and on a line of its own, for an order may lack a word on every line; else the
+ * code's own. A line's words name its item, and its source's request too.
  */
 export const orderRefusalAlert = (
   error: unknown,
@@ -1272,7 +1273,7 @@ export const orderRefusalAlert = (
       ? t(`${RFQ}.onItem`, { item, words })
       : t(`${RFQ}.onSource`, { item, number, words });
   });
-  return [...new Set(sentences)].join(' ');
+  return [...new Set(sentences)].join('\n');
 };
 
 /** Every catalog key `orderRefusalWords` can answer — what the module's i18n spec checks. */

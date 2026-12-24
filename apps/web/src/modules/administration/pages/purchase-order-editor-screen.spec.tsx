@@ -30,6 +30,7 @@ import { formatMoney, formatNumber } from '../../../shared/lib/format';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { warehousePickerLabel } from '../components/WarehousePicker';
 import { type OrderStore } from '../lib/purchase-order-form';
 import { formatYmd } from '../lib/purchase-request-view';
@@ -249,6 +250,8 @@ const DRAFT = orderDraft({
 interface Read {
   award?: AdministrationPurchaseOrderAwardDto | null;
   order?: AdministrationPurchaseOrderDetailDto | null;
+  /** Whether the award is being read again. */
+  fetching?: boolean;
   /** Which reads failed last: the award's, the order's. */
   failing?: readonly ('award' | 'order')[];
   failure?: Error;
@@ -263,7 +266,13 @@ const start = (): void => {
 const NEW = '/administration/purchase-orders/new';
 /** The page of a new order, at the address an RFQ's record links to, or at another. */
 const creating = (
-  { award = AWARD, failing = [], failure = new Error('boom'), keys = HOLDS }: Read = {},
+  {
+    award = AWARD,
+    fetching = false,
+    failing = [],
+    failure = new Error('boom'),
+    keys = HOLDS,
+  }: Read = {},
   query = '?rfqId=rfq-1&quotationId=q-1',
 ): string => {
   start();
@@ -274,6 +283,7 @@ const creating = (
     path: `${NEW}${query}`,
     keys,
     seed: award === null ? [] : [[key, award]],
+    fetching: fetching ? [key] : [],
     failing: failing.length === 0 ? [] : [key],
     failure,
   });
@@ -337,7 +347,7 @@ const boxOf = (n: number, label: string): string =>
 const [ONE, TWO] = ['PR-2026-000014', 'PR-2026-000021'] as const;
 /** The name of the box that says how much a row takes of one request. */
 const qtyOf = (n: number, number: string = ONE): string =>
-  ar(`${R}.editor.sourceQty`, { n: digits(n), number });
+  ar(`${R}.editor.sourceQty`, { n: digits(n), number: isolatedLabel(number) });
 /** One row's markup, by its key. */
 const rowOf = (html: string, key: string): string =>
   html
@@ -358,6 +368,12 @@ const figure = (html: string, label: string): string => {
   return at === -1 ? 'none' : text(html.slice(at).split('</p>')[0] ?? '');
 };
 const money = (amount: number): string => formatMoney(amount, 'EGP', 'ar');
+/** The list of what stopped the save. */
+const missing = (html: string): string =>
+  text(/data-missing-fields="true"[^>]*>([\s\S]*?)<\/div>/u.exec(html)?.[1] ?? '');
+/** What the box over every line shows. */
+const forAll = (): unknown =>
+  page.stores.find((props) => props.searchLabel === ar(`${E}.oneWarehouse`))?.value;
 /** How many of a row's boxes, or of a page's, are marked as asked for. */
 const red = (html: string): number => html.split('data-field-missing="true"').length - 1;
 
@@ -374,6 +390,18 @@ const refusedBy = (
 const INACTIVE = ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE;
 const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
 const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
+/** The award's second supplier, of the pens alone. */
+const SECOND: typeof OFFER = {
+  ...OFFER,
+  quotationId: 'q-2',
+  supplier: {
+    supplierId: 's-2',
+    code: 'SUP-00002',
+    name: { ar: 'المورد الثاني', en: 'Second supplier' },
+  },
+  tax: 7,
+  lines: [PENS],
+};
 /** Lets every answer already given reach the page. */
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 const pressSave = async (): Promise<void> => {
@@ -411,13 +439,7 @@ describe('an address without its award', () => {
 
   it('asks which supplier, by name, code and paper, and offers the order of whom something is left', () => {
     const second = {
-      ...OFFER,
-      quotationId: 'q-2',
-      supplier: {
-        supplierId: 's-2',
-        code: 'SUP-00002',
-        name: { ar: 'المورد الثاني', en: 'Second supplier' },
-      },
+      ...SECOND,
       supplierQuoteRef: null,
       expired: true,
       lines: [{ ...PENS, orderedQty: 3, orderableQty: 0 }],
@@ -432,8 +454,11 @@ describe('an address without its award', () => {
       expect(first, query).toContain('المورد الأول');
       expect(first, query).toContain('SUP-00001');
       expect(first, query).toContain('Q-88/2026');
-      expect(first, query).not.toContain(ar(`${R}.comparison.marks.expired`));
-      expect(last, query).toContain(ar(`${R}.comparison.marks.expired`));
+      expect(first, query).not.toContain(ar(`${E}.quotationExpired`));
+      // As the RFQ's own record marks it.
+      expect(last, query).toMatch(
+        new RegExp(`<span class="[^"]*bg-amber-100[^"]*">${ar(`${E}.quotationExpired`)}<`, 'u'),
+      );
       expect(last, query).toContain(ar(`${E}.nothingLeft`));
       expect(last, query).not.toContain('<button');
       expect(last, query).not.toContain(ar(`${Q}.fields.reference`));
@@ -497,11 +522,20 @@ describe('the page around the form', () => {
     }
   });
 
-  it('says once what could not be read again, over the form it keeps, and asks for that alone', () => {
+  it('fills a new order from the award as it now is, and not as it was held while it is read again', () => {
+    expect(creating({ fetching: true })).not.toContain('<form');
+    expect(page.held.EditorForm).toBeUndefined();
+    expect(creating()).toContain('<form');
+    type('order-notes', 'عاجل');
+    // Filled, it stays through every later reading.
+    expect(creating({ fetching: true })).toContain('عاجل</textarea>');
+  });
+
+  it('says once what could not be read again, over the form it keeps, and asks for that alone', async () => {
     expect(unreadOf(editing())).toBeNull();
-    expect(unreadOf(editing({ failing: ['order'] }))).toBe(ar(`${P}.unread`));
-    expect(unreadOf(editing({ failing: ['award'] }))).toBe(ar(`${P}.lines.takenBehind`));
-    expect(unreadOf(editing({ failing: ['award', 'order'] }))).toBe(ar(`${P}.unread`));
+    expect(unreadOf(editing({ failing: ['order'] }))).toBe(ar(`${E}.unread`));
+    expect(unreadOf(editing({ failing: ['award'] }))).toBe(ar(`${E}.leftUnread`));
+    expect(unreadOf(editing({ failing: ['award', 'order'] }))).toBe(ar(`${E}.unread`));
     // Refused, the draft moved on: the order says so, and not this box.
     expect(
       unreadOf(
@@ -518,9 +552,10 @@ describe('the page around the form', () => {
     expect(unreadOf(creating())).toBeNull();
     const html = creating({ failing: ['award'] });
     expect(html).toContain('<form');
-    expect(unreadOf(html)).toBe(ar(`${P}.lines.takenBehind`));
-    read.mockResolvedValue(DRAFT);
-    expect(button(ar('common.retry'))).toBeDefined();
+    expect(unreadOf(html)).toBe(ar(`${E}.leftUnread`));
+    const left = vi.mocked(ordersApi.getPurchaseOrderAward).mockResolvedValue(AWARD);
+    press(ar('common.retry'));
+    await vi.waitFor(() => expect(left).toHaveBeenCalledWith({ rfqId: 'rfq-1' }));
   });
 
   it('is mounted afresh for each order, and for each award of a new one', () => {
@@ -601,8 +636,11 @@ describe('the order’s own words', () => {
     expect(drawn['order-payment-terms']).toMatchObject({ dir: 'auto', maxLength: 500 });
     expect(drawn['order-notes']).toMatchObject({ dir: 'auto', maxLength: 2000 });
     expect(drawn['order-adjustment-note']).toMatchObject({ dir: 'auto', maxLength: 1000 });
-    // A draft is saved without its day and its warehouses; the submission asks for them.
-    expect(html.split(ar(`${E}.neededToSubmit`))).toHaveLength(3);
+    // A draft is saved without its day and its warehouses; the submission asks for them: for the
+    // day, and at each line that has no warehouse yet.
+    expect(html.split(ar(`${E}.neededToSubmit`))).toHaveLength(1 + 1 + 2);
+    pick(ar(`${E}.oneWarehouse`), MAIN);
+    expect(creating().split(ar(`${E}.neededToSubmit`))).toHaveLength(1 + 1);
     for (const id of ['order-delivery', 'order-delivery-terms', 'order-tax']) {
       expect(html, id).toContain(`<label for="${id}"`);
     }
@@ -621,6 +659,15 @@ describe('the order’s own words', () => {
     expect(creating()).not.toContain(ar(`${P}.refusals.deliveryPast`));
   });
 
+  it('do not send a day that is none on the server’s calendar, and name it', async () => {
+    fillIn();
+    type('order-delivery', '0027-02-01');
+    creating();
+    await pressSave();
+    expect(create).not.toHaveBeenCalled();
+    expect(missing(creating())).toContain(ar(`${P}.fields.delivery`));
+  });
+
   it('ask for the supplier’s word once its offer has expired, and keep one already written', async () => {
     expect(creating()).not.toContain('data-order-expired');
     expect(creating()).not.toContain('id="order-expired-note"');
@@ -629,6 +676,10 @@ describe('the order’s own words', () => {
     const html = creating({ award });
     expect(html).toContain(ar(`${E}.expired`, { date: formatYmd('2027-01-15', 'ar') }));
     expect(html).toContain(ar(`${E}.expiredHint`));
+    // Said right over the box that answers it.
+    expect(html.split('data-order-expired=""')[1]).toMatch(
+      /^[^>]*>[^<]*<\/p><div[^>]*><label for="order-expired-note"/u,
+    );
     // Asked for at the submission alone.
     fillIn(award);
     create.mockResolvedValue(DRAFT);
@@ -638,6 +689,7 @@ describe('the order’s own words', () => {
     const kept = editing({ order: { ...DRAFT, expiredOfferNote: 'أكد المورد' } });
     expect(kept).toContain('أكد المورد</textarea>');
     expect(kept).not.toContain('data-order-expired');
+    expect(editing({ award })).toContain('data-order-expired');
   });
 });
 
@@ -669,6 +721,36 @@ describe('its lines', () => {
     });
     expect(service).toContain(ar('administration.items.picker.nonStock'));
     expect(service).toContain(`${ar(`${P}.lines.unit`)}: —`);
+    // A quantity stays whole; the unit's name, which may be long, wraps.
+    expect(html).toContain(`<span>${ar(`${P}.lines.unit`)}: رزمة</span>`);
+    // Part of it ordered already, each figure is its own.
+    const part = creating({
+      award: orderableAward([{ ...PAPER, orderedQty: 3, orderableQty: 5 }]),
+    });
+    for (const [label, value] of [
+      [`${Q}.lines.offeredQty`, 10],
+      [`${REQUEST}.lines.ordered`, 3],
+      [`${E}.orderable`, 5],
+    ] as const) {
+      expect(part, label).toContain(`tabular-nums">${ar(label)}: ${digits(value)}</span>`);
+    }
+  });
+
+  it('name a request whose number cannot be read by a dash, and its box so', () => {
+    const [source] = PAPER.sources;
+    if (source === undefined) throw new Error('no source');
+    const html = creating({
+      award: orderableAward([{ ...PAPER, sources: [{ ...source, purchaseRequestNumber: null }] }]),
+    });
+    expect(html).toContain('<span dir="ltr">—</span>');
+    expect(html).toContain(`aria-label="${qtyOf(1, '—')}"`);
+  });
+
+  it('say of a total past the largest amount that it is, at the line', () => {
+    const award = orderableAward([{ ...PAPER, unitPrice: MONEY_MAX_AMOUNT }]);
+    const row = rowOf(creating({ award }), 'ql-1');
+    expect(row).toContain(ar(`${Q}.refusals.lineTooLarge`));
+    expect(text(row)).toContain(`${ar(`${P}.lines.lineTotal`)}: —`);
   });
 
   it('take of each request what the server split, by its number, its requester and what is still to buy', () => {
@@ -696,6 +778,17 @@ describe('its lines', () => {
     expect(unread).toContain(ar(`${REQUEST}.errors.wholeQty`));
     expect(text(unread)).toContain(`${ar(`${P}.lines.qty`)}: —`);
     expect(text(unread)).toContain(`${ar(`${P}.lines.lineTotal`)}: —`);
+    const notes = page.boxes.find((props) => named(props, boxOf(1, `${P}.lines.notes`)));
+    expect(notes).toMatchObject({ dir: 'auto', maxLength: 500 });
+  });
+
+  it('that hold what cannot be read stop the save, each by its number', async () => {
+    fillIn();
+    type(qtyOf(1), '1.5');
+    creating();
+    await pressSave();
+    expect(create).not.toHaveBeenCalled();
+    expect(missing(creating())).toContain(boxOf(1, `${P}.lines.qty`));
   });
 
   it('are red past what is left, of the offer or of a request, and stop the save', async () => {
@@ -711,7 +804,7 @@ describe('its lines', () => {
     await pressSave();
     expect(create).not.toHaveBeenCalled();
     // The list of what is missing names it by its line.
-    expect(creating()).toContain(boxOf(1, `${P}.lines.qty`));
+    expect(missing(creating())).toContain(boxOf(1, `${P}.lines.qty`));
     type(qtyOf(1, TWO), '0');
     creating();
     type(qtyOf(1), '7');
@@ -726,6 +819,17 @@ describe('its lines', () => {
     expect(other?.split('</ul>')[0]).not.toContain(
       ar(`${P}.lines.takenSource`, { qty: digits(6) }),
     );
+  });
+
+  it('are red where a part asks past a request, and not at another part that takes nothing of it', () => {
+    creating();
+    press(boxOf(1, `${E}.split`));
+    creating();
+    type(qtyOf(1), '7');
+    const html = creating();
+    const words = ar(`${P}.lines.takenSource`, { qty: digits(6) });
+    expect(rowOf(html, 'ql-1')).toContain(words);
+    expect(rowOf(html, 'new-1')).not.toContain(words);
   });
 
   it('are amber on a draft whose lines are as stored, which another order overtook: the rest is saved', async () => {
@@ -794,6 +898,18 @@ describe('its lines', () => {
     expect(button(ar(`${REQUEST}.editor.removeLine`, { n: digits(1) }))).toBeUndefined();
   });
 
+  it('hand the focus to a row that is there, for the button just pressed is not', () => {
+    creating();
+    press(boxOf(1, `${E}.split`));
+    expect(page.held.EditorForm).toContainEqual({ key: 'new-1' });
+    creating();
+    press(boxOf(3, `${E}.leaveOut`));
+    expect(page.held.EditorForm).toContainEqual({ key: 'ql-2' });
+    creating();
+    press(ar(`${REQUEST}.editor.removeLine`, { n: digits(2) }));
+    expect(page.held.EditorForm).toContainEqual({ key: 'ql-1' });
+  });
+
   it('of which nothing could be ordered when the form opened are facts alone, and stay so', () => {
     const gone = { ...PENS, orderedQty: 3, orderableQty: 0 };
     const html = editing({ award: orderableAward([PAPER, gone]) });
@@ -809,35 +925,55 @@ describe('its lines', () => {
     page.held = {};
     editing();
     expect(rowOf(editing({ award: orderableAward([PAPER, gone]) }), 'ql-2')).toContain('<input');
+    page.held = {};
+    // A second order of the award: the server splits nothing of a line that is all on orders.
+    const all = {
+      ...gone,
+      sources: [awardSource({ prLineId: 'a-3', openQty: 3, defaultQty: 0 })],
+    };
+    const again = creating({ award: orderableAward([PAPER, all]) });
+    expect(rowOf(again, 'ql-1')).toContain('<input');
+    expect(rowOf(again, 'ql-2')).not.toContain('<input');
+    expect(rowOf(creating(), 'ql-2')).not.toContain('<input');
   });
 });
 
 describe('where they are delivered', () => {
-  it('is one warehouse for them all by one press, or each its own', () => {
-    creating();
-    expect(button(ar(`${E}.applyWarehouse`))).toMatchObject({ disabled: true });
+  it('is one warehouse for them all by one pick, shown while they share it, or each its own', () => {
+    expect(creating()).toContain(ar(`${E}.oneWarehouseHint`));
+    expect(forAll()).toBeNull();
     pick(ar(`${E}.oneWarehouse`), MAIN);
-    // Picked and not applied, it is on no line.
-    const picked = creating();
-    expect(rowOf(picked, 'ql-1')).not.toContain(warehousePickerLabel(MAIN, 'ar'));
-    press(ar(`${E}.applyWarehouse`));
     const applied = creating();
     for (const key of ['ql-1', 'ql-2']) {
       expect(rowOf(applied, key), key).toContain('المخزن الرئيسي (CAI-01) — القاهرة');
     }
+    expect(forAll()).toEqual(MAIN);
     pick(boxOf(2, `${P}.lines.warehouse`), SPARE);
     const own = creating();
     expect(rowOf(own, 'ql-1')).toContain(warehousePickerLabel(MAIN, 'ar'));
     expect(rowOf(own, 'ql-2')).toContain(warehousePickerLabel(SPARE, 'ar'));
+    expect(forAll()).toBeNull();
+    // Taken off there, it is taken off every line.
+    pick(ar(`${E}.oneWarehouse`), SPARE);
+    creating();
+    pick(ar(`${E}.oneWarehouse`), null);
+    const none = creating();
+    for (const key of ['ql-1', 'ql-2']) expect(rowOf(none, key), key).not.toContain('CAI-0');
   });
 
   it('is said and not picked by who may not read warehouses, and why once', () => {
     const keys = HOLDS.filter((key) => key !== STORES);
     const html = editing({ keys });
     expect(html.split(ar('administration.warehouses.picker.noAccess'))).toHaveLength(2);
-    expect(button(ar(`${E}.applyWarehouse`))).toBeUndefined();
-    expect(rowOf(html, 'l-1')).toContain(warehousePickerLabel(MAIN, 'ar'));
+    expect(html).not.toContain(ar(`${E}.oneWarehouseHint`));
+    // As the order's record writes it, its code in its own direction.
+    expect(rowOf(html, 'l-1')).toMatch(
+      /المخزن الرئيسي <span dir="ltr"[^>]*>CAI-01<\/span> — القاهرة/u,
+    );
     expect(page.stores.map(({ searchLabel }) => searchLabel)).toEqual([ar(`${E}.oneWarehouse`)]);
+    // A part is for another warehouse, which they could not say.
+    expect(button(boxOf(1, `${E}.split`))).toBeUndefined();
+    expect(button(boxOf(1, `${E}.leaveOut`))).toBeDefined();
   });
 });
 
@@ -868,7 +1004,7 @@ describe('the totals', () => {
 
   it('ask for the tax always, and for the adjustment’s note once there is one', async () => {
     const award = awardWith({ takesWhole: false });
-    expect(creating({ award })).not.toContain(ar(`${Q}.fields.notesHint`));
+    expect(creating({ award })).not.toContain('id="order-adjustment-note"');
     type('order-adjustment', '50');
     expect(creating({ award })).toContain(ar(`${Q}.fields.notesHint`));
     type('order-adjustment', '');
@@ -938,8 +1074,9 @@ const fillIn = (award = AWARD): void => {
   type('order-adjustment-note', 'نقل');
   creating({ award });
 };
+/** In a tab of its own: the form, and what is typed on it, waits. */
 const ORDERS_LINK =
-  /<a [^>]*href="\/administration\/purchase-orders\?rfqId=rfq-1"[^>]*>[^<]*<\/a><\/div>/u;
+  /<a (?=[^>]*target="_blank")[^>]*href="\/administration\/purchase-orders\?rfqId=rfq-1"[^>]*>[^<]*<\/a><\/div>/u;
 
 describe('a new order', () => {
   it('sends what the form holds and no price, says so and opens its record', async () => {
@@ -972,6 +1109,31 @@ describe('a new order', () => {
     });
     expect(success).toHaveBeenCalledExactlyOnceWith(ar(`${R}.created`));
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/administration/purchase-orders/po-9');
+  });
+
+  it('is of the supplier the address names, whichever the award names first', async () => {
+    const award = { ...AWARD, offers: [OFFER, SECOND] };
+    const query = '?rfqId=rfq-1&quotationId=q-2';
+    const html = creating({ award }, query);
+    expect(html).toContain('SUP-00002');
+    expect(html).not.toContain('SUP-00001');
+    create.mockResolvedValue(DRAFT);
+    type('order-adjustment-note', 'نقل');
+    creating({ award }, query);
+    await pressSave();
+    expect(create.mock.lastCall?.[0]).toMatchObject({
+      quotationId: 'q-2',
+      tax: 7,
+      lines: [{ quotationLineId: 'ql-2' }],
+    });
+  });
+
+  it('is not sent with a reason of spaces for its adjustment', async () => {
+    creating();
+    type('order-adjustment-note', '  ');
+    creating();
+    await pressSave();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('answered with no body is out of the reader’s reach now: they are told, and go to the home', async () => {
@@ -1033,6 +1195,33 @@ describe('a new order', () => {
     for (const words of [source, offer]) expect(rowOf(fewer, 'ql-2')).not.toContain(words);
     // All of it answered, the alert goes with it: only the next save can say more.
     expect(alertOf(fewer)).toBeNull();
+  });
+
+  /** What is written under each request of the first line. */
+  const requests = (html: string): string[] =>
+    (rowOf(html, 'ql-1').split('</ul>')[0] ?? '').split('data-order-source="').slice(1);
+
+  it('refused for a request of a line says it at that request, whichever of them the save took', async () => {
+    const gone = ar(`${P}.lines.takenSourceNone`);
+    create.mockRejectedValueOnce(
+      refusedBy([{ field: 'lines.0.sources.1', code: 'notSourceable' }]),
+    );
+    fillIn();
+    await pressSave();
+    const [first, second] = requests(creating());
+    expect(second).toContain(gone);
+    expect(first).not.toContain(gone);
+    // None of the first is taken, so the server's first is the second here.
+    const two = ar(`${P}.lines.takenSource`, { qty: digits(2) });
+    create.mockRejectedValueOnce(
+      refusedBy([{ field: 'lines.0.sources.0.qty', code: 'qtyTooLarge', message: '2' }]),
+    );
+    type(qtyOf(1), '0');
+    creating();
+    await pressSave();
+    const [none, taken] = requests(creating());
+    expect(taken).toContain(two);
+    expect(none).not.toContain(two);
   });
 
   it('refused for a retired warehouse or item says it at the box or the line, until it is answered', async () => {
@@ -1109,6 +1298,37 @@ describe('a stored draft', () => {
     });
     expect(success).toHaveBeenCalledExactlyOnceWith(ar(`${P}.updated`));
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/administration/purchase-orders/po-1');
+  });
+
+  it('is judged by the draft it was opened on, however the order moved since: their words stand', async () => {
+    update.mockResolvedValue(DRAFT);
+    editing();
+    type('order-notes', 'عاجل');
+    // A signal read it again: another's terms, and more of the paper than is left.
+    const moved = {
+      ...DRAFT,
+      version: 4,
+      paymentTerms: 'آجل',
+      lines: [orderLine({ qty: 2, lineTotal: 250, sources: [orderSource({ qty: 2 })] })],
+    };
+    const award = orderableAward([{ ...PAPER, orderedQty: 10, orderableQty: 0 }, PENS]);
+    editing({ order: moved, award });
+    await pressSave();
+    expect(update).toHaveBeenCalledExactlyOnceWith('po-1', { notes: 'عاجل', version: 3 });
+  });
+
+  it('refused for one of its lines says it at that line’s box', async () => {
+    const refusal = refusedBy([
+      { field: 'lines.0.sources.0.qty', code: 'qtyTooLarge', message: '2' },
+    ]);
+    update.mockRejectedValueOnce(refusal);
+    editing();
+    type(qtyOf(1), '5');
+    editing();
+    await pressSave();
+    const html = editing();
+    expect(rowOf(html, 'l-1')).toContain(ar(`${P}.lines.takenSource`, { qty: digits(2) }));
+    expect(alertOf(html)).toBe(errorMessage(refusal, 'ar'));
   });
 
   it('whose save was lost says the server’s own words: its record shows whether it landed', async () => {
@@ -1215,6 +1435,27 @@ describe('a save judged against a draft that has moved on', () => {
     editing();
     type('order-notes', 'عاجل');
     editing();
+    read.mockResolvedValue({ ...DRAFT, version: 4, tax: 150 });
+    update.mockRejectedValueOnce(stale);
+    await pressSave();
+    await vi.waitFor(() => expect(alertOf(editing())).toBe(ar(`${E}.stale`)));
+    expect(valueOf(editing(), 'id="order-tax"')).toBe('100');
+  });
+
+  it('of this reader’s own, two of whose answers were lost, remembers what each sent', async () => {
+    update.mockRejectedValueOnce(crashed).mockRejectedValueOnce(crashed);
+    editing();
+    for (const tax of ['150', '160']) {
+      type('order-tax', tax);
+      editing();
+      await pressSave();
+      editing();
+    }
+    type('order-tax', '100');
+    editing();
+    type('order-notes', 'عاجل');
+    editing();
+    // The first of them landed.
     read.mockResolvedValue({ ...DRAFT, version: 4, tax: 150 });
     update.mockRejectedValueOnce(stale);
     await pressSave();

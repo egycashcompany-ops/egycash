@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import {
   ErrorCodes,
   type AdministrationProcurementPolicyDto,
+  type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
@@ -19,6 +20,7 @@ import {
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
+import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
 import {
@@ -58,8 +60,10 @@ import {
   PURCHASE_ORDER_JUDGED_REREADS,
   PURCHASE_ORDER_SUBTREES,
   createPurchaseOrderCallbacks,
+  rereadPurchaseOrder,
   submitPurchaseOrderCallbacks,
 } from './purchase-orders-queries';
+import * as ordersApi from './purchase-orders-api';
 import {
   PURCHASE_REQUEST_ACT_REREADS,
   PURCHASE_REQUEST_SUBTREES,
@@ -94,6 +98,11 @@ vi.mock('./purchase-requests-api', async (importOriginal) => ({
 vi.mock('./procurement-policy-api', async (importOriginal) => ({
   ...(await importOriginal<typeof policyApi>()),
   getProcurementPolicy: vi.fn(),
+}));
+
+vi.mock('./purchase-orders-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof ordersApi>()),
+  getPurchaseOrder: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -577,6 +586,28 @@ describe('the editor’s re-read after a stale save', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(2));
     answers[1]?.(rfqDetail({ version: 3 }));
     await expect(reading).resolves.toBe(3);
+  });
+
+  it('does the same for a purchase order, whose editor merges over it (P4.W2)', async () => {
+    const qc = new QueryClient();
+    const answers: ((dto: AdministrationPurchaseOrderDetailDto) => void)[] = [];
+    vi.mocked(ordersApi.getPurchaseOrder)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadPurchaseOrder(qc, 'po-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: purchaseOrderKey('po-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(orderDetail({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // One that failed rejects: the editor merges nothing over an order it did not read.
+    vi.mocked(ordersApi.getPurchaseOrder)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadPurchaseOrder(new QueryClient(), 'po-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

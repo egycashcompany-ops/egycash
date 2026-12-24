@@ -142,8 +142,9 @@ describe('the suppliers with something left to order (P4.W2)', () => {
   it('are named, each by its name and its code, and one whose lines are all on orders is not', () => {
     const html = offered([first, second, { ...second, quotationId: 'q-3', lines: [nothing] }]);
     expect(listed(html)).toEqual(['q-1', 'q-2']);
-    expect(html).toContain(ar(`${P}.toOrder.title`));
-    expect(html).toContain('title="المورد الأول"');
+    expect(html).toMatch(new RegExp(`<h4[^>]*>${ar(`${P}.toOrder.title`)}</h4>`, 'u'));
+    // Whole, however long: it wraps, for a phone has no way to a tooltip.
+    expect(html).toContain('<span dir="auto">المورد الأول</span>');
     expect(html).toMatch(/<span dir="ltr" class="whitespace-nowrap font-mono">SUP-00002<\/span>/u);
     // One of its lines has some left.
     expect(listed(offered([{ ...first, lines: [nothing, awardLine()] }]))).toEqual(['q-1']);

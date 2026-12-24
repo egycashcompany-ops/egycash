@@ -2,10 +2,10 @@
 // RFQ's issue (`RfqActionDialogs.tsx`), with what the order's dialogs share
 // (`PurchaseOrderActionDialogs.tsx`).
 //
-// NOTHING IS CHECKED BEFORE THE PRESS. The server judges the whole draft again — its lines against what
-// other orders took since, its warehouses, its date, its quotation's last day, and that somebody can
-// decide it — and says all that is missing in one answer. The alert names each line by its item, and a
-// request by its number too, since the record numbers no line.
+// NOTHING IS CHECKED BEFORE THE PRESS. The server judges the whole draft again and answers in turn: first
+// all that the draft itself lacks or asks too much of, in one answer; then what it names that is retired;
+// then that somebody can decide it. The alert names each line by its item, and a request by its number
+// too, since the record numbers no line.
 //
 // THE CHAIN IS NOT SAID HERE. The value picks it, and which one that is belongs to whoever sets the
 // policy; a refusal for a chain nobody set names it for them.

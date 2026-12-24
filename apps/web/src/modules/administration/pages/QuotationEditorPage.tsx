@@ -520,7 +520,8 @@ const EditorForm = ({
           >
             <p className="min-w-0 sm:flex-1">{alert}</p>
             {showsQuotations && (
-              <Link to={recordPath} className={LINK}>
+              // In a tab of its own, so what is typed waits here.
+              <Link to={recordPath} target="_blank" rel="noreferrer" className={LINK}>
                 {t(`${P}.title`)}
               </Link>
             )}

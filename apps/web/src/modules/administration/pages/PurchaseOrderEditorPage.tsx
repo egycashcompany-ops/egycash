@@ -9,19 +9,21 @@
 // the suppliers the award chose; without the RFQ it says where an order starts.
 //
 // WHAT IS LEFT TO ORDER MOVES WHILE THE FORM IS OPEN, for it is read again on every signal: the rows are
-// marked by the last reading, and no quantity typed is changed. The form is filled once, from the
-// server's own split of what is open.
+// marked by the last reading, and no quantity typed is changed. The form is filled once: a new order's
+// from the server's own split of what is open, never from a reading that is being replaced; a draft's
+// from its saved lines.
 //
 // A SAVE ASKS FOR LITTLE, FOR A DRAFT HOLDS NOTHING: no line, no warehouse and no date stop it. They are
 // asked for at the submission, which is an act on the record; here they are said.
 //
 // WHAT IS TYPED IS NEVER TAKEN AWAY while the reader is here. The form opens when it may be written, and
-// then stays: once the draft may not be edited, submitted or cancelled meanwhile, a red box says so and
-// the same sentence stands over the disabled Save.
+// then stays: if the draft is submitted or cancelled meanwhile, and so can no longer be edited, a red box
+// says so and the same sentence stands over the disabled Save.
 //
 // A NEW ORDER WHOSE SAVE WAS NOT ANSWERED may be a draft already, which another press would write twice:
-// the alert says so, and links to the orders of the RFQ. An answer with no body (204) says the order is
-// out of the reader's reach, so they go to the department's home.
+// the alert says so, and links to the orders of the RFQ in a tab of their own, so the form waits here. An
+// answer with no body (204) says the order is out of the reader's reach, so they go to the department's
+// home.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -78,13 +80,13 @@ import {
   sentOrder,
   sourcesOver,
   splitLine,
+  storeOfAll,
   withLine,
   withQty,
   withStoreOnAll,
   withoutPart,
   type OrderForm,
   type OrderLineForm,
-  type OrderStore,
   type SentOrder,
 } from '../lib/purchase-order-form';
 import { purchaseOrderUnnumberedKey, stillToOrder } from '../lib/purchase-order-view';
@@ -96,6 +98,7 @@ import {
   amountMinor,
   notesRequired,
   signedAdjustment,
+  validUntilOk,
   validityPast,
   type AdjustmentDirection,
 } from '../lib/quotation-form';
@@ -201,9 +204,7 @@ const EditorForm = ({
   const [unanswered, setUnanswered] = useState<readonly OrderForm[]>([]);
   /** What the refused save sent: its refusal names a line by its place there. */
   const [sent, setSent] = useState<SentOrder>(() => sentOrder(form, false));
-  /** The warehouse the one press puts on every line; never sent by itself. */
-  const [storeForAll, setStoreForAll] = useState<OrderStore | null>(null);
-  /** The row whose first box takes the focus: one just added or left out, whose button is gone. */
+  /** The row whose first box takes the focus: the button just pressed is gone, or its row is. */
   const [focusRow, setFocusRow] = useState<{ key: string } | null>(null);
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
@@ -276,6 +277,12 @@ const EditorForm = ({
         !lineOrdered(line) ||
         ((lineQty(line) ?? 0) > 0 && total !== 'tooLarge' && !(judged && lineOver(line, limits))),
     })),
+    {
+      key: 'delivery',
+      label: t(`${P}.fields.delivery`),
+      // A date box takes a year of two digits, or of five, which the server does not.
+      ok: form.expectedDeliveryAt === '' || validUntilOk(form.expectedDeliveryAt),
+    },
     {
       key: 'adjustment',
       label: t(`${E}.adjustment`),
@@ -423,9 +430,14 @@ const EditorForm = ({
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {alert !== null && (
           <div ref={alertRef} role="alert" data-administration-refusal="" className={ALERT}>
-            <p className="min-w-0 sm:flex-1">{alert}</p>
+            <p className="min-w-0 whitespace-pre-line sm:flex-1">{alert}</p>
             {lost && whyNot === null && (
-              <Link to={`${REGISTER}?rfqId=${award.rfqId}`} className={LINK}>
+              <Link
+                to={`${REGISTER}?rfqId=${award.rfqId}`}
+                target="_blank"
+                rel="noreferrer"
+                className={LINK}
+              >
                 {t('administration.nav.purchaseOrders')}
               </Link>
             )}
@@ -450,15 +462,6 @@ const EditorForm = ({
             </Button>
           </div>
         )}
-        {offer.expired && (
-          <p
-            role="note"
-            data-order-expired=""
-            className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-          >
-            {t(`${E}.expired`, { date: formatYmd(offer.validUntil, locale) })}
-          </p>
-        )}
 
         <Card>
           <CardHeader title={t(`${P}.sections.order`)} />
@@ -471,6 +474,15 @@ const EditorForm = ({
               />
               <Settled label={t(`${P}.fields.rfq`)} code={award.rfqNumber} />
             </div>
+            {offer.expired && (
+              <p
+                role="note"
+                data-order-expired=""
+                className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                {t(`${E}.expired`, { date: formatYmd(offer.validUntil, locale) })}
+              </p>
+            )}
             {/* Kept once written, for a stored word is still the order's: P4Q-5. */}
             {(offer.expired || form.expiredOfferNote !== '') && (
               <Field
@@ -491,6 +503,7 @@ const EditorForm = ({
             <Field
               label={t(`${P}.fields.delivery`)}
               htmlFor="order-delivery"
+              missing={required.isMissing('delivery')}
               hint={t(`${E}.neededToSubmit`)}
               warning={
                 validityPast(form.expectedDeliveryAt, new Date())
@@ -544,27 +557,17 @@ const EditorForm = ({
         <Card>
           <CardHeader title={t(`${P}.sections.lines`)} />
           <CardBody className="space-y-3">
-            <Field label={t(`${E}.oneWarehouse`)} hint={t(`${E}.neededToSubmit`)}>
-              <div className="space-y-2 sm:max-w-md" data-order-one-warehouse="">
+            {/* It holds nothing of its own: a pick is every line's at once, and it shows what they share. */}
+            <Field
+              label={t(`${E}.oneWarehouse`)}
+              hint={can(WAREHOUSE_PICKER_GRANT) ? t(`${E}.oneWarehouseHint`) : undefined}
+            >
+              <div className="sm:max-w-md" data-order-one-warehouse="">
                 <WarehousePicker
-                  value={storeForAll}
-                  onChange={setStoreForAll}
+                  value={storeOfAll(form.lines)}
+                  onChange={(store) => setLines((lines) => withStoreOnAll(lines, store))}
                   searchLabel={t(`${E}.oneWarehouse`)}
                 />
-                {can(WAREHOUSE_PICKER_GRANT) && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={storeForAll === null}
-                    onClick={() => {
-                      if (storeForAll !== null) {
-                        setLines((lines) => withStoreOnAll(lines, storeForAll));
-                      }
-                    }}
-                  >
-                    {t(`${E}.applyWarehouse`)}
-                  </Button>
-                )}
               </div>
             </Field>
             <ol ref={linesRef} className="space-y-3">
@@ -592,7 +595,13 @@ const EditorForm = ({
                     setLines((lines) => leftOut(lines, line.key));
                     setFocusRow({ key: line.key });
                   }}
-                  onRemove={() => setLines((lines) => withoutPart(lines, line.key))}
+                  onRemove={() => {
+                    const next = form.lines.find(
+                      (one) => one.quotationLineId === line.quotationLineId && one.key !== line.key,
+                    );
+                    setLines((lines) => withoutPart(lines, line.key));
+                    if (next !== undefined) setFocusRow({ key: next.key });
+                  }}
                   onSplit={() => {
                     added.current += 1;
                     const n = added.current;
@@ -649,23 +658,26 @@ const EditorForm = ({
                 />
               </Field>
             </div>
-            <Field
-              label={t(`${P}.totals.adjustmentNote`)}
-              htmlFor="order-adjustment-note"
-              required={adjusted}
-              missing={required.isMissing('adjustmentNote')}
-              hint={adjusted ? t(`${Q}.fields.notesHint`) : undefined}
-              error={wordAt({ adjustmentNote: true })}
-            >
-              <Textarea
-                id="order-adjustment-note"
-                dir="auto"
-                rows={2}
-                maxLength={ORDER_NOTE_MAX}
-                value={form.adjustmentNote}
-                onChange={(e) => set('adjustmentNote', e.target.value)}
-              />
-            </Field>
+            {/* Sent with an adjustment alone, so it is asked for with one alone. */}
+            {adjusted && (
+              <Field
+                label={t(`${P}.totals.adjustmentNote`)}
+                htmlFor="order-adjustment-note"
+                required
+                missing={required.isMissing('adjustmentNote')}
+                hint={t(`${Q}.fields.notesHint`)}
+                error={wordAt({ adjustmentNote: true })}
+              >
+                <Textarea
+                  id="order-adjustment-note"
+                  dir="auto"
+                  rows={2}
+                  maxLength={ORDER_NOTE_MAX}
+                  value={form.adjustmentNote}
+                  onChange={(e) => set('adjustmentNote', e.target.value)}
+                />
+              </Field>
+            )}
             <Field
               label={t(`${E}.tax`)}
               htmlFor="order-tax"
@@ -758,7 +770,9 @@ const Winners = ({ award }: { award: AdministrationPurchaseOrderAwardDto }): JSX
                         {supplier.code}
                       </span>
                       {offer.expired && (
-                        <Badge size="sm">{t(`${R}.comparison.marks.expired`)}</Badge>
+                        <Badge size="sm" tone="warning">
+                          {t(`${E}.quotationExpired`)}
+                        </Badge>
                       )}
                     </p>
                     {supplierQuoteRef !== null && (
@@ -769,8 +783,13 @@ const Winners = ({ award }: { award: AdministrationPurchaseOrderAwardDto }): JSX
                         </span>
                       </p>
                     )}
+                    {!stillToOrder(offer) && (
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                        {t(`${E}.nothingLeft`)}
+                      </p>
+                    )}
                   </div>
-                  {stillToOrder(offer) ? (
+                  {stillToOrder(offer) && (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -782,10 +801,6 @@ const Winners = ({ award }: { award: AdministrationPurchaseOrderAwardDto }): JSX
                     >
                       {t(`${P}.acts.write`)}
                     </Button>
-                  ) : (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      {t(`${E}.nothingLeft`)}
-                    </p>
                   )}
                 </li>
               );
@@ -845,6 +860,15 @@ const NewOrder = ({ rfqId, quotationId }: { rfqId: string; quotationId: string }
   }
   const offer = award.offers.find((one) => one.quotationId === quotationId);
   const opens = offer !== undefined && stillToOrder(offer);
+  // An award held from an earlier visit is read again first: the form is filled once, and the tax and
+  // the adjustment come with it only while the order would take the whole quotation (P4Q-4).
+  if (opens && !kept && isFetching) {
+    return (
+      <PageContainer>
+        <LoadingState />
+      </PageContainer>
+    );
+  }
   if (opens && !kept) setKept(true);
   if (offer === undefined || !(opens || kept)) return <Winners award={award} />;
   return (
@@ -856,7 +880,7 @@ const NewOrder = ({ rfqId, quotationId }: { rfqId: string; quotationId: string }
         error === null
           ? null
           : {
-              words: t(`${P}.lines.takenBehind`),
+              words: t(`${E}.leftUnread`),
               fetching: isFetching,
               retry: () => void refetch(),
             }
@@ -939,7 +963,7 @@ const StoredOrder = ({ id }: { id: string }): JSX.Element => {
         !orderUnread && !leftUnread
           ? null
           : {
-              words: t(orderUnread ? `${P}.unread` : `${P}.lines.takenBehind`),
+              words: t(orderUnread ? `${E}.unread` : `${E}.leftUnread`),
               fetching: read.isFetching || left.isFetching,
               retry: () => {
                 if (orderUnread) void read.refetch();

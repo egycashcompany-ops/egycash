@@ -282,10 +282,12 @@ describe('the order’s record', () => {
     expect(html).toMatch(/<div role="alert" data-order-unread=""/u);
     expect(html).toContain(ar(`${P}.unread`));
     expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
+    render(orderDraft(), [VIEW], { failure: offline });
+    expect(vi.mocked(SubmitPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(true);
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
-    // The dialog is told so too, and while the order is being read again, which no drawing here holds.
-    expect(SOURCE).toMatch(/unread=\{unread\}\s+rereading=\{isFetching\}/u);
+    // Each dialog is told so too, and while the order is being read again, which no drawing here holds.
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(2);
     expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
     const read = render();
     expect(read).not.toContain('data-order-unread');
@@ -355,6 +357,10 @@ describe('its acts', () => {
     const held = act('submit', EDIT, 'outOfReach');
     expect(actsDrawn(render(orderDraft({ availableActions: [held] })))).toEqual(['submit:off']);
     expect(html).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
+    // The edit's opens a page and no dialog, and is held back as they are.
+    const edit = render(orderDraft({ availableActions: [act('edit', EDIT, 'outOfReach')] }));
+    expect(actsDrawn(edit)).toEqual(['edit:off']);
+    expect(edit).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
     expect(translate('en', `${P}.reasons.outOfReach`)).not.toBe(`${P}.reasons.outOfReach`);
   });
 });

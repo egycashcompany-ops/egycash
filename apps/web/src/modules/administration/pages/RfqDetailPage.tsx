@@ -46,7 +46,6 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
@@ -368,6 +367,8 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
     can('administrationPurchaseOrder.view') &&
     can('administrationPurchaseOrder.create');
   const toOrder = usePurchaseOrderAward(id, null, mayOrder);
+  // A read refused now lists nothing it held, as the quotations' and the comparison's cards do.
+  const award = mayOrder && !readRefused(toOrder.error) ? toOrder.data : undefined;
   // A draft asks for neither, and yet is answered what the issue's dialog last read into the comparison's
   // place in the cache: that dialog says it, never this page.
   const listed = [...(issued ? [quotations, comparison] : []), ...(mayOrder ? [toOrder] : [])];
@@ -648,14 +649,23 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
         {/* An order comes from an award alone (P4Q-2). */}
         {rfq.awardFigures !== null && (
           <OrdersCard orders={rfq.orders} className="lg:col-span-3">
-            {mayOrder &&
-              (toOrder.data !== undefined ? (
-                <SuppliersToOrder rfqId={id} offers={toOrder.data.offers} />
-              ) : (
-                toOrder.error !== null && (
-                  <ErrorState error={toOrder.error} onRetry={() => void toOrder.refetch()} />
-                )
-              ))}
+            {award !== undefined && <SuppliersToOrder rfqId={id} offers={award.offers} />}
+            {/* As the order's record says what is left of its own lines was not read. */}
+            {mayOrder && award === undefined && toOrder.error !== null && (
+              <div className="mt-3 flex flex-wrap items-center gap-3" data-rfq-to-order-unread="">
+                <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                  {t('administration.purchaseOrders.toOrder.unread')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={toOrder.isFetching}
+                  onClick={() => void toOrder.refetch()}
+                >
+                  {t('common.retry')}
+                </Button>
+              </div>
+            )}
           </OrdersCard>
         )}
       </div>

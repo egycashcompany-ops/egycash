@@ -1044,14 +1044,15 @@ does neither, and is not the one to copy.
   adjustment too.
 - **The store** is chosen once above the lines and applied to all, and can be changed on a line. A line whose need
   belongs to several branches can be split in two or more, each with its store and its sources. The picker
-  `components/WarehousePicker.tsx` is new: it searches active warehouses, by name, code and branch. It reads `GET
-  /warehouses`, which asks for `administrationWarehouse.view`; both procurement bundles hold it (Phase 1), and a role
-  made by hand without it is told so in the picker's place.
+  `components/WarehousePicker.tsx` is new: it searches active warehouses by code and name, and shows each one's branch.
+  It reads `GET /warehouses`, which asks for `administrationWarehouse.view`; both procurement bundles hold it (Phase 1),
+  and a role made by hand without it is told so in the picker's place.
 - **The adjustment** is typed as a direction and an amount, with its note, as on a quotation.
 - **The offer's last day,** when it has passed, shows above the form with the note it asks for (P4Q-5).
 - **Submit** opens a dialog with the net and the final total. It names no band and no chain, since a buyer cannot read
-  the policy (§9.1). A submission that finds no chain, or nobody to decide it, is refused with the band's number (§4.4),
-  and the screen says who sets one. A refused line is marked on its row with what is left.
+  the policy (§9.1). A submission that finds no chain, or nobody to decide it, is refused with the chain's number (§4.4),
+  and the screen says who sets one. It is an act on the draft's record, so a refused line is named in the dialog by its
+  item, with what is left; in the editor, a line that asks for too much says so on its row.
 - **A draft cannot be deleted.** Whoever lacks `.close` is told who may cancel it.
 
 **Decide, return, cancel, remainder** (P4.W3). The dialogs are the PR's, their parts lifted into shared ones by

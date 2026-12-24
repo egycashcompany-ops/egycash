@@ -36,6 +36,7 @@ import {
   sentOrder,
   sourcesOver,
   splitLine,
+  storeOfAll,
   withLine,
   withQty,
   withStoreOnAll,
@@ -154,6 +155,10 @@ describe('the form an order opens with', () => {
       adjustmentNote: '',
       expiredOfferNote: '',
     });
+  });
+
+  it('opens a draft of no tax on its 0, for the box is asked for', () => {
+    expect(stored({}, { tax: 0 }).tax).toBe('0');
   });
 
   it('brings the quotation’s tax and adjustment only when the split takes the whole of it', () => {
@@ -486,7 +491,24 @@ describe('what a press changes', () => {
     );
   });
 
-  it('adds an empty part right under its row, for another warehouse, and takes it off again', () => {
+  it('takes it off them all too, and is said while every ordered row has the same', () => {
+    const all = withStoreOnAll(fresh().lines, CAIRO);
+    expect(storeOfAll(all)).toEqual(CAIRO);
+    expect(storeOfAll(withLine(all, PENS, { warehouse: ALEX }))).toBeNull();
+    // A row that orders nothing has no say, unless none orders.
+    const out = leftOut(withLine(all, PENS, { warehouse: ALEX }), PENS);
+    expect(storeOfAll(out)).toEqual(CAIRO);
+    expect(storeOfAll(leftOut(out, PAPER))).toBeNull();
+    expect(storeOfAll(leftOut(leftOut(all, PENS), PAPER))).toEqual(CAIRO);
+    const none = withStoreOnAll(all, null);
+    expect(none.map(({ warehouse }) => warehouse)).toEqual([null, null]);
+    expect(storeOfAll(none)).toBeNull();
+    expect(storeOfAll([])).toBeNull();
+  });
+
+  it('adds an empty part right under its row with nothing written on it, and takes it off again', () => {
+    const noted = withLine(fresh().lines, PAPER, { notes: 'أزرق' });
+    expect(splitLine(noted, PAPER, 1).map(({ notes }) => notes)).toEqual(['أزرق', '', '']);
     const lines = splitLine(withLine(fresh().lines, PAPER, { warehouse: CAIRO }), PAPER, 1);
     expect(lines.map(({ key }) => key)).toEqual([PAPER, 'new-1', PENS]);
     expect(lines[1]).toMatchObject({
@@ -535,6 +557,56 @@ describe('a stale save', () => {
     expect(taken(row(merged, PART_1))).toEqual(['4', '']);
   });
 
+  it('takes every word of the other save’s that the reader left alone, and keeps every one of theirs', () => {
+    const theirs = {
+      direction: 'adds',
+      adjustment: '80',
+      adjustmentNote: 'من غيري',
+      expectedDeliveryAt: '2027-02-01',
+      expiredOfferNote: 'أكد',
+      paymentTerms: 'نقدًا',
+      deliveryTerms: 'فورًا',
+    } as const;
+    expect(rebaseOrderAfterStale(opened, stored({ notes: 'عاجل' }), stored(theirs))).toMatchObject({
+      ...theirs,
+      notes: 'عاجل',
+    });
+    expect(rebaseOrderAfterStale(opened, stored(theirs), stored({ notes: 'x' }))).toMatchObject({
+      ...theirs,
+      notes: 'x',
+    });
+  });
+
+  it('keeps the reader’s store and note on a line of which the other save changed the quantity', () => {
+    const mine = rows(stored(), (lines) =>
+      withLine(lines, PART_1, { warehouse: ALEX, notes: 'الدور الأول' }),
+    );
+    const now = other((lines) => withQty(lines, PART_1, PAPER_1, '5'));
+    const merged = rebaseOrderAfterStale(opened, mine, now);
+    expect(row(merged, PART_1)).toMatchObject({ warehouse: ALEX, notes: 'الدور الأول' });
+    expect(taken(row(merged, PART_1))).toEqual(['5', '']);
+  });
+
+  it('keeps a part that the other save added, for the next save would take it off', () => {
+    const third = orderLine({
+      lineId: id('f9'),
+      quotationLineId: PAPER,
+      qty: 1,
+      deliveryWarehouse: ALEX,
+      sources: [orderSource({ purchaseRequestId: REQUEST, prLineId: PAPER_1, qty: 1 })],
+    });
+    const now = stored({}, { lines: [...DRAFT.lines, third] });
+    const merged = rebaseOrderAfterStale(opened, stored({ notes: 'عاجل' }), now);
+    expect(merged.lines.map(({ lineId }) => lineId)).toEqual([PART_1, PART_2, id('f9'), null]);
+  });
+
+  it('asks once for a line the reader ordered, of which the other save said nothing', () => {
+    const mine = rows(stored(), (lines) => withQty(lines, PENS, PENS_1, '3'));
+    const merged = rebaseOrderAfterStale(opened, mine, stored({ notes: 'من غيري' }));
+    expect(merged.lines.map(({ key }) => key)).toEqual([PART_1, PART_2, PENS]);
+    expect(taken(row(merged, PENS))).toEqual(['3']);
+  });
+
   it('lets a line go that the other save took off, whose id would be refused', () => {
     const now = stored({}, { lines: [DRAFT.lines[1]!] });
     const mine = rows(stored(), (lines) => withQty(lines, PART_1, PAPER_1, '4'));
@@ -546,6 +618,16 @@ describe('a stale save', () => {
       [PAPER, null],
       [PENS, null],
     ]);
+  });
+
+  it('leaves a row to order a line on again, once each side took one of its parts off', () => {
+    const mine = rows(stored(), (lines) => withoutPart(lines, PART_2));
+    const merged = rebaseOrderAfterStale(opened, mine, stored({}, { lines: [DRAFT.lines[1]!] }));
+    expect(merged.lines.map(({ key, lineId }) => [key, lineId])).toEqual([
+      [PAPER, null],
+      [PENS, null],
+    ]);
+    expect(taken(row(merged, PAPER))).toEqual(['', '']);
   });
 
   it('keeps off a part the reader took off, and keeps a part they added', () => {
@@ -629,6 +711,65 @@ describe('a stale save', () => {
     const without = rebaseOrderAfterStale(opened, stored(), now, [sent]);
     expect(without.lines.map(({ lineId }) => lineId)).toEqual([PART_1, PART_2, null]);
   });
+
+  it('knows two parts alike that its own unanswered save stored, each as one', () => {
+    const sent = rows(stored(), (lines) =>
+      withQty(
+        splitLine(withQty(splitLine(lines, PART_1, 1), 'new-1', PAPER_2, '1'), 'new-1', 2),
+        'new-2',
+        PAPER_2,
+        '1',
+      ),
+    );
+    const part = (tail: string): (typeof DRAFT.lines)[number] =>
+      orderLine({
+        lineId: id(tail),
+        quotationLineId: PAPER,
+        qty: 1,
+        deliveryWarehouse: null,
+        sources: [orderSource({ purchaseRequestId: OTHER_REQUEST, prLineId: PAPER_2, qty: 1 })],
+      });
+    const now = stored({}, { lines: [DRAFT.lines[0]!, part('f5'), part('f6'), DRAFT.lines[1]!] });
+    expect(
+      rebaseOrderAfterStale(opened, sent, now, [sent]).lines.map(({ key, lineId }) => [
+        key,
+        lineId,
+      ]),
+    ).toEqual([
+      [PART_1, PART_1],
+      ['new-1', id('f5')],
+      ['new-2', id('f6')],
+      [PART_2, PART_2],
+      [PENS, null],
+    ]);
+  });
+
+  it('takes a quantity put back since its own unanswered save for a change', () => {
+    const sent = rows(stored(), (lines) => withQty(lines, PART_1, PAPER_1, '5'));
+    const merged = rebaseOrderAfterStale(opened, stored(), sent, [sent]);
+    expect(taken(row(merged, PART_1))).toEqual(['6', '']);
+  });
+
+  it('keeps a line ordered again since its own unanswered save left it out, under no id', () => {
+    const [part] = DRAFT.lines;
+    const one = { lines: part === undefined ? [] : [part] };
+    const was = stored({}, one);
+    const sent = rows(was, (lines) => leftOut(lines, PART_1));
+    // The save landed: the draft holds no line of the paper, and the reader wants four of it again.
+    const now = stored({}, { lines: [] });
+    const mine = rows(was, (lines) => withQty(lines, PART_1, PAPER_1, '4'));
+    const merged = rebaseOrderAfterStale(was, mine, now, [sent]);
+    expect(merged.lines.map(({ key, lineId }) => [key, lineId])).toEqual([
+      [PART_1, null],
+      [PENS, null],
+    ]);
+    expect(taken(row(merged, PART_1))).toEqual(['4', '']);
+    // Taken off by another's save, it goes as before: no save of the reader's left it out.
+    expect(rebaseOrderAfterStale(was, mine, now).lines.map(({ key }) => key)).toEqual([
+      PAPER,
+      PENS,
+    ]);
+  });
 });
 
 describe('where a refused save’s words belong', () => {
@@ -681,6 +822,10 @@ describe('where a refused save’s words belong', () => {
     // What is said of the request itself stands while the row still takes something of it.
     expect(stands(fewer)(source)).toBe(true);
     expect(stands(none)(source)).toBe(false);
+    // Nothing typed of another line, nor of another request's, answers it.
+    const more = pensNow((lines) => withQty(lines, PAPER, PAPER_1, '1'));
+    expect(stands(more)(ofOffer)).toBe(true);
+    expect(stands(more)(ofSource)).toBe(true);
     // Typed on another part of the line, it answers too.
     const other = pensNow((lines) => withQty(splitLine(lines, PENS, 1), 'new-1', PENS_1, '1'));
     expect(stands(other)(ofOffer)).toBe(false);
@@ -693,6 +838,7 @@ describe('where a refused save’s words belong', () => {
     expect(stands({ ...form, adjustment: '' })({ adjustmentNote: true })).toBe(false);
     expect(stands({ ...form, notes: 'x', tax: '182.00' })({ finalTotal: true })).toBe(true);
     expect(stands({ ...form, tax: '5' })({ finalTotal: true })).toBe(false);
+    expect(stands({ ...form, adjustment: '6' })({ finalTotal: true })).toBe(false);
     expect(
       stands(pensNow((lines) => withQty(lines, PENS, PENS_1, '1')))({ finalTotal: true }),
     ).toBe(false);

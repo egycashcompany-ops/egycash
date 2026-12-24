@@ -753,19 +753,25 @@ describe('what is still to order of the award (P4.W2)', () => {
   it('says a read that failed: in its card with a retry when there is none, above the page when it is behind', async () => {
     const at = purchaseOrderAwardKey('rfq-1', null);
     const failing = { failing: [at], failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) };
+    const reread = vi.mocked(ordersApi.getPurchaseOrderAward).mockReset().mockResolvedValue(award);
     const never = render(awardedRfq({ orders: [orderRef()] }), keys, [], ...NO_FAILURE, failing);
     expect(never).not.toContain('data-rfq-unread');
-    expect(never.indexOf(ar('common.retry'))).toBeGreaterThan(
-      never.indexOf('data-order-citation="po-1"'),
-    );
-    expect(SOURCE).toContain(
-      '<ErrorState error={toOrder.error} onRetry={() => void toOrder.refetch()} />',
-    );
+    const unread = 'data-rfq-to-order-unread=""';
+    expect(never.indexOf(unread)).toBeGreaterThan(never.indexOf('data-order-citation="po-1"'));
+    expect(never.split(unread)[1]).toContain(ar('administration.purchaseOrders.toOrder.unread'));
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith({ rfqId: 'rfq-1' }));
+    // Refused now, what it held is said no more: its orders are no longer this reader's to write.
+    const refused = { failing: [at], failure: new ApiError(ErrorCodes.FORBIDDEN, 'x', 403) };
+    const withdrawn = render(awardedRfq(), keys, held, ...NO_FAILURE, refused);
+    expect(withdrawn).not.toContain(row);
+    expect(withdrawn).toContain(unread);
     // One held stays, and the page's one alert says that it may be behind, its retry asking for it.
     const behind = render(awardedRfq(), keys, held, ...NO_FAILURE, failing);
     expect(behind).toContain('data-rfq-unread');
     expect(behind).toContain(row);
-    const reread = vi.mocked(ordersApi.getPurchaseOrderAward).mockReset().mockResolvedValue(award);
+    expect(behind).not.toContain(unread);
+    reread.mockClear();
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith({ rfqId: 'rfq-1' }));
   });

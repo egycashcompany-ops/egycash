@@ -11,7 +11,7 @@
 // not send it is not judged on.
 //
 // THE LAST ROW OF AN OFFER'S LINE IS LEFT OUT, NEVER TAKEN OFF: emptied it stays here, so it can be
-// ordered again. A part added for another warehouse is taken off.
+// ordered again. While the line has two rows or more, any of them can be taken off.
 import {
   ADMINISTRATION_QUOTATION_CURRENCY,
   fromMinorUnits,
@@ -27,11 +27,18 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input } from '../../../shared/ui/form';
 import { TrashIcon } from '../../../shared/ui/icons';
-import { lineOrdered, lineQty, orderQty, type OrderLineForm } from '../lib/purchase-order-form';
+import {
+  lineOrdered,
+  lineQty,
+  orderQty,
+  type OrderLineForm,
+  type OrderStore,
+} from '../lib/purchase-order-form';
 import { type TakenSince } from '../lib/purchase-order-view';
 import { LINE_NOTES_MAX } from '../lib/purchase-request-form';
 import { type QuotationFigure } from '../lib/quotation-form';
-import { WAREHOUSE_PICKER_GRANT, WarehousePicker, warehousePickerLabel } from './WarehousePicker';
+import { isolatedLabel } from './PurchaseRequestAttachments';
+import { WAREHOUSE_PICKER_GRANT, WarehousePicker } from './WarehousePicker';
 
 const P = 'administration.purchaseOrders';
 const R = 'administration.rfqs';
@@ -47,6 +54,23 @@ export interface OrderLineWords {
   warehouse: string | undefined;
   source: (prLineId: string, part?: 'qty') => string | undefined;
 }
+
+/** A line's stored warehouse as text, as the order's record writes it. */
+const StoreText = ({ store }: { store: OrderStore }): JSX.Element => {
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  return (
+    <>
+      {localized(store.name, locale)}{' '}
+      <span
+        dir="ltr"
+        className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+      >
+        {store.code}
+      </span>
+      {store.branchName !== null && <> — {localized(store.branchName, locale)}</>}
+    </>
+  );
+};
 
 export const PurchaseOrderLineFields = ({
   offered,
@@ -91,6 +115,7 @@ export const PurchaseOrderLineFields = ({
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const picks = can(WAREHOUSE_PICKER_GRANT);
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const box = (label: string): string => t(`${R}.quotations.lines.box`, { n, label });
   const quantity = (qty: number): string => formatNumber(qty, locale);
@@ -108,11 +133,12 @@ export const PurchaseOrderLineFields = ({
         : t(`${P}.lines.taken${of}`, { qty: quantity(left) });
   const overOffer = ordered ? over('Offer', limits.offers.get(line.quotationLineId)) : undefined;
 
-  const facts: readonly (readonly [label: string, value: string])[] = [
+  /** A quantity and a price stay whole; the unit's name, which may be long, wraps. */
+  const facts: readonly (readonly [label: string, value: string, wraps?: true])[] = [
     [t(`${R}.quotations.lines.offeredQty`), quantity(offered.offeredQty)],
     [t(`${REQUEST}.lines.ordered`), quantity(offered.orderedQty)],
     [t(`${P}.editor.orderable`), quantity(offered.orderableQty)],
-    [t(`${P}.lines.unit`), unit === '' ? '—' : unit],
+    [t(`${P}.lines.unit`), unit === '' ? '—' : unit, true],
     [
       t(`${P}.lines.unitPrice`),
       formatMoney(offered.unitPrice, ADMINISTRATION_QUOTATION_CURRENCY, locale),
@@ -120,7 +146,8 @@ export const PurchaseOrderLineFields = ({
   ];
 
   const sourceRow = (source: AdministrationPurchaseOrderAwardSourceDto): JSX.Element => {
-    const { prLineId, purchaseRequestNumber, requesterName, branchName, openQty } = source;
+    const { prLineId, requesterName, branchName, openQty } = source;
+    const number = source.purchaseRequestNumber ?? '—';
     const typed = line.sources.find((one) => one.prLineId === prLineId)?.qty ?? '';
     const read = orderQty(typed);
     const overSource = read === 0 ? undefined : over('Source', limits.sources.get(prLineId));
@@ -134,7 +161,7 @@ export const PurchaseOrderLineFields = ({
         <div className="basis-full text-xs lg:w-56 lg:basis-auto lg:pt-2.5">
           {/* Left to right inside a holder that keeps the page's side. */}
           <p className="whitespace-nowrap font-mono text-slate-600 dark:text-slate-300">
-            <span dir="ltr">{purchaseRequestNumber}</span>
+            <span dir="ltr">{number}</span>
           </p>
           <p className="text-slate-500 dark:text-slate-400">
             <span dir="auto">{requesterName ?? '—'}</span>
@@ -155,7 +182,7 @@ export const PurchaseOrderLineFields = ({
           <Input
             rule="integer"
             dir="ltr"
-            aria-label={t(`${R}.editor.sourceQty`, { n, number: purchaseRequestNumber ?? '' })}
+            aria-label={t(`${R}.editor.sourceQty`, { n, number: isolatedLabel(number) })}
             value={typed}
             onChange={(e) => onQty(prLineId, e.target.value)}
           />
@@ -213,8 +240,8 @@ export const PurchaseOrderLineFields = ({
           {!ordered && <Badge size="sm">{t(`${P}.editor.notOrdered`)}</Badge>}
         </p>
         <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-          {facts.map(([label, value]) => (
-            <span key={label} className="whitespace-nowrap tabular-nums">
+          {facts.map(([label, value, wraps]) => (
+            <span key={label} {...(wraps ? {} : { className: 'whitespace-nowrap tabular-nums' })}>
               {label}: {value}
             </span>
           ))}
@@ -225,7 +252,7 @@ export const PurchaseOrderLineFields = ({
         <>
           <div className="space-y-2">
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-              {t(`${P}.lines.sources`)}
+              {t(`${P}.lines.shares`)}
             </p>
             <ul className="space-y-3">{offered.sources.map(sourceRow)}</ul>
           </div>
@@ -260,8 +287,14 @@ export const PurchaseOrderLineFields = ({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Field label={t(`${P}.lines.warehouse`)} error={words.warehouse}>
-              {can(WAREHOUSE_PICKER_GRANT) ? (
+            <Field
+              label={t(`${P}.lines.warehouse`)}
+              hint={
+                ordered && line.warehouse === null ? t(`${P}.editor.neededToSubmit`) : undefined
+              }
+              error={words.warehouse}
+            >
+              {picks ? (
                 <WarehousePicker
                   value={line.warehouse}
                   onChange={(warehouse) => onType({ warehouse })}
@@ -271,7 +304,7 @@ export const PurchaseOrderLineFields = ({
               ) : (
                 // The form says once why none can be picked, over the lines.
                 <p className="text-sm text-slate-800 dark:text-slate-100">
-                  {line.warehouse === null ? '—' : warehousePickerLabel(line.warehouse, locale)}
+                  {line.warehouse === null ? '—' : <StoreText store={line.warehouse} />}
                 </p>
               )}
             </Field>
@@ -286,7 +319,8 @@ export const PurchaseOrderLineFields = ({
             </Field>
           </div>
 
-          {taken && (
+          {/* A part is for another warehouse, so it is offered to whoever may choose one. */}
+          {taken && picks && (
             <Button
               size="sm"
               variant="secondary"

@@ -72,9 +72,9 @@ export const SuppliersToOrder = ({
   const write = t('administration.purchaseOrders.acts.write');
   return (
     <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <h4 className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
         {t('administration.purchaseOrders.toOrder.title')}
-      </p>
+      </h4>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {left.map(({ quotationId, supplier }) => {
           const name = localized(supplier.name, locale);
@@ -85,11 +85,8 @@ export const SuppliersToOrder = ({
               data-order-supplier={quotationId}
             >
               <div className="min-w-0 flex-1">
-                {/* In its own direction, on a line that keeps the page's side. */}
-                <p className="flex text-sm font-medium text-slate-800 dark:text-slate-100">
-                  <span dir="auto" className="min-w-0 truncate" title={name}>
-                    {name}
-                  </span>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  <span dir="auto">{name}</span>
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   <span dir="ltr" className="whitespace-nowrap font-mono">

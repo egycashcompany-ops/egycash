@@ -197,7 +197,11 @@ describe('a refused submission', () => {
         }),
         // A request the reader may not know by its number is named by its item alone.
         ar(`${R}.onItem`, { item: paper, words: ar(`${P}.lines.takenSourceNone`) }),
-      ].join(' '),
+      ].join('\n'),
+    );
+    // Each on a line of its own, for there may be one of every line of the order.
+    expect(drawn()).toMatch(
+      /<p role="alert" data-administration-refusal="" class="whitespace-pre-line /u,
     );
   });
 
@@ -217,7 +221,7 @@ describe('a refused submission', () => {
     expect(state.failure).toBeNull();
   });
 
-  it('is named by the lines it was refused for, whatever the page shows since', () => {
+  it('is named by the lines it was refused for, whatever the page shows since', async () => {
     const t = (key: string, params?: Record<string, string | number>): string =>
       translate('ar', key, params);
     const error = blocked([{ field: 'lines.1.itemId', code: 'x' }]);
@@ -227,6 +231,11 @@ describe('a refused submission', () => {
     expect(submissionAlert({ error, order: DRAFT }, false, 'ar', t)).toBe(
       errorMessage(error, 'ar'),
     );
+    // Another's edit put the pens first: the words are still of the line that was refused.
+    await refusedWith(missing);
+    const since = drawn({ ...DRAFT, version: 4, lines: [...DRAFT.lines].reverse() });
+    expect(alertBox(since)).toContain('أقلام');
+    expect(alertBox(since)).not.toContain('ورق تصوير');
   });
 
   it('says nothing of a moved version, and waits, until the order has been read again', async () => {

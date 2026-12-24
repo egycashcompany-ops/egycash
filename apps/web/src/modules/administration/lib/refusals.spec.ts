@@ -1142,7 +1142,7 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
         t(`${R}.onLine`, { n: formatNumber(2, 'ar'), words: t(`${P}.warehouseMissing`) }),
         t(`${of}.onSource`, { item: 'ورق تصوير', number: 'PR-2026-000014', words: taken }),
         t(`${of}.onItem`, { item: 'ورق تصوير', words: taken }),
-      ].join(' '),
+      ].join('\n'),
     );
     // Everything beside its box: the alert says that the save was refused, in the code's own words.
     const placed = refused(BLOCKED, [{ field: 'finalTotal', code: 'negative' }]);

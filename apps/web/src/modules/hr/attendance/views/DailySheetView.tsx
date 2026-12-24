@@ -19,7 +19,7 @@ import type { CameBetween } from './arrival-graph';
 import { AttendanceCanvas, Sheet } from './view-parts';
 import { num, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
-import { PlaceBars } from './PlaceBars';
+import { PlaceColumns } from './PlaceColumns';
 import { SHEET_CSS } from './sheet-look';
 import { bucketName, cameIn } from '../sheet-buckets';
 import { PeopleRows } from './PeopleRows';
@@ -195,7 +195,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             (p.summary.graph === null ? (
               <div className="aw-none" />
             ) : p.activeFilter !== 'all' && p.summary.graph.arrivals.length === 0 ? (
-              <PlaceBars
+              <PlaceColumns
                 places={p.summary.graph.places}
                 color={STATUS_ON_CARD[p.activeFilter]}
                 label={t(bucketName(p.activeFilter, measured))}

@@ -24,7 +24,6 @@ import { PageContainer } from '../../../../platform/layout/PageContainer';
 import { useCan } from '../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../store';
 import { Button, Pagination } from '../../../../shared/ui';
-import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { DebouncedInput } from '../../../../shared/ui/DebouncedInput';
@@ -67,7 +66,15 @@ import { arrivalsOf } from '../views/arrival-graph';
 import { EmployeeQuickPanel } from '../components/EmployeeQuickPanel';
 import { EmployeeFace } from '../components/EmployeeFace';
 import { exportBaseName, exportedBranches, exportFileName, soleBranchName } from '../export-name';
-import { carrySections, isPicked, sectionChoicesOf, sectionsWithin } from '../sheet-places';
+import { PlacePickers } from '../components/PlacePickers';
+import {
+  pickPlaces,
+  placeChoices,
+  placeNames,
+  placesWithin,
+  type Places,
+  type PlaceUnits,
+} from '../sheet-places';
 
 /**
  * Remembered across visits: this screen's filters AND its order. `page` is derived, never kept.
@@ -77,7 +84,16 @@ import { carrySections, isPicked, sectionChoicesOf, sectionsWithin } from '../sh
  * opens the sheet to find the shortfalls wants them first tomorrow too. The default — check-in
  * ascending — is never written to the URL, so a reader who has chosen nothing still opens on it.
  */
-const REMEMBERED_FILTERS = ['branch', 'section', 'show', 'by', 'q', 'sort', 'dir'] as const;
+const REMEMBERED_FILTERS = [
+  'branch',
+  'department',
+  'section',
+  'show',
+  'by',
+  'q',
+  'sort',
+  'dir',
+] as const;
 
 /** The time pressed on the graph, kept in the address as «535-540». */
 const readCame = (value: string | null): CameBetween | null => {
@@ -109,26 +125,30 @@ export const DailySheetPage = (): JSX.Element => {
     setSp(next, { replace: true });
   };
 
-  // «هنخلي كل الفلترز multi»: several branches and several sections, each ORed, as comma lists.
+  // «هنخلي كل الفلترز multi»: several branches, departments and sections, each ORed, as comma lists.
   // Kept to the branches this reader is being shown (their permission, then the command bar's choice):
   // one remembered from before a switch would otherwise empty the page.
   const me = useAppSelector((state) => state.auth.me);
   const reach = readerBranchesFor(me, 'attendance.view', getActiveBranch());
-  const branchIds = pickedInReach(readList(sp, 'branch'), reach);
   // No `can(...)` gate: these read `/platform/<unit>/options`, which is authenticated and NOT gated
   // on `<unit>.view`.
   const branches = useBranchOptions();
   const departments = useDepartmentReferenceOptions();
   const sections = useSectionOptions(undefined);
-  /** The branches a choice of sections is made in: the picked ones, else all the reader sees. */
-  const within = (picked: readonly string[]): readonly string[] =>
-    picked.length > 0 ? picked : (reach ?? []);
-  const sectionIds = sectionsWithin(
-    readList(sp, 'section'),
-    sections.data ?? [],
-    departments.data ?? [],
-    within(branchIds),
+  const units: PlaceUnits = {
+    departments: departments.data ?? [],
+    sections: sections.data ?? [],
+    reach,
+  };
+  const places = placesWithin(
+    {
+      branchIds: pickedInReach(readList(sp, 'branch'), reach),
+      departmentIds: readList(sp, 'department'),
+      sectionIds: readList(sp, 'section'),
+    },
+    units,
   );
+  const { branchIds, departmentIds, sectionIds } = places;
   const today = cairoToday();
   /** The day shown is not over yet. */
   const live = date >= today;
@@ -173,12 +193,13 @@ export const DailySheetPage = (): JSX.Element => {
   const narrowed = useMemo(
     () => ({
       ...(branchIds.length === 0 ? {} : { branchId: branchIds }),
+      ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(search === '' ? {} : { search }),
       ...(method === null ? {} : { method }),
     }),
     // Keyed by the lists' text: a fresh array each render is not a new filter.
-    [branchIds.join(','), sectionIds.join(','), search, method],
+    [branchIds.join(','), departmentIds.join(','), sectionIds.join(','), search, method],
   );
   const scopeFilters = useMemo(() => ({ date, ...narrowed }), [date, narrowed]);
   // Everybody's, whatever status is pressed: the counts are what the filter is chosen FROM, so pressing
@@ -215,7 +236,7 @@ export const DailySheetPage = (): JSX.Element => {
     }),
     [scopeFilters, page, sortBy, sortDir, activeFilter, live, came?.from, came?.to],
   );
-  /** A file holds what is on screen: the same day, branches, sections, tile, search and order. */
+  /** A file holds what is on screen: the same day, places, tile, search and order. */
   const exported = {
     from: date,
     to: date,
@@ -247,16 +268,13 @@ export const DailySheetPage = (): JSX.Element => {
     return theirs.data === undefined || theirs.isPlaceholderData ? null : theirs.data;
   }, [everyArrival, arrivedAs, theirs.data, theirs.isPlaceholderData]);
 
-  // Only the branches this reader is being shown, and only the sections those have.
+  // Only the branches this reader is being shown.
   const branchChoices = (branches.data ?? []).filter((b) => reach === null || reach.includes(b.id));
-  const sectionsIn = (picked: readonly string[]) =>
-    sectionChoicesOf(sections.data ?? [], departments.data ?? [], within(picked));
-  const sectionChoices = sectionsIn(branchIds);
-  /** The sections follow the branches: a picked one the new branches have too stays picked. */
-  const pickBranches = (next: string[]): void =>
+  const onPlaces = (next: Places): void =>
     patch({
-      branch: writeList(next),
-      section: writeList(carrySections(sectionIds, sectionChoices, sectionsIn(next))),
+      branch: writeList(next.branchIds),
+      department: writeList(next.departmentIds),
+      section: writeList(next.sectionIds),
     });
 
   /** Pressing the applied tile again clears back to everybody. Its people have arrivals of their own. */
@@ -279,8 +297,6 @@ export const DailySheetPage = (): JSX.Element => {
     try {
       const { rows: people, narrowedTo } = await attendanceSheetReport(exported);
       const held = exportedBranches(branchIds, narrowedTo);
-      const names = (all: string, picked: string[]): string =>
-        picked.length === 0 ? all : picked.join('، ');
       const only = [
         ...(activeFilter === 'all' ? [] : [label(activeFilter)]),
         ...(came === null ? [] : [label('cameBetween', { time: timeSpan(came.from, came.to) })]),
@@ -295,17 +311,14 @@ export const DailySheetPage = (): JSX.Element => {
             rows: people,
             only: only.length === 0 ? null : only.join(' · '),
             narrowed: [
-              names(
-                label('allBranches'),
+              ...placeNames(
                 branchChoices
                   .filter((b) => held.includes(b.id))
                   .map((b) => localized(b.name, locale)),
-              ),
-              names(
-                label('allSections'),
-                sectionChoices
-                  .filter((s) => isPicked(s, sectionIds))
-                  .map((s) => localized(s.name, locale)),
+                places,
+                placeChoices(places, units),
+                (unit) => localized(unit.name, locale),
+                { branches: label('allBranches'), departments: label('allDepartments') },
               ),
               ...(method === null ? [] : [label(method === 'phone' ? 'byPhone' : 'byFingerprint')]),
               ...(search === '' ? [] : [`${label('searchLabel')}: ${search}`]),
@@ -357,7 +370,8 @@ export const DailySheetPage = (): JSX.Element => {
         </Button>
       ) : undefined;
     // The approval is offered only where it can succeed: a derived surplus (or minutes approved before
-    // working times were switched off, to be lowered), an unfrozen row, and the key in hand. A line with no day row has nothing to approve — no version, no overtime.
+    // working times were switched off, to be lowered), an unfrozen row, and the key in hand. A line
+    // with no day row has nothing to approve — no version, no overtime.
     const approve =
       can('attendance.approveOvertime') &&
       day !== null &&
@@ -384,7 +398,7 @@ export const DailySheetPage = (): JSX.Element => {
   };
 
   const filtered =
-    branchIds.length + sectionIds.length > 0 ||
+    branchIds.length + departmentIds.length + sectionIds.length > 0 ||
     activeFilter !== 'all' ||
     came !== null ||
     method !== null ||
@@ -447,48 +461,7 @@ export const DailySheetPage = (): JSX.Element => {
         method={method}
         onMethod={onMethod}
         places={
-          <>
-            {branchChoices.length > 1 && (
-              <div className="ds-field">
-                <span>{t('attendance.daily.branch')}</span>
-                <MultiSelect
-                  label={t('attendance.daily.branch')}
-                  placeholder={t('attendanceView.allBranches')}
-                  value={branchIds}
-                  onChange={pickBranches}
-                  options={branchChoices.map((b) => ({
-                    value: b.id,
-                    label: localized(b.name, locale),
-                  }))}
-                  showSelectedValues
-                  clearable
-                  fullWidth
-                />
-              </div>
-            )}
-            <div className="ds-field">
-              <span>{t('attendance.daily.section')}</span>
-              <MultiSelect
-                label={t('attendance.daily.section')}
-                placeholder={t('attendanceView.allSections')}
-                value={sectionChoices.filter((s) => isPicked(s, sectionIds)).map((s) => s.key)}
-                onChange={(keys) =>
-                  patch({
-                    section: writeList(
-                      sectionChoices.filter((s) => keys.includes(s.key)).flatMap((s) => s.ids),
-                    ),
-                  })
-                }
-                options={sectionChoices.map((s) => ({
-                  value: s.key,
-                  label: localized(s.name, locale),
-                }))}
-                showSelectedValues
-                clearable
-                fullWidth
-              />
-            </div>
-          </>
+          <PlacePickers branches={branchChoices} units={units} picked={places} onPick={onPlaces} />
         }
         search={
           <DebouncedInput
@@ -519,14 +492,22 @@ export const DailySheetPage = (): JSX.Element => {
         onFilter={onFilter}
         came={came}
         onCame={onCame}
-        onBranch={(id) => pickBranches([id])}
+        onBranch={(id) => onPlaces(pickPlaces(places, { branchIds: [id] }, units))}
         live={live}
         rows={rows}
         stale={days.isPlaceholderData}
         {...(filtered
           ? {
               onClear: () =>
-                patch({ branch: null, section: null, show: null, by: null, at: null, q: null }),
+                patch({
+                  branch: null,
+                  department: null,
+                  section: null,
+                  show: null,
+                  by: null,
+                  at: null,
+                  q: null,
+                }),
             }
           : {})}
         {...(days.isError
@@ -575,8 +556,8 @@ export const DailySheetPage = (): JSX.Element => {
       {reporting && (
         <PeriodReportDialog
           branches={branchChoices}
-          sectionsIn={sectionsIn}
-          startWith={{ branchIds, sectionIds }}
+          units={units}
+          startWith={places}
           onClose={() => setReporting(false)}
         />
       )}

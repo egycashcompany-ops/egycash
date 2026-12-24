@@ -138,7 +138,7 @@ describe('the streamed exports', () => {
       // The audit is owed whether or not the read succeeded — somebody asked for this file.
       expect(file).toContain("{ field: 'completed', old: null, new: completed }");
       expect(file).toContain("{ field: 'rowCount', old: null, new: rowCount }");
-      const audited = file.indexOf('await auditService.record(');
+      const audited = file.indexOf("await auditExport(query, 'csv', rowCount, completed)");
       const rethrown = file.indexOf('if (failure !== undefined) throw failure;');
       expect(audited).toBeGreaterThan(-1);
       expect(rethrown).toBeGreaterThan(audited);
@@ -157,7 +157,9 @@ describe('the streamed exports', () => {
       // A 92-day sheet export must never hold 92 days of rows at once: a day of the sheet resolves
       // every employed person on it. The per-date loop is what keeps it to one branch-day.
       expect(file).toContain('for (const date of datesBetween(from, to))');
-      expect(file).toContain('const rows = await sheetRowsFor(date, query, scope, query.sortBy)');
+      expect(file).toContain(
+        'const rows = (await sheetRowsFor(date, query, scope)).map(toReportRow)',
+      );
     });
   });
 });

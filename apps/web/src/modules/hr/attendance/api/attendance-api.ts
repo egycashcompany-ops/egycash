@@ -227,7 +227,7 @@ export const downloadAttendanceExport = (
 export const attendanceSheetReport = (params: QueryParams): Promise<AttendanceSheetReportDto> =>
   get<AttendanceSheetReportDto>(`/hr/attendance/export/sheet${buildQuery(params)}`);
 
-/** A period of some branches and sections, added up to a line for each person. */
+/** A period of some branches, departments and sections, added up to a line for each person. */
 export const attendancePeriodReport = (params: QueryParams): Promise<AttendancePeriodReportDto> =>
   get<AttendancePeriodReportDto>(`/hr/attendance/export/period${buildQuery(params)}`);
 

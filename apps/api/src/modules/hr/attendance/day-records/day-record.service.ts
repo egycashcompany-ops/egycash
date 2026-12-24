@@ -89,7 +89,7 @@ import {
   shiftStartsOf,
 } from './sheet-filter';
 import { sortSheetRows } from './sheet-order';
-import { resolveDayStatus } from './resolve-display-status';
+import { absentWithoutScan, resolveDayStatus } from './resolve-display-status';
 import { loadDayInputs, employedOn, COVERING_LEAVE_STATUSES } from './day-inputs';
 import { unlinkedScansOn } from '../quarantine/attendance-quarantine.store';
 import { liveDecisionFor } from '../decisions/live-decision';
@@ -395,12 +395,18 @@ class DayRecordService {
       const stored = storedByDate.get(dateOnlyIso(d)) ?? null;
       const derived = deriveDay(assembled.input);
       const live = readsLive(stored, inputs.workingTimes);
-      const status = resolveDayStatus({
+      const resolved = resolveDayStatus({
         stored: stored === null ? null : stored.status,
         derived: derived === null ? null : derived.status,
         live,
       });
-      if (status === null) continue;
+      if (resolved === null) continue;
+      const status = absentWithoutScan(resolved, {
+        scans: assembled.punches.length,
+        due: assembled.expectation?.start ?? cairoInstant(d, '00:00'),
+        now,
+        frozen: stored !== null && stored.frozenAt !== null,
+      });
       // The times come from the stored row when there is one and from the derivation otherwise, so
       // a date whose punches arrived but whose recompute has not run still shows its real hours.
       const times = live ? derived : (stored ?? derived);
@@ -727,6 +733,7 @@ class DayRecordService {
     query: {
       date: Date;
       branchId?: readonly string[] | undefined;
+      departmentId?: readonly string[] | undefined;
       sectionId?: readonly string[] | undefined;
       search?: string | undefined;
     },
@@ -734,6 +741,7 @@ class DayRecordService {
   ): Promise<ResolvedSheetDay> {
     const workDate = toDateOnly(query.date);
     const branchFilter = query.branchId === undefined ? [] : [...query.branchId];
+    const departmentFilter = query.departmentId === undefined ? [] : [...query.departmentId];
     const sectionFilter = query.sectionId === undefined ? [] : [...query.sectionId];
 
     let employees: EmployeeDoc[];
@@ -744,6 +752,8 @@ class DayRecordService {
       if (own === null) throw new NotFoundError('no employee is linked to this login');
       const excluded =
         (branchFilter.length > 0 && !branchFilter.includes(String(own.employment.branchId))) ||
+        (departmentFilter.length > 0 &&
+          !departmentFilter.includes(String(own.employment.departmentId ?? ''))) ||
         (sectionFilter.length > 0 &&
           !sectionFilter.includes(String(own.employment.sectionId ?? '')));
       employees = excluded ? [] : [own];
@@ -757,6 +767,7 @@ class DayRecordService {
         {
           employed: true,
           ...(branchFilter.length === 0 ? {} : { branchId: branchFilter }),
+          ...(departmentFilter.length === 0 ? {} : { departmentId: departmentFilter }),
           ...(sectionFilter.length === 0 ? {} : { sectionId: sectionFilter }),
           // Name or code, matched by the directory's own rule — Arabic normalized, so a search
           // typed without diacritics still finds the person.
@@ -810,12 +821,18 @@ class DayRecordService {
       const day = dayByEmployee.get(employeeId) ?? null;
       const derived = deriveDay(assembled.input);
       const live = readsLive(day, inputs.workingTimes);
-      const status = resolveDayStatus({
+      const resolved = resolveDayStatus({
         stored: day === null ? null : day.status,
         derived: derived === null ? null : derived.status,
         live,
       });
-      if (status === null) continue;
+      if (resolved === null) continue;
+      const status = absentWithoutScan(resolved, {
+        scans: assembled.punches.length,
+        due: expectation?.start ?? cairoInstant(workDate, '00:00'),
+        now,
+        frozen: day !== null && day.frozenAt !== null,
+      });
       const times = live ? derived : (day ?? derived);
       const figures = times === null ? NO_FIGURES : figuresOf(times);
       rows.push({

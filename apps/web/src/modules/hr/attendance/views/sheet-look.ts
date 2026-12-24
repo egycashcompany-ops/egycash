@@ -78,18 +78,18 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .aw-floor div>span[data-start]{text-align:center}.aw-floor div>span[data-edge=start]{text-align:start}.aw-floor div>span[data-edge=end]{text-align:end}
 .aw-floor div>span[data-start=true]{font-size:15px;font-weight:800;color:var(--ink)}.aw-floor small{display:block;font-size:13px;font-weight:600;color:var(--mute)}.aw-floor [data-low=true] small{padding-top:19px}
 .aw-floor i{position:absolute;top:-7px;inset-inline-start:calc(var(--x)*100% - 5px);width:11px;height:14px;border-inline:2px solid #dcdcf7;background:var(--floor);transform:skewX(-18deg)}
-/* The same place, for people who have no time to draw: a bar to a branch. */
-.pb{display:grid;align-content:end;gap:4px;margin-top:auto;padding:0 20px 24px}
-/* It shares the card with the number, which stands at the end of it. */
-@media (min-width:1000px){.pb{width:calc(100% - 390px);min-height:300px;margin-top:-104px}}
-.pb>*{display:grid;grid-template-columns:minmax(96px,170px) minmax(0,1fr) auto;align-items:center;gap:2px 16px;width:100%;min-height:46px;padding:4px 12px;border-radius:10px;text-align:start}
-.pb>button:hover{background:var(--tint2)}
-.pb span{font-size:16px;font-weight:600;line-height:1.35}
-.pb i{height:24px;width:calc(var(--w)*100%);min-width:8px;border-radius:4px;background:var(--c);transform-origin:100% 50%;animation:pb-grow .6s cubic-bezier(.2,.75,.2,1) both}[dir=ltr] .pb i{transform-origin:0 50%}
-@keyframes pb-grow{from{transform:scaleX(0)}}
-.pb em{display:flex;align-items:baseline;gap:8px;min-width:128px;font-size:14px;font-style:normal;color:var(--mute)}
-.pb b{min-width:1.1em;font-size:24px;font-weight:800;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
-.pb>p{display:block;min-height:0;color:var(--mute);font-size:14px}
+/* The same graph for people who have no time to draw: a column to a branch, named on the floor. */
+.pb{position:relative}.pb::after{content:"";position:absolute;inset:var(--h) 0 0;border-radius:0 0 24px 24px;background:var(--floor)}
+.dark .pb::after{border-top:1px solid rgb(var(--slate-700));background:none}
+.pb-columns{position:relative;z-index:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-top:calc(var(--h)*-1);padding-inline:var(--pad)}
+.pb-columns>*{display:grid;grid-template-rows:var(--h) auto;justify-items:center;min-width:0;padding-inline:4px;text-align:center}
+.pb-columns i{position:relative;align-self:end;width:min(92px,72%);height:calc(var(--y)*100%);border-top:3px solid var(--c);border-radius:8px 8px 0 0;background:linear-gradient(color-mix(in srgb,var(--c) 85%,transparent),color-mix(in srgb,var(--c) 22%,transparent));font-style:normal;transform-origin:50% 100%;animation:pb-grow .5s cubic-bezier(.2,.75,.2,1) both}
+@keyframes pb-grow{from{transform:scaleY(0)}}
+.pb-columns b{position:absolute;inset:-42px 0 auto;font-size:26px;font-weight:800;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.pb-columns span{padding:11px 0 14px;font-size:15px;font-weight:700;line-height:1.4;color:var(--ink)}
+.pb-columns small{display:block;font-size:13px;font-weight:600;color:var(--mute)}
+.pb-columns>button:is(:hover,:focus-visible) i{background:var(--c)}.pb-columns>button:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:5px}
+.pb>p{position:relative;z-index:1;padding:0 var(--pad) 14px;color:var(--mute);font-size:14px}
 .aw-none{padding:52px 32px 64px;text-align:center;font-size:16px;color:var(--mute)}
 .ds-tabs{display:flex;flex-wrap:wrap;gap:10px}
 .ds-tabs button{display:inline-flex;align-items:center;gap:10px;height:50px;padding:0 18px;border-radius:14px;font-size:15.5px;font-weight:600;background:var(--p1);box-shadow:inset 0 0 0 1px var(--ln)}
@@ -214,7 +214,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 @media (prefers-reduced-motion:reduce){.pc-card{transform:none}}
 @media (max-width:640px){
   .ds-top{padding:16px 14px 0;gap:4px 10px}.ds-day{order:3;flex:1 0 100%;justify-content:space-between}
-  .ds-stage{min-height:356px}.pb{margin-top:16px;padding:0 6px 14px}.pb>*{grid-template-columns:96px minmax(0,1fr) auto;gap:2px 10px;padding:4px 10px}.pb span{font-size:14px}.pb em{min-width:0;font-size:12.5px;gap:5px}.pb b{font-size:19px}.ds-say{align-self:flex-start;margin:4px 16px 0;gap:10px;font-size:16px}.ds-say b{font-size:68px}
+  .ds-stage{min-height:356px}.aw.pb{margin-top:40px;padding-top:0}.pb-columns>*{padding-inline:2px}.pb-columns span{font-size:12.5px}.pb-columns small{font-size:12px}.pb-columns b{inset:-32px 0 auto;font-size:20px}.ds-say{align-self:flex-start;margin:4px 16px 0;gap:10px;font-size:16px}.ds-say b{font-size:68px}
   .aw{--h:170px;--pad:30px}.aw{padding-top:40px}.aw-floor div>span,.aw-floor div>span[data-start=true]{font-size:12.5px;top:12px}.aw-floor small{font-size:12px}.ds-tabs{gap:8px}.ds-tabs button{height:44px;padding:0 12px;gap:7px;font-size:14px}.ds-tabs b{font-size:17px}
   .ds-top .fpo-h1{font-size:20px}.ds-top>.ds-link{padding:0 2px}
   .ds-seg{justify-self:stretch}.ds-seg button{flex:1;justify-content:center;padding:0 8px}

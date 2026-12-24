@@ -196,12 +196,23 @@ const curve = (points: readonly Point[]): string => {
     .join('');
 };
 
+/** A few round counts up the side of a graph whose highest is `most`, and the count at its top edge. */
+export const countScale = (most: number): { top: number; marks: ArrivalWave['scale'] } => {
+  const step = SCALE_STEPS.find((one) => most / one <= MOST_MARKS) ?? Math.ceil(most / MOST_MARKS);
+  const top = most * 1.04;
+  return {
+    top,
+    marks: Array.from({ length: Math.floor(most / step) }, (_, i) => ({
+      count: (i + 1) * step,
+      height: ((i + 1) * step) / top,
+    })),
+  };
+};
+
 /** The columns as a wave: it stands at each column's true count, and at nothing in a cut. */
 export const arrivalWave = ({ columns, width }: ArrivalAxis): ArrivalWave => {
   const everybody = (one: ArrivalColumn): number => one.onTime + one.lateDone + one.late;
-  const most = Math.max(...columns.map(everybody), 1);
-  const step = SCALE_STEPS.find((one) => most / one <= MOST_MARKS) ?? Math.ceil(most / MOST_MARKS);
-  const top = most * 1.04;
+  const { top, marks } = countScale(Math.max(...columns.map(everybody), 1));
   const line = (count: (one: ArrivalColumn) => number): string => {
     const points: Point[] = [];
     columns.forEach((one, i) => {
@@ -218,9 +229,6 @@ export const arrivalWave = ({ columns, width }: ArrivalAxis): ArrivalWave => {
     doneLine: line((one) => one.onTime + one.lateDone),
     allLine: line(everybody),
     heights: columns.map((one) => everybody(one) / top),
-    scale: Array.from({ length: Math.floor(most / step) }, (_, i) => ({
-      count: (i + 1) * step,
-      height: ((i + 1) * step) / top,
-    })),
+    scale: marks,
   };
 };

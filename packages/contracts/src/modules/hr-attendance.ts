@@ -779,10 +779,10 @@ export const AttendanceSheetSortSchema = z.enum(ATTENDANCE_SHEET_SORTS);
 export type AttendanceSheetSort = z.infer<typeof AttendanceSheetSortSchema>;
 
 /**
- * The sheet's sections. The page sends one section as every branch copy of it, so a few choices over
- * the whole company pass the 50 a hand-made filter reaches.
+ * The sheet's departments and sections. The page sends one of them as every branch copy of it, so a few
+ * choices over the whole company pass the 50 a hand-made filter reaches.
  */
-const sheetSections = listQuery(objectId(), 200);
+const sheetUnits = listQuery(objectId(), 200);
 
 export const AttendanceSheetArrivalSchema = z.enum(['onTime', 'late', 'lateDone']);
 export type AttendanceSheetArrival = z.infer<typeof AttendanceSheetArrivalSchema>;
@@ -802,7 +802,8 @@ export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
   sortBy: AttendanceSheetSortSchema.default('checkIn'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   branchId: listQuery(objectId()),
-  sectionId: sheetSections,
+  departmentId: sheetUnits,
+  sectionId: sheetUnits,
   /**
    * Of the days still open («حضر فقط»), those that began late, or those that began on time. A day
    * gets the status «متأخر» only once both its ends are known, so while a day is being lived this is
@@ -812,8 +813,8 @@ export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
   /** How the person checked in. Somebody who has not, or whose time HR typed in, is under neither. */
   method: AttendanceSheetMethodSchema.optional(),
   /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
-  cameFrom: z.coerce.number().int().min(0).max(1440).optional(),
-  cameTo: z.coerce.number().int().min(0).max(1440).optional(),
+  cameFrom: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
+  cameTo: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
   /**
    * The quick status filter, on the RESOLVED status — which is not a stored field, so the server
    * resolves the whole branch-day before paging rather than filtering rows in the database. That
@@ -841,7 +842,8 @@ export const AttendanceSheetSummaryQuerySchema = z
   .object({
     date: z.coerce.date(),
     branchId: listQuery(objectId()),
-    sectionId: sheetSections,
+    departmentId: sheetUnits,
+    sectionId: sheetUnits,
     search: z.string().trim().min(1).check(utf16Max(100)).optional(),
     method: AttendanceSheetMethodSchema.optional(),
     /** Whose arrivals and places to answer, as on the sheet. The counts are of everybody all the same. */
@@ -1369,15 +1371,16 @@ export const ExportAttendanceQuerySchema = z
     from: z.coerce.date(),
     to: z.coerce.date(),
     employeeId: objectId().optional(),
-    /** The daily sheet's own filters, so the file is the sheet: several branches and sections, ORed. */
+    /** The daily sheet's own filters, so the file is the sheet: several branches, departments and sections, ORed. */
     branchId: listQuery(objectId()),
-    sectionId: sheetSections,
+    departmentId: sheetUnits,
+    sectionId: sheetUnits,
     /** The sheet's own question about the days still open. */
     arrival: AttendanceSheetArrivalSchema.optional(),
     method: AttendanceSheetMethodSchema.optional(),
     /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
-    cameFrom: z.coerce.number().int().min(0).max(1440).optional(),
-    cameTo: z.coerce.number().int().min(0).max(1440).optional(),
+    cameFrom: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
+    cameTo: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
     /**
      * Several statuses, as the sheet's own buckets pass them — it used to take one. A reader who
      * has filtered the screen to «غائب، لا يوجد تسجيل» and presses export means both.

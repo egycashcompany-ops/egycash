@@ -3009,6 +3009,20 @@ describe('AT-6 — screens, self-service and export', () => {
     expect(await ids(`sectionId=${a.sectionId},${b.sectionId}`)).toEqual(both);
     expect(await ids(`sectionId=${a.sectionId}`)).toEqual([empA.id]);
 
+    // The daily sheet and the counts above it take whole departments too.
+    const sheet = async (query: string): Promise<string[]> => {
+      const day = `date=${dateOnlyIso(workday)}&${query}`;
+      const rows = await get(`hr/attendance/days/sheet?${day}`, adminToken);
+      expect(rows.status, JSON.stringify(rows.body)).toBe(200);
+      const counts = await get(`hr/attendance/days/sheet/summary?${day}`, adminToken);
+      const found = (rows.body.data as { employeeId: string }[]).map((r) => r.employeeId).sort();
+      expect((counts.body.data as { total: number }).total).toBe(found.length);
+      return found;
+    };
+    expect(await sheet(`departmentId=${a.departmentId},${b.departmentId}`)).toEqual(both);
+    expect(await sheet(`departmentId=${b.departmentId}`)).toEqual([empB.id]);
+    expect(await sheet(`departmentId=${a.departmentId}&sectionId=${b.sectionId}`)).toEqual([]);
+
     const csv = async (query: string): Promise<string> => {
       const res = await get(`hr/attendance/export?${range.replace('&pageSize=100', '')}&${query}`, adminToken);
       expect(res.status).toBe(200);
@@ -3017,9 +3031,11 @@ describe('AT-6 — screens, self-service and export', () => {
     const several = await csv(`branchId=${a.branchId},${b.branchId}`);
     expect(several).toContain(empA.code);
     expect(several).toContain(empB.code);
-    const one = await csv(`sectionId=${b.sectionId}`);
-    expect(one).toContain(empB.code);
-    expect(one).not.toContain(empA.code);
+    for (const only of [`sectionId=${b.sectionId}`, `departmentId=${b.departmentId}`]) {
+      const one = await csv(only);
+      expect(one).toContain(empB.code);
+      expect(one).not.toContain(empA.code);
+    }
   });
 
   // The saved file is named after the branch chosen in the command bar only when this header says so.

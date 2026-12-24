@@ -1,22 +1,21 @@
-// «تقرير أسبوع أو شهر»: some days of some branches and sections, as a PDF with a line for each person or a
+// «تقرير أسبوع أو شهر»: some days of some branches, departments and sections, as a PDF with a line for each person or a
 // CSV with a line for each of their days. It opens on what the page is narrowed to and changes nothing there.
 import { useState } from 'react';
 import type { Locale, OrgUnitOptionDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { DownloadIcon } from '../../../../shared/ui/icons';
-import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { formatDate, localized } from '../../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { attendancePeriodReport, downloadAttendanceExport } from '../api/attendance-api';
 import { useWorkingTimesInForce } from '../api/attendance-queries';
 import { exportBaseName, exportedBranches, exportFileName, soleBranchName } from '../export-name';
 import { buildPeriodReportHtml } from '../period-report-print';
-import type { UnitGroup } from '../../employee-management/employees/lib/placement-filters';
-import { carrySections, isPicked } from '../sheet-places';
+import { placeChoices, placeNames, type Places, type PlaceUnits } from '../sheet-places';
 import { DatesBetween } from '../views/EmployeeQuickView';
 import { SheetWindow } from '../views/SheetWindow';
 import { useViewLabels } from '../views/view-labels';
+import { PlacePickers } from './PlacePickers';
 import { addDays, cairoToday, periodRange, type PeriodRange } from './period';
 
 /** The server's cap for a report of many people. */
@@ -24,15 +23,14 @@ const MOST_DAYS = 92;
 
 export const PeriodReportDialog = ({
   branches,
-  sectionsIn,
+  units,
   startWith,
   onClose,
 }: {
   /** The branches this reader is being shown. */
   branches: readonly OrgUnitOptionDto[];
-  /** The sections of the picked branches; of all of them when none is picked. */
-  sectionsIn: (branchIds: readonly string[]) => UnitGroup[];
-  startWith: { branchIds: readonly string[]; sectionIds: readonly string[] };
+  units: PlaceUnits;
+  startWith: Places;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -49,18 +47,12 @@ export const PeriodReportDialog = ({
   const [range, setRange] = useState<PeriodRange>(() => periodRange('thisMonth', today));
   /** The reader asked for dates of their own. */
   const [ownDates, setOwnDates] = useState(false);
-  const [branchIds, setBranchIds] = useState<readonly string[]>(startWith.branchIds);
-  const [sectionIds, setSectionIds] = useState<readonly string[]>(startWith.sectionIds);
+  const [places, setPlaces] = useState(startWith);
+  const { branchIds, departmentIds, sectionIds } = places;
   const [making, setMaking] = useState<'pdf' | 'csv' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const sections = sectionsIn(branchIds);
-  const picked = sections.filter((one) => isPicked(one, sectionIds));
   const tooLong = (Date.parse(range.to) - Date.parse(range.from)) / 86_400_000 > MOST_DAYS;
-  const pickBranches = (next: string[]): void => {
-    setSectionIds(carrySections(sectionIds, sections, sectionsIn(next)));
-    setBranchIds(next);
-  };
   /** The other end follows when the two would cross. */
   const setEnd = (end: 'from' | 'to', value: string): void => {
     if (value === '') return;
@@ -75,6 +67,7 @@ export const PeriodReportDialog = ({
   const query = {
     ...range,
     ...(branchIds.length === 0 ? {} : { branchId: branchIds }),
+    ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
     ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
   };
   const branchOf = (narrowedTo: string | null): string | undefined =>
@@ -87,24 +80,19 @@ export const PeriodReportDialog = ({
     try {
       const { employees, narrowedTo } = await attendancePeriodReport(query);
       const held = exportedBranches(branchIds, narrowedTo);
-      const names = (all: string, of: readonly string[]): string =>
-        of.length === 0 ? all : of.join('، ');
       writePrintWindow(
         win,
         buildPeriodReportHtml(
           {
             fileName: exportBaseName(range.from, range.to, branchOf(narrowedTo)),
             period: range,
-            narrowed: [
-              names(
-                label('allBranches'),
-                branches.filter((b) => held.includes(b.id)).map((b) => localized(b.name, locale)),
-              ),
-              names(
-                label('allSections'),
-                picked.map((s) => localized(s.name, locale)),
-              ),
-            ],
+            narrowed: placeNames(
+              branches.filter((b) => held.includes(b.id)).map((b) => localized(b.name, locale)),
+              places,
+              placeChoices(places, units),
+              (unit) => localized(unit.name, locale),
+              { branches: label('allBranches'), departments: label('allDepartments') },
+            ),
             people: employees,
             workingTimes,
           },
@@ -205,36 +193,7 @@ export const PeriodReportDialog = ({
       <section>
         <h3>{label('reportWhere')}</h3>
         <div className="dsq-where">
-          {branches.length > 1 && (
-            <div>
-              <span>{label('branch')}</span>
-              <MultiSelect
-                label={label('branch')}
-                placeholder={label('allBranches')}
-                value={[...branchIds]}
-                onChange={pickBranches}
-                options={branches.map((b) => ({ value: b.id, label: localized(b.name, locale) }))}
-                showSelectedValues
-                clearable
-                fullWidth
-              />
-            </div>
-          )}
-          <div>
-            <span>{label('section')}</span>
-            <MultiSelect
-              label={label('section')}
-              placeholder={label('allSections')}
-              value={picked.map((s) => s.key)}
-              onChange={(keys) =>
-                setSectionIds(sections.filter((s) => keys.includes(s.key)).flatMap((s) => s.ids))
-              }
-              options={sections.map((s) => ({ value: s.key, label: localized(s.name, locale) }))}
-              showSelectedValues
-              clearable
-              fullWidth
-            />
-          </div>
+          <PlacePickers branches={branches} units={units} picked={places} onPick={setPlaces} />
         </div>
         {error !== null && (
           <p role="alert" className="dsq-error">

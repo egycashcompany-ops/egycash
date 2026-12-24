@@ -100,7 +100,7 @@ export const useRemoveShiftAssignment = () => {
 
 // ── AT-6 ────────────────────────────────────────────────────────────────────
 
-/** A list filter (the daily sheet's branches and sections, the queue's statuses) is an array. */
+/** A list filter (the daily sheet's branches, departments and sections, the queue's statuses) is an array. */
 type Params = Record<string, string | number | readonly string[]>;
 
 /** The daily sheet and the employee month read the same scoped endpoint, different filters. */

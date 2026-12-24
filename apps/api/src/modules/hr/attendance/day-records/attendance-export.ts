@@ -97,6 +97,7 @@ const sheetRowsFor = async (
     {
       date,
       branchId: query.branchId,
+      departmentId: query.departmentId,
       sectionId: query.sectionId,
       ...(query.search === undefined ? {} : { search: query.search }),
     },

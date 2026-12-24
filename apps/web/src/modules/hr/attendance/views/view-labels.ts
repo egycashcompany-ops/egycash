@@ -113,6 +113,7 @@ export const VIEW_LABEL_KEYS = [
   'branch',
   'department',
   'allBranches',
+  'allDepartments',
   'allSections',
   'everyone',
   'clearFilters',

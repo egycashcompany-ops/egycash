@@ -16,7 +16,7 @@ its entry here in the same PR.
     late, with a line where work starts. Pressing a time lists who came then, and the CSV and the
     PDF follow it (`cameFrom` and `cameTo`, minutes after midnight).
   - Under it, each status is a button. Pressing one redraws the graph for those people alone: when they
-    came, or for people who never came, how many in each branch (each department inside one branch).
+    came, or for people who never came, a column for each branch (each department inside one branch).
     The summary takes the same `status` and `arrival` for this and answers `places`; its counts stay whole.
     On time and late are drawn from what the page already holds, and the lines move to their new place.
   - In dark mode the page wears ECMS's own greys and brand button, and the dialogs over it do too.
@@ -43,18 +43,23 @@ its entry here in the same PR.
     with a button that gives them all the same.
   - On time and late count by arrival, whatever came after. «انصراف مبكر» and «بدون تسجيل انصراف» are asked
     of the same people, so somebody late with no check-out is in both.
-  - Search, branch and section stand in one row. The section list follows the branches, and one section
-    over several branches is one choice, so the sheet, its summary and the export take up to 200.
+  - Search, branch, department and section stand in one row (`departmentId` on the sheet, its summary and the
+    export). The departments follow the branches and the sections follow the departments. One department or
+    section over several branches is one choice, so each takes up to 200.
   - The export offers a PDF beside the CSV: the logo, the filters, how many came and every line. Both hold
     the people on screen. `GET /hr/attendance/export/sheet` (`attendance.export`, audited) feeds it.
     Browsers no longer print the date and the file's name on its pages.
   - A person's pop-up puts the day and its decisions first, then their last 7, 14 or 30 days or any two
     dates: how many days they came, were late and were absent, and a line for each day that says how it
     went. The hours of every day are in its PDF and CSV (`GET /hr/attendance/export/employee`).
-  - «تقرير أسبوع أو شهر» under the export: any days up to three months, of any branches and sections. The PDF
+  - «تقرير أسبوع أو شهر» under the export: any days up to three months, of any branches, departments and sections. The PDF
     adds up each person's days (`GET /hr/attendance/export/period`); the CSV holds every day.
   - A branch remembered from before the command bar's «المعروض الآن» changed no longer empties the page,
     and a day that could not be read says so instead of looking empty.
+  - Somebody with no scan is «غائب» (owner, 2026-12-24), from the hour they were due or, with no hours in force,
+    from the start of the day, on the sheet, in a person's record and in the files. A scan, a leave or a
+    manager's decision changes it. Payroll is untouched: whether such a day is deducted is still
+    `hr.attendance.countAbsence`.
   - It follows `hr.attendance.workingTimesEnabled`. While working times are off, the graph is of who came
     and when, «في الموعد» reads «الحاضرون», and the late tiles, orders and report columns are not drawn,
     except where a day still carries a lateness. A phone's place still opens on the map, from the

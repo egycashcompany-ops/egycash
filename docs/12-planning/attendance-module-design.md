@@ -309,7 +309,7 @@ regularizations,overtime,export}`.
 | GET | `/attendance/export` | `attendance.export` | v1.1 |
 | GET | `/attendance/export/sheet` | `attendance.export` | one date of the daily sheet as rows, for its PDF report; audited like the CSV |
 | GET | `/attendance/export/employee` | `attendance.export` | one employee's days and their sums, for their PDF; audited |
-| GET | `/attendance/export/period` | `attendance.export` | a week or a month of branches and sections, a line per person, for its PDF; 92 days at most, audited |
+| GET | `/attendance/export/period` | `attendance.export` | a week or a month of branches, departments and sections, a line per person, for its PDF; 92 days at most, audited |
 
 There is deliberately **no freeze endpoint** in this table: the freeze is invoked internally by
 the Payroll Run (§4, D-PR-07 Option A), so it carries the run's own grant rather than one of its
@@ -916,11 +916,17 @@ switching it on brings all three back as they were left. A screen reads it at
 | While it is off | |
 |---|---|
 | **A day with scans** | Its check-in, its check-out and the time between them. No lateness, early leave, shortfall or new overtime. |
-| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. |
+| **A working day with no scan** | `pending` («لم يحضر بعد») until Cairo midnight, then `noRecord` («لا يوجد تسجيل»), or `absent` where `hr.attendance.countAbsence` is on. Never `noSchedule`: nobody has a schedule, so naming it says nothing. That is what is stored; the daily sheet and a person's record show it «غائب» (below). |
 | **A night** | With no hours to say which date a scan belongs to, the scans say it (`scan-pairing.ts`): a check-out closes the open check-in of the day before, up to 18 hours after it. Where the department's stored hours are longer than that (a 24-hour guard), up to those hours and two more. That limit is the only thing the stored hours are read for. It needs the reader to send a direction: a scan with none stays on the date it was made. A check-out made on the phone and again at the reader is one leaving, and stays on the evening whichever came first and whichever side of midnight. Presses are read after the re-tap gap (`hr.attendance.minPunchGapMinutes`), as the day reads them: a check-out pressed by mistake on arrival closes nothing. A check-in pressed beside the leaving is read by what follows it that date: a check-out makes it an arrival, a check-in makes it the leaving, and with nothing after it, it is the leaving only if it came before the check-out of a night of 14 hours or less. Before 03:00 a check-in is nobody's arrival: when the last button before it was the evening's check-in, up to 14 hours earlier, it is the evening's too. |
 | **The phone card** | No hours line. It offers last night's check-out until 14 hours after the check-in or 03:00, whichever is later (a guard's department hours and two more, where longer), so somebody who forgot yesterday afternoon's check-out is offered this morning's check-in. A check-in at a reader this morning does not take the check-out off the card inside those 14 hours, since a reader left on «حضور» at the exit writes one too; past them, a guard in for the new duty has half an hour to check out of the old one. A night just checked out of stays on the card for 30 minutes, except for a 24-hour guard, whose next duty starts then. |
 | **The status officers' list** | The same no-scan days, a day later than before: a day is over at midnight and no longer when the shift ends ([P-ATT-SO](attendance-status-officers-design.md) §4.3). |
 | **Payroll** | Late, early-leave and new overtime minutes are 0. Overtime already approved is kept, still shows on the daily sheet, and can be lowered but not raised. The freeze computes the whole unfrozen month, so days worked earlier in it lose their lateness too. A frozen day never moves. |
+
+**Nobody scanned, so they are absent** (owner, 2026-12-24), whichever way the switch stands. The daily sheet,
+a person's record and their files show and count a working day with no scan as «غائب», from the hour work was
+due to start or, with no hours in force, from the start of the day (`absentWithoutScan`). A scan, a leave or
+a manager's decision changes it. What is stored does not change, so whether such a day is deducted is still
+`hr.attendance.countAbsence`, and a day payroll closed keeps its own word.
 
 **Rows derived while it was on, and not frozen, are read without their hours at once**
 (`day-record.service.ts`): the sheet, the employee's month and what Operations asks through the

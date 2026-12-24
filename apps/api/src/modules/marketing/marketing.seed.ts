@@ -7,7 +7,7 @@
 import { logger } from '../../infrastructure/logging/logger';
 import { rbacService } from '../../platform/rbac';
 import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/base/index-sync';
-import { ensureClientCodeCounter, ensureClientPapersCategory } from './clients';
+import { ensureClientCodeCounter, marketingClientPapers } from './clients';
 import { marketingModels } from './marketing-indexes';
 import { MARKETING_ROLE_BUNDLES } from './marketing-roles';
 
@@ -17,7 +17,7 @@ export const seedMarketing = async (): Promise<void> => {
     logger[line.level]({ module: 'marketing', ...line.fields }, line.msg);
   }
   try {
-    await ensureClientPapersCategory();
+    await marketingClientPapers.ensureCategory();
   } catch (err) {
     logger.warn({ module: 'marketing', err }, 'the client papers category was not ensured');
   }

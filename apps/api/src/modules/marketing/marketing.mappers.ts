@@ -2,6 +2,7 @@
 import {
   CLIENT_SOURCES,
   type LocalizedString,
+  type MarketingAreaDto,
   type MarketingClientDetailDto,
   type MarketingClientDto,
   type MarketingClientLinkDto,
@@ -10,7 +11,11 @@ import {
   type ScanStatus,
 } from '@ecms/contracts';
 import { type MarketingClientDoc } from './clients/client.model';
-import { type MarketingListRowDoc, type MarketingServiceDoc } from './lists/list-row.model';
+import {
+  type MarketingAreaDoc,
+  type MarketingListRowDoc,
+  type MarketingServiceDoc,
+} from './lists/list-row.model';
 
 const nameOf = (name: LocalizedString): LocalizedString => ({ ar: name.ar, en: name.en });
 
@@ -28,6 +33,20 @@ export const toMarketingListRowDto = (row: MarketingListRowDoc): MarketingListRo
   ...recordOf(row),
   sortOrder: row.sortOrder,
 });
+
+export const toMarketingAreaDto = (
+  row: MarketingAreaDoc,
+  /** The areas around them, by id. */
+  names: ReadonlyMap<string, LocalizedString>,
+): MarketingAreaDto => {
+  const insideAreaId = row.insideAreaId == null ? null : String(row.insideAreaId);
+  const around = insideAreaId === null ? undefined : names.get(insideAreaId);
+  return {
+    ...toMarketingListRowDto(row),
+    insideAreaId,
+    insideAreaName: around === undefined ? null : nameOf(around),
+  };
+};
 
 export const toMarketingServiceDto = (row: MarketingServiceDoc): MarketingServiceDto => ({
   ...toMarketingListRowDto(row),

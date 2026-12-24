@@ -18,6 +18,7 @@ import { created, ok, okPage, validated } from '../../../platform/web';
 import { ValidationError } from '../../../shared/errors';
 import { marketingPaperKinds } from '../lists';
 import { toMarketingClientDetailDto, toMarketingClientDto } from '../marketing.mappers';
+import { paperScanStates } from '../shared/papers';
 import { marketingClientLinks as links } from './client-links';
 import { marketingClientPapers as papers } from './client-papers';
 import { type MarketingClientDoc } from './client.model';
@@ -29,7 +30,7 @@ type PaperParam = { id: string; paperId: string };
 const detail = async (client: MarketingClientDoc): Promise<MarketingClientDetailDto> => {
   const [linkStates, scanStates, kindNames] = await Promise.all([
     links.states(client),
-    papers.scanStates(client),
+    paperScanStates(client.papers),
     marketingPaperKinds.names(client.papers.map((paper) => String(paper.kindId))),
   ]);
   return toMarketingClientDetailDto(client, { links: linkStates, scanStates, kindNames });
